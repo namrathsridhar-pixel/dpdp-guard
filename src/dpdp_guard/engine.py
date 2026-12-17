@@ -128,13 +128,15 @@ def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None
                        f"tiers (security safeguards up to ₹250 crore; children's data up to ₹200 crore).")
     if top_fixes:
         summary.append("Fix first: " + "; ".join(t["title"].lower() for t in top_fixes[:3]) + ".")
-    summary.append(f"{status_counts.get('MANUAL', 0)} organisational obligations need documentary evidence (see checklist).")
+    summary.append(f"{status_counts.get('MANUAL', 0)} process obligations (contracts, procedures, appointments) need manual evidence — see checklist.")
     if days_left > 0:
         summary.append(f"Most obligations apply from {main_date:%d %b %Y} — {days_left} days from this scan.")
     else:
         summary.append(f"Most obligations have applied since {main_date:%d %b %Y}.")
 
+    rule_status = {rid: ("FAIL" if rid in failed else "PASS") if rid in evaluated else "NOT_EVALUATED" for rid in rules}
     return {
+        "rule_status": rule_status,
         "score": score, "risk": risk, "summary": summary, "top_fixes": top_fixes,
         "findings": findings, "suppressed": muted, "severity_counts": sev,
         "obligations": obligations, "obligation_counts": dict(status_counts),

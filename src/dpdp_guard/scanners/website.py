@@ -47,6 +47,13 @@ FORMS_JS = """(hints) => [...document.querySelectorAll('form')].map((f, i) => {
 
 LINKS_JS = """() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
 HREFLANG_JS = """() => [...document.querySelectorAll('link[hreflang],a[hreflang]')].map(l => l.getAttribute('hreflang').toLowerCase())"""
+FRAME_BANNER_JS = """(phrases) => {
+  const t = (document.body && document.body.innerText || '').toLowerCase();
+  if (!t || t.length > 4000 || !phrases.some(p => t.includes(p))) return null;
+  const buttons = [...document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')]
+    .map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase()).filter(Boolean);
+  return buttons.length ? {text: t.slice(0, 300), buttons} : null;
+}"""
 CLICK_JS = """(label) => {
   const els = [...document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')];
   const el = els.find(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase() === label);
@@ -117,6 +124,51 @@ def _score_link(link, cfg):
     return len(cfg["crawl_priority"])
 
 
+def _find_banner(page, cfg):
+    """Banner in the page itself, or inside an iframe (some consent platforms)."""
+    b = page.evaluate(BANNER_JS, cfg["consent_banner"])
+    if b:
+        return {**b, "frame": "main"}
+    for fr in page.frames[1:]:
+        try:
+            b = fr.evaluate(FRAME_BANNER_JS, cfg["consent_banner"])
+        except Exception:
+            continue
+        if b:
+            return {**b, "frame": fr.url or "iframe"}
+    return None
+
+
+def _click_everywhere(page, label):
+    for fr in page.frames:
+        try:
+            if fr.evaluate(CLICK_JS, label):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _sitemap_urls(ctx, base_url, limit=200):
+    """URLs from /sitemap.xml (one level of sitemap index)."""
+    import re
+    from urllib.parse import urljoin
+    out, todo = [], [urljoin(base_url, "/sitemap.xml")]
+    for _ in range(4):
+        if not todo or len(out) >= limit:
+            break
+        try:
+            r = ctx.request.get(todo.pop(0), timeout=15000)
+            if not r.ok:
+                continue
+            locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text())
+        except Exception:
+            continue
+        for u in locs:
+            (todo if u.lower().endswith(".xml") else out).append(u)
+    return out[:limit]
+
+
 def _page_info(page, cfg, link_text=""):
     return {"url": page.url, "link_text": link_text, "text": page.inner_text("body").lower(),
             "lang": (page.evaluate("document.documentElement.lang") or "").lower(),
@@ -148,7 +200,7 @@ def scan_website(url: str) -> dict:
             site_host = urlparse(final_url).hostname or ""
             headers = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}
             shot = base64.b64encode(page.screenshot(type="jpeg", quality=55)).decode()
-            banner = page.evaluate(BANNER_JS, cfg["consent_banner"])
+            banner = _find_banner(page, cfg)
 
             if urlparse(final_url).scheme != "https":
                 add("WEB-SEC-001", {"url": final_url, "snippet": "Page served over plain HTTP"})
@@ -165,6 +217,12 @@ def scan_website(url: str) -> dict:
                         and not pu.path.lower().endswith(SKIP_EXT):
                     seen.add(h)
                     queue.append(link)
+            for u in _sitemap_urls(ctx, final_url):
+                h = urldefrag(u)[0]
+                pu = urlparse(h)
+                if _site(pu.hostname) == _site(site_host) and h not in seen and not pu.path.lower().endswith(SKIP_EXT):
+                    seen.add(h)
+                    queue.append({"text": "", "href": h, "from": "sitemap"})
             queue.sort(key=lambda link: _score_link(link, cfg))
             for link in queue[: MAX_PAGES - 1]:
                 try:
@@ -213,7 +271,7 @@ def scan_website(url: str) -> dict:
                     pg2 = ctx2.new_page()
                     try:
                         _goto(pg2, final_url)
-                        if pg2.evaluate(CLICK_JS, reject_label):
+                        if _click_everywhere(pg2, reject_label):
                             pg2.wait_for_timeout(1500)
                             after = []
                             pg2.on("request", lambda r: after.append(r.url))
@@ -273,6 +331,7 @@ def scan_website(url: str) -> dict:
         "inventory": {
             "final_url": final_url, "privacy_url": notice["url"] if notice else None,
             "consent_banner": bool(banner), "banner_buttons": banner["buttons"][:8] if banner else [],
+            "banner_location": banner["frame"] if banner else None,
             "reject_flow": reject_result,
             "pages": [{"url": pg["url"], "lang": pg["lang"]} for pg in pages],
             "trackers": [{"name": n, "host": h} for n, h in trackers.items()],

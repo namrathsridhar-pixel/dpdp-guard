@@ -25,6 +25,14 @@
 - [x] T18 UI: filters, progress, legend, responsive, a11y — FR-16
 - [x] T19 docs/legal process — tracked item
 
+## v1.2 agreed scope (requirements review)
+- [x] T20 Website / GitHub / Both scan choice — US-1.3
+- [x] T21 "Process obligations" wording (replaces "manual/organisational") — US-2.3, US-6.2
+- [x] T22 Sitemap crawling — US-1.2
+- [x] T23 Consent banners inside iframes (detect + reject flow) — US-5.1
+- [x] T24 Obligation detail view: law → checks → evidence — US-2.4
+- [ ] T25 Add gazette PDFs; add `quote` + `source` to every obligation; reconcile the draft register — waiting for PDFs
+
 ## v1.2 backlog (remaining)
 - [ ] Store official gazette PDFs in `docs/legal/`, quote exact clause text per obligation; legal review
 - [ ] Presidio (India recognisers) for value detection; Opengrep taint rules for real data flow

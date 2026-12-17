@@ -25,6 +25,8 @@ label{font-weight:600;display:block;margin:12px 0 4px}
 .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#eef1f6;min-width:120px}
 .bar i{display:block;height:100%}
 details summary{cursor:pointer}
+.modes{display:flex;gap:8px;flex-wrap:wrap}.mode{display:flex;align-items:center;gap:6px;border:1px solid #cbd3e1;border-radius:8px;padding:8px 14px;margin:0;font-weight:500;cursor:pointer}
+.mode:has(input:checked){border-color:var(--brand);background:#eef4ff}
 .risk{display:inline-block;padding:3px 10px;border-radius:6px;font-weight:700;font-size:12px;color:#fff}
 .risk.LOW{background:var(--ok)}.risk.MODERATE{background:#b8860b}.risk.HIGH{background:var(--major)}.risk.CRITICAL{background:var(--critical)}.risk.UNKNOWN{background:#8a94a6}
 a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}

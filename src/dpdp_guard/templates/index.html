@@ -5,22 +5,47 @@
 <div class="grid g2">
 <div class="card">
 <h1>New scan</h1><p class="muted">Scan source code, a live website, or both. Findings are mapped to DPDP obligations.</p>
-<form method="post" action="/scan">
+<form method="post" action="/scan" id="scanform">
+<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">What do you want to scan?</legend>
+<div class="modes">
+<label class="mode"><input type="radio" name="mode" value="website" checked> Website</label>
+<label class="mode"><input type="radio" name="mode" value="repo"> GitHub repository</label>
+<label class="mode"><input type="radio" name="mode" value="both"> Both</label>
+</div></fieldset>
+<div data-for="website both">
+<label for="site_url">Website URL</label>
+<input type="text" id="site_url" name="site_url" placeholder="https://www.example.in">
+</div>
+<div data-for="repo both">
 <label for="repo_url">GitHub repository URL</label>
 <input type="url" id="repo_url" name="repo_url" placeholder="https://github.com/org/repo">
 <label for="token">Access token <span class="muted">(private repos only — used once for cloning, never stored)</span></label>
 <input type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
-<label for="site_url">Website URL</label>
-<input type="text" id="site_url" name="site_url" placeholder="https://www.example.in">
+</div>
 <p style="margin-top:18px"><button class="btn" type="submit">Run DPDP scan</button></p>
 </form>
+<script>
+(() => {
+  const f = document.getElementById('scanform');
+  const sync = () => {
+    const m = f.mode.value;
+    f.querySelectorAll('[data-for]').forEach(d => {
+      const on = d.dataset.for.split(' ').includes(m);
+      d.hidden = !on;
+      d.querySelectorAll('input').forEach(i => { if (i.name !== 'token') i.required = on; });
+    });
+  };
+  f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', sync));
+  sync();
+})();
+</script>
 </div>
 <div class="card">
 <h2>What is checked</h2>
 <table>
 <tr><th>Code</th><td>Personal-data inventory (Aadhaar, PAN, bank, health, child data…), real identifiers in source (Verhoeff/Luhn validated), personal data in logs, secrets (Gitleaks), weak hashing, tracking/AI SDKs, rights &amp; consent-withdrawal endpoints, retention, audit logging, age-gate</td></tr>
 <tr><th>Website</th><td>Up to 10 pages crawled · trackers &amp; cookies before consent · <b>trackers after clicking Reject</b> · banner reject option &amp; preference centre · pre-ticked boxes · privacy notice contents · DPO/grievance · Indian-language availability · HTTPS &amp; headers</td></tr>
-<tr><th>Manual</th><td>Organisational obligations listed as an attestation checklist</td></tr>
+<tr><th>Process</th><td>Obligations about contracts, procedures and appointments, listed as a checklist for manual evidence</td></tr>
 </table>
 </div></div>
 {% if recent %}<div class="card"><h2>Scan history</h2><table>

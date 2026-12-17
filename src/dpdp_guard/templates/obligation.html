@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ o.id }} · DPDP Guard</title>{% include "_style.html" %}</head><body>
+<header><div class="logo">DPDP <span>Guard</span></div><div class="tag">Obligation detail</div><nav><a href="/scan/{{ scan_id }}">← Back to report</a></nav></header>
+<main>
+<div class="card">
+<p class="muted" style="margin:0">{{ o.theme }} · {{ o.ref }} · applies from {{ o.effective }}</p>
+<h1>{{ o.id }} — {{ o.summary }}
+<span class="pill {{ o.status }}">{{ 'PROCESS' if o.status == 'MANUAL' else o.status|replace('_',' ') }}</span></h1>
+</div>
+
+<div class="card"><h2>1. The law (official reference)</h2>
+{% if o.quote %}<blockquote style="margin:0;padding:10px 14px;background:#f2f4f8;border-left:4px solid var(--brand)">{{ o.quote }}</blockquote>
+<p class="muted">Source: {{ o.source or o.ref }}</p>
+{% else %}<p class="muted">Official text pending: the gazette PDFs of the DPDP Act 2023 and Rules 2025 are being added to <code>docs/legal/</code>. Reference: <b>{{ o.ref }}</b>.</p>{% endif %}
+<p class="muted" style="font-size:12px">Mapping status: {{ r.legal_review.status }} (rule pack {{ r.rulepack_version }}).</p></div>
+
+<div class="card"><h2>2. How it is checked</h2>
+{% if o.check == 'manual' %}<p>This is a <b>process obligation</b>: it concerns contracts, procedures or appointments, which cannot be seen in code or on a website. Collect documentary evidence for it.</p>
+{% elif not checks %}<p class="muted">No automated check is linked yet.</p>
+{% else %}<table><tr><th>Check</th><th>Target</th><th>Severity</th><th>Status</th></tr>
+{% for c in checks %}<tr><td><b>{{ c.rule.title }}</b><br><span class="muted mono">{{ c.id }}</span><div class="muted" style="font-size:12px">{{ c.rule.rationale }}</div></td>
+<td>{{ 'Code' if c.rule.target == 'repo' else 'Website' }}</td><td><span class="pill {{ c.rule.severity }}">{{ c.rule.severity }}</span></td>
+<td><span class="pill {{ c.status }}">{{ c.status|replace('_',' ') }}{{ ' ✓' if c.status == 'PASS' else (' ✗' if c.status == 'FAIL' else '') }}</span></td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px">Pass = every linked check evaluated and passed · Fail = any linked check failed · Not evaluated = target not scanned or condition does not apply.</p>{% endif %}
+</div>
+
+{% set ev = checks|selectattr('findings')|list %}
+{% if ev %}<div class="card"><h2>3. Evidence</h2>
+{% for c in ev %}<h3 style="font-size:14px;margin:12px 0 6px">{{ c.rule.title }} <span class="muted mono">{{ c.id }}</span></h3>
+<p style="font-size:13px;margin:0 0 6px"><b>Fix:</b> {{ c.rule.remediation }}</p>
+<table>{% for f in c.findings %}{% set e = f.evidence %}<tr><td class="mono">{{ e.file or e.url }}{% if e.line %}:{{ e.line }}{% endif %}</td><td><span class="snip mono">{{ e.snippet }}</span></td></tr>{% endfor %}</table>
+{% endfor %}</div>{% endif %}
+</main></body></html>

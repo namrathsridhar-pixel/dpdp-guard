@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PayQuick – sample site (iframe banner, sitemap-only notice)</title>
+<style>body{font-family:sans-serif;max-width:800px;margin:40px auto}
+#cmp{position:fixed;bottom:0;left:0;width:100%;height:90px;border:0}</style></head>
+<body><h1>PayQuick</h1><p>UPI payments made simple.</p>
+<!-- Seeded: banner inside an iframe; privacy notice only listed in sitemap.xml -->
+<iframe id="cmp" title="Cookie consent" srcdoc="<body style='background:#222;color:#fff;font-family:sans-serif'>We use cookies for analytics. <button onclick='parent.postMessage(&quot;reject&quot;,&quot;*&quot;)'>Reject all</button> <button>Accept all</button> <a href='#'>Manage preferences</a></body>"></iframe>
+<script>window.addEventListener('message',e=>{if(e.data==='reject'){document.getElementById('cmp').remove();localStorage.consent='reject'}});</script>
+</body></html>

@@ -12,7 +12,7 @@ from datetime import datetime
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import engine, storage
+from . import engine, rulepack, storage
 from .report import STEPS, env, public_json, render_html, render_pdf, run_scan, to_sarif
 
 app = FastAPI(title="DPDP Guard")
@@ -71,10 +71,16 @@ def index():
 
 
 @app.post("/scan")
-def start(request: Request, repo_url: str = Form(""), token: str = Form(""), site_url: str = Form("")):
+def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), token: str = Form(""),
+          site_url: str = Form("")):
     repo_url, token, site_url = repo_url.strip(), token.strip() or None, site_url.strip()
-    if not repo_url and not site_url:
-        raise HTTPException(400, "Provide a repository URL and/or a website URL")
+    if mode == "website":
+        repo_url, token = "", None
+    elif mode == "repo":
+        site_url = ""
+    need = {"website": [site_url], "repo": [repo_url], "both": [site_url, repo_url]}.get(mode)
+    if need is None or not all(need):
+        raise HTTPException(400, "Fill in the URL(s) for the selected scan type")
     if _rate_limited(request.client.host if request.client else "?"):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     scan_id = uuid.uuid4().hex[:10]
@@ -100,6 +106,19 @@ def view(scan_id: str):
     if row["status"] != "done":
         return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=STEPS)
     return render_html(row["report"], scan_id=scan_id)
+
+
+@app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)
+def obligation(scan_id: str, oid: str):
+    """US-2.4: law quote -> linked checks -> evidence."""
+    r = _done(scan_id)["report"]
+    o = next((o for o in r["obligations"] if o["id"] == oid), None)
+    if not o:
+        raise HTTPException(404, "Obligation not found")
+    rules = rulepack.load()["rules"]
+    checks = [{"id": rid, "rule": rules[rid], "status": r.get("rule_status", {}).get(rid, "NOT_EVALUATED"),
+               "findings": [f for f in r["findings"] if f["rule_id"] == rid]} for rid in o["rules"]]
+    return env.get_template("obligation.html").render(o=o, checks=checks, scan_id=scan_id, r=r)
 
 
 @app.get("/scan/{scan_id}/status")

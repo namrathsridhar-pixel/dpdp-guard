@@ -54,17 +54,17 @@
 <h2>DPDP obligations ({{ r.obligations|length }})</h2>
 <p class="muted" style="margin-top:-6px">
 <span class="pill PASS">PASS {{ oc.get('PASS',0) }}</span> <span class="pill FAIL">FAIL {{ oc.get('FAIL',0) }}</span>
-<span class="pill NOT_EVALUATED">NOT EVALUATED {{ oc.get('NOT_EVALUATED',0) }}</span> <span class="pill MANUAL">MANUAL {{ oc.get('MANUAL',0) }}</span>
+<span class="pill NOT_EVALUATED">NOT EVALUATED {{ oc.get('NOT_EVALUATED',0) }}</span> <span class="pill MANUAL">PROCESS {{ oc.get('MANUAL',0) }}</span>
 &nbsp;Score counts only automatically evaluated obligations, weighted by severity.</p>
 <table class="theme"><tr><th>Theme</th><th>Status</th><th style="width:42%">Obligations</th></tr>
 {% for theme, c in r.themes.items() %}{% set tot = c.values()|sum %}
 <tr><td>{{ theme }}</td><td><div class="bar" role="img" aria-label="{% for k,v in c.items() %}{{ k }} {{ v }} {% endfor %}">{% for st,colr in [('PASS','#1a7f37'),('FAIL','#c62828'),('NOT_EVALUATED','#b0b8c8'),('MANUAL','#6b7a99')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}"></i>{% endif %}{% endfor %}</div>
-<span class="muted" style="font-size:11px">{% for k,v in c.items() %}{{ k|replace('_',' ')|lower }} {{ v }}{{ ', ' if not loop.last }}{% endfor %}</span></td>
-<td>{% for o in r.obligations if o.theme == theme %}<span class="pill {{ o.status }}" title="{{ o.ref }} — {{ o.summary }}">{{ o.id }}{{ ' ✓' if o.status == 'PASS' else (' ✗' if o.status == 'FAIL' else '') }}</span> {% endfor %}</td></tr>
+<span class="muted" style="font-size:11px">{% for k,v in c.items() %}{{ 'process' if k == 'MANUAL' else k|replace('_',' ')|lower }} {{ v }}{{ ', ' if not loop.last }}{% endfor %}</span></td>
+<td>{% for o in r.obligations if o.theme == theme %}{% if scan_id and not printable %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}" style="text-decoration:none">{% endif %}<span class="pill {{ o.status }}" title="{{ o.ref }} — {{ o.summary }}">{{ o.id }}{{ ' ✓' if o.status == 'PASS' else (' ✗' if o.status == 'FAIL' else '') }}</span>{% if scan_id and not printable %}</a>{% endif %} {% endfor %}</td></tr>
 {% endfor %}</table>
 <details {% if printable %}open{% endif %} style="margin-top:12px"><summary><b>Obligation legend &amp; register</b></summary>
 <table class="legend"><tr><th>ID</th><th>Obligation</th><th>Reference</th><th>Check</th><th>Applies from</th><th>Status</th></tr>
-{% for o in r.obligations %}<tr><td>{{ o.id }}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td class="mono">{{ o.ref }}</td><td>{{ o.check }}</td><td>{{ o.effective }}</td><td><span class="pill {{ o.status }}">{{ o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
+{% for o in r.obligations %}<tr><td>{% if scan_id and not printable %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.id }}</a>{% else %}{{ o.id }}{% endif %}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td class="mono">{{ o.ref }}</td><td>{{ o.check }}</td><td>{{ o.effective }}</td><td><span class="pill {{ o.status }}">{{ 'PROCESS' if o.status == 'MANUAL' else o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
 </table></details>
 </div>
 
@@ -105,7 +105,7 @@
 <table>
 <tr><th>Final URL</th><td class="mono">{{ web.final_url }}</td></tr>
 <tr><th>Privacy notice</th><td class="mono">{{ web.privacy_url or 'not found' }}</td></tr>
-<tr><th>Consent banner</th><td>{% if web.consent_banner %}detected — buttons: {{ web.banner_buttons|join(', ') or 'none' }}{% else %}not detected{% endif %}</td></tr>
+<tr><th>Consent banner</th><td>{% if web.consent_banner %}detected{% if web.banner_location and web.banner_location != 'main' %} (inside iframe){% endif %} — buttons: {{ web.banner_buttons|join(', ') or 'none' }}{% else %}not detected{% endif %}</td></tr>
 <tr><th>Reject test</th><td>{% if web.reject_flow %}clicked “{{ web.reject_flow.button }}”: {{ web.reject_flow.trackers_after_reject|join(', ') or 'no trackers afterwards ✓' }}{% else %}not run{% endif %}</td></tr>
 <tr><th>Trackers before consent</th><td>{% for t in web.trackers %}{{ t.name }} <span class="muted mono">({{ t.host }})</span><br>{% else %}none{% endfor %}</td></tr>
 <tr><th>Cookies set</th><td>{{ web.cookies|length }} ({{ web.cookies|selectattr('tracker')|list|length }} tracking)</td></tr>
@@ -118,8 +118,8 @@
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono">{{ c.domain }}</td><td>{{ 'yes' if c.tracker }}</td><td>{{ 'yes' if c.third_party }}</td></tr>{% endfor %}</table></details>{% endif %}
 </div>{% endif %}
 
-<div class="card"><h2>Manual attestation checklist</h2>
-<p class="muted" style="margin-top:-6px">These obligations cannot be verified from code or a website. Collect evidence for each.</p>
+<div class="card"><h2>Process obligations — manual evidence</h2>
+<p class="muted" style="margin-top:-6px">These obligations are about contracts, procedures and appointments, so they cannot be verified from code or a website. Collect evidence for each.</p>
 <table><tr><th style="width:24px"></th><th>ID</th><th>Obligation</th><th>Reference</th></tr>
 {% for o in r.obligations if o.status == 'MANUAL' %}<tr><td>☐</td><td>{{ o.id }}</td><td>{{ o.summary }}</td><td class="mono">{{ o.ref }}</td></tr>{% endfor %}</table></div>
 
