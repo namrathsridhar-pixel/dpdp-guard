@@ -1,0 +1,75 @@
+# Cases and clocks (Step 20). Statutory deadlines cite their clause; "policy" deadlines are your own
+# targets where the law says "without delay" or gives none, and are labelled as policy, not law.
+version: 1.0.0
+types:
+  grievance:
+    label: Grievance
+    duty: P3
+    ref: s.13, Rule 14(3)
+    clock: {hours: 2160, basis: law, label: Respond within 90 days at most (or your shorter published period)}
+    milestones:
+      - {id: ack, label: Acknowledge the grievance}
+      - {id: investigate, label: Investigate and decide}
+      - {id: respond, label: Send the response, closes: true}
+  rights_access:
+    label: Rights request - access (s.11)
+    duty: P1
+    ref: s.11, s.13, Rule 14
+    clock: {hours: 2160, basis: law, label: Resolve within your published period (90 days at most)}
+    milestones:
+      - {id: verify, label: Verify the requester's identity}
+      - {id: compile, label: Compile the summary of personal data, processing and recipients}
+      - {id: respond, label: Send the summary, closes: true}
+  rights_correction:
+    label: Rights request - correction or erasure (s.12)
+    duty: P2
+    ref: s.12, s.13, Rule 14
+    clock: {hours: 2160, basis: law, label: Resolve within your published period (90 days at most)}
+    milestones:
+      - {id: verify, label: Verify the requester's identity}
+      - {id: change, label: Correct, complete, update or erase the data}
+      - {id: processors, label: Tell processors to do the same (s.8(7))}
+      - {id: respond, label: Confirm to the requester, closes: true}
+  rights_nomination:
+    label: Rights request - nomination (s.14)
+    duty: P4
+    ref: s.14, Rule 14
+    clock: {hours: 2160, basis: law, label: Resolve within your published period (90 days at most)}
+    milestones:
+      - {id: verify, label: Verify the requester's identity}
+      - {id: record, label: Record the nominee}
+      - {id: respond, label: Confirm to the requester, closes: true}
+  breach:
+    label: Personal data breach
+    duty: B3
+    ref: s.8(6), Rule 7
+    clock: {hours: 72, basis: law, from: aware, label: Detailed report to the Board within 72 hours of becoming aware}
+    milestones:
+      - {id: contain, label: Contain the breach and preserve logs}
+      - {id: cert_in, label: Report to CERT-In within 6 hours, if the CERT-In Directions apply to you, due_hours: 6, optional: true}
+      - {id: inform_people, label: Inform each affected person without delay (Rule 7(1))}
+      - {id: intimate_board, label: Send the first intimation to the Board without delay (Rule 7(2)(a))}
+      - {id: report_board, label: Send the detailed report to the Board (Rule 7(2)(b)), due_hours: 72, closes: true}
+    checklists:
+      inform_people:
+        - Description of the breach, including its nature, extent, timing and location
+        - The consequences likely to arise for the person
+        - The measures taken or being taken to mitigate the risk
+        - Safety measures the person can take
+        - Contact details of a person who can answer on your behalf
+      report_board:
+        - Updated and detailed information on the description in the first intimation
+        - The broad facts, circumstances and reasons that led to the breach
+        - Measures implemented or proposed to mitigate the risk
+        - Any findings about the person who caused the breach
+        - Remedial measures taken to prevent recurrence
+        - A report on the intimations given to affected persons
+  processor_stop:
+    label: Consent withdrawn - processors must stop
+    duty: C4
+    ref: s.6(6)
+    clock: {hours: 168, basis: policy, label: Your target - all processors confirm within 7 days (the Act says within a reasonable time)}
+    milestones:
+      - {id: stop_own, label: Stop processing in your own systems}
+      - {id: notify_processors, label: Tell every processor to stop}
+      - {id: receipts, label: Receive a stop receipt from every processor, closes: true}

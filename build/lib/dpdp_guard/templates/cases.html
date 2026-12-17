@@ -1,0 +1,28 @@
+{% extends "_base.html" %}
+{% block title %}Cases · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Cases</span></div>{% endblock %}
+{% block content %}
+<div class="card"><h1>Cases and clocks</h1>
+<p class="muted" style="margin-top:6px;max-width:780px">Grievances, rights requests, breaches and consent withdrawals, each with its deadline. Deadlines marked <b>law</b> come from the Act or Rules; <b>policy</b> deadlines are your own targets where the law says "without delay" or gives none. Every step is recorded in the audit log.</p></div>
+{% if can('case.manage') %}<form class="card" method="post" action="/cases"><h2>Open a case</h2>
+<div class="grid g3" style="margin-top:10px">
+<div class="field"><label for="c-type">Type</label><select class="input" id="c-type" name="type">{% for k, t in types.items() %}<option value="{{ k }}">{{ t.label }}</option>{% endfor %}</select></div>
+<div class="field"><label for="c-title">Title</label><input class="input" id="c-title" name="title" maxlength="200" placeholder="Short description, no personal data"></div>
+<div class="field"><label for="c-ref">Your reference</label><input class="input" id="c-ref" name="reference" maxlength="100" placeholder="e.g. ticket or request number"></div>
+<div class="field" data-for-type="breach"><label for="c-aware">Became aware at (breach only)</label><input class="input" id="c-aware" type="datetime-local" name="aware_at"><div class="hint">The 72-hour clock runs from this moment.</div></div>
+<div class="field" data-for-type="processor_stop"><label for="c-proc">Processors (comma-separated)</label><input class="input" id="c-proc" name="processors" maxlength="1000" placeholder="Acme Cloud, MailCo, AdNet"></div>
+</div>
+<p class="muted xs">Do not type the person's name, phone or other personal data here; use your reference number.</p>
+<button class="btn btn-primary" style="margin-top:8px">Open case</button></form>{% endif %}
+<div class="card"><h2>All cases</h2>
+<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Case</th><th style="width:220px">Type</th><th style="width:110px">Opened</th><th style="width:220px">Deadline</th><th style="width:90px">Status</th></tr></thead><tbody>
+{% for c in cases %}<tr><td><a class="rowlink" href="/cases/{{ c.id }}">{{ c.title }}</a>{% if c.data.reference %}<div class="muted xs">{{ c.data.reference }}</div>{% endif %}</td><td class="small">{{ types[c.type].label }}</td><td class="small">{{ c.opened }}</td>
+<td class="small">{% if c.status == 'open' %}<b style="color:{{ 'var(--fail)' if c.clock.overdue or (c.clock.left_hours or 999) < 24 else 'var(--ink)' }}">{% if c.clock.overdue %}Overdue{% else %}{{ c.clock.left_hours|round(0)|int }} h left{% endif %}</b> · {{ c.clock.due_text }} <span class="tag">{{ c.clock.basis }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{% if c.status == 'open' %}<span class="badge st-MANUAL"><span class="dot"></span>Open</span>{% else %}<span class="badge st-PASS"><span class="dot"></span>Closed</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No cases yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}
+{% block scripts %}<script>
+(() => { const t = document.getElementById('c-type'); if (!t) return;
+  const sync = () => document.querySelectorAll('[data-for-type]').forEach(d => d.hidden = d.dataset.forType !== t.value);
+  t.addEventListener('change', sync); sync(); })();
+</script>{% endblock %}

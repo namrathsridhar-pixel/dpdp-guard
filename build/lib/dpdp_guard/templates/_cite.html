@@ -1,0 +1,9 @@
+{% macro refs(ref, printable=False) %}{% for c in cite(ref) %}{% if c.url and not printable %}<a class="cite" href="{{ c.url }}" target="_blank" rel="noopener" title="Open the official {{ c.doc }} PDF{% if c.page %} at page {{ c.page }}{% endif %}">{{ c.label }} ↗</a>{% else %}<span class="cite">{{ c.label }}</span>{% endif %} {% endfor %}{% endmacro %}
+{% macro where(meta, e, printable=False) %}{% set u = src_link(meta, e) %}
+{%- if (e.file or '').startswith('(') %}{% set label = 'Whole codebase (no single line)' %}
+{%- elif e.file %}{% set label = e.file ~ (':' ~ e.line if e.line else '') %}
+{%- else %}{% set label = e.url %}{% endif -%}
+{% if u and not printable %}<a class="mono where" href="{{ u }}" target="_blank" rel="noopener" title="Open this location">{{ label }} ↗</a>{% else %}<span class="mono where{{ ' none' if not u }}">{{ label }}</span>{% endif %}{% endmacro %}
+{% macro status(s) %}<span class="badge st-{{ s }}"><span class="dot"></span>{{ {'PASS':'No match in checks run','FAIL':'Match found','NOT_EVALUATED':'Not checked','MANUAL':'Manual review'}.get(s, s) }}</span>{% endmacro %}
+{% macro sev(s) %}<span class="sev sev-{{ s }}">{{ s|title }}</span>{% endmacro %}
+{% macro astatus(d) %}{% set s = d.status if d else 'Needs evidence' %}{% set cls = {'Failing':'FAIL','Proved (system)':'PASS','Proved (document)':'PASS','Not applicable':'NOT_EVALUATED','Applicability unknown':'NOT_EVALUATED','Attested':'MANUAL','Risk accepted':'WARN','Needs evidence':'MANUAL'}[s] %}<span class="badge st-{{ cls }}"><span class="dot"></span>{{ s }}</span>{% if d and d.upcoming %} <span class="badge st-NOT_EVALUATED" title="Not counted until this date">Upcoming</span>{% endif %}{% endmacro %}

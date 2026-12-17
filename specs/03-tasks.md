@@ -259,16 +259,16 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   2. Customer-hosted pilot.
   3. Test the pricing tiers.
   4. Clear a new product name.
-- **Status:** ☐
+- **Status:** ◐ Item 1 built (`tests/test_benchmark.py`): synthetic shop (code + database), a processor contract missing the safeguards clause (cannot be accepted, stays unproved), and a withdrawn marketing purpose (case stays open and is flagged until every processor confirms). Items 2–4 are business decisions for the owner: pilot customer and hosting, pricing tiers, product name.
 
 Counsel review of the mapping runs in parallel; it is required before any "approved" claim.
 
 ---
 
 ## Later (each needs its own Step 1–4 before it is planned)
-- Database scanning.
+- ~~Database scanning.~~ Built in Step 17.
 - AI reading of privacy policies.
-- Uploading policy documents as evidence.
+- ~~Uploading policy documents as evidence.~~ Built in Step 18.
 - Logged-in pages.
 - GitHub login.
 - Cross-border transfers (X1).

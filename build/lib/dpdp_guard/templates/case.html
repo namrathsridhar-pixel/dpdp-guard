@@ -1,0 +1,39 @@
+{% extends "_base.html" %}
+{% block title %}{{ cs.title }} · Cases · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/cases">Cases</a><span>›</span><span>{{ cs.title }}</span></div>{% endblock %}
+{% block content %}
+<div class="card">
+<div class="muted small">{{ t.label }} · {{ t.ref }} · duty <span class="oid">{{ t.duty }}</span>{% if cs.data.reference %} · {{ cs.data.reference }}{% endif %}</div>
+<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px"><h1>{{ cs.title }}</h1>{% if cs.status == 'open' %}<span class="badge st-MANUAL"><span class="dot"></span>Open</span>{% else %}<span class="badge st-PASS"><span class="dot"></span>Closed</span>{% endif %}</div>
+{% if cs.status == 'open' %}<div class="callout {{ 'bad' if clock.overdue else 'info' }}" style="margin-top:12px" role="status"><div><b>{% if clock.overdue %}Overdue since {{ clock.due_text }}{% else %}{{ clock.left_hours }} hours left — due {{ clock.due_text }}{% endif %}</b><br><span class="small">{{ clock.label }} <span class="tag">{{ clock.basis }}</span></span></div></div>{% endif %}
+</div>
+
+<div class="card"><h2>Steps</h2>
+{% for m in ms %}<div class="evrow" style="margin-top:10px">
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">{% if m.done %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% elif m.overdue %}<span class="badge st-FAIL"><span class="dot"></span>Overdue</span>{% else %}<span class="badge st-NOT_EVALUATED"><span class="dot"></span>To do</span>{% endif %}
+<b>{{ m.label }}</b>{% if m.optional %} <span class="muted small">(if it applies)</span>{% endif %}{% if m.due_text and not m.done %} <span class="muted small">· due {{ m.due_text }}</span>{% endif %}</div>
+{% if m.done %}<div class="muted xs" style="margin-top:4px">By {{ m.done.by }}{% if m.done.note %} — {{ m.done.note }}{% endif %}</div>
+{% elif cs.status == 'open' and can('case.manage') %}<form method="post" action="/cases/{{ cs.id }}/milestone" style="margin-top:8px"><input type="hidden" name="milestone" value="{{ m.id }}">
+{% if m.checklist %}<fieldset style="border:0;padding:0;margin:0 0 6px"><legend class="small"><b>The message must include</b></legend>{% for i in m.checklist %}<label class="small" style="display:flex;gap:8px;margin:3px 0"><input type="checkbox" name="check__{{ loop.index }}" required>{{ i }}</label>{% endfor %}</fieldset>{% endif %}
+<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" name="note" maxlength="500" placeholder="Note (what was sent, where it is filed)" style="flex:1;min-width:220px" aria-label="Note for {{ m.label }}"><button class="btn btn-sm">Mark done</button></div></form>{% endif %}
+</div>{% endfor %}
+</div>
+
+{% if cs.type == 'processor_stop' %}<div class="card"><h2>Stop receipts</h2>
+<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Processor</th><th>Receipt</th></tr></thead><tbody>
+{% for p, rcpt in cs.data.processors.items() %}<tr><td><b>{{ p }}</b></td><td>{% if rcpt %}<span class="badge st-PASS"><span class="dot"></span>Received</span> <span class="muted xs">by {{ rcpt.by }}{% if rcpt.note %} — {{ rcpt.note }}{% endif %}</span>
+{% elif can('case.manage') %}<form method="post" action="/cases/{{ cs.id }}/receipt" style="display:flex;gap:6px"><input type="hidden" name="processor" value="{{ p }}"><input class="input" name="note" placeholder="Where the receipt is filed" maxlength="300" aria-label="Receipt note for {{ p }}"><button class="btn btn-sm">Record receipt</button></form>{% else %}<span class="muted">Waiting</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="2" class="muted">No processors listed.</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+
+<div class="card" id="outbox"><h2>Outgoing actions</h2>
+<p class="muted small">Nothing is sent automatically. A request waits here until someone approves it{% if auth_mode == 'oidc' %} (not the person who asked){% endif %}. Notices to people and to the Board are sent by you, outside this tool.</p>
+{% for o in outbox %}<div class="evrow" style="margin-top:8px"><b>{{ o.channel|capitalize }}</b>: {{ o.payload.summary }} <span class="badge st-{{ {'pending':'MANUAL','sent':'PASS','failed':'FAIL','rejected':'NOT_EVALUATED'}[o.status] }}"><span class="dot"></span>{{ o.status|capitalize }}</span>
+<div class="muted xs">Requested by {{ o.requested_by }} · {{ o.when }}{% if o.approved_by %} · decided by {{ o.approved_by }}{% endif %}{% if o.result %} · {{ o.result }}{% endif %}</div>
+{% if o.status == 'pending' and can('case.manage') %}<form method="post" action="/outbox/{{ o.id }}/decide" style="display:flex;gap:8px;margin-top:6px"><button class="btn btn-sm btn-primary" name="decision" value="approve" {% if not ticket_enabled %}disabled title="No ticketing webhook configured"{% endif %}>Approve and send</button><button class="btn btn-sm" name="decision" value="reject">Reject</button></form>{% endif %}</div>
+{% else %}<p class="muted small">None.</p>{% endfor %}
+{% if can('case.manage') %}<form method="post" action="/cases/{{ cs.id }}/ticket" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><input class="input" name="summary" required minlength="5" maxlength="300" placeholder="Ticket summary for your service desk (no personal data)" style="flex:1;min-width:260px" aria-label="Ticket summary"><button class="btn btn-sm">Request a ticket</button></form>
+{% if not ticket_enabled %}<p class="muted xs" style="margin-top:6px">To send tickets, set DPDP_TICKET_WEBHOOK_URL to your Jira, ServiceNow or other https webhook.</p>{% endif %}{% endif %}
+</div>
+
+<div class="card"><h2>History</h2><ul class="small" style="margin:8px 0 0 18px">{% for e in cs.events %}<li><span class="muted">{{ e.when }}</span> · {{ e.actor }} · {{ e.kind }}{% if e.detail %} — {{ e.detail }}{% endif %}</li>{% endfor %}</ul></div>
+{% endblock %}

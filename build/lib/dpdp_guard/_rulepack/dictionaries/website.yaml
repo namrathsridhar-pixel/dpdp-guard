@@ -1,0 +1,60 @@
+# Website checks: privacy-link discovery, notice phrases (English + Hindi starter set), consent banner, trackers.
+privacy_link: ['privacy', 'data protection', 'data-protection', 'गोपनीयता', 'निजता']
+notice_phrases:
+  WEB-NOT-002: ['personal data we collect', 'information we collect', 'data we collect', 'categories of personal data', 'purpose', 'we use your', 'how we use', 'एकत्र']
+  WEB-NOT-003: ['withdraw your consent', 'withdraw consent', 'withdrawal of consent', 'revoke your consent', 'opt out', 'opt-out', 'सहमति वापस']
+  WEB-NOT-004: ['right to access', 'access your', 'correct', 'erasure', 'delete your', 'your rights', 'rights of the data principal', 'अधिकार']
+  WEB-NOT-005: ['data protection board', 'डेटा संरक्षण बोर्ड']
+  WEB-DPO-001: ['data protection officer', 'grievance officer', 'dpo@', 'privacy officer', 'contact us', 'शिकायत अधिकारी']
+  WEB-GRV-001: ['grievance', 'complaint', 'शिकायत']
+  WEB-DPR-004: ['nominate', 'nominee', 'nomination']
+  WEB-NOT-007: ['share', 'sharing', 'disclose', 'disclosure', 'third part', 'service provider', 'processor', 'साझा']
+  WEB-NOT-008: ['retain', 'retention', 'how long', 'stored for', 'delete your data after', 'erase', 'प्रतिधारण']
+  WEB-NOT-009: ['security', 'encrypt', 'safeguard', 'protect your', 'access control', 'सुरक्षा']
+  WEB-NOT-010: ['outside india', 'cross-border', 'cross border', 'transfer', 'other countries', 'overseas', 'international', 'भारत के बाहर']
+  WEB-NOT-011: ['children', 'child', 'minor', 'under 18', 'under the age', 'parental consent', 'guardian', 'बच्च']
+reject_buttons: ['reject all', 'reject', 'decline', 'deny', 'necessary only', 'only necessary', 'essential only', 'only essential', 'refuse', 'disagree', 'अस्वीकार']
+accept_buttons: ['accept all', 'accept', 'agree', 'allow all', 'allow', 'got it', 'ok', 'i understand', 'स्वीकार']
+preference_buttons: ['manage', 'preferences', 'customi', 'settings', 'choices', 'options', 'प्राथमिकता']
+crawl_priority: [privacy, cookie, contact, grievance, complaint, terms, legal, data-protection, dpo, signup, sign-up, register, login, account, about, support, help]
+indian_language_names: ['हिन्दी', 'हिंदी', 'hindi', 'বাংলা', 'bengali', 'తెలుగు', 'telugu', 'मराठी', 'marathi', 'தமிழ்', 'tamil', 'ગુજરાતી', 'gujarati', 'ಕನ್ನಡ', 'kannada', 'മലയാളം', 'malayalam', 'ଓଡ଼ିଆ', 'odia', 'ਪੰਜਾਬੀ', 'punjabi', 'اردو', 'urdu', 'অসমীয়া', 'assamese']
+consent_banner: ['cookie', 'consent', 'accept all', 'reject all', 'manage preferences', 'we use cookies', 'सहमति']
+consent_checkbox_words: ['agree', 'consent', 'marketing', 'newsletter', 'promotional', 'offers', 'share my data']
+indian_langs: [en, hi, bn, te, mr, ta, ur, gu, kn, ml, or, pa, as, mai, sat, ks, ne, sd, kok, doi, mni, brx, sa]
+pii_input_hints: [email, phone, mobile, tel, name, address, dob, birth, aadhaar, aadhar, pan, pincode]
+security_headers: [strict-transport-security, content-security-policy, x-content-type-options, x-frame-options]
+# Curated tracker domains (own list, no third-party licence).
+trackers:
+  google-analytics.com: Google Analytics
+  googletagmanager.com: Google Tag Manager
+  analytics.google.com: Google Analytics
+  doubleclick.net: Google Ads (DoubleClick)
+  googleadservices.com: Google Ads
+  googlesyndication.com: Google AdSense
+  connect.facebook.net: Meta Pixel
+  facebook.com/tr: Meta Pixel
+  hotjar.com: Hotjar
+  clarity.ms: Microsoft Clarity
+  bat.bing.com: Microsoft Ads
+  mixpanel.com: Mixpanel
+  segment.com: Segment
+  cdn.segment.com: Segment
+  amplitude.com: Amplitude
+  clevertap: CleverTap
+  moengage: MoEngage
+  webengage: WebEngage
+  snap.licdn.com: LinkedIn Insight
+  ads.linkedin.com: LinkedIn Ads
+  analytics.twitter.com: X/Twitter Ads
+  static.ads-twitter.com: X/Twitter Ads
+  tiktok.com/i18n/pixel: TikTok Pixel
+  analytics.tiktok.com: TikTok Pixel
+  criteo: Criteo
+  taboola.com: Taboola
+  outbrain.com: Outbrain
+  scorecardresearch.com: Comscore
+  quantserve.com: Quantcast
+  yandex.ru/metrika: Yandex Metrica
+  mc.yandex.ru: Yandex Metrica
+  newrelic.com: New Relic
+  posthog.com: PostHog
