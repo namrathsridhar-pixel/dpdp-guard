@@ -1,7 +1,7 @@
 # DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
 # Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
 # breach & children (up to Rs 200 cr) -> CRITICAL; other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
-version: 1.1.0
+version: 1.2.0
 rules:
   # ---------------- Repository (code) ----------------
   - id: CODE-SEC-001
@@ -272,6 +272,38 @@ rules:
     ref: [s.6(1)]
     rationale: Pre-ticked boxes are not a clear affirmative action.
     remediation: Leave consent checkboxes unticked by default.
+  - id: WEB-CON-004
+    target: website
+    title: Trackers still load after consent is rejected
+    severity: CRITICAL
+    obligations: [C1, C3]
+    ref: [s.6(1), s.6(4), s.6(6)]
+    rationale: After the user rejects, processing for those purposes must not happen.
+    remediation: Wire the Reject choice to your tag manager / consent mode so analytics and ads tags never fire.
+  - id: WEB-CON-005
+    target: website
+    title: Consent banner has no reject option
+    severity: MAJOR
+    obligations: [C1, C3]
+    ref: [s.6(1), s.6(4)]
+    rationale: Consent must be free; refusing (and withdrawing) must be as easy as accepting.
+    remediation: Add a "Reject all" / "Necessary only" button with the same prominence as "Accept".
+  - id: WEB-CON-006
+    target: website
+    title: No purpose-wise preference centre
+    severity: MINOR
+    obligations: [C1]
+    ref: [s.6(1)]
+    rationale: Consent must be specific to each purpose.
+    remediation: Offer per-purpose toggles (analytics, marketing, personalisation) in a preference centre.
+  - id: WEB-NOT-012
+    target: website
+    title: No Indian-language version of the site or notice
+    severity: MINOR
+    obligations: []
+    ref: [s.5(3)]
+    rationale: Principals may access the notice in English or any Eighth Schedule language.
+    remediation: Offer the notice in Hindi and other relevant Eighth Schedule languages, with a visible language switch.
   - id: WEB-DPO-001
     target: website
     title: No DPO / contact person published

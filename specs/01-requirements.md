@@ -69,3 +69,58 @@ Database scanning · user accounts / scan history · CI/PR quality gate · deep 
 - AC-3 PDF and JSON downloads work from the dashboard.
 - AC-4 No unmasked identifier or secret value appears in any output.
 - AC-5 Unit tests for validators (Verhoeff, Luhn, PAN) pass.
+
+---
+
+# v1.1 — Hardening release (review findings)
+
+Source: PM / design / architecture review of v1.0 (overall ≈ 6.5/10). Goal: close every gap that can be closed in software.
+
+## Product
+- FR-11.1 **Risk band** from score and severities: LOW (≥ 80, no BLOCKER), MODERATE (60–79), HIGH (40–59 or any BLOCKER), CRITICAL (< 40).
+- FR-11.2 **Executive summary** in plain language at the top of dashboard and PDF (generated deterministically from results).
+- FR-11.3 **Top 5 fixes**: failing rules ranked by severity × occurrences, each with the fix and the obligations it closes.
+- FR-11.4 **Effective-date countdown**: each obligation carries `effective` (default 2027-05-13; consent managers 2026-11-13); report shows days remaining.
+- FR-11.5 **Scan history** persisted (SQLite); list of past scans on the home page.
+- FR-11.6 **Re-scan comparison**: versus the previous scan of the same targets — score delta, fixed findings, new findings.
+- FR-11.7 **Suppress false positives**: mark a finding as "not an issue" with a reason; suppressed findings are excluded from score in later scans of the same target and listed separately.
+- FR-11.8 **Mapping status** shown in every report: rule-pack version and "draft — pending legal review" until `legal_review.status: approved` in the rule pack.
+
+## Website depth
+- FR-12.1 **Multi-page crawl**: up to `DPDP_MAX_PAGES` (default 10) same-site pages, prioritising privacy, cookie, contact, grievance, terms, sign-up/login pages.
+- FR-12.2 **Consent interaction**: in a fresh browser, click the banner's reject/necessary-only button, reload, and flag trackers still loading (WEB-CON-004, CRITICAL).
+- FR-12.3 Flag a banner with **no reject option** (WEB-CON-005, MAJOR) and **no preference centre** (WEB-CON-006, MINOR).
+- FR-12.4 Flag a notice with **no Indian-language version** (WEB-NOT-012, MINOR best practice).
+- FR-12.5 DPO / grievance phrases are searched across privacy, contact and grievance pages.
+- FR-12.6 Forms and pre-ticked boxes checked on every crawled page.
+
+## Code accuracy
+- FR-13.1 Log statements spanning several lines are analysed as one statement.
+- FR-13.2 Repository limits: max size `DPDP_MAX_REPO_MB` (default 500), max files 20 000, clone timeout 180 s.
+
+## Platform
+- FR-14.1 Scans run in a bounded worker pool (`DPDP_WORKERS`, default 2); jobs survive page reloads; jobs interrupted by restart are marked failed.
+- FR-14.2 Optional access control: when `DPDP_PASSWORD` is set, all pages except `/healthz` need HTTP Basic auth.
+- FR-14.3 Rate limit: `DPDP_RATE_PER_HOUR` scans per client IP (default 20).
+
+## Developer workflow
+- FR-15.1 **SARIF 2.1.0** export (dashboard download + CLI).
+- FR-15.2 CLI **quality gate**: `--fail-on BLOCKER|CRITICAL|MAJOR|MINOR` → exit code 1 when an unsuppressed finding at or above that level exists.
+- FR-15.3 **GitHub Action** (`action.yml`) to run the scan in CI and upload SARIF.
+
+## Design
+- FR-16.1 Findings filter (severity, target) and text search.
+- FR-16.2 Step-by-step scan progress with live status (`aria-live`).
+- FR-16.3 Obligation legend printed in the report (no hover-only meaning).
+- FR-16.4 Responsive layout (≤ 800 px single column); visible keyboard focus; colour is never the only signal (labels on pills).
+
+## Not solvable in software (tracked)
+- Legal review of the mapping and gazette clause text (`docs/legal/README.md`).
+- Customer validation with 3–5 pilots.
+- Presidio / Opengrep integration and precision-recall benchmark (v1.2).
+
+## Acceptance (v1.1)
+- AC-11 Sample site: crawl finds privacy page; reject-click flow runs; WEB-CON-005/006 behave per banner.
+- AC-12 Second scan of same target shows comparison; suppressing a finding removes it from the next scan's score.
+- AC-13 `dpdp-guard scan --fail-on CRITICAL` exits 1 on `demo/sample-app`, writes valid SARIF.
+- AC-14 With `DPDP_PASSWORD` set, `/` returns 401 without credentials.

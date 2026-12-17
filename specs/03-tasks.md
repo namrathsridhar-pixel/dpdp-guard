@@ -15,7 +15,17 @@
 ## v1.0.1
 - [x] T11 Notice best-practice checks: sharing, retention, security, cross-border, children (WEB-NOT-007..011) — FR-3.4a
 
-## v1.1 backlog
+## v1.1 hardening (from review)
+- [x] T12 Risk band, executive summary, top fixes, countdown, mapping status — FR-11.1–11.4, 11.8
+- [x] T13 SQLite storage, history, comparison, suppressions — FR-11.5–11.7
+- [x] T14 Crawl, consent reject flow, banner/preference checks, Indian-language check — FR-12
+- [x] T15 Multi-line logs, repo limits — FR-13
+- [x] T16 Worker pool, basic auth, rate limit — FR-14
+- [x] T17 SARIF, --fail-on gate, GitHub Action — FR-15
+- [x] T18 UI: filters, progress, legend, responsive, a11y — FR-16
+- [x] T19 docs/legal process — tracked item
+
+## v1.2 backlog (remaining)
 - [ ] Store official gazette PDFs in `docs/legal/`, quote exact clause text per obligation; legal review
 - [ ] Presidio (India recognisers) for value detection; Opengrep taint rules for real data flow
 - [ ] Database scanning (Postgres/MySQL schema + sampling)
