@@ -1,7 +1,7 @@
 # DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
 # Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
 # breach & children (up to Rs 200 cr) -> CRITICAL; other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
-version: 1.3.0
+version: 1.4.0
 rules:
   # ---------------- Repository (code) ----------------
   - id: CODE-SEC-001
@@ -336,3 +336,53 @@ rules:
     ref: [s.5, s.6]
     rationale: Each collection point needs notice and consent.
     remediation: Link the privacy notice and consent control next to this form.
+
+  # ---------------- Database ----------------
+  - id: DB-SEC-001
+    target: database
+    title: Personal identifiers stored readable in the database
+    severity: CRITICAL
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: Sampled values in this column pass the checksum or format checks for real identifiers (Aadhaar, PAN, card, phone, passport, voter ID) and are stored as plain text.
+    remediation: Encrypt the column (application-level or database TDE plus column encryption), or replace values with tokens and keep the mapping in a separate vault. Mask in every read path that does not need the full value.
+  - id: DB-SEC-002
+    target: database
+    title: Sensitive column with no sign of encryption or hashing
+    severity: MAJOR
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: The column name indicates sensitive personal data (financial, health, identity, credential) and neither its name nor its sample shows protection.
+    remediation: Confirm how the column is protected. Hash passwords and OTPs with a slow salted hash (Argon2, bcrypt); encrypt or tokenise identity and financial data.
+  - id: DB-SEC-003
+    target: database
+    title: Personal identifiers in log or audit tables
+    severity: CRITICAL
+    obligations: [S1, S3]
+    ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(c)]
+    rationale: Log-like tables are widely read and long-lived; readable identifiers there defeat access control and masking.
+    remediation: Store a reference ID or masked value in logs instead of the identifier; purge existing rows.
+  - id: DB-RET-001
+    target: database
+    title: Personal data table without a timestamp for retention
+    severity: MAJOR
+    obligations: [R1]
+    ref: [s.8(7), Rule 8]
+    rationale: Without a created, updated or expiry column there is no way to find records whose purpose is served, so erasure cannot be applied.
+    remediation: Add created_at / last_activity_at (and an expiry or retention class) and run a scheduled erasure job.
+  - id: DB-CHD-001
+    target: database
+    title: Age or child data stored without a parental-consent record
+    severity: MAJOR
+    obligations: [K1]
+    ref: [s.9(1), Rule 10]
+    rationale: The table stores date of birth, age or guardian data but has no column recording verifiable parental consent.
+    remediation: Record parental consent (method, time, verifier) for every child account, linked to this table.
+  - id: DB-INV-001
+    target: database
+    title: Table holding personal data
+    severity: INFO
+    obligations: []
+    ref: [s.8(1)]
+    rationale: Inventory of where personal data lives, for your record of processing.
+    remediation: Confirm the purpose, owner and retention period for this table.

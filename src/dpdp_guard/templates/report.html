@@ -31,6 +31,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 <a class="btn btn-sm" href="/">New scan</a>{% endif %}{% endblock %}
 
 {% block content %}{% set _rep = true %}
+{% set dbi = r.inventory.get('database') %}{% set nsrc = [web, repo, dbi]|select|list|length %}
+{% set SRC = {'repo':'Code','website':'Website','database':'Database'} %}
 {% set issues = r.findings|rejectattr('severity','equalto','INFO')|list %}
 {% set infos = r.findings|selectattr('severity','equalto','INFO')|list %}
 {% set rids = [] %}{% for f in issues %}{% if f.rule_id not in rids %}{% set _ = rids.append(f.rule_id) %}{% endif %}{% endfor %}
@@ -43,12 +45,13 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="card rep-card">
 <div class="rep-h"><div style="min-width:0;flex:1">
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1><span class="risk {{ r.risk }}">{% if incomplete %}Scan incomplete{% else %}{{ r.risk|title }} risk{% endif %}</span></div>
-{% if r.meta.get('run_state') == 'incomplete' %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan incomplete: no result is given.</b> Missing evidence is never treated as a pass.<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ 'Repository' if k == 'repo' else 'Website' }}: {{ v.reason }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% if r.meta.get('run_state') == 'incomplete' %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan incomplete: no result is given.</b> Missing evidence is never treated as a pass.<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason }}</li>{% endfor %}</ul></div></div>{% endif %}
 <div class="target">{% if r.meta.repo_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}{% endif %}
 {% if r.meta.repo_url and r.meta.site_url %}<span class="muted"> · </span>{% endif %}
+{% if r.meta.get('db_label') %}{% if r.meta.repo_url or r.meta.site_url %}<span class="muted"> · </span>{% endif %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg><span class="wrap mono">{{ r.meta.db_label }}</span>{% endif %}
 {% if r.meta.site_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}{% endif %}</div>
 <div class="muted small" style="margin-top:8px">Scanned {{ r.meta.scanned_at }}
-{%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} files{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}
+{%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} files{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
  · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically · <details class="small sdet" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
 <div class="muted xs" style="margin-top:6px">DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
 {{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}
@@ -114,14 +117,14 @@ a.rowlink{color:var(--ink);font-weight:500}
 <label class="sr" for="q">Search issues</label><input type="search" class="search" id="q" placeholder="Search by title, rule ID, file or page" autocomplete="off">
 <button type="button" class="btn fbtn" id="fbtn" aria-expanded="false" aria-controls="fbox">Filters</button>
 <div class="fbox" id="fbox"><label class="sr" for="fsev">Severity</label><select id="fsev"><option value="ALL">All severities</option>{% for s in SEVS if gcount[s] %}<option value="{{ s }}">{{ s|title }} ({{ gcount[s] }})</option>{% endfor %}</select>
-{% if web and repo %}<label class="sr" for="fsrc">Source</label><select id="fsrc"><option value="all">Code and website</option><option value="repo">Code</option><option value="website">Website</option></select>{% endif %}</div>
+{% if nsrc > 1 %}<label class="sr" for="fsrc">Source</label><select id="fsrc"><option value="all">All sources</option>{% if repo %}<option value="repo">Code</option>{% endif %}{% if web %}<option value="website">Website</option>{% endif %}{% if dbi %}<option value="database">Database</option>{% endif %}</select>{% endif %}</div>
 <span class="muted small" id="icount" aria-live="polite">{{ ordered|length }} issues · {{ issues|length }} matches</span></div>{% endif %}
 {% if not ordered %}<div class="empty">{% if incomplete %}<div class="big">Nothing was checked</div>The scan did not complete, so the absence of issues means nothing. See the notice at the top.{% else %}<div class="big">No issues detected in the checks that ran.</div>Duties that need manual evidence are listed under Manual review.{% endif %}</div>
 {% else %}
 <div class="table-wrap"><table class="itable"><thead><tr><th class="c-sev" style="width:110px">Severity</th><th>Issue</th><th class="c-src" style="width:110px">Source</th><th style="width:90px">Matches</th></tr></thead><tbody id="ibody">
 {% for g in ordered %}{% set f0 = g.f %}<tr class="row" data-rid="{{ g.rid }}" data-sev="{{ f0.severity }}" data-tgt="{{ f0.target }}" data-q="{{ (ui_rule(g.rid,'title',f0.title) ~ ' ' ~ f0.title ~ ' ' ~ g.rid ~ ' ' ~ (g['items']|map(attribute='evidence')|map('tojson')|join(' ')))|lower }}">
 <td class="c-sev">{{ sev(f0.severity) }}</td><td><span class="msev">{{ sev(f0.severity) }}</span><button type="button" class="ttl" data-open="{{ g.rid }}" aria-haspopup="dialog">{{ ui_rule(g.rid, 'title', f0.title) }}</button><div class="muted xs mono">{{ g.rid }}</div></td>
-<td class="c-src small">{{ 'Code' if f0.target == 'repo' else 'Website' }}</td><td>{{ g['items']|length }}</td></tr>{% endfor %}
+<td class="c-src small">{{ SRC.get(f0.target, f0.target) }}</td><td>{{ g['items']|length }}</td></tr>{% endfor %}
 <tr id="inone" hidden><td colspan="4"><div class="empty" style="padding:20px"><div class="big">No issues match these filters.</div><button type="button" class="btn btn-sm" id="iclear">Clear filters</button></div></td></tr>
 </tbody></table></div>
 {% endif %}
@@ -144,7 +147,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if live %}<details class="noprint" style="margin-top:12px"><summary><b class="small">More actions</b></summary>
 <form method="post" action="/scan/{{ scan_id }}/exclude" class="exclude" style="margin-top:10px">
 <input type="hidden" name="rule_id" value="{{ g.rid }}">
-<p class="small" style="margin:0 0 6px"><b>Exclude matching findings for this organisation</b><br><span class="muted">Every match of this check on this {{ 'repository' if f0.target == 'repo' else 'website' }} will be left out of future scans and listed as excluded. The legal duty itself stays in the report.</span></p>
+<p class="small" style="margin:0 0 6px"><b>Exclude matching findings for this organisation</b><br><span class="muted">Every match of this check on this {{ {'repo':'repository','website':'website','database':'database'}.get(f0.target) }} will be left out of future scans and listed as excluded. The legal duty itself stays in the report.</span></p>
 <label class="small" for="why-{{ g.rid }}">Reason (kept as an audit note, required)</label>
 <textarea class="input" id="why-{{ g.rid }}" name="reason" required minlength="5" maxlength="300" rows="3" style="height:auto;padding:8px;width:100%"></textarea>
 <button class="btn btn-sm" type="submit" style="margin-top:8px">Exclude from future scans</button></form></details>{% endif %}
@@ -193,8 +196,9 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 <section class="panel" id="p-evidence" role="tabpanel" aria-labelledby="t-evidence" {% if not printable %}hidden{% endif %}>
 <h2 class="print-h">Scan evidence</h2>
-{% if not printable and web and repo %}<div class="chips noprint" role="group" aria-label="Evidence source" style="margin-bottom:12px"><button type="button" class="chip" data-ev="website" aria-pressed="true">Website</button><button type="button" class="chip" data-ev="code" aria-pressed="false">Code</button></div>{% endif %}
-{% if not web and not repo %}<div class="card"><div class="empty"><div class="big">No evidence was collected</div>The scan did not complete.</div></div>{% endif %}
+{% set evs = [('website', web), ('code', repo), ('database', dbi)]|selectattr(1)|map(attribute=0)|list %}
+{% if not printable and evs|length > 1 %}<div class="chips noprint" role="group" aria-label="Evidence source" style="margin-bottom:12px">{% for e in evs %}<button type="button" class="chip" data-ev="{{ e }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ {'website':'Website','code':'Code','database':'Database'}[e] }}</button>{% endfor %}</div>{% endif %}
+{% if not evs %}<div class="card"><div class="empty"><div class="big">No evidence was collected</div>The scan did not complete.</div></div>{% endif %}
 {% if web %}<div class="evsub" id="ev-website">
 <div class="grid g-main">
 <div class="card"><h2>What we observed on the website</h2>
@@ -214,7 +218,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if web.cookies %}<div class="card section"><h2 style="margin-bottom:12px">Cookies</h2><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third party</th></tr></thead><tbody>
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono wrap">{{ c.domain }}</td><td>{{ 'Yes' if c.tracker else '—' }}</td><td>{{ 'Yes' if c.third_party else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
-{% if repo %}<div class="evsub" id="ev-code" {% if web and not printable %}hidden{% endif %}>
+{% if repo %}<div class="evsub" id="ev-code" {% if evs[0] != 'code' and not printable %}hidden{% endif %}>
 <div class="card"><div class="card-h"><div><h2>Personal data found in the code</h2><p class="muted small">Field and variable names that look like personal data — a starting point for your data inventory.</p></div></div>
 {% if repo.pii_fields %}<div class="table-wrap"><table class="table"><thead><tr><th>Category</th><th style="width:80px">Uses</th><th>Example names</th><th>Files</th></tr></thead><tbody>
 {% for p in repo.pii_fields %}<tr><td><b>{{ p.label }}</b>{% if p.sensitive %} <span class="badge st-FAIL">Sensitive</span>{% endif %}{% if p.child %} <span class="badge" style="color:var(--major);background:#fff7ed;border-color:#fed7aa">Child</span>{% endif %}</td>
@@ -224,6 +228,15 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="table-wrap"><table class="table"><thead><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Declared in</th></tr></thead><tbody>
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
+{% if dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
+<div class="card"><div class="card-h"><div><h2>Personal data found in the database</h2><p class="muted small">{{ dbi.label }} · {{ r.stats.database.tables_scanned }} tables read, {{ r.stats.database.tables_with_personal_data }} hold personal data · {{ r.stats.database.seconds }}s · read-only, up to 100 sampled values per column. Only counts and masked examples are kept.</p></div></div>
+{% for t in dbi.tables %}<details class="mr-row" {% if printable %}open{% endif %}><summary><span class="oid" style="min-width:auto">{{ t.columns|length }}</span><div style="min-width:0;flex:1"><b class="mono">{{ t.name }}</b><div class="muted xs">about {{ '{:,}'.format(t.rows_estimate) }} rows · {{ t.columns|map(attribute='name')|join(', ') }}</div></div><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
+<div class="table-wrap" style="margin:0 0 14px"><table class="table"><thead><tr><th>Column</th><th>From the name</th><th>From sampled values</th><th>Protection hint</th></tr></thead><tbody>
+{% for c in t.columns %}<tr><td class="mono">{{ c.name }} <span class="muted xs">{{ c.type }}</span></td><td>{{ c.label or '—' }}{% if c.sensitive %} <span class="badge st-FAIL">Sensitive</span>{% endif %}{% if c.child %} <span class="badge" style="color:var(--major);background:#fff7ed;border-color:#fed7aa">Child</span>{% endif %}</td>
+<td class="small">{% for k, v in c['values'].items() %}<div>{{ k|replace('_',' ')|title }}: {{ v.count }} of {{ c.sampled }} <span class="mono muted">{{ v.example }}</span></div>{% else %}<span class="muted">None confirmed</span>{% endfor %}</td>
+<td class="small">{{ 'Looks encrypted, hashed or tokenised' if c.protected else '—' }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% else %}<div class="empty"><div class="big">No personal data found in the tables read</div>This is not proof that none exists: only names and a small sample were checked.</div>{% endfor %}
+</div></div>{% endif %}
 {% if infos %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues and do not affect the score.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th></tr></thead><tbody>
 {% for f in infos %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }} <div class="muted xs mono">{{ f.rule_id }}</div></td><td>{% if f.evidence.file or f.evidence.url %}{{ where(r.meta, f.evidence, printable) }}{% endif %}</td><td>{% if f.evidence.snippet %}<code class="code" style="margin:0">{{ f.evidence.snippet }}</code>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
@@ -240,12 +253,12 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 {% block scripts %}{% if not printable %}<script>
 (() => {
-  const ALIAS = {findings: 'issues', process: 'review', website: 'evidence', code: 'evidence'};
+  const ALIAS = {findings: 'issues', process: 'review', website: 'evidence', code: 'evidence', database: 'evidence'};
   const tabs = [...document.querySelectorAll('.tab')], sel = document.getElementById('secsel');
   const showEv = w => document.querySelectorAll('.evsub').forEach(d => { const on = d.id === 'ev-' + w; d.hidden = !on;
     document.querySelectorAll('[data-ev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ev === w)); });
   const show = (h, push) => { let id = ALIAS[h] || h; if (!document.getElementById('p-' + id)) id = 'overview';
-    if ((h === 'website' || h === 'code') && document.getElementById('ev-' + h)) showEv(h);
+    if (['website', 'code', 'database'].includes(h) && document.getElementById('ev-' + h)) showEv(h);
     tabs.forEach(t => { const on = t.dataset.tab === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
     if (sel) sel.value = id;
     document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + id);

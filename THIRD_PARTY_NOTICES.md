@@ -24,3 +24,10 @@ Tracker list in `rulepack/dictionaries/website.yaml` is curated by this project 
 No AI or machine-learning model is used for detection (product decision, December 2026).
 
 Avoided for licence reasons: Bearer CLI (Elastic License 2.0), TruffleHog (AGPL-3.0), DuckDuckGo Tracker Radar (CC BY-NC-SA), Semgrep Registry rules (Semgrep Rules License).
+
+## Database scanning (v1.7)
+| Component | Licence | Use |
+|---|---|---|
+| SQLAlchemy 2.x | MIT | Schema reflection and read-only connections |
+| pg8000 | BSD-3-Clause | PostgreSQL driver (pure Python) |
+| PyMySQL | MIT | MySQL / MariaDB driver (pure Python) |

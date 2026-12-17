@@ -93,16 +93,32 @@ DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the D
 
 REPO_STEPS = ["Downloading repository", "Reading code files", "Checking for secrets"]
 WEB_STEPS = ["Crawling website", "Testing consent banner"]
-STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, "Applying DPDP rules", "Done"]
+DB_STEPS = ["Connecting to database", "Reading database structure", "Sampling columns"]
+STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, *DB_STEPS, "Applying DPDP rules", "Done"]
 
 
-def steps_for(repo: bool, site: bool) -> list[str]:
+def _scrub_db_error(e: Exception, url: str, label: str) -> str:
+    """Error text with the connection string, user name and password removed."""
+    msg = f"{type(e).__name__}: {e}"
+    secrets = [url]
+    try:
+        from sqlalchemy.engine import make_url
+        u = make_url(url)
+        secrets += [x for x in (u.password, u.username) if x]
+    except Exception:
+        pass
+    for x in sorted(secrets, key=len, reverse=True):
+        msg = msg.replace(str(x), "***" if x != url else label)
+    return msg
+
+
+def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
     """Only the steps that apply to this scan's targets."""
-    return (REPO_STEPS if repo else []) + (WEB_STEPS if site else []) + ["Applying DPDP rules"]
+    return (REPO_STEPS if repo else []) + (WEB_STEPS if site else []) + (DB_STEPS if db else []) + ["Applying DPDP rules"]
 
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
-             suppressed=None, scan_id=None, outcome=lambda step, state: None) -> dict:
+             suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
@@ -141,20 +157,46 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             status["website"] = {"state": "failed", "reason": str(e)}
         for st in WEB_STEPS:
             outcome(st, "done" if status["website"]["state"] == "complete" else status["website"]["state"])
+    db_label = None
+    if db_url:
+        from .scanners.database import safe_label, scan_database
+        try:
+            db_label = safe_label(db_url)
+        except Exception:
+            db_label = "database"
+        try:
+            d = scan_database(db_url, progress, stop)
+            inventory["database"], stats["database"] = d["inventory"], d["stats"]
+            errors += d["errors"]
+            n = d["stats"]["tables_scanned"]
+            if n and d["stats"]["complete"]:
+                results["database"], targets["database"] = d, db_label
+                status["database"] = {"state": "complete", "tables_scanned": n}
+            elif n:
+                results["database"], targets["database"] = d, db_label
+                status["database"] = {"state": "partial", "reason": "Stopped by user before every table was sampled" if (stop and stop.is_set()) else "Budget reached before every table was sampled"}
+            else:
+                status["database"] = {"state": "empty", "reason": "No tables were found"}
+        except Exception as e:  # never echo the connection string: it may hold a password
+            msg = _scrub_db_error(e, db_url, db_label)
+            errors.append(f"Database scan failed: {msg[:300]}")
+            status["database"] = {"state": "failed", "reason": msg[:300]}
+        for st in DB_STEPS:
+            outcome(st, "done" if status["database"]["state"] == "complete" else status["database"]["state"])
     progress("Applying DPDP rules")
     ev = engine.evaluate(results, targets, suppressed or {})
     outcome("Applying DPDP rules", "done")
     incomplete = [k for k, v in status.items() if v["state"] != "complete"]
     run_state = "incomplete" if incomplete or not status else "complete"
     if run_state == "incomplete":
-        names = {"repo": "repository", "website": "website"}
+        names = {"repo": "repository", "website": "website", "database": "database"}
         why = "; ".join(f"{names[k]}: {status[k]['reason']}" for k in incomplete) or "nothing was scanned"
         ev["score"], ev["risk"] = None, "INCOMPLETE"
         ev["summary"] = [f"Scan incomplete ({why}). No result is given: missing evidence is not a pass. "
                          f"Fix the problem and run the scan again."] + [
             s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
     return {
-        "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "tool_version": __version__,
+        "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "db_label": db_label, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                  "scan_date": date.today().isoformat(), "targets": list(results),
                  "run_state": run_state, "target_status": status},

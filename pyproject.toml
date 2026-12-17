@@ -1,11 +1,12 @@
 [project]
 name = "dpdp-guard"
-version = "1.6.0"
+version = "1.7.0"
 description = "DPDP Act 2023 readiness scanner for code and websites"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "pyyaml>=6", "python-multipart>=0.0.9", "playwright>=1.45",
-                "presidio-analyzer>=2.2.366,<3", "phonenumbers>=9.0,<10", "tldextract>=5.4,<6", "spacy>=3.8,<4"]
+                "presidio-analyzer>=2.2.366,<3", "phonenumbers>=9.0,<10", "tldextract>=5.4,<6", "spacy>=3.8,<4",
+                "sqlalchemy>=2.0,<2.2", "pg8000>=1.31,<2", "pymysql>=1.1,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

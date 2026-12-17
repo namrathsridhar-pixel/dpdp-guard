@@ -93,6 +93,26 @@ CI quality gate:
 dpdp-guard scan --repo . --fail-on CRITICAL      # exit 1 on BLOCKER/CRITICAL findings, 2 if the scan is incomplete; writes report.sarif
 ```
 
+## Scan a database
+
+Use a **read-only** user, ideally on a replica. The scanner reads table and column names, row-count estimates and at most 100 values per column; it keeps only counts and masked examples.
+
+```bash
+dpdp-guard scan --db "postgresql://reader:password@db.internal:5432/shop" --no-pdf
+```
+
+MySQL/MariaDB (`mysql://...`) and SQLite files (`sqlite:///path/file.db`, command line only) also work. To try it offline:
+
+```bash
+python demo/sample-db/make_db.py
+```
+
+```bash
+dpdp-guard scan --db "sqlite:///demo/sample-db/shop.sqlite" --no-pdf
+```
+
+The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALLOWED_HOSTS` (comma-separated). Limits: `DPDP_DB_MAX_TABLES` (500), `DPDP_DB_TIME_BUDGET` seconds (600), `DPDP_DB_SAMPLE_ROWS` (100).
+
 ## Project layout (spec-driven)
 | Path | Contents |
 |---|---|

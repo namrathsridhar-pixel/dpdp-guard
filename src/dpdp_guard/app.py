@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import time
+import threading
 import uuid
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,8 @@ from .report import STEPS, steps_for, env, public_json, render_html, render_pdf,
 app = FastAPI(title="DPDP Guard")
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
 PASSWORD = os.environ.get("DPDP_PASSWORD")
+DB_ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("DPDP_DB_ALLOWED_HOSTS", "").split(",") if h.strip()}
+STOPS: dict[str, threading.Event] = {}
 RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
@@ -50,18 +53,40 @@ def _rate_limited(ip: str) -> bool:
     return False
 
 
-def _work(scan_id, repo_url, token, site_url):
+def db_url_error(url: str) -> str | None:
+    """Web scans may reach only database hosts the administrator listed; never local files."""
+    if not DB_ALLOWED_HOSTS:
+        return "Database scanning is not enabled on this server. Ask your administrator to set DPDP_DB_ALLOWED_HOSTS."
+    try:
+        from sqlalchemy.engine import make_url
+        u = make_url(url)
+    except Exception:
+        return "Not a valid connection string. Use postgresql://user:password@host:5432/dbname or mysql://..."
+    if u.get_backend_name() not in ("postgresql", "mysql", "mariadb"):
+        return "Only PostgreSQL and MySQL/MariaDB can be scanned from the web app"
+    if (u.host or "").lower() not in DB_ALLOWED_HOSTS:
+        return "This database host is not on the server's allowed list"
+    return None
+
+
+def _work(scan_id, repo_url, token, site_url, db_url=None):
+    stop = STOPS.setdefault(scan_id, threading.Event())
     try:
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
+                          db_url=db_url, stop=stop,
                           progress=lambda m: storage.update_scan(scan_id, step=m),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
-        prev = storage.previous_scan(repo_url, site_url, row["created_at"])
+        prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report)
-    except Exception as e:  # never leak token
+    except Exception as e:  # never leak token or database password
         msg = str(e).replace(token, "***") if token else str(e)
+        if db_url:
+            msg = msg.replace(db_url, "database")
         storage.update_scan(scan_id, status="error", error=msg)
+    finally:
+        STOPS.pop(scan_id, None)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -69,7 +94,7 @@ def index():
     scans = storage.list_scans()
     for s in scans:
         s["when"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M")
-    return env.get_template("index.html").render(recent=scans)
+    return env.get_template("index.html").render(recent=scans, db_enabled=bool(DB_ALLOWED_HOSTS))
 
 
 CODE_HOSTS = ("github.com", "www.github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent.com", "gist.github.com")
@@ -106,8 +131,20 @@ def legal_pdf(name: str):
 
 @app.post("/scan")
 def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), token: str = Form(""),
-          site_url: str = Form("")):
-    repo_url, token, site_url = repo_url.strip(), token.strip() or None, site_url.strip()
+          site_url: str = Form(""), db_url: str = Form("")):
+    repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
+    if mode == "database":
+        err = db_url_error(db_url) if db_url else "Enter the database connection string"
+        if err:
+            raise HTTPException(400, err)
+        if _rate_limited(request.client.host if request.client else "?"):
+            raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+        from .scanners.database import safe_label
+        scan_id = uuid.uuid4().hex[:10]
+        label = safe_label(db_url)
+        storage.create_scan(scan_id, "", "", label, db_label=label)
+        POOL.submit(_work, scan_id, None, None, None, db_url)
+        return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
         repo_url, token = "", None
     elif mode == "repo":
@@ -138,7 +175,7 @@ def _done(scan_id):
 def _targets(row):
     return {"repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
             "site": _host(row["site_url"]) if row["site_url"] else "",
-            "targets": row["label"]}
+            "db": row.get("db_label") or "", "targets": row["label"]}
 
 
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
@@ -147,7 +184,7 @@ def view(scan_id: str):
     if not row:
         raise HTTPException(404, "Scan not found")
     if row["status"] != "done":
-        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=steps_for(bool(row["repo_url"]), bool(row["site_url"])),
+        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))),
                                                             targets=_targets(row))
     return render_html(row["report"], scan_id=scan_id)
 
@@ -171,6 +208,15 @@ def status(scan_id: str):
     if not row:
         raise HTTPException(404, "Scan not found")
     return {"status": row["status"], "step": row["step"], "error": row["error"], "steps": row["step_log"]}
+
+
+@app.post("/scan/{scan_id}/stop")
+def stop_scan(scan_id: str):
+    """Stop button: the database scanner finishes the table it is on and stops; the report is marked incomplete."""
+    ev = STOPS.get(scan_id)
+    if ev:
+        ev.set()
+    return {"stopping": bool(ev)}
 
 
 @app.post("/scan/{scan_id}/exclude")

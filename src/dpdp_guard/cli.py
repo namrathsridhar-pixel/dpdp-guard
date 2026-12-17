@@ -15,6 +15,9 @@ def main():
     s.add_argument("--repo", help="GitHub HTTPS URL or local path")
     s.add_argument("--token", default=os.environ.get("GITHUB_TOKEN"), help="Token for private repos (or GITHUB_TOKEN)")
     s.add_argument("--url", help="Website URL")
+    s.add_argument("--db", default=os.environ.get("DPDP_SCAN_DB_URL"),
+                   help="Database connection string, read-only user (or DPDP_SCAN_DB_URL). "
+                        "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db")
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
     s.add_argument("--fail-on", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
@@ -27,9 +30,9 @@ def main():
         import uvicorn
         uvicorn.run("dpdp_guard.app:app", host=a.host, port=a.port)
         return
-    if not a.repo and not a.url:
-        ap.error("give --repo and/or --url")
-    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True)
+    if not a.repo and not a.url and not a.db:
+        ap.error("give --repo, --url and/or --db")
+    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")

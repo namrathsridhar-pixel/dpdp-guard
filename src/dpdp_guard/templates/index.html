@@ -27,6 +27,7 @@
 <div class="seg" role="radiogroup" aria-labelledby="mode-l">
 <label><input type="radio" name="mode" value="website" checked><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Website</label>
 <label><input type="radio" name="mode" value="repo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>GitHub repo</label>
+{% if db_enabled %}<label><input type="radio" name="mode" value="database"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Database</label>{% endif %}
 <label><input type="radio" name="mode" value="both"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Both</label>
 </div></div>
 
@@ -49,6 +50,12 @@
 <div class="hint">Read-only token. Used once to download the code, then discarded. Never stored or logged.</div></div></details>
 </div>
 
+{% if db_enabled %}<div data-for="database" class="field">
+<label for="db_url">Database connection (read-only user)</label>
+<input class="input" type="password" id="db_url" name="db_url" placeholder="postgresql://reader:password@db.internal:5432/shop" autocomplete="off" aria-describedby="db_err">
+<div class="ferr" id="db_err" role="alert"></div>
+<div class="hint">PostgreSQL or MySQL. We open a read-only session, sample up to 100 values per column and keep only counts and masked examples. The connection string is used once and never stored. Use a replica if you have one.</div>
+</div>{% endif %}
 <div class="field" style="margin-top:22px"><button class="btn btn-primary btn-lg btn-block" type="submit">Run DPDP scan
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button></div>
 </form>
@@ -85,19 +92,20 @@
     f.querySelectorAll('[data-for]').forEach(d => {
       const on = d.dataset.for.split(' ').includes(m);
       d.hidden = !on;
-      d.querySelectorAll('input').forEach(i => { if (i.name !== 'token') i.required = on; });
+      d.querySelectorAll('input').forEach(i => { if (i.name !== 'token') i.required = on; if (!on && i.name === 'db_url') i.value = ''; });
     });
     if (!['repo', 'both'].includes(m)) { f.token.value = ''; document.getElementById('priv').open = false; }
   };
   const check = () => {
+    const d = f.db_url; if (d) d.setCustomValidity(d.required && !/^(postgres(ql)?|mysql|mariadb)(\+\w+)?:\/\/.+/i.test(d.value.trim()) ? 'Enter a PostgreSQL or MySQL connection string, e.g. postgresql://reader:password@host:5432/db' : '');
     const s = f.site_url, r = f.repo_url, sv = s.value.trim(), rv = r.value.trim();
     s.setCustomValidity(s.required && !sv ? 'Enter the website address.' : (s.required && codeHost.test(sv) ? "This is a code repository link. Choose 'GitHub repo' and paste it there, or enter a website address." : ''));
     r.setCustomValidity(r.required && !rv ? 'Enter the GitHub repository link.' : (r.required && !repoOk.test(rv) ? "Not a GitHub repository link. Use https://github.com/owner/repo, or choose 'Website'." : ''));
   };
-  const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err']].forEach(([i, id]) => {
+  const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err'], [f.db_url, 'db_err']].filter(([i]) => i).forEach(([i, id]) => {
     const msg = i.required ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
   let tried = false;
-  [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
+  [f.site_url, f.repo_url, f.db_url].filter(Boolean).forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
   document.getElementById('priv').addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });
   f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.querySelector('[aria-invalid=true]')?.focus(); }
     else { const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Starting scan…'; } });

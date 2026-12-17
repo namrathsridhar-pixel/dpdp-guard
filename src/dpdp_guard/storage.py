@@ -37,6 +37,8 @@ def db():
         cols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
         if "step_log" not in cols:  # per-step outcomes confirmed by the server
             _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
+        if "db_label" not in cols:
+            _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         _db.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
         _db.commit()
     return _db
@@ -49,9 +51,10 @@ def _exec(sql, args=()):
         return cur
 
 
-def create_scan(scan_id, repo_url, site_url, label):
-    _exec("INSERT INTO scans(id, created_at, repo_url, site_url, label, status, step) VALUES(?,?,?,?,?,?,?)",
-          (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued"))
+def create_scan(scan_id, repo_url, site_url, label, db_label=""):
+    db()
+    _exec("INSERT INTO scans(id, created_at, repo_url, site_url, label, status, step, db_label) VALUES(?,?,?,?,?,?,?,?)",
+          (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued", db_label or ""))
 
 
 def update_scan(scan_id, **kw):
@@ -79,10 +82,11 @@ def list_scans(limit=25):
     return [dict(r) for r in rows]
 
 
-def previous_scan(repo_url, site_url, before):
+def previous_scan(repo_url, site_url, before, db_label=""):
     with _lock:
-        row = db().execute("SELECT id FROM scans WHERE repo_url=? AND site_url=? AND status='done' AND created_at<? "
-                           "ORDER BY created_at DESC LIMIT 1", (repo_url or "", site_url or "", before)).fetchone()
+        row = db().execute("SELECT id FROM scans WHERE repo_url=? AND site_url=? AND COALESCE(db_label,'')=? "
+                           "AND status='done' AND created_at<? ORDER BY created_at DESC LIMIT 1",
+                           (repo_url or "", site_url or "", db_label or "", before)).fetchone()
     return get_scan(row["id"]) if row else None
 
 

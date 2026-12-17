@@ -1,413 +1,455 @@
 {
-  "version": 1,
-  "rulepack_version": "1.3.0",
-  "language": "en-IN",
-  "usage": "Suggested UI copy only. Preserve rule IDs, engine logic, source text and references. Review examples are prompts for human assessment. Use placeholders only with escaped, sanitised display labels.",
-  "steps_by_current_label": {
-    "Queued": {
-      "id": "queued",
-      "label": "Waiting to start",
-      "heading": "Waiting to scan {targets}",
-      "description": "Your scan is in the queue. It will start automatically."
-    },
-    "Downloading repository": {
-      "id": "repo_download",
-      "label": "Download repository",
-      "heading": "Downloading {repo}",
-      "description": "We’re fetching a copy of the selected GitHub repository."
-    },
-    "Reading code files": {
-      "id": "repo_read",
-      "label": "Read source files",
-      "heading": "Reading source files in {repo}",
-      "description": "We’re looking for patterns such as identifiers in log statements and routes for handling data requests."
-    },
-    "Checking for secrets": {
-      "id": "repo_credentials",
-      "label": "Check for exposed credentials",
-      "heading": "Checking {repo} for exposed credentials",
-      "description": "We’re checking whether keys or passwords may have been saved in the code."
-    },
-    "Crawling website": {
-      "id": "site_visit",
-      "label": "Visit website pages",
-      "heading": "Visiting pages on {site}",
-      "description": "We’re looking for a privacy notice and recording which trackers load before a visitor makes a choice."
-    },
-    "Testing consent banner": {
-      "id": "site_consent",
-      "label": "Check consent banner",
-      "heading": "Checking the consent banner on {site}",
-      "description": "We’re looking for a Reject option. If we can select it, we’ll reload the page and check which trackers still load."
-    },
-    "Applying DPDP rules": {
-      "id": "evaluate",
-      "label": "Prepare report",
-      "heading": "Preparing the report for {targets}",
-      "description": "We’re grouping matches and linking them to relevant DPDP duties."
-    },
-    "Done": {
-      "id": "done",
-      "label": "Report ready",
-      "heading": "Report ready for {targets}",
-      "description": "Opening the report."
-    }
+ "version": 1,
+ "rulepack_version": "1.3.0",
+ "language": "en-IN",
+ "usage": "Suggested UI copy only. Preserve rule IDs, engine logic, source text and references. Review examples are prompts for human assessment. Use placeholders only with escaped, sanitised display labels.",
+ "steps_by_current_label": {
+  "Queued": {
+   "id": "queued",
+   "label": "Waiting to start",
+   "heading": "Waiting to scan {targets}",
+   "description": "Your scan is in the queue. It will start automatically."
   },
-  "rules": {
-    "CODE-SEC-001": {
-      "title": "Possible personal identifier in source code",
-      "review_hint": "Confirm whether the value belongs to a real person or is a test example."
-    },
-    "CODE-SEC-002": {
-      "title": "Personal data may be written to logs",
-      "review_hint": "Check what the logging call records at runtime. Remove or mask personal fields before logging, then test with sample data."
-    },
-    "CODE-SEC-003": {
-      "title": "Possible credential in the repository",
-      "review_hint": "Ask the credential owner to verify the match without sharing the value. Follow your incident procedure if it is active."
-    },
-    "CODE-SEC-004": {
-      "title": "MD5 or SHA-1 appears near a sensitive field",
-      "review_hint": "Check what the hash protects and whether it is used for a security decision."
-    },
-    "CODE-SEC-005": {
-      "title": "No masking or encryption code found for sensitive fields",
-      "review_hint": "Check whether the application, a shared library or the storage system protects these fields."
-    },
-    "CODE-SEC-006": {
-      "title": "No access logging found in scanned code",
-      "review_hint": "Check application and infrastructure logs for a sample access event."
-    },
-    "CODE-SEC-007": {
-      "title": "No log retention settings found in scanned code",
-      "review_hint": "Check the logging service or deployment configuration for the active retention policy."
-    },
-    "CODE-CON-001": {
-      "title": "No consent record structure found in scanned code",
-      "review_hint": "Check whether a separate service records the notice, purpose and consent choice."
-    },
-    "CODE-CON-002": {
-      "title": "No consent withdrawal route found",
-      "review_hint": "Try withdrawing consent in the product and identify the service that receives the request."
-    },
-    "CODE-RET-001": {
-      "title": "No data deletion logic found in scanned code",
-      "review_hint": "Check scheduled jobs, separate services and storage policies for deletion or retention controls."
-    },
-    "CODE-DPR-001": {
-      "title": "No data access or export route found",
-      "review_hint": "Check the user portal and support process for a way to request a copy or summary."
-    },
-    "CODE-DPR-002": {
-      "title": "No correction or deletion route found",
-      "review_hint": "Check how people ask for a correction or deletion, including through support."
-    },
-    "CODE-DPR-003": {
-      "title": "No grievance submission route found",
-      "review_hint": "Check whether a help desk or separate service accepts grievances."
-    },
-    "CODE-DPR-004": {
-      "title": "No nomination route found",
-      "review_hint": "Check the account settings and any separate nomination process."
-    },
-    "CODE-CHD-001": {
-      "title": "Child-related fields found without a clear age or consent check",
-      "review_hint": "Check whether the feature actually handles children’s data and where any age or parent verification happens."
-    },
-    "CODE-CHD-002": {
-      "title": "Tracking library and child-related fields found together",
-      "review_hint": "Check whether the library runs in a child’s session and what data it receives. A dependency alone cannot establish this."
-    },
-    "CODE-TP-001": {
-      "title": "Third-party library listed in a dependency file",
-      "review_hint": "Confirm where the library runs and what data it receives before adding it to the data inventory."
-    },
-    "WEB-SEC-001": {
-      "title": "The final page loaded without HTTPS",
-      "review_hint": "Verify the final address and whether the page redirects visitors to HTTPS."
-    },
-    "WEB-SEC-002": {
-      "title": "Some security headers are missing",
-      "review_hint": "Inspect the listed response headers and confirm which protections the page uses."
-    },
-    "WEB-NOT-001": {
-      "title": "No privacy notice found on visited pages",
-      "review_hint": "Check the collection screen and linked documents. A short, embedded or differently named notice may have been missed."
-    },
-    "WEB-NOT-002": {
-      "title": "Data or purpose details unclear in the notice",
-      "review_hint": "Read the notice and check whether it explains which data is collected for each purpose."
-    },
-    "WEB-NOT-003": {
-      "title": "Withdrawal instructions not found in the notice",
-      "review_hint": "Look for wording the scanner may have missed. Test whether the steps lead to a working withdrawal option."
-    },
-    "WEB-NOT-004": {
-      "title": "Rights instructions not found in the notice",
-      "review_hint": "Check whether a person can find and use the procedure for exercising their rights."
-    },
-    "WEB-NOT-005": {
-      "title": "Board complaint instructions not found in the notice",
-      "review_hint": "Read the complaints section and linked procedures for instructions on approaching the Board."
-    },
-    "WEB-NOT-006": {
-      "title": "Notice language tag outside the scanner’s list",
-      "review_hint": "Check the actual text, the language tag and any alternate versions."
-    },
-    "WEB-NOT-007": {
-      "title": "Third-party sharing details not found in the notice",
-      "review_hint": "Compare the notice with the recipients that actually receive personal data."
-    },
-    "WEB-NOT-008": {
-      "title": "Retention information not found in the notice",
-      "review_hint": "Check the notice and linked policies for an explanation of how long data is kept."
-    },
-    "WEB-NOT-009": {
-      "title": "Security information not found in the notice",
-      "review_hint": "Review the notice and any separate description of data safeguards."
-    },
-    "WEB-NOT-010": {
-      "title": "Transfer information not found in the notice",
-      "review_hint": "Check whether the service transfers data abroad and where this is explained."
-    },
-    "WEB-NOT-011": {
-      "title": "Children’s data not mentioned in the detected notice",
-      "review_hint": "Confirm whether the service handles children’s data and check any separate notice for parents."
-    },
-    "WEB-NOT-012": {
-      "title": "No Indian-language option detected on visited pages",
-      "review_hint": "Try the language selector and review translated pages that the scanner may have missed."
-    },
-    "WEB-CON-001": {
-      "title": "Trackers loaded before a consent choice",
-      "review_hint": "Inspect the listed requests in a fresh session. Check what each tracker sends and why it starts before a choice."
-    },
-    "WEB-CON-002": {
-      "title": "Trackers or cookies detected without a visible banner",
-      "review_hint": "Check the first visit in a fresh session, including embedded consent controls and any other choice mechanism."
-    },
-    "WEB-CON-003": {
-      "title": "A consent option appears to be preselected",
-      "review_hint": "Open the form in a fresh session. Confirm what the checked option does."
-    },
-    "WEB-CON-004": {
-      "title": "Trackers loaded after Reject and reload",
-      "review_hint": "Repeat the choice in a fresh session, reload and inspect the listed requests."
-    },
-    "WEB-CON-005": {
-      "title": "No Reject option detected in the banner",
-      "review_hint": "Check for equivalent wording and test the path for declining optional tracking."
-    },
-    "WEB-CON-006": {
-      "title": "No preference controls detected in the banner",
-      "review_hint": "Check whether visitors can adjust purposes in the banner or linked settings."
-    },
-    "WEB-DPO-001": {
-      "title": "Privacy contact details not found on visited pages",
-      "review_hint": "Check the notice and contact pages for a working contact that handles privacy questions."
-    },
-    "WEB-GRV-001": {
-      "title": "Grievance instructions not found on visited pages",
-      "review_hint": "Check the support flow and look for alternate wording or a linked grievance form."
-    },
-    "WEB-DPR-004": {
-      "title": "Nomination instructions not found in the notice",
-      "review_hint": "Check account settings and rights guidance for a nomination process."
-    },
-    "WEB-INV-001": {
-      "title": "A form appears to request personal data",
-      "review_hint": "Confirm what the form asks for and where submitted values go."
-    }
+  "Downloading repository": {
+   "id": "repo_download",
+   "label": "Download repository",
+   "heading": "Downloading {repo}",
+   "description": "We’re fetching a copy of the selected GitHub repository."
   },
-  "manual_review": {
-    "G2": {
-      "question": "Does each processor have a current contract?",
-      "suggested_evidence": "Processor list and signed contracts",
-      "when": "A provider processes personal data on your behalf.",
-      "check": "Match each provider and service to a signed agreement. Flag any gap for review."
-    },
-    "C4": {
-      "question": "What happens when someone withdraws consent?",
-      "suggested_evidence": "A withdrawal request and follow-up logs",
-      "when": "A user can withdraw consent for a particular purpose.",
-      "check": "Trace one request through your systems and processors. Record anything that continued and why."
-    },
-    "G3": {
-      "question": "How do you check data used for decisions or sharing?",
-      "suggested_evidence": "Data quality checks and review records",
-      "when": "Data informs a decision about someone or is disclosed to another fiduciary.",
-      "check": "Trace a sample record back to its source. Check completeness, accuracy and consistency."
-    },
-    "P3": {
-      "question": "How do you respond to a grievance?",
-      "suggested_evidence": "A dated request and the response",
-      "when": "Your organisation receives grievances.",
-      "check": "Compare receipt and response times with the published process. Review unresolved cases."
-    },
-    "N8": {
-      "question": "How did you notify people who gave consent earlier?",
-      "suggested_evidence": "Previous consent records and notice delivery logs",
-      "when": "Your service relies on consent collected before the relevant provision began.",
-      "check": "Match the relevant group to the notice version and delivery history."
-    },
-    "C2": {
-      "question": "Which fields are needed for each consent purpose?",
-      "suggested_evidence": "Field list and purpose mapping",
-      "when": "You collect data based on consent.",
-      "check": "Pick one purpose. Ask the owner to explain why each requested field is needed for it."
-    },
-    "C6": {
-      "question": "How do you handle requests from a Consent Manager?",
-      "suggested_evidence": "Integration records and sample requests",
-      "when": "People use a Consent Manager to manage their choices.",
-      "check": "Trace a sample change from the manager to the service and verify the recorded outcome."
-    },
-    "L1": {
-      "question": "What supports processing without consent?",
-      "suggested_evidence": "Purpose register and reviewed basis for each use",
-      "when": "A team relies on a specified legitimate use.",
-      "check": "Ask the reviewer to document the use, relevant facts and limits for each purpose."
-    },
-    "G1": {
-      "question": "Who oversees processing by your organisation and providers?",
-      "suggested_evidence": "Responsibility register and provider reviews",
-      "when": "Personal data is processed internally or by providers.",
-      "check": "Identify the responsible team and inspect an example of its oversight."
-    },
-    "G4": {
-      "question": "How do you check that safeguards work in practice?",
-      "suggested_evidence": "Control register and recent test results",
-      "when": "Your organisation operates technical or organisational controls.",
-      "check": "Compare one documented control with the latest test and follow-up actions."
-    },
-    "S4": {
-      "question": "Can you restore data and continue operating after disruption?",
-      "suggested_evidence": "Recovery plan and a restore test",
-      "when": "A disruption could interrupt processing or data access.",
-      "check": "Review the last restore test, failed steps and follow-up actions."
-    },
-    "S6": {
-      "question": "Which safeguards are covered in processor contracts?",
-      "suggested_evidence": "Security clauses and contract versions",
-      "when": "You share personal data with a processor.",
-      "check": "Check the signed agreement and verify which safeguards cover the actual service."
-    },
-    "S7": {
-      "question": "Who reviews whether safeguards are followed?",
-      "suggested_evidence": "Review schedule and corrective actions",
-      "when": "Teams rely on operational safeguards.",
-      "check": "Confirm that someone checks implementation and tracks corrective work to completion."
-    },
-    "B1": {
-      "question": "How do you notify people affected by a breach?",
-      "suggested_evidence": "Notification template and delivery records",
-      "when": "A breach response is being reviewed or rehearsed.",
-      "check": "Trace the affected group, message contents, timing and delivery failures. Label exercises separately."
-    },
-    "B2": {
-      "question": "How do you send the initial breach notice to the Board?",
-      "suggested_evidence": "Incident timeline and submission receipt",
-      "when": "The team reviews or rehearses a Board notification.",
-      "check": "Compare the awareness time, initial submission and acknowledgment. Distinguish a draft from a submission."
-    },
-    "B3": {
-      "question": "How do you track the detailed breach report?",
-      "suggested_evidence": "Detailed submission, receipt and any extension",
-      "when": "A breach needs follow-up reporting.",
-      "check": "Review the timeline, any approved extension, report contents and delivery record."
-    },
-    "R2": {
-      "question": "When does inactivity trigger erasure for this service?",
-      "suggested_evidence": "Service classification and retention schedule",
-      "when": "A reviewer has confirmed the inactivity conditions may cover this service.",
-      "check": "Check the relevant category, triggering events, exclusions and a sample job history."
-    },
-    "R3": {
-      "question": "How do you warn people before inactivity-based erasure?",
-      "suggested_evidence": "Warning delivery and deletion timestamps",
-      "when": "The inactivity-based warning process applies.",
-      "check": "Compare a sample message with its delivery time, any new activity and the deletion record."
-    },
-    "K2": {
-      "question": "How do you verify a lawful guardian’s authority?",
-      "suggested_evidence": "Redacted verification decision and authority record",
-      "when": "A person with a disability has a lawful guardian acting on their behalf.",
-      "check": "Review the authority relied on and the consent event. Avoid collecting additional identity documents in this tool."
-    },
-    "K3": {
-      "question": "How do you assess risks to children’s well-being?",
-      "suggested_evidence": "Child impact assessment and mitigations",
-      "when": "A feature processes children’s data.",
-      "check": "Review possible effects, design decisions and any unresolved risk."
-    },
-    "F1": {
-      "question": "Who serves as the Data Protection Officer in India?",
-      "suggested_evidence": "Appointment letter and role record",
-      "when": "Significant Data Fiduciary status has been confirmed.",
-      "check": "Verify the appointment, location, responsibilities and reporting arrangements."
-    },
-    "F2": {
-      "question": "Who independently audits data protection practices?",
-      "suggested_evidence": "Auditor engagement and independence record",
-      "when": "Significant Data Fiduciary status has been confirmed.",
-      "check": "Review the scope, appointment and any conflicts of interest."
-    },
-    "F3": {
-      "question": "When was the last data protection impact assessment?",
-      "suggested_evidence": "Assessment, review date and action log",
-      "when": "Significant Data Fiduciary status has been confirmed.",
-      "check": "Check the assessment period, scope, findings and next review date."
-    },
-    "F4": {
-      "question": "How do you record audit results and report key findings?",
-      "suggested_evidence": "Audit report and submission acknowledgment",
-      "when": "Significant Data Fiduciary status has been confirmed.",
-      "check": "Trace significant observations to the report and record of submission."
-    },
-    "F5": {
-      "question": "How do you review algorithms that process personal data?",
-      "suggested_evidence": "System inventory and risk assessment",
-      "when": "A confirmed Significant Data Fiduciary uses algorithms involving personal data.",
-      "check": "Check which systems were reviewed, the risks identified and decisions taken."
-    },
-    "F6": {
-      "question": "Which data and destinations are subject to restrictions?",
-      "suggested_evidence": "Applicable direction and data flow map",
-      "when": "A relevant direction has been confirmed for a Significant Data Fiduciary.",
-      "check": "Compare covered data and traffic flows with actual storage, routing and destinations."
-    },
-    "X1": {
-      "question": "Where does personal data go outside India?",
-      "suggested_evidence": "Transfer inventory and reviewed restrictions",
-      "when": "Your organisation or a provider transfers data abroad.",
-      "check": "Have the reviewer compare actual routes and recipients with restrictions applicable to the service."
-    }
+  "Reading code files": {
+   "id": "repo_read",
+   "label": "Read source files",
+   "heading": "Reading source files in {repo}",
+   "description": "We’re looking for patterns such as identifiers in log statements and routes for handling data requests."
   },
-  "other_duty_labels": {
-    "N1": "Notice timing",
-    "N2": "Data collected and its purposes",
-    "N3": "Instructions for withdrawing consent",
-    "N4": "Rights and grievance instructions",
-    "N5": "Complaints to the Data Protection Board",
-    "N6": "Notice language options",
-    "N7": "Clarity of the standalone notice",
-    "C1": "How people give consent",
-    "C3": "Ease of withdrawing consent",
-    "C5": "Language and contact details in the consent request",
-    "C7": "Proof of notice and consent",
-    "S1": "Protection of personal data",
-    "S2": "Access controls",
-    "S3": "Monitoring for unauthorised access",
-    "S5": "Retention for security investigations",
-    "R1": "Erasure by the organisation and its processors",
-    "R4": "Retention of processing records",
-    "D1": "Privacy contact details",
-    "D2": "Grievance handling",
-    "K1": "Verification of parental consent",
-    "K4": "Tracking and advertising involving children",
-    "P1": "Access to a summary of personal data and its use",
-    "P2": "Correction, updates and erasure",
-    "P4": "Nomination",
-    "P5": "Published instructions for exercising rights"
+  "Checking for secrets": {
+   "id": "repo_credentials",
+   "label": "Check for exposed credentials",
+   "heading": "Checking {repo} for exposed credentials",
+   "description": "We’re checking whether keys or passwords may have been saved in the code."
+  },
+  "Crawling website": {
+   "id": "site_visit",
+   "label": "Visit website pages",
+   "heading": "Visiting pages on {site}",
+   "description": "We’re looking for a privacy notice and recording which trackers load before a visitor makes a choice."
+  },
+  "Testing consent banner": {
+   "id": "site_consent",
+   "label": "Check consent banner",
+   "heading": "Checking the consent banner on {site}",
+   "description": "We’re looking for a Reject option. If we can select it, we’ll reload the page and check which trackers still load."
+  },
+  "Applying DPDP rules": {
+   "id": "evaluate",
+   "label": "Prepare report",
+   "heading": "Preparing the report for {targets}",
+   "description": "We’re grouping matches and linking them to relevant DPDP duties."
+  },
+  "Done": {
+   "id": "done",
+   "label": "Report ready",
+   "heading": "Report ready for {targets}",
+   "description": "Opening the report."
+  },
+  "Connecting to database": {
+   "id": "db_connect",
+   "label": "Connect to database",
+   "heading": "Connecting to {db} (read-only)",
+   "description": "We open a read-only session with short time limits. Nothing is written to your database."
+  },
+  "Reading database structure": {
+   "id": "db_schema",
+   "label": "Read tables and columns",
+   "heading": "Reading tables and columns in {db}",
+   "description": "We read table and column names and row-count estimates from the catalogue. No rows are read in this step."
+  },
+  "Sampling columns": {
+   "id": "db_sample",
+   "label": "Sample columns",
+   "heading": "Sampling up to 100 values per column in {db}",
+   "description": "We read a small sample from each table and check it for identifiers. Only counts and masked examples are kept."
   }
+ },
+ "rules": {
+  "CODE-SEC-001": {
+   "title": "Possible personal identifier in source code",
+   "review_hint": "Confirm whether the value belongs to a real person or is a test example."
+  },
+  "CODE-SEC-002": {
+   "title": "Personal data may be written to logs",
+   "review_hint": "Check what the logging call records at runtime. Remove or mask personal fields before logging, then test with sample data."
+  },
+  "CODE-SEC-003": {
+   "title": "Possible credential in the repository",
+   "review_hint": "Ask the credential owner to verify the match without sharing the value. Follow your incident procedure if it is active."
+  },
+  "CODE-SEC-004": {
+   "title": "MD5 or SHA-1 appears near a sensitive field",
+   "review_hint": "Check what the hash protects and whether it is used for a security decision."
+  },
+  "CODE-SEC-005": {
+   "title": "No masking or encryption code found for sensitive fields",
+   "review_hint": "Check whether the application, a shared library or the storage system protects these fields."
+  },
+  "CODE-SEC-006": {
+   "title": "No access logging found in scanned code",
+   "review_hint": "Check application and infrastructure logs for a sample access event."
+  },
+  "CODE-SEC-007": {
+   "title": "No log retention settings found in scanned code",
+   "review_hint": "Check the logging service or deployment configuration for the active retention policy."
+  },
+  "CODE-CON-001": {
+   "title": "No consent record structure found in scanned code",
+   "review_hint": "Check whether a separate service records the notice, purpose and consent choice."
+  },
+  "CODE-CON-002": {
+   "title": "No consent withdrawal route found",
+   "review_hint": "Try withdrawing consent in the product and identify the service that receives the request."
+  },
+  "CODE-RET-001": {
+   "title": "No data deletion logic found in scanned code",
+   "review_hint": "Check scheduled jobs, separate services and storage policies for deletion or retention controls."
+  },
+  "CODE-DPR-001": {
+   "title": "No data access or export route found",
+   "review_hint": "Check the user portal and support process for a way to request a copy or summary."
+  },
+  "CODE-DPR-002": {
+   "title": "No correction or deletion route found",
+   "review_hint": "Check how people ask for a correction or deletion, including through support."
+  },
+  "CODE-DPR-003": {
+   "title": "No grievance submission route found",
+   "review_hint": "Check whether a help desk or separate service accepts grievances."
+  },
+  "CODE-DPR-004": {
+   "title": "No nomination route found",
+   "review_hint": "Check the account settings and any separate nomination process."
+  },
+  "CODE-CHD-001": {
+   "title": "Child-related fields found without a clear age or consent check",
+   "review_hint": "Check whether the feature actually handles children’s data and where any age or parent verification happens."
+  },
+  "CODE-CHD-002": {
+   "title": "Tracking library and child-related fields found together",
+   "review_hint": "Check whether the library runs in a child’s session and what data it receives. A dependency alone cannot establish this."
+  },
+  "CODE-TP-001": {
+   "title": "Third-party library listed in a dependency file",
+   "review_hint": "Confirm where the library runs and what data it receives before adding it to the data inventory."
+  },
+  "WEB-SEC-001": {
+   "title": "The final page loaded without HTTPS",
+   "review_hint": "Verify the final address and whether the page redirects visitors to HTTPS."
+  },
+  "WEB-SEC-002": {
+   "title": "Some security headers are missing",
+   "review_hint": "Inspect the listed response headers and confirm which protections the page uses."
+  },
+  "WEB-NOT-001": {
+   "title": "No privacy notice found on visited pages",
+   "review_hint": "Check the collection screen and linked documents. A short, embedded or differently named notice may have been missed."
+  },
+  "WEB-NOT-002": {
+   "title": "Data or purpose details unclear in the notice",
+   "review_hint": "Read the notice and check whether it explains which data is collected for each purpose."
+  },
+  "WEB-NOT-003": {
+   "title": "Withdrawal instructions not found in the notice",
+   "review_hint": "Look for wording the scanner may have missed. Test whether the steps lead to a working withdrawal option."
+  },
+  "WEB-NOT-004": {
+   "title": "Rights instructions not found in the notice",
+   "review_hint": "Check whether a person can find and use the procedure for exercising their rights."
+  },
+  "WEB-NOT-005": {
+   "title": "Board complaint instructions not found in the notice",
+   "review_hint": "Read the complaints section and linked procedures for instructions on approaching the Board."
+  },
+  "WEB-NOT-006": {
+   "title": "Notice language tag outside the scanner’s list",
+   "review_hint": "Check the actual text, the language tag and any alternate versions."
+  },
+  "WEB-NOT-007": {
+   "title": "Third-party sharing details not found in the notice",
+   "review_hint": "Compare the notice with the recipients that actually receive personal data."
+  },
+  "WEB-NOT-008": {
+   "title": "Retention information not found in the notice",
+   "review_hint": "Check the notice and linked policies for an explanation of how long data is kept."
+  },
+  "WEB-NOT-009": {
+   "title": "Security information not found in the notice",
+   "review_hint": "Review the notice and any separate description of data safeguards."
+  },
+  "WEB-NOT-010": {
+   "title": "Transfer information not found in the notice",
+   "review_hint": "Check whether the service transfers data abroad and where this is explained."
+  },
+  "WEB-NOT-011": {
+   "title": "Children’s data not mentioned in the detected notice",
+   "review_hint": "Confirm whether the service handles children’s data and check any separate notice for parents."
+  },
+  "WEB-NOT-012": {
+   "title": "No Indian-language option detected on visited pages",
+   "review_hint": "Try the language selector and review translated pages that the scanner may have missed."
+  },
+  "WEB-CON-001": {
+   "title": "Trackers loaded before a consent choice",
+   "review_hint": "Inspect the listed requests in a fresh session. Check what each tracker sends and why it starts before a choice."
+  },
+  "WEB-CON-002": {
+   "title": "Trackers or cookies detected without a visible banner",
+   "review_hint": "Check the first visit in a fresh session, including embedded consent controls and any other choice mechanism."
+  },
+  "WEB-CON-003": {
+   "title": "A consent option appears to be preselected",
+   "review_hint": "Open the form in a fresh session. Confirm what the checked option does."
+  },
+  "WEB-CON-004": {
+   "title": "Trackers loaded after Reject and reload",
+   "review_hint": "Repeat the choice in a fresh session, reload and inspect the listed requests."
+  },
+  "WEB-CON-005": {
+   "title": "No Reject option detected in the banner",
+   "review_hint": "Check for equivalent wording and test the path for declining optional tracking."
+  },
+  "WEB-CON-006": {
+   "title": "No preference controls detected in the banner",
+   "review_hint": "Check whether visitors can adjust purposes in the banner or linked settings."
+  },
+  "WEB-DPO-001": {
+   "title": "Privacy contact details not found on visited pages",
+   "review_hint": "Check the notice and contact pages for a working contact that handles privacy questions."
+  },
+  "WEB-GRV-001": {
+   "title": "Grievance instructions not found on visited pages",
+   "review_hint": "Check the support flow and look for alternate wording or a linked grievance form."
+  },
+  "WEB-DPR-004": {
+   "title": "Nomination instructions not found in the notice",
+   "review_hint": "Check account settings and rights guidance for a nomination process."
+  },
+  "WEB-INV-001": {
+   "title": "A form appears to request personal data",
+   "review_hint": "Confirm what the form asks for and where submitted values go."
+  },
+  "DB-SEC-001": {
+   "title": "Readable personal identifiers in a database column",
+   "review_hint": "Confirm with the table owner whether the column holds real customer data and how it is protected at rest. Only masked examples are shown here."
+  },
+  "DB-SEC-002": {
+   "title": "Sensitive column may not be encrypted or hashed",
+   "review_hint": "Check the column's protection in the application or database. The name alone suggests sensitive data; the sample did not confirm readable values."
+  },
+  "DB-SEC-003": {
+   "title": "Personal identifiers may be stored in log tables",
+   "review_hint": "Check who can read this table and how long rows are kept."
+  },
+  "DB-RET-001": {
+   "title": "Personal data table has no date for retention",
+   "review_hint": "Check whether another table or job tracks when these records can be erased."
+  },
+  "DB-CHD-001": {
+   "title": "Child data may be stored without a parental-consent record",
+   "review_hint": "Check whether parental consent is recorded elsewhere and linked to these records."
+  },
+  "DB-INV-001": {
+   "title": "Table holding personal data",
+   "review_hint": "Confirm the purpose, owner and retention period."
+  }
+ },
+ "manual_review": {
+  "G2": {
+   "question": "Does each processor have a current contract?",
+   "suggested_evidence": "Processor list and signed contracts",
+   "when": "A provider processes personal data on your behalf.",
+   "check": "Match each provider and service to a signed agreement. Flag any gap for review."
+  },
+  "C4": {
+   "question": "What happens when someone withdraws consent?",
+   "suggested_evidence": "A withdrawal request and follow-up logs",
+   "when": "A user can withdraw consent for a particular purpose.",
+   "check": "Trace one request through your systems and processors. Record anything that continued and why."
+  },
+  "G3": {
+   "question": "How do you check data used for decisions or sharing?",
+   "suggested_evidence": "Data quality checks and review records",
+   "when": "Data informs a decision about someone or is disclosed to another fiduciary.",
+   "check": "Trace a sample record back to its source. Check completeness, accuracy and consistency."
+  },
+  "P3": {
+   "question": "How do you respond to a grievance?",
+   "suggested_evidence": "A dated request and the response",
+   "when": "Your organisation receives grievances.",
+   "check": "Compare receipt and response times with the published process. Review unresolved cases."
+  },
+  "N8": {
+   "question": "How did you notify people who gave consent earlier?",
+   "suggested_evidence": "Previous consent records and notice delivery logs",
+   "when": "Your service relies on consent collected before the relevant provision began.",
+   "check": "Match the relevant group to the notice version and delivery history."
+  },
+  "C2": {
+   "question": "Which fields are needed for each consent purpose?",
+   "suggested_evidence": "Field list and purpose mapping",
+   "when": "You collect data based on consent.",
+   "check": "Pick one purpose. Ask the owner to explain why each requested field is needed for it."
+  },
+  "C6": {
+   "question": "How do you handle requests from a Consent Manager?",
+   "suggested_evidence": "Integration records and sample requests",
+   "when": "People use a Consent Manager to manage their choices.",
+   "check": "Trace a sample change from the manager to the service and verify the recorded outcome."
+  },
+  "L1": {
+   "question": "What supports processing without consent?",
+   "suggested_evidence": "Purpose register and reviewed basis for each use",
+   "when": "A team relies on a specified legitimate use.",
+   "check": "Ask the reviewer to document the use, relevant facts and limits for each purpose."
+  },
+  "G1": {
+   "question": "Who oversees processing by your organisation and providers?",
+   "suggested_evidence": "Responsibility register and provider reviews",
+   "when": "Personal data is processed internally or by providers.",
+   "check": "Identify the responsible team and inspect an example of its oversight."
+  },
+  "G4": {
+   "question": "How do you check that safeguards work in practice?",
+   "suggested_evidence": "Control register and recent test results",
+   "when": "Your organisation operates technical or organisational controls.",
+   "check": "Compare one documented control with the latest test and follow-up actions."
+  },
+  "S4": {
+   "question": "Can you restore data and continue operating after disruption?",
+   "suggested_evidence": "Recovery plan and a restore test",
+   "when": "A disruption could interrupt processing or data access.",
+   "check": "Review the last restore test, failed steps and follow-up actions."
+  },
+  "S6": {
+   "question": "Which safeguards are covered in processor contracts?",
+   "suggested_evidence": "Security clauses and contract versions",
+   "when": "You share personal data with a processor.",
+   "check": "Check the signed agreement and verify which safeguards cover the actual service."
+  },
+  "S7": {
+   "question": "Who reviews whether safeguards are followed?",
+   "suggested_evidence": "Review schedule and corrective actions",
+   "when": "Teams rely on operational safeguards.",
+   "check": "Confirm that someone checks implementation and tracks corrective work to completion."
+  },
+  "B1": {
+   "question": "How do you notify people affected by a breach?",
+   "suggested_evidence": "Notification template and delivery records",
+   "when": "A breach response is being reviewed or rehearsed.",
+   "check": "Trace the affected group, message contents, timing and delivery failures. Label exercises separately."
+  },
+  "B2": {
+   "question": "How do you send the initial breach notice to the Board?",
+   "suggested_evidence": "Incident timeline and submission receipt",
+   "when": "The team reviews or rehearses a Board notification.",
+   "check": "Compare the awareness time, initial submission and acknowledgment. Distinguish a draft from a submission."
+  },
+  "B3": {
+   "question": "How do you track the detailed breach report?",
+   "suggested_evidence": "Detailed submission, receipt and any extension",
+   "when": "A breach needs follow-up reporting.",
+   "check": "Review the timeline, any approved extension, report contents and delivery record."
+  },
+  "R2": {
+   "question": "When does inactivity trigger erasure for this service?",
+   "suggested_evidence": "Service classification and retention schedule",
+   "when": "A reviewer has confirmed the inactivity conditions may cover this service.",
+   "check": "Check the relevant category, triggering events, exclusions and a sample job history."
+  },
+  "R3": {
+   "question": "How do you warn people before inactivity-based erasure?",
+   "suggested_evidence": "Warning delivery and deletion timestamps",
+   "when": "The inactivity-based warning process applies.",
+   "check": "Compare a sample message with its delivery time, any new activity and the deletion record."
+  },
+  "K2": {
+   "question": "How do you verify a lawful guardian’s authority?",
+   "suggested_evidence": "Redacted verification decision and authority record",
+   "when": "A person with a disability has a lawful guardian acting on their behalf.",
+   "check": "Review the authority relied on and the consent event. Avoid collecting additional identity documents in this tool."
+  },
+  "K3": {
+   "question": "How do you assess risks to children’s well-being?",
+   "suggested_evidence": "Child impact assessment and mitigations",
+   "when": "A feature processes children’s data.",
+   "check": "Review possible effects, design decisions and any unresolved risk."
+  },
+  "F1": {
+   "question": "Who serves as the Data Protection Officer in India?",
+   "suggested_evidence": "Appointment letter and role record",
+   "when": "Significant Data Fiduciary status has been confirmed.",
+   "check": "Verify the appointment, location, responsibilities and reporting arrangements."
+  },
+  "F2": {
+   "question": "Who independently audits data protection practices?",
+   "suggested_evidence": "Auditor engagement and independence record",
+   "when": "Significant Data Fiduciary status has been confirmed.",
+   "check": "Review the scope, appointment and any conflicts of interest."
+  },
+  "F3": {
+   "question": "When was the last data protection impact assessment?",
+   "suggested_evidence": "Assessment, review date and action log",
+   "when": "Significant Data Fiduciary status has been confirmed.",
+   "check": "Check the assessment period, scope, findings and next review date."
+  },
+  "F4": {
+   "question": "How do you record audit results and report key findings?",
+   "suggested_evidence": "Audit report and submission acknowledgment",
+   "when": "Significant Data Fiduciary status has been confirmed.",
+   "check": "Trace significant observations to the report and record of submission."
+  },
+  "F5": {
+   "question": "How do you review algorithms that process personal data?",
+   "suggested_evidence": "System inventory and risk assessment",
+   "when": "A confirmed Significant Data Fiduciary uses algorithms involving personal data.",
+   "check": "Check which systems were reviewed, the risks identified and decisions taken."
+  },
+  "F6": {
+   "question": "Which data and destinations are subject to restrictions?",
+   "suggested_evidence": "Applicable direction and data flow map",
+   "when": "A relevant direction has been confirmed for a Significant Data Fiduciary.",
+   "check": "Compare covered data and traffic flows with actual storage, routing and destinations."
+  },
+  "X1": {
+   "question": "Where does personal data go outside India?",
+   "suggested_evidence": "Transfer inventory and reviewed restrictions",
+   "when": "Your organisation or a provider transfers data abroad.",
+   "check": "Have the reviewer compare actual routes and recipients with restrictions applicable to the service."
+  }
+ },
+ "other_duty_labels": {
+  "N1": "Notice timing",
+  "N2": "Data collected and its purposes",
+  "N3": "Instructions for withdrawing consent",
+  "N4": "Rights and grievance instructions",
+  "N5": "Complaints to the Data Protection Board",
+  "N6": "Notice language options",
+  "N7": "Clarity of the standalone notice",
+  "C1": "How people give consent",
+  "C3": "Ease of withdrawing consent",
+  "C5": "Language and contact details in the consent request",
+  "C7": "Proof of notice and consent",
+  "S1": "Protection of personal data",
+  "S2": "Access controls",
+  "S3": "Monitoring for unauthorised access",
+  "S5": "Retention for security investigations",
+  "R1": "Erasure by the organisation and its processors",
+  "R4": "Retention of processing records",
+  "D1": "Privacy contact details",
+  "D2": "Grievance handling",
+  "K1": "Verification of parental consent",
+  "K4": "Tracking and advertising involving children",
+  "P1": "Access to a summary of personal data and its use",
+  "P2": "Correction, updates and erasure",
+  "P4": "Nomination",
+  "P5": "Published instructions for exercising rights"
+ }
 }

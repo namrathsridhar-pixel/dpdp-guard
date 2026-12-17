@@ -205,7 +205,11 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   4. SQLAlchemy reflection; PostgreSQL first, then MySQL.
   5. Store only counts and masked examples, written in bulk.
 - **Done when:** the benchmark meets the targets: 500 tables in under 10 minutes, under 5 seconds per 1-crore-row table, under 5% extra CPU on the source, no blocked writers, under 500 MB of memory, and a re-scan with no changes in under 1 minute. Also: no writes and no raw values leave the agent, and precision and recall are published.
-- **Status:** ☐
+- **Status:** ◐ v1.7.0. First version built; defaults chosen because the pilot questions are still open (PostgreSQL and MySQL/MariaDB, sampling on, 100 values per column, concurrency 2).
+  - Built: `scanners/database.py` (passes 1–3 plus per-table aggregation), read-only session, 5 s statement and 1 s lock timeouts, table budget (500) and time budget (10 min), stop button, masked examples only, password never echoed. CLI `--db`; web form only for hosts in `DPDP_DB_ALLOWED_HOSTS`, never local files.
+  - Six rules (`DB-SEC-001/002/003`, `DB-RET-001`, `DB-CHD-001`, `DB-INV-001`). Rule pack 1.4.0.
+  - Benchmark on PostgreSQL 16 (one machine, synthetic data): 502 tables including a 1-crore-row table in 34 s; that table sampled in 0.001 s; peak memory 135 MB; writes refused.
+  - Not yet: incremental re-scan, load guard (pause when the source is busy), CPU-on-source measurement, a no-blocked-writers check, published precision/recall, MySQL benchmark.
 
 ### Step 18. Guided evidence and documents (no AI model)
 - **Ask first:** Which document types and reviewers come first?
