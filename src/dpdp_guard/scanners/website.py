@@ -152,8 +152,7 @@ def scan_website(url: str) -> dict:
                     break
             except Exception:
                 continue
-        notice_rules = ["WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-NOT-005", "WEB-NOT-006",
-                        "WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004"]
+        notice_rules = set(cfg["notice_phrases"]) | {"WEB-NOT-006"}
         if not privacy_url:
             add("WEB-NOT-001", {"url": final_url, "snippet": "No privacy notice link found on the landing page"})
             skipped.update(notice_rules)

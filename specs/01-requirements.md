@@ -35,6 +35,7 @@ Indicators, not verdicts · every rule cites a DPDP clause · no raw personal da
 - FR-3.2 Flag known trackers loaded before consent (curated tracker list).
 - FR-3.3 Detect a consent banner; flag pre-ticked consent checkboxes.
 - FR-3.4 Find and open the privacy notice; check for required elements (personal data & purpose, withdrawal of consent, rights, grievance/DPO contact, complaint to the Data Protection Board).
+- FR-3.4a (rule pack 1.1) Also check transparency best-practice disclosures: sharing with third parties/processors, retention period, security safeguards, cross-border transfer, children's data. These are reported as MINOR findings, not linked to an obligation and excluded from the score, because s.5 / Rule 3 do not expressly require them.
 - FR-3.5 Check HTTPS and security headers.
 - FR-3.6 List forms collecting personal data (inventory).
 

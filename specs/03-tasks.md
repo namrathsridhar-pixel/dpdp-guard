@@ -12,6 +12,9 @@
 - [x] T9 Demo sample app + sample site + tests — AC-1…AC-5
 - [x] T10 Dockerfile + THIRD_PARTY_NOTICES — NFR-2, NFR-3
 
+## v1.0.1
+- [x] T11 Notice best-practice checks: sharing, retention, security, cross-border, children (WEB-NOT-007..011) — FR-3.4a
+
 ## v1.1 backlog
 - [ ] Store official gazette PDFs in `docs/legal/`, quote exact clause text per obligation; legal review
 - [ ] Presidio (India recognisers) for value detection; Opengrep taint rules for real data flow

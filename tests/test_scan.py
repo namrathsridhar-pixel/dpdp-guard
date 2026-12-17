@@ -29,3 +29,9 @@ def test_sample_app_ac1():
     # AC-4: no raw identifiers in output
     blob = json.dumps(public_json({"findings": report["findings"], "inventory": {}}), default=list)
     assert "4987 5632 1010" not in blob and "ABCPE1234F" not in blob
+
+
+def test_every_notice_phrase_set_has_a_rule():
+    from dpdp_guard import rulepack
+    rp = rulepack.load()
+    assert set(rp["website"]["notice_phrases"]) <= set(rp["rules"])
