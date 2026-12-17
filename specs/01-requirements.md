@@ -6,17 +6,28 @@ Users ask: *"Is my software DPDP compliant, and what do I need to fix?"*
 Organisations processing personal data in India must meet the DPDP Act 2023 and DPDP Rules 2025. Most obligations apply from **13 May 2027**. Today they cannot quickly see where their **code and website** stand against these obligations, where the problems are, or what to fix first. Assessment is manual, slow and goes stale.
 
 **Product position:**
-- Software cannot certify compliance: 27 of the 52 obligations are organisational.
+- Software cannot certify compliance: about half of the obligations are **process obligations** (contracts, breach procedures, DPO appointment) that leave no trace in code or websites.
 - DPDP Guard automatically checks the obligations that leave technical evidence, shows proof for each finding, and lists the rest as a manual checklist.
 - It reports a **readiness score and risk level**, never "compliant".
+
+**Two references are compared:**
+- **A. The law:** the official DPDP Act 2023 and DPDP Rules 2025 gazette texts in `docs/legal/`, broken into an obligation register (`rulepack/obligations.yaml`). Each obligation has its clause, the official quote and its source.
+  - The register currently has 52 obligations. This is our own breakdown, not an official count. It is a draft until verified against the gazette text and reviewed by counsel.
+- **B. The organisation:** what the user gives us to scan, i.e. its code and/or website.
+
+**Mapping chain:**
+```
+law clause → obligation (obligations.yaml) → check/rule (rules.yaml) → detector keywords/patterns (dictionaries/*.yaml) → evidence (file:line or URL)
+```
+- Changing wording, severity, mappings, keywords, trackers or field names is a YAML edit.
+- Only a new kind of detection needs code.
 
 ## 2. Personas
 | Persona | Needs |
 |---|---|
 | **DPO / Privacy lead** | Overall readiness, evidence for management/auditors, progress to the deadline |
-| **Engineering lead** | Prioritised fixes mapped to code; stop new issues in CI |
+| **Engineering lead** | Prioritised fixes mapped to code, including security safeguards (s.8(5)); stop new issues in CI |
 | **Developer** | Exact file/line and how to fix |
-| **CISO** | Evidence of security safeguards (s.8(5)); secrets and data leaks |
 | **Website / marketing owner** | Whether trackers and the consent banner behave lawfully |
 
 ## 3. Goals and non-goals
@@ -26,29 +37,44 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - Track progress between scans and block regressions in CI.
 
 **Non-goals:**
-- Legal advice or certification.
-- Auto-fixing.
-- Scanning databases, mobile apps or logged-in pages.
-- Managing consent, data requests or breach workflows.
+- Legal advice or certification of compliance.
+- Automatically fixing code or websites.
+
+**Not in v1 (planned later):**
+- Database scanning.
+- AI-assisted reading of privacy policies (quotes the sentence relied on).
+- Uploading policy documents to check process obligations.
+- Per-organisation config file.
+- Accept-path tracker test.
+- Third-party/foreign host list.
+- Privacy link next to each form.
+- Logged-in pages.
+- Mobile apps.
+- Indian languages beyond Hindi.
 
 ## 4. User stories and acceptance criteria
 
-### E1 — Run a scan
+### Epic 1 — Run a scan
 **US-1.1 Scan a repository.** As an engineering lead, I want to scan my GitHub repo by URL.
 - An `https://` repo URL is shallow-cloned, scanned and deleted afterwards. A non-https URL is rejected.
 - A private repo works with a token. The token is never stored, logged or shown, and appears as `***` in errors.
 - A repo over the size limit (default 500 MB) stops with a clear message.
 
 **US-1.2 Scan a website.** As a DPO, I want to scan my public website.
-- The site is loaded in a real browser without interaction. Up to 10 same-site pages are crawled, privacy/cookie/contact/grievance pages first.
+- The site is loaded in a real browser without interaction.
+- Up to 10 same-site pages are crawled, privacy/cookie/contact/grievance pages first.
+- Pages come from links on the landing page **and from `sitemap.xml`**, so a privacy page that is not linked from the home page is still found.
 - Private/internal addresses are refused.
 - If the site can't be loaded, the error is shown and website obligations are *Not evaluated* (never *Fail*).
 
-**US-1.3 Scan both.** Repo and website can be scanned together into one report. Each finding is labelled Code or Website. At least one input is required.
+**US-1.3 Choose what to scan.** The user picks **Website**, **GitHub repository** or **Both**.
+- Only the fields for that choice are shown: website URL; repo URL and optional token; or all three.
+- The chosen fields are required.
+- With *Both*, one report covers both and each finding is labelled Code or Website.
 
 **US-1.4 Progress.** The current step (cloning → crawling → applying rules) updates live. Failures show the reason.
 
-### E2 — Understand readiness
+### Epic 2 — Understand readiness
 **US-2.1 Score and risk.**
 - Score 0–100 is calculated from automatically evaluated obligations only, weighted by severity.
 - Risk: Low (≥ 80, no blocker), Moderate (60–79), High (40–59 or any blocker), Critical (< 40), Unknown (nothing evaluated).
@@ -57,7 +83,7 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - score and pass rate;
 - blocker/critical count;
 - top 3 fixes;
-- manual obligations remaining;
+- process obligations needing manual evidence;
 - days until 13 May 2027.
 
 **US-2.3 Obligation status.**
@@ -66,10 +92,17 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
   - Pass: all linked checks passed;
   - Fail: any linked check failed;
   - Not evaluated: the target wasn't scanned or the condition doesn't apply;
-  - Manual.
+  - Process (manual evidence).
 - Status is not shown by colour alone.
 
-### E3 — Know what to fix
+**US-2.4 Obligation detail.** Each obligation ID opens a detail view showing:
+- the official quote and source (or "official text pending" until the gazette PDFs are added);
+- every linked check with its own status (Pass / Fail / Not evaluated);
+- the findings and evidence behind any failure.
+
+This makes the chain law → check → evidence visible.
+
+### Epic 3 — Know what to fix
 **US-3.1 Findings with evidence.**
 - Each finding shows severity, rule ID, linked obligations, DPDP clause, evidence (file:line or URL plus snippet) and remediation.
 - Identifiers are masked; secrets are never shown.
@@ -82,7 +115,7 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - A finding can be marked "not an issue" with a reason.
 - The same finding in later scans of that target is listed as suppressed and excluded from the score.
 
-### E4 — Code checks (rules in `rulepack/rules.yaml`)
+### Epic 4 — Code checks (rules in `rulepack/rules.yaml`)
 **US-4.1 Personal-data inventory.**
 - Identifiers are classified into categories: Aadhaar, PAN, passport, voter ID, licence, bank, card, UPI, health, biometric, credential, phone, email, name, address, location, DOB, child/guardian, gender, device ID.
 - Each category shows occurrences, examples and files.
@@ -113,10 +146,10 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - **Always:** CODE-TP-001 lists third-party analytics/ads/AI SDKs (info).
 - If a rule's condition doesn't apply, the rule is *Not evaluated*.
 
-### E5 — Website checks
+### Epic 5 — Website checks
 **US-5.1 Consent and trackers.**
 - WEB-CON-001: trackers before any consent choice.
-- WEB-CON-002: trackers/cookies but no banner.
+- WEB-CON-002: trackers/cookies but no banner. Banners rendered inside an iframe (some consent platforms) count as banners, and their Reject button is used for WEB-CON-004.
 - WEB-CON-003: pre-ticked consent box.
 - WEB-CON-004: trackers still load after clicking the banner's Reject.
 - WEB-CON-005: no reject option.
@@ -155,14 +188,14 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - headers;
 - a screenshot.
 
-### E6 — Reports
+### Epic 6 — Reports
 **US-6.1** Download PDF (same content as dashboard, sections expanded), JSON (no screenshot) and SARIF 2.1.0.
 
-**US-6.2** A manual checklist lists every obligation that can't be checked automatically, with its clause.
+**US-6.2** A **process obligations** checklist lists every obligation that can't be checked from code or a website, with its clause, so the organisation can collect evidence.
 
 **US-6.3** Every report shows the disclaimer ("indicators, not legal advice"), the rule-pack version and the legal-review status (draft until counsel approves).
 
-### E7 — Progress and CI
+### Epic 7 — Progress and CI
 **US-7.1** Scan history persists across restarts and shows date, target, score and risk.
 
 **US-7.2** A re-scan of the same targets shows the score change and the fixed and new findings.
@@ -173,7 +206,7 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 
 **US-7.4** A GitHub Action runs the scan and uploads SARIF and the report.
 
-### E8 — Operation
+### Epic 8 — Operation
 **US-8.1** If `DPDP_PASSWORD` is set, every page except `/healthz` requires it.
 
 **US-8.2** Scans are rate-limited per client per hour (default 20) and run concurrently up to a limit (default 2).
@@ -197,7 +230,7 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - **Licensing:** only permissive or weak-copyleft dependencies, run unmodified.
 
 ## 6. Constraints
-- Software cannot determine full compliance. Organisational obligations stay manual.
+- Software cannot determine full compliance. Process obligations stay manual.
 - The obligation mapping is a draft until reviewed by counsel against the gazette text.
 - Cross-border (s.16) and Significant Data Fiduciary rules depend on future government notifications.
 - Detection is static and heuristic. It cannot see runtime data flows, databases or logged-in pages.
