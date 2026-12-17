@@ -1,140 +1,171 @@
-# DPDP Guard — Tasks (app 1.3.0, rule pack 1.3.0)
+# DPDP Guard — Build Plan (step by step)
 
-How to use this file
-- Work top to bottom. Each task lists what it **depends on**; do not start it before those are done.
-- Each task has **steps** in order, the **files** it touches and **done when** (the check that closes it).
-- Every task ends the same way: tests pass (`python -m pytest -q`), the affected screen is checked at desktop and 390 px, the spec files are updated, commit + push.
-- Tasks marked **Decision** need the product owner's answer before step 1.
+This is the plan written **before** building. Follow the steps in order. Do not start a step until the one before it is closed.
 
----
+Each step has four parts:
+- **Ask first:** questions to settle with the product owner, or the facts to confirm, before any work starts.
+- **Do:** the work, in order.
+- **Done when:** the check that closes the step.
+- **Status:** ☐ not started · ◐ in progress · ☑ done.
 
-## Done so far (history, in the order built)
-
-| Phase | Tasks | Result |
-|---|---|---|
-| v1.0 demo | T1–T10 | Specs, 52-duty register, rules, validators, repo + website scanners, engine, dashboard, PDF/JSON, CLI, demos, Dockerfile |
-| v1.0.1 | T11 | Best-practice notice checks (WEB-NOT-007…011) |
-| v1.1 hardening | T12–T19 | Risk band, summary, top fixes, SQLite history + comparison + suppressions, crawl + reject flow, multi-line logs, worker pool, basic auth, rate limit, SARIF, `--fail-on`, GitHub Action |
-| v1.2 | T20–T25 | Website / GitHub / Both choice, sitemap, iframe banners, obligation detail page, gazette quotes on all 52 duties |
-| v1.3 | T26–T33 | Wrong-link checks, per-target progress, rules aligned to gazette, clickable law + code links, UI redesign, specs refreshed, WEB-CON-001 evidence fix, detection details in design |
+Every build step ends the same way: tests pass, the affected screen is checked on desktop and at 390 px, the specs are updated, commit and push.
 
 ---
 
-## Next: in this order
+## Stage 1 — Decide what we are building
 
-### Phase A — Make it usable by others (first: nothing else matters if nobody can open it)
+### Step 1. Problem and users
+- **Ask first:**
+  - Who uses it? (DPO, engineering lead, developer, website owner.)
+  - What decision does each of them make from the result?
+  - What happens if a result is wrong? Does it need a legal disclaimer?
+- **Do:** write the problem statement, personas and non-goals in `01-requirements.md` §1–2.
+- **Done when:** every persona has one sentence saying what they need from a report.
+- **Status:** ☑
 
-**A1. Public hosting** · Decision (free Hugging Face vs paid Render ~$7/month) · Depends on: —
-1. Hugging Face: verify email → Space settings → hardware "CPU basic" → restart. If still `limit=0`, contact HF or choose Render.
-2. Set secret `DPDP_PASSWORD` on the host.
-3. Run one website scan and one GitHub scan on the hosted link.
-- Files: none (Dockerfile, README header and `render.yaml` already exist).
-- Done when: the public link loads, both scan types finish, and Gitleaks runs (no "not available" warning).
+### Step 2. Source of truth (the law)
+- **Ask first:**
+  - Which texts count as official? (Act 2023, Rules 2025 G.S.R. 846(E).)
+  - Which commencement dates apply?
+  - Who signs off our reading of the law?
+- **Do:** store both PDFs in `rulepack/legal/`. Record the dates. Break the law into numbered duties, each with a quote and a section reference (`obligations.yaml`).
+- **Done when:** every duty has a gazette quote, and the counsel review is scheduled.
+- **Status:** ◐ (duties are checked against the text; counsel review is still open; see Step 17)
 
-### Phase B — Trust the result (a reviewer must see why something passed or was not checked)
+### Step 3. What can a tool check, and what cannot it?
+- **Ask first:**
+  - For each duty: can code show it, can the website show it, or is it paperwork only?
+  - What is out of scope for now? (Databases, logged-in pages, AI reading of policies.)
+- **Do:** mark every duty `auto` or `manual`. List the gaps.
+- **Done when:** each of the 52 duties is either linked to a rule or marked manual.
+- **Status:** ☑
 
-**B1. Show the reason for every "Not checked"** · Depends on: —
-1. Engine: record a reason per skipped rule: `target not scanned`, `precondition not met: <which>`, `tool missing: gitleaks`, `scan failed`.
-2. Scanners: return the precondition that blocked each conditional rule (no notice, no routes, no child data, no personal data).
-3. Report (Obligations tab + obligation page): show the reason next to "Not checked".
-4. Tests: one case per reason.
-- Files: `engine.py`, `scanners/repo.py`, `scanners/website.py`, `templates/report.html`, `templates/obligation.html`, `tests/`.
-- Done when: every Not-checked duty in a website-only and a repo-only demo scan shows a reason.
+### Step 4. Inputs and outputs
+- **Ask first:**
+  - Website, GitHub repo, or both?
+  - Private repos: how is the token handled?
+  - Which formats? (Dashboard, PDF, JSON, SARIF.)
+  - Is a score wanted, and how should risk be described?
+- **Do:** write the user stories (US-x.y) with acceptance criteria.
+- **Done when:** every story has testable acceptance criteria.
+- **Status:** ☑
 
-**B2. Move scan scope into YAML** · Depends on: —
-1. Create `rulepack/dictionaries/scan_scope.yaml` with `source_extensions`, `skip_dirs`, `max_file_kb`, `max_files`.
-2. Replace the constants in `repo.py` with values loaded from it (same defaults).
-3. Test that changing the YAML changes what is scanned.
-- Files: `rulepack/dictionaries/scan_scope.yaml`, `rulepack.py`, `scanners/repo.py`, `tests/`.
-- Done when: no scope list remains hard-coded in Python.
-
-**B3. Show the scan scope in the report** · Depends on: B2
-1. Website: list each visited page with why it was chosen (start page / priority word / sitemap / leftover slot), and pages skipped because of the limit.
-2. Code: folders scanned, folders skipped, file count, extensions read.
-3. Add both to the Website and Code tabs and to the PDF.
-- Files: `scanners/website.py`, `scanners/repo.py`, `templates/report.html`.
-- Done when: a reviewer can tell from the report alone what was and was not looked at.
-
-### Phase C — Let the user control scope (after Phase B, so the report shows the effect)
-
-**C1. Website: pages to always check + pages to skip** · Depends on: B3
-1. Form: two optional fields under the website box ("Always check these pages", "Skip pages containing").
-2. Validate: same site only, max 10 entries, no private addresses.
-3. Crawler: visit listed pages first, fill remaining slots by ranking, drop skipped patterns.
-4. Save the choices with the scan; show them in the report's scope section.
-5. Requirements: extend US-1.2.
-- Files: `templates/index.html`, `app.py`, `report.py`, `scanners/website.py`, `storage.py`, `specs/01-requirements.md`, `tests/`.
-- Done when: a page that is not linked and not in the sitemap is scanned because the user listed it.
-
-**C2. Repository: only these folders / skip these folders** · Depends on: B2, B3
-1. Form: two optional fields under the repo box.
-2. Validate: relative paths only, no `..`.
-3. `iter_files` applies include first, then exclude, on top of `skip_dirs`.
-4. CLI: `--include`, `--exclude`. Show in the report's scope section; extend US-1.1.
-- Files: `templates/index.html`, `app.py`, `report.py`, `scanners/repo.py`, `cli.py`, `tests/`.
-- Done when: scanning `backend/` only produces no findings from `frontend/`.
-
-**C3. Follow links one level deeper** · Depends on: C1
-1. If slots remain, collect links from visited priority pages (privacy, contact, account) and rank them the same way.
-2. Record "found on <page>" as the reason.
-- Files: `scanners/website.py`, `demo/`, `tests/` (demo notice linked only from `/account`).
-- Done when: that demo notice is found.
-
-### Phase D — Fewer wrong results (accuracy)
-
-**D1. Notice phrases for more Indian languages** · Depends on: — (needs native-speaker wording)
-1. Collect phrases for WEB-NOT-002…005, DPO, grievance and banner buttons in Tamil, Bengali, Telugu, Marathi, Kannada and Gujarati.
-2. Add them to `notice_phrases`, `reject_buttons`, `accept_buttons` and `privacy_link` in `website.yaml`.
-3. Add a Tamil-only demo notice and a test that it passes.
-- Files: `rulepack/dictionaries/website.yaml`, `demo/`, `tests/`.
-- Done when: the Tamil-only demo notice no longer fails WEB-NOT-002…005.
-
-**D2. Language of the consent request (s.6(3))** · Depends on: D1
-1. Check that the banner (and signup form, if found) is offered in English or an Eighth Schedule language.
-2. New rule in `rules.yaml` linked to duty C5.
-- Files: `rules.yaml`, `website.yaml`, `scanners/website.py`, `tests/`.
-- Done when: a banner in an unlisted language is flagged.
-
-**D3. Neutral rule titles** · Decision · Depends on: —
-1. Rename titles to describe the topic, not the failure ("Personal data in logs", "Trackers before consent").
-2. Pass rows show "Not found"; Fail rows show "Found".
-- Files: `rulepack/rules.yaml`, templates.
-- Done when: a Pass row reads correctly.
-
-**D4. Wider personal-data detection** · Depends on: B2
-1. Read key names in `.json` / `.xml` schemas (not values).
-2. Add abbreviations and transliterations to `pii_fields.yaml` (`adhr`, `mob_no`, `naam`…), each with a false-positive test.
-- Files: `rulepack/dictionaries/pii_fields.yaml`, `scanners/repo.py`, `tests/`.
-- Done when: the inventory finds fields in a JSON/OpenAPI schema demo.
-
-### Phase E — Presenting results
-
-**E1. Short management PDF** · Decision · Depends on: B1
-1. New template: page 1 score, risk, deadline, top 5 fixes; page 2 duties by area; page 3 process checklist.
-2. Second download button "Summary PDF"; keep the full PDF.
-- Files: `templates/summary.html`, `report.py`, `app.py`.
-- Done when: the summary PDF is 3 pages or fewer for the demo scan.
-
-**E2. Single link box** · Decision (changes US-1.3) · Depends on: —
-1. One field: `github.com/owner/repo` means code, anything else means website; optional second field for "Both".
-2. Keep the server-side link checks from T26.
-- Files: `templates/index.html`, `app.py`, `specs/01-requirements.md`.
-- Done when: pasting either link type starts the right scan with no extra choice.
-
-### Phase F — Sign-off
-
-**F1. Legal review of the duty breakdown** · Depends on: — (needs a lawyer; can start now, in parallel)
-1. Share `obligations.yaml`, `rules.yaml` and `docs/legal/RECONCILIATION.md` with counsel.
-2. Apply changes; set `legal_review.status: approved`, reviewer and date.
-- Done when: the report says "mapping approved by counsel".
+### Step 5. Technology and licences
+- **Ask first:**
+  - Must everything be free for commercial use? (Rejected tools: AGPL, Elastic, non-commercial licences.)
+  - Where will it run, and on what budget?
+- **Do:** choose the stack (FastAPI, Playwright, Gitleaks, SQLite). Record the decisions in `02-design.md`.
+- **Done when:** every dependency's licence is listed and allowed.
+- **Status:** ☑
 
 ---
 
-## Later (not sequenced yet)
-- Presidio (India recognisers) for value detection; Opengrep taint rules for data flow across functions
-- Database scanning (Postgres/MySQL schema + sampling)
-- AI-assisted reading of privacy policies, quoting the sentence relied on
-- Upload policy documents as evidence for process duties
-- Accept-path tracker test; logged-in pages; GitHub login for private repos
-- Cross-border (X1) once the government notifies restricted countries
-- PR comments, GitLab CI, SonarQube/DefectDojo export, data-inventory export
+## Stage 2 — Build the core
+
+### Step 6. Rule pack
+- **Ask first:** Which severity scale should we use? Who can edit rules without touching code?
+- **Do:** write `rules.yaml`, where each rule has an id, severity, linked duties, a reason and a fix. Put the keyword lists in `dictionaries/*.yaml`.
+- **Done when:** a mapping check confirms that every automatic duty has at least one rule.
+- **Status:** ☑
+
+### Step 7. Code scanner
+- **Ask first:**
+  - Which file types and folders should be scanned or skipped?
+  - What are the size limits?
+  - How should personal data found in code be masked?
+- **Do:** clone the repo, then run three checks: personal data by field name, personal data by value (Aadhaar, PAN, card numbers and mobile numbers, each validated), and secrets with Gitleaks.
+- **Done when:** the demo app produces the expected findings and no false positives on the clean sample.
+- **Status:** ☑
+
+### Step 8. Website scanner
+- **Ask first:**
+  - How many pages should it visit, and which ones?
+  - Should it test both the accept and reject choices on a consent banner?
+  - Which languages should it recognise?
+- **Do:** crawl the site (start page, links and sitemap, ranked by priority words). Check the consent banner, trackers that load before consent, the privacy notice and the grievance contact.
+- **Done when:** both demo sites give the expected pass and fail results.
+- **Status:** ☑
+
+### Step 9. Engine: status, score and risk
+- **Ask first:** How should "not checked" count towards the score? Should a single blocker force High risk?
+- **Do:** evaluate each rule, roll the results up to duties, then calculate the weighted score and the risk band.
+- **Done when:** unit tests cover every status path.
+- **Status:** ☑
+
+### Step 10. Report and UI
+- **Ask first:** Which tab does each persona open first? How should legal references be shown?
+- **Do:** build the dashboard with the Overview, Issues, Obligations, Website, Code and Checklist tabs. Add the duty detail page with the quote, clickable law links and code links, plus PDF, JSON and SARIF exports.
+- **Done when:** all four personas can find their answer, and the report has no overflow at 390 px.
+- **Status:** ☑
+
+### Step 11. History, security and operations
+- **Ask first:** Should there be a password? How long should scans be kept? What rate limits do we need?
+- **Do:** add SQLite history, comparison with the previous scan, "not an issue" marks, basic auth, a rate limit, a private-network block and wrong-link checks.
+- **Done when:** the security tests pass and tokens are never stored or logged.
+- **Status:** ☑
+
+### Step 12. CLI and CI
+- **Ask first:** Which CI systems do we support first? What exit codes should the CLI use?
+- **Do:** add the CLI with `--fail-on`, a GitHub Action and SARIF upload.
+- **Done when:** the Action fails a pull request that contains a blocker.
+- **Status:** ☑
+
+---
+
+## Stage 3 — Release
+
+### Step 13. Hosting
+- **Ask first:** Free (Hugging Face) or paid (Render, about $7/month)? Who owns the account? Should it have a password?
+- **Do:** deploy, set the secrets, and run one scan of each type.
+- **Done when:** the public link works and Gitleaks runs.
+- **Status:** ◐ (Hugging Face is blocked by an account quota; the laptop tunnel works for now)
+
+---
+
+## Stage 4 — Next round (decide each "Ask first" before building)
+
+### Step 14. Make results explainable
+- **Ask first:** Does every "Not checked" need a visible reason? Should the report list the pages and folders that were scanned?
+- **Do:** record a reason for each skipped rule. Move the scan scope into `scan_scope.yaml`. Show the scope in the report.
+- **Done when:** a reviewer can tell from the report alone what was and was not checked, and why.
+- **Status:** ☐
+
+### Step 15. Let users choose what to scan
+- **Ask first:**
+  - Should users list pages to always check or skip, and folders to include or exclude?
+  - Should the crawler follow links one level deeper?
+  - Should these choices be in the UI, the CLI, or both?
+- **Do:** add the fields, validation and crawler changes. Show the choices in the report.
+- **Done when:** a page or folder the user listed is scanned, and one they excluded is not.
+- **Status:** ☐
+
+### Step 16. Accuracy
+- **Ask first:**
+  - Which Indian languages come first, and who provides the wording?
+  - Should we check the language of the consent request (s.6(3))?
+  - Should rule titles be neutral?
+  - Should field names in JSON and XML files be read?
+- **Do:** add language phrases and tests, the new language rule, the title changes and wider personal-data detection.
+- **Done when:** a notice written only in Tamil passes, and the new tests pass.
+- **Status:** ☐
+
+### Step 17. Presenting and sign-off
+- **Ask first:**
+  - Is a 3-page management PDF needed?
+  - Should there be one link box instead of two?
+  - Who is the legal reviewer, and by when?
+- **Do:** build the summary PDF and the single link box. Run the counsel review and record the approval.
+- **Done when:** the report shows "mapping approved by counsel".
+- **Status:** ☐
+
+---
+
+## Later (each needs its own Step 1–4 before it is planned)
+- Database scanning.
+- AI reading of privacy policies.
+- Uploading policy documents as evidence.
+- Logged-in pages.
+- GitHub login.
+- Cross-border transfers (X1).
+- Presidio and Opengrep.
+- GitLab support and SonarQube export.
