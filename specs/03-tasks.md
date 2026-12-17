@@ -170,14 +170,16 @@ Every build step ends the same way: tests pass, the affected screen is checked o
 - **Done when:** the agent respects scope and budgets, there are no writes or exported values, and precision and recall are published on fixtures.
 - **Status:** ☐
 
-### Step 18. Guided evidence and documents (optional AI)
-- **Ask first:** Which local model, document types, languages and reviewers? Which customers need AI off?
+### Step 18. Guided evidence and documents (no AI model)
+- **Ask first:** Which document types and reviewers come first?
 - **Do:**
-  1. Start with G2/S6 contract review and N8 notices, then cover all 27.
-  2. Prompt files that return a quote and offsets, or "unknown".
-  3. Human acceptance of every result; everything logged.
-- **Done when:** every manual ID has a path that works without AI, and bad quotes or injected instructions earn no credit.
-- **Status:** ☐
+  1. Evidence request forms for all 27 manual items, starting with G2/S6 (contracts) and N8 (old-user notices).
+  2. Checklists per document. For example, the contract checklist asks "Does it contain a security clause? Paste the clause"; the reviewer confirms.
+  3. Notice and policy coverage checks by phrase lists, like the website notice check.
+  4. Fixed templates for drafts (notice, retention schedule, breach plan, processor clauses) with fields filled from onboarding and scan facts.
+  5. Explanations written once per rule and per persona in the rule pack.
+- **Done when:** every manual ID has a form, a checklist and a reviewer step, and every draft is generated from templates without any model.
+- **Status:** ☐ (decision: no AI model; revisit after the pilot)
 
 ### Step 19. Verifiable packs and monitoring
 - **Do:** signed manifest and offline verifier, scheduled scans, comparison of comparable scans, and expiry and drift alerts.

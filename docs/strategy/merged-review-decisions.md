@@ -64,7 +64,7 @@ Counsel review of the mapping runs in parallel; it is needed before any "approve
 | 3 | Scoring | Evidence counts and coverage only; no 0–100 risk score |
 | 4 | What blocks CI | Incomplete required scans and *Confirmed* high-impact findings |
 | 5 | Database | PostgreSQL then MySQL; metadata by default; sampling opt-in |
-| 6 | AI | Optional local model; every feature also works without AI |
+| 6 | AI | **Decided: no AI model.** Everything runs on rules, validators, templates and human review. Revisit only after the pilot |
 | 7 | Cases | Own the clocks and evidence; integrate ticketing and delivery |
 | 8 | Sign-off | Counsel reviews the method; customer owners sign the facts |
 | 9 | Identity | Keycloak SSO, persona roles (8, including Security lead and Auditor) |
