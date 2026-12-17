@@ -22,7 +22,7 @@
 {% if r.meta.repo_url %}<div><span class="muted">Repository:</span> <span class="mono">{{ r.meta.repo_url }}</span>{% if r.stats.repo %} <span class="muted">· {{ r.stats.repo.files_scanned }} files, {{ '{:,}'.format(r.stats.repo.lines) }} lines</span>{% endif %}</div>{% endif %}
 {% if r.meta.site_url %}<div><span class="muted">Website:</span> <span class="mono">{{ r.meta.site_url }}</span>{% if web %} <span class="muted">· {{ web.pages|length }} page(s) crawled</span>{% endif %}</div>{% endif %}
 <div class="muted">Scanned {{ r.meta.scanned_at }} · DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }}
-· mapping <b>{{ 'approved by counsel' if r.legal_review.status == 'approved' else 'draft — pending legal review' }}</b></div>
+· mapping <b>{{ {'approved':'approved by counsel','text-verified':'quotes verified against gazette · pending legal review'}.get(r.legal_review.status, 'draft — pending legal review') }}</b></div>
 <div style="margin-top:6px"><b>{% if r.effective.days_left > 0 %}{{ r.effective.days_left }} days{% else %}In force{% endif %}</b>
 <span class="muted">until most DPDP obligations apply ({{ r.effective.date }})</span></div>
 {% if not printable and scan_id %}<p class="noprint" style="margin-top:12px"><a class="btn" href="/scan/{{ scan_id }}/report.pdf">Download PDF</a>

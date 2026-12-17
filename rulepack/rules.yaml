@@ -1,7 +1,7 @@
 # DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
 # Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
 # breach & children (up to Rs 200 cr) -> CRITICAL; other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
-version: 1.2.0
+version: 1.3.0
 rules:
   # ---------------- Repository (code) ----------------
   - id: CODE-SEC-001
@@ -83,7 +83,7 @@ rules:
     obligations: [R1]
     ref: [s.8(7)]
     rationale: Personal data must be erased once consent is withdrawn or the purpose is served.
-    remediation: Implement deletion/anonymisation jobs with retention periods per purpose; propagate to processors.
+    remediation: Implement deletion/anonymisation jobs with retention periods per purpose and propagate them to processors. Do not erase before the one-year minimum - Rule 8(3) requires personal data, traffic data and processing logs to be kept for at least one year from processing (Rule 6(1)(e) likewise for security logs), unless another law requires longer.
   - id: CODE-DPR-001
     target: repo
     title: No data-access / export endpoint found
@@ -204,7 +204,7 @@ rules:
     severity: MINOR
     obligations: [N6]
     ref: [s.5(3)]
-    rationale: Principals may access the notice in English or any Eighth Schedule language.
+    rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
     remediation: Provide the notice in English and offer Indian-language versions.
   # Transparency best practice: not expressly required in the s.5 / Rule 3 notice, so not linked to an obligation
   # (shown as findings, excluded from the score). Common in auditor and competitor checklists.
@@ -302,7 +302,7 @@ rules:
     severity: MINOR
     obligations: []
     ref: [s.5(3)]
-    rationale: Principals may access the notice in English or any Eighth Schedule language.
+    rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
     remediation: Offer the notice in Hindi and other relevant Eighth Schedule languages, with a visible language switch.
   - id: WEB-DPO-001
     target: website
@@ -316,10 +316,10 @@ rules:
     target: website
     title: No grievance redressal mechanism described
     severity: MINOR
-    obligations: [D2]
-    ref: [s.8(10), s.13]
-    rationale: Principals need an effective grievance channel.
-    remediation: Describe the grievance process, channel and response timeline.
+    obligations: [D2, P3]
+    ref: [s.8(10), s.13, Rule 14(3)]
+    rationale: Principals need an effective grievance channel, and Rule 14(3) requires the response period (not exceeding ninety days) to be published prominently.
+    remediation: Describe the grievance process and channel, and publish the response period (at most 90 days).
   - id: WEB-DPR-004
     target: website
     title: Right to nominate not described

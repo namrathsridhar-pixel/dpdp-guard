@@ -31,7 +31,7 @@
 - [x] T22 Sitemap crawling — US-1.2
 - [x] T23 Consent banners inside iframes (detect + reject flow) — US-5.1
 - [x] T24 Obligation detail view: law → checks → evidence — US-2.4
-- [ ] T25 Add gazette PDFs; add `quote` + `source` to every obligation; reconcile the draft register — waiting for PDFs
+- [x] T25 Gazette PDFs added to docs/legal; `quote` + `source` on all 52 obligations; reconciled (docs/legal/RECONCILIATION.md); rule pack 1.3.0
 
 ## v1.2 backlog (remaining)
 - [ ] Store official gazette PDFs in `docs/legal/`, quote exact clause text per obligation; legal review
