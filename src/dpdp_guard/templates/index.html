@@ -73,6 +73,11 @@
 </div>
 </div>
 
+{% if alerts %}<div class="card section" id="alerts"><div class="card-h"><h2>Needs attention ({{ alerts|length }})</h2><a class="small" href="/alerts.json">JSON</a></div>
+<ul style="margin:8px 0 0;padding-left:18px">{% for a in alerts[:12] %}<li class="small" style="margin:4px 0;color:{{ {'bad':'var(--fail)','warn':'var(--warn)','info':'var(--ink-2)'}[a.level] }}">{% if a.scan_id %}<a href="/scan/{{ a.scan_id }}" style="color:inherit">{{ a.text }}</a>{% elif a.case_id %}<a href="/cases/{{ a.case_id }}" style="color:inherit">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+{% if schedules %}<div class="card section" id="schedules"><h2>Scheduled scans</h2>
+<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Target</th><th>Every</th><th>Next run</th><th></th></tr></thead><tbody>
+{% for x in schedules %}<tr><td class="wrap">{{ x.label }}</td><td>{{ x.every_days }} days</td><td class="small">{{ x.next }}</td><td>{% if can('scan.run') %}<form method="post" action="/schedules/{{ x.id }}/delete"><button class="btn-link">Stop</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 {% if recent %}<div class="card section">
 <div class="card-h"><h2>Recent scans</h2></div>
 <div class="table-wrap"><table class="table"><thead><tr><th>Target</th><th>Result</th><th>Status</th><th>When</th></tr></thead><tbody>

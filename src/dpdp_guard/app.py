@@ -168,7 +168,10 @@ def index(request: Request):
     scans = storage.list_scans()
     for s in scans:
         s["when"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M")
-    return page(request, "index.html", recent=scans, db_enabled=bool(DB_ALLOWED_HOSTS),
+    schedules = storage.list_schedules()
+    for x in schedules:
+        x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
+    return page(request, "index.html", recent=scans, db_enabled=bool(DB_ALLOWED_HOSTS), alerts=alerts(), schedules=schedules,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
 
 
@@ -358,6 +361,293 @@ def report_pdf(scan_id: str):
     r["assessment"] = _assess(r)  # evidence changes after the scan, so the PDF is rendered fresh
     pdf = render_pdf(r)
     return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
+
+
+# ---------------- Verifiable packs (Step 19) ----------------
+@app.get("/scan/{scan_id}/pack.zip")
+def evidence_pack(request: Request, scan_id: str):
+    from . import pack
+    user = _need(request, "pack.export")
+    r = _done(scan_id)["report"]
+    a = _assess(r)
+    r["assessment"] = a
+    files = {"report.json": json.dumps(public_json(r), indent=2, default=list).encode(),
+             "report.html": render_html(r, printable=True, assessment=a).encode(),
+             "assessment.json": json.dumps(a, indent=2, default=list).encode(),
+             "profile.json": json.dumps(storage.get_profile(), indent=2, default=str).encode(),
+             "audit.json": json.dumps(storage.audit_log(5000), indent=2, default=str).encode()}
+    for e in storage.list_evidence(with_content=True):
+        if e.get("content") and e["status"] == "accepted":
+            files[f"evidence/{e['obligation_id']}/{e['id']}-{e['filename']}"] = e["content"]
+    data = pack.build(files, {"scan_id": scan_id, "rulepack_version": r.get("rulepack_version"),
+                              "targets": {k: v for k, v in r["meta"].items() if k in ("repo_url", "site_url", "db_label")},
+                              "exported_by": user["name"]})
+    storage.audit(user["name"], "pack.export", scan_id, f"{len(files)} files")
+    return _download(data, "application/zip", f"dpdp-guard-pack-{scan_id}.zip")
+
+
+@app.get("/pack/public-key")
+def pack_public_key():
+    from . import pack
+    return Response(pack.public_pem(), media_type="application/x-pem-file")
+
+
+# ---------------- Scheduled scans and alerts (Step 19) ----------------
+@app.post("/scan/{scan_id}/schedule")
+def schedule_scan(request: Request, scan_id: str, every_days: int = Form(7)):
+    user = _need(request, "scan.run")
+    row = _done(scan_id)
+    if row.get("db_label"):
+        raise HTTPException(400, "Database scans cannot be scheduled from the web app: the connection string is never stored. "
+                                 "Schedule the command-line scan in your own job runner instead.")
+    if not 1 <= every_days <= 90:
+        raise HTTPException(400, "Choose between 1 and 90 days")
+    storage.add_schedule(row["repo_url"], row["site_url"], row["label"], every_days, user["name"])
+    return RedirectResponse("/#schedules", status_code=303)
+
+
+@app.post("/schedules/{sid}/delete")
+def schedule_delete(request: Request, sid: str):
+    user = _need(request, "scan.run")
+    storage.delete_schedule(sid, user["name"])
+    return RedirectResponse("/#schedules", status_code=303)
+
+
+def run_due_schedules():
+    """Start every due scheduled scan (public repositories and websites only; no stored secrets)."""
+    started = []
+    for sch in storage.due_schedules():
+        scan_id = uuid.uuid4().hex[:10]
+        storage.create_scan(scan_id, sch["repo_url"], sch["site_url"], sch["label"])
+        storage.mark_schedule_run(sch["id"], scan_id, sch["every_days"])
+        storage.audit("scheduler", "scan.start", sch["label"], f"schedule {sch['id']}")
+        POOL.submit(_work, scan_id, sch["repo_url"] or None, None, sch["site_url"] or None)
+        started.append(scan_id)
+    return started
+
+
+def _scheduler_loop():
+    while True:
+        try:
+            run_due_schedules()
+        except Exception:
+            pass
+        time.sleep(60)
+
+
+def _start_scheduler():
+    if os.environ.get("DPDP_SCHEDULER", "1") == "1":
+        threading.Thread(target=_scheduler_loop, daemon=True, name="dpdp-scheduler").start()
+
+
+app.router.on_startup.append(_start_scheduler)
+
+
+def alerts() -> list[dict]:
+    """Expiry and drift: what needs attention now. Also served as JSON at /alerts.json."""
+    today = date.today()
+    soon = (today.toordinal() + 30)
+    out = []
+    for e in storage.list_evidence():
+        if e["status"] not in ("accepted", "submitted") or not e.get("expires_at"):
+            continue
+        d = date.fromisoformat(e["expires_at"])
+        what = {"document": "Evidence", "attestation": "Attestation", "risk": "Risk acceptance"}[e["kind"]]
+        if d < today:
+            out.append({"level": "bad", "kind": "expired", "duty": e["obligation_id"],
+                        "text": f"{what} for {e['obligation_id']} expired on {e['expires_at']}"})
+        elif d.toordinal() <= soon:
+            out.append({"level": "warn", "kind": "expiring", "duty": e["obligation_id"],
+                        "text": f"{what} for {e['obligation_id']} expires on {e['expires_at']}"})
+    for e in storage.list_evidence():
+        if e["status"] == "submitted" and e["kind"] == "document":
+            out.append({"level": "info", "kind": "review", "duty": e["obligation_id"],
+                        "text": f"Document for {e['obligation_id']} is waiting for review: {e['title']}"})
+    prof = storage.get_profile()
+    if prof and max((v.get("updated_at") or 0) for v in prof.values()) < time.time() - 365 * 86400:
+        out.append({"level": "warn", "kind": "profile", "text": "The organisation profile has not been reviewed for over 12 months"})
+    for row in storage.latest_scans_per_target():
+        c = (row["report"] or {}).get("comparison") or {}
+        if c.get("new"):
+            out.append({"level": "bad", "kind": "drift", "scan_id": row["id"],
+                        "text": f"{len(c['new'])} new issues on {row['label']} since the previous scan"})
+        if c.get("not_rechecked"):
+            out.append({"level": "warn", "kind": "scope", "scan_id": row["id"],
+                        "text": f"{len(c['not_rechecked'])} earlier issues on {row['label']} were not re-checked in the latest scan"})
+        if (row["report"] or {}).get("meta", {}).get("run_state") == "incomplete":
+            out.append({"level": "bad", "kind": "incomplete", "scan_id": row["id"], "text": f"The latest scan of {row['label']} is incomplete"})
+    for cs in storage.list_cases(open_only=True):
+        if cs.get("due_at") and cs["due_at"] - time.time() < 24 * 3600:
+            out.append({"level": "bad", "kind": "case", "case_id": cs["id"],
+                        "text": f"{cs['title']}: {'overdue' if cs['due_at'] < time.time() else 'due within 24 hours'}"})
+    order = {"bad": 0, "warn": 1, "info": 2}
+    return sorted(out, key=lambda a: order[a["level"]])
+
+
+@app.get("/alerts.json")
+def alerts_json():
+    return JSONResponse(alerts())
+
+
+# ---------------- Cases and clocks (Step 20) ----------------
+def _case_types():
+    return rulepack.load()["cases"]["types"]
+
+
+def _clock(cs: dict) -> dict:
+    t = _case_types()[cs["type"]]
+    now = time.time()
+    left = (cs["due_at"] - now) if cs.get("due_at") else None
+    return {"label": t["clock"]["label"], "basis": t["clock"]["basis"], "due_at": cs.get("due_at"),
+            "left_hours": round(left / 3600, 1) if left is not None else None, "overdue": left is not None and left < 0,
+            "due_text": datetime.fromtimestamp(cs["due_at"]).strftime("%d %b %Y %H:%M") if cs.get("due_at") else ""}
+
+
+@app.get("/cases", response_class=HTMLResponse)
+def cases_view(request: Request):
+    cs = storage.list_cases()
+    for c in cs:
+        c["clock"] = _clock(c)
+        c["opened"] = datetime.fromtimestamp(c["opened_at"]).strftime("%d %b %Y")
+    return page(request, "cases.html", cases=cs, types=_case_types())
+
+
+@app.post("/cases")
+async def case_open(request: Request):
+    user = _need(request, "case.manage")
+    form = await request.form()
+    ctype = form.get("type")
+    types = _case_types()
+    if ctype not in types:
+        raise HTTPException(400, "Unknown case type")
+    title = (form.get("title") or "").strip()[:200] or types[ctype]["label"]
+    opened = time.time()
+    aware = opened
+    if form.get("aware_at"):
+        try:
+            aware = datetime.fromisoformat(form.get("aware_at")).timestamp()
+        except ValueError:
+            raise HTTPException(400, "Invalid date and time")
+        if aware > opened + 60:
+            raise HTTPException(400, "The time you became aware cannot be in the future")
+    clk = types[ctype]["clock"]
+    start = aware if clk.get("from") == "aware" else opened
+    data = {"reference": (form.get("reference") or "").strip()[:100], "milestones": {}}
+    if ctype == "processor_stop":
+        data["processors"] = {p.strip()[:100]: None for p in (form.get("processors") or "").split(",") if p.strip()}
+    cid = storage.add_case({"type": ctype, "title": title, "opened_at": opened, "aware_at": aware,
+                            "due_at": start + clk["hours"] * 3600, "data": data}, user["name"])
+    return RedirectResponse(f"/cases/{cid}", status_code=303)
+
+
+@app.get("/cases/{cid}", response_class=HTMLResponse)
+def case_view(request: Request, cid: str):
+    cs = storage.get_case(cid)
+    if not cs:
+        raise HTTPException(404, "Case not found")
+    t = _case_types()[cs["type"]]
+    base = cs["aware_at"] or cs["opened_at"]
+    ms = []
+    for m in t["milestones"]:
+        done = cs["data"].get("milestones", {}).get(m["id"])
+        due = base + m["due_hours"] * 3600 if m.get("due_hours") else None
+        ms.append({**m, "done": done, "due_text": datetime.fromtimestamp(due).strftime("%d %b %Y %H:%M") if due else "",
+                   "overdue": bool(due and not done and due < time.time()), "checklist": t.get("checklists", {}).get(m["id"])})
+    for e in cs["events"]:
+        e["when"] = datetime.fromtimestamp(e["at"]).strftime("%d %b %Y %H:%M")
+    ob = storage.list_outbox(cid)
+    for o in ob:
+        o["when"] = datetime.fromtimestamp(o["requested_at"]).strftime("%d %b %Y %H:%M")
+    return page(request, "case.html", cs=cs, t=t, ms=ms, clock=_clock(cs), outbox=ob,
+                ticket_enabled=bool(os.environ.get("DPDP_TICKET_WEBHOOK_URL")))
+
+
+@app.post("/cases/{cid}/milestone")
+async def case_milestone(request: Request, cid: str):
+    user = _need(request, "case.manage")
+    form = await request.form()
+    cs = storage.get_case(cid)
+    if not cs or cs["status"] != "open":
+        raise HTTPException(404, "Open case not found")
+    t = _case_types()[cs["type"]]
+    mid = form.get("milestone")
+    m = next((m for m in t["milestones"] if m["id"] == mid), None)
+    if not m:
+        raise HTTPException(400, "Unknown step")
+    note = (form.get("note") or "").strip()[:500]
+    items = t.get("checklists", {}).get(mid)
+    if items:
+        if sum(1 for k in form.keys() if k.startswith("check__")) < len(items):
+            raise HTTPException(400, "Confirm every required element before marking this step done")
+    cs["data"].setdefault("milestones", {})[mid] = {"by": user["name"], "at": time.time(), "note": note}
+    fields = {"data": cs["data"]}
+    if m.get("closes") and all(cs["data"]["milestones"].get(x["id"]) for x in t["milestones"] if not x.get("optional")):
+        fields.update(status="closed", closed_at=time.time())
+    storage.update_case(cid, **fields)
+    storage.case_event(cid, user["name"], "step.done", f"{m['label']}{': ' + note if note else ''}")
+    if fields.get("status") == "closed":
+        storage.case_event(cid, user["name"], "closed", "All required steps done")
+    return RedirectResponse(f"/cases/{cid}", status_code=303)
+
+
+@app.post("/cases/{cid}/receipt")
+async def case_receipt(request: Request, cid: str):
+    user = _need(request, "case.manage")
+    form = await request.form()
+    cs = storage.get_case(cid)
+    if not cs or cs["type"] != "processor_stop":
+        raise HTTPException(404, "Case not found")
+    proc = form.get("processor")
+    if proc not in cs["data"].get("processors", {}):
+        raise HTTPException(400, "Unknown processor")
+    cs["data"]["processors"][proc] = {"by": user["name"], "at": time.time(), "note": (form.get("note") or "")[:300]}
+    storage.update_case(cid, data=cs["data"])
+    storage.case_event(cid, user["name"], "receipt", f"Stop receipt from {proc}")
+    return RedirectResponse(f"/cases/{cid}", status_code=303)
+
+
+@app.post("/cases/{cid}/ticket")
+async def case_ticket(request: Request, cid: str):
+    """Queue an outgoing ticket. Nothing leaves until someone approves it."""
+    user = _need(request, "case.manage")
+    form = await request.form()
+    cs = storage.get_case(cid)
+    if not cs:
+        raise HTTPException(404, "Case not found")
+    summary = (form.get("summary") or "").strip()[:300]
+    if len(summary) < 5:
+        raise HTTPException(400, "Write a short summary for the ticket")
+    payload = {"summary": summary, "case_id": cid, "case_type": cs["type"], "title": cs["title"],
+               "due_at": cs.get("due_at"), "reference": cs["data"].get("reference")}
+    storage.add_outbox(cid, "ticket", payload, user["name"])
+    return RedirectResponse(f"/cases/{cid}#outbox", status_code=303)
+
+
+@app.post("/outbox/{oid}/decide")
+async def outbox_decide(request: Request, oid: str):
+    user = _need(request, "case.manage")
+    form = await request.form()
+    ob = storage.get_outbox(oid)
+    if not ob or ob["status"] != "pending":
+        raise HTTPException(404, "Pending action not found")
+    if AUTH_MODE == "oidc" and ob["requested_by"] == user["name"]:
+        raise HTTPException(403, "Someone other than the requester must approve")
+    if form.get("decision") == "reject":
+        storage.set_outbox(oid, status="rejected", approved_by=user["name"], approved_at=time.time())
+        storage.case_event(ob["case_id"], user["name"], "action.rejected", ob["payload"]["summary"])
+        return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
+    url = os.environ.get("DPDP_TICKET_WEBHOOK_URL", "")
+    if not url.startswith("https://"):
+        raise HTTPException(400, "No ticketing webhook is configured (DPDP_TICKET_WEBHOOK_URL, https only)")
+    import httpx
+    try:
+        res = httpx.post(url, json=ob["payload"], timeout=10, follow_redirects=False)
+        result, status = f"HTTP {res.status_code}", "sent" if res.is_success else "failed"
+    except Exception as e:
+        result, status = type(e).__name__, "failed"
+    storage.set_outbox(oid, status=status, approved_by=user["name"], approved_at=time.time(), result=result)
+    storage.case_event(ob["case_id"], user["name"], f"action.{status}", f"ticket: {result}")
+    return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
 
 
 # ---------------- Onboarding profile (Step 16) ----------------

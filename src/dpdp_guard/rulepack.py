@@ -32,4 +32,5 @@ def load():
         "website": y("dictionaries/website.yaml"),
         "applicability": y("applicability.yaml"),
         "checklists": y("evidence_checklists.yaml"),
+        "cases": y("cases.yaml"),
     }

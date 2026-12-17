@@ -29,7 +29,7 @@ def test_suppression_and_comparison():
     assert target["fingerprint"] not in {f["fingerprint"] for f in second["findings"]}
     assert second["suppressed"][0]["suppression_reason"] == "test"
     cmp = engine.compare(second, first)
-    assert len(cmp["fixed"]) == 1 and cmp["new"] == []
+    assert cmp["fixed"] == [] and len(cmp["excluded"]) == 1 and cmp["new"] == []  # an exclusion is not a fix
 
 
 def test_sarif_and_gate():

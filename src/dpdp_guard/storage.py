@@ -22,6 +22,17 @@ CREATE TABLE IF NOT EXISTS evidence(
   owner TEXT, created_by TEXT, created_at REAL, expires_at TEXT,
   reviewed_by TEXT, reviewed_at REAL, review_note TEXT);
 CREATE INDEX IF NOT EXISTS evidence_ob ON evidence(obligation_id);
+CREATE TABLE IF NOT EXISTS schedules(
+  id TEXT PRIMARY KEY, repo_url TEXT, site_url TEXT, label TEXT, every_days INTEGER, next_at REAL,
+  last_scan_id TEXT, created_by TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS cases(
+  id TEXT PRIMARY KEY, type TEXT, title TEXT, status TEXT, opened_at REAL, aware_at REAL, due_at REAL,
+  data TEXT, created_by TEXT, closed_at REAL);
+CREATE TABLE IF NOT EXISTS case_events(
+  case_id TEXT, at REAL, actor TEXT, kind TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS outbox(
+  id TEXT PRIMARY KEY, case_id TEXT, channel TEXT, payload TEXT, status TEXT, requested_by TEXT, requested_at REAL,
+  approved_by TEXT, approved_at REAL, result TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   at REAL, actor TEXT, action TEXT, target TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS suppressions(
@@ -184,3 +195,116 @@ def get_evidence(eid):
     with _lock:
         r = db().execute("SELECT * FROM evidence WHERE id=?", (eid,)).fetchone()
     return dict(r) if r else None
+
+
+# ---------------- Schedules (Step 19) ----------------
+def add_schedule(repo_url, site_url, label, every_days, actor):
+    import uuid
+    sid = uuid.uuid4().hex[:10]
+    _exec("INSERT INTO schedules VALUES(?,?,?,?,?,?,?,?,?)",
+          (sid, repo_url or "", site_url or "", label, every_days, time.time() + every_days * 86400, None, actor, time.time()))
+    audit(actor, "schedule.add", label, f"every {every_days} days")
+    return sid
+
+
+def list_schedules():
+    with _lock:
+        return [dict(r) for r in db().execute("SELECT * FROM schedules ORDER BY next_at").fetchall()]
+
+
+def delete_schedule(sid, actor):
+    _exec("DELETE FROM schedules WHERE id=?", (sid,))
+    audit(actor, "schedule.delete", sid)
+
+
+def due_schedules(now=None):
+    with _lock:
+        return [dict(r) for r in db().execute("SELECT * FROM schedules WHERE next_at<=?", (now or time.time(),)).fetchall()]
+
+
+def mark_schedule_run(sid, scan_id, every_days):
+    _exec("UPDATE schedules SET next_at=?, last_scan_id=? WHERE id=?", (time.time() + every_days * 86400, scan_id, sid))
+
+
+def latest_scans_per_target():
+    with _lock:
+        rows = db().execute("SELECT s.id FROM scans s JOIN (SELECT repo_url, site_url, COALESCE(db_label,'') d, MAX(created_at) m "
+                            "FROM scans WHERE status='done' GROUP BY repo_url, site_url, COALESCE(db_label,'')) x "
+                            "ON s.repo_url=x.repo_url AND s.site_url=x.site_url AND COALESCE(s.db_label,'')=x.d AND s.created_at=x.m").fetchall()
+    return [get_scan(r["id"]) for r in rows]
+
+
+# ---------------- Cases and clocks (Step 20) ----------------
+def add_case(rec, actor):
+    import uuid
+    cid = uuid.uuid4().hex[:10]
+    _exec("INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?)",
+          (cid, rec["type"], rec["title"], "open", rec["opened_at"], rec.get("aware_at"), rec.get("due_at"),
+           json.dumps(rec.get("data", {})), actor, None))
+    case_event(cid, actor, "opened", rec["title"])
+    return cid
+
+
+def case_event(cid, actor, kind, detail=""):
+    _exec("INSERT INTO case_events VALUES(?,?,?,?,?)", (cid, time.time(), actor, kind, detail[:1000]))
+    audit(actor, f"case.{kind}", cid, detail[:200])
+
+
+def get_case(cid):
+    with _lock:
+        r = db().execute("SELECT * FROM cases WHERE id=?", (cid,)).fetchone()
+        ev = db().execute("SELECT * FROM case_events WHERE case_id=? ORDER BY at", (cid,)).fetchall() if r else []
+    if not r:
+        return None
+    d = dict(r)
+    d["data"] = json.loads(d["data"] or "{}")
+    d["events"] = [dict(e) for e in ev]
+    return d
+
+
+def update_case(cid, **kw):
+    if "data" in kw:
+        kw["data"] = json.dumps(kw["data"])
+    cols = ", ".join(f"{k}=?" for k in kw)
+    _exec(f"UPDATE cases SET {cols} WHERE id=?", (*kw.values(), cid))
+
+
+def list_cases(open_only=False):
+    q = "SELECT * FROM cases" + (" WHERE status='open'" if open_only else "") + " ORDER BY COALESCE(due_at, opened_at)"
+    with _lock:
+        rows = db().execute(q).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["data"] = json.loads(d["data"] or "{}")
+        out.append(d)
+    return out
+
+
+def add_outbox(case_id, channel, payload, actor):
+    import uuid
+    oid = uuid.uuid4().hex[:10]
+    _exec("INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?)",
+          (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None))
+    case_event(case_id, actor, "action.requested", f"{channel}: {payload.get('summary', '')}")
+    return oid
+
+
+def list_outbox(case_id=None):
+    q, a = "SELECT * FROM outbox", ()
+    if case_id:
+        q, a = q + " WHERE case_id=?", (case_id,)
+    with _lock:
+        rows = db().execute(q + " ORDER BY requested_at DESC", a).fetchall()
+    return [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
+
+
+def get_outbox(oid):
+    with _lock:
+        r = db().execute("SELECT * FROM outbox WHERE id=?", (oid,)).fetchone()
+    return {**dict(r), "payload": json.loads(r["payload"])} if r else None
+
+
+def set_outbox(oid, **kw):
+    cols = ", ".join(f"{k}=?" for k in kw)
+    _exec(f"UPDATE outbox SET {cols} WHERE id=?", (*kw.values(), oid))

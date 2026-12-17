@@ -121,6 +121,19 @@ The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALL
 - **CI gate:** `--fail-on CRITICAL` now fails only on **Confirmed** findings (validated values, secret-scanner matches, behaviour seen in the browser). Add `--include-possible` for the old behaviour. An incomplete scan always exits 2.
 - From the command line, pass answers with `--profile profile.yaml` (keys as in `rulepack/applicability.yaml`).
 
+## Evidence packs, schedules and cases
+
+- **Signed evidence pack:** Export → *Signed evidence pack*. Anyone can check it offline; get the public key separately from `/pack/public-key`:
+
+```bash
+dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
+```
+
+  The signing key is created on first use next to the database (`signing-key.pem`, readable only by the app) or read from `DPDP_SIGNING_KEY`. Back it up.
+- **Repeat a scan** daily, weekly or monthly from the report header. Set `DPDP_SCHEDULER=0` to turn the scheduler off.
+- **Needs attention** on the home page (and `/alerts.json`) lists expiring evidence, documents awaiting review, new issues, lost scope and cases about to be due.
+- **Cases** track grievances, rights requests, breaches and consent withdrawals with their legal clocks. Tickets go to `DPDP_TICKET_WEBHOOK_URL` only after approval.
+
 ## Sign-in and roles (SSO)
 
 Set these to require sign-in through Keycloak or any OpenID Connect provider (Entra ID, Okta, Google):

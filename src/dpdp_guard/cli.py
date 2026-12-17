@@ -25,10 +25,24 @@ def main():
     s.add_argument("--include-possible", action="store_true",
                    help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
     s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
+    v = sub.add_parser("verify", help="Verify a signed evidence pack offline")
+    v.add_argument("pack")
+    v.add_argument("--public-key", help="Signer's public key obtained separately (PEM). Without it only integrity is checked")
     w = sub.add_parser("web", help="Start the dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
     a = ap.parse_args()
+    if a.cmd == "verify":
+        from .pack import verify
+        res = verify(a.pack, Path(a.public_key).read_bytes() if a.public_key else None)
+        m = res["manifest"]
+        print(f"Pack for scan {m.get('scan_id')} created {m.get('created_at')} by {m.get('exported_by')}, "
+              f"signer key {m.get('signer_key_id')}, {len(m.get('files', {}))} files")
+        for p in res["problems"]:
+            print("!", p)
+        if res["ok"]:
+            print("VERIFIED" + ("" if res["trusted_key"] else " (integrity only: pass --public-key to check who signed it)"))
+        sys.exit(0 if res["ok"] else 1)
     if a.cmd == "web":
         import uvicorn
         uvicorn.run("dpdp_guard.app:app", host=a.host, port=a.port)

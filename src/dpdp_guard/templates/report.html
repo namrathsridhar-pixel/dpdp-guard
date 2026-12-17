@@ -27,7 +27,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 @media (max-width:640px){.theme-row{grid-template-columns:110px minmax(0,1fr) 50px}}
 </style>{% endblock %}
 {% block nav %}{% if live %}<details class="menu"><summary class="btn btn-sm btn-primary" aria-haspopup="menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>Export</summary>
-<div class="menu-list" role="menu"><a role="menuitem" href="/scan/{{ scan_id }}/report.pdf">PDF report<small>To share or print</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.json">JSON<small>Machine-readable</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.sarif">SARIF<small>For GitHub code scanning</small></a></div></details>
+<div class="menu-list" role="menu"><a role="menuitem" href="/scan/{{ scan_id }}/report.pdf">PDF report<small>To share or print</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.json">JSON<small>Machine-readable</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.sarif">SARIF<small>For GitHub code scanning</small></a>{% if can('pack.export') %}<a role="menuitem" href="/scan/{{ scan_id }}/pack.zip">Signed evidence pack<small>Report, evidence and audit log, verifiable offline</small></a>{% endif %}</div></details>
 <a class="btn btn-sm" href="/">New scan</a>{% endif %}{% endblock %}
 
 {% block content %}{% set _rep = true %}
@@ -52,7 +52,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if r.meta.site_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}{% endif %}</div>
 <div class="muted small" style="margin-top:8px">Scanned {{ r.meta.scanned_at }}
 {%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} files{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
- · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically · <details class="small sdet" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
+ · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically · {% if live and can('scan.run') and not r.meta.get('db_label') %}<form method="post" action="/scan/{{ scan_id }}/schedule" class="noprint" style="display:inline"> · <label class="sr" for="every">Repeat every</label><select id="every" name="every_days" style="font:inherit;border:1px solid var(--line);border-radius:4px"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select> <button class="btn-link">Repeat this scan</button></form>{% endif %}
+<details class="small sdet" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
 <div class="muted xs" style="margin-top:6px">DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
 {{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}
 {% if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.lines) }} lines read{% endif %}</div>
@@ -104,10 +105,12 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% endfor %}</div>
 {% if r.comparison %}{% set c = r.comparison %}<div class="card"><h2>Since last scan</h2><p class="muted xs">{{ c.previous_at }}</p>
 <div class="grid g3" style="margin-top:10px;gap:8px">
-<div><div class="muted xs">Score</div><b style="font-size:18px;color:{{ 'var(--pass)' if (c.score_delta or 0) >= 0 else 'var(--fail)' }}">{{ '%+d'|format(c.score_delta) if c.score_delta is not none else '—' }}</b></div>
+<div><div class="muted xs">Not re-checked</div><b style="font-size:18px;color:var(--warn)">{{ (c.get('not_rechecked') or [])|length }}</b></div>
 <div><div class="muted xs">Fixed</div><b style="font-size:18px;color:var(--pass)">{{ c.fixed|length }}</b></div>
 <div><div class="muted xs">New</div><b style="font-size:18px;color:var(--fail)">{{ c.new|length }}</b></div></div>
 {% if c.fixed %}<details style="margin-top:10px"><summary class="small">Fixed issues</summary><ul class="small">{% for f in c.fixed[:20] %}<li>{{ ui_rule(f.rule_id, 'title', f.title) }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if c.get('not_rechecked') %}<p class="small" style="margin-top:8px;color:var(--warn)"><b>{{ c.not_rechecked|length }} earlier issues were not re-checked</b> (target or check not scanned this time). They are not counted as fixed.</p>{% endif %}
+{% if c.get('excluded') %}<p class="small muted">{{ c.excluded|length }} earlier issues are now excluded.</p>{% endif %}
 {% if c.new %}<details><summary class="small">New issues</summary><ul class="small">{% for f in c.new[:20] %}<li>{{ ui_rule(f.rule_id, 'title', f.title) }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
 </div>{% endif %}
 </div></div>

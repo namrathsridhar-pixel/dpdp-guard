@@ -1,6 +1,6 @@
 [project]
 name = "dpdp-guard"
-version = "1.8.0"
+version = "1.9.0"
 description = "DPDP Act 2023 readiness scanner for code and websites"
 requires-python = ">=3.11"
 license = "MIT"

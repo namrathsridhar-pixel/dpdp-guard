@@ -159,7 +159,23 @@ def compare(current: dict, previous: dict | None) -> dict | None:
     delta = None
     if current["score"] is not None and previous.get("score") is not None:
         delta = current["score"] - previous["score"]
+    # Lost scope never counts as a fix: a finding is "fixed" only if the same target was scanned completely
+    # this time and the same rule ran. Otherwise it is "not re-checked" (or "excluded" if someone excluded it).
+    status = current.get("meta", {}).get("target_status", {})
+    ran = current.get("rule_status", {})
+    muted = {f["fingerprint"] for f in current.get("suppressed", [])}
+    fixed, unchecked, excluded = [], [], []
+    for k, f in prev.items():
+        if k in cur:
+            continue
+        if k in muted:
+            excluded.append(slim(f))
+        elif status.get(f.get("target"), {}).get("state", "complete" if not status else "missing") == "complete" \
+                and ran.get(f["rule_id"], "PASS") != "NOT_EVALUATED":
+            fixed.append(slim(f))
+        else:
+            unchecked.append(slim(f))
     return {"previous_id": previous.get("meta", {}).get("scan_id"), "previous_at": previous.get("meta", {}).get("scanned_at"),
             "previous_score": previous.get("score"), "score_delta": delta,
-            "fixed": [slim(f) for k, f in prev.items() if k not in cur],
+            "fixed": fixed, "not_rechecked": unchecked, "excluded": excluded,
             "new": [slim(f) for k, f in cur.items() if k not in prev]}

@@ -234,7 +234,12 @@ Every build step ends the same way: tests pass, the affected screen is checked o
 ### Step 19. Verifiable packs and monitoring
 - **Do:** signed manifest and offline verifier, scheduled scans, comparison of comparable scans, and expiry and drift alerts.
 - **Done when:** a reviewer can trace a finding to its clause and detect a changed file, and lost scope never counts as a fix.
-- **Status:** ☐
+- **Status:** ◐ v1.9.0
+  - Built: signed evidence pack (`pack.py`: manifest of SHA-256 hashes signed with Ed25519; report, assessment, profile, audit log and accepted documents) and an offline verifier (`dpdp-guard verify pack.zip --public-key key.pem`) that names any changed, missing or extra file. Public key at `/pack/public-key`.
+  - Comparisons: a finding counts as fixed only if the same target was scanned completely and the same rule ran; otherwise it is "not re-checked", and exclusions are listed separately.
+  - Scheduled re-scans (daily, weekly, monthly) for public repositories and websites; database scans are not scheduled from the web because the connection string is never stored.
+  - "Needs attention" list and `/alerts.json`: expired and expiring evidence and risk acceptances, documents awaiting review, a stale profile, new issues, lost scope, incomplete scans, cases due within 24 hours.
+  - Not yet: e-mail or chat delivery of alerts, key rotation and a published key directory.
 
 ### Step 20. Cases and clocks
 - **Do:**
@@ -242,7 +247,11 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   2. Breach: the initial notices, then the 72-hour report.
   3. Processor stop receipts.
   4. Ticketing integration; every outgoing action needs approval.
-- **Status:** ☐
+- **Status:** ◐ v1.9.0
+  - Built: case types as data (`rulepack/cases.yaml`): grievance and rights requests (90 days at most, s.13 and Rule 14), breach (72-hour detailed report from the moment of awareness, Rule 7(2)(b); "without delay" notices; optional CERT-In 6 hours), and consent withdrawal with per-processor stop receipts (7-day policy target, labelled as policy). Law and policy deadlines are labelled differently.
+  - Rule 7 notice contents are checklists that must be confirmed before the step is marked done.
+  - Outgoing tickets go to one https webhook (Jira, ServiceNow and others) only after approval by someone other than the requester (with SSO).
+  - Not yet: native Jira/ServiceNow connectors, rights-request intake form for the public, notice templates.
 
 ### Step 21. Pilot, pricing, hosting and name
 - **Do:**
