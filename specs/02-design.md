@@ -58,6 +58,31 @@ Scan row:   id, created_at, repo_url, site_url, label, status, step, score, risk
 - Score: weights BLOCKER 10, CRITICAL 8, MAJOR 5, MINOR 2, INFO 0. Obligation weight = max weight of its rules. Score = Σ weight(PASS) / Σ weight(PASS+FAIL) × 100. Rules with no obligations (best-practice notice checks) do not affect the score.
 - Suppressed findings (by fingerprint = rule + target + location + snippet) are excluded from the score and listed separately.
 
+## 4a. Scan scope and detection details
+
+**Website: which pages**
+- Page 1 is the given URL. Candidates come from links on page 1 and `sitemap.xml` (one level of sitemap index): same site only, no file downloads, no duplicates.
+- Rank = position of the first `crawl_priority` word (`website.yaml`) found in link text + URL path; unmatched links go last; ties keep discovery order.
+- Visit page 1 + the top `DPDP_MAX_PAGES − 1` (default 9). Links found on later pages are not followed.
+
+**Website: what is matched** (`website.yaml`)
+- Network requests vs `trackers` → WEB-CON-001; repeated after clicking a `reject_buttons` match in a fresh context → WEB-CON-004.
+- Banner via `consent_banner` words (page and iframes); buttons classified by `reject_buttons` / `accept_buttons` / `preference_buttons`.
+- Notice found via `privacy_link`; content via `notice_phrases` per rule (English + starter Hindi).
+- Languages: `hreflang` tags, `indian_language_names` in page text, `<html lang>` in `indian_langs` → WEB-NOT-012 (advisory); notice `<html lang>` outside `indian_langs` → WEB-NOT-006.
+
+**Repository: which files** (`repo.py`, not yet in YAML)
+- Extensions in `SRC_EXT`; folders in `SKIP_DIRS` pruned; skip > 1 MB, minified and lock files; max 20,000 files; repo max `DPDP_MAX_REPO_MB`.
+
+**Repository: personal data, two methods**
+- *Names* (`Classifier`, `pii_fields.yaml`): `code_only()` drops comments and quoted text but keeps `{…}`/`${…}` interpolations → identifiers → split camel/snake case into words → drop `ignore` / `ignore_parts` / > 6 words → match category terms as whole-word sequences (longest first) → inventory. Code files only (not .json/.xml).
+- *Values* (`validators.py`): regex candidates on the raw line, confirmed by Verhoeff (Aadhaar), Luhn (card), PAN format, Indian mobile → CODE-SEC-001; values masked to the last 4 digits.
+- Presence rules fire on the line (logs, weak hash, real IDs). Absence rules fire for the whole codebase only when their precondition holds (routes / personal data / child data / sensitive data).
+- Secrets: Gitleaks `detect --no-git --redact`; if missing, CODE-SEC-003 is skipped.
+
+**Why a duty can be Not checked**
+1. Its target was not scanned. 2. A precondition did not hold (no notice, no routes, no child data). 3. A tool was missing (Gitleaks). 4. The scan or page failed to load. The report does not yet show which of these applied.
+
 ## 5. Security
 - Token is used only in the clone URL, scrubbed from errors, never stored or logged.
 - Clone directory is deleted in `finally`; repo size and file count are capped.

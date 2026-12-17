@@ -40,12 +40,25 @@
 - [x] T29 Readable clause labels linked to the gazette PDF page; clickable GitHub file:line / page URL — US-2.3, US-3.1
 - [x] T30 UI redesign: design system, shared layout, tabbed report per persona, grouped issues, obligation page — US-2.5, NFR accessibility
 - [x] T31 Specs (requirements, design, tasks) brought in line with v1.3
+- [x] T32 WEB-CON-001 evidence points to the scanned page (tracker host in the snippet)
+- [x] T33 Design: scan scope and detection details documented (§4a)
 
 ## Open — waiting for a decision
 - [ ] Single link box that detects website vs GitHub (would change US-1.3)
 - [ ] Short management PDF (2–3 pages) alongside the full PDF
 - [ ] Neutral rule titles so a Pass row reads correctly (e.g. "Personal data in logs" instead of "Personal data written to logs")
 - [ ] Hosting: unblock Hugging Face CPU quota, or choose Render Starter / Cloud Run
+
+## Gaps found while walking through the scans (proposed, not started)
+- [ ] Website: optional "pages to always check" and "skip pages containing" fields
+- [ ] Repository: optional "only these folders" / "skip these folders" fields
+- [ ] Move `SRC_EXT` / `SKIP_DIRS` / limits into `rulepack/dictionaries/scan_scope.yaml`
+- [ ] Report shows scan scope: pages visited and why, folders included/excluded
+- [ ] Show the reason next to every "Not checked" (no website scanned, no child data, Gitleaks missing, notice not found…)
+- [ ] Follow links one level beyond the home page when priority slots remain
+- [ ] Notice phrases for other Eighth Schedule languages (a Tamil-only notice currently fails WEB-NOT-002…005 wrongly)
+- [ ] Check the consent request / banner language too (s.6(3)), not only the notice
+- [ ] Personal data in .json/.xml schemas and in field names in other Indian languages
 
 ## Backlog
 - [ ] Legal review of the 52-obligation breakdown by counsel (status → approved)
