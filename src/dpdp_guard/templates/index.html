@@ -9,7 +9,7 @@
 .feature:last-child{border-bottom:0;padding-bottom:0}
 .feature .ico{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--brand-50);color:var(--brand)}
 .feature h3{margin-bottom:3px}.feature p{font-size:13px;color:var(--muted);margin:0}
-.scan-card{padding:26px}.scan-card h2{font-size:18px}
+.scan-card{padding:26px}.ferr{color:var(--fail);font-size:12.5px;margin-top:4px}.ferr:empty{display:none}.scan-card h2{font-size:18px}
 </style>{% endblock %}
 {% block content %}
 <section class="hero">
@@ -33,17 +33,20 @@
 <div data-for="website both" class="field">
 <label for="site_url">Website address</label>
 <div class="input-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-<input class="input" type="text" id="site_url" name="site_url" placeholder="www.example.in" autocomplete="url" inputmode="url"></div>
+<input class="input" type="text" id="site_url" name="site_url" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"></div>
+<div class="ferr" id="site_err" role="alert"></div>
 <div class="hint">We visit up to 10 pages like a first-time visitor and test the cookie banner.</div>
 </div>
 
 <div data-for="repo both" class="field">
 <label for="repo_url">GitHub repository</label>
 <div class="input-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
-<input class="input" type="text" id="repo_url" name="repo_url" placeholder="https://github.com/owner/repo" inputmode="url"></div>
-<div class="field" style="margin-top:12px"><label for="token">Access token <span class="muted" style="font-weight:400">— only for private repos</span></label>
+<input class="input" type="text" id="repo_url" name="repo_url" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"></div>
+<div class="ferr" id="repo_err" role="alert"></div>
+<details id="priv" style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:600">Private repository</summary>
+<div class="field" style="margin-top:8px"><label for="token">Access token</label>
 <input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
-<div class="hint">Used once to download the code, then discarded. Never stored or logged.</div></div>
+<div class="hint">Read-only token. Used once to download the code, then discarded. Never stored or logged.</div></div></details>
 </div>
 
 <div class="field" style="margin-top:22px"><button class="btn btn-primary btn-lg btn-block" type="submit">Run DPDP scan
@@ -58,7 +61,7 @@
 <div class="feature"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></div>
 <div><h3>Source code</h3><p>Aadhaar, PAN, health and child data fields, personal data in logs, leaked secrets, weak hashing, tracking SDKs, delete and consent-withdrawal features, retention.</p></div></div>
 <div class="feature"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></div>
-<div><h3>Process checklist</h3><p>Contracts, breach procedures and appointments that no scanner can see, listed for you to collect evidence.</p></div></div>
+<div><h3>Manual review</h3><p>Contracts, breach procedures and appointments that no scanner can see, listed for you to collect evidence.</p></div></div>
 </div>
 </div>
 
@@ -66,8 +69,8 @@
 <div class="card-h"><h2>Recent scans</h2></div>
 <div class="table-wrap"><table class="table"><thead><tr><th>Target</th><th>Score</th><th>Risk</th><th>Status</th><th>When</th></tr></thead><tbody>
 {% for j in recent %}<tr><td class="wrap"><a href="/scan/{{ j.id }}"><b>{{ j.label }}</b></a></td>
-<td class="nowrap">{% if j.score is not none %}<b>{{ j.score }}</b><span class="muted">/100</span>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td>{% if j.risk %}<span class="risk {{ j.risk }}">{{ j.risk|title }}</span>{% endif %}</td>
+<td class="nowrap">{% if j.score is not none and j.risk != 'INCOMPLETE' %}<b>{{ j.score }}</b><span class="muted">/100</span>{% else %}<span class="faint">—</span>{% endif %}</td>
+<td>{% if j.risk == 'INCOMPLETE' %}<span class="risk INCOMPLETE">Incomplete</span>{% elif j.risk %}<span class="risk {{ j.risk }}">{{ j.risk|title }}</span>{% endif %}</td>
 <td>{% if j.status == 'done' %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% elif j.status == 'error' %}<span class="badge st-FAIL"><span class="dot"></span>Failed</span>{% else %}<span class="badge st-MANUAL"><span class="dot"></span>Running</span>{% endif %}</td>
 <td class="muted nowrap">{{ j.when }}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}
@@ -84,14 +87,19 @@
       d.hidden = !on;
       d.querySelectorAll('input').forEach(i => { if (i.name !== 'token') i.required = on; });
     });
+    if (!['repo', 'both'].includes(m)) { f.token.value = ''; document.getElementById('priv').open = false; }
   };
   const check = () => {
     const s = f.site_url, r = f.repo_url, sv = s.value.trim(), rv = r.value.trim();
     s.setCustomValidity(s.required && !sv ? 'Enter the website address.' : (s.required && codeHost.test(sv) ? "This is a code repository link. Choose 'GitHub repo' and paste it there, or enter a website address." : ''));
     r.setCustomValidity(r.required && !rv ? 'Enter the GitHub repository link.' : (r.required && !repoOk.test(rv) ? "Not a GitHub repository link. Use https://github.com/owner/repo, or choose 'Website'." : ''));
   };
-  [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', check));
-  f.addEventListener('submit', e => { sync(); check(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
+  const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err']].forEach(([i, id]) => {
+    const msg = i.required ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
+  let tried = false;
+  [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
+  document.getElementById('priv').addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });
+  f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.querySelector('[aria-invalid=true]')?.focus(); }
     else { const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Starting scan…'; } });
   f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
   sync();

@@ -26,72 +26,83 @@ a.rowlink{color:var(--ink);font-weight:500}
 .lbl{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 @media (max-width:640px){.theme-row{grid-template-columns:110px minmax(0,1fr) 50px}}
 </style>{% endblock %}
-{% block nav %}{% if live %}<a class="btn btn-sm" href="/scan/{{ scan_id }}/report.json" title="Machine-readable report">JSON</a><a class="btn btn-sm" href="/scan/{{ scan_id }}/report.sarif" title="For GitHub code scanning">SARIF</a>
-<a class="btn btn-sm btn-primary" href="/scan/{{ scan_id }}/report.pdf"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>PDF</a>{% endif %}{% endblock %}
+{% block nav %}{% if live %}<details class="menu"><summary class="btn btn-sm btn-primary" aria-haspopup="menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>Export</summary>
+<div class="menu-list" role="menu"><a role="menuitem" href="/scan/{{ scan_id }}/report.pdf">PDF report<small>To share or print</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.json">JSON<small>Machine-readable</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.sarif">SARIF<small>For GitHub code scanning</small></a></div></details>
+<a class="btn btn-sm" href="/">New scan</a>{% endif %}{% endblock %}
 
-{% block content %}
-<div class="card">
+{% block content %}{% set _rep = true %}
+{% set issues = r.findings|rejectattr('severity','equalto','INFO')|list %}
+{% set infos = r.findings|selectattr('severity','equalto','INFO')|list %}
+{% set rids = [] %}{% for f in issues %}{% if f.rule_id not in rids %}{% set _ = rids.append(f.rule_id) %}{% endif %}{% endfor %}
+{% set SEVS = ['BLOCKER','CRITICAL','MAJOR','MINOR'] %}
+{% set groups = [] %}{% for rid in rids %}{% set items = issues|selectattr('rule_id','equalto',rid)|list %}{% set _ = groups.append({'rid': rid, 'items': items, 'f': items[0], 'n': items|length, 'rank': SEVS.index(items[0].severity)}) %}{% endfor %}
+{% set ordered = groups|sort(attribute='rid')|sort(attribute='n', reverse=true)|sort(attribute='rank') %}
+{% set gcount = {} %}{% for sv in SEVS %}{% set _ = gcount.update({sv: ordered|selectattr('f.severity','equalto',sv)|list|length}) %}{% endfor %}
+{% set incomplete = r.risk == 'INCOMPLETE' %}
+
+<div class="card rep-card">
 <div class="rep-h"><div style="min-width:0;flex:1">
-<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1><span class="risk {{ r.risk }}">{% if r.risk == 'INCOMPLETE' %}Scan incomplete{% else %}{{ r.risk|title }} risk{% endif %}</span></div>
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1><span class="risk {{ r.risk }}">{% if incomplete %}Scan incomplete{% else %}{{ r.risk|title }} risk{% endif %}</span></div>
 {% if r.meta.get('run_state') == 'incomplete' %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan incomplete: no result is given.</b> Missing evidence is never treated as a pass.<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ 'Repository' if k == 'repo' else 'Website' }}: {{ v.reason }}</li>{% endfor %}</ul></div></div>{% endif %}
-{% if r.meta.repo_url %}<div class="target"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
-{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}
-{% if r.stats.repo %}<span class="muted">· {{ '{:,}'.format(r.stats.repo.files_scanned) }} files · {{ '{:,}'.format(r.stats.repo.lines) }} lines</span>{% endif %}</div>{% endif %}
-{% if r.meta.site_url %}<div class="target"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}
-{% if web %}<span class="muted">· {{ web.pages|length }} pages visited</span>{% endif %}</div>{% endif %}
-<div class="muted xs" style="margin-top:10px">Scanned {{ r.meta.scanned_at }} · DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
-{{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}</div>
+<div class="target">{% if r.meta.repo_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}{% endif %}
+{% if r.meta.repo_url and r.meta.site_url %}<span class="muted"> · </span>{% endif %}
+{% if r.meta.site_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}{% endif %}</div>
+<div class="muted small" style="margin-top:8px">Scanned {{ r.meta.scanned_at }}
+{%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} files{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}
+ · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically · <details class="small sdet" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
+<div class="muted xs" style="margin-top:6px">DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
+{{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}
+{% if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.lines) }} lines read{% endif %}</div>
+{% for e in r.errors %}<div class="callout warn" style="margin-top:8px"><div>{{ e }}</div></div>{% endfor %}</details></div>
+<p class="scope" style="margin:4px 0 0">Automated checks highlight potential issues. A scan cannot certify DPDP compliance.</p>
+
 </div></div>
-{% for e in r.errors %}<div class="callout warn" style="margin-top:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div>{{ e }}</div></div>{% endfor %}
 </div>
 
-<div class="grid g4 section">
-<div class="card stat score-card"><div class="gauge" style="--v:{{ sc or 0 }};--c:{{ col }}" role="img" aria-label="Readiness score {{ sc if sc is not none else 'not available' }} out of 100"><div><div><b>{{ sc if sc is not none else '–' }}</b><small>of 100</small></div></div></div>
-<div><div class="k">Readiness score</div><div class="s" style="margin-top:4px">Share of checked duties that pass, weighted by severity</div></div></div>
-<div class="card stat"><div class="k">Duties checked</div><div class="v">{{ oc.get('PASS',0) }}<span class="muted" style="font-size:17px;font-weight:500"> / {{ evaluated }} pass</span></div>
-<div class="s">{{ oc.get('NOT_EVALUATED',0) }} not checked · {{ oc.get('MANUAL',0) }} need manual evidence</div></div>
-<div class="card stat"><div class="k">Issues found</div><div class="v">{{ r.findings|length }}</div>
-<div class="s">{% for s in ['BLOCKER','CRITICAL','MAJOR','MINOR'] if r.severity_counts[s] %}<span class="sev sev-{{ s }}" style="margin-right:8px">{{ r.severity_counts[s] }} {{ s|lower }}</span>{% else %}{{ 'Nothing could be checked' if r.risk == 'INCOMPLETE' else 'No issues' }}{% endfor %}</div></div>
-<div class="card stat"><div class="k">Deadline</div><div class="v">{% if r.effective.days_left > 0 %}{{ r.effective.days_left }}<span class="muted" style="font-size:17px;font-weight:500"> days</span>{% else %}In force{% endif %}</div>
-<div class="s">Most DPDP duties apply from {{ r.effective.date }}</div></div>
-</div>
-
-{% set tabs = [('overview','Overview',none),('issues','Issues',r.findings|length),('obligations','Obligations',r.obligations|length)] %}
-{% if web %}{% set tabs = tabs + [('website','Website',none)] %}{% endif %}
-{% if repo %}{% set tabs = tabs + [('code','Code',none)] %}{% endif %}
-{% set tabs = tabs + [('process','Process checklist',oc.get('MANUAL',0))] %}
+{% set tabs = [('overview','Overview',none),('issues','Issues',ordered|length),('review','Manual review',oc.get('MANUAL',0)),('obligations','DPDP duties',r.obligations|length),('evidence','Scan evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
-{% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
-</div>{% else %}<div style="height:16px"></div>{% endif %}
+{% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
+</div>
+<label class="sr" for="secsel">Report section</label><select id="secsel" class="secsel noprint">{% for id, label, n in tabs %}<option value="{{ id }}">{{ label }}{% if n is not none %} ({{ n }}){% endif %}</option>{% endfor %}</select>
+{% else %}<div style="height:16px"></div>{% endif %}
 
 <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+<div class="grid g4" style="margin-bottom:16px">
+<div class="card stat score-card">{% if sc is none %}<div><div class="k">Readiness score</div><div class="v">Withheld</div><div class="s">Not given because the scan is incomplete.</div></div>
+{% else %}<div class="gauge" style="--v:{{ sc }};--c:{{ col }}" role="img" aria-label="Readiness score {{ sc }} out of 100"><div><div><b>{{ sc }}</b><small>of 100</small></div></div></div>
+<div><div class="k">Readiness score</div><div class="s" style="margin-top:4px">Covers only the {{ evaluated }} duties checked automatically</div></div>{% endif %}</div>
+<div class="card stat"><div class="k">Duties checked</div><div class="v">{{ evaluated }}<span class="muted" style="font-size:17px;font-weight:500"> of {{ r.obligations|length }}</span></div>
+<div class="s">{{ oc.get('FAIL',0) }} match found · {{ oc.get('NOT_EVALUATED',0) }} not checked</div></div>
+<div class="card stat"><div class="k">Issues</div><div class="v">{{ ordered|length }}</div>
+<div class="s">{% for s in SEVS if gcount[s] %}<span class="sev sev-{{ s }}" style="margin-right:8px">{{ gcount[s] }} {{ s|lower }}</span>{% else %}{{ 'Nothing could be checked' if incomplete else 'No issues detected in the checks that ran' }}{% endfor %}</div></div>
+<div class="card stat"><div class="k">Manual review</div><div class="v">{{ oc.get('MANUAL',0) }}</div><div class="s">Duties no scanner can see. Collect evidence for each.</div></div>
+</div>
 <div class="grid g-main">
 <div class="stack">
 <div class="card"><h2>Summary</h2><ul class="summary" style="margin-top:10px">{% for s in r.summary %}<li>{{ s }}</li>{% endfor %}</ul></div>
 <div class="card"><div class="card-h"><div><h2>Fix these first</h2><p class="muted small">Ranked by severity and how often they occur.</p></div>
-{% if live and r.findings %}<button class="btn btn-sm noprint" data-goto="issues">All issues →</button>{% endif %}</div>
+{% if live and ordered %}<button class="btn btn-sm noprint" data-goto="issues">All issues →</button>{% endif %}</div>
 {% for t in r.top_fixes %}<div class="fixrow"><span class="n">{{ loop.index }}</span><div style="min-width:0">
-<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">{{ sev(t.severity) }}<b>{{ t.title }}</b>{% if t.count > 1 %}<span class="tag">{{ t.count }} places</span>{% endif %}</div>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">{{ sev(t.severity) }}<b>{{ ui_rule(t.rule_id, 'title', t.title) }}</b>{% if t.count > 1 %}<span class="tag">{{ t.count }} matches</span>{% endif %}</div>
 <div class="small" style="color:var(--ink-2);margin:4px 0 6px">{{ t.remediation }}</div>
 <div>{{ refs(t.ref, printable) }}</div></div></div>
-{% else %}<div class="empty"><div class="big">Nothing to fix</div>No failing checks in this scan.</div>{% endfor %}
+{% else %}<div class="empty"><div class="big">{{ 'Nothing was checked' if incomplete else 'Nothing to fix' }}</div>{{ 'The scan did not complete.' if incomplete else 'No issues detected in the checks that ran.' }}</div>{% endfor %}
 </div></div>
 <div class="stack">
 <div class="card"><h2>Duties by area</h2>
-<div class="legend" style="margin:10px 0 6px"><span><i style="background:var(--pass)"></i>Pass</span><span><i style="background:var(--fail)"></i>Fail</span><span><i style="background:#d1d5db"></i>Not checked</span><span><i style="background:#a5b4fc"></i>Manual</span></div>
+<div class="legend" style="margin:10px 0 6px"><span><i style="background:var(--pass)"></i>No match</span><span><i style="background:var(--fail)"></i>Match found</span><span><i style="background:#d1d5db"></i>Not checked</span><span><i style="background:#a5b4fc"></i>Manual review</span></div>
 {% for theme, c in r.themes.items() %}{% set tot = c.values()|sum %}
 <div class="theme-row"><div style="font-weight:500">{{ theme }}</div>
-<div class="meter" role="img" aria-label="{{ theme }}: {% for k,v in c.items() %}{{ v }} {{ k|lower }} {% endfor %}">{% for st,colr in [('PASS','var(--pass)'),('FAIL','var(--fail)'),('NOT_EVALUATED','#d1d5db'),('MANUAL','#a5b4fc')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}"></i>{% endif %}{% endfor %}</div>
-<div class="small" style="text-align:right">{% if c.get('FAIL') %}<span style="color:var(--fail);font-weight:600">{{ c.FAIL }} fail</span>{% else %}<span class="muted">{{ tot }}</span>{% endif %}</div></div>
+<div class="meter" role="img" aria-label="{{ theme }}: {{ c.get('FAIL',0) }} match found, {{ c.get('PASS',0) }} no match, {{ c.get('NOT_EVALUATED',0) }} not checked, {{ c.get('MANUAL',0) }} manual review">{% for st,colr in [('PASS','var(--pass)'),('FAIL','var(--fail)'),('NOT_EVALUATED','#d1d5db'),('MANUAL','#a5b4fc')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}"></i>{% endif %}{% endfor %}</div>
+<div class="small" style="text-align:right">{% if c.get('FAIL') %}<span style="color:var(--fail);font-weight:600">{{ c.FAIL }} found</span>{% else %}<span class="muted">{{ tot }}</span>{% endif %}</div></div>
 {% endfor %}</div>
 {% if r.comparison %}{% set c = r.comparison %}<div class="card"><h2>Since last scan</h2><p class="muted xs">{{ c.previous_at }}</p>
 <div class="grid g3" style="margin-top:10px;gap:8px">
 <div><div class="muted xs">Score</div><b style="font-size:18px;color:{{ 'var(--pass)' if (c.score_delta or 0) >= 0 else 'var(--fail)' }}">{{ '%+d'|format(c.score_delta) if c.score_delta is not none else '—' }}</b></div>
 <div><div class="muted xs">Fixed</div><b style="font-size:18px;color:var(--pass)">{{ c.fixed|length }}</b></div>
 <div><div class="muted xs">New</div><b style="font-size:18px;color:var(--fail)">{{ c.new|length }}</b></div></div>
-{% if c.fixed %}<details style="margin-top:10px"><summary class="small">Fixed issues</summary><ul class="small">{% for f in c.fixed[:20] %}<li>{{ f.title }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
-{% if c.new %}<details><summary class="small">New issues</summary><ul class="small">{% for f in c.new[:20] %}<li>{{ f.title }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if c.fixed %}<details style="margin-top:10px"><summary class="small">Fixed issues</summary><ul class="small">{% for f in c.fixed[:20] %}<li>{{ ui_rule(f.rule_id, 'title', f.title) }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if c.new %}<details><summary class="small">New issues</summary><ul class="small">{% for f in c.new[:20] %}<li>{{ ui_rule(f.rule_id, 'title', f.title) }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
 </div>{% endif %}
 </div></div>
 </section>
@@ -99,59 +110,94 @@ a.rowlink{color:var(--ink);font-weight:500}
 <section class="panel" id="p-issues" role="tabpanel" aria-labelledby="t-issues" {% if not printable %}hidden{% endif %}>
 <h2 class="print-h">Issues</h2>
 <div class="card">
-{% if live and r.findings %}<div class="toolbar noprint">
-<div class="chips" role="group" aria-label="Filter by severity">{% for s in ['ALL','BLOCKER','CRITICAL','MAJOR','MINOR'] %}<button type="button" class="chip" data-sev="{{ s }}" aria-pressed="{{ 'true' if s == 'ALL' else 'false' }}">{{ 'All' if s == 'ALL' else s|title }}{% if s != 'ALL' %} · {{ r.severity_counts[s] }}{% endif %}</button>{% endfor %}</div>
-<div class="chips">{% if web and repo %}{% for t in ['all','repo','website'] %}<button type="button" class="chip" data-tgt="{{ t }}" aria-pressed="{{ 'true' if t == 'all' else 'false' }}">{{ {'all':'Code + website','repo':'Code','website':'Website'}[t] }}</button>{% endfor %}{% endif %}
-<input type="search" class="search" id="q" placeholder="Search issues…" aria-label="Search issues"></div></div>{% endif %}
-{% if not r.findings %}<div class="empty">{% if r.risk == 'INCOMPLETE' %}<div class="big">Nothing was checked</div>The scan did not complete, so the absence of issues means nothing. See the notice at the top.{% else %}<div class="big">No issues found</div>Every automated check that could run passed.{% endif %}</div>{% endif %}
-{% set rids = [] %}{% for f in r.findings %}{% if f.rule_id not in rids %}{% set _ = rids.append(f.rule_id) %}{% endif %}{% endfor %}
-{% for rid in rids %}{% set items = r.findings|selectattr('rule_id','equalto',rid)|list %}{% set f0 = items[0] %}
-<details class="acc issue" data-sev="{{ f0.severity }}" data-tgt="{{ f0.target }}" {% if printable %}open{% endif %}>
-<summary>{{ sev(f0.severity) }}<div style="min-width:0;flex:1"><b>{{ f0.title }}</b>
-<div class="muted xs" style="margin-top:3px">{{ 'Code' if f0.target == 'repo' else 'Website' }} · {{ items|length }} {{ 'place' if items|length == 1 else 'places' }} · <span class="mono">{{ rid }}</span></div></div>
-<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
-<div class="acc-body">
-<div class="grid g2" style="margin:14px 0">
-<div><div class="lbl">How to fix</div><div class="small" style="margin-top:4px;color:var(--ink-2)">{{ f0.remediation }}</div></div>
-<div><div class="lbl">Law</div><div style="margin-top:4px">{{ refs(f0.ref, printable) }}</div>
-{% if f0.obligations %}<div class="small muted" style="margin-top:4px">Affects duty {% for o in f0.obligations %}{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o }}">{{ o }}</a>{% else %}{{ o }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</div>
-</div>
-<div class="table-wrap"><table class="table"><thead><tr><th style="width:34%">Where to change</th><th>What was found</th>{% if live %}<th class="noprint" style="width:100px"></th>{% endif %}</tr></thead><tbody>
+{% if live and ordered %}<div class="ibar noprint" role="search">
+<label class="sr" for="q">Search issues</label><input type="search" class="search" id="q" placeholder="Search by title, rule ID, file or page" autocomplete="off">
+<button type="button" class="btn fbtn" id="fbtn" aria-expanded="false" aria-controls="fbox">Filters</button>
+<div class="fbox" id="fbox"><label class="sr" for="fsev">Severity</label><select id="fsev"><option value="ALL">All severities</option>{% for s in SEVS if gcount[s] %}<option value="{{ s }}">{{ s|title }} ({{ gcount[s] }})</option>{% endfor %}</select>
+{% if web and repo %}<label class="sr" for="fsrc">Source</label><select id="fsrc"><option value="all">Code and website</option><option value="repo">Code</option><option value="website">Website</option></select>{% endif %}</div>
+<span class="muted small" id="icount" aria-live="polite">{{ ordered|length }} issues · {{ issues|length }} matches</span></div>{% endif %}
+{% if not ordered %}<div class="empty">{% if incomplete %}<div class="big">Nothing was checked</div>The scan did not complete, so the absence of issues means nothing. See the notice at the top.{% else %}<div class="big">No issues detected in the checks that ran.</div>Duties that need manual evidence are listed under Manual review.{% endif %}</div>
+{% else %}
+<div class="table-wrap"><table class="itable"><thead><tr><th class="c-sev" style="width:110px">Severity</th><th>Issue</th><th class="c-src" style="width:110px">Source</th><th style="width:90px">Matches</th></tr></thead><tbody id="ibody">
+{% for g in ordered %}{% set f0 = g.f %}<tr class="row" data-rid="{{ g.rid }}" data-sev="{{ f0.severity }}" data-tgt="{{ f0.target }}" data-q="{{ (ui_rule(g.rid,'title',f0.title) ~ ' ' ~ f0.title ~ ' ' ~ g.rid ~ ' ' ~ (g['items']|map(attribute='evidence')|map('tojson')|join(' ')))|lower }}">
+<td class="c-sev">{{ sev(f0.severity) }}</td><td><span class="msev">{{ sev(f0.severity) }}</span><button type="button" class="ttl" data-open="{{ g.rid }}" aria-haspopup="dialog">{{ ui_rule(g.rid, 'title', f0.title) }}</button><div class="muted xs mono">{{ g.rid }}</div></td>
+<td class="c-src small">{{ 'Code' if f0.target == 'repo' else 'Website' }}</td><td>{{ g['items']|length }}</td></tr>{% endfor %}
+<tr id="inone" hidden><td colspan="4"><div class="empty" style="padding:20px"><div class="big">No issues match these filters.</div><button type="button" class="btn btn-sm" id="iclear">Clear filters</button></div></td></tr>
+</tbody></table></div>
+{% endif %}
+
+{% for g in ordered %}{% set f0 = g.f %}{% set items = g['items'] %}
+<div class="idetail" id="d-{{ g.rid }}" {% if not printable %}hidden{% endif %} data-title="{{ ui_rule(g.rid, 'title', f0.title) }}">
+{% if printable %}<h3 style="margin-top:22px">{{ sev(f0.severity) }} {{ ui_rule(g.rid, 'title', f0.title) }} <span class="muted mono xs">{{ g.rid }}</span></h3>{% endif %}
+<h3>What was observed</h3><p class="small" style="color:var(--ink-2)">{{ f0.rationale }}</p>
+{% if ui_rule(g.rid, 'review_hint') %}<p class="small"><b>Review:</b> {{ ui_rule(g.rid, 'review_hint') }}</p>{% endif %}
+<h3>How to fix</h3><p class="small" style="color:var(--ink-2)">{{ f0.remediation }}</p>
+<h3>Matches ({{ items|length }})</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>Where</th><th>What was found</th>{% if live %}<th class="noprint" style="width:96px"></th>{% endif %}</tr></thead><tbody>
 {% for f in items %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
 <td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="muted xs" style="margin-top:4px">{{ e.categories|join(', ') }}</div>{% endif %}</td>
-{% if live %}<td class="noprint"><form method="post" action="/scan/{{ scan_id }}/suppress" onsubmit="const r=prompt('Why is this not an issue? (kept as an audit note)');if(r===null)return false;this.reason.value=r;">
-<input type="hidden" name="fingerprint" value="{{ f.fingerprint }}"><input type="hidden" name="reason"><button class="btn-link" type="submit">Not an issue</button></form></td>{% endif %}</tr>{% endfor %}
+{% if live %}<td class="noprint"><form method="post" action="/scan/{{ scan_id }}/suppress" class="nai"><input type="hidden" name="fingerprint" value="{{ f.fingerprint }}"><input type="hidden" name="reason"><button class="btn-link" type="submit">Not an issue</button></form></td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>
-</div></details>
+<details {% if printable %}open{% endif %}><summary><b class="small">Related duties and legal references</b></summary>
+<div style="margin-top:8px">{{ refs(f0.ref, printable) }}</div>
+{% if f0.obligations %}<div class="small muted" style="margin-top:6px">Duties: {% for o in f0.obligations %}{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o }}">{{ o }}</a>{% else %}{{ o }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</details>
+{% if live %}<details class="noprint" style="margin-top:12px"><summary><b class="small">More actions</b></summary>
+<form method="post" action="/scan/{{ scan_id }}/exclude" class="exclude" style="margin-top:10px">
+<input type="hidden" name="rule_id" value="{{ g.rid }}">
+<p class="small" style="margin:0 0 6px"><b>Exclude matching findings for this organisation</b><br><span class="muted">Every match of this check on this {{ 'repository' if f0.target == 'repo' else 'website' }} will be left out of future scans and listed as excluded. The legal duty itself stays in the report.</span></p>
+<label class="small" for="why-{{ g.rid }}">Reason (kept as an audit note, required)</label>
+<textarea class="input" id="why-{{ g.rid }}" name="reason" required minlength="5" maxlength="300" rows="3" style="height:auto;padding:8px;width:100%"></textarea>
+<button class="btn btn-sm" type="submit" style="margin-top:8px">Exclude from future scans</button></form></details>{% endif %}
+</div>{% endfor %}
+
+{% if r.suppressed %}<details class="acc" style="margin-top:16px"><summary><b>Excluded or marked as not an issue ({{ r.suppressed|length }})</b><span class="muted small">left out of the score</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
+<div class="acc-body"><div class="table-wrap" style="margin-top:14px"><table class="table"><thead><tr><th>Issue</th><th>Where</th><th>Scope</th><th>Reason</th></tr></thead><tbody>
+{% for f in r.suppressed %}<tr><td>{{ sev(f.severity) }} {{ ui_rule(f.rule_id, 'title', f.title) }}</td><td class="mono wrap">{{ f.evidence.file or f.evidence.url }}</td><td class="small">{{ 'Whole check excluded' if f.get('suppression_scope') == 'rule' else 'This match' }}</td><td>{{ f.suppression_reason }}</td></tr>{% endfor %}</tbody></table></div></div></details>{% endif %}
+</div>
+</section>
+
+{% set mr = ui_copy.manual_review %}
+{% set manual = r.obligations|selectattr('status','equalto','MANUAL')|list %}
+<section class="panel" id="p-review" role="tabpanel" aria-labelledby="t-review" {% if not printable %}hidden{% endif %}>
+<h2 class="print-h">Manual review</h2>
+<div class="card"><div class="card-h"><div><h2>Questions to answer with evidence</h2><p class="muted small">Contracts, procedures and appointments cannot be seen in code or on a website. Answer each question and keep the suggested evidence.</p></div>
+{% if not printable %}<div class="noprint"><label class="sr" for="marea">Area</label><select id="marea" class="input" style="height:40px;width:auto"><option value="">All areas</option>{% for t in manual|map(attribute='theme')|unique %}<option>{{ t }}</option>{% endfor %}</select></div>{% endif %}</div>
+{% for o in manual %}{% set m = mr.get(o.id, {}) %}
+<details class="mr-row" data-area="{{ o.theme }}" {% if printable %}open{% endif %}><summary><span class="oid">{{ o.id }}</span><div style="min-width:0;flex:1"><b>{{ m.question or o.summary }}</b>
+<div class="muted xs">Suggested evidence: {{ m.suggested_evidence or 'A document or record showing this duty is met' }} · {{ o.theme }}</div></div>
+<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
+<div class="body small">{% if m.when %}<p><b>When to review:</b> {{ m.when }}</p>{% endif %}{% if m.check %}<p><b>What to check:</b> {{ m.check }}</p>{% endif %}
+<p><b>Duty:</b> {{ o.summary }} · {{ refs(o.ref, printable) }}{% if live %} · <a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">View duty</a>{% endif %}</p></div></details>
 {% endfor %}
-{% if r.suppressed %}<details class="acc" style="margin-top:16px"><summary><b>Marked as not an issue ({{ r.suppressed|length }})</b><span class="muted small">excluded from the score</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
-<div class="acc-body"><div class="table-wrap" style="margin-top:14px"><table class="table"><thead><tr><th>Issue</th><th>Where</th><th>Reason</th></tr></thead><tbody>
-{% for f in r.suppressed %}<tr><td>{{ sev(f.severity) }} {{ f.title }}</td><td class="mono wrap">{{ f.evidence.file or f.evidence.url }}</td><td>{{ f.suppression_reason }}</td></tr>{% endfor %}</tbody></table></div></div></details>{% endif %}
+{% if not printable and manual|length > 10 %}<p style="margin-top:12px"><button type="button" class="btn btn-sm noprint" id="mmore">Show more questions</button></p>{% endif %}
 </div>
 </section>
 
 <section class="panel" id="p-obligations" role="tabpanel" aria-labelledby="t-obligations" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">Obligations</h2>
+<h2 class="print-h">DPDP duties</h2>
 <div class="card">
 <div class="callout info" style="margin-bottom:20px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-<div>Each row is one duty that the DPDP law places on your organisation. <b>Act Section</b> refers to the DPDP Act, 2023 and <b>Rules, Rule</b> to the DPDP Rules, 2025{% if live %}. Click a reference to open the official gazette at that page, or a duty to see the law text, checks and evidence{% endif %}.</div></div>
+<div>Each row is one duty the DPDP law places on your organisation. <b>Match found</b> means a check found a potential issue; <b>No match in checks run</b> is not proof of compliance. <b>Act Section</b> refers to the DPDP Act, 2023 and <b>Rules, Rule</b> to the DPDP Rules, 2025{% if live %}. Open a reference for the official gazette page, or a duty for the law text, checks and evidence{% endif %}.</div></div>
 {% set seen = [] %}{% for o0 in r.obligations %}{% if o0.theme not in seen %}{% set _ = seen.append(o0.theme) %}
 <div class="obl-group"><h3>{{ o0.theme }}</h3>
-<div class="table-wrap"><table class="table"><thead><tr><th style="width:62px">Code</th><th>Duty</th><th style="width:28%">Law</th><th style="width:120px">Checked via</th><th style="width:140px">Status</th></tr></thead><tbody>
-{% for o in r.obligations if o.theme == o0.theme %}<tr><td><span class="oid">{{ o.id }}</span></td>
+<div class="table-wrap"><table class="table"><thead><tr><th style="width:62px">Code</th><th>Duty</th><th style="width:28%">Law</th><th style="width:120px">Checked via</th><th style="width:170px">Status</th></tr></thead><tbody>
+{% for o in r.obligations if o.theme == o0.theme %}{% set lbl = ui_copy.other_duty_labels.get(o.id) or (mr.get(o.id) or {}).get('question') %}<tr><td><span class="oid">{{ o.id }}</span></td>
 <td>{% if live %}<a class="rowlink" href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.summary }}</a>{% else %}{{ o.summary }}{% endif %}
-<div class="muted xs">Applies from {{ o.effective }}</div></td>
+<div class="muted xs">{% if lbl %}{{ lbl }} · {% endif %}Applies from {{ o.effective }}</div></td>
 <td>{{ refs(o.ref, printable) }}</td>
-<td class="small">{{ {'website':'Website','code':'Code','code+website':'Code + website','manual':'Manual evidence'}.get(o.check, o.check) }}</td>
+<td class="small">{{ {'website':'Website','code':'Code','code+website':'Code + website','manual':'Manual review'}.get(o.check, o.check) }}</td>
 <td>{{ status(o.status) }}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}{% endfor %}
 </div>
 </section>
 
-{% if web %}<section class="panel" id="p-website" role="tabpanel" aria-labelledby="t-website" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">Website</h2>
+<section class="panel" id="p-evidence" role="tabpanel" aria-labelledby="t-evidence" {% if not printable %}hidden{% endif %}>
+<h2 class="print-h">Scan evidence</h2>
+{% if not printable and web and repo %}<div class="chips noprint" role="group" aria-label="Evidence source" style="margin-bottom:12px"><button type="button" class="chip" data-ev="website" aria-pressed="true">Website</button><button type="button" class="chip" data-ev="code" aria-pressed="false">Code</button></div>{% endif %}
+{% if not web and not repo %}<div class="card"><div class="empty"><div class="big">No evidence was collected</div>The scan did not complete.</div></div>{% endif %}
+{% if web %}<div class="evsub" id="ev-website">
 <div class="grid g-main">
-<div class="card"><h2>What we observed</h2>
+<div class="card"><h2>What we observed on the website</h2>
 <div class="kv" style="margin-top:10px">
 <div class="k">Final address</div><div class="mono wrap">{{ web.final_url }}</div>
 <div class="k">Privacy notice</div><div class="wrap">{% if web.privacy_url %}{% if not printable %}<a href="{{ web.privacy_url }}" target="_blank" rel="noopener">{{ web.privacy_url }}</a>{% else %}{{ web.privacy_url }}{% endif %}{% else %}<span style="color:var(--fail)">Not found</span>{% endif %}</div>
@@ -167,10 +213,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 {% if web.cookies %}<div class="card section"><h2 style="margin-bottom:12px">Cookies</h2><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third party</th></tr></thead><tbody>
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono wrap">{{ c.domain }}</td><td>{{ 'Yes' if c.tracker else '—' }}</td><td>{{ 'Yes' if c.third_party else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
-</section>{% endif %}
-
-{% if repo %}<section class="panel" id="p-code" role="tabpanel" aria-labelledby="t-code" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">Code</h2>
+</div>{% endif %}
+{% if repo %}<div class="evsub" id="ev-code" {% if web and not printable %}hidden{% endif %}>
 <div class="card"><div class="card-h"><div><h2>Personal data found in the code</h2><p class="muted small">Field and variable names that look like personal data — a starting point for your data inventory.</p></div></div>
 {% if repo.pii_fields %}<div class="table-wrap"><table class="table"><thead><tr><th>Category</th><th style="width:80px">Uses</th><th>Example names</th><th>Files</th></tr></thead><tbody>
 {% for p in repo.pii_fields %}<tr><td><b>{{ p.label }}</b>{% if p.sensitive %} <span class="badge st-FAIL">Sensitive</span>{% endif %}{% if p.child %} <span class="badge" style="color:var(--major);background:#fff7ed;border-color:#fed7aa">Child</span>{% endif %}</td>
@@ -179,16 +223,16 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if repo.sdks %}<div class="card"><h2 style="margin-bottom:12px">Third-party SDKs <span class="muted small" style="font-weight:400">— likely data processors</span></h2>
 <div class="table-wrap"><table class="table"><thead><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Declared in</th></tr></thead><tbody>
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
-</section>{% endif %}
-
-<section class="panel" id="p-process" role="tabpanel" aria-labelledby="t-process" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">Process checklist</h2>
-<div class="card"><div class="card-h"><div><h2>Duties that need manual evidence</h2><p class="muted small">This is a process obligation list: contracts, procedures and appointments cannot be seen in code or on a website. Collect a document or record for each.</p></div></div>
-<div class="table-wrap"><table class="table"><thead><tr><th style="width:40px"></th><th style="width:62px">Code</th><th>Duty</th><th style="width:30%">Law</th></tr></thead><tbody>
-{% for o in r.obligations if o.status == 'MANUAL' %}<tr><td><input type="checkbox" aria-label="Evidence collected for {{ o.id }}"></td><td><span class="oid">{{ o.id }}</span></td>
-<td>{% if live %}<a class="rowlink" href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.summary }}</a>{% else %}{{ o.summary }}{% endif %}</td><td>{{ refs(o.ref, printable) }}</td></tr>{% endfor %}
-</tbody></table></div></div>
+</div>{% endif %}
+{% if infos %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues and do not affect the score.</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th></tr></thead><tbody>
+{% for f in infos %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }} <div class="muted xs mono">{{ f.rule_id }}</div></td><td>{% if f.evidence.file or f.evidence.url %}{{ where(r.meta, f.evidence, printable) }}{% endif %}</td><td>{% if f.evidence.snippet %}<code class="code" style="margin:0">{{ f.evidence.snippet }}</code>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </section>
+
+{% if not printable %}<dialog class="drawer" id="drawer" aria-labelledby="dh"><div class="drawer-h"><div style="flex:1;min-width:0"><div id="dsev"></div><h2 id="dh" style="margin-top:6px"></h2><div class="muted xs mono" id="drid"></div></div>
+<button type="button" class="btn btn-sm" id="dclose" aria-label="Close">✕</button></div>
+<div class="drawer-b" id="dbody"></div>
+<div class="drawer-f"><button type="button" class="btn btn-sm" id="dprev">← Previous</button><span class="muted small" id="dpos"></span><button type="button" class="btn btn-sm" id="dnext">Next →</button></div></dialog>{% endif %}
 
 <div class="callout warn section"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
 <div class="small">{{ r.disclaimer }}{% if r.legal_review.note %} {{ r.legal_review.note }}{% endif %} {{ r.effective.note }}</div></div>
@@ -196,26 +240,69 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 {% block scripts %}{% if not printable %}<script>
 (() => {
-  const tabs = [...document.querySelectorAll('.tab')];
-  const show = id => { if (!document.getElementById('p-' + id)) id = 'overview';
-    tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === id));
+  const ALIAS = {findings: 'issues', process: 'review', website: 'evidence', code: 'evidence'};
+  const tabs = [...document.querySelectorAll('.tab')], sel = document.getElementById('secsel');
+  const showEv = w => document.querySelectorAll('.evsub').forEach(d => { const on = d.id === 'ev-' + w; d.hidden = !on;
+    document.querySelectorAll('[data-ev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ev === w)); });
+  const show = (h, push) => { let id = ALIAS[h] || h; if (!document.getElementById('p-' + id)) id = 'overview';
+    if ((h === 'website' || h === 'code') && document.getElementById('ev-' + h)) showEv(h);
+    tabs.forEach(t => { const on = t.dataset.tab === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+    if (sel) sel.value = id;
     document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + id);
     history.replaceState(null, '', '#' + id); };
   tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  sel?.addEventListener('change', () => show(sel.value));
+  document.querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => showEv(b.dataset.ev)));
   document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { show(b.dataset.goto); document.querySelector('.tabs').scrollIntoView({behavior: 'smooth'}); }));
   document.querySelector('.tabs')?.addEventListener('keydown', e => { const i = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); show(n.dataset.tab); } });
   show(location.hash.slice(1) || 'overview');
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  const fb = document.getElementById('fbtn'); fb?.addEventListener('click', () => { const on = fb.getAttribute('aria-expanded') !== 'true';
+    fb.setAttribute('aria-expanded', on); document.getElementById('fbox').classList.toggle('on', on); });
 
-  let sev = 'ALL', tgt = 'all';
-  const items = [...document.querySelectorAll('.issue')], q = document.getElementById('q');
-  const apply = () => { const s = (q?.value || '').toLowerCase();
-    items.forEach(r => r.hidden = !((sev === 'ALL' || r.dataset.sev === sev) && (tgt === 'all' || r.dataset.tgt === tgt) && (!s || r.textContent.toLowerCase().includes(s)))); };
-  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
-    const group = b.dataset.sev ? '[data-sev]' : '[data-tgt]';
-    document.querySelectorAll('.chip' + group).forEach(x => x.setAttribute('aria-pressed', 'false'));
-    b.setAttribute('aria-pressed', 'true');
-    if (b.dataset.sev) sev = b.dataset.sev; else tgt = b.dataset.tgt; apply(); }));
-  q?.addEventListener('input', apply);
+  // Issues filters
+  const rows = [...document.querySelectorAll('#ibody tr.row')], q = document.getElementById('q'),
+        fs = document.getElementById('fsev'), fr = document.getElementById('fsrc'), cnt = document.getElementById('icount');
+  const apply = () => { const s = (q?.value || '').trim().toLowerCase(), sv = fs?.value || 'ALL', tg = fr?.value || 'all'; let n = 0, m = 0;
+    rows.forEach(r => { const ok = (sv === 'ALL' || r.dataset.sev === sv) && (tg === 'all' || r.dataset.tgt === tg) && (!s || r.dataset.q.includes(s));
+      r.hidden = !ok; if (ok) { n++; m += +r.cells[3].textContent; } });
+    const none = document.getElementById('inone'); if (none) none.hidden = n > 0;
+    if (cnt) cnt.textContent = `${n} issue${n === 1 ? '' : 's'} · ${m} match${m === 1 ? '' : 'es'}`; };
+  [q, fs, fr].forEach(x => x?.addEventListener('input', apply));
+  document.getElementById('iclear')?.addEventListener('click', () => { if (q) q.value = ''; if (fs) fs.value = 'ALL'; if (fr) fr.value = 'all'; apply(); q?.focus(); });
+
+  // Issue dialog
+  const dlg = document.getElementById('drawer'); let cur = -1, opener = null;
+  const visible = () => rows.filter(r => !r.hidden);
+  const open = rid => { const list = visible(); cur = list.findIndex(r => r.dataset.rid === rid);
+    const row = rows.find(r => r.dataset.rid === rid), d = document.getElementById('d-' + rid);
+    document.getElementById('dh').textContent = d.dataset.title;
+    document.getElementById('drid').textContent = rid;
+    document.getElementById('dsev').innerHTML = row.cells[0].innerHTML;
+    const b = document.getElementById('dbody'); b.replaceChildren(...[...d.childNodes].map(n => n.cloneNode(true))); b.scrollTop = 0;
+    document.getElementById('dpos').textContent = `${cur + 1} of ${list.length}`;
+    document.getElementById('dprev').disabled = cur <= 0; document.getElementById('dnext').disabled = cur >= list.length - 1;
+    wire(b); if (!dlg.open) dlg.showModal(); document.getElementById('dh').focus?.(); };
+  const wire = b => {
+    b.querySelectorAll('form.nai').forEach(f => f.addEventListener('submit', e => { const r = prompt('Why is this match not an issue? (kept as an audit note)');
+      if (!r || r.trim().length < 5) { e.preventDefault(); if (r !== null) alert('Please give a reason of at least 5 characters.'); return; } f.reason.value = r; }));
+    b.querySelectorAll('form.exclude').forEach(f => f.addEventListener('submit', e => {
+      if (!confirm('Exclude every match of this check on this target from future scans?')) e.preventDefault(); }));
+  };
+  document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); opener = b; open(b.dataset.open); }));
+  rows.forEach(r => r.addEventListener('click', () => { opener = r.querySelector('[data-open]'); open(r.dataset.rid); }));
+  document.getElementById('dclose')?.addEventListener('click', () => dlg.close());
+  dlg?.addEventListener('close', () => opener?.focus());
+  dlg?.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  document.getElementById('dprev')?.addEventListener('click', () => { const l = visible(); if (cur > 0) open(l[cur - 1].dataset.rid); });
+  document.getElementById('dnext')?.addEventListener('click', () => { const l = visible(); if (cur < l.length - 1) open(l[cur + 1].dataset.rid); });
+  
+  // Manual review
+  const mrows = [...document.querySelectorAll('.mr-row')], area = document.getElementById('marea'), more = document.getElementById('mmore');
+  let all = !more;
+  const mapply = () => { let i = 0; mrows.forEach(r => { const ok = !area?.value || r.dataset.area === area.value;
+    r.hidden = !ok || (!all && !area?.value && i >= 10); if (ok) i++; }); if (more) more.hidden = all || !!area?.value; };
+  area?.addEventListener('change', mapply); more?.addEventListener('click', () => { all = true; mapply(); }); mapply();
 })();
 </script>{% endif %}{% endblock %}

@@ -4,5 +4,5 @@
 {%- elif e.file %}{% set label = e.file ~ (':' ~ e.line if e.line else '') %}
 {%- else %}{% set label = e.url %}{% endif -%}
 {% if u and not printable %}<a class="mono where" href="{{ u }}" target="_blank" rel="noopener" title="Open this location">{{ label }} ↗</a>{% else %}<span class="mono where{{ ' none' if not u }}">{{ label }}</span>{% endif %}{% endmacro %}
-{% macro status(s) %}<span class="badge st-{{ s }}"><span class="dot"></span>{{ {'PASS':'Pass','FAIL':'Fail','NOT_EVALUATED':'Not checked','MANUAL':'Manual evidence'}.get(s, s) }}</span>{% endmacro %}
+{% macro status(s) %}<span class="badge st-{{ s }}"><span class="dot"></span>{{ {'PASS':'No match in checks run','FAIL':'Match found','NOT_EVALUATED':'Not checked','MANUAL':'Manual review'}.get(s, s) }}</span>{% endmacro %}
 {% macro sev(s) %}<span class="sev sev-{{ s }}">{{ s|title }}</span>{% endmacro %}

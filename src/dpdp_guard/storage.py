@@ -34,6 +34,9 @@ def db():
     if _db is None:
         _db = _conn()
         _db.executescript(SCHEMA)
+        cols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
+        if "step_log" not in cols:  # per-step outcomes confirmed by the server
+            _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
         _db.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
         _db.commit()
     return _db
@@ -65,6 +68,7 @@ def get_scan(scan_id):
         return None
     d = dict(row)
     d["report"] = json.loads(d["report"]) if d["report"] else None
+    d["step_log"] = json.loads(d.get("step_log") or "{}")
     return d
 
 
@@ -90,3 +94,13 @@ def suppressions():
     with _lock:
         rows = db().execute("SELECT * FROM suppressions").fetchall()
     return {r["fingerprint"]: dict(r) for r in rows}
+
+
+def log_step(scan_id, step, state):
+    """Record a step outcome the server has confirmed (done / empty / failed)."""
+    with _lock:
+        row = db().execute("SELECT step_log FROM scans WHERE id=?", (scan_id,)).fetchone()
+        log = json.loads((row and row[0]) or "{}")
+        log[step] = state
+        db().execute("UPDATE scans SET step_log=? WHERE id=?", (json.dumps(log), scan_id))
+        db().commit()

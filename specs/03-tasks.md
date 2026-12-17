@@ -158,6 +158,20 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   - Demo findings unchanged; no new false positives on our own code. The new IDs (passport, voter ID) are detected only with context words.
   - 25 tests pass.
 
+### Step 14c. Report and scan screens redesign (from the UI brief)
+- **Ask first:** Approve the external UI brief and copy file, including rule-level exclusion.
+- **Do:**
+  1. Keep all screen wording in `src/dpdp_guard/ui_copy.json` (step text, rule titles and review hints, manual-review questions, duty labels). JSON, SARIF and stored findings keep the engine wording.
+  2. Progress page: "Step N of M", per-step headings, elapsed time, a reconnect notice, and ticks only for steps the server confirms (`step_log`).
+  3. Issues tab: one row per rule, INFO matches moved to Scan evidence, search over title / rule ID / file / page, severity and source filters, an empty-filter state, and a detail dialog with Previous / Next.
+  4. Exclude matching findings for this organisation, with a required reason, from the dialog. Each exclusion is listed with its scope and reason.
+  5. Manual review: read-only questions with suggested evidence, When to review / What to check, an area filter and "Show more questions". The checkboxes are removed.
+  6. Duty wording: Match found / No match in checks run / Not checked / Manual review. The score is withheld when a scan is incomplete, including on Recent scans. No universal countdown.
+  7. Compact header with one Export menu, a Scan details disclosure, a scope statement and the brief's colour tokens. On phones: a section selector, a filters toggle and a full-screen dialog.
+  8. Old links still work: `#findings`, `#process`, `#website` and `#code`.
+- **Done when:** 6 issue rows are visible at 1366×768, the first result is visible at 390×844, there is no horizontal overflow at 320, 390, 768 or 1366, and print, PDF, JSON and SARIF still work.
+- **Status:** ☑ v1.6.0. 30 tests pass. Measured: first issue row at y=412 at 1366×768 (6 rows visible), y=431 at 390, y=556 at 320. Overflow 0 px at every width tested.
+
 ### Step 15. Correct the law and evidence model
 - **Ask first:** Who owns legal review? Which actors are supported at launch?
 - **Do:**

@@ -1,5 +1,6 @@
 """Scan orchestration + rendering: dashboard HTML, PDF, JSON, SARIF (FR-5, FR-11, FR-15)."""
 import copy
+import json
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -68,7 +69,23 @@ def src_link(meta: dict, e: dict):
     return None
 
 
-env.globals.update(cite=cite, src_link=src_link)
+UI_COPY = json.loads((Path(__file__).parent / "ui_copy.json").read_text(encoding="utf-8"))
+
+
+def ui_rule(rule_id: str, field: str, default: str = "") -> str:
+    """Screen-only wording for a rule. JSON/SARIF and stored findings keep the engine title."""
+    return UI_COPY.get("rules", {}).get(rule_id, {}).get(field) or default
+
+
+def ui_step(label: str, field: str, **names) -> str:
+    c = UI_COPY.get("steps_by_current_label", {}).get(label, {})
+    text = c.get(field) or label
+    for k, v in names.items():
+        text = text.replace("{" + k + "}", v or "")
+    return text
+
+
+env.globals.update(cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
 DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
               "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations needing manual evidence "
@@ -85,7 +102,7 @@ def steps_for(repo: bool, site: bool) -> list[str]:
 
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
-             suppressed=None, scan_id=None) -> dict:
+             suppressed=None, scan_id=None, outcome=lambda step, state: None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
@@ -105,6 +122,8 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             msg = str(e).replace(token, "***") if token else str(e)
             errors.append(f"Repository scan failed: {msg}")
             status["repo"] = {"state": "failed", "reason": msg}
+        for st in REPO_STEPS:
+            outcome(st, "done" if status["repo"]["state"] == "complete" else status["repo"]["state"])
     if site_url:
         progress("Crawling website")
         try:
@@ -120,8 +139,11 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         except Exception as e:
             errors.append(f"Website scan failed: {e}")
             status["website"] = {"state": "failed", "reason": str(e)}
+        for st in WEB_STEPS:
+            outcome(st, "done" if status["website"]["state"] == "complete" else status["website"]["state"])
     progress("Applying DPDP rules")
     ev = engine.evaluate(results, targets, suppressed or {})
+    outcome("Applying DPDP rules", "done")
     incomplete = [k for k, v in status.items() if v["state"] != "complete"]
     run_state = "incomplete" if incomplete or not status else "complete"
     if run_state == "incomplete":

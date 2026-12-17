@@ -1,6 +1,6 @@
 [project]
 name = "dpdp-guard"
-version = "1.5.0"
+version = "1.6.0"
 description = "DPDP Act 2023 readiness scanner for code and websites"
 requires-python = ">=3.11"
 license = "MIT"
@@ -25,7 +25,7 @@ packages = ["dpdp_guard", "dpdp_guard.scanners", "dpdp_guard._rulepack"]
 "dpdp_guard._rulepack" = "rulepack"
 
 [tool.setuptools.package-data]
-dpdp_guard = ["templates/*.html"]
+dpdp_guard = ["templates/*.html", "ui_copy.json"]
 "dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
 [tool.pytest.ini_options]

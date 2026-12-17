@@ -53,7 +53,8 @@ def _rate_limited(ip: str) -> bool:
 def _work(scan_id, repo_url, token, site_url):
     try:
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
-                          progress=lambda m: storage.update_scan(scan_id, step=m))
+                          progress=lambda m: storage.update_scan(scan_id, step=m),
+                          outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
         prev = storage.previous_scan(repo_url, site_url, row["created_at"])
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
@@ -134,13 +135,20 @@ def _done(scan_id):
     return row
 
 
+def _targets(row):
+    return {"repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
+            "site": _host(row["site_url"]) if row["site_url"] else "",
+            "targets": row["label"]}
+
+
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
 def view(scan_id: str):
     row = storage.get_scan(scan_id)
     if not row:
         raise HTTPException(404, "Scan not found")
     if row["status"] != "done":
-        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=steps_for(bool(row["repo_url"]), bool(row["site_url"])))
+        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=steps_for(bool(row["repo_url"]), bool(row["site_url"])),
+                                                            targets=_targets(row))
     return render_html(row["report"], scan_id=scan_id)
 
 
@@ -162,7 +170,20 @@ def status(scan_id: str):
     row = storage.get_scan(scan_id)
     if not row:
         raise HTTPException(404, "Scan not found")
-    return {"status": row["status"], "step": row["step"], "error": row["error"]}
+    return {"status": row["status"], "step": row["step"], "error": row["error"], "steps": row["step_log"]}
+
+
+@app.post("/scan/{scan_id}/exclude")
+def exclude(scan_id: str, rule_id: str = Form(...), reason: str = Form("")):
+    """Exclude every match of one rule on this target from future scans. A reason is required (audit note)."""
+    row = _done(scan_id)
+    f = next((f for f in row["report"]["findings"] if f["rule_id"] == rule_id), None)
+    if not f:
+        raise HTTPException(404, "Issue not found")
+    if len(reason.strip()) < 5:
+        raise HTTPException(400, "A reason is required to exclude findings")
+    storage.add_suppression(f"rule:{rule_id}:{f['target_key']}", rule_id, f["target_key"], reason.strip()[:300])
+    return RedirectResponse(f"/scan/{scan_id}#issues", status_code=303)
 
 
 @app.post("/scan/{scan_id}/suppress")
