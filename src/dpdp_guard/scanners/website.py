@@ -240,7 +240,7 @@ def scan_website(url: str, progress=lambda m: None) -> dict:
             ctx.close()
 
             for name, host in trackers.items():
-                add("WEB-CON-001", {"url": host, "snippet": f"{name} loaded before any consent choice"})
+                add("WEB-CON-001", {"url": final_url, "snippet": f"{name} ({host}) loaded before any consent choice"})
             if trackers or tracker_cookies:
                 if not banner:
                     add("WEB-CON-002", {"url": final_url, "snippet": f"{len(trackers)} tracker(s), {len(tracker_cookies)} non-essential cookie(s), no consent banner detected"})
