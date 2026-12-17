@@ -130,7 +130,7 @@ def run_gitleaks(root: Path):
         Path(out).unlink(missing_ok=True)
 
 
-def scan_path(root: Path) -> dict:
+def scan_path(root: Path, progress=lambda m: None) -> dict:
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
@@ -194,6 +194,7 @@ def scan_path(root: Path) -> dict:
     # Gitleaks (OSS) for secrets
     skipped = set()
     errors = []
+    progress("Checking for secrets")
     leaks = run_gitleaks(root)
     if leaks is None:
         skipped.add("CODE-SEC-003")
@@ -261,7 +262,7 @@ def scan_path(root: Path) -> dict:
     }
 
 
-def scan_repo(url: str, token: str | None = None, allow_local: bool = False) -> dict:
+def scan_repo(url: str, token: str | None = None, allow_local: bool = False, progress=lambda m: None) -> dict:
     tmp = tempfile.mkdtemp(prefix="dpdp-repo-")
     try:
         dest = os.path.join(tmp, "repo")
@@ -270,6 +271,7 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False) -> 
         else:
             clone(url, token, dest)
         check_size(Path(dest))
-        return scan_path(Path(dest))
+        progress("Reading code files")
+        return scan_path(Path(dest), progress)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

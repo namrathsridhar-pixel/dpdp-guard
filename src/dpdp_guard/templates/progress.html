@@ -4,8 +4,8 @@
 <main><div class="card">
 {% if job.status == 'error' %}<h1>Scan failed</h1><p class="snip">{{ job.error }}</p><p><a class="btn" href="/">Try again</a></p>
 {% else %}<h1>Scanning…</h1><p class="muted">{{ job.label }}</p>
-<ol class="steps" id="steps" aria-live="polite">{% for s in steps[1:-1] %}<li data-step="{{ s }}">○ {{ s }}</li>{% endfor %}</ol>
-<p class="muted" id="msg">Website scans crawl several pages and test the consent banner, which can take a minute or two.</p>
+<ol class="steps" id="steps" aria-live="polite">{% for s in steps %}<li data-step="{{ s }}">○ {{ s }}</li>{% endfor %}</ol>
+<p class="muted" id="msg">{% if job.repo_url %}Large repositories take longer to download. {% endif %}{% if job.site_url %}Website scans visit several pages and test the consent banner. {% endif %}Usually 1–3 minutes. Elapsed: <b id="el">0s</b></p>
 <script>
 const steps=[...document.querySelectorAll('#steps li')];
 function paint(cur){let seen=false;const idx=steps.findIndex(li=>li.dataset.step===cur);
@@ -16,5 +16,7 @@ async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status');cons
  if(j.status==='error'){location.reload();return}
  paint(j.step);}catch(e){} setTimeout(poll,1500);}
 setTimeout(poll,1500);
+const t0={{ (job.created_at or 0)*1000 }}||Date.now();
+setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);document.getElementById('el').textContent=(s>=60?Math.floor(s/60)+'m ':'')+(s%60)+'s'},1000);
 </script>{% endif %}
 </div></main></body></html>

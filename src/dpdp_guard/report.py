@@ -15,16 +15,23 @@ DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the D
               "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations marked MANUAL "
               "require organisational evidence.")
 
-STEPS = ["Queued", "Cloning repository", "Crawling website", "Applying DPDP rules", "Done"]
+REPO_STEPS = ["Downloading repository", "Reading code files", "Checking for secrets"]
+WEB_STEPS = ["Crawling website", "Testing consent banner"]
+STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, "Applying DPDP rules", "Done"]
+
+
+def steps_for(repo: bool, site: bool) -> list[str]:
+    """Only the steps that apply to this scan's targets."""
+    return (REPO_STEPS if repo else []) + (WEB_STEPS if site else []) + ["Applying DPDP rules"]
 
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None) -> dict:
     results, inventory, errors, stats, targets = {}, {}, [], {}, {}
     if repo_url:
-        progress("Cloning repository")
+        progress("Downloading repository")
         try:
-            r = scan_repo(repo_url, token, allow_local)
+            r = scan_repo(repo_url, token, allow_local, progress)
             results["repo"], inventory["repo"], stats["repo"] = r, r["inventory"], r["stats"]
             targets["repo"] = repo_url
             errors += r["errors"]
@@ -34,7 +41,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     if site_url:
         progress("Crawling website")
         try:
-            w = scan_website(site_url)
+            w = scan_website(site_url, progress)
             results["website"], inventory["website"] = w, w["inventory"]
             targets["website"] = site_url
             errors += w["errors"]

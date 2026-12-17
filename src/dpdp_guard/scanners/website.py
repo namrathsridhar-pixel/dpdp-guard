@@ -176,7 +176,7 @@ def _page_info(page, cfg, link_text=""):
             "hreflang": page.evaluate(HREFLANG_JS)}
 
 
-def scan_website(url: str) -> dict:
+def scan_website(url: str, progress=lambda m: None) -> dict:
     from playwright.sync_api import sync_playwright
 
     cfg = rulepack.load()["website"]
@@ -257,6 +257,7 @@ def scan_website(url: str) -> dict:
                     add("WEB-INV-001", {"url": pg["url"], "snippet": "Form collects: " + ", ".join(f["pii"])})
 
             # ---------- Pass 2: banner options + reject flow ----------
+            progress("Testing consent banner")
             reject_result = None
             if banner:
                 btns = banner["buttons"]

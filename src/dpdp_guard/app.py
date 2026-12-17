@@ -13,7 +13,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import engine, rulepack, storage
-from .report import STEPS, env, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, to_sarif
 
 app = FastAPI(title="DPDP Guard")
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
@@ -131,7 +131,7 @@ def view(scan_id: str):
     if not row:
         raise HTTPException(404, "Scan not found")
     if row["status"] != "done":
-        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=STEPS)
+        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=steps_for(bool(row["repo_url"]), bool(row["site_url"])))
     return render_html(row["report"], scan_id=scan_id)
 
 
