@@ -204,9 +204,13 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     }
 
 
-def render_html(report: dict, scan_id: str | None = None, printable=False, auth=False) -> str:
+def render_html(report: dict, scan_id: str | None = None, printable=False, auth=False, assessment=None,
+                user=None, can=None) -> str:
+    from . import assurance
     rules = rulepack.load()["rules"]
-    return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules)
+    a = assessment or report.get("assessment") or assurance.assess(report)
+    return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules, a=a,
+                                                  user=user, can=can or (lambda p: True))
 
 
 def render_pdf(report: dict) -> bytes:
@@ -225,6 +229,8 @@ def render_pdf(report: dict) -> bytes:
 
 
 def public_json(report: dict) -> dict:
+    """Machine-readable report. 'score' and 'risk' are kept for older integrations but are deprecated:
+    use 'assessment' (evidence statuses and coverage)."""
     r = copy.deepcopy(report)
     if "website" in r.get("inventory", {}):
         r["inventory"]["website"].pop("screenshot", None)
@@ -243,6 +249,7 @@ def to_sarif(report: dict) -> dict:
         "fullDescription": {"text": rules[rid]["rationale"]}, "help": {"text": rules[rid]["remediation"]},
         "defaultConfiguration": {"level": SARIF_LEVEL[rules[rid]["severity"]]},
         "properties": {"dpdp_ref": rules[rid]["ref"], "obligations": rules[rid]["obligations"],
+                       "confidence": rules[rid].get("confidence", "Possible"),
                        "severity": rules[rid]["severity"], "tags": ["privacy", "dpdp"]},
     } for rid in used]
     results = []
@@ -265,16 +272,17 @@ def to_sarif(report: dict) -> dict:
                                      "rulepack_version": report["rulepack_version"]}}]}
 
 
-def exit_code(report: dict, fail_on: str | None) -> int:
-    """0 = complete and within the gate; 1 = findings at or above the gate; 2 = scan incomplete."""
+def exit_code(report: dict, fail_on: str | None, include_possible: bool = False) -> int:
+    """0 = complete and within the gate; 1 = Confirmed findings at or above the gate; 2 = scan incomplete."""
     if report.get("meta", {}).get("run_state") != "complete":
         return 2
-    return 1 if gate(report, fail_on) else 0
+    return 1 if gate(report, fail_on, include_possible) else 0
 
 
-def gate(report: dict, fail_on: str | None) -> bool:
-    """Return True when the quality gate fails (FR-15.2)."""
+def gate(report: dict, fail_on: str | None, include_possible: bool = False) -> bool:
+    """True when the quality gate fails (FR-15.2). Only Confirmed findings block unless include_possible."""
     if not fail_on:
         return False
     limit = engine.SEV_ORDER.index(fail_on.upper())
-    return any(engine.SEV_ORDER.index(f["severity"]) <= limit for f in report["findings"])
+    return any(engine.SEV_ORDER.index(f["severity"]) <= limit
+               and (include_possible or f.get("confidence", "Possible") == "Confirmed") for f in report["findings"])

@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% from "_cite.html" import refs, where, status, sev with context %}
+{% from "_cite.html" import refs, where, status, sev, astatus with context %}
 {% block title %}{{ o.id }} · {{ o.summary }} · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/scan/{{ scan_id }}#obligations">Report</a><span>›</span><span>{{ o.id }}</span></div>{% endblock %}
 {% block nav %}<a class="btn btn-sm" href="/scan/{{ scan_id }}#obligations">← Back to report</a>{% endblock %}
@@ -12,7 +12,9 @@
 {% block content %}
 <div class="card">
 <div class="muted small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="oid">{{ o.id }}</span>{{ o.theme }} · applies from {{ o.effective }}</div>
-<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px"><h1>{{ o.summary }}</h1>{{ status(o.status) }}</div>
+<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px"><h1>{{ o.summary }}</h1>{{ astatus(duty) }}</div>
+{% if duty and duty.applicability.state == 'not_applicable' %}<div class="callout info" style="margin-top:12px"><div><b>Not applicable</b> because of your organisation profile: {{ duty.applicability.reason }} <span class="muted">({{ duty.applicability.ref }})</span> <a href="/setup">Review the answers</a></div></div>
+{% elif duty and duty.applicability.state == 'unknown' %}<div class="callout warn" style="margin-top:12px"><div><b>Applicability unknown.</b> {{ duty.applicability.reason }} <a href="/setup">Answer the profile questions</a></div></div>{% endif %}
 </div>
 
 <div class="card">
@@ -30,7 +32,7 @@
 {% elif not checks %}<p class="muted">No automated check is linked yet.</p>
 {% else %}<div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th style="width:90px">Looks at</th><th style="width:100px">Severity</th><th style="width:130px">Result</th></tr></thead><tbody>
 {% for c in checks %}<tr><td><b>{{ c.rule.title }}</b><div class="muted small" style="margin-top:2px">{{ c.rule.rationale }}</div><div class="faint xs mono" style="margin-top:2px">{{ c.id }}</div></td>
-<td>{{ 'Code' if c.rule.target == 'repo' else 'Website' }}</td><td>{{ sev(c.rule.severity) }}</td><td>{{ status(c.status) }}</td></tr>{% endfor %}
+<td>{{ {'repo':'Code','website':'Website','database':'Database'}.get(c.rule.target, c.rule.target) }}</td><td>{{ sev(c.rule.severity) }}</td><td>{{ status(c.status) }}</td></tr>{% endfor %}
 </tbody></table></div>
 <p class="muted xs" style="margin-top:10px">The duty passes only when every linked check ran and passed. It fails if any check fails. “Not checked” means that part was not scanned (for example, no website was given) or the condition did not apply.</p>{% endif %}
 </div>
@@ -45,5 +47,50 @@
 {% for f in c.findings %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e) }}{% else %}<span class="muted">Whole codebase</span>{% endif %}</td><td><code class="code" style="margin:0">{{ e.snippet }}</code></td></tr>{% endfor %}
 </tbody></table></div></div>{% endfor %}
 </div>{% endif %}
+<div class="card" id="evidence">
+<div class="sec-h"><span class="stepno">{{ 4 if ev else 3 }}</span><h2>Evidence</h2></div>
+{% if guide.question %}<p style="margin:0 0 4px"><b>{{ guide.question }}</b></p>{% endif %}
+{% if guide.suggested %}<p class="small" style="margin:0">Suggested evidence: {{ guide.suggested }}</p>{% endif %}
+{% if guide.when %}<p class="small muted" style="margin:4px 0 0"><b>When to review:</b> {{ guide.when }}</p>{% endif %}
+{% if guide.check %}<p class="small muted" style="margin:4px 0 0"><b>What to check:</b> {{ guide.check }}</p>{% endif %}
+<details style="margin-top:10px"><summary class="small"><b>Reviewer checklist: {{ guide.title }}</b></summary><ul class="small" style="margin:8px 0 0 18px">{% for i in guide['items'] %}<li>{{ i }}</li>{% endfor %}</ul></details>
+
+<h3 style="margin:18px 0 8px">Submitted ({{ duty.evidence|length if duty else 0 }})</h3>
+{% set evs = (duty.evidence if duty else []) %}
+{% for e in evs %}<div class="evrow">
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge st-{{ {'accepted':'PASS','rejected':'FAIL','submitted':'MANUAL'}[e.status] }}"><span class="dot"></span>{{ e.status|capitalize }}</span>
+<b>{{ {'document':'Document','attestation':'Attestation','risk':'Risk accepted'}[e.kind] }}{% if e.title and e.kind == 'document' %}: {{ e.title }}{% endif %}</b></div>
+{% if e.note %}<div class="small" style="margin-top:4px">{{ e.note }}</div>{% endif %}
+<div class="muted xs" style="margin-top:4px">By {{ e.created_by }}{% if e.owner and e.owner != e.created_by %} · owner {{ e.owner }}{% endif %}{% if e.expires_at %} · valid until {{ e.expires_at }}{% endif %}{% if e.sha256 %} · <a href="/evidence/{{ e.id }}/file">{{ e.filename }}</a> · SHA-256 <span class="mono">{{ e.sha256[:16] }}…</span>{% endif %}
+{% if e.reviewed_by %} · reviewed by {{ e.reviewed_by }}{% if e.review_note %}: {{ e.review_note }}{% endif %}{% endif %}</div>
+{% if e.status == 'submitted' and can('evidence.review') %}<form method="post" action="/evidence/{{ e.id }}/review" style="margin-top:10px">
+<input type="hidden" name="back" value="/scan/{{ scan_id }}/obligation/{{ o.id }}">
+{% if e.kind == 'document' %}<fieldset style="border:0;padding:0;margin:0"><legend class="small"><b>Tick each item you confirmed in the document</b></legend>
+{% for i in guide['items'] %}<label class="small" style="display:flex;gap:8px;margin:4px 0"><input type="checkbox" name="check__{{ loop.index }}">{{ i }}</label>{% endfor %}</fieldset>{% endif %}
+<input class="input" name="review_note" placeholder="Review note (required to reject)" maxlength="500" style="margin-top:6px" aria-label="Review note">
+<div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-sm btn-primary" name="decision" value="accepted">Accept</button><button class="btn btn-sm" name="decision" value="rejected">Reject</button></div></form>{% endif %}
+</div>{% else %}<p class="muted small">No evidence yet.</p>{% endfor %}
+
+<div class="grid g3" style="margin-top:16px;align-items:start">
+{% if can('evidence.submit') %}<form class="evrow" method="post" action="/evidence/{{ o.id }}" enctype="multipart/form-data"><h3>Upload a document</h3>
+<input type="hidden" name="kind" value="document"><input type="hidden" name="back" value="/scan/{{ scan_id }}/obligation/{{ o.id }}">
+<label class="small" for="f-title">Title</label><input class="input" id="f-title" name="title" maxlength="200" placeholder="e.g. Signed DPA with Acme Cloud">
+<label class="small" for="f-file" style="margin-top:6px;display:block">File (PDF, DOCX, PNG, JPEG, TXT; up to 10 MB)</label><input id="f-file" type="file" name="file" required accept=".pdf,.docx,.png,.jpg,.jpeg,.txt">
+<label class="small" for="f-exp" style="margin-top:6px;display:block">Valid until (optional)</label><input class="input" id="f-exp" type="date" name="expires_at" min="{{ today }}">
+<textarea class="input" name="note" rows="2" maxlength="1000" placeholder="Where in the document (page, clause)" style="height:auto;margin-top:6px" aria-label="Note"></textarea>
+<button class="btn btn-sm btn-primary" style="margin-top:8px">Submit for review</button></form>{% endif %}
+{% if can('evidence.attest') %}<form class="evrow" method="post" action="/evidence/{{ o.id }}"><h3>Attest</h3>
+<input type="hidden" name="kind" value="attestation"><input type="hidden" name="back" value="/scan/{{ scan_id }}/obligation/{{ o.id }}">
+<p class="muted xs" style="margin:0 0 6px">A signed statement by you. Shown as Attested; it does not count as proof.</p>
+<textarea class="input" name="note" rows="3" required minlength="10" maxlength="1000" placeholder="What you confirm, and how you know" style="height:auto" aria-label="Attestation"></textarea>
+<button class="btn btn-sm" style="margin-top:8px">Attest</button></form>{% endif %}
+{% if can('risk.accept') %}<form class="evrow" method="post" action="/evidence/{{ o.id }}"><h3>Accept the risk</h3>
+<input type="hidden" name="kind" value="risk"><input type="hidden" name="back" value="/scan/{{ scan_id }}/obligation/{{ o.id }}">
+<p class="muted xs" style="margin:0 0 6px">For a gap you cannot close yet. It stays not proved and is listed in every report until it expires.</p>
+<input class="input" name="owner" placeholder="Risk owner" maxlength="100" aria-label="Risk owner">
+<textarea class="input" name="note" rows="2" required minlength="10" maxlength="1000" placeholder="Reason and plan" style="height:auto;margin-top:6px" aria-label="Reason"></textarea>
+<label class="small" for="r-exp" style="display:block;margin-top:6px">Expires</label><input class="input" id="r-exp" type="date" name="expires_at" required min="{{ today }}">
+<button class="btn btn-sm" style="margin-top:8px">Accept risk</button></form>{% endif %}
+</div></div>
 <p class="muted xs" style="margin-top:14px">Mapping status: {{ r.legal_review.status }} · rule pack {{ r.rulepack_version }}</p>
 {% endblock %}

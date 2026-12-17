@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% from "_cite.html" import refs, where, status, sev with context %}
+{% from "_cite.html" import refs, where, status, sev, astatus with context %}
 {% block title %}DPDP readiness report · DPDP Guard{% endblock %}
 {% set sc = r.score %}{% set web = r.inventory.get('website') %}{% set repo = r.inventory.get('repo') %}
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
@@ -44,7 +44,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 <div class="card rep-card">
 <div class="rep-h"><div style="min-width:0;flex:1">
-<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1><span class="risk {{ r.risk }}">{% if incomplete %}Scan incomplete{% else %}{{ r.risk|title }} risk{% endif %}</span></div>
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1>{% if incomplete %}<span class="risk INCOMPLETE">Scan incomplete</span>{% elif a.counts['Failing'] %}<span class="risk CRITICAL">{{ a.counts['Failing'] }} failing {{ 'duty' if a.counts['Failing'] == 1 else 'duties' }}</span>{% else %}<span class="risk UNKNOWN">No failing duties found</span>{% endif %}</div>
 {% if r.meta.get('run_state') == 'incomplete' %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan incomplete: no result is given.</b> Missing evidence is never treated as a pass.<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason }}</li>{% endfor %}</ul></div></div>{% endif %}
 <div class="target">{% if r.meta.repo_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}{% endif %}
 {% if r.meta.repo_url and r.meta.site_url %}<span class="muted"> · </span>{% endif %}
@@ -71,18 +71,21 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
 <div class="grid g4" style="margin-bottom:16px">
-<div class="card stat score-card">{% if sc is none %}<div><div class="k">Readiness score</div><div class="v">Withheld</div><div class="s">Not given because the scan is incomplete.</div></div>
-{% else %}<div class="gauge" style="--v:{{ sc }};--c:{{ col }}" role="img" aria-label="Readiness score {{ sc }} out of 100"><div><div><b>{{ sc }}</b><small>of 100</small></div></div></div>
-<div><div class="k">Readiness score</div><div class="s" style="margin-top:4px">Covers only the {{ evaluated }} duties checked automatically</div></div>{% endif %}</div>
-<div class="card stat"><div class="k">Duties checked</div><div class="v">{{ evaluated }}<span class="muted" style="font-size:17px;font-weight:500"> of {{ r.obligations|length }}</span></div>
-<div class="s">{{ oc.get('FAIL',0) }} match found · {{ oc.get('NOT_EVALUATED',0) }} not checked</div></div>
+{% set cv = a.coverage %}<div class="card stat"><div class="k">Evidence coverage</div>
+{% if incomplete %}<div class="v">Withheld</div><div class="s">Not given because the scan is incomplete.</div>
+{% else %}<div class="v">{{ cv.proved_all }}<span class="muted" style="font-size:17px;font-weight:500"> of {{ cv.applicable }}</span></div>
+<div class="s">Applicable duties with accepted proof{% if cv.upcoming %} · {{ cv.upcoming }} start later{% endif %}{% if cv.due_applicable %} · due now: {{ cv.proved }} of {{ cv.due_applicable }}{% endif %}</div>{% endif %}</div>
+<div class="card stat"><div class="k">Duties by status</div>
+<div class="s" style="margin-top:6px;line-height:1.9">{% for k in ['Failing','Needs evidence','Applicability unknown','Attested','Risk accepted','Proved (system)','Proved (document)','Not applicable'] if a.counts[k] %}<div style="display:flex;justify-content:space-between;gap:8px"><span>{{ k }}</span><b>{{ a.counts[k] }}</b></div>{% endfor %}</div></div>
 <div class="card stat"><div class="k">Issues</div><div class="v">{{ ordered|length }}</div>
 <div class="s">{% for s in SEVS if gcount[s] %}<span class="sev sev-{{ s }}" style="margin-right:8px">{{ gcount[s] }} {{ s|lower }}</span>{% else %}{{ 'Nothing could be checked' if incomplete else 'No issues detected in the checks that ran' }}{% endfor %}</div></div>
 <div class="card stat"><div class="k">Manual review</div><div class="v">{{ oc.get('MANUAL',0) }}</div><div class="s">Duties no scanner can see. Collect evidence for each.</div></div>
 </div>
+{% for c in a.contradictions %}<div class="callout warn" style="margin-bottom:12px"><div><b>Profile and scan disagree.</b> {{ c }}</div></div>{% endfor %}
+{% if not a.coverage.profile_complete and not printable %}<div class="callout info noprint" style="margin-bottom:12px"><div>Some organisation profile questions are unanswered, so the duties they affect show as <b>Applicability unknown</b>. <a href="/setup">Answer them</a>.</div></div>{% endif %}
 <div class="grid g-main">
 <div class="stack">
-<div class="card"><h2>Summary</h2><ul class="summary" style="margin-top:10px">{% for s in r.summary %}<li>{{ s }}</li>{% endfor %}</ul></div>
+<div class="card"><h2>Summary</h2><ul class="summary" style="margin-top:10px">{% for s in r.summary if not s.startswith('Readiness score') %}<li>{{ s|replace('see checklist', 'see Manual review') }}</li>{% endfor %}</ul></div>
 <div class="card"><div class="card-h"><div><h2>Fix these first</h2><p class="muted small">Ranked by severity and how often they occur.</p></div>
 {% if live and ordered %}<button class="btn btn-sm noprint" data-goto="issues">All issues →</button>{% endif %}</div>
 {% for t in r.top_fixes %}<div class="fixrow"><span class="n">{{ loop.index }}</span><div style="min-width:0">
@@ -180,16 +183,16 @@ a.rowlink{color:var(--ink);font-weight:500}
 <h2 class="print-h">DPDP duties</h2>
 <div class="card">
 <div class="callout info" style="margin-bottom:20px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-<div>Each row is one duty the DPDP law places on your organisation. <b>Match found</b> means a check found a potential issue; <b>No match in checks run</b> is not proof of compliance. <b>Act Section</b> refers to the DPDP Act, 2023 and <b>Rules, Rule</b> to the DPDP Rules, 2025{% if live %}. Open a reference for the official gazette page, or a duty for the law text, checks and evidence{% endif %}.</div></div>
+<div>Each row is one duty the DPDP law places on your organisation. <b>Scan result</b> is what the automated checks saw. <b>Evidence status</b> combines it with your organisation profile and the evidence you have submitted: only <b>Proved</b> counts towards coverage; <b>Attested</b> and <b>Risk accepted</b> do not. <b>Upcoming</b> duties start later and are not yet counted. <b>Act Section</b> refers to the DPDP Act, 2023 and <b>Rules, Rule</b> to the DPDP Rules, 2025{% if live %}. Open a reference for the official gazette page, or a duty for the law text, checks and evidence{% endif %}.</div></div>
 {% set seen = [] %}{% for o0 in r.obligations %}{% if o0.theme not in seen %}{% set _ = seen.append(o0.theme) %}
 <div class="obl-group"><h3>{{ o0.theme }}</h3>
-<div class="table-wrap"><table class="table"><thead><tr><th style="width:62px">Code</th><th>Duty</th><th style="width:28%">Law</th><th style="width:120px">Checked via</th><th style="width:170px">Status</th></tr></thead><tbody>
+<div class="table-wrap"><table class="table"><thead><tr><th style="width:62px">Code</th><th>Duty</th><th style="width:28%">Law</th><th style="width:120px">Checked via</th><th style="width:150px">Scan result</th><th style="width:190px">Evidence status</th></tr></thead><tbody>
 {% for o in r.obligations if o.theme == o0.theme %}{% set lbl = ui_copy.other_duty_labels.get(o.id) or (mr.get(o.id) or {}).get('question') %}<tr><td><span class="oid">{{ o.id }}</span></td>
 <td>{% if live %}<a class="rowlink" href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.summary }}</a>{% else %}{{ o.summary }}{% endif %}
 <div class="muted xs">{% if lbl %}{{ lbl }} · {% endif %}Applies from {{ o.effective }}</div></td>
 <td>{{ refs(o.ref, printable) }}</td>
 <td class="small">{{ {'website':'Website','code':'Code','code+website':'Code + website','manual':'Manual review'}.get(o.check, o.check) }}</td>
-<td>{{ status(o.status) }}</td></tr>{% endfor %}
+<td>{{ status(o.status) }}</td><td>{{ astatus(a.duties.get(o.id)) }}{% if a.duties.get(o.id) and a.duties[o.id].applicability.state == 'not_applicable' %}<div class="muted xs" style="margin-top:3px">{{ a.duties[o.id].applicability.ref }}</div>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}{% endfor %}
 </div>
 </section>
@@ -237,7 +240,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <td class="small">{{ 'Looks encrypted, hashed or tokenised' if c.protected else '—' }}</td></tr>{% endfor %}</tbody></table></div></details>
 {% else %}<div class="empty"><div class="big">No personal data found in the tables read</div>This is not proof that none exists: only names and a small sample were checked.</div>{% endfor %}
 </div></div>{% endif %}
-{% if infos %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues and do not affect the score.</p>
+{% if infos %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th></tr></thead><tbody>
 {% for f in infos %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }} <div class="muted xs mono">{{ f.rule_id }}</div></td><td>{% if f.evidence.file or f.evidence.url %}{{ where(r.meta, f.evidence, printable) }}{% endif %}</td><td>{% if f.evidence.snippet %}<code class="code" style="margin:0">{{ f.evidence.snippet }}</code>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </section>
@@ -312,7 +315,7 @@ a.rowlink{color:var(--ink);font-weight:500}
   document.getElementById('dnext')?.addEventListener('click', () => { const l = visible(); if (cur < l.length - 1) open(l[cur + 1].dataset.rid); });
   
   // Manual review
-  const mrows = [...document.querySelectorAll('.mr-row')], area = document.getElementById('marea'), more = document.getElementById('mmore');
+  const mrows = [...document.querySelectorAll('#p-review .mr-row')], area = document.getElementById('marea'), more = document.getElementById('mmore');
   let all = !more;
   const mapply = () => { let i = 0; mrows.forEach(r => { const ok = !area?.value || r.dataset.area === area.value;
     r.hidden = !ok || (!all && !area?.value && i >= 10); if (ok) i++; }); if (more) more.hidden = all || !!area?.value; };

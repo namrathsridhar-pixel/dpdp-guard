@@ -12,6 +12,7 @@
 .scan-card{padding:26px}.ferr{color:var(--fail);font-size:12.5px;margin-top:4px}.ferr:empty{display:none}.scan-card h2{font-size:18px}
 </style>{% endblock %}
 {% block content %}
+{% if not profile_done %}<div class="callout info" style="margin-top:18px"><div><b>Set up your organisation profile.</b> Twelve questions decide which DPDP duties apply to you (for example children's data, Significant Data Fiduciary status, processors). <a href="/setup">Answer them</a></div></div>{% endif %}
 <section class="hero">
 <span class="eyebrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/></svg>DPDP Act 2023 · DPDP Rules 2025</span>
 <h1>Is your software DPDP-ready?</h1>
@@ -74,10 +75,9 @@
 
 {% if recent %}<div class="card section">
 <div class="card-h"><h2>Recent scans</h2></div>
-<div class="table-wrap"><table class="table"><thead><tr><th>Target</th><th>Score</th><th>Risk</th><th>Status</th><th>When</th></tr></thead><tbody>
+<div class="table-wrap"><table class="table"><thead><tr><th>Target</th><th>Result</th><th>Status</th><th>When</th></tr></thead><tbody>
 {% for j in recent %}<tr><td class="wrap"><a href="/scan/{{ j.id }}"><b>{{ j.label }}</b></a></td>
-<td class="nowrap">{% if j.score is not none and j.risk != 'INCOMPLETE' %}<b>{{ j.score }}</b><span class="muted">/100</span>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td>{% if j.risk == 'INCOMPLETE' %}<span class="risk INCOMPLETE">Incomplete</span>{% elif j.risk %}<span class="risk {{ j.risk }}">{{ j.risk|title }}</span>{% endif %}</td>
+<td>{% if j.status != 'done' %}<span class="faint">—</span>{% elif j.risk == 'INCOMPLETE' %}<span class="risk INCOMPLETE">Incomplete</span>{% else %}<span class="muted">Complete</span>{% endif %}</td>
 <td>{% if j.status == 'done' %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% elif j.status == 'error' %}<span class="badge st-FAIL"><span class="dot"></span>Failed</span>{% else %}<span class="badge st-MANUAL"><span class="dot"></span>Running</span>{% endif %}</td>
 <td class="muted nowrap">{{ j.when }}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}

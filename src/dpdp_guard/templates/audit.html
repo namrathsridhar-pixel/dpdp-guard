@@ -1,0 +1,9 @@
+{% extends "_base.html" %}
+{% block title %}Audit log · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Audit log</span></div>{% endblock %}
+{% block content %}
+<div class="card"><h1>Audit log</h1><p class="muted small">Every sign-in, scan, profile answer, exclusion and evidence decision, newest first. Entries cannot be edited.</p>
+<div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th style="width:170px">When</th><th style="width:160px">Who</th><th style="width:170px">Action</th><th>What</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="nowrap small">{{ r.when }}</td><td>{{ r.actor }}</td><td class="mono small">{{ r.action }}</td><td class="small wrap">{{ r.target }}{% if r.detail %} <span class="muted">— {{ r.detail }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

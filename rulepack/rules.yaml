@@ -1,6 +1,9 @@
 # DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
 # Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
-# breach & children (up to Rs 200 cr) -> CRITICAL; other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
+# breach & children (up to Rs 200 cr) -> CRITICAL;
+# confidence: Confirmed = value validated (checksum), secret scanner match, or behaviour observed in the browser;
+#             Possible = inferred from names, keywords or missing features. CI blocks only on Confirmed.
+# other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
 version: 1.4.0
 rules:
   # ---------------- Repository (code) ----------------
@@ -8,6 +11,7 @@ rules:
     target: repo
     title: Real personal identifier hard-coded in source
     severity: CRITICAL
+    confidence: Confirmed
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Valid Aadhaar/PAN/card/mobile values in source code are exposed to everyone with repo access and to its history.
@@ -16,6 +20,7 @@ rules:
     target: repo
     title: Personal data written to logs
     severity: CRITICAL
+    confidence: Possible
     obligations: [S1, S3]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Logs are widely accessed and retained; personal data in logs defeats masking and access control.
@@ -24,6 +29,7 @@ rules:
     target: repo
     title: Secret or credential committed to the repository (Gitleaks)
     severity: BLOCKER
+    confidence: Confirmed
     obligations: [S2]
     ref: [s.8(5), Rule 6(1)(b)]
     rationale: Committed credentials give uncontrolled access to systems holding personal data.
@@ -32,6 +38,7 @@ rules:
     target: repo
     title: Weak hashing (MD5/SHA-1) used
     severity: CRITICAL
+    confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: MD5/SHA-1 are broken; hashed passwords or identifiers can be reversed.
@@ -40,6 +47,7 @@ rules:
     target: repo
     title: Sensitive identifiers handled with no masking/encryption utility in codebase
     severity: MAJOR
+    confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Government IDs, financial and health data should be encrypted, masked or tokenised.
@@ -48,6 +56,7 @@ rules:
     target: repo
     title: No audit / access logging found
     severity: MINOR
+    confidence: Possible
     obligations: [S3]
     ref: [s.8(5), Rule 6(1)(c)]
     rationale: Access to personal data must be logged and reviewable to detect unauthorised access.
@@ -56,6 +65,7 @@ rules:
     target: repo
     title: No log-retention configuration found
     severity: MINOR
+    confidence: Possible
     obligations: [S5, R4]
     ref: [Rule 6(1)(e), Rule 8(3)]
     rationale: Logs relevant to personal data processing must be retained for at least one year.
@@ -64,6 +74,7 @@ rules:
     target: repo
     title: No consent records / consent model found
     severity: MAJOR
+    confidence: Possible
     obligations: [C7]
     ref: [s.6(10)]
     rationale: The Data Fiduciary must be able to prove that notice was given and consent obtained.
@@ -72,6 +83,7 @@ rules:
     target: repo
     title: No consent-withdrawal endpoint found
     severity: MAJOR
+    confidence: Possible
     obligations: [C3]
     ref: [s.6(4)]
     rationale: Withdrawing consent must be as easy as giving it.
@@ -80,6 +92,7 @@ rules:
     target: repo
     title: No erasure / retention logic for personal data
     severity: MAJOR
+    confidence: Possible
     obligations: [R1]
     ref: [s.8(7)]
     rationale: Personal data must be erased once consent is withdrawn or the purpose is served.
@@ -88,6 +101,7 @@ rules:
     target: repo
     title: No data-access / export endpoint found
     severity: MINOR
+    confidence: Possible
     obligations: [P1]
     ref: [s.11]
     rationale: Data principals can ask for a summary of their personal data and processing.
@@ -96,6 +110,7 @@ rules:
     target: repo
     title: No correction / erasure (delete account) endpoint found
     severity: MAJOR
+    confidence: Possible
     obligations: [P2]
     ref: [s.12]
     rationale: Data principals have the right to correction, completion, updating and erasure.
@@ -104,6 +119,7 @@ rules:
     target: repo
     title: No grievance endpoint found
     severity: MINOR
+    confidence: Possible
     obligations: [D2]
     ref: [s.8(10), s.13]
     rationale: An effective grievance redressal mechanism is mandatory.
@@ -112,6 +128,7 @@ rules:
     target: repo
     title: No nomination capability found
     severity: MINOR
+    confidence: Possible
     obligations: [P4]
     ref: [s.14]
     rationale: Data principals may nominate a person to exercise rights on death or incapacity.
@@ -120,6 +137,7 @@ rules:
     target: repo
     title: Child-related data without age-gate / parental consent
     severity: CRITICAL
+    confidence: Possible
     obligations: [K1]
     ref: [s.9(1), Rule 10]
     rationale: Processing a child's (under 18) data requires verifiable parental consent.
@@ -128,6 +146,7 @@ rules:
     target: repo
     title: Tracking / advertising SDK in a codebase handling child data
     severity: BLOCKER
+    confidence: Possible
     obligations: [K4]
     ref: [s.9(3)]
     rationale: Tracking, behavioural monitoring and targeted ads directed at children are prohibited.
@@ -136,6 +155,7 @@ rules:
     target: repo
     title: Third-party analytics / ads / AI SDK in use (data processor)
     severity: INFO
+    confidence: Possible
     obligations: []
     ref: [s.8(1), s.8(2)]
     rationale: Third parties receiving personal data are processors and need a valid contract.
@@ -146,6 +166,7 @@ rules:
     target: website
     title: Site not served over HTTPS
     severity: CRITICAL
+    confidence: Confirmed
     obligations: [S2]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Personal data in transit must be encrypted.
@@ -154,6 +175,7 @@ rules:
     target: website
     title: Missing security headers
     severity: MINOR
+    confidence: Possible
     obligations: [S2]
     ref: [s.8(5)]
     rationale: Headers such as HSTS and CSP reduce interception and injection risks.
@@ -162,6 +184,7 @@ rules:
     target: website
     title: No privacy notice found
     severity: MAJOR
+    confidence: Possible
     obligations: [N1, N7]
     ref: [s.5(1), Rule 3]
     rationale: A notice must be given at or before seeking consent.
@@ -170,6 +193,7 @@ rules:
     target: website
     title: Notice does not describe personal data and purpose
     severity: MAJOR
+    confidence: Possible
     obligations: [N2]
     ref: [s.5(1)(i), Rule 3(b)]
     rationale: The notice must itemise the personal data and the specified purpose.
@@ -178,6 +202,7 @@ rules:
     target: website
     title: Notice does not explain how to withdraw consent
     severity: MAJOR
+    confidence: Possible
     obligations: [N3, C3]
     ref: [s.5(1)(ii), s.6(4), Rule 3(c)]
     rationale: Principals must be told how to withdraw consent, and it must be as easy as giving it.
@@ -186,6 +211,7 @@ rules:
     target: website
     title: Notice does not explain data principal rights
     severity: MAJOR
+    confidence: Possible
     obligations: [N4, P5, P1, P2]
     ref: [s.5(1)(ii), s.11, s.12, Rule 3(c), Rule 14(1)]
     rationale: The notice must explain how to access, correct and erase data.
@@ -194,6 +220,7 @@ rules:
     target: website
     title: Notice does not mention complaint to the Data Protection Board
     severity: MINOR
+    confidence: Possible
     obligations: [N5]
     ref: [s.5(1)(iii), Rule 3(c)]
     rationale: Principals must be told how to complain to the Data Protection Board of India.
@@ -202,6 +229,7 @@ rules:
     target: website
     title: Notice language not English or an Eighth Schedule language
     severity: MINOR
+    confidence: Possible
     obligations: [N6]
     ref: [s.5(3)]
     rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
@@ -212,6 +240,7 @@ rules:
     target: website
     title: Notice does not disclose sharing with third parties / processors
     severity: MINOR
+    confidence: Possible
     obligations: []
     ref: [s.8(1), s.8(2)]
     rationale: Principals should know which categories of processors or third parties receive their data.
@@ -220,6 +249,7 @@ rules:
     target: website
     title: Notice does not state data retention period
     severity: MINOR
+    confidence: Possible
     obligations: []
     ref: [s.8(7), Rule 8]
     rationale: Data must be erased once the purpose is served; stating retention periods shows how this is met.
@@ -228,6 +258,7 @@ rules:
     target: website
     title: Notice does not describe security safeguards
     severity: MINOR
+    confidence: Possible
     obligations: []
     ref: [s.8(5), Rule 6]
     rationale: Describing safeguards (encryption, access control, monitoring) evidences reasonable security practices.
@@ -236,6 +267,7 @@ rules:
     target: website
     title: Notice does not address cross-border transfer
     severity: MINOR
+    confidence: Possible
     obligations: []
     ref: [s.16, Rule 15]
     rationale: Transfers outside India may be restricted by Central Government notification.
@@ -244,6 +276,7 @@ rules:
     target: website
     title: Notice does not address children's data
     severity: MINOR
+    confidence: Possible
     obligations: []
     ref: [s.9, Rule 10]
     rationale: Processing data of children (under 18) needs verifiable parental consent; the notice should say how this is handled.
@@ -252,6 +285,7 @@ rules:
     target: website
     title: Trackers loaded before consent
     severity: CRITICAL
+    confidence: Confirmed
     obligations: [C1]
     ref: [s.6(1)]
     rationale: Consent requires a clear affirmative action; trackers firing on page load process data without it.
@@ -260,6 +294,7 @@ rules:
     target: website
     title: No consent banner while trackers or non-essential cookies are present
     severity: MAJOR
+    confidence: Possible
     obligations: [C1, C5]
     ref: [s.6(1), s.6(3)]
     rationale: Users must be asked for consent in clear and plain language.
@@ -268,6 +303,7 @@ rules:
     target: website
     title: Pre-ticked consent checkbox
     severity: MAJOR
+    confidence: Confirmed
     obligations: [C1]
     ref: [s.6(1)]
     rationale: Pre-ticked boxes are not a clear affirmative action.
@@ -276,6 +312,7 @@ rules:
     target: website
     title: Trackers still load after consent is rejected
     severity: CRITICAL
+    confidence: Confirmed
     obligations: [C1, C3]
     ref: [s.6(1), s.6(4), s.6(6)]
     rationale: After the user rejects, processing for those purposes must not happen.
@@ -284,6 +321,7 @@ rules:
     target: website
     title: Consent banner has no reject option
     severity: MAJOR
+    confidence: Possible
     obligations: [C1, C3]
     ref: [s.6(1), s.6(4)]
     rationale: Consent must be free; refusing (and withdrawing) must be as easy as accepting.
@@ -292,6 +330,7 @@ rules:
     target: website
     title: No purpose-wise preference centre
     severity: MINOR
+    confidence: Possible
     obligations: [C1]
     ref: [s.6(1)]
     rationale: Consent must be specific to each purpose.
@@ -300,6 +339,7 @@ rules:
     target: website
     title: No Indian-language version of the site or notice
     severity: MINOR
+    confidence: Possible
     obligations: []
     ref: [s.5(3)]
     rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
@@ -308,6 +348,7 @@ rules:
     target: website
     title: No DPO / contact person published
     severity: MAJOR
+    confidence: Possible
     obligations: [D1]
     ref: [s.8(9), Rule 9]
     rationale: Business contact information of the DPO or responsible person must be published.
@@ -316,6 +357,7 @@ rules:
     target: website
     title: No grievance redressal mechanism described
     severity: MINOR
+    confidence: Possible
     obligations: [D2, P3]
     ref: [s.8(10), s.13, Rule 14(3)]
     rationale: Principals need an effective grievance channel, and Rule 14(3) requires the response period (not exceeding ninety days) to be published prominently.
@@ -324,6 +366,7 @@ rules:
     target: website
     title: Right to nominate not described
     severity: MINOR
+    confidence: Possible
     obligations: [P4]
     ref: [s.14]
     rationale: Principals may nominate another person to exercise their rights.
@@ -332,6 +375,7 @@ rules:
     target: website
     title: Form collecting personal data
     severity: INFO
+    confidence: Possible
     obligations: []
     ref: [s.5, s.6]
     rationale: Each collection point needs notice and consent.
@@ -342,6 +386,7 @@ rules:
     target: database
     title: Personal identifiers stored readable in the database
     severity: CRITICAL
+    confidence: Confirmed
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Sampled values in this column pass the checksum or format checks for real identifiers (Aadhaar, PAN, card, phone, passport, voter ID) and are stored as plain text.
@@ -350,6 +395,7 @@ rules:
     target: database
     title: Sensitive column with no sign of encryption or hashing
     severity: MAJOR
+    confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: The column name indicates sensitive personal data (financial, health, identity, credential) and neither its name nor its sample shows protection.
@@ -358,6 +404,7 @@ rules:
     target: database
     title: Personal identifiers in log or audit tables
     severity: CRITICAL
+    confidence: Confirmed
     obligations: [S1, S3]
     ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(c)]
     rationale: Log-like tables are widely read and long-lived; readable identifiers there defeat access control and masking.
@@ -366,6 +413,7 @@ rules:
     target: database
     title: Personal data table without a timestamp for retention
     severity: MAJOR
+    confidence: Possible
     obligations: [R1]
     ref: [s.8(7), Rule 8]
     rationale: Without a created, updated or expiry column there is no way to find records whose purpose is served, so erasure cannot be applied.
@@ -374,6 +422,7 @@ rules:
     target: database
     title: Age or child data stored without a parental-consent record
     severity: MAJOR
+    confidence: Possible
     obligations: [K1]
     ref: [s.9(1), Rule 10]
     rationale: The table stores date of birth, age or guardian data but has no column recording verifiable parental consent.
@@ -382,6 +431,7 @@ rules:
     target: database
     title: Table holding personal data
     severity: INFO
+    confidence: Possible
     obligations: []
     ref: [s.8(1)]
     rationale: Inventory of where personal data lives, for your record of processing.

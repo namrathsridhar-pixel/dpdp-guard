@@ -31,3 +31,12 @@ Avoided for licence reasons: Bearer CLI (Elastic License 2.0), TruffleHog (AGPL-
 | SQLAlchemy 2.x | MIT | Schema reflection and read-only connections |
 | pg8000 | BSD-3-Clause | PostgreSQL driver (pure Python) |
 | PyMySQL | MIT | MySQL / MariaDB driver (pure Python) |
+
+## Sign-in (v1.8)
+| Component | Licence | Use |
+|---|---|---|
+| Authlib | BSD-3-Clause | OpenID Connect sign-in (Keycloak or any OIDC provider) |
+| itsdangerous | BSD-3-Clause | Signed session cookie |
+| httpx | BSD-3-Clause | HTTP client used by Authlib |
+
+Recommended identity provider: Keycloak (Apache-2.0), run separately. Not bundled.

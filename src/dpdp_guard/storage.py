@@ -14,6 +14,16 @@ CREATE TABLE IF NOT EXISTS scans(
   id TEXT PRIMARY KEY, created_at REAL, repo_url TEXT, site_url TEXT, label TEXT,
   status TEXT, step TEXT, error TEXT, score INTEGER, risk TEXT, report TEXT, pdf BLOB);
 CREATE INDEX IF NOT EXISTS scans_target ON scans(repo_url, site_url, created_at);
+CREATE TABLE IF NOT EXISTS profile(
+  key TEXT PRIMARY KEY, value TEXT, note TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS evidence(
+  id TEXT PRIMARY KEY, obligation_id TEXT, kind TEXT, status TEXT, title TEXT, note TEXT,
+  checklist TEXT, filename TEXT, media_type TEXT, sha256 TEXT, content BLOB,
+  owner TEXT, created_by TEXT, created_at REAL, expires_at TEXT,
+  reviewed_by TEXT, reviewed_at REAL, review_note TEXT);
+CREATE INDEX IF NOT EXISTS evidence_ob ON evidence(obligation_id);
+CREATE TABLE IF NOT EXISTS audit(
+  at REAL, actor TEXT, action TEXT, target TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS suppressions(
   fingerprint TEXT PRIMARY KEY, rule_id TEXT, target_key TEXT, reason TEXT, created_at REAL);
 """
@@ -108,3 +118,69 @@ def log_step(scan_id, step, state):
         log[step] = state
         db().execute("UPDATE scans SET step_log=? WHERE id=?", (json.dumps(log), scan_id))
         db().commit()
+
+
+# ---------------- Organisation profile, evidence, audit (Steps 15, 16, 18) ----------------
+def audit(actor, action, target, detail=""):
+    _exec("INSERT INTO audit VALUES(?,?,?,?,?)", (time.time(), actor or "anonymous", action, target, detail[:500]))
+
+
+def audit_log(limit=200):
+    with _lock:
+        return [dict(r) for r in db().execute("SELECT * FROM audit ORDER BY at DESC LIMIT ?", (limit,)).fetchall()]
+
+
+def get_profile():
+    with _lock:
+        rows = db().execute("SELECT * FROM profile").fetchall()
+    return {r["key"]: dict(r) for r in rows}
+
+
+def answers():
+    return {k: v["value"] for k, v in get_profile().items() if v["value"] not in (None, "")}
+
+
+def set_answer(key, value, note, actor):
+    _exec("INSERT OR REPLACE INTO profile VALUES(?,?,?,?,?)", (key, value, note, actor, time.time()))
+    audit(actor, "profile.set", key, f"{value} {note or ''}".strip())
+
+
+def add_evidence(rec: dict, actor: str) -> str:
+    import uuid
+    eid = uuid.uuid4().hex[:12]
+    cols = ["id", "obligation_id", "kind", "status", "title", "note", "checklist", "filename", "media_type", "sha256",
+            "content", "owner", "created_by", "created_at", "expires_at"]
+    vals = {**rec, "id": eid, "created_by": actor, "created_at": time.time()}
+    if isinstance(vals.get("checklist"), (dict, list)):
+        vals["checklist"] = json.dumps(vals["checklist"])
+    _exec(f"INSERT INTO evidence({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [vals.get(c) for c in cols])
+    audit(actor, f"evidence.{rec['kind']}", rec["obligation_id"], rec.get("title") or rec.get("note") or "")
+    return eid
+
+
+def review_evidence(eid, status, note, actor):
+    _exec("UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
+          (status, actor, time.time(), note, eid))
+    audit(actor, f"evidence.{status}", eid, note or "")
+
+
+def list_evidence(obligation_id=None, with_content=False):
+    cols = "*" if with_content else ("id, obligation_id, kind, status, title, note, checklist, filename, media_type, sha256, "
+                                     "owner, created_by, created_at, expires_at, reviewed_by, reviewed_at, review_note")
+    q, a = f"SELECT {cols} FROM evidence", ()
+    if obligation_id:
+        q, a = q + " WHERE obligation_id=?", (obligation_id,)
+    with _lock:
+        rows = db().execute(q + " ORDER BY created_at DESC", a).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["checklist"] = json.loads(d["checklist"]) if d.get("checklist") else None
+        out.append(d)
+    return out
+
+
+def get_evidence(eid):
+    with _lock:
+        r = db().execute("SELECT * FROM evidence WHERE id=?", (eid,)).fetchone()
+    return dict(r) if r else None

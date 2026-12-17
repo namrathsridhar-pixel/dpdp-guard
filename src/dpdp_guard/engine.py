@@ -56,7 +56,8 @@ def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None
             fp = fingerprint(r["id"], tkey, ev)
             f = {"rule_id": r["id"], "title": r["title"], "severity": r["severity"], "target": r["target"],
                  "ref": r["ref"], "obligations": r["obligations"], "rationale": r["rationale"],
-                 "remediation": r["remediation"], "evidence": ev, "fingerprint": fp, "target_key": tkey}
+                 "remediation": r["remediation"], "evidence": ev, "fingerprint": fp, "target_key": tkey,
+                 "confidence": r.get("confidence", "Possible")}
             hit = suppressed.get(fp) or suppressed.get(f"rule:{r['id']}:{tkey}")
             if hit:
                 muted.append({**f, "suppression_reason": hit.get("reason", ""),

@@ -25,9 +25,11 @@ def load():
         "effective_note": ob.get("effective_note", ""),
         "version": (ROOT / "VERSION").read_text().strip(),
         "obligations": ob["obligations"],
-        "rules": {r["id"]: r for r in rules},
+        "rules": {r["id"]: {"confidence": "Possible", **r} for r in rules},
         "pii": y("dictionaries/pii_fields.yaml"),
         "patterns": y("dictionaries/code_patterns.yaml"),
         "sdks": y("dictionaries/sdks.yaml"),
         "website": y("dictionaries/website.yaml"),
+        "applicability": y("applicability.yaml"),
+        "checklists": y("evidence_checklists.yaml"),
     }

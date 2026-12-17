@@ -22,6 +22,9 @@ def main():
     s.add_argument("--no-pdf", action="store_true")
     s.add_argument("--fail-on", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
                    help="Exit 1 if any finding at or above this severity (quality gate). Exit 2 if the scan is incomplete")
+    s.add_argument("--include-possible", action="store_true",
+                   help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
+    s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
     w = sub.add_parser("web", help="Start the dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
@@ -33,6 +36,12 @@ def main():
     if not a.repo and not a.url and not a.db:
         ap.error("give --repo, --url and/or --db")
     r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db)
+    answers = {}
+    if a.profile:
+        import yaml
+        answers = {k: ("yes" if v is True else "no" if v is False else str(v)) for k, v in (yaml.safe_load(Path(a.profile).read_text()) or {}).items()}
+    from .assurance import assess
+    r["assessment"] = assess(r, answers)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
@@ -43,14 +52,17 @@ def main():
     if r["meta"]["run_state"] != "complete":
         print("\nSCAN INCOMPLETE - no result given")
     else:
-        print(f"\nDPDP readiness score: {r['score'] if r['score'] is not None else 'n/a'} ({r['risk']} risk)")
+        cv = r["assessment"]["coverage"]
+        print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
+              f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
     print("Findings:", ", ".join(f"{k} {v}" for k, v in r["severity_counts"].items()))
     for line in r["summary"]:
-        print(" -", line)
+        if not line.startswith("Readiness score"):
+            print(" -", line)
     for e in r["errors"]:
         print("!", e)
     print(f"Reports written to {out}/")
-    code = exit_code(r, a.fail_on)
+    code = exit_code(r, a.fail_on, a.include_possible)
     if code == 2:
         print("Exit 2: the scan did not complete, so it cannot pass a quality gate")
     elif code == 1:

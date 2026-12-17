@@ -113,6 +113,27 @@ dpdp-guard scan --db "sqlite:///demo/sample-db/shop.sqlite" --no-pdf
 
 The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALLOWED_HOSTS` (comma-separated). Limits: `DPDP_DB_MAX_TABLES` (500), `DPDP_DB_TIME_BUDGET` seconds (600), `DPDP_DB_SAMPLE_ROWS` (100).
 
+## Organisation profile, evidence and coverage
+
+- **Organisation** (top bar): twelve questions decide which duties apply. A duty is *Not applicable* only through an answer, and the clause is quoted. Unanswered questions leave duties as *Applicability unknown*.
+- **Evidence** (open any duty): upload a document, attest, or accept a risk. A DPO or Org admin accepts a document by ticking every item on its checklist.
+- **Coverage** replaces the 0–100 score: applicable duties with accepted proof (*Proved (system)* from scans or *Proved (document)*). *Attested* and *Risk accepted* never count as proof. Duties that start later are marked *Upcoming*.
+- **CI gate:** `--fail-on CRITICAL` now fails only on **Confirmed** findings (validated values, secret-scanner matches, behaviour seen in the browser). Add `--include-possible` for the old behaviour. An incomplete scan always exits 2.
+- From the command line, pass answers with `--profile profile.yaml` (keys as in `rulepack/applicability.yaml`).
+
+## Sign-in and roles (SSO)
+
+Set these to require sign-in through Keycloak or any OpenID Connect provider (Entra ID, Okta, Google):
+
+| Variable | Example |
+|---|---|
+| `DPDP_OIDC_ISSUER` | `https://sso.example.in/realms/dpdp` |
+| `DPDP_OIDC_CLIENT_ID` / `DPDP_OIDC_CLIENT_SECRET` | from the provider |
+| `DPDP_SESSION_SECRET` | 32+ random characters |
+| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
+
+Create these roles in the provider (a `dpdp-` prefix is allowed) and assign them to people: `org_admin`, `dpo`, `engineering_lead`, `developer`, `website_owner`, `security_lead`, `auditor`, `executive`. What each role may do is in `src/dpdp_guard/auth.py`. Without these variables the app uses `DPDP_PASSWORD` (one shared login) or, if that is unset too, runs open for local use. Every sign-in, scan, answer, exclusion and evidence decision is in the **Audit log**.
+
 ## Project layout (spec-driven)
 | Path | Contents |
 |---|---|

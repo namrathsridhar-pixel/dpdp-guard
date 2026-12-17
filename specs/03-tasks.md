@@ -184,7 +184,11 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   7. Act dates shown as "authority pending"; exact clause spans.
   8. New disclaimer wording in every export.
 - **Done when:** all 52 IDs resolve, the 27 manual items have requests, and each rule has positive, negative and incomplete fixtures.
-- **Status:** ☐
+- **Status:** ◐ v1.8.0
+  - Built: `assurance.py` with the statuses Failing, Needs evidence, Applicability unknown, Attested, Risk accepted, Proved (system), Proved (document), Not applicable, plus the Upcoming flag. Coverage (accepted proof ÷ applicable duties, and due-now) replaces the score on every screen; `score`/`risk` stay in JSON as deprecated fields.
+  - Confidence (Confirmed / Possible) on all 47 rules; the CI gate blocks only on Confirmed findings (`--include-possible` restores the old gate).
+  - Profile and scan contradictions are flagged (for example "no children" while child data is found).
+  - Not yet: per-actor and per-activity instances, the new keys (SCOPE, GROUND, CM, ORDERS, ACTOR), "Date unverified", positive/negative/incomplete fixtures for every rule.
 
 ### Step 16. Onboarding, organisation policy and SSO
 - **Ask first:** Approve the 5-stage questions, "law is the floor", Keycloak, and the persona roles.
@@ -194,7 +198,10 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   3. Template-based organisation rules.
   4. Keycloak OIDC/SAML login, role checks and audit log.
 - **Done when:** a new organisation signs in with SSO, completes Stages 1–3, and sees applicable and not-applicable duties with their reasons.
-- **Status:** ☐
+- **Status:** ◐ v1.8.0
+  - Built: organisation profile page (12 questions from `rulepack/applicability.yaml`; answers are data, every change audited); applicability triggers (scope, research, SDF, children, guardian, Third Schedule erasure, Consent Manager, processors, transfers) with the clause quoted.
+  - SSO: OpenID Connect via Authlib (Keycloak recommended), 8 roles from the token, a permission matrix in `auth.py`, permission checks on every write, and an audit log page. Basic and open modes remain for small and local installs.
+  - Not yet: organisation policy layers (stricter-than-law rules), multiple organisations / business units, per-activity exemptions, tested against a live Keycloak (unit-tested with sample claims only).
 
 ### Step 17. Read-only database discovery (built for lakhs to crores of rows)
 - **Ask first:** Which pilot database? Are opt-in sampling and aggregate queries permitted? What scan window, concurrency and budgets? Is a read replica available?
@@ -220,7 +227,9 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   4. Fixed templates for drafts (notice, retention schedule, breach plan, processor clauses) with fields filled from onboarding and scan facts.
   5. Explanations written once per rule and per persona in the rule pack.
 - **Done when:** every manual ID has a form, a checklist and a reviewer step, and every draft is generated from templates without any model.
-- **Status:** ☐ (decision: no AI model; revisit after the pilot)
+- **Status:** ◐ v1.8.0 (no AI model)
+  - Built: evidence per duty (document upload with type sniffing and SHA-256, attestation, risk acceptance with owner and expiry); reviewer checklists for 11 document types in `rulepack/evidence_checklists.yaml`; accepting a document requires every item ticked; a reviewer can reject with a note.
+  - Not yet: document templates, phrase-list coverage checks on uploaded notices and policies.
 
 ### Step 19. Verifiable packs and monitoring
 - **Do:** signed manifest and offline verifier, scheduled scans, comparison of comparable scans, and expiry and drift alerts.

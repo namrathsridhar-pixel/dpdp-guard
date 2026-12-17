@@ -1,0 +1,114 @@
+# Applicability profile (Step 16) and the legal triggers it drives (Step 15).
+# The law decides what applies; the organisation only answers facts. There is no on/off switch:
+# a duty becomes "Not applicable" only through an answer below, and the clause is quoted with it.
+# See docs/strategy/applicability-and-configuration.md.
+version: 1.0.0
+questions:
+  - id: in_scope
+    text: Do you process personal data of people in India, or offer goods or services to them?
+    ref: s.3
+    type: yesno
+  - id: sdf
+    text: Has the Central Government notified you as a Significant Data Fiduciary?
+    ref: s.10, Rule 13
+    type: yesno
+    detail: If yes, record the notification reference in the note.
+  - id: children
+    text: Do your users, or the people whose data you hold, include children under 18?
+    ref: s.9, Rule 10
+    type: yesno
+  - id: disability_guardian
+    text: Do you hold data of persons with disability who act through a lawful guardian?
+    ref: s.9(1), Rule 11
+    type: yesno
+  - id: sector
+    text: Which sector best describes you?
+    ref: Third and Fourth Schedules
+    type: choice
+    options: [health, education, childcare_or_transport, ecommerce, online_gaming, social_media, banking_fintech, insurance, securities, telecom, government, other]
+  - id: users_in_india
+    text: How many registered users do you have in India?
+    ref: Rule 8, Third Schedule
+    type: choice
+    options: [under_50_lakh, 50_lakh_to_2_crore, over_2_crore]
+  - id: processors
+    text: Do you use processors or vendors that handle personal data for you?
+    ref: s.8(1), s.8(2), Rule 6(1)(f)
+    type: yesno
+  - id: consent_manager
+    text: Do you use a registered Consent Manager?
+    ref: s.6(7)-(9), Rule 4
+    type: yesno
+  - id: transfers_abroad
+    text: Is any personal data stored or accessed outside India?
+    ref: s.16, Rule 15
+    type: yesno
+  - id: exemptions
+    text: Do any processing activities rely on a s.17(1) exemption (legal claims, courts, crime, foreign contract, mergers, loan default)?
+    ref: s.17(1)
+    type: yesno
+    detail: Exemptions apply per activity, not to the whole organisation. List the activities in the note.
+  - id: research_only
+    text: Is all your processing research, archiving or statistics with no decision about any individual, meeting the Second Schedule standards?
+    ref: s.17(2)(b), Rule 16
+    type: yesno
+  - id: state_or_notified
+    text: Are you a State body, or a startup or class notified under s.17(3)?
+    ref: s.17(3), s.17(4)
+    type: yesno
+    detail: If yes, record the notification reference in the note. No notification is assumed.
+
+# Each trigger: the duties it governs, the condition under which they apply, and the clause quoted
+# when they do not. A condition reads answers by question id. Missing answers -> "Applicability unknown".
+triggers:
+  - id: scope
+    duties: ALL
+    applies_if: {in_scope: yes}
+    reason: The Act applies only to processing in India, or outside India when offering goods or services to people in India.
+    ref: s.3
+  - id: research
+    duties: ALL_EXCEPT_SECURITY
+    applies_if: {research_only: no}
+    reason: The Act does not apply to research, archiving or statistics that meet the Second Schedule standards and make no decision about an individual.
+    ref: s.17(2)(b), Rule 16
+  - id: sdf
+    duties: [F1, F2, F3, F4, F5, F6]
+    applies_if: {sdf: yes}
+    reason: Additional duties apply only to a fiduciary notified as a Significant Data Fiduciary.
+    ref: s.10, Rule 13
+  - id: children
+    duties: [K1, K3, K4]
+    applies_if: {children: yes}
+    reason: Children's duties apply only when you process personal data of children.
+    ref: s.9, Rule 10
+  - id: guardian
+    duties: [K2]
+    applies_if: {disability_guardian: yes}
+    reason: Guardian consent applies only to persons with disability who have a lawful guardian.
+    ref: s.9(1), Rule 11
+  - id: inactive_erasure
+    duties: [R2, R3]
+    applies_if_any:
+      - {sector: ecommerce, users_in_india: over_2_crore}
+      - {sector: social_media, users_in_india: over_2_crore}
+      - {sector: online_gaming, users_in_india: [50_lakh_to_2_crore, over_2_crore]}
+    reason: Erasure after three years of inactivity applies only to the Third Schedule classes (e-commerce and social media with 2 crore or more users, online gaming with 50 lakh or more).
+    ref: s.8(8), Rule 8, Third Schedule
+  - id: consent_manager
+    duties: [C6]
+    applies_if: {consent_manager: yes}
+    reason: Consent Manager duties apply only when you use a registered Consent Manager.
+    ref: s.6(7)-(9), Rule 4
+  - id: processors
+    duties: [G2, S6]
+    applies_if: {processors: yes}
+    reason: Processor contract duties apply only when processors handle personal data for you.
+    ref: s.8(2), Rule 6(1)(f)
+  - id: transfers
+    duties: [X1]
+    applies_if: {transfers_abroad: yes}
+    reason: Transfer restrictions matter only when personal data leaves India. No country is restricted yet; this is monitored.
+    ref: s.16, Rule 15
+
+# Security duties that keep applying even under s.17 exemptions and research (s.17(1) proviso: s.8(1), s.8(5)).
+security_duties: [G1, S1, S2, S3, S4, S5, S6, S7]
