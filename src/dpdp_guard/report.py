@@ -11,6 +11,58 @@ from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
 
+
+def _pages():
+    import yaml
+    f = rulepack.ROOT / "legal" / "pages.yaml"
+    return yaml.safe_load(f.read_text()) if f.exists() else {"act": {}, "rules": {}}
+
+
+def _page(table: dict, n: int):
+    """Page where section/rule n starts; falls back to the nearest earlier one."""
+    keys = [k for k in table if k <= n]
+    return table[max(keys)] if keys else None
+
+
+def cite(ref) -> list[dict]:
+    """'s.8(5), Rule 6(1)(a)' -> readable labels linked to the official PDF page."""
+    import re
+    pages = _pages()
+    parts = ref if isinstance(ref, list) else [x.strip() for x in str(ref).split(",")]
+    out = []
+    for part in parts:
+        m = re.match(r"s\.(\d+)(.*)", part)
+        r = re.match(r"Rule (\d+)(.*)", part)
+        if m:
+            pg = _page(pages["act"], int(m.group(1)))
+            out.append({"label": f"Act Section {m.group(1)}{m.group(2)}", "doc": "DPDP Act, 2023",
+                        "url": f"/legal/act.pdf#page={pg}" if pg else "/legal/act.pdf", "page": pg})
+        elif r:
+            pg = _page(pages["rules"], int(r.group(1)))
+            out.append({"label": f"Rules, Rule {r.group(1)}{r.group(2)}", "doc": "DPDP Rules, 2025",
+                        "url": f"/legal/rules.pdf#page={pg}" if pg else "/legal/rules.pdf", "page": pg})
+        elif "Schedule" in part:
+            out.append({"label": f"Rules, {part}", "doc": "DPDP Rules, 2025", "url": "/legal/rules.pdf", "page": None})
+        elif part:
+            out.append({"label": part, "doc": "", "url": None, "page": None})
+    return out
+
+
+def src_link(meta: dict, e: dict):
+    """Clickable location of a finding: GitHub file#line for code, the page URL for websites."""
+    repo = (meta or {}).get("repo_url") or ""
+    if e.get("file", "").startswith("("):
+        return None
+    if e.get("file") and repo.startswith("https://github.com/"):
+        base = repo.rstrip("/").removesuffix(".git")
+        return f"{base}/blob/HEAD/{e['file']}" + (f"#L{e['line']}" if e.get("line") else "")
+    if e.get("url", "").startswith("http"):
+        return e["url"]
+    return None
+
+
+env.globals.update(cite=cite, src_link=src_link)
+
 DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
               "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations marked MANUAL "
               "require organisational evidence.")

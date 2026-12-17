@@ -1,0 +1,6 @@
+{% macro refs(ref, printable=False) %}{% for c in cite(ref) %}{% if c.url and not printable %}<a class="cite" href="{{ c.url }}" target="_blank" rel="noopener" title="Open the official {{ c.doc }} PDF{% if c.page %} at page {{ c.page }}{% endif %}">{{ c.label }} ↗</a>{% else %}<span class="cite">{{ c.label }}</span>{% endif %} {% endfor %}{% endmacro %}
+{% macro where(meta, e, printable=False) %}{% set u = src_link(meta, e) %}
+{%- if (e.file or '').startswith('(') %}{% set label = 'Whole codebase (no single line)' %}
+{%- elif e.file %}{% set label = e.file ~ (':' ~ e.line if e.line else '') %}
+{%- else %}{% set label = e.url %}{% endif -%}
+{% if u and not printable %}<a class="mono where" href="{{ u }}" target="_blank" rel="noopener" title="Open this location">{{ label }} ↗</a>{% else %}<span class="mono where">{{ label }}</span>{% endif %}{% endmacro %}

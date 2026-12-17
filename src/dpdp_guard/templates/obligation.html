@@ -1,17 +1,18 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ o.id }} · DPDP Guard</title>{% include "_style.html" %}</head><body>
+<title>{{ o.id }} · DPDP Guard</title>{% include "_style.html" %}{% from "_cite.html" import refs, where with context %}</head><body>
 <header><div class="logo">DPDP <span>Guard</span></div><div class="tag">Obligation detail</div><nav><a href="/scan/{{ scan_id }}">← Back to report</a></nav></header>
 <main>
 <div class="card">
-<p class="muted" style="margin:0">{{ o.theme }} · {{ o.ref }} · applies from {{ o.effective }}</p>
+<p class="muted" style="margin:0">{{ o.theme }} · applies from {{ o.effective }}</p>
 <h1>{{ o.id }} — {{ o.summary }}
 <span class="pill {{ o.status }}">{{ 'PROCESS' if o.status == 'MANUAL' else o.status|replace('_',' ') }}</span></h1>
 </div>
 
 <div class="card"><h2>1. The law (official reference)</h2>
 {% if o.quote %}<blockquote style="margin:0;padding:10px 14px;background:#f2f4f8;border-left:4px solid var(--brand)">{{ o.quote }}</blockquote>
-<p class="muted">Source: {{ o.source or o.ref }}</p>
-{% else %}<p class="muted">Official text pending: the gazette PDFs of the DPDP Act 2023 and Rules 2025 are being added to <code>docs/legal/</code>. Reference: <b>{{ o.ref }}</b>.</p>{% endif %}
+<p style="margin:8px 0 4px"><b>Where this comes from:</b> {{ refs(o.ref) }}</p>
+<p class="muted" style="font-size:12px;margin:0">{{ o.source or o.ref }} · click a reference to open the official PDF at that page.</p>
+{% else %}<p class="muted">Official text pending: the gazette PDFs of the DPDP Act 2023 and Rules 2025 are being added to <code>docs/legal/</code>. Reference: {{ refs(o.ref) }}.</p>{% endif %}
 <p class="muted" style="font-size:12px">Mapping status: {{ r.legal_review.status }} (rule pack {{ r.rulepack_version }}).</p></div>
 
 <div class="card"><h2>2. How it is checked</h2>
@@ -28,6 +29,6 @@
 {% if ev %}<div class="card"><h2>3. Evidence</h2>
 {% for c in ev %}<h3 style="font-size:14px;margin:12px 0 6px">{{ c.rule.title }} <span class="muted mono">{{ c.id }}</span></h3>
 <p style="font-size:13px;margin:0 0 6px"><b>Fix:</b> {{ c.rule.remediation }}</p>
-<table>{% for f in c.findings %}{% set e = f.evidence %}<tr><td class="mono">{{ e.file or e.url }}{% if e.line %}:{{ e.line }}{% endif %}</td><td><span class="snip mono">{{ e.snippet }}</span></td></tr>{% endfor %}</table>
+<table><tr><th style="width:34%">Where to change (click to open)</th><th>What was found</th></tr>{% for f in c.findings %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e) }}{% else %}<span class="muted">Whole codebase</span>{% endif %}</td><td><span class="snip mono">{{ e.snippet }}</span></td></tr>{% endfor %}</table>
 {% endfor %}</div>{% endif %}
 </main></body></html>

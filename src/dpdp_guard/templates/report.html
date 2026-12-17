@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DPDP Guard report</title>{% include "_style.html" %}
+<title>DPDP Guard report</title>{% include "_style.html" %}{% from "_cite.html" import refs, where with context %}
 <style>
 .ring{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;margin:auto;flex:none}
 .ring div{width:104px;height:104px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center}
@@ -41,7 +41,7 @@
 {% endif %}</div>
 <div class="card"><h2>Fix these first</h2>
 {% for t in r.top_fixes %}<div class="fix sev-{{ t.severity }}"><span class="pill {{ t.severity }}">{{ t.severity }}</span> <b>{{ t.title }}</b>{% if t.count > 1 %} <span class="muted">× {{ t.count }}</span>{% endif %}
-<div style="font-size:13px">{{ t.remediation }}</div><div class="muted mono" style="font-size:11px">{{ t.ref|join(', ') }}{% if t.obligations %} · closes {{ t.obligations|join(', ') }}{% endif %}</div></div>
+<div style="font-size:13px">{{ t.remediation }}</div><div style="margin-top:4px">{{ refs(t.ref, printable) }}{% if t.obligations %}<span class="muted" style="font-size:12px"> · resolves obligation {{ t.obligations|join(', ') }}</span>{% endif %}</div></div>
 {% else %}<p class="muted">No failing checks.</p>{% endfor %}</div>
 </div>
 
@@ -56,15 +56,17 @@
 <span class="pill PASS">PASS {{ oc.get('PASS',0) }}</span> <span class="pill FAIL">FAIL {{ oc.get('FAIL',0) }}</span>
 <span class="pill NOT_EVALUATED">NOT EVALUATED {{ oc.get('NOT_EVALUATED',0) }}</span> <span class="pill MANUAL">PROCESS {{ oc.get('MANUAL',0) }}</span>
 &nbsp;Score counts only automatically evaluated obligations, weighted by severity.</p>
+<div class="howto"><b>How to read this:</b> each code (for example <b>S1</b>) is one duty that the DPDP law places on your organisation. The letter is the area (N = Notice, C = Consent, S = Security, R = Retention, P = Rights…). {% if not printable %}Click a code to see the exact text of the law, how it was checked and the evidence.{% endif %}
+References such as <span class="cite">Act Section 8(5)</span> point to the <b>DPDP Act, 2023</b>; <span class="cite">Rules, Rule 6(1)(a)</span> point to the <b>DPDP Rules, 2025</b>.{% if not printable %} Click one to open the official gazette PDF at that page.{% endif %}</div>
 <table class="theme"><tr><th>Theme</th><th>Status</th><th style="width:42%">Obligations</th></tr>
 {% for theme, c in r.themes.items() %}{% set tot = c.values()|sum %}
 <tr><td>{{ theme }}</td><td><div class="bar" role="img" aria-label="{% for k,v in c.items() %}{{ k }} {{ v }} {% endfor %}">{% for st,colr in [('PASS','#1a7f37'),('FAIL','#c62828'),('NOT_EVALUATED','#b0b8c8'),('MANUAL','#6b7a99')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}"></i>{% endif %}{% endfor %}</div>
 <span class="muted" style="font-size:11px">{% for k,v in c.items() %}{{ 'process' if k == 'MANUAL' else k|replace('_',' ')|lower }} {{ v }}{{ ', ' if not loop.last }}{% endfor %}</span></td>
 <td>{% for o in r.obligations if o.theme == theme %}{% if scan_id and not printable %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}" style="text-decoration:none">{% endif %}<span class="pill {{ o.status }}" title="{{ o.ref }} — {{ o.summary }}">{{ o.id }}{{ ' ✓' if o.status == 'PASS' else (' ✗' if o.status == 'FAIL' else '') }}</span>{% if scan_id and not printable %}</a>{% endif %} {% endfor %}</td></tr>
 {% endfor %}</table>
-<details {% if printable %}open{% endif %} style="margin-top:12px"><summary><b>Obligation legend &amp; register</b></summary>
+<details {% if printable %}open{% endif %} style="margin-top:12px"><summary><b>What each code means — all {{ r.obligations|length }} obligations</b></summary>
 <table class="legend"><tr><th>ID</th><th>Obligation</th><th>Reference</th><th>Check</th><th>Applies from</th><th>Status</th></tr>
-{% for o in r.obligations %}<tr><td>{% if scan_id and not printable %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.id }}</a>{% else %}{{ o.id }}{% endif %}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td class="mono">{{ o.ref }}</td><td>{{ o.check }}</td><td>{{ o.effective }}</td><td><span class="pill {{ o.status }}">{{ 'PROCESS' if o.status == 'MANUAL' else o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
+{% for o in r.obligations %}<tr><td>{% if scan_id and not printable %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.id }}</a>{% else %}{{ o.id }}{% endif %}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td>{{ refs(o.ref, printable) }}</td><td>{{ {'website':'Website','code':'Code','code+website':'Code + website','manual':'Process (manual)'}.get(o.check, o.check) }}</td><td>{{ o.effective }}</td><td><span class="pill {{ o.status }}">{{ 'PROCESS' if o.status == 'MANUAL' else o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
 </table></details>
 </div>
 
@@ -77,16 +79,16 @@
 <input type="search" id="q" placeholder="Search findings…" aria-label="Search findings"></div>{% endif %}
 {% if not r.findings %}<p class="muted">No findings.</p>{% endif %}
 {% set ns = namespace(prev='') %}
-<table id="ftable"><tr><th>Severity</th><th>Rule</th><th>Evidence</th><th>DPDP ref</th></tr>
+<table id="ftable"><tr><th>Severity</th><th>Rule</th><th>Where to change (click to open)</th><th>Law</th></tr>
 {% for f in r.findings %}
 <tr data-sev="{{ f.severity }}" data-tgt="{{ f.target }}"><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td>
 <td><b>{{ f.title }}</b><br><span class="muted mono">{{ f.rule_id }}{% if f.obligations %} → {{ f.obligations|join(', ') }}{% endif %}</span>
 {% if f.rule_id != ns.prev %}<div class="muted" style="font-size:12px;margin-top:3px">Fix: {{ f.remediation }}</div>{% endif %}</td>
-<td>{% set e = f.evidence %}{% if e.file %}<span class="mono">{{ e.file }}{% if e.line %}:{{ e.line }}{% endif %}</span><br>{% elif e.url %}<span class="mono">{{ e.url }}</span><br>{% endif %}
+<td>{% set e = f.evidence %}{% if e.file or e.url %}{{ where(r.meta, e, printable) }}<br>{% endif %}
 {% if e.snippet %}<span class="snip mono">{{ e.snippet }}</span>{% endif %}{% if e.categories %} <span class="muted">[{{ e.categories|join(', ') }}]</span>{% endif %}
 {% if not printable and scan_id %}<form class="inline-form noprint" method="post" action="/scan/{{ scan_id }}/suppress" onsubmit="const r=prompt('Why is this not an issue?');if(r===null)return false;this.reason.value=r;">
 <input type="hidden" name="fingerprint" value="{{ f.fingerprint }}"><input type="hidden" name="reason"><br><button class="linkbtn" type="submit">Mark as not an issue</button></form>{% endif %}</td>
-<td class="mono">{{ f.ref|join(', ') }}</td></tr>
+<td>{{ refs(f.ref, printable) }}</td></tr>
 {% set ns.prev = f.rule_id %}{% endfor %}</table>
 {% if r.suppressed %}<details style="margin-top:10px"><summary><b>Suppressed ({{ r.suppressed|length }})</b> — excluded from score</summary>
 <table>{% for f in r.suppressed %}<tr><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td><td>{{ f.title }}<br><span class="muted mono">{{ f.evidence.file or f.evidence.url }}</span></td><td>{{ f.suppression_reason }}</td></tr>{% endfor %}</table></details>{% endif %}
@@ -121,7 +123,7 @@
 <div class="card"><h2>Process obligations — manual evidence</h2>
 <p class="muted" style="margin-top:-6px">These obligations are about contracts, procedures and appointments, so they cannot be verified from code or a website. Collect evidence for each.</p>
 <table><tr><th style="width:24px"></th><th>ID</th><th>Obligation</th><th>Reference</th></tr>
-{% for o in r.obligations if o.status == 'MANUAL' %}<tr><td>☐</td><td>{{ o.id }}</td><td>{{ o.summary }}</td><td class="mono">{{ o.ref }}</td></tr>{% endfor %}</table></div>
+{% for o in r.obligations if o.status == 'MANUAL' %}<tr><td>☐</td><td>{{ o.id }}</td><td>{{ o.summary }}</td><td>{{ refs(o.ref, printable) }}</td></tr>{% endfor %}</table></div>
 
 <p class="disc">{{ r.disclaimer }} Mapping status: {{ r.legal_review.status }}{% if r.legal_review.note %} — {{ r.legal_review.note }}{% endif %} {{ r.effective.note }}</p>
 </main>

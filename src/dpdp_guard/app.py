@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import engine, rulepack, storage
@@ -92,6 +93,14 @@ def repo_url_error(url: str) -> str | None:
     if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(\.git)?/?", url):
         return "This is not a GitHub repository link. Use the form https://github.com/owner/repo, or choose 'Website' to scan a website."
     return None
+
+
+@app.get("/legal/{name}.pdf")
+def legal_pdf(name: str):
+    """Official gazette PDFs that every obligation quotes (FR: two official references)."""
+    if name not in ("act", "rules"):
+        raise HTTPException(404, "Not found")
+    return FileResponse(rulepack.ROOT / "legal" / f"{name}.pdf", media_type="application/pdf")
 
 
 @app.post("/scan")
