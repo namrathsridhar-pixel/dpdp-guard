@@ -19,6 +19,8 @@ SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", "target", ".venv
              ".next", "coverage", ".idea", ".gradle", "bower_components", "site-packages"}
 MAX_FILE = 1_000_000
 MAX_PER_RULE = 50
+MAX_FILES = 20000
+MAX_REPO_MB = int(os.environ.get("DPDP_MAX_REPO_MB", "500"))
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 STRING = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(.*?)\1")
 INTERP = re.compile(r"\$?\{([^{}]*)\}")
@@ -83,7 +85,21 @@ class Classifier:
         return res
 
 
+def check_size(root: Path):
+    total = 0
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d != ".git"]
+        for fn in fns:
+            try:
+                total += os.lstat(os.path.join(dp, fn)).st_size
+            except OSError:
+                pass
+            if total > MAX_REPO_MB * 1024 * 1024:
+                raise ScanError(f"Repository larger than {MAX_REPO_MB} MB (set DPDP_MAX_REPO_MB to raise the limit)")
+
+
 def iter_files(root: Path):
+    n = 0
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
@@ -91,6 +107,9 @@ def iter_files(root: Path):
             if (p.suffix.lower() in SRC_EXT or fn.startswith(".env")) and not fn.endswith((".min.js", "lock.json")):
                 try:
                     if p.stat().st_size <= MAX_FILE:
+                        n += 1
+                        if n > MAX_FILES:
+                            return
                         yield p
                 except OSError:
                     pass
@@ -156,8 +175,14 @@ def scan_path(root: Path) -> dict:
                         if len(inv["files"]) < 5:
                             inv["files"].add(rel)
             ev = {"file": rel, "line": i, "snippet": mask_text(line.strip())}
-            if cats and pat["log_calls"].search(line):
-                add("CODE-SEC-002", {**ev, "categories": sorted(cats)})
+            if is_code and pat["log_calls"].search(line):
+                stmt, j = line, i
+                while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
+                    stmt += " " + lines[j].strip()
+                    j += 1
+                lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := clf.classify(t))}
+                if lcats:
+                    add("CODE-SEC-002", {"file": rel, "line": i, "snippet": mask_text(stmt.strip()), "categories": sorted(lcats)})
             if pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
                 add("CODE-SEC-004", ev)
             for cat, val in find_identifiers(line):
@@ -244,6 +269,7 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False) -> 
             shutil.copytree(url, dest, symlinks=True, ignore=shutil.ignore_patterns(*SKIP_DIRS))
         else:
             clone(url, token, dest)
+        check_size(Path(dest))
         return scan_path(Path(dest))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -1,7 +1,20 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">{% if job.status == 'running' %}<meta http-equiv="refresh" content="2">{% endif %}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Scanning… · DPDP Guard</title>{% include "_style.html" %}</head><body>
 <header><div class="logo">DPDP <span>Guard</span></div><nav><a href="/">New scan</a></nav></header>
 <main><div class="card">
-{% if job.status == 'error' %}<h1>Scan failed</h1><p class="snip">{{ job.error }}</p>
-{% else %}<h1>Scanning…</h1><p class="muted">{{ job.label }}</p><p>{{ job.step }}</p><p class="muted">This page refreshes automatically.</p>{% endif %}
+{% if job.status == 'error' %}<h1>Scan failed</h1><p class="snip">{{ job.error }}</p><p><a class="btn" href="/">Try again</a></p>
+{% else %}<h1>Scanning…</h1><p class="muted">{{ job.label }}</p>
+<ol class="steps" id="steps" aria-live="polite">{% for s in steps[1:-1] %}<li data-step="{{ s }}">○ {{ s }}</li>{% endfor %}</ol>
+<p class="muted" id="msg">Website scans crawl several pages and test the consent banner, which can take a minute or two.</p>
+<script>
+const steps=[...document.querySelectorAll('#steps li')];
+function paint(cur){let seen=false;const idx=steps.findIndex(li=>li.dataset.step===cur);
+ steps.forEach((li,i)=>{li.className=i<idx?'done':(i===idx?'cur':'');li.textContent=(i<idx?'✓ ':(i===idx?'● ':'○ '))+li.dataset.step;});}
+paint({{ job.step|tojson }});
+async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status');const j=await r.json();
+ if(j.status==='done'){location.reload();return}
+ if(j.status==='error'){location.reload();return}
+ paint(j.step);}catch(e){} setTimeout(poll,1500);}
+setTimeout(poll,1500);
+</script>{% endif %}
 </div></main></body></html>

@@ -1,10 +1,11 @@
-"""CLI (FR-6): dpdp-guard scan --repo URL|PATH --url URL --out DIR"""
+"""CLI (FR-6, FR-15): dpdp-guard scan --repo URL|PATH --url URL --out DIR [--fail-on LEVEL]"""
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
-from .report import public_json, render_html, render_pdf, run_scan
+from .report import gate, public_json, render_html, render_pdf, run_scan, to_sarif
 
 
 def main():
@@ -16,6 +17,8 @@ def main():
     s.add_argument("--url", help="Website URL")
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
+    s.add_argument("--fail-on", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
+                   help="Exit 1 if any finding at or above this severity (quality gate)")
     w = sub.add_parser("web", help="Start the dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
@@ -26,18 +29,24 @@ def main():
         return
     if not a.repo and not a.url:
         ap.error("give --repo and/or --url")
-    r = run_scan(a.repo, a.token, a.url, progress=print, allow_local=True)
+    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list))
-    (out / "report.html").write_text(render_html(r, printable=True))
+    (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
+    (out / "report.sarif").write_text(json.dumps(to_sarif(r), indent=2), encoding="utf-8")
+    (out / "report.html").write_text(render_html(r, printable=True), encoding="utf-8")
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
-    print(f"\nDPDP readiness score: {r['score'] if r['score'] is not None else 'n/a'}")
+    print(f"\nDPDP readiness score: {r['score'] if r['score'] is not None else 'n/a'} ({r['risk']} risk)")
     print("Findings:", ", ".join(f"{k} {v}" for k, v in r["severity_counts"].items()))
+    for line in r["summary"]:
+        print(" -", line)
     for e in r["errors"]:
         print("!", e)
     print(f"Reports written to {out}/")
+    if gate(r, a.fail_on):
+        print(f"Quality gate FAILED: findings at or above {a.fail_on}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

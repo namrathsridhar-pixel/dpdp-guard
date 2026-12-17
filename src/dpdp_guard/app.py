@@ -1,80 +1,151 @@
-"""FastAPI web app: form -> background scan -> dashboard, PDF, JSON (FR-1, FR-5)."""
+"""FastAPI web app (FR-1, FR-5, FR-11, FR-14): scans in a worker pool, persisted in SQLite."""
+import base64
 import json
-import threading
+import os
+import secrets
+import time
 import uuid
+from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
-from fastapi import FastAPI, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from .report import env, public_json, render_html, render_pdf, run_scan
+from . import engine, storage
+from .report import STEPS, env, public_json, render_html, render_pdf, run_scan, to_sarif
 
 app = FastAPI(title="DPDP Guard")
-JOBS: dict[str, dict] = {}
-_sem = threading.Semaphore(2)
+POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
+PASSWORD = os.environ.get("DPDP_PASSWORD")
+RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
+_hits: dict[str, deque] = defaultdict(deque)
 
 
-def _work(job_id, repo_url, token, site_url):
-    job = JOBS[job_id]
-    with _sem:
-        try:
-            job["report"] = run_scan(repo_url, token, site_url, progress=lambda m: job.update(step=m))
-            job["status"] = "done"
-        except Exception as e:  # never leak token
-            msg = str(e).replace(token, "***") if token else str(e)
-            job.update(status="error", error=msg)
+@app.middleware("http")
+async def basic_auth(request: Request, call_next):
+    """Optional HTTP Basic auth (FR-14.2). Any username; password from DPDP_PASSWORD."""
+    if PASSWORD and request.url.path != "/healthz":
+        ok = False
+        h = request.headers.get("authorization", "")
+        if h.startswith("Basic "):
+            try:
+                _, _, pw = base64.b64decode(h[6:]).decode().partition(":")
+                ok = secrets.compare_digest(pw, PASSWORD)
+            except Exception:
+                ok = False
+        if not ok:
+            return Response("Authentication required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="DPDP Guard"'})
+    return await call_next(request)
+
+
+def _rate_limited(ip: str) -> bool:
+    now, q = time.time(), _hits[ip]
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= RATE:
+        return True
+    q.append(now)
+    return False
+
+
+def _work(scan_id, repo_url, token, site_url):
+    try:
+        report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
+                          progress=lambda m: storage.update_scan(scan_id, step=m))
+        row = storage.get_scan(scan_id)
+        prev = storage.previous_scan(repo_url, site_url, row["created_at"])
+        report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report)
+    except Exception as e:  # never leak token
+        msg = str(e).replace(token, "***") if token else str(e)
+        storage.update_scan(scan_id, status="error", error=msg)
 
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    recent = [{"id": k, **{x: v.get(x) for x in ("label", "status")}} for k, v in list(JOBS.items())[-10:]][::-1]
-    return env.get_template("index.html").render(recent=recent)
+    scans = storage.list_scans()
+    for s in scans:
+        s["when"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M")
+    return env.get_template("index.html").render(recent=scans)
 
 
 @app.post("/scan")
-def start(repo_url: str = Form(""), token: str = Form(""), site_url: str = Form("")):
+def start(request: Request, repo_url: str = Form(""), token: str = Form(""), site_url: str = Form("")):
     repo_url, token, site_url = repo_url.strip(), token.strip() or None, site_url.strip()
     if not repo_url and not site_url:
         raise HTTPException(400, "Provide a repository URL and/or a website URL")
-    job_id = uuid.uuid4().hex[:10]
-    JOBS[job_id] = {"status": "running", "step": "Queued…", "label": " + ".join(x for x in (repo_url, site_url) if x)}
-    threading.Thread(target=_work, args=(job_id, repo_url or None, token, site_url or None), daemon=True).start()
-    return RedirectResponse(f"/scan/{job_id}", status_code=303)
+    if _rate_limited(request.client.host if request.client else "?"):
+        raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+    scan_id = uuid.uuid4().hex[:10]
+    storage.create_scan(scan_id, repo_url, site_url, " + ".join(x for x in (repo_url, site_url) if x))
+    POOL.submit(_work, scan_id, repo_url or None, token, site_url or None)
+    return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
 
-def _job(job_id):
-    if job_id not in JOBS:
-        raise HTTPException(404, "Scan not found (results are kept in memory only)")
-    return JOBS[job_id]
-
-
-@app.get("/scan/{job_id}", response_class=HTMLResponse)
-def view(job_id: str):
-    job = _job(job_id)
-    if job["status"] != "done":
-        return env.get_template("progress.html").render(job=job, job_id=job_id)
-    return render_html(job["report"], scan_id=job_id)
-
-
-@app.get("/scan/{job_id}/report.json")
-def report_json(job_id: str):
-    job = _job(job_id)
-    if job["status"] != "done":
+def _done(scan_id):
+    row = storage.get_scan(scan_id)
+    if not row:
+        raise HTTPException(404, "Scan not found")
+    if row["status"] != "done":
         raise HTTPException(409, "Scan not finished")
-    return Response(json.dumps(public_json(job["report"]), indent=2, default=list), media_type="application/json",
-                    headers={"Content-Disposition": f'attachment; filename="dpdp-guard-{job_id}.json"'})
+    return row
 
 
-@app.get("/scan/{job_id}/report.pdf")
-def report_pdf(job_id: str):
-    job = _job(job_id)
-    if job["status"] != "done":
-        raise HTTPException(409, "Scan not finished")
-    if "pdf" not in job:
-        job["pdf"] = render_pdf(job["report"])
-    return Response(job["pdf"], media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="dpdp-guard-{job_id}.pdf"'})
+@app.get("/scan/{scan_id}", response_class=HTMLResponse)
+def view(scan_id: str):
+    row = storage.get_scan(scan_id)
+    if not row:
+        raise HTTPException(404, "Scan not found")
+    if row["status"] != "done":
+        return env.get_template("progress.html").render(job=row, scan_id=scan_id, steps=STEPS)
+    return render_html(row["report"], scan_id=scan_id)
+
+
+@app.get("/scan/{scan_id}/status")
+def status(scan_id: str):
+    row = storage.get_scan(scan_id)
+    if not row:
+        raise HTTPException(404, "Scan not found")
+    return {"status": row["status"], "step": row["step"], "error": row["error"]}
+
+
+@app.post("/scan/{scan_id}/suppress")
+def suppress(scan_id: str, fingerprint: str = Form(...), reason: str = Form("")):
+    row = _done(scan_id)
+    f = next((f for f in row["report"]["findings"] if f["fingerprint"] == fingerprint), None)
+    if not f:
+        raise HTTPException(404, "Finding not found")
+    storage.add_suppression(fingerprint, f["rule_id"], f["target_key"], reason.strip()[:300] or "Marked as not an issue")
+    return RedirectResponse(f"/scan/{scan_id}#findings", status_code=303)
+
+
+def _download(data, media, name):
+    return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/scan/{scan_id}/report.json")
+def report_json(scan_id: str):
+    return _download(json.dumps(public_json(_done(scan_id)["report"]), indent=2, default=list),
+                     "application/json", f"dpdp-guard-{scan_id}.json")
+
+
+@app.get("/scan/{scan_id}/report.sarif")
+def report_sarif(scan_id: str):
+    return _download(json.dumps(to_sarif(_done(scan_id)["report"]), indent=2), "application/sarif+json",
+                     f"dpdp-guard-{scan_id}.sarif")
+
+
+@app.get("/scan/{scan_id}/report.pdf")
+def report_pdf(scan_id: str):
+    row = _done(scan_id)
+    pdf = row["pdf"]
+    if not pdf:
+        pdf = render_pdf(row["report"])
+        storage.update_scan(scan_id, pdf=pdf)
+    return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
 
 
 @app.get("/healthz")
 def health():
-    return {"ok": True}
+    return JSONResponse({"ok": True})

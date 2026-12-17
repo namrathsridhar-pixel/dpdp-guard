@@ -27,6 +27,28 @@ lets you download it as a PDF or JSON report.
   - HTTPS and security headers
   - Forms collecting personal data
 
+## v1.1 highlights
+- **Product:**
+  - Risk band, executive summary and "Fix these first"
+  - Countdown to the 13 May 2027 deadline
+  - Scan history and re-scan comparison
+  - "Mark as not an issue" (suppressions)
+  - Legal-review status shown on every report
+- **Website:**
+  - Crawls up to 10 pages
+  - Clicks *Reject* and re-checks trackers
+  - Banner reject option and preference-centre checks
+  - Indian-language availability
+  - DPO and grievance details also looked for on contact pages
+- **Developer workflow:**
+  - SARIF export
+  - `--fail-on` quality gate
+  - GitHub Action (`docs/examples/github-workflow.yml`)
+- **Platform:**
+  - SQLite storage (`DPDP_DB`) and worker pool (`DPDP_WORKERS`)
+  - Optional password (`DPDP_PASSWORD`) and rate limit (`DPDP_RATE_PER_HOUR`)
+  - Repo size limit (`DPDP_MAX_REPO_MB`) and crawl depth (`DPDP_MAX_PAGES`)
+
 ## Run locally
 ```bash
 pip install -e .
@@ -51,6 +73,13 @@ docker run -p 8000:8000 dpdp-guard
 dpdp-guard scan --repo demo/sample-app --out dpdp-report      # seeded code violations (see EXPECTED.md)
 python -m http.server 8765 -d demo/sample-site &
 DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8765/ --out dpdp-report-site
+python -m http.server 8766 -d demo/sample-site-banner &     # banner whose Reject is ignored
+DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8766/ --out dpdp-report-banner
+```
+
+CI quality gate:
+```bash
+dpdp-guard scan --repo . --fail-on CRITICAL      # exit 1 on BLOCKER/CRITICAL findings; writes report.sarif
 ```
 
 ## Project layout (spec-driven)

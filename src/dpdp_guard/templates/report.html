@@ -1,25 +1,48 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DPDP Guard report</title>{% include "_style.html" %}
 <style>
-.ring{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;margin:auto}
+.ring{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;margin:auto;flex:none}
 .ring div{width:104px;height:104px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center}
 .ring b{font-size:32px;line-height:1}.theme td:first-child{font-weight:600}
+.summary li{margin:3px 0}.fix{border-left:4px solid var(--line);padding:6px 12px;margin:8px 0}
+.fix{background:#fff}.fix.sev-BLOCKER{border-color:var(--blocker)}.fix.sev-CRITICAL{border-color:var(--critical)}.fix.sev-MAJOR{border-color:var(--major)}.fix.sev-MINOR{border-color:var(--minor)}
+.legend td{font-size:12px;padding:4px 6px}
 </style></head><body>
-{% set sc = r.score %}{% set col = '#b0b8c8' if sc is none else ('#1a7f37' if sc >= 75 else ('#e65100' if sc >= 50 else '#c62828')) %}
+{% set sc = r.score %}{% set col = '#b0b8c8' if sc is none else ('#1a7f37' if sc >= 80 else ('#b8860b' if sc >= 60 else ('#e65100' if sc >= 40 else '#c62828'))) %}
+{% set web = r.inventory.get('website') %}{% set repo = r.inventory.get('repo') %}
 <header><div class="logo">DPDP <span>Guard</span></div><div class="tag">Readiness report</div>
 {% if not printable %}<nav><a href="/">New scan</a></nav>{% endif %}</header>
 <main>
+
 <div class="card">
 <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
-<div class="ring" style="background:conic-gradient({{ col }} {{ (sc or 0) * 3.6 }}deg,#eef1f6 0)"><div><span><b>{{ sc if sc is not none else '–' }}</b><br><span class="muted" style="font-size:11px">readiness / 100</span></span></div></div>
-<div style="flex:1;min-width:280px">
-<h1>DPDP readiness report</h1>
+<div class="ring" role="img" aria-label="Readiness score {{ sc if sc is not none else 'not available' }} out of 100" style="background:conic-gradient({{ col }} {{ (sc or 0) * 3.6 }}deg,#eef1f6 0)"><div><span><b>{{ sc if sc is not none else '–' }}</b><br><span class="muted" style="font-size:11px">readiness / 100</span></span></div></div>
+<div style="flex:1;min-width:260px">
+<h1>DPDP readiness report <span class="risk {{ r.risk }}">{{ r.risk }} RISK</span></h1>
 {% if r.meta.repo_url %}<div><span class="muted">Repository:</span> <span class="mono">{{ r.meta.repo_url }}</span>{% if r.stats.repo %} <span class="muted">· {{ r.stats.repo.files_scanned }} files, {{ '{:,}'.format(r.stats.repo.lines) }} lines</span>{% endif %}</div>{% endif %}
-{% if r.meta.site_url %}<div><span class="muted">Website:</span> <span class="mono">{{ r.meta.site_url }}</span></div>{% endif %}
-<div class="muted">Scanned {{ r.meta.scanned_at }} · DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }}</div>
-{% if not printable and scan_id %}<p class="noprint" style="margin-top:12px"><a class="btn" href="/scan/{{ scan_id }}/report.pdf">Download PDF</a> <a class="btn ghost" href="/scan/{{ scan_id }}/report.json">Download JSON</a></p>{% endif %}
+{% if r.meta.site_url %}<div><span class="muted">Website:</span> <span class="mono">{{ r.meta.site_url }}</span>{% if web %} <span class="muted">· {{ web.pages|length }} page(s) crawled</span>{% endif %}</div>{% endif %}
+<div class="muted">Scanned {{ r.meta.scanned_at }} · DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }}
+· mapping <b>{{ 'approved by counsel' if r.legal_review.status == 'approved' else 'draft — pending legal review' }}</b></div>
+<div style="margin-top:6px"><b>{% if r.effective.days_left > 0 %}{{ r.effective.days_left }} days{% else %}In force{% endif %}</b>
+<span class="muted">until most DPDP obligations apply ({{ r.effective.date }})</span></div>
+{% if not printable and scan_id %}<p class="noprint" style="margin-top:12px"><a class="btn" href="/scan/{{ scan_id }}/report.pdf">Download PDF</a>
+<a class="btn ghost" href="/scan/{{ scan_id }}/report.json">JSON</a> <a class="btn ghost" href="/scan/{{ scan_id }}/report.sarif">SARIF</a></p>{% endif %}
 </div></div>
 {% for e in r.errors %}<p class="snip" style="color:#c62828;margin-top:10px">⚠ {{ e }}</p>{% endfor %}
+</div>
+
+<div class="grid g2">
+<div class="card"><h2>Executive summary</h2><ul class="summary">{% for s in r.summary %}<li>{{ s }}</li>{% endfor %}</ul>
+{% if r.comparison %}{% set c = r.comparison %}<h2 style="margin-top:14px">Since last scan <span class="muted" style="font-weight:400">({{ c.previous_at }})</span></h2>
+<p>Score {% if c.score_delta is not none %}<span class="{{ 'delta-up' if c.score_delta >= 0 else 'delta-down' }}">{{ '%+d'|format(c.score_delta) }}</span> (was {{ c.previous_score }}){% else %}n/a{% endif %}
+ · <span class="delta-up">{{ c.fixed|length }} fixed</span> · <span class="delta-down">{{ c.new|length }} new</span></p>
+{% if c.fixed %}<details><summary>Fixed</summary><ul>{% for f in c.fixed[:20] %}<li>{{ f.title }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if c.new %}<details><summary>New</summary><ul>{% for f in c.new[:20] %}<li>{{ f.title }} <span class="muted mono">{{ f.where }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% endif %}</div>
+<div class="card"><h2>Fix these first</h2>
+{% for t in r.top_fixes %}<div class="fix sev-{{ t.severity }}"><span class="pill {{ t.severity }}">{{ t.severity }}</span> <b>{{ t.title }}</b>{% if t.count > 1 %} <span class="muted">× {{ t.count }}</span>{% endif %}
+<div style="font-size:13px">{{ t.remediation }}</div><div class="muted mono" style="font-size:11px">{{ t.ref|join(', ') }}{% if t.obligations %} · closes {{ t.obligations|join(', ') }}{% endif %}</div></div>
+{% else %}<p class="muted">No failing checks.</p>{% endfor %}</div>
 </div>
 
 <div class="grid g4">
@@ -33,33 +56,42 @@
 <span class="pill PASS">PASS {{ oc.get('PASS',0) }}</span> <span class="pill FAIL">FAIL {{ oc.get('FAIL',0) }}</span>
 <span class="pill NOT_EVALUATED">NOT EVALUATED {{ oc.get('NOT_EVALUATED',0) }}</span> <span class="pill MANUAL">MANUAL {{ oc.get('MANUAL',0) }}</span>
 &nbsp;Score counts only automatically evaluated obligations, weighted by severity.</p>
-<table class="theme"><tr><th>Theme</th><th>Status</th><th style="width:40%">Obligations</th></tr>
+<table class="theme"><tr><th>Theme</th><th>Status</th><th style="width:42%">Obligations</th></tr>
 {% for theme, c in r.themes.items() %}{% set tot = c.values()|sum %}
-<tr><td>{{ theme }}</td><td><div class="bar">{% for st,colr in [('PASS','#1a7f37'),('FAIL','#c62828'),('NOT_EVALUATED','#b0b8c8'),('MANUAL','#6b7a99')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}" title="{{ st }} {{ c[st] }}"></i>{% endif %}{% endfor %}</div></td>
-<td>{% for o in r.obligations if o.theme == theme %}<span class="pill {{ o.status }}" title="{{ o.ref }} — {{ o.summary }}">{{ o.id }}</span> {% endfor %}</td></tr>
+<tr><td>{{ theme }}</td><td><div class="bar" role="img" aria-label="{% for k,v in c.items() %}{{ k }} {{ v }} {% endfor %}">{% for st,colr in [('PASS','#1a7f37'),('FAIL','#c62828'),('NOT_EVALUATED','#b0b8c8'),('MANUAL','#6b7a99')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}"></i>{% endif %}{% endfor %}</div>
+<span class="muted" style="font-size:11px">{% for k,v in c.items() %}{{ k|replace('_',' ')|lower }} {{ v }}{{ ', ' if not loop.last }}{% endfor %}</span></td>
+<td>{% for o in r.obligations if o.theme == theme %}<span class="pill {{ o.status }}" title="{{ o.ref }} — {{ o.summary }}">{{ o.id }}{{ ' ✓' if o.status == 'PASS' else (' ✗' if o.status == 'FAIL' else '') }}</span> {% endfor %}</td></tr>
 {% endfor %}</table>
-<details {% if printable %}open{% endif %} style="margin-top:12px"><summary><b>Obligation register detail</b></summary>
-<table><tr><th>ID</th><th>Obligation</th><th>Reference</th><th>Check</th><th>Status</th></tr>
-{% for o in r.obligations %}<tr><td>{{ o.id }}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td class="mono">{{ o.ref }}</td><td>{{ o.check }}</td><td><span class="pill {{ o.status }}">{{ o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
+<details {% if printable %}open{% endif %} style="margin-top:12px"><summary><b>Obligation legend &amp; register</b></summary>
+<table class="legend"><tr><th>ID</th><th>Obligation</th><th>Reference</th><th>Check</th><th>Applies from</th><th>Status</th></tr>
+{% for o in r.obligations %}<tr><td>{{ o.id }}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td class="mono">{{ o.ref }}</td><td>{{ o.check }}</td><td>{{ o.effective }}</td><td><span class="pill {{ o.status }}">{{ o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
 </table></details>
 </div>
 
-<div class="card">
+<div class="card" id="findings">
 <h2>Findings ({{ r.findings|length }})</h2>
+{% if not printable %}<div class="filters noprint" role="group" aria-label="Filter findings">
+{% for s in ['ALL','BLOCKER','CRITICAL','MAJOR','MINOR','INFO'] %}<button type="button" class="chip" data-sev="{{ s }}" aria-pressed="{{ 'true' if s == 'ALL' else 'false' }}">{{ s|title }}</button>{% endfor %}
+<span class="muted">|</span>
+{% for t in ['all','repo','website'] %}<button type="button" class="chip" data-tgt="{{ t }}" aria-pressed="{{ 'true' if t == 'all' else 'false' }}">{{ {'all':'All targets','repo':'Code','website':'Website'}[t] }}</button>{% endfor %}
+<input type="search" id="q" placeholder="Search findings…" aria-label="Search findings"></div>{% endif %}
 {% if not r.findings %}<p class="muted">No findings.</p>{% endif %}
 {% set ns = namespace(prev='') %}
-<table><tr><th>Severity</th><th>Rule</th><th>Evidence</th><th>DPDP ref</th></tr>
+<table id="ftable"><tr><th>Severity</th><th>Rule</th><th>Evidence</th><th>DPDP ref</th></tr>
 {% for f in r.findings %}
-<tr><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td>
+<tr data-sev="{{ f.severity }}" data-tgt="{{ f.target }}"><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td>
 <td><b>{{ f.title }}</b><br><span class="muted mono">{{ f.rule_id }}{% if f.obligations %} → {{ f.obligations|join(', ') }}{% endif %}</span>
 {% if f.rule_id != ns.prev %}<div class="muted" style="font-size:12px;margin-top:3px">Fix: {{ f.remediation }}</div>{% endif %}</td>
 <td>{% set e = f.evidence %}{% if e.file %}<span class="mono">{{ e.file }}{% if e.line %}:{{ e.line }}{% endif %}</span><br>{% elif e.url %}<span class="mono">{{ e.url }}</span><br>{% endif %}
-{% if e.snippet %}<span class="snip mono">{{ e.snippet }}</span>{% endif %}{% if e.categories %} <span class="muted">[{{ e.categories|join(', ') }}]</span>{% endif %}</td>
+{% if e.snippet %}<span class="snip mono">{{ e.snippet }}</span>{% endif %}{% if e.categories %} <span class="muted">[{{ e.categories|join(', ') }}]</span>{% endif %}
+{% if not printable and scan_id %}<form class="inline-form noprint" method="post" action="/scan/{{ scan_id }}/suppress" onsubmit="const r=prompt('Why is this not an issue?');if(r===null)return false;this.reason.value=r;">
+<input type="hidden" name="fingerprint" value="{{ f.fingerprint }}"><input type="hidden" name="reason"><br><button class="linkbtn" type="submit">Mark as not an issue</button></form>{% endif %}</td>
 <td class="mono">{{ f.ref|join(', ') }}</td></tr>
 {% set ns.prev = f.rule_id %}{% endfor %}</table>
+{% if r.suppressed %}<details style="margin-top:10px"><summary><b>Suppressed ({{ r.suppressed|length }})</b> — excluded from score</summary>
+<table>{% for f in r.suppressed %}<tr><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td><td>{{ f.title }}<br><span class="muted mono">{{ f.evidence.file or f.evidence.url }}</span></td><td>{{ f.suppression_reason }}</td></tr>{% endfor %}</table></details>{% endif %}
 </div>
 
-{% set repo = r.inventory.get('repo') %}{% set web = r.inventory.get('website') %}
 {% if repo %}<div class="card"><h2>Personal-data inventory (code)</h2>
 {% if repo.pii_fields %}<table><tr><th>Category</th><th>Occurrences</th><th>Example identifiers</th><th>Files</th></tr>
 {% for p in repo.pii_fields %}<tr><td>{{ p.label }} {% if p.sensitive %}<span class="pill CRITICAL">sensitive</span>{% endif %}{% if p.child %} <span class="pill MAJOR">child</span>{% endif %}</td><td>{{ p.occurrences }}</td><td class="mono">{{ p.fields|join(', ') }}</td><td class="mono" style="font-size:11px">{{ p.files|join(', ') }}</td></tr>{% endfor %}</table>
@@ -73,13 +105,15 @@
 <table>
 <tr><th>Final URL</th><td class="mono">{{ web.final_url }}</td></tr>
 <tr><th>Privacy notice</th><td class="mono">{{ web.privacy_url or 'not found' }}</td></tr>
-<tr><th>Consent banner</th><td>{{ 'detected' if web.consent_banner else 'not detected' }}</td></tr>
-<tr><th>Requests on load</th><td>{{ web.requests }}</td></tr>
-<tr><th>Security headers</th><td>{{ web.headers_present|join(', ') or 'none' }}</td></tr>
+<tr><th>Consent banner</th><td>{% if web.consent_banner %}detected — buttons: {{ web.banner_buttons|join(', ') or 'none' }}{% else %}not detected{% endif %}</td></tr>
+<tr><th>Reject test</th><td>{% if web.reject_flow %}clicked “{{ web.reject_flow.button }}”: {{ web.reject_flow.trackers_after_reject|join(', ') or 'no trackers afterwards ✓' }}{% else %}not run{% endif %}</td></tr>
 <tr><th>Trackers before consent</th><td>{% for t in web.trackers %}{{ t.name }} <span class="muted mono">({{ t.host }})</span><br>{% else %}none{% endfor %}</td></tr>
 <tr><th>Cookies set</th><td>{{ web.cookies|length }} ({{ web.cookies|selectattr('tracker')|list|length }} tracking)</td></tr>
+<tr><th>Indian languages</th><td>{{ web.indian_languages|join(', ') or 'none found' }}</td></tr>
+<tr><th>Security headers</th><td>{{ web.headers_present|join(', ') or 'none' }}</td></tr>
 </table></div>
-<div>{% if web.screenshot %}<img alt="Landing page screenshot" src="data:image/jpeg;base64,{{ web.screenshot }}" style="width:100%;border:1px solid var(--line);border-radius:6px">{% endif %}</div></div>
+<div>{% if web.screenshot %}<img alt="Screenshot of the website landing page" src="data:image/jpeg;base64,{{ web.screenshot }}" style="width:100%;border:1px solid var(--line);border-radius:6px">{% endif %}</div></div>
+<details {% if printable %}open{% endif %}><summary><b>Pages crawled ({{ web.pages|length }})</b></summary><ul>{% for p in web.pages %}<li class="mono">{{ p.url }}{% if p.lang %} <span class="muted">[{{ p.lang }}]</span>{% endif %}</li>{% endfor %}</ul></details>
 {% if web.cookies %}<details {% if printable %}open{% endif %}><summary><b>Cookies</b></summary><table><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third-party</th></tr>
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono">{{ c.domain }}</td><td>{{ 'yes' if c.tracker }}</td><td>{{ 'yes' if c.third_party }}</td></tr>{% endfor %}</table></details>{% endif %}
 </div>{% endif %}
@@ -89,5 +123,20 @@
 <table><tr><th style="width:24px"></th><th>ID</th><th>Obligation</th><th>Reference</th></tr>
 {% for o in r.obligations if o.status == 'MANUAL' %}<tr><td>☐</td><td>{{ o.id }}</td><td>{{ o.summary }}</td><td class="mono">{{ o.ref }}</td></tr>{% endfor %}</table></div>
 
-<p class="disc">{{ r.disclaimer }}</p>
-</main></body></html>
+<p class="disc">{{ r.disclaimer }} Mapping status: {{ r.legal_review.status }}{% if r.legal_review.note %} — {{ r.legal_review.note }}{% endif %} {{ r.effective.note }}</p>
+</main>
+{% if not printable %}<script>
+(() => {
+  let sev = 'ALL', tgt = 'all';
+  const rows = [...document.querySelectorAll('#ftable tr[data-sev]')], q = document.getElementById('q');
+  const apply = () => { const s = (q.value || '').toLowerCase();
+    rows.forEach(r => r.hidden = !((sev === 'ALL' || r.dataset.sev === sev) && (tgt === 'all' || r.dataset.tgt === tgt) && (!s || r.innerText.toLowerCase().includes(s)))); };
+  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+    const group = b.dataset.sev ? '[data-sev]' : '[data-tgt]';
+    document.querySelectorAll('.chip' + group).forEach(x => x.setAttribute('aria-pressed', 'false'));
+    b.setAttribute('aria-pressed', 'true');
+    if (b.dataset.sev) sev = b.dataset.sev; else tgt = b.dataset.tgt; apply(); }));
+  q && q.addEventListener('input', apply);
+})();
+</script>{% endif %}
+</body></html>

@@ -25,3 +25,11 @@ def create_student(student_name: str, dob: str, guardian_name: str, parent_email
 @app.get("/students/{student_id}")
 def get_student(student_id: int):
     return {"id": student_id}
+
+
+def notify(user):
+    logger = logging.getLogger("notify")
+    logger.info(
+        "Sending OTP to %s",
+        user.phone_number,
+    )

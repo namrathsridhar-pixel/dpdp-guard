@@ -1,29 +1,66 @@
-"""DPDP layer: signals -> findings -> obligation status -> score (FR-4)."""
+"""DPDP layer: signals -> findings -> obligation status -> score, risk, summary (FR-4, FR-11)."""
+import hashlib
 from collections import defaultdict
+from datetime import date
+from urllib.parse import urlparse
+
 from . import rulepack
 
 WEIGHT = {"BLOCKER": 10, "CRITICAL": 8, "MAJOR": 5, "MINOR": 2, "INFO": 0}
 SEV_ORDER = list(WEIGHT)
 
 
-def evaluate(results: dict) -> dict:
-    """results: {target: {"signals": [...], "skipped": set(rule_ids)}} for each scanned target."""
+def target_key(target: str, value: str | None) -> str:
+    if not value:
+        return ""
+    if target == "website":
+        return (urlparse(value if "://" in value else "https://" + value).hostname or value).lower().removeprefix("www.")
+    return value.lower().rstrip("/").removesuffix(".git")
+
+
+def fingerprint(rule_id: str, tkey: str, ev: dict) -> str:
+    loc = ev.get("file") or urlparse(ev.get("url") or "").path or ev.get("url") or ""
+    raw = "|".join([rule_id, tkey, loc, ev.get("snippet", "")])
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+def risk_band(score, counts) -> str:
+    if score is None:
+        return "UNKNOWN"
+    if score < 40:
+        return "CRITICAL"
+    if score < 60 or counts.get("BLOCKER"):
+        return "HIGH"
+    if score < 80:
+        return "MODERATE"
+    return "LOW"
+
+
+def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None = None, today: date | None = None) -> dict:
+    """results: {target: {"signals": [...], "skipped": set(rule_ids)}}; targets: {target: url}; suppressed: {fp: row}."""
     rp = rulepack.load()
     rules = rp["rules"]
-    findings, failed = [], set()
-    evaluated = set()
+    targets = targets or {}
+    suppressed = suppressed or {}
+    today = today or date.today()
+
+    findings, muted, failed, evaluated = [], [], set(), set()
     for target, res in results.items():
+        tkey = target_key(target, targets.get(target))
         for rid, r in rules.items():
             if r["target"] == target and rid not in res.get("skipped", set()):
                 evaluated.add(rid)
         for s in res["signals"]:
             r = rules[s["rule_id"]]
-            findings.append({
-                "rule_id": r["id"], "title": r["title"], "severity": r["severity"],
-                "target": r["target"], "ref": r["ref"], "obligations": r["obligations"],
-                "rationale": r["rationale"], "remediation": r["remediation"],
-                "evidence": s.get("evidence", {}),
-            })
+            ev = s.get("evidence", {})
+            fp = fingerprint(r["id"], tkey, ev)
+            f = {"rule_id": r["id"], "title": r["title"], "severity": r["severity"], "target": r["target"],
+                 "ref": r["ref"], "obligations": r["obligations"], "rationale": r["rationale"],
+                 "remediation": r["remediation"], "evidence": ev, "fingerprint": fp, "target_key": tkey}
+            if fp in suppressed:
+                muted.append({**f, "suppression_reason": suppressed[fp].get("reason", "")})
+                continue
+            findings.append(f)
             if r["severity"] != "INFO":
                 failed.add(r["id"])
     findings.sort(key=lambda f: (SEV_ORDER.index(f["severity"]), f["rule_id"]))
@@ -49,24 +86,75 @@ def evaluate(results: dict) -> dict:
         if status in ("PASS", "FAIL"):
             den += w
             num += w if status == "PASS" else 0
-        obligations.append({**o, "status": status, "rules": linked,
-                            "failed_rules": [r for r in ev if r in failed]})
+        obligations.append({**o, "status": status, "rules": linked, "failed_rules": [r for r in ev if r in failed]})
 
     counts = defaultdict(int)
     for f in findings:
         counts[f["severity"]] += 1
     status_counts = defaultdict(int)
-    for o in obligations:
-        status_counts[o["status"]] += 1
     themes = defaultdict(lambda: defaultdict(int))
     for o in obligations:
+        status_counts[o["status"]] += 1
         themes[o["theme"]][o["status"]] += 1
+    score = round(100 * num / den) if den else None
+    sev = {k: counts.get(k, 0) for k in SEV_ORDER}
+
+    # Top fixes: failing rules ranked by severity weight x occurrences (FR-11.3)
+    grouped = defaultdict(list)
+    for f in findings:
+        if f["severity"] != "INFO":
+            grouped[f["rule_id"]].append(f)
+    top = sorted(grouped.values(), key=lambda fs: (-WEIGHT[fs[0]["severity"]], -len(fs), fs[0]["rule_id"]))[:5]
+    top_fixes = [{"rule_id": fs[0]["rule_id"], "title": fs[0]["title"], "severity": fs[0]["severity"],
+                  "count": len(fs), "remediation": fs[0]["remediation"], "obligations": fs[0]["obligations"],
+                  "ref": fs[0]["ref"]} for fs in top]
+
+    # Countdown (FR-11.4)
+    eff = sorted({o.get("effective", "2027-05-13") for o in obligations})
+    main_date = date.fromisoformat(max(eff, key=lambda d: sum(o.get("effective") == d for o in obligations)))
+    days_left = (main_date - today).days
+
+    risk = risk_band(score, sev)
+    evaluated_n = status_counts.get("PASS", 0) + status_counts.get("FAIL", 0)
+    summary = []
+    if score is None:
+        summary.append("No obligations could be evaluated automatically for this scan.")
+    else:
+        summary.append(f"Readiness score {score}/100 ({risk.lower()} risk): {status_counts.get('PASS', 0)} of "
+                       f"{evaluated_n} automatically checked DPDP obligations pass.")
+    hi = sev["BLOCKER"] + sev["CRITICAL"]
+    if hi:
+        summary.append(f"{hi} blocker/critical issue(s) need immediate attention — these map to the highest penalty "
+                       f"tiers (security safeguards up to ₹250 crore; children's data up to ₹200 crore).")
+    if top_fixes:
+        summary.append("Fix first: " + "; ".join(t["title"].lower() for t in top_fixes[:3]) + ".")
+    summary.append(f"{status_counts.get('MANUAL', 0)} organisational obligations need documentary evidence (see checklist).")
+    if days_left > 0:
+        summary.append(f"Most obligations apply from {main_date:%d %b %Y} — {days_left} days from this scan.")
+    else:
+        summary.append(f"Most obligations have applied since {main_date:%d %b %Y}.")
+
     return {
-        "score": round(100 * num / den) if den else None,
-        "findings": findings,
-        "severity_counts": {k: counts.get(k, 0) for k in SEV_ORDER},
-        "obligations": obligations,
-        "obligation_counts": dict(status_counts),
+        "score": score, "risk": risk, "summary": summary, "top_fixes": top_fixes,
+        "findings": findings, "suppressed": muted, "severity_counts": sev,
+        "obligations": obligations, "obligation_counts": dict(status_counts),
         "themes": {k: dict(v) for k, v in themes.items()},
-        "rulepack_version": rp["version"],
+        "rulepack_version": rp["version"], "legal_review": rp["legal_review"],
+        "effective": {"date": main_date.isoformat(), "days_left": days_left, "note": rp["effective_note"]},
     }
+
+
+def compare(current: dict, previous: dict | None) -> dict | None:
+    """Re-scan comparison (FR-11.6)."""
+    if not previous:
+        return None
+    cur = {f["fingerprint"]: f for f in current["findings"]}
+    prev = {f["fingerprint"]: f for f in previous.get("findings", []) if "fingerprint" in f}
+    slim = lambda f: {k: f[k] for k in ("rule_id", "title", "severity")} | {"where": f["evidence"].get("file") or f["evidence"].get("url", "")}
+    delta = None
+    if current["score"] is not None and previous.get("score") is not None:
+        delta = current["score"] - previous["score"]
+    return {"previous_id": previous.get("meta", {}).get("scan_id"), "previous_at": previous.get("meta", {}).get("scanned_at"),
+            "previous_score": previous.get("score"), "score_delta": delta,
+            "fixed": [slim(f) for k, f in prev.items() if k not in cur],
+            "new": [slim(f) for k, f in cur.items() if k not in prev]}

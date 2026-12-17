@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>LearnKids – sample site with consent banner</title>
+<script>
+// Seeded issue: tags load even when the user has rejected consent.
+const s=document.createElement('script');s.src='https://www.google-analytics.com/analytics.js';document.head.appendChild(s);
+</script>
+<style>body{font-family:sans-serif;max-width:800px;margin:40px auto}
+#cookie-banner{position:fixed;bottom:0;left:0;right:0;background:#222;color:#fff;padding:16px}</style></head>
+<body><h1>LearnKids</h1><p>Online classes for children.</p>
+<nav><a href="/privacy.html">Privacy notice</a> · <a href="/contact.html">Contact</a> · <a href="/hi/">हिन्दी</a></nav>
+<div id="cookie-banner">We use cookies for analytics and marketing.
+<button onclick="localStorage.consent='reject';this.parentElement.remove()">Reject all</button>
+<button onclick="localStorage.consent='accept';this.parentElement.remove()">Accept all</button></div>
+</body></html>

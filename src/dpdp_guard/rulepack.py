@@ -11,9 +11,12 @@ ROOT = Path(os.environ.get("DPDP_RULEPACK", Path(__file__).resolve().parents[2] 
 def load():
     y = lambda p: yaml.safe_load((ROOT / p).read_text(encoding="utf-8"))
     rules = y("rules.yaml")["rules"]
+    ob = y("obligations.yaml")
     return {
+        "legal_review": ob.get("legal_review", {"status": "draft"}),
+        "effective_note": ob.get("effective_note", ""),
         "version": (ROOT / "VERSION").read_text().strip(),
-        "obligations": y("obligations.yaml")["obligations"],
+        "obligations": ob["obligations"],
         "rules": {r["id"]: r for r in rules},
         "pii": y("dictionaries/pii_fields.yaml"),
         "patterns": y("dictionaries/code_patterns.yaml"),
