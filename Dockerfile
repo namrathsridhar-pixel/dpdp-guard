@@ -11,4 +11,5 @@ COPY rulepack ./rulepack
 RUN pip install --no-cache-dir . "playwright==1.49.0"
 ENV DPDP_RULEPACK=/app/rulepack DPDP_DB=/data/dpdp-guard.db PORT=8000
 EXPOSE 8000
-CMD ["sh", "-c", "mkdir -p /data && uvicorn dpdp_guard.app:app --host 0.0.0.0 --port ${PORT}"]
+RUN mkdir -p /data && chmod 777 /data
+CMD ["sh", "-c", "uvicorn dpdp_guard.app:app --host 0.0.0.0 --port ${PORT}"]

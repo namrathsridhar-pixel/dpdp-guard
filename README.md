@@ -1,3 +1,14 @@
+---
+title: DPDP Guard
+emoji: 🛡️
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 8000
+pinned: false
+short_description: DPDP Act 2023 readiness scanner for code and websites
+---
+
 # DPDP Guard
 
 DPDP Guard scans a **GitHub repository** and/or a **live website** and maps what it finds to India's
