@@ -1,0 +1,249 @@
+"""Repository scanner (FR-2): clone, Gitleaks, PII dictionary, pattern checks -> signals."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import urlparse
+
+from .. import rulepack
+from ..masking import mask_text, mask_value
+from ..validators import find_identifiers
+
+SRC_EXT = {".py", ".java", ".kt", ".js", ".jsx", ".ts", ".tsx", ".go", ".rb", ".php", ".cs", ".scala",
+           ".swift", ".dart", ".sql", ".yml", ".yaml", ".properties", ".tf", ".json", ".xml", ".gradle", ".conf", ".env"}
+SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", "target", ".venv", "venv", "__pycache__",
+             ".next", "coverage", ".idea", ".gradle", "bower_components", "site-packages"}
+MAX_FILE = 1_000_000
+MAX_PER_RULE = 50
+TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+STRING = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(.*?)\1")
+INTERP = re.compile(r"\$?\{([^{}]*)\}")
+
+
+def code_only(line: str) -> str:
+    """Drop string-literal text but keep interpolated expressions ({x}, ${x}) and comments removed."""
+    line = re.sub(r"(^|\s)(#|//).*$", "", line)
+    return STRING.sub(lambda m: " " + " ".join(INTERP.findall(m.group(2))) + " ", line)
+
+
+class ScanError(Exception):
+    pass
+
+
+def clone(url: str, token: str | None, dest: str) -> None:
+    u = urlparse(url.strip())
+    if u.scheme != "https" or not u.netloc:
+        raise ScanError("Repository URL must be an https:// URL, e.g. https://github.com/org/repo")
+    auth_url = url.strip()
+    if token:
+        auth_url = f"https://x-access-token:{token}@{u.netloc}{u.path}"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    p = subprocess.run(["git", "clone", "--depth", "1", "--quiet", auth_url, dest],
+                       capture_output=True, text=True, timeout=180, env=env)
+    if p.returncode != 0:
+        err = p.stderr.replace(token, "***") if token else p.stderr
+        raise ScanError("git clone failed: " + err.strip()[-300:])
+
+
+def split_ident(tok: str) -> list[str]:
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", tok)
+    s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", s)
+    return [p for p in s.lower().split("_") if p]
+
+
+class Classifier:
+    def __init__(self, pii):
+        self.ignore = set(pii.get("ignore", []))
+        self.ignore_parts = set(pii.get("ignore_parts", []))
+        self.terms = []  # (parts, category)
+        self.meta = pii["categories"]
+        for cat, c in pii["categories"].items():
+            for t in c["terms"]:
+                self.terms.append((t.split("_"), cat))
+        self.terms.sort(key=lambda x: -len("_".join(x[0])))
+        self.cache = {}
+
+    def classify(self, tok: str):
+        if tok in self.cache:
+            return self.cache[tok]
+        parts = split_ident(tok)
+        joined = "_".join(parts)
+        res = None
+        if joined not in self.ignore and len(parts) <= 6 and not self.ignore_parts.intersection(parts):
+            for tparts, cat in self.terms:
+                n = len(tparts)
+                if any(parts[i:i + n] == tparts for i in range(len(parts) - n + 1)):
+                    res = cat
+                    break
+        self.cache[tok] = res
+        return res
+
+
+def iter_files(root: Path):
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in SKIP_DIRS]
+        for fn in fns:
+            p = Path(dp) / fn
+            if (p.suffix.lower() in SRC_EXT or fn.startswith(".env")) and not fn.endswith((".min.js", "lock.json")):
+                try:
+                    if p.stat().st_size <= MAX_FILE:
+                        yield p
+                except OSError:
+                    pass
+
+
+def run_gitleaks(root: Path):
+    if not shutil.which("gitleaks"):
+        return None
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        out = tf.name
+    try:
+        subprocess.run(["gitleaks", "detect", "--no-git", "--no-banner", "--redact", "--exit-code", "0",
+                        "-s", str(root), "-r", out, "-f", "json"], capture_output=True, timeout=300)
+        return json.loads(Path(out).read_text() or "[]")
+    except Exception:
+        return None
+    finally:
+        Path(out).unlink(missing_ok=True)
+
+
+def scan_path(root: Path) -> dict:
+    rp = rulepack.load()
+    pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
+    endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
+    clf = Classifier(rp["pii"])
+    meta = rp["pii"]["categories"]
+
+    signals = defaultdict(list)
+    inventory = defaultdict(lambda: {"count": 0, "files": set(), "fields": set()})
+    found = defaultdict(bool)       # codebase-level pattern presence
+    route_ctx = []                  # text near route definitions
+    files_scanned = 0
+    loc = 0
+
+    def add(rule, evidence):
+        if len(signals[rule]) < MAX_PER_RULE:
+            signals[rule].append({"rule_id": rule, "evidence": evidence})
+
+    for p in iter_files(root):
+        rel = str(p.relative_to(root))
+        try:
+            lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        files_scanned += 1
+        loc += len(lines)
+        is_code = p.suffix.lower() not in {".json", ".xml"}
+        for i, line in enumerate(lines, 1):
+            if len(line) > 1000:
+                continue
+            for k in ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate"):
+                if not found[k] and pat[k].search(line):
+                    found[k] = True
+            cats = set()
+            if is_code:
+                for tok in set(TOKEN.findall(code_only(line))):
+                    c = clf.classify(tok)
+                    if c:
+                        cats.add(c)
+                        inv = inventory[c]
+                        inv["count"] += 1
+                        inv["fields"].add(tok)
+                        if len(inv["files"]) < 5:
+                            inv["files"].add(rel)
+            ev = {"file": rel, "line": i, "snippet": mask_text(line.strip())}
+            if cats and pat["log_calls"].search(line):
+                add("CODE-SEC-002", {**ev, "categories": sorted(cats)})
+            if pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
+                add("CODE-SEC-004", ev)
+            for cat, val in find_identifiers(line):
+                add("CODE-SEC-001", {**ev, "categories": [cat], "value": mask_value(val)})
+            if pat["route_def"].search(line) or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I):
+                route_ctx.append(line + " " + " ".join(lines[i:i + 2]))
+                found["routes"] = True
+
+    # Gitleaks (OSS) for secrets
+    skipped = set()
+    errors = []
+    leaks = run_gitleaks(root)
+    if leaks is None:
+        skipped.add("CODE-SEC-003")
+        errors.append("Gitleaks not available - secret scanning skipped")
+    else:
+        for l in leaks:
+            add("CODE-SEC-003", {"file": l.get("File", "").replace(str(root) + "/", ""),
+                                 "line": l.get("StartLine"), "snippet": f"[secret redacted] ({l.get('RuleID')})"})
+
+    # SDKs from manifests
+    sdks = []
+    for m in rp["sdks"]["manifests"]:
+        for mp in list(root.glob(m)) + list(root.glob(f"*/{m}")) + list(root.glob(f"*/*/{m}")):
+            if any(s in mp.parts for s in SKIP_DIRS):
+                continue
+            txt = mp.read_text(encoding="utf-8", errors="ignore").lower()
+            for s in rp["sdks"]["sdks"]:
+                if s["match"].lower() in txt and s["name"] not in {x["name"] for x in sdks}:
+                    sdks.append({**s, "manifest": str(mp.relative_to(root))})
+    for s in sdks:
+        add("CODE-TP-001", {"file": s["manifest"], "snippet": f"{s['name']} ({s['kind']})"})
+
+    has_pii = bool(inventory)
+    sensitive = [c for c in inventory if meta[c].get("sensitive")]
+    child = "CHILD" in inventory
+
+    def absent(rule, flag, condition=True, msg=""):
+        if not condition:
+            skipped.add(rule)
+        elif not found[flag]:
+            add(rule, {"file": "(codebase)", "snippet": msg})
+
+    absent("CODE-SEC-005", "masking_crypto", bool(sensitive),
+           "Sensitive fields found (" + ", ".join(meta[c]["label"] for c in sensitive) + ") but no encryption/masking code")
+    absent("CODE-SEC-006", "audit_log", has_pii, "No audit/access logging found")
+    absent("CODE-SEC-007", "log_retention", has_pii, "No log retention configuration found")
+    absent("CODE-CON-001", "consent_model", has_pii, "No consent records/model found")
+    absent("CODE-RET-001", "deletion", has_pii, "No deletion/retention logic found")
+    absent("CODE-CHD-001", "age_gate", child, "Child/guardian data found but no age-gate or parental consent")
+    if child:
+        tracking = [s["name"] for s in sdks if s.get("tracking")]
+        if tracking:
+            add("CODE-CHD-002", {"file": "(dependencies)", "snippet": "Tracking SDKs with child data: " + ", ".join(tracking)})
+    else:
+        skipped.add("CODE-CHD-002")
+
+    ctx = "\n".join(route_ctx)
+    api = found["routes"] and has_pii
+    for rule, rx in endpoints.items():
+        if not api:
+            skipped.add(rule)
+        elif not rx.search(ctx):
+            add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
+
+    inv_list = [{"category": c, "label": meta[c]["label"], "sensitive": bool(meta[c].get("sensitive")),
+                 "child": bool(meta[c].get("child")), "occurrences": v["count"],
+                 "fields": sorted(v["fields"])[:10], "files": sorted(v["files"])}
+                for c, v in sorted(inventory.items(), key=lambda x: -x[1]["count"])]
+    return {
+        "signals": [s for v in signals.values() for s in v],
+        "skipped": skipped,
+        "errors": errors,
+        "inventory": {"pii_fields": inv_list, "sdks": sdks},
+        "stats": {"files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
+    }
+
+
+def scan_repo(url: str, token: str | None = None, allow_local: bool = False) -> dict:
+    tmp = tempfile.mkdtemp(prefix="dpdp-repo-")
+    try:
+        dest = os.path.join(tmp, "repo")
+        if allow_local and os.path.isdir(url):  # local path (CLI / tests only, never from the web app)
+            shutil.copytree(url, dest, symlinks=True, ignore=shutil.ignore_patterns(*SKIP_DIRS))
+        else:
+            clone(url, token, dest)
+        return scan_path(Path(dest))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPDP Guard</title>{% include "_style.html" %}</head><body>
+<header><div class="logo">DPDP <span>Guard</span></div><div class="tag">DPDP Act 2023 &amp; Rules 2025 readiness scanner</div></header>
+<main>
+<div class="grid g2">
+<div class="card">
+<h1>New scan</h1><p class="muted">Scan source code, a live website, or both. Findings are mapped to DPDP obligations.</p>
+<form method="post" action="/scan">
+<label for="repo_url">GitHub repository URL</label>
+<input type="text" id="repo_url" name="repo_url" placeholder="https://github.com/org/repo">
+<label for="token">Access token <span class="muted">(private repos only — used once for cloning, never stored)</span></label>
+<input type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
+<label for="site_url">Website URL</label>
+<input type="text" id="site_url" name="site_url" placeholder="https://www.example.in">
+<p style="margin-top:18px"><button class="btn" type="submit">Run DPDP scan</button></p>
+</form>
+</div>
+<div class="card">
+<h2>What is checked</h2>
+<table>
+<tr><th>Code</th><td>Personal-data inventory (Aadhaar, PAN, bank, health, child data…), real identifiers in source (Verhoeff/Luhn validated), personal data in logs, secrets (Gitleaks), weak hashing, tracking/AI SDKs, rights &amp; consent-withdrawal endpoints, retention, audit logging, age-gate</td></tr>
+<tr><th>Website</th><td>Trackers &amp; cookies before consent, consent banner, pre-ticked boxes, privacy notice contents (data &amp; purpose, withdrawal, rights, DPO, Board complaint), HTTPS &amp; security headers, forms collecting personal data</td></tr>
+<tr><th>Manual</th><td>Organisational obligations (contracts, breach SOP, SDF duties…) listed as an attestation checklist</td></tr>
+</table>
+{% if recent %}<h2 style="margin-top:18px">Recent scans</h2><table>{% for j in recent %}<tr><td><a href="/scan/{{ j.id }}">{{ j.label }}</a></td><td>{{ j.status }}</td></tr>{% endfor %}</table>{% endif %}
+</div></div>
+<p class="disc">Indicators only — not legal advice and not a certification of compliance.</p>
+</main></body></html>

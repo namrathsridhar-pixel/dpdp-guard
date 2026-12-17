@@ -1,0 +1,69 @@
+# DPDP Guard
+
+DPDP Guard scans a **GitHub repository** and/or a **live website** and maps what it finds to India's
+**Digital Personal Data Protection Act, 2023** and **DPDP Rules, 2025**. It shows the result as a dashboard and
+lets you download it as a PDF or JSON report.
+
+> Indicators only. Not legal advice and not a certification of compliance. The obligation mapping is a draft pending legal review.
+
+## What it checks
+- **Obligation register:** 52 atomic Data Fiduciary obligations (`rulepack/obligations.yaml`).
+  - 25 are checked automatically (code or website).
+  - 27 are listed as a manual attestation checklist.
+- **Code:**
+  - Personal-data inventory
+  - Real Aadhaar/PAN/card/mobile values (Verhoeff/Luhn validated)
+  - Personal data in logs
+  - Secrets (Gitleaks)
+  - Weak hashing
+  - Tracking/AI SDKs
+  - Rights and consent-withdrawal endpoints
+  - Retention, audit logging, log retention
+  - Child data without age gate
+- **Website:**
+  - Trackers and cookies before consent
+  - Consent banner and pre-ticked boxes
+  - Privacy notice contents: data and purpose, withdrawal, rights, DPO, Data Protection Board
+  - HTTPS and security headers
+  - Forms collecting personal data
+
+## Run locally
+```bash
+pip install -e .
+playwright install chromium        # skip if Chromium is already available (set CHROMIUM_PATH)
+# install gitleaks: https://github.com/gitleaks/gitleaks/releases
+dpdp-guard web                     # http://127.0.0.1:8000
+```
+
+CLI:
+```bash
+dpdp-guard scan --repo https://github.com/org/repo --url https://www.example.in --out dpdp-report
+```
+
+Docker:
+```bash
+docker build -t dpdp-guard .
+docker run -p 8000:8000 dpdp-guard
+```
+
+## Try it with the demo samples
+```bash
+dpdp-guard scan --repo demo/sample-app --out dpdp-report      # seeded code violations (see EXPECTED.md)
+python -m http.server 8765 -d demo/sample-site &
+DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8765/ --out dpdp-report-site
+```
+
+## Project layout (spec-driven)
+| Path | Contents |
+|---|---|
+| `specs/` | Constitution, requirements, design, tasks. These are the source of truth: update them in the same PR as the code |
+| `rulepack/` | Versioned DPDP layer: the obligations, the rules, and the detection dictionaries |
+| `src/dpdp_guard/` | Scanners, the DPDP engine, the web app and the CLI |
+| `demo/` | A sample app and a sample site with deliberately seeded issues |
+| `tests/` | Validator tests and acceptance tests |
+
+## Security notes
+- Private-repo tokens are used only for `git clone`. They are never stored or shown.
+- Clones are deleted after each scan.
+- The web app refuses private and internal addresses unless `DPDP_ALLOW_PRIVATE=1` is set.
+- Identifier values are masked in every output.

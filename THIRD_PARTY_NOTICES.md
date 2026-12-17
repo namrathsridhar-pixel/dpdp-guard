@@ -1,0 +1,20 @@
+# Third-party components
+
+DPDP Guard is MIT licensed. It runs the following open-source components **unmodified, as separate programs or libraries**.
+Licences must be re-checked before each release (constitution §6, `specs/03-tasks.md`).
+
+| Component | Use | Licence |
+|---|---|---|
+| Gitleaks | Secret detection (subprocess) | MIT |
+| Playwright for Python | Browser automation, PDF rendering | Apache-2.0 |
+| Chromium | Headless browser | BSD-3-Clause and others |
+| FastAPI | Web framework | MIT |
+| Uvicorn | ASGI server | BSD-3-Clause |
+| Jinja2 | Templates | BSD-3-Clause |
+| PyYAML | Rule pack loading | MIT |
+| python-multipart | Form parsing | Apache-2.0 |
+| Git | Repository cloning (subprocess) | GPL-2.0 (separate program, not linked) |
+
+Tracker list in `rulepack/dictionaries/website.yaml` is curated by this project (no third-party list included).
+
+Avoided for licence reasons: Bearer CLI (Elastic License 2.0), TruffleHog (AGPL-3.0), DuckDuckGo Tracker Radar (CC BY-NC-SA), Semgrep Registry rules (Semgrep Rules License).

@@ -1,0 +1,177 @@
+"""Website scanner (FR-3): Playwright/Chromium, no interaction -> signals."""
+import base64
+import os
+from urllib.parse import urljoin, urlparse
+
+from .. import rulepack
+from ..masking import mask_text
+
+TRACKER_COOKIE_PREFIXES = ("_ga", "_gid", "_gat", "_gcl", "_fbp", "_fbc", "_hj", "_clck", "_clsk", "mp_", "ajs_",
+                           "_uetsid", "_uetvid", "__utm", "_tt_", "_pin_", "li_", "bcookie", "IDE", "test_cookie")
+
+BANNER_JS = """(phrases) => {
+  const out = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const st = getComputedStyle(el);
+    const idc = ((el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '')).toLowerCase();
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    const candidate = st.position === 'fixed' || st.position === 'sticky' || role.includes('dialog')
+      || /cookie|consent|gdpr|cmp|onetrust|didomi|cookiebot/.test(idc);
+    if (!candidate || st.display === 'none' || st.visibility === 'hidden') continue;
+    const t = (el.innerText || '').toLowerCase();
+    if (t.length > 0 && t.length < 4000 && phrases.some(p => t.includes(p))) { out.push(t.slice(0, 200)); break; }
+  }
+  return out;
+}"""
+
+CHECKBOX_JS = """() => [...document.querySelectorAll('input[type=checkbox]')].filter(c => c.checked).map(c => {
+  const lab = (c.id && document.querySelector('label[for="' + c.id + '"]')) || c.closest('label') || c.parentElement;
+  return ((lab && lab.innerText) || c.name || '').trim().slice(0, 200);
+})"""
+
+FORMS_JS = """(hints) => [...document.querySelectorAll('form')].map((f, i) => {
+  const fields = [...f.querySelectorAll('input,select,textarea')].map(e =>
+    [e.type, e.name, e.id, e.placeholder, e.getAttribute('autocomplete'), e.getAttribute('aria-label')].join(' ').toLowerCase());
+  const pii = hints.filter(h => fields.some(x => x.includes(h)));
+  return {index: i, action: f.getAttribute('action') || '', pii};
+}).filter(f => f.pii.length)"""
+
+LINKS_JS = """() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
+
+
+def _launch(p):
+    exe = os.environ.get("CHROMIUM_PATH") or ("/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None)
+    kw = {"args": ["--no-sandbox"]}
+    if exe:
+        kw["executable_path"] = exe
+    return p.chromium.launch(**kw)
+
+
+def normalise(url: str) -> str:
+    url = url.strip()
+    if not urlparse(url).scheme:
+        url = "https://" + url
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError("Website URL must be http(s)://host")
+    if os.environ.get("DPDP_ALLOW_PRIVATE") != "1":
+        import ipaddress, socket
+        try:
+            ips = {i[4][0] for i in socket.getaddrinfo(u.hostname, None)}
+        except socket.gaierror:
+            raise ValueError(f"Cannot resolve {u.hostname}")
+        if any(not ipaddress.ip_address(ip).is_global for ip in ips):
+            raise ValueError("Private/internal addresses are not allowed (set DPDP_ALLOW_PRIVATE=1 for local testing)")
+    return url
+
+
+def scan_website(url: str) -> dict:
+    from playwright.sync_api import sync_playwright
+
+    rp = rulepack.load()
+    cfg = rp["website"]
+    url = normalise(url)
+    signals, skipped, errors = [], set(), []
+    add = lambda rule, ev: signals.append({"rule_id": rule, "evidence": ev})
+
+    with sync_playwright() as p:
+        browser = _launch(p)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, ignore_https_errors=True,
+                                  user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.0 Chrome/130 Safari/537.36")
+        page = ctx.new_page()
+        requests = []
+        page.on("request", lambda r: requests.append(r.url))
+        try:
+            resp = page.goto(url, wait_until="load", timeout=45000)
+        except Exception as e:
+            browser.close()
+            raise RuntimeError(f"Could not load {url}: {str(e).splitlines()[0]}")
+        try:
+            page.wait_for_load_state("networkidle", timeout=8000)
+        except Exception:
+            pass
+        page.wait_for_timeout(1500)
+
+        final_url = page.url
+        headers = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}
+        shot = base64.b64encode(page.screenshot(type="jpeg", quality=55)).decode()
+
+        # HTTPS + headers
+        if urlparse(final_url).scheme != "https":
+            add("WEB-SEC-001", {"url": final_url, "snippet": "Page served over plain HTTP"})
+        missing = [h for h in cfg["security_headers"] if h not in headers]
+        if missing:
+            add("WEB-SEC-002", {"url": final_url, "snippet": "Missing: " + ", ".join(missing)})
+
+        # Trackers (before any interaction) + cookies
+        site_host = urlparse(final_url).hostname or ""
+        trackers = {}
+        for r in requests:
+            low = r.lower()
+            for key, name in cfg["trackers"].items():
+                if key in low and key not in site_host:
+                    trackers.setdefault(name, urlparse(r).hostname)
+        cookies = [{"name": c["name"], "domain": c["domain"],
+                    "tracker": c["name"].startswith(TRACKER_COOKIE_PREFIXES),
+                    "third_party": site_host not in c["domain"].lstrip(".") and c["domain"].lstrip(".") not in site_host}
+                   for c in ctx.cookies()]
+        tracker_cookies = [c for c in cookies if c["tracker"] or c["third_party"]]
+        for name, host in trackers.items():
+            add("WEB-CON-001", {"url": host, "snippet": f"{name} loaded on first page view, before any consent"})
+
+        banner = page.evaluate(BANNER_JS, cfg["consent_banner"])
+        if trackers or tracker_cookies:
+            if not banner:
+                add("WEB-CON-002", {"url": final_url, "snippet": f"{len(trackers)} tracker(s), {len(tracker_cookies)} non-essential cookie(s), no consent banner detected"})
+        else:
+            skipped.add("WEB-CON-002")
+
+        for label in page.evaluate(CHECKBOX_JS):
+            if any(w in label.lower() for w in cfg["consent_checkbox_words"]):
+                add("WEB-CON-003", {"url": final_url, "snippet": mask_text(label)})
+
+        forms = page.evaluate(FORMS_JS, cfg["pii_input_hints"])
+        for f in forms:
+            add("WEB-INV-001", {"url": final_url, "snippet": f"Form #{f['index'] + 1} collects: " + ", ".join(f["pii"])})
+
+        # Privacy notice
+        links = page.evaluate(LINKS_JS)
+        cand = [l for l in links if any(k in (l["text"] + " " + l["href"].lower()) for k in cfg["privacy_link"])
+                and l["href"].startswith("http")]
+        cand.sort(key=lambda l: (site_host.split(".")[-2:] != (urlparse(l["href"]).hostname or "").split(".")[-2:],
+                                 "privacy" not in l["text"]))
+        privacy_url, notice_text, notice_lang = None, "", ""
+        for l in cand[:3]:
+            try:
+                page.goto(l["href"], wait_until="load", timeout=30000)
+                page.wait_for_timeout(800)
+                notice_text = page.inner_text("body").lower()
+                notice_lang = (page.evaluate("document.documentElement.lang") or "").lower()
+                if len(notice_text) > 500:
+                    privacy_url = page.url
+                    break
+            except Exception:
+                continue
+        notice_rules = ["WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-NOT-005", "WEB-NOT-006",
+                        "WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004"]
+        if not privacy_url:
+            add("WEB-NOT-001", {"url": final_url, "snippet": "No privacy notice link found on the landing page"})
+            skipped.update(notice_rules)
+        else:
+            for rule, phrases in cfg["notice_phrases"].items():
+                if not any(ph in notice_text for ph in phrases):
+                    add(rule, {"url": privacy_url, "snippet": "None of: " + ", ".join(phrases[:4])})
+            if notice_lang and notice_lang.split("-")[0] not in cfg["indian_langs"]:
+                add("WEB-NOT-006", {"url": privacy_url, "snippet": f"Notice language: {notice_lang}"})
+        browser.close()
+
+    return {
+        "signals": signals, "skipped": skipped, "errors": errors,
+        "inventory": {
+            "final_url": final_url, "privacy_url": privacy_url, "consent_banner": bool(banner),
+            "trackers": [{"name": n, "host": h} for n, h in trackers.items()],
+            "cookies": cookies, "forms": forms,
+            "headers_present": [h for h in cfg["security_headers"] if h in headers],
+            "requests": len(requests), "screenshot": shot,
+        },
+    }

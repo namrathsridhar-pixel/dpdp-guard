@@ -1,0 +1,13 @@
+FROM mcr.microsoft.com/playwright/python:v1.49.0-noble
+ARG GITLEAKS_VERSION=8.21.2
+RUN apt-get update && apt-get install -y --no-install-recommends git curl && rm -rf /var/lib/apt/lists/* \
+ && curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz \
+    | tar -xz -C /usr/local/bin gitleaks
+WORKDIR /app
+COPY pyproject.toml ./
+COPY src ./src
+COPY rulepack ./rulepack
+RUN pip install --no-cache-dir .
+ENV DPDP_RULEPACK=/app/rulepack PORT=8000
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn dpdp_guard.app:app --host 0.0.0.0 --port ${PORT}"]

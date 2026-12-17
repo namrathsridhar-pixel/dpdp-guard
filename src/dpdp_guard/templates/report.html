@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPDP Guard report</title>{% include "_style.html" %}
+<style>
+.ring{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;margin:auto}
+.ring div{width:104px;height:104px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center}
+.ring b{font-size:32px;line-height:1}.theme td:first-child{font-weight:600}
+</style></head><body>
+{% set sc = r.score %}{% set col = '#b0b8c8' if sc is none else ('#1a7f37' if sc >= 75 else ('#e65100' if sc >= 50 else '#c62828')) %}
+<header><div class="logo">DPDP <span>Guard</span></div><div class="tag">Readiness report</div>
+{% if not printable %}<nav><a href="/">New scan</a></nav>{% endif %}</header>
+<main>
+<div class="card">
+<div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+<div class="ring" style="background:conic-gradient({{ col }} {{ (sc or 0) * 3.6 }}deg,#eef1f6 0)"><div><span><b>{{ sc if sc is not none else '–' }}</b><br><span class="muted" style="font-size:11px">readiness / 100</span></span></div></div>
+<div style="flex:1;min-width:280px">
+<h1>DPDP readiness report</h1>
+{% if r.meta.repo_url %}<div><span class="muted">Repository:</span> <span class="mono">{{ r.meta.repo_url }}</span>{% if r.stats.repo %} <span class="muted">· {{ r.stats.repo.files_scanned }} files, {{ '{:,}'.format(r.stats.repo.lines) }} lines</span>{% endif %}</div>{% endif %}
+{% if r.meta.site_url %}<div><span class="muted">Website:</span> <span class="mono">{{ r.meta.site_url }}</span></div>{% endif %}
+<div class="muted">Scanned {{ r.meta.scanned_at }} · DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }}</div>
+{% if not printable and scan_id %}<p class="noprint" style="margin-top:12px"><a class="btn" href="/scan/{{ scan_id }}/report.pdf">Download PDF</a> <a class="btn ghost" href="/scan/{{ scan_id }}/report.json">Download JSON</a></p>{% endif %}
+</div></div>
+{% for e in r.errors %}<p class="snip" style="color:#c62828;margin-top:10px">⚠ {{ e }}</p>{% endfor %}
+</div>
+
+<div class="grid g4">
+{% for s in ['BLOCKER','CRITICAL','MAJOR','MINOR'] %}<div class="card kpi"><div class="v" style="color:var(--{{ s|lower }})">{{ r.severity_counts[s] }}</div><div class="l">{{ s|title }} findings</div></div>{% endfor %}
+</div>
+
+{% set oc = r.obligation_counts %}
+<div class="card">
+<h2>DPDP obligations ({{ r.obligations|length }})</h2>
+<p class="muted" style="margin-top:-6px">
+<span class="pill PASS">PASS {{ oc.get('PASS',0) }}</span> <span class="pill FAIL">FAIL {{ oc.get('FAIL',0) }}</span>
+<span class="pill NOT_EVALUATED">NOT EVALUATED {{ oc.get('NOT_EVALUATED',0) }}</span> <span class="pill MANUAL">MANUAL {{ oc.get('MANUAL',0) }}</span>
+&nbsp;Score counts only automatically evaluated obligations, weighted by severity.</p>
+<table class="theme"><tr><th>Theme</th><th>Status</th><th style="width:40%">Obligations</th></tr>
+{% for theme, c in r.themes.items() %}{% set tot = c.values()|sum %}
+<tr><td>{{ theme }}</td><td><div class="bar">{% for st,colr in [('PASS','#1a7f37'),('FAIL','#c62828'),('NOT_EVALUATED','#b0b8c8'),('MANUAL','#6b7a99')] %}{% if c.get(st) %}<i style="width:{{ 100*c[st]/tot }}%;background:{{ colr }}" title="{{ st }} {{ c[st] }}"></i>{% endif %}{% endfor %}</div></td>
+<td>{% for o in r.obligations if o.theme == theme %}<span class="pill {{ o.status }}" title="{{ o.ref }} — {{ o.summary }}">{{ o.id }}</span> {% endfor %}</td></tr>
+{% endfor %}</table>
+<details {% if printable %}open{% endif %} style="margin-top:12px"><summary><b>Obligation register detail</b></summary>
+<table><tr><th>ID</th><th>Obligation</th><th>Reference</th><th>Check</th><th>Status</th></tr>
+{% for o in r.obligations %}<tr><td>{{ o.id }}</td><td>{{ o.summary }}{% if o.failed_rules %}<br><span class="muted">Failed: {{ o.failed_rules|join(', ') }}</span>{% endif %}</td><td class="mono">{{ o.ref }}</td><td>{{ o.check }}</td><td><span class="pill {{ o.status }}">{{ o.status|replace('_',' ') }}</span></td></tr>{% endfor %}
+</table></details>
+</div>
+
+<div class="card">
+<h2>Findings ({{ r.findings|length }})</h2>
+{% if not r.findings %}<p class="muted">No findings.</p>{% endif %}
+{% set ns = namespace(prev='') %}
+<table><tr><th>Severity</th><th>Rule</th><th>Evidence</th><th>DPDP ref</th></tr>
+{% for f in r.findings %}
+<tr><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td>
+<td><b>{{ f.title }}</b><br><span class="muted mono">{{ f.rule_id }}{% if f.obligations %} → {{ f.obligations|join(', ') }}{% endif %}</span>
+{% if f.rule_id != ns.prev %}<div class="muted" style="font-size:12px;margin-top:3px">Fix: {{ f.remediation }}</div>{% endif %}</td>
+<td>{% set e = f.evidence %}{% if e.file %}<span class="mono">{{ e.file }}{% if e.line %}:{{ e.line }}{% endif %}</span><br>{% elif e.url %}<span class="mono">{{ e.url }}</span><br>{% endif %}
+{% if e.snippet %}<span class="snip mono">{{ e.snippet }}</span>{% endif %}{% if e.categories %} <span class="muted">[{{ e.categories|join(', ') }}]</span>{% endif %}</td>
+<td class="mono">{{ f.ref|join(', ') }}</td></tr>
+{% set ns.prev = f.rule_id %}{% endfor %}</table>
+</div>
+
+{% set repo = r.inventory.get('repo') %}{% set web = r.inventory.get('website') %}
+{% if repo %}<div class="card"><h2>Personal-data inventory (code)</h2>
+{% if repo.pii_fields %}<table><tr><th>Category</th><th>Occurrences</th><th>Example identifiers</th><th>Files</th></tr>
+{% for p in repo.pii_fields %}<tr><td>{{ p.label }} {% if p.sensitive %}<span class="pill CRITICAL">sensitive</span>{% endif %}{% if p.child %} <span class="pill MAJOR">child</span>{% endif %}</td><td>{{ p.occurrences }}</td><td class="mono">{{ p.fields|join(', ') }}</td><td class="mono" style="font-size:11px">{{ p.files|join(', ') }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No personal-data fields detected.</p>{% endif %}
+{% if repo.sdks %}<h2 style="margin-top:14px">Third-party SDKs (processors)</h2><table><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Manifest</th></tr>
+{% for s in repo.sdks %}<tr><td>{{ s.name }}</td><td>{{ s.kind }}</td><td>{{ 'yes' if s.tracking else 'no' }}</td><td class="mono">{{ s.manifest }}</td></tr>{% endfor %}</table>{% endif %}
+</div>{% endif %}
+
+{% if web %}<div class="card"><h2>Website observations</h2>
+<div class="grid g2"><div>
+<table>
+<tr><th>Final URL</th><td class="mono">{{ web.final_url }}</td></tr>
+<tr><th>Privacy notice</th><td class="mono">{{ web.privacy_url or 'not found' }}</td></tr>
+<tr><th>Consent banner</th><td>{{ 'detected' if web.consent_banner else 'not detected' }}</td></tr>
+<tr><th>Requests on load</th><td>{{ web.requests }}</td></tr>
+<tr><th>Security headers</th><td>{{ web.headers_present|join(', ') or 'none' }}</td></tr>
+<tr><th>Trackers before consent</th><td>{% for t in web.trackers %}{{ t.name }} <span class="muted mono">({{ t.host }})</span><br>{% else %}none{% endfor %}</td></tr>
+<tr><th>Cookies set</th><td>{{ web.cookies|length }} ({{ web.cookies|selectattr('tracker')|list|length }} tracking)</td></tr>
+</table></div>
+<div>{% if web.screenshot %}<img alt="Landing page screenshot" src="data:image/jpeg;base64,{{ web.screenshot }}" style="width:100%;border:1px solid var(--line);border-radius:6px">{% endif %}</div></div>
+{% if web.cookies %}<details {% if printable %}open{% endif %}><summary><b>Cookies</b></summary><table><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third-party</th></tr>
+{% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono">{{ c.domain }}</td><td>{{ 'yes' if c.tracker }}</td><td>{{ 'yes' if c.third_party }}</td></tr>{% endfor %}</table></details>{% endif %}
+</div>{% endif %}
+
+<div class="card"><h2>Manual attestation checklist</h2>
+<p class="muted" style="margin-top:-6px">These obligations cannot be verified from code or a website. Collect evidence for each.</p>
+<table><tr><th style="width:24px"></th><th>ID</th><th>Obligation</th><th>Reference</th></tr>
+{% for o in r.obligations if o.status == 'MANUAL' %}<tr><td>☐</td><td>{{ o.id }}</td><td>{{ o.summary }}</td><td class="mono">{{ o.ref }}</td></tr>{% endfor %}</table></div>
+
+<p class="disc">{{ r.disclaimer }}</p>
+</main></body></html>

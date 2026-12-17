@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">{% if job.status == 'running' %}<meta http-equiv="refresh" content="2">{% endif %}
+<title>Scanning… · DPDP Guard</title>{% include "_style.html" %}</head><body>
+<header><div class="logo">DPDP <span>Guard</span></div><nav><a href="/">New scan</a></nav></header>
+<main><div class="card">
+{% if job.status == 'error' %}<h1>Scan failed</h1><p class="snip">{{ job.error }}</p>
+{% else %}<h1>Scanning…</h1><p class="muted">{{ job.label }}</p><p>{{ job.step }}</p><p class="muted">This page refreshes automatically.</p>{% endif %}
+</div></main></body></html>
