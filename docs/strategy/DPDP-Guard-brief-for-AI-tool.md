@@ -1,10 +1,33 @@
-# DPDP Guard: product analysis and context pack
+# DPDP Guard: brief for the AI review tool
 
-Purpose: use this file to decide what DPDP Guard becomes. It is also the brief for anyone, human or AI agent, who joins the work. Status: **draft for discussion**. Nothing in it is built yet unless it says so.
+**Read this whole file first.** It is the only context you need. Your output is three things:
+1. An honest understanding of your own approach compared with ours.
+2. **Corrections** to what DPDP Guard has built so far.
+3. A **new sequenced roadmap**, including your decision on how the law should be modelled (Part C).
+
+Rules for you:
+- Cite file paths or links for every claim.
+- Keep "observed in code" separate from "claimed in a README".
+- Keep facts separate from opinion.
+- Never send secrets or personal data anywhere.
+- Put conclusions first.
+
+Contents:
+- **Part A:** product context, USP, competitors and direction.
+- **Part B:** questions about your own approach.
+- **Part C:** decide the obligation model.
+- **Part D:** corrections and the roadmap you must produce.
+- **Part E:** output format.
 
 ---
 
-## 1. Context: what exists today (v1.3)
+# Part A: Product context and analysis
+
+Our current state and thinking. Challenge any of it.
+
+---
+
+## A.1. Context: what exists today (v1.3)
 
 | Area | State |
 |---|---|
@@ -21,7 +44,7 @@ Purpose: use this file to decide what DPDP Guard becomes. It is also the brief f
 
 ---
 
-## 2. What the buyer is really paying for: assurance
+## A.2. What the buyer is really paying for: assurance
 
 A compliance buyer (DPO, CFO, founder) is not buying scans. They are buying the ability to **say with confidence, and prove to the Data Protection Board, an auditor or a client, that every duty is handled**.
 
@@ -37,7 +60,7 @@ Assurance needs five things. A scanner alone gives only the first two.
 
 ---
 
-## 3. "Why not just ask ChatGPT or Claude whether I am DPDP compliant?"
+## A.3. "Why not just ask ChatGPT or Claude whether I am DPDP compliant?"
 
 This is the most important question. A general AI agent today can:
 - explain the law, draft a privacy notice, fill in a questionnaire, and read a policy you paste in.
@@ -58,7 +81,7 @@ So the line is: **an AI chat gives an opinion; DPDP Guard gives evidence.** We u
 
 ---
 
-## 4. The ClearTax lesson
+## A.4. The ClearTax lesson
 
 What ClearTax got right, and how it maps to DPDP:
 
@@ -76,7 +99,7 @@ People pay because it turns a scary legal task into **a guided path that ends in
 
 ---
 
-## 5. Competitor approaches (December 2026)
+## A.5. Competitor approaches (December 2026)
 
 | Group | Examples | Approach | Weakness we can exploit |
 |---|---|---|---|
@@ -92,7 +115,7 @@ People pay because it turns a scary legal task into **a guided path that ends in
 
 ---
 
-## 6. Covering all 52 duties end to end
+## A.6. Covering all 52 duties end to end
 
 Today: 25 automatic and 27 manual. Target: **no duty left as "manual, no help"**. Each duty gets one or more of these methods:
 
@@ -110,7 +133,7 @@ Status per duty becomes: **Proved (system) · Proved (document) · Attested · F
 
 ---
 
-## 7. Database scanning (core feature): first design thoughts
+## A.7. Database scanning (core feature): first design thoughts
 
 - **Connect:** Postgres and MySQL first, then SQL Server, Oracle and MongoDB, then warehouses (BigQuery, Snowflake). Use a read-only user. Credentials stay in the customer's vault and are never stored by us.
 - **Find:** read the schema (table and column names, types and comments). **Sample** N rows per column (configurable, default 100), validate the values with our Indian validators, and add Presidio NER for names and addresses in free text.
@@ -126,7 +149,7 @@ Status per duty becomes: **Proved (system) · Proved (document) · Attested · F
 
 ---
 
-## 8. Where AI goes (and where it must not)
+## A.8. Where AI goes (and where it must not)
 
 | Use AI for | Do not use AI for |
 |---|---|
@@ -141,7 +164,7 @@ AI rules: always show the source text it used, give a confidence level, have a h
 
 ---
 
-## 9. Proposed product shape
+## A.9. Proposed product shape
 
 1. **Connect:** website, repos, databases, cloud, documents.
 2. **Discover:** automatic scans build the data map.
@@ -155,7 +178,7 @@ Possible tiers: Free (website scan), Team (code + website + database in CI), Bus
 
 ---
 
-## 10. Risks
+## A.10. Risks
 
 - **Liability:** never claim "you are compliant". Say "evidence shows X of 52 duties met", with a disclaimer and a lawyer-reviewed method.
 - **Name clash** with DPDPGuard.ai: rename.
@@ -166,7 +189,7 @@ Possible tiers: Free (website scan), Team (code + website + database in CI), Bus
 
 ---
 
-## 11. Open questions for the product owner
+## A.11. Open questions for the product owner
 
 1. Target customer first: SMEs and startups, mid-market, or enterprise? (This changes price, setup and sales.)
 2. Hosted SaaS, self-hosted, or both? Can customers' databases be reached only through an on-premises agent?
@@ -178,17 +201,188 @@ Possible tiers: Free (website scan), Team (code + website + database in CI), Bus
 
 ---
 
-## 12. Next research (in progress)
+## A.12. Next research (in progress)
 
-- [ ] Study the AI tool repository the product owner will attach: its architecture, prompts, grounding and how it differs from our approach.
+- [ ] This review (you).
 - [ ] Hands-on trial of ztrust, Consently, Privado open source, and DPDP Compass on our demo targets.
 - [ ] Check the piicatcher and Presidio licences and their India recognisers.
 - [ ] Check DPDPGuard.ai's scope and the trademark situation.
-- [ ] Map each of the 52 duties to the method(s) in §6 (a draft table to go into `obligations.yaml` as `methods:`).
+- [ ] Map each of the 52 duties to the method(s) in A.6 (a draft table to go into `obligations.yaml` as `methods:`).
 
-## Sources
+## A.13. Sources
 - Competitor and market: itvoice.in (Top 7 Indian DPDP tools 2026); redacto.ai/blogs/dpdpa-compliance-tools; qverlabs.com; datadefend.in; sprinto.com/frameworks/dpdp; community.vanta.com (DPDP not supported); cbinsights.com/company/drata.
 - AI tools: ai.icai.org/usecases_details.php?id=304 (DPDP Compass); cxotoday.com (BharatLaw AI launches DPDPGuard.ai); briefglance.com (Cross Identity VISHWAAS); oneindia.com (ComplyDP).
 - Database and open source: github.com/tokern/piicatcher; microsoft.github.io/presidio; privado.ai (open source launch); ethyca.com/developer-hub.
 - Website scanners: ztrust-dpdp-scanner.onrender.com; Consently; tribuneindia.com (96% of sites study).
 - Consent manager threshold: india-briefing.com.
+
+---
+
+# Part B: Describe your own approach (facts only, with file paths)
+
+Answer these about **your own** tool, so the comparison with ours is grounded.
+
+1. **Problem and user:** Who is it for, and what result does the user get?
+2. **Input:** Does it work from a questionnaire, uploaded documents, live scans or integrations? Which of its inputs are self-declared and which are observed?
+3. **Architecture:** What are the main modules? How does data flow from input to output?
+4. **AI usage:**
+   - Which model or provider does it use?
+   - What are its prompts? Point to the prompt files.
+   - How is the AI grounded? Look for retrieval over the law text, citations and fixed templates.
+   - Does the AI decide pass/fail, or only explain and draft?
+   - How does it limit hallucinated sections of the law?
+5. **Law coverage:**
+   - How does it break down the Act and Rules?
+   - How many duties does it have?
+   - Does it quote the gazette text, and does it cover the Rules 2025 dates?
+6. **Repeatability:** Does the same input give the same output? Is there an audit log of prompts and answers?
+7. **Data safety:**
+   - Does customer personal data go to an external model?
+   - Is there redaction or an on-premises option?
+   - How are secrets handled?
+8. **Output:** What does the report look like, and what is the evidence format? Can someone other than the user verify it?
+9. **Workflows:** Does it handle rights requests, grievances, breaches or consent records, or only assess?
+10. **Quality:** What do its tests, licence, dependencies, maturity and known gaps look like?
+
+---
+
+# Part C: Is the 52-obligation approach right? (you decide)
+
+Today's model has 52 "obligations". They are our own breakdown of the Act and Rules, in 12 themes: Notice, Consent, Legitimate uses, General, Security, Breach, Retention, DPO and grievance, Children, Principal rights, Significant Data Fiduciary, Cross-border. Each obligation has a section or rule reference, the gazette quote and a check type (`website`, `code`, `code+website`, `manual`). Rules link to obligations, and the score is weighted by obligation. **No lawyer has reviewed this breakdown yet.**
+
+**Your task:**
+1. Judge whether a flat list of 52 duties is the best model for **assurance**. Consider these alternatives, or a mix of them:
+   - **Clause-by-clause:** every section and sub-rule is a line item, with nothing interpreted.
+   - **Control framework:** like ISO 27701 or SOC 2. Controls map to clauses, one control can cover several clauses, and controls are evidence-friendly.
+   - **Data lifecycle:** collect, use, store, share, erase, breach. Easy for engineers to follow.
+   - **Applicability-driven:** questions first (Are you a Significant Data Fiduciary? Do you process children's data? Do you use processors? Do you transfer data abroad?), then only the duties that apply.
+   - **Risk-weighted:** ordered by penalty in the Schedule (for example ₹250 crore for security safeguards) and by likelihood.
+   - **Persona or role views:** one model, shown differently to the DPO, engineering and the website owner.
+2. Check our 52: what is missing, double-counted, wrongly split, wrongly referenced, or wrongly marked as automatic or manual?
+3. Recommend the model, with reasons, and show how it maps from the current 52. **Keep the IDs stable or provide a migration table**, because rules, reports and tests depend on them.
+4. Say how the chosen model supports the per-duty statuses: Proved (system), Proved (document), Attested, Failing, Not applicable (with reason).
+
+## Current 52 obligations
+
+| ID | Theme | Summary | Reference | Check |
+|---|---|---|---|---|
+| N1 | Notice | Give a notice at or before requesting consent | s.5(1) | website |
+| N2 | Notice | Itemised description of personal data and specified purpose | s.5(1)(i), Rule 3(b) | website |
+| N3 | Notice | Manner of withdrawing consent | s.5(1)(ii), Rule 3(c)(i) | website |
+| N4 | Notice | Manner of exercising data principal rights and grievance redressal | s.5(1)(ii), Rule 3(c)(ii) | website |
+| N5 | Notice | Manner of complaining to the Data Protection Board | s.5(1)(iii), Rule 3(c)(iii) | website |
+| N6 | Notice | Notice available in English or any Eighth Schedule language | s.5(3) | website |
+| N7 | Notice | Notice is standalone, clear and understandable independently | Rule 3(a) | website |
+| N8 | Notice | Notice to principals whose consent was given before the Act | s.5(2)(a) | manual |
+| C1 | Consent | Consent is free, specific, informed, unconditional, unambiguous, by clear affirmative action | s.6(1) | website |
+| C2 | Consent | Consent limited to personal data necessary for the purpose | s.6(1) | manual |
+| C3 | Consent | Withdrawal of consent as easy as giving it | s.6(4) | code+website |
+| C4 | Consent | Stop processing (and cause processors to stop) after withdrawal | s.6(6) | manual |
+| C5 | Consent | Consent request in clear and plain language, in English or an Eighth Schedule language, with contact details | s.6(3) | website |
+| C6 | Consent | Support consent managers where used | s.6(7)-(9), Rule 4 | manual |
+| C7 | Consent | Be able to prove notice and consent (consent records) | s.6(10) | code |
+| L1 | Legitimate uses | Processing without consent only for specified legitimate uses | s.7 | manual |
+| G1 | Accountability | Fiduciary responsible for processing incl. by processors | s.8(1) | manual |
+| G2 | Accountability | Engage processors only under a valid contract | s.8(2) | manual |
+| G3 | Accountability | Ensure completeness, accuracy and consistency where data used for decisions or disclosed | s.8(3) | manual |
+| G4 | Accountability | Implement appropriate technical and organisational measures | s.8(4) | manual |
+| S1 | Security safeguards | Encryption, obfuscation, masking or virtual tokens for personal data | s.8(5), Rule 6(1)(a) | code |
+| S2 | Security safeguards | Access control over computer resources | s.8(5), Rule 6(1)(b) | code+website |
+| S3 | Security safeguards | Logs, monitoring and review to detect unauthorised access | s.8(5), Rule 6(1)(c) | code |
+| S4 | Security safeguards | Measures for continued processing (backups etc.) | s.8(5), Rule 6(1)(d) | manual |
+| S5 | Security safeguards | Retain logs and personal data for detection/investigation for one year | Rule 6(1)(e) | code |
+| S6 | Security safeguards | Safeguards provided for in contracts with processors | Rule 6(1)(f) | manual |
+| S7 | Security safeguards | Technical and organisational measures to observe safeguards | Rule 6(1)(g) | manual |
+| B1 | Breach notification | Intimate each affected data principal without delay | s.8(6), Rule 7(1) | manual |
+| B2 | Breach notification | Intimate the Board without delay | s.8(6), Rule 7(2)(a) | manual |
+| B3 | Breach notification | Detailed report to the Board within 72 hours | Rule 7(2)(b) | manual |
+| R1 | Retention & erasure | Erase personal data on withdrawal / when purpose served, and cause processors to erase | s.8(7) | code |
+| R2 | Retention & erasure | Erase after prescribed period of inactivity for specified classes | s.8(8), Rule 8, Third Schedule | manual |
+| R3 | Retention & erasure | Inform principal at least 48 hours before erasure | Rule 8(2) | manual |
+| R4 | Retention & erasure | Retain processing logs for at least one year | Rule 8(3) | code |
+| D1 | Contact & grievance | Publish business contact of DPO / person who answers questions, and include it in every rights response | s.8(9), Rule 9 | website |
+| D2 | Contact & grievance | Establish an effective grievance redressal mechanism | s.8(10), s.13 | code+website |
+| K1 | Children & guardians | Verifiable parental consent before processing a child's data | s.9(1), Rule 10 | code |
+| K2 | Children & guardians | Lawful guardian consent for persons with disability | s.9(1), Rule 11 | manual |
+| K3 | Children & guardians | No processing likely to cause detrimental effect on a child | s.9(2) | manual |
+| K4 | Children & guardians | No tracking, behavioural monitoring or targeted advertising of children | s.9(3) | code |
+| P1 | Data principal rights | Right to access summary of personal data and processing | s.11 | code+website |
+| P2 | Data principal rights | Right to correction, completion, updating and erasure | s.12 | code+website |
+| P3 | Data principal rights | Respond to grievances within prescribed period (max 90 days) | s.13, Rule 14(3) | manual |
+| P4 | Data principal rights | Right to nominate | s.14 | code+website |
+| P5 | Data principal rights | Publish the means to exercise rights on website/app | Rule 14(1)(a)-(b) | website |
+| F1 | Significant Data Fiduciary | Appoint a DPO based in India | s.10(2)(a) | manual |
+| F2 | Significant Data Fiduciary | Appoint an independent data auditor | s.10(2)(b) | manual |
+| F3 | Significant Data Fiduciary | Data Protection Impact Assessment once every 12 months | s.10(2)(c)(i), Rule 13(1) | manual |
+| F4 | Significant Data Fiduciary | Annual audit and report of significant observations to the Board | s.10(2)(c)(ii), Rule 13(2) | manual |
+| F5 | Significant Data Fiduciary | Due diligence on algorithmic software | Rule 13(3) | manual |
+| F6 | Significant Data Fiduciary | Localise specified personal data as directed | Rule 13(4) | manual |
+| X1 | Cross-border transfer | No transfer to countries restricted by Central Government notification | s.16, Rule 15 | manual |
+
+---
+
+# Part D: Corrections and new roadmap
+
+## D1. Corrections to DPDP Guard
+
+For each item, give one verdict: **your approach is better / ours is better / same / different trade-off**. Give a reason and file references on both sides.
+
+1. **Obligation register:**
+   - Did they find duties we missed?
+   - Did we split or merge any wrongly?
+   - Do they have different section references?
+   - Run this check against our `rulepack/obligations.yaml` (52 duties).
+2. **Rules:** For each of our 41 rules in `rulepack/rules.yaml`, check:
+   - Is it a false positive or a false negative?
+   - Is the severity wrong?
+   - Is it linked to the wrong duty?
+   - Is there a better detection method?
+3. **Manual duties (27):** Do they turn any of these into automatic checks, AI-assisted checks or guided ones? How?
+4. **Scoring and risk:** Is their scoring more defensible or easier to explain than ours?
+5. **Report:** Which ideas would make our report clearer for the DPO, the engineering lead, the developer and the website owner?
+6. **Wording and claims:** Do we say anything that sounds like "you are compliant" or is legally risky? How do they word their disclaimers?
+7. **Architecture:** Is there anything we should change now? For example the rule pack format, the engine, storage or plug-in points for AI.
+8. **Mistakes to avoid:** What did they do badly that we should not copy?
+
+Output: a numbered list of **corrections to make now**. For each one, give the files to change and its effort (S/M/L).
+
+---
+
+## D2. New roadmap
+
+Using Parts 1 and 2 and the product analysis:
+
+1. **Reuse:**
+   - Which components or prompts can we reuse, and is the licence compatible?
+   - What should we only learn from rather than reuse?
+2. **Positioning:** After seeing their tool, is our USP still true: evidence over opinion, all 52 duties, continuous checking? If not, how should it be sharpened?
+3. **AI plan:**
+   - Where AI goes in our product: document review, guided interview, drafting, a grounded assistant, classifying database columns.
+   - The guardrails it needs: quoted source, confidence score, human acceptance, audit log, no personal data sent out.
+4. **Database scanning (core):** Does the other tool do anything here? What should our first version be?
+5. **Sequenced roadmap**, in the format of `specs/03-tasks.md`: steps in order, each with **Ask first / Do / Done when**. Cover:
+   - corrections (Part 2) first;
+   - then database scanning;
+   - then the AI guided interview and document review for the manual duties;
+   - then evidence pack and continuous monitoring;
+   - then workflows (rights requests, grievances, breaches);
+   - then pricing tiers and hosting.
+6. **Decisions needed from the product owner:** list them as questions with options.
+
+---
+
+# Part E: Output format and rules
+- Every claim needs a file path from either repo, or a source link.
+- Keep the two separate:
+  - "observed in their code" versus "their README claims";
+  - facts versus our opinion.
+- Never paste secrets or customer data from either repo.
+- Keep it lean. Specs are read by agents, so put conclusions first and details after.
+
+Deliver one markdown file containing:
+1. A summary of no more than 10 lines.
+2. Part B answers.
+3. The Part C decision with a mapping or migration table.
+4. A numbered list of corrections, each with files and effort (S/M/L).
+5. The sequenced roadmap (Ask first / Do / Done when).
+6. Decisions for the product owner, each with options.
