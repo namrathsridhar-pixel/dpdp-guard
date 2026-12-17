@@ -143,6 +143,16 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   - Tests: `tests/test_v14.py` (7 new; 24 in total pass).
   - Not done yet: one allowlist for logs and the database, and screenshots off by default. Both move to Step 15 with the evidence model.
 
+### Step 14b. Use standard open source in place of home-made parts
+- **Ask first:** Approve Presidio with pattern recognisers only (no name or address detection in v1); phonenumbers; tldextract.
+- **Do:**
+  1. Replace `validators.py` detection with Presidio Analyzer (IN_AADHAAR, IN_PAN, IN_GSTIN, IN_PASSPORT, IN_VOTER, IN_VEHICLE_REGISTRATION, credit card, email) and phonenumbers.
+  2. Mask with the same detector.
+  3. Replace the suffix list with tldextract.
+  4. Update `THIRD_PARTY_NOTICES.md`.
+- **Done when:** existing tests pass, new Indian IDs are detected, and false positives on the demo do not increase. See `docs/strategy/open-source-stack.md`.
+- **Status:** ☐
+
 ### Step 15. Correct the law and evidence model
 - **Ask first:** Who owns legal review? Which actors are supported at launch?
 - **Do:**
