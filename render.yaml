@@ -1,0 +1,18 @@
+# One-click deploy on Render: Dashboard -> New -> Blueprint -> select this repo.
+services:
+  - type: web
+    name: dpdp-guard
+    runtime: docker
+    plan: starter            # Chromium needs > 512 MB RAM; the free plan is too small
+    healthCheckPath: /healthz
+    envVars:
+      - key: DPDP_PASSWORD   # protects the public link; set the value in the Render dashboard
+        sync: false
+      - key: DPDP_WORKERS
+        value: "1"
+      - key: DPDP_RATE_PER_HOUR
+        value: "20"
+    disk:
+      name: data
+      mountPath: /data       # keeps scan history across deploys
+      sizeGB: 1

@@ -7,7 +7,8 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY rulepack ./rulepack
-RUN pip install --no-cache-dir .
-ENV DPDP_RULEPACK=/app/rulepack PORT=8000
+# Pin Playwright to the version whose Chromium ships in the base image
+RUN pip install --no-cache-dir . "playwright==1.49.0"
+ENV DPDP_RULEPACK=/app/rulepack DPDP_DB=/data/dpdp-guard.db PORT=8000
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn dpdp_guard.app:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "mkdir -p /data && uvicorn dpdp_guard.app:app --host 0.0.0.0 --port ${PORT}"]
