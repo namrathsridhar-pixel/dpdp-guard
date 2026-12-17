@@ -177,14 +177,15 @@ Every build step ends the same way: tests pass, the affected screen is checked o
 - **Done when:** a new organisation signs in with SSO, completes Stages 1–3, and sees applicable and not-applicable duties with their reasons.
 - **Status:** ☐
 
-### Step 17. Read-only database discovery
-- **Ask first:** Which pilot database? Are aggregate queries and opt-in sampling permitted?
-- **Do:**
-  1. Customer agent with PostgreSQL metadata, then bounded sampling, then MySQL.
-  2. No raw values leave the agent; small counts are suppressed.
-  3. No AI-generated SQL and no auto-delete.
-  4. Link one field from form to code to column to purpose.
-- **Done when:** the agent respects scope and budgets, there are no writes or exported values, and precision and recall are published on fixtures.
+### Step 17. Read-only database discovery (built for lakhs to crores of rows)
+- **Ask first:** Which pilot database? Are opt-in sampling and aggregate queries permitted? What scan window, concurrency and budgets? Is a read replica available?
+- **Do:** follow `docs/strategy/database-scan-performance.md`.
+  1. Four passes: metadata, then statistics, then sample (`TABLESAMPLE` / primary-key range), then aggregates on confirmed columns.
+  2. Protections: read-only, statement and lock timeouts, concurrency of 2, load guard, budgets, stop button.
+  3. Streaming, worker pools, early stop and incremental re-scans.
+  4. SQLAlchemy reflection; PostgreSQL first, then MySQL.
+  5. Store only counts and masked examples, written in bulk.
+- **Done when:** the benchmark meets the targets: 500 tables in under 10 minutes, under 5 seconds per 1-crore-row table, under 5% extra CPU on the source, no blocked writers, under 500 MB of memory, and a re-scan with no changes in under 1 minute. Also: no writes and no raw values leave the agent, and precision and recall are published.
 - **Status:** ☐
 
 ### Step 18. Guided evidence and documents (no AI model)
