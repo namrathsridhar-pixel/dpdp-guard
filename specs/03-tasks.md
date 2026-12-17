@@ -1,4 +1,4 @@
-# DPDP Guard — Tasks
+# DPDP Guard — Tasks (rule pack 1.3.0, app 1.3.0)
 
 ## v1.0 demo
 - [x] T1 Specs: requirements, design, tasks — all
@@ -33,17 +33,27 @@
 - [x] T24 Obligation detail view: law → checks → evidence — US-2.4
 - [x] T25 Gazette PDFs added to docs/legal; `quote` + `source` on all 52 obligations; reconciled (docs/legal/RECONCILIATION.md); rule pack 1.3.0
 
-## v1.2 backlog (remaining)
-- [ ] Store official gazette PDFs in `docs/legal/`, quote exact clause text per obligation; legal review
+## v1.3 (feedback after first real use)
+- [x] T26 Reject wrong link types in each field (browser + server) — US-1.3
+- [x] T27 Progress shows only the chosen targets' steps, finer steps, elapsed timer — US-1.4
+- [x] T28 Rules aligned to gazette: 1-year minimum retention in erasure fix, 90-day grievance period, language check advisory — US-4.3, US-5.2
+- [x] T29 Readable clause labels linked to the gazette PDF page; clickable GitHub file:line / page URL — US-2.3, US-3.1
+- [x] T30 UI redesign: design system, shared layout, tabbed report per persona, grouped issues, obligation page — US-2.5, NFR accessibility
+- [x] T31 Specs (requirements, design, tasks) brought in line with v1.3
+
+## Open — waiting for a decision
+- [ ] Single link box that detects website vs GitHub (would change US-1.3)
+- [ ] Short management PDF (2–3 pages) alongside the full PDF
+- [ ] Neutral rule titles so a Pass row reads correctly (e.g. "Personal data in logs" instead of "Personal data written to logs")
+- [ ] Hosting: unblock Hugging Face CPU quota, or choose Render Starter / Cloud Run
+
+## Backlog
+- [ ] Legal review of the 52-obligation breakdown by counsel (status → approved)
 - [ ] Presidio (India recognisers) for value detection; Opengrep taint rules for real data flow
 - [ ] Database scanning (Postgres/MySQL schema + sampling)
-- [ ] Multi-page crawl, consent-banner interaction (accept/reject) and post-reject tracker check
+- [ ] AI-assisted reading of privacy policies, quoting the sentence relied on
+- [ ] Upload policy documents to evidence process obligations
 - [ ] Hindi + other Eighth Schedule language phrases for notices
-- [ ] Scan history (SQLite/Postgres), login with GitHub for private repos
-- [ ] Deploy to Cloudflare Containers (Dockerfile ready)
-- [ ] Cross-border (X1): flag data flows to non-India regions once the government notifies restrictions
-
-## v1.2+
-- [ ] GitHub Action / GitLab CI with quality gate, SARIF, PR comments
-- [ ] SonarQube / DefectDojo export
-- [ ] Data inventory export for DPO, rule-pack auto-update
+- [ ] Accept-path tracker test; logged-in pages; GitHub login for private repos
+- [ ] Cross-border (X1): flag data flows to restricted countries once notified
+- [ ] PR comments, GitLab CI, SonarQube/DefectDojo export, data-inventory export

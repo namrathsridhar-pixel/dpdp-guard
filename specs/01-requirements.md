@@ -11,8 +11,8 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 - It reports a **readiness score and risk level**, never "compliant".
 
 **Two references are compared:**
-- **A. The law:** the official DPDP Act 2023 and DPDP Rules 2025 gazette texts in `docs/legal/`, broken into an obligation register (`rulepack/obligations.yaml`). Each obligation has its clause, the official quote and its source.
-  - The register currently has 52 obligations. This is our own breakdown, not an official count. It is a draft until verified against the gazette text and reviewed by counsel.
+- **A. The law:** the official gazette PDFs of the DPDP Act 2023 (No. 22 of 2023) and DPDP Rules 2025 (G.S.R. 846(E), 13 Nov 2025), stored in `rulepack/legal/` and served by the app. They are broken into an obligation register (`rulepack/obligations.yaml`). Each obligation has its clause, the official quote and its source.
+  - The register has 52 obligations. This is our own breakdown, not an official count. Quotes and clause numbers are verified against the gazette (`docs/legal/RECONCILIATION.md`); the breakdown itself still needs counsel's review.
 - **B. The organisation:** what the user gives us to scan, i.e. its code and/or website.
 
 **Mapping chain:**
@@ -70,9 +70,18 @@ law clause → obligation (obligations.yaml) → check/rule (rules.yaml) → det
 **US-1.3 Choose what to scan.** The user picks **Website**, **GitHub repository** or **Both**.
 - Only the fields for that choice are shown: website URL; repo URL and optional token; or all three.
 - The chosen fields are required.
+- A code-hosting link (GitHub, GitLab, Bitbucket) in the website field is rejected with a message pointing to the repository option.
+- The repository field accepts only `https://github.com/<owner>/<repo>`; anything else is rejected with a message pointing to the website option.
+- Both checks run in the browser and again on the server.
 - With *Both*, one report covers both and each finding is labelled Code or Website.
 
-**US-1.4 Progress.** The current step (cloning → crawling → applying rules) updates live. Failures show the reason.
+**US-1.4 Progress.**
+- Only the steps for the chosen targets are shown:
+  - repository: downloading → reading code files → checking for secrets;
+  - website: crawling → testing the consent banner;
+  - then applying DPDP rules.
+- The current step and the elapsed time update live, and the report opens automatically when done.
+- Failures show the reason.
 
 ### Epic 2 — Understand readiness
 **US-2.1 Score and risk.**
@@ -88,23 +97,33 @@ law clause → obligation (obligations.yaml) → check/rule (rules.yaml) → det
 
 **US-2.3 Obligation status.**
 - All 52 obligations from `rulepack/obligations.yaml` are shown by theme with ID, clause, check type and effective date.
+- Clauses are shown in words ("Act Section 8(5)", "Rules, Rule 6(1)(a)") and link to the official gazette PDF at that page.
 - Each has one status:
   - Pass: all linked checks passed;
   - Fail: any linked check failed;
   - Not evaluated: the target wasn't scanned or the condition doesn't apply;
-  - Process (manual evidence).
-- Status is not shown by colour alone.
+  - Manual evidence (process obligation).
+- Status is shown in words ("Pass", "Fail", "Not checked", "Manual evidence"), never by colour alone.
 
 **US-2.4 Obligation detail.** Each obligation ID opens a detail view showing:
-- the official quote and source (or "official text pending" until the gazette PDFs are added);
+- the official quote, its source and links to the gazette PDF page;
 - every linked check with its own status (Pass / Fail / Not evaluated);
 - the findings and evidence behind any failure.
 
 This makes the chain law → check → evidence visible.
 
+**US-2.5 Report layout for each persona.** The report opens with the risk level and four key numbers (score, duties passing, issues by severity, days to the deadline), then tabs:
+- **Overview** (DPO): summary, top fixes, status by area, change since the last scan;
+- **Issues** (developer): one card per problem with fix, law and locations;
+- **Obligations** (DPO / legal): all duties by area;
+- **Website** (website owner) and **Code** (engineering lead): observations and inventory, shown only if that target was scanned;
+- **Process checklist** (DPO).
+The selected tab is kept in the URL so it can be shared.
+
 ### Epic 3 — Know what to fix
 **US-3.1 Findings with evidence.**
-- Each finding shows severity, rule ID, linked obligations, DPDP clause, evidence (file:line or URL plus snippet) and remediation.
+- Findings are grouped by rule: one card per problem showing severity, title, number of places, remediation, DPDP clause and linked obligations.
+- Each place shows where to change it and what was found. The location is clickable: the file and line on GitHub for code, the page URL for websites. Whole-codebase findings say so instead of showing a path.
 - Identifiers are masked; secrets are never shown.
 
 **US-3.2 Fix first.** Up to 5 failing rules, ranked by severity then occurrences.
@@ -133,7 +152,7 @@ This makes the chain law → check → evidence visible.
 **US-4.3 Consent, rights, retention, children.**
 - **If personal data exists:**
   - CODE-CON-001: no consent records.
-  - CODE-RET-001: no deletion logic.
+  - CODE-RET-001: no deletion logic. The fix must keep data and logs for at least one year first (Rule 8(3), Rule 6(1)(e)).
 - **If HTTP routes exist,** a missing endpoint for each of these raises a finding:
   - CODE-CON-002: consent withdrawal.
   - CODE-DPR-001: data access.
@@ -164,7 +183,7 @@ This makes the chain law → check → evidence visible.
   - WEB-NOT-005: complaint to the Data Protection Board.
   - WEB-NOT-006: language.
   - WEB-DPO-001: DPO/contact (also checked on contact pages).
-  - WEB-GRV-001: grievance (also checked on contact pages).
+  - WEB-GRV-001: grievance, including the published response period of at most 90 days (Rule 14(3)); also checked on contact pages.
   - WEB-DPR-004: nomination.
 - **Best practice (Minor, excluded from score):**
   - WEB-NOT-007: sharing.
@@ -172,7 +191,7 @@ This makes the chain law → check → evidence visible.
   - WEB-NOT-009: security.
   - WEB-NOT-010: cross-border.
   - WEB-NOT-011: children.
-  - WEB-NOT-012: Indian-language version.
+  - WEB-NOT-012: Indian-language version (s.5(3) allows English *or* an Eighth Schedule language, so this is advisory).
 
 **US-5.3 Transport.**
 - WEB-SEC-001: no HTTPS.
@@ -189,11 +208,11 @@ This makes the chain law → check → evidence visible.
 - a screenshot.
 
 ### Epic 6 — Reports
-**US-6.1** Download PDF (same content as dashboard, sections expanded), JSON (no screenshot) and SARIF 2.1.0.
+**US-6.1** Download PDF (every tab printed in full), JSON (no screenshot) and SARIF 2.1.0.
 
 **US-6.2** A **process obligations** checklist lists every obligation that can't be checked from code or a website, with its clause, so the organisation can collect evidence.
 
-**US-6.3** Every report shows the disclaimer ("indicators, not legal advice"), the rule-pack version and the legal-review status (draft until counsel approves).
+**US-6.3** Every report shows the disclaimer ("indicators, not legal advice"), the rule-pack version and the legal-review status (draft → text-verified → approved by counsel).
 
 ### Epic 7 — Progress and CI
 **US-7.1** Scan history persists across restarts and shows date, target, score and risk.
@@ -231,7 +250,7 @@ This makes the chain law → check → evidence visible.
 
 ## 6. Constraints
 - Software cannot determine full compliance. Process obligations stay manual.
-- The obligation mapping is a draft until reviewed by counsel against the gazette text.
+- The law text is verified against the gazette, but the breakdown into obligations, severities and checks is our own until reviewed by counsel.
 - Cross-border (s.16) and Significant Data Fiduciary rules depend on future government notifications.
 - Detection is static and heuristic. It cannot see runtime data flows, databases or logged-in pages.
 - Notice checks cover English and a starter set of Hindi phrases only.

@@ -1,68 +1,94 @@
-# DPDP Guard v1.0 — Design
+# DPDP Guard — Design (v1.3)
 
 ## 1. Architecture
 
 ```
- Browser ──► FastAPI web app ──► Scan job (background thread, in-memory store)
-                                   │
-              ┌────────────────────┴─────────────────────┐
-     Repo scanner                                   Website scanner
-     • git shallow clone                            • Playwright/Chromium (OSS)
-     • Gitleaks (OSS) → secrets                     • network log vs tracker list
-     • dictionary + validators → PII inventory      • consent banner / pre-ticked boxes
-     • pattern checks → logs, hashing, SDKs,        • privacy notice phrase checks
-       rights endpoints, retention, consent…        • HTTPS + security headers
-              └────────────────────┬─────────────────────┘
-                          Signals (rule_id + evidence)
-                                   │
-                 DPDP layer: rules.yaml + obligations.yaml
-                 → findings with clause refs, obligation status, score
-                                   │
-              Dashboard (Jinja2 HTML) · JSON · PDF (Chromium print)
+ Browser ──► FastAPI app (basic auth · rate limit · URL checks)
+               │  POST /scan → SQLite row → worker pool (DPDP_WORKERS, default 2)
+               ▼
+        run_scan(progress=…)  ──────────────────────────────────────────┐
+   ┌───────────────┴────────────────┐                                    │ step updates
+ Repo scanner                    Website scanner                         ▼
+ • git shallow clone (token)     • Playwright/Chromium                SQLite (scans,
+ • size/file limits              • crawl: links + sitemap.xml           suppressions)
+ • dictionaries + validators     • banner in page or iframe
+   → personal-data inventory     • reject flow in a fresh context
+ • patterns → logs, hashing,     • notice phrases, DPO/grievance,
+   SDKs, endpoints, retention      languages, HTTPS, headers
+ • Gitleaks → secrets
+   └───────────────┬────────────────┘
+          Signals (rule_id + masked evidence)
+                   │
+   DPDP engine: rules.yaml + obligations.yaml (+ legal/pages.yaml)
+   → findings, obligation status, score, risk, summary, top fixes, comparison
+                   │
+   Dashboard (Jinja2) · PDF (Chromium print) · JSON · SARIF · CLI exit code
 ```
 
 ## 2. Decisions
 | # | Decision | Reason |
 |---|---|---|
-| D1 | Python 3.12 + FastAPI + Jinja2 | Fast to build, single process |
-| D2 | Reuse **Gitleaks** for secrets, **Playwright/Chromium** for websites and PDF | Mature OSS, permissive licences |
-| D3 | v1.0 uses our own dictionary + validators instead of Presidio/Semgrep | Same-day demo; Presidio (MIT) and Opengrep (LGPL) slot into the same signal interface in v1.1 |
-| D4 | Our own curated tracker list | Avoids GPL/NC licence questions of third-party lists for now |
-| D5 | Scanners emit **signals**; only the DPDP layer knows about clauses | Swap detectors without touching legal mapping |
-| D6 | No persistence; results kept in memory | Demo scope |
+| D1 | Python 3.12 + FastAPI + Jinja2, server-rendered pages | One process, no build step, works offline |
+| D2 | Reuse **Gitleaks** (secrets) and **Playwright/Chromium** (website + PDF) | Mature OSS with permissive licences |
+| D3 | Own dictionaries + validators (Verhoeff, Luhn, PAN, mobile) | Small, testable; Presidio/Opengrep can plug into the same signal interface later |
+| D4 | Own curated tracker list | Avoids GPL/non-commercial list licences |
+| D5 | Scanners emit **signals**; only the engine knows clauses | Detectors change without touching the legal mapping |
+| D6 | **SQLite** for scans and suppressions; running scans marked failed on restart | History and comparison survive restarts with no extra service |
+| D7 | Gazette PDFs ship inside the rule pack (`rulepack/legal/`) and are served at `/legal/act.pdf`, `/legal/rules.pdf` | References link to the official page offline and on any host |
+| D8 | `legal/pages.yaml` maps each section/rule number to its PDF page | Links open at the right page; regenerate when the PDFs change |
+| D9 | Report is one page with tabs; the PDF prints every tab | One template for screen and print |
 
 ## 3. Data model
 ```
-Signal:     rule_id, evidence{file,line|url, snippet(masked)}, extra{}
-Finding:    rule_id, title, severity, dpdp_ref[], obligations[], rationale, remediation, evidence
-Obligation: id, theme, ref, summary, check, status(PASS|FAIL|NOT_EVALUATED|MANUAL), findings[]
-Report:     meta{target, scanned_at, rulepack_version, tool_version}, score, findings[],
-            obligations[], inventory{pii_fields[], trackers[], cookies[], forms[], sdks[]}, errors[]
+Signal:     rule_id, evidence{file,line | url, snippet(masked), categories}
+Finding:    rule_id, title, severity, ref[], obligations[], remediation, target, evidence, fingerprint
+Obligation: id, theme, ref, summary, check, effective, quote, source,
+            status(PASS|FAIL|NOT_EVALUATED|MANUAL), failed_rules[]
+Report:     meta{repo_url, site_url, scanned_at, tool_version}, score, risk, summary[], top_fixes[],
+            findings[], suppressed[], obligations[], themes{}, severity_counts{}, comparison,
+            inventory{repo{pii_fields, sdks}, website{pages, trackers, cookies, banner, reject_flow, …}},
+            legal_review, effective{date, days_left}, errors[]
+Scan row:   id, created_at, repo_url, site_url, label, status, step, score, risk, report(JSON), error
 ```
 
 ## 4. Rule evaluation
-- Each rule has `target: repo|website`. If a target was scanned, all its rules are **evaluated**; a rule with no signals passes.
-- Obligation status: any linked evaluated rule failed → FAIL; at least one linked rule evaluated and none failed → PASS; check type `manual` → MANUAL; otherwise NOT_EVALUATED.
-- Some rules are **conditional** (e.g. child-data age gate only if child fields exist); the scanner simply emits no signal when the condition does not apply.
-- Score: weights BLOCKER 10, CRITICAL 8, MAJOR 5, MINOR 2, INFO 0. Obligation weight = max weight of its rules. Score = Σ weight(PASS) / Σ weight(PASS+FAIL) × 100.
+- Each rule has `target: repo|website`. If that target was scanned, its rules are evaluated; a rule with no signal passes. Rules a scanner could not run (e.g. Gitleaks missing) are reported as skipped → not evaluated.
+- Conditional rules (child data, HTTP routes, notice found) emit no signal when the condition does not apply.
+- Obligation status: any linked rule failed → FAIL; at least one evaluated and none failed → PASS; check `manual` → MANUAL; otherwise NOT_EVALUATED.
+- Score: weights BLOCKER 10, CRITICAL 8, MAJOR 5, MINOR 2, INFO 0. Obligation weight = max weight of its rules. Score = Σ weight(PASS) / Σ weight(PASS+FAIL) × 100. Rules with no obligations (best-practice notice checks) do not affect the score.
+- Suppressed findings (by fingerprint = rule + target + location + snippet) are excluded from the score and listed separately.
 
 ## 5. Security
-- Token passed only to `git clone` via URL; scrubbed from any error text; never logged/stored.
-- Clone dir deleted in `finally`.
-- Masking helper is the only way evidence snippets enter a report.
-- Website scan: navigation timeout 30 s, no form submission, no clicks.
+- Token is used only in the clone URL, scrubbed from errors, never stored or logged.
+- Clone directory is deleted in `finally`; repo size and file count are capped.
+- Website URLs resolving to private/internal addresses are refused (`DPDP_ALLOW_PRIVATE=1` for local tests only).
+- The web app never scans local paths (CLI only).
+- Every evidence snippet passes through the masking helper.
+- Optional basic auth (`DPDP_PASSWORD`) and per-IP rate limit.
 
-## 6. Layout
+## 6. UI
+- `_base.html` layout (top bar, breadcrumbs, footer) + `_style.html` design tokens (colours, badges, tables, tabs, callouts).
+- `_cite.html` macros: `refs` (clause → readable label + PDF link), `where` (finding → GitHub `blob/HEAD/<file>#L<line>` or page URL), `status`, `sev`.
+- Pages: `index.html` (scan form), `progress.html` (steps + timer), `report.html` (tabs), `obligation.html` (law → checks → evidence).
+- Accessibility: keyboard tabs (arrow keys), visible focus, status in words, no horizontal scroll at 390 px.
+
+## 7. Layout
 ```
 specs/                  constitution, requirements, design, tasks
 rulepack/               obligations.yaml, rules.yaml, dictionaries/*.yaml, VERSION
-src/dpdp_guard/         app.py, cli.py, engine.py, validators.py, masking.py, report.py
+  legal/                act.pdf, rules.pdf, pages.yaml
+src/dpdp_guard/         app.py, cli.py, engine.py, report.py, storage.py, rulepack.py, validators.py, masking.py
   scanners/             repo.py, website.py
-  templates/            index.html, scan.html, report.html
-demo/                   sample-app (seeded violations), sample-site
+  templates/            _base, _style, _cite, index, progress, report, obligation
+demo/                   sample-app, sample-site, sample-site-banner, sample-site-iframe
+docs/legal/             README.md, RECONCILIATION.md
 tests/
-Dockerfile, THIRD_PARTY_NOTICES.md
+Dockerfile, render.yaml, action.yml, THIRD_PARTY_NOTICES.md
 ```
 
-## 7. Deployment
-Docker image runs `uvicorn`. Hosting target after the demo: Cloudflare Containers (Workers Paid) or any container host; Cloudflare Pages alone is not enough (needs git + Chromium).
+## 8. Deployment
+- **Docker** image (Playwright base + Gitleaks) runs `uvicorn`; data in `/data`.
+- **Hugging Face Spaces** (Docker SDK, port 8000): configured in the README header; blocked at present by the account's free-CPU quota.
+- **Laptop + Cloudflare quick tunnel**: free public link while the laptop is on.
+- **Render** (`render.yaml`, paid Starter plan): the free 512 MB plan is too small for Chromium.
+- Environment: `DPDP_PASSWORD`, `DPDP_WORKERS`, `DPDP_RATE_PER_HOUR`, `DPDP_MAX_PAGES`, `DPDP_MAX_REPO_MB`, `DPDP_DB`, `DPDP_RULEPACK`.
