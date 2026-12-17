@@ -1,0 +1,17 @@
+# Regex signals used by the repository scanner (case-insensitive).
+log_calls: '(\blog(ger)?\.(info|debug|warn|warning|error|trace|fatal|critical|exception)\s*\(|\bconsole\.(log|info|debug|warn|error)\s*\(|\bprint\s*\(|System\.out\.print|\bprintln!?\s*\(|\bfmt\.Print|\blogging\.(info|debug|warning|error)\s*\()'
+weak_hash: '(\bmd5\b|\bsha1\b|MessageDigest\.getInstance\(\s*"(MD5|SHA-?1)"|hashlib\.(md5|sha1)|createHash\(\s*[''"](md5|sha1)[''"])'
+masking_crypto: '(encrypt|decrypt|cipher|\bAES\b|\bkms\b|fernet|tokeni[sz]|mask(ed|ing)?\s*\(|redact|pgp_sym|bcrypt|argon2|scrypt|vault)'
+audit_log: '(audit[_-]?log|auditlog|audit_trail|access[_-]?log|@Audited|AuditEvent|activity[_-]?log)'
+log_retention: '(retentionInDays|retention_in_days|log_retention|maxHistory|max_history|logrotate|rotate\s+\d+|retention_days|retentionPeriod)'
+consent_model: '(consent)'
+deletion: '(deleted_at|soft_?delete|retention|purge|anonymi[sz]e|erase|right_to_be_forgotten|delete_account|deleteAccount|ttl\b|expire_after|DELETE\s+FROM)'
+age_gate: '(parental[_ ]?consent|guardian[_ ]?consent|verify[_ ]?age|age[_ ]?verification|age[_ ]?gate|is_minor|isMinor|under_?18|verifiable[_ ]?consent)'
+# route definitions: decide whether the repo exposes an HTTP API
+route_def: '(@(Get|Post|Put|Delete|Patch|Request)Mapping|@app\.(get|post|put|delete|route)|@router\.(get|post|put|delete)|router\.(get|post|put|delete)\s*\(|app\.(get|post|put|delete)\s*\(|\bpath\s*\(\s*[''"]|url\s*\(\s*r?[''"]\^)'
+endpoints:
+  CODE-CON-002: '(withdraw[_-]?consent|revoke[_-]?consent|consent/(withdraw|revoke)|opt[_-]?out|unsubscribe)'
+  CODE-DPR-001: '(\.get\(\s*["\x27]/(users?/)?me["\x27]|export[_-]?(my[_-]?)?data|my[_-]?data|data[_-]?access|download[_-]?(my[_-]?)?data|/me/data|data[_-]?summary)'
+  CODE-DPR-002: '((\.delete|\.patch|\.put|DeleteMapping|PatchMapping|PutMapping)\W{1,4}["\x27]?/?(users?/)?(me|account|profile)\b|delete[_-]?account|erase|forget[_-]?me|delete[_-]?my|deactivate|update[_-]?profile|correct(ion)?)'
+  CODE-DPR-003: '(grievance|complaint|support[_-]?ticket)'
+  CODE-DPR-004: '(nominee|nomination|nominate)'

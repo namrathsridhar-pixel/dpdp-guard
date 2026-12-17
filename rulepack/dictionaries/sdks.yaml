@@ -1,0 +1,28 @@
+# Third-party SDK identifiers found in dependency manifests. tracking: true => ads/tracking (s.9(3) for children).
+sdks:
+  - {match: google-analytics,        name: Google Analytics, kind: analytics, tracking: true}
+  - {match: react-ga,                name: Google Analytics (react-ga), kind: analytics, tracking: true}
+  - {match: "@google-analytics",     name: Google Analytics, kind: analytics, tracking: true}
+  - {match: firebase-analytics,      name: Firebase Analytics, kind: analytics, tracking: true}
+  - {match: "@react-native-firebase/analytics", name: Firebase Analytics, kind: analytics, tracking: true}
+  - {match: mixpanel,                name: Mixpanel, kind: analytics, tracking: true}
+  - {match: "@segment/",                name: Segment, kind: analytics, tracking: true}
+  - {match: amplitude,               name: Amplitude, kind: analytics, tracking: true}
+  - {match: hotjar,                  name: Hotjar, kind: session-recording, tracking: true}
+  - {match: clevertap,               name: CleverTap, kind: engagement, tracking: true}
+  - {match: moengage,                name: MoEngage, kind: engagement, tracking: true}
+  - {match: appsflyer,               name: AppsFlyer, kind: attribution, tracking: true}
+  - {match: branch-sdk,              name: Branch, kind: attribution, tracking: true}
+  - {match: facebook,                name: Meta / Facebook SDK, kind: ads, tracking: true}
+  - {match: google-mobile-ads,       name: Google Mobile Ads, kind: ads, tracking: true}
+  - {match: play-services-ads,       name: Google Mobile Ads, kind: ads, tracking: true}
+  - {match: posthog,                 name: PostHog, kind: analytics, tracking: true}
+  - {match: sentry,                  name: Sentry, kind: error-monitoring, tracking: false}
+  - {match: openai,                  name: OpenAI, kind: ai, tracking: false}
+  - {match: anthropic,               name: Anthropic, kind: ai, tracking: false}
+  - {match: google-generativeai,     name: Google Gemini, kind: ai, tracking: false}
+  - {match: twilio,                  name: Twilio, kind: messaging, tracking: false}
+  - {match: sendgrid,                name: SendGrid, kind: email, tracking: false}
+  - {match: razorpay,                name: Razorpay, kind: payments, tracking: false}
+  - {match: stripe,                  name: Stripe, kind: payments, tracking: false}
+manifests: [package.json, requirements.txt, pyproject.toml, Pipfile, pom.xml, build.gradle, build.gradle.kts, go.mod, Gemfile, composer.json, pubspec.yaml, Podfile]

@@ -1,0 +1,264 @@
+# DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
+# Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
+# breach & children (up to Rs 200 cr) -> CRITICAL; other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
+version: 1.0.0
+rules:
+  # ---------------- Repository (code) ----------------
+  - id: CODE-SEC-001
+    target: repo
+    title: Real personal identifier hard-coded in source
+    severity: CRITICAL
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: Valid Aadhaar/PAN/card/mobile values in source code are exposed to everyone with repo access and to its history.
+    remediation: Remove the value, rewrite git history if real, use synthetic test data (e.g. invalid-checksum Aadhaar).
+  - id: CODE-SEC-002
+    target: repo
+    title: Personal data written to logs
+    severity: CRITICAL
+    obligations: [S1, S3]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: Logs are widely accessed and retained; personal data in logs defeats masking and access control.
+    remediation: Mask (e.g. last 4 digits) or drop personal fields before logging; use structured logging with a redaction filter.
+  - id: CODE-SEC-003
+    target: repo
+    title: Secret or credential committed to the repository (Gitleaks)
+    severity: BLOCKER
+    obligations: [S2]
+    ref: [s.8(5), Rule 6(1)(b)]
+    rationale: Committed credentials give uncontrolled access to systems holding personal data.
+    remediation: Revoke and rotate the secret, move it to a secret manager / environment variable, purge from history.
+  - id: CODE-SEC-004
+    target: repo
+    title: Weak hashing (MD5/SHA-1) used
+    severity: CRITICAL
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: MD5/SHA-1 are broken; hashed passwords or identifiers can be reversed.
+    remediation: Use bcrypt/argon2 for passwords; SHA-256+ with salt/HMAC or tokenisation for identifiers.
+  - id: CODE-SEC-005
+    target: repo
+    title: Sensitive identifiers handled with no masking/encryption utility in codebase
+    severity: MAJOR
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: Government IDs, financial and health data should be encrypted, masked or tokenised.
+    remediation: Add field-level encryption or tokenisation for Aadhaar/PAN/bank/health fields and mask on display.
+  - id: CODE-SEC-006
+    target: repo
+    title: No audit / access logging found
+    severity: MINOR
+    obligations: [S3]
+    ref: [s.8(5), Rule 6(1)(c)]
+    rationale: Access to personal data must be logged and reviewable to detect unauthorised access.
+    remediation: Add audit logging (who accessed which record, when) for personal-data operations.
+  - id: CODE-SEC-007
+    target: repo
+    title: No log-retention configuration found
+    severity: MINOR
+    obligations: [S5, R4]
+    ref: [Rule 6(1)(e), Rule 8(3)]
+    rationale: Logs relevant to personal data processing must be retained for at least one year.
+    remediation: Configure log retention >= 365 days (e.g. CloudWatch retentionInDays, logback maxHistory, logrotate).
+  - id: CODE-CON-001
+    target: repo
+    title: No consent records / consent model found
+    severity: MAJOR
+    obligations: [C7]
+    ref: [s.6(10)]
+    rationale: The Data Fiduciary must be able to prove that notice was given and consent obtained.
+    remediation: Store consent records (principal, purpose, notice version, timestamp, channel, withdrawal timestamp).
+  - id: CODE-CON-002
+    target: repo
+    title: No consent-withdrawal endpoint found
+    severity: MAJOR
+    obligations: [C3]
+    ref: [s.6(4)]
+    rationale: Withdrawing consent must be as easy as giving it.
+    remediation: Expose a withdraw/revoke-consent API and UI control next to where consent is given.
+  - id: CODE-RET-001
+    target: repo
+    title: No erasure / retention logic for personal data
+    severity: MAJOR
+    obligations: [R1]
+    ref: [s.8(7)]
+    rationale: Personal data must be erased once consent is withdrawn or the purpose is served.
+    remediation: Implement deletion/anonymisation jobs with retention periods per purpose; propagate to processors.
+  - id: CODE-DPR-001
+    target: repo
+    title: No data-access / export endpoint found
+    severity: MINOR
+    obligations: [P1]
+    ref: [s.11]
+    rationale: Data principals can ask for a summary of their personal data and processing.
+    remediation: Provide an endpoint/self-service page returning the principal's data and processing summary.
+  - id: CODE-DPR-002
+    target: repo
+    title: No correction / erasure (delete account) endpoint found
+    severity: MAJOR
+    obligations: [P2]
+    ref: [s.12]
+    rationale: Data principals have the right to correction, completion, updating and erasure.
+    remediation: Provide update-profile and delete-account/erase-data endpoints.
+  - id: CODE-DPR-003
+    target: repo
+    title: No grievance endpoint found
+    severity: MINOR
+    obligations: [D2]
+    ref: [s.8(10), s.13]
+    rationale: An effective grievance redressal mechanism is mandatory.
+    remediation: Provide a grievance submission endpoint with tracking and response SLA (<= 90 days).
+  - id: CODE-DPR-004
+    target: repo
+    title: No nomination capability found
+    severity: MINOR
+    obligations: [P4]
+    ref: [s.14]
+    rationale: Data principals may nominate a person to exercise rights on death or incapacity.
+    remediation: Allow principals to register a nominee.
+  - id: CODE-CHD-001
+    target: repo
+    title: Child-related data without age-gate / parental consent
+    severity: CRITICAL
+    obligations: [K1]
+    ref: [s.9(1), Rule 10]
+    rationale: Processing a child's (under 18) data requires verifiable parental consent.
+    remediation: Add age verification and a verifiable parental-consent flow before processing.
+  - id: CODE-CHD-002
+    target: repo
+    title: Tracking / advertising SDK in a codebase handling child data
+    severity: BLOCKER
+    obligations: [K4]
+    ref: [s.9(3)]
+    rationale: Tracking, behavioural monitoring and targeted ads directed at children are prohibited.
+    remediation: Remove ad/tracking SDKs or ensure they are never loaded for users under 18.
+  - id: CODE-TP-001
+    target: repo
+    title: Third-party analytics / ads / AI SDK in use (data processor)
+    severity: INFO
+    obligations: []
+    ref: [s.8(1), s.8(2)]
+    rationale: Third parties receiving personal data are processors and need a valid contract.
+    remediation: List in processor register; ensure a DPDP-compliant contract and minimise data shared.
+
+  # ---------------- Website ----------------
+  - id: WEB-SEC-001
+    target: website
+    title: Site not served over HTTPS
+    severity: CRITICAL
+    obligations: [S2]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: Personal data in transit must be encrypted.
+    remediation: Serve all pages over HTTPS and redirect HTTP to HTTPS.
+  - id: WEB-SEC-002
+    target: website
+    title: Missing security headers
+    severity: MINOR
+    obligations: [S2]
+    ref: [s.8(5)]
+    rationale: Headers such as HSTS and CSP reduce interception and injection risks.
+    remediation: Add Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options/frame-ancestors.
+  - id: WEB-NOT-001
+    target: website
+    title: No privacy notice found
+    severity: MAJOR
+    obligations: [N1, N7]
+    ref: [s.5(1), Rule 3]
+    rationale: A notice must be given at or before seeking consent.
+    remediation: Publish a standalone privacy notice linked from every page and every data-collection form.
+  - id: WEB-NOT-002
+    target: website
+    title: Notice does not describe personal data and purpose
+    severity: MAJOR
+    obligations: [N2]
+    ref: [s.5(1)(i), Rule 3(b)]
+    rationale: The notice must itemise the personal data and the specified purpose.
+    remediation: Add an itemised list of personal data collected and the purpose for each.
+  - id: WEB-NOT-003
+    target: website
+    title: Notice does not explain how to withdraw consent
+    severity: MAJOR
+    obligations: [N3, C3]
+    ref: [s.5(1)(ii), s.6(4), Rule 3(c)]
+    rationale: Principals must be told how to withdraw consent, and it must be as easy as giving it.
+    remediation: Explain withdrawal and link directly to the withdrawal control.
+  - id: WEB-NOT-004
+    target: website
+    title: Notice does not explain data principal rights
+    severity: MAJOR
+    obligations: [N4, P5, P1, P2]
+    ref: [s.5(1)(ii), s.11, s.12, Rule 3(c), Rule 14(1)]
+    rationale: The notice must explain how to access, correct and erase data.
+    remediation: Describe each right (access, correction, erasure, nomination, grievance) and how to exercise it.
+  - id: WEB-NOT-005
+    target: website
+    title: Notice does not mention complaint to the Data Protection Board
+    severity: MINOR
+    obligations: [N5]
+    ref: [s.5(1)(iii), Rule 3(c)]
+    rationale: Principals must be told how to complain to the Data Protection Board of India.
+    remediation: Add the manner of making a complaint to the Data Protection Board.
+  - id: WEB-NOT-006
+    target: website
+    title: Notice language not English or an Eighth Schedule language
+    severity: MINOR
+    obligations: [N6]
+    ref: [s.5(3)]
+    rationale: Principals may access the notice in English or any Eighth Schedule language.
+    remediation: Provide the notice in English and offer Indian-language versions.
+  - id: WEB-CON-001
+    target: website
+    title: Trackers loaded before consent
+    severity: CRITICAL
+    obligations: [C1]
+    ref: [s.6(1)]
+    rationale: Consent requires a clear affirmative action; trackers firing on page load process data without it.
+    remediation: Block analytics/ads tags until the user opts in (consent-mode / tag manager gating).
+  - id: WEB-CON-002
+    target: website
+    title: No consent banner while trackers or non-essential cookies are present
+    severity: MAJOR
+    obligations: [C1, C5]
+    ref: [s.6(1), s.6(3)]
+    rationale: Users must be asked for consent in clear and plain language.
+    remediation: Add a consent banner with equal Accept / Reject options and purpose-wise choices.
+  - id: WEB-CON-003
+    target: website
+    title: Pre-ticked consent checkbox
+    severity: MAJOR
+    obligations: [C1]
+    ref: [s.6(1)]
+    rationale: Pre-ticked boxes are not a clear affirmative action.
+    remediation: Leave consent checkboxes unticked by default.
+  - id: WEB-DPO-001
+    target: website
+    title: No DPO / contact person published
+    severity: MAJOR
+    obligations: [D1]
+    ref: [s.8(9), Rule 9]
+    rationale: Business contact information of the DPO or responsible person must be published.
+    remediation: Publish name/designation, email and phone of the DPO or grievance officer.
+  - id: WEB-GRV-001
+    target: website
+    title: No grievance redressal mechanism described
+    severity: MINOR
+    obligations: [D2]
+    ref: [s.8(10), s.13]
+    rationale: Principals need an effective grievance channel.
+    remediation: Describe the grievance process, channel and response timeline.
+  - id: WEB-DPR-004
+    target: website
+    title: Right to nominate not described
+    severity: MINOR
+    obligations: [P4]
+    ref: [s.14]
+    rationale: Principals may nominate another person to exercise their rights.
+    remediation: Explain how to register a nominee.
+  - id: WEB-INV-001
+    target: website
+    title: Form collecting personal data
+    severity: INFO
+    obligations: []
+    ref: [s.5, s.6]
+    rationale: Each collection point needs notice and consent.
+    remediation: Link the privacy notice and consent control next to this form.

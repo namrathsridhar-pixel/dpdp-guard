@@ -1,0 +1,264 @@
+# DPDP obligation register (Data Fiduciary). Draft mapping - requires legal review.
+# Sources: DPDP Act 2023; DPDP Rules 2025 (G.S.R. notified 13 Nov 2025). Clause refs to be verified against gazette text in docs/legal/.
+version: 1.0.0
+obligations:
+- id: N1
+  theme: Notice
+  ref: s.5(1)
+  summary: Give a notice at or before requesting consent
+  check: website
+- id: N2
+  theme: Notice
+  ref: s.5(1)(i), Rule 3(b)
+  summary: Itemised description of personal data and specified purpose
+  check: website
+- id: N3
+  theme: Notice
+  ref: s.5(1)(ii), Rule 3(c)
+  summary: Manner of withdrawing consent
+  check: website
+- id: N4
+  theme: Notice
+  ref: s.5(1)(ii), Rule 3(c)
+  summary: Manner of exercising data principal rights and grievance redressal
+  check: website
+- id: N5
+  theme: Notice
+  ref: s.5(1)(iii), Rule 3(c)
+  summary: Manner of complaining to the Data Protection Board
+  check: website
+- id: N6
+  theme: Notice
+  ref: s.5(3)
+  summary: Notice available in English or any Eighth Schedule language
+  check: website
+- id: N7
+  theme: Notice
+  ref: Rule 3(a)
+  summary: Notice is standalone, clear and understandable independently
+  check: website
+- id: N8
+  theme: Notice
+  ref: s.5(2)
+  summary: Notice to principals whose consent was given before the Act
+  check: manual
+- id: C1
+  theme: Consent
+  ref: s.6(1)
+  summary: Consent is free, specific, informed, unconditional, unambiguous, by clear affirmative action
+  check: website
+- id: C2
+  theme: Consent
+  ref: s.6(1)
+  summary: Consent limited to personal data necessary for the purpose
+  check: manual
+- id: C3
+  theme: Consent
+  ref: s.6(4)
+  summary: Withdrawal of consent as easy as giving it
+  check: code+website
+- id: C4
+  theme: Consent
+  ref: s.6(6)
+  summary: Stop processing (and cause processors to stop) after withdrawal
+  check: manual
+- id: C5
+  theme: Consent
+  ref: s.6(3)
+  summary: Consent request in clear and plain language with contact details
+  check: website
+- id: C6
+  theme: Consent
+  ref: s.6(7)-(9), Rule 4
+  summary: Support consent managers where used
+  check: manual
+- id: C7
+  theme: Consent
+  ref: s.6(10)
+  summary: Be able to prove notice and consent (consent records)
+  check: code
+- id: L1
+  theme: Legitimate uses
+  ref: s.7
+  summary: Processing without consent only for specified legitimate uses
+  check: manual
+- id: G1
+  theme: Accountability
+  ref: s.8(1)
+  summary: Fiduciary responsible for processing incl. by processors
+  check: manual
+- id: G2
+  theme: Accountability
+  ref: s.8(2)
+  summary: Engage processors only under a valid contract
+  check: manual
+- id: G3
+  theme: Accountability
+  ref: s.8(3)
+  summary: Ensure completeness, accuracy and consistency where data used for decisions or disclosed
+  check: manual
+- id: G4
+  theme: Accountability
+  ref: s.8(4)
+  summary: Implement appropriate technical and organisational measures
+  check: manual
+- id: S1
+  theme: Security safeguards
+  ref: s.8(5), Rule 6(1)(a)
+  summary: Encryption, obfuscation, masking or virtual tokens for personal data
+  check: code
+- id: S2
+  theme: Security safeguards
+  ref: s.8(5), Rule 6(1)(b)
+  summary: Access control over computer resources
+  check: code+website
+- id: S3
+  theme: Security safeguards
+  ref: s.8(5), Rule 6(1)(c)
+  summary: Logs, monitoring and review to detect unauthorised access
+  check: code
+- id: S4
+  theme: Security safeguards
+  ref: s.8(5), Rule 6(1)(d)
+  summary: Measures for continued processing (backups etc.)
+  check: manual
+- id: S5
+  theme: Security safeguards
+  ref: Rule 6(1)(e)
+  summary: Retain logs and personal data for detection/investigation for one year
+  check: code
+- id: S6
+  theme: Security safeguards
+  ref: Rule 6(1)(f)
+  summary: Safeguards provided for in contracts with processors
+  check: manual
+- id: S7
+  theme: Security safeguards
+  ref: Rule 6(1)(g)
+  summary: Technical and organisational measures to observe safeguards
+  check: manual
+- id: B1
+  theme: Breach notification
+  ref: s.8(6), Rule 7(1)
+  summary: Intimate each affected data principal without delay
+  check: manual
+- id: B2
+  theme: Breach notification
+  ref: s.8(6), Rule 7(2)(a)
+  summary: Intimate the Board without delay
+  check: manual
+- id: B3
+  theme: Breach notification
+  ref: Rule 7(2)(b)
+  summary: Detailed report to the Board within 72 hours
+  check: manual
+- id: R1
+  theme: Retention & erasure
+  ref: s.8(7)
+  summary: Erase personal data on withdrawal / when purpose served, and cause processors to erase
+  check: code
+- id: R2
+  theme: Retention & erasure
+  ref: s.8(8), Rule 8, Third Schedule
+  summary: Erase after prescribed period of inactivity for specified classes
+  check: manual
+- id: R3
+  theme: Retention & erasure
+  ref: Rule 8(2)
+  summary: Inform principal at least 48 hours before erasure
+  check: manual
+- id: R4
+  theme: Retention & erasure
+  ref: Rule 8(3)
+  summary: Retain processing logs for at least one year
+  check: code
+- id: D1
+  theme: Contact & grievance
+  ref: s.8(9), Rule 9
+  summary: Publish business contact of DPO / person who answers questions
+  check: website
+- id: D2
+  theme: Contact & grievance
+  ref: s.8(10), s.13
+  summary: Establish an effective grievance redressal mechanism
+  check: code+website
+- id: K1
+  theme: Children & guardians
+  ref: s.9(1), Rule 10
+  summary: Verifiable parental consent before processing a child's data
+  check: code
+- id: K2
+  theme: Children & guardians
+  ref: s.9(1), Rule 11
+  summary: Lawful guardian consent for persons with disability
+  check: manual
+- id: K3
+  theme: Children & guardians
+  ref: s.9(2)
+  summary: No processing likely to cause detrimental effect on a child
+  check: manual
+- id: K4
+  theme: Children & guardians
+  ref: s.9(3)
+  summary: No tracking, behavioural monitoring or targeted advertising of children
+  check: code
+- id: P1
+  theme: Data principal rights
+  ref: s.11
+  summary: Right to access summary of personal data and processing
+  check: code+website
+- id: P2
+  theme: Data principal rights
+  ref: s.12
+  summary: Right to correction, completion, updating and erasure
+  check: code+website
+- id: P3
+  theme: Data principal rights
+  ref: s.13, Rule 14(3)
+  summary: Respond to grievances within prescribed period (max 90 days)
+  check: manual
+- id: P4
+  theme: Data principal rights
+  ref: s.14
+  summary: Right to nominate
+  check: code+website
+- id: P5
+  theme: Data principal rights
+  ref: Rule 14(1)
+  summary: Publish the means to exercise rights on website/app
+  check: website
+- id: F1
+  theme: Significant Data Fiduciary
+  ref: s.10(2)(a)
+  summary: Appoint a DPO based in India
+  check: manual
+- id: F2
+  theme: Significant Data Fiduciary
+  ref: s.10(2)(b)
+  summary: Appoint an independent data auditor
+  check: manual
+- id: F3
+  theme: Significant Data Fiduciary
+  ref: s.10(2)(c)(i), Rule 13
+  summary: Periodic Data Protection Impact Assessment
+  check: manual
+- id: F4
+  theme: Significant Data Fiduciary
+  ref: s.10(2)(c)(ii), Rule 13
+  summary: Periodic audit
+  check: manual
+- id: F5
+  theme: Significant Data Fiduciary
+  ref: Rule 13(3)
+  summary: Due diligence on algorithmic software
+  check: manual
+- id: F6
+  theme: Significant Data Fiduciary
+  ref: Rule 13(4)
+  summary: Localise specified personal data as directed
+  check: manual
+- id: X1
+  theme: Cross-border transfer
+  ref: s.16, Rule 15
+  summary: No transfer to countries restricted by Central Government notification
+  check: manual
