@@ -1,8 +1,8 @@
 # Register vs official text (T25)
 
 Sources (official, MeitY copies):
-- `DPDP-Act-2023.pdf`: Act No. 22 of 2023, Gazette of India, 11 Aug 2023.
-- `DPDP-Rules-2025.pdf`: G.S.R. 846(E), Gazette of India Extraordinary No. 760, **13 Nov 2025** (bilingual; English from p.24).
+- `rulepack/legal/act.pdf`: Act No. 22 of 2023, Gazette of India, 11 Aug 2023.
+- `rulepack/legal/rules.pdf`: G.S.R. 846(E), Gazette of India Extraordinary No. 760, **13 Nov 2025** (bilingual; English from p.24).
 
 ## Dates confirmed
 - Rule 1(2): Rules 1, 2, 17–21 in force on publication (13 Nov 2025).

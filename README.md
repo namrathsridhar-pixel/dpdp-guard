@@ -38,7 +38,7 @@ lets you download it as a PDF or JSON report.
   - HTTPS and security headers
   - Forms collecting personal data
 
-## v1.1 highlights
+## Highlights
 - **Product:**
   - Risk band, executive summary and "Fix these first"
   - Countdown to the 13 May 2027 deadline
