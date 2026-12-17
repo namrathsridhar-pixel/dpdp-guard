@@ -18,7 +18,7 @@
 </div>
 <div data-for="repo both">
 <label for="repo_url">GitHub repository URL</label>
-<input type="url" id="repo_url" name="repo_url" placeholder="https://github.com/org/repo">
+<input type="text" id="repo_url" name="repo_url" placeholder="https://github.com/org/repo">
 <label for="token">Access token <span class="muted">(private repos only — used once for cloning, never stored)</span></label>
 <input type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
 </div>
@@ -35,6 +35,15 @@
       d.querySelectorAll('input').forEach(i => { if (i.name !== 'token') i.required = on; });
     });
   };
+  const codeHost = /^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|gist\.github\.com|raw\.githubusercontent\.com)(\/|$)/i;
+  const repoOk = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
+  const check = () => {
+    const s = f.site_url, r = f.repo_url;
+    s.setCustomValidity(!s.hidden && codeHost.test(s.value.trim()) ? "This is a code repository link. Choose 'GitHub repository' and paste it there, or enter a website address." : "");
+    r.setCustomValidity(r.value.trim() && !repoOk.test(r.value.trim()) ? "Not a GitHub repository link. Use https://github.com/owner/repo, or choose 'Website'." : "");
+  };
+  [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', check));
+  f.addEventListener('submit', e => { check(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); } });
   f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', sync));
   sync();
 })();

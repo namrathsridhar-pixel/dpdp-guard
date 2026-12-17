@@ -54,3 +54,15 @@ def test_sitemap_and_iframe_banner(monkeypatch):
         assert inv["reject_flow"]["button"] == "reject all"
     finally:
         srv.shutdown()
+
+
+def test_url_box_mixups_rejected():
+    from fastapi.testclient import TestClient
+    from dpdp_guard.app import app
+    c = TestClient(app)
+    r = c.post("/scan", data={"mode": "website", "site_url": "https://github.com/org/repo"})
+    assert r.status_code == 400 and "repository" in r.text
+    r = c.post("/scan", data={"mode": "repo", "repo_url": "https://www.example.in"})
+    assert r.status_code == 400 and "GitHub repository" in r.text
+    r = c.post("/scan", data={"mode": "both", "site_url": "example.in", "repo_url": "https://github.com/org"})
+    assert r.status_code == 400

@@ -70,6 +70,30 @@ def index():
     return env.get_template("index.html").render(recent=scans)
 
 
+CODE_HOSTS = ("github.com", "www.github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent.com", "gist.github.com")
+
+
+def _host(url: str) -> str:
+    from urllib.parse import urlparse
+    u = urlparse(url if "://" in url else "https://" + url)
+    return (u.hostname or "").lower()
+
+
+def website_url_error(url: str) -> str | None:
+    """A code-hosting link in the Website box is a user mistake (US-1.3)."""
+    if _host(url) in CODE_HOSTS:
+        return "This looks like a code repository link. Choose 'GitHub repository' and paste it in the repository box, or enter the website address here."
+    return None
+
+
+def repo_url_error(url: str) -> str | None:
+    """Only https://github.com/<owner>/<repo> links are accepted as repositories (US-1.3)."""
+    import re
+    if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(\.git)?/?", url):
+        return "This is not a GitHub repository link. Use the form https://github.com/owner/repo, or choose 'Website' to scan a website."
+    return None
+
+
 @app.post("/scan")
 def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), token: str = Form(""),
           site_url: str = Form("")):
@@ -81,6 +105,9 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     need = {"website": [site_url], "repo": [repo_url], "both": [site_url, repo_url]}.get(mode)
     if need is None or not all(need):
         raise HTTPException(400, "Fill in the URL(s) for the selected scan type")
+    err = (site_url and website_url_error(site_url)) or (repo_url and repo_url_error(repo_url))
+    if err:
+        raise HTTPException(400, err)
     if _rate_limited(request.client.host if request.client else "?"):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     scan_id = uuid.uuid4().hex[:10]
