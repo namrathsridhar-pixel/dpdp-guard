@@ -1,5 +1,6 @@
 """Scan orchestration + rendering: dashboard HTML, PDF, JSON, SARIF (FR-5, FR-11, FR-15)."""
 import copy
+import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -24,6 +25,12 @@ def _page(table: dict, n: int):
     return table[max(keys)] if keys else None
 
 
+def _sub(table, n: str, rest: str):
+    """Page for a sub-clause such as 10(2) or 14(3) when it starts on a later page."""
+    first = re.match(r"\(\w+\)", rest or "")
+    return (table or {}).get(f"{n}{first.group(0)}") if first else None
+
+
 def cite(ref) -> list[dict]:
     """'s.8(5), Rule 6(1)(a)' -> readable labels linked to the official PDF page."""
     import re
@@ -34,11 +41,11 @@ def cite(ref) -> list[dict]:
         m = re.match(r"s\.(\d+)(.*)", part)
         r = re.match(r"Rule (\d+)(.*)", part)
         if m:
-            pg = _page(pages["act"], int(m.group(1)))
+            pg = _sub(pages.get("sub_act"), m.group(1), m.group(2)) or _page(pages["act"], int(m.group(1)))
             out.append({"label": f"Act Section {m.group(1)}{m.group(2)}", "doc": "DPDP Act, 2023",
                         "url": f"/legal/act.pdf#page={pg}" if pg else "/legal/act.pdf", "page": pg})
         elif r:
-            pg = _page(pages["rules"], int(r.group(1)))
+            pg = _sub(pages.get("sub_rules"), r.group(1), r.group(2)) or _page(pages["rules"], int(r.group(1)))
             out.append({"label": f"Rules, Rule {r.group(1)}{r.group(2)}", "doc": "DPDP Rules, 2025",
                         "url": f"/legal/rules.pdf#page={pg}" if pg else "/legal/rules.pdf", "page": pg})
         elif "Schedule" in part:
@@ -79,32 +86,56 @@ def steps_for(repo: bool, site: bool) -> list[str]:
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None) -> dict:
-    results, inventory, errors, stats, targets = {}, {}, [], {}, {}
+    """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
+    no score is given, because missing evidence must never look like a pass."""
+    results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
     if repo_url:
         progress("Downloading repository")
         try:
             r = scan_repo(repo_url, token, allow_local, progress)
-            results["repo"], inventory["repo"], stats["repo"] = r, r["inventory"], r["stats"]
-            targets["repo"] = repo_url
+            n = r["stats"].get("files_scanned", 0)
+            inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
             errors += r["errors"]
+            if n:
+                results["repo"], targets["repo"] = r, repo_url
+                status["repo"] = {"state": "complete", "files_scanned": n}
+            else:
+                status["repo"] = {"state": "empty", "reason": "No source files were found to scan"}
         except Exception as e:
             msg = str(e).replace(token, "***") if token else str(e)
             errors.append(f"Repository scan failed: {msg}")
+            status["repo"] = {"state": "failed", "reason": msg}
     if site_url:
         progress("Crawling website")
         try:
             w = scan_website(site_url, progress)
-            results["website"], inventory["website"] = w, w["inventory"]
-            targets["website"] = site_url
+            n = len(w["inventory"].get("pages", []))
+            inventory["website"] = w["inventory"]
             errors += w["errors"]
+            if n:
+                results["website"], targets["website"] = w, site_url
+                status["website"] = {"state": "complete", "pages_scanned": n}
+            else:
+                status["website"] = {"state": "empty", "reason": "No pages could be loaded"}
         except Exception as e:
             errors.append(f"Website scan failed: {e}")
+            status["website"] = {"state": "failed", "reason": str(e)}
     progress("Applying DPDP rules")
     ev = engine.evaluate(results, targets, suppressed or {})
+    incomplete = [k for k, v in status.items() if v["state"] != "complete"]
+    run_state = "incomplete" if incomplete or not status else "complete"
+    if run_state == "incomplete":
+        names = {"repo": "repository", "website": "website"}
+        why = "; ".join(f"{names[k]}: {status[k]['reason']}" for k in incomplete) or "nothing was scanned"
+        ev["score"], ev["risk"] = None, "INCOMPLETE"
+        ev["summary"] = [f"Scan incomplete ({why}). No result is given: missing evidence is not a pass. "
+                         f"Fix the problem and run the scan again."] + [
+            s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
     return {
         "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                 "scan_date": date.today().isoformat(), "targets": list(results)},
+                 "scan_date": date.today().isoformat(), "targets": list(results),
+                 "run_state": run_state, "target_status": status},
         **ev, "inventory": inventory, "stats": stats, "errors": errors, "disclaimer": DISCLAIMER,
     }
 
@@ -166,7 +197,15 @@ def to_sarif(report: dict) -> dict:
                                           "rules": sarif_rules}},
                       "results": results,
                       "properties": {"score": report["score"], "risk": report["risk"],
+                                     "run_state": report.get("meta", {}).get("run_state"),
                                      "rulepack_version": report["rulepack_version"]}}]}
+
+
+def exit_code(report: dict, fail_on: str | None) -> int:
+    """0 = complete and within the gate; 1 = findings at or above the gate; 2 = scan incomplete."""
+    if report.get("meta", {}).get("run_state") != "complete":
+        return 2
+    return 1 if gate(report, fail_on) else 0
 
 
 def gate(report: dict, fail_on: str | None) -> bool:

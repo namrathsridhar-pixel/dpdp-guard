@@ -219,9 +219,13 @@ The selected tab is kept in the URL so it can be shared.
 
 **US-7.2** A re-scan of the same targets shows the score change and the fixed and new findings.
 
-**US-7.3** `dpdp-guard scan --fail-on <SEVERITY>`:
-- exits 1 if any unsuppressed finding is at or above that severity, and 0 otherwise;
+**US-7.3** `dpdp-guard scan [--fail-on <SEVERITY>]` exit codes:
+- 2 if the scan is incomplete: a requested target failed, or had no files or pages to scan. No score or risk is given, and the report says why;
+- 1 if any unsuppressed finding is at or above the `--fail-on` severity;
+- 0 otherwise;
 - always writes the reports.
+
+**US-7.5** Evidence never contains a personal-data value. Validated identifiers keep only the last 4 characters. Any other run of 8 or more digits in a snippet is masked the same way, except ISO dates. This applies to HTML, PDF, JSON and SARIF.
 
 **US-7.4** A GitHub Action runs the scan and uploads SARIF and the report.
 

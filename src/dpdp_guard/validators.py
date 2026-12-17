@@ -47,7 +47,7 @@ CANDIDATES = [
     ("AADHAAR", re.compile(r"(?<![\d])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![\d])"), is_aadhaar),
     ("PAN", re.compile(r"(?<![A-Z0-9])[A-Z]{5}\d{4}[A-Z](?![A-Z0-9])"), is_pan),
     ("CARD", re.compile(r"(?<![\d])(?:\d[\s-]?){12,18}\d(?![\d])"), is_card),
-    ("PHONE", re.compile(r"(?<![\d+])(?:\+91[\s-]?)?[6-9]\d{9}(?![\d])"), is_indian_mobile),
+    ("PHONE", re.compile(r"(?<![\d+])(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\d])"), is_indian_mobile),
 ]
 
 

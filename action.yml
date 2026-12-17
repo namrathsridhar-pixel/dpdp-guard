@@ -4,7 +4,7 @@ branding: {icon: shield, color: blue}
 inputs:
   path: {description: Path of the code to scan, default: "."}
   url: {description: Optional website URL to scan, default: ""}
-  fail-on: {description: "Fail the job on findings at or above BLOCKER|CRITICAL|MAJOR|MINOR (empty = never)", default: "CRITICAL"}
+  fail-on: {description: "Fail the job on findings at or above BLOCKER|CRITICAL|MAJOR|MINOR (empty = never). An incomplete scan always fails", default: "CRITICAL"}
   upload-sarif: {description: Upload SARIF to GitHub code scanning, default: "true"}
 runs:
   using: composite
@@ -12,23 +12,36 @@ runs:
     - uses: actions/setup-python@v5
       with: {python-version: "3.12"}
     - shell: bash
+      env: {ACTION_PATH: "${{ github.action_path }}", INPUT_URL: "${{ inputs.url }}"}
       run: |
-        pip install -q "${{ github.action_path }}"
-        curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | sudo tar -xz -C /usr/local/bin gitleaks
-        if [ -n "${{ inputs.url }}" ]; then python -m playwright install --with-deps chromium; fi
+        set -euo pipefail
+        pip install -q "$ACTION_PATH"
+        # Pinned Gitleaks release, verified against its published SHA-256 before use
+        curl -sSLo /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+        echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  /tmp/gitleaks.tgz" | sha256sum -c -
+        sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+        if [ -n "$INPUT_URL" ]; then python -m playwright install --with-deps chromium; fi
     - id: scan
       shell: bash
-      env: {DPDP_RULEPACK: "${{ github.action_path }}/rulepack"}
+      # Inputs are passed as environment variables and quoted, never pasted into the script
+      env:
+        DPDP_RULEPACK: "${{ github.action_path }}/rulepack"
+        INPUT_PATH: "${{ inputs.path }}"
+        INPUT_URL: "${{ inputs.url }}"
+        INPUT_FAIL_ON: "${{ inputs.fail-on }}"
       run: |
         set +e
-        ARGS="--repo ${{ inputs.path }} --out dpdp-report --no-pdf"
-        [ -n "${{ inputs.url }}" ] && ARGS="$ARGS --url ${{ inputs.url }}"
-        [ -n "${{ inputs.fail-on }}" ] && ARGS="$ARGS --fail-on ${{ inputs.fail-on }}"
-        dpdp-guard scan $ARGS; echo "exit=$?" >> "$GITHUB_OUTPUT"
+        ARGS=(--repo "$INPUT_PATH" --out dpdp-report --no-pdf)
+        [ -n "$INPUT_URL" ] && ARGS+=(--url "$INPUT_URL")
+        [ -n "$INPUT_FAIL_ON" ] && ARGS+=(--fail-on "$INPUT_FAIL_ON")
+        dpdp-guard scan "${ARGS[@]}"
+        echo "exit=$?" >> "$GITHUB_OUTPUT"
     - if: inputs.upload-sarif == 'true'
       uses: github/codeql-action/upload-sarif@v3
       with: {sarif_file: dpdp-report/report.sarif, category: dpdp-guard}
     - uses: actions/upload-artifact@v4
-      with: {name: dpdp-guard-report, path: dpdp-report}
+      with: {name: dpdp-guard-report, path: dpdp-report, retention-days: 7}
     - shell: bash
-      run: exit ${{ steps.scan.outputs.exit }}
+      env: {SCAN_EXIT: "${{ steps.scan.outputs.exit }}"}
+      # 0 = complete and within the gate, 1 = findings at or above fail-on, 2 = scan incomplete
+      run: exit "$SCAN_EXIT"

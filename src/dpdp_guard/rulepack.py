@@ -4,7 +4,15 @@ from pathlib import Path
 import os
 import yaml
 
-ROOT = Path(os.environ.get("DPDP_RULEPACK", Path(__file__).resolve().parents[2] / "rulepack"))
+def _root() -> Path:
+    """Rule pack location: DPDP_RULEPACK, else the source checkout, else the copy bundled in the installed package."""
+    if os.environ.get("DPDP_RULEPACK"):
+        return Path(os.environ["DPDP_RULEPACK"])
+    checkout = Path(__file__).resolve().parents[2] / "rulepack"
+    return checkout if (checkout / "rules.yaml").exists() else Path(__file__).resolve().parent / "_rulepack"
+
+
+ROOT = _root()
 
 
 @lru_cache

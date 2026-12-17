@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from .report import gate, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import exit_code, public_json, render_html, render_pdf, run_scan, to_sarif
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
     s.add_argument("--fail-on", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
-                   help="Exit 1 if any finding at or above this severity (quality gate)")
+                   help="Exit 1 if any finding at or above this severity (quality gate). Exit 2 if the scan is incomplete")
     w = sub.add_parser("web", help="Start the dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
@@ -37,16 +37,22 @@ def main():
     (out / "report.html").write_text(render_html(r, printable=True), encoding="utf-8")
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
-    print(f"\nDPDP readiness score: {r['score'] if r['score'] is not None else 'n/a'} ({r['risk']} risk)")
+    if r["meta"]["run_state"] != "complete":
+        print("\nSCAN INCOMPLETE - no result given")
+    else:
+        print(f"\nDPDP readiness score: {r['score'] if r['score'] is not None else 'n/a'} ({r['risk']} risk)")
     print("Findings:", ", ".join(f"{k} {v}" for k, v in r["severity_counts"].items()))
     for line in r["summary"]:
         print(" -", line)
     for e in r["errors"]:
         print("!", e)
     print(f"Reports written to {out}/")
-    if gate(r, a.fail_on):
+    code = exit_code(r, a.fail_on)
+    if code == 2:
+        print("Exit 2: the scan did not complete, so it cannot pass a quality gate")
+    elif code == 1:
         print(f"Quality gate FAILED: findings at or above {a.fail_on}")
-        sys.exit(1)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

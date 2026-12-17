@@ -134,7 +134,14 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   5. Rule pack inside the wheel; pinned tools; safe Action inputs.
   6. Fix the page links: Rule 11 → p.28, s.10(2) → p.9, Rule 14(3) → p.30.
 - **Done when:** an empty folder returns no score, a missing target exits 2, no fixture value appears in any output, and a clean wheel install works.
-- **Status:** ☐ (T1, T2 and T8 confirmed locally)
+- **Status:** ☑ v1.4.0
+  - Run states and exit codes 0/1/2; an empty or failed scan gives no score, with a red notice.
+  - Masking safety net for every output.
+  - Request guard on all browser traffic; TLS verified; site comparison fixed for `co.in`; symlinks skipped; a Gitleaks failure is no longer a pass.
+  - Rule pack bundled in the wheel; Gitleaks checksum verified; Action inputs quoted; artifacts kept 7 days.
+  - Page links fixed (Rule 11 → 28, s.10(2) → 9, Rule 14(3) → 30).
+  - Tests: `tests/test_v14.py` (7 new; 24 in total pass).
+  - Not done yet: one allowlist for logs and the database, and screenshots off by default. Both move to Step 15 with the evidence model.
 
 ### Step 15. Correct the law and evidence model
 - **Ask first:** Who owns legal review? Which actors are supported at launch?

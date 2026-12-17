@@ -101,9 +101,12 @@ def check_size(root: Path):
 def iter_files(root: Path):
     n = 0
     for dp, dns, fns in os.walk(root):
-        dns[:] = [d for d in dns if d not in SKIP_DIRS]
+        # Never follow links out of the scan root (symlinked folders or files are skipped)
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not (Path(dp) / d).is_symlink()]
         for fn in fns:
             p = Path(dp) / fn
+            if p.is_symlink():
+                continue
             if (p.suffix.lower() in SRC_EXT or fn.startswith(".env")) and not fn.endswith((".min.js", "lock.json")):
                 try:
                     if p.stat().st_size <= MAX_FILE:
@@ -121,8 +124,10 @@ def run_gitleaks(root: Path):
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
         out = tf.name
     try:
-        subprocess.run(["gitleaks", "detect", "--no-git", "--no-banner", "--redact", "--exit-code", "0",
-                        "-s", str(root), "-r", out, "-f", "json"], capture_output=True, timeout=300)
+        res = subprocess.run(["gitleaks", "detect", "--no-git", "--no-banner", "--redact", "--exit-code", "0",
+                              "-s", str(root), "-r", out, "-f", "json"], capture_output=True, timeout=300)
+        if res.returncode != 0:  # with --exit-code 0, any non-zero exit means the tool itself failed
+            return None
         return json.loads(Path(out).read_text() or "[]")
     except Exception:
         return None
@@ -198,7 +203,7 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
     leaks = run_gitleaks(root)
     if leaks is None:
         skipped.add("CODE-SEC-003")
-        errors.append("Gitleaks not available - secret scanning skipped")
+        errors.append("Gitleaks not available or failed - secret scanning skipped")
     else:
         for l in leaks:
             add("CODE-SEC-003", {"file": l.get("File", "").replace(str(root) + "/", ""),

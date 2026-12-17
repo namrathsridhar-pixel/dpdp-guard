@@ -32,7 +32,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% block content %}
 <div class="card">
 <div class="rep-h"><div style="min-width:0;flex:1">
-<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1><span class="risk {{ r.risk }}">{{ r.risk|title }} risk</span></div>
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h1>DPDP readiness report</h1><span class="risk {{ r.risk }}">{% if r.risk == 'INCOMPLETE' %}Scan incomplete{% else %}{{ r.risk|title }} risk{% endif %}</span></div>
+{% if r.meta.get('run_state') == 'incomplete' %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan incomplete: no result is given.</b> Missing evidence is never treated as a pass.<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ 'Repository' if k == 'repo' else 'Website' }}: {{ v.reason }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% if r.meta.repo_url %}<div class="target"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
 {% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}
 {% if r.stats.repo %}<span class="muted">· {{ '{:,}'.format(r.stats.repo.files_scanned) }} files · {{ '{:,}'.format(r.stats.repo.lines) }} lines</span>{% endif %}</div>{% endif %}
@@ -51,7 +52,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="card stat"><div class="k">Duties checked</div><div class="v">{{ oc.get('PASS',0) }}<span class="muted" style="font-size:17px;font-weight:500"> / {{ evaluated }} pass</span></div>
 <div class="s">{{ oc.get('NOT_EVALUATED',0) }} not checked · {{ oc.get('MANUAL',0) }} need manual evidence</div></div>
 <div class="card stat"><div class="k">Issues found</div><div class="v">{{ r.findings|length }}</div>
-<div class="s">{% for s in ['BLOCKER','CRITICAL','MAJOR','MINOR'] if r.severity_counts[s] %}<span class="sev sev-{{ s }}" style="margin-right:8px">{{ r.severity_counts[s] }} {{ s|lower }}</span>{% else %}No issues{% endfor %}</div></div>
+<div class="s">{% for s in ['BLOCKER','CRITICAL','MAJOR','MINOR'] if r.severity_counts[s] %}<span class="sev sev-{{ s }}" style="margin-right:8px">{{ r.severity_counts[s] }} {{ s|lower }}</span>{% else %}{{ 'Nothing could be checked' if r.risk == 'INCOMPLETE' else 'No issues' }}{% endfor %}</div></div>
 <div class="card stat"><div class="k">Deadline</div><div class="v">{% if r.effective.days_left > 0 %}{{ r.effective.days_left }}<span class="muted" style="font-size:17px;font-weight:500"> days</span>{% else %}In force{% endif %}</div>
 <div class="s">Most DPDP duties apply from {{ r.effective.date }}</div></div>
 </div>
@@ -102,7 +103,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="chips" role="group" aria-label="Filter by severity">{% for s in ['ALL','BLOCKER','CRITICAL','MAJOR','MINOR'] %}<button type="button" class="chip" data-sev="{{ s }}" aria-pressed="{{ 'true' if s == 'ALL' else 'false' }}">{{ 'All' if s == 'ALL' else s|title }}{% if s != 'ALL' %} · {{ r.severity_counts[s] }}{% endif %}</button>{% endfor %}</div>
 <div class="chips">{% if web and repo %}{% for t in ['all','repo','website'] %}<button type="button" class="chip" data-tgt="{{ t }}" aria-pressed="{{ 'true' if t == 'all' else 'false' }}">{{ {'all':'Code + website','repo':'Code','website':'Website'}[t] }}</button>{% endfor %}{% endif %}
 <input type="search" class="search" id="q" placeholder="Search issues…" aria-label="Search issues"></div></div>{% endif %}
-{% if not r.findings %}<div class="empty"><div class="big">No issues found</div>Every automated check that could run passed.</div>{% endif %}
+{% if not r.findings %}<div class="empty">{% if r.risk == 'INCOMPLETE' %}<div class="big">Nothing was checked</div>The scan did not complete, so the absence of issues means nothing. See the notice at the top.{% else %}<div class="big">No issues found</div>Every automated check that could run passed.{% endif %}</div>{% endif %}
 {% set rids = [] %}{% for f in r.findings %}{% if f.rule_id not in rids %}{% set _ = rids.append(f.rule_id) %}{% endif %}{% endfor %}
 {% for rid in rids %}{% set items = r.findings|selectattr('rule_id','equalto',rid)|list %}{% set f0 = items[0] %}
 <details class="acc issue" data-sev="{{ f0.severity }}" data-tgt="{{ f0.target }}" {% if printable %}open{% endif %}>

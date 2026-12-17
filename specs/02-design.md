@@ -52,6 +52,7 @@ Scan row:   id, created_at, repo_url, site_url, label, status, step, score, risk
 ```
 
 ## 4. Rule evaluation
+- **Run state (v1.4).** Each requested target is `complete`, `empty` (no source files or no pages loaded) or `failed`. Only complete targets are evaluated. If any requested target is not complete, the run is `incomplete`: score = none, risk = `INCOMPLETE`, the report shows the reason per target, and the CLI exits 2. Missing evidence is never shown as a pass.
 - Each rule has `target: repo|website`. If that target was scanned, its rules are evaluated; a rule with no signal passes. Rules a scanner could not run (e.g. Gitleaks missing) are reported as skipped → not evaluated.
 - Conditional rules (child data, HTTP routes, notice found) emit no signal when the condition does not apply.
 - Obligation status: any linked rule failed → FAIL; at least one evaluated and none failed → PASS; check `manual` → MANUAL; otherwise NOT_EVALUATED.
@@ -86,9 +87,13 @@ Scan row:   id, created_at, repo_url, site_url, label, status, step, score, risk
 ## 5. Security
 - Token is used only in the clone URL, scrubbed from errors, never stored or logged.
 - Clone directory is deleted in `finally`; repo size and file count are capped.
-- Website URLs resolving to private/internal addresses are refused (`DPDP_ALLOW_PRIVATE=1` for local tests only).
+- Website URLs resolving to private/internal addresses are refused (`DPDP_ALLOW_PRIVATE=1` for local tests only). Since v1.4 the same check applies to **every browser request** (redirects, sub-pages, scripts, images) through a route guard, and to sitemap fetches, which also do not follow redirects. TLS certificates are verified.
+- "Same site" uses the registrable domain, with common two-part suffixes (`co.in`, `gov.in`, `co.uk`…), so unrelated `*.co.in` sites are not crawled together.
+- Repository scans skip symbolic links, so files outside the scan root are never read.
+- Gitleaks: a non-zero exit (with `--exit-code 0`) is treated as a tool failure and the secret check is skipped, not passed.
 - The web app never scans local paths (CLI only).
-- Every evidence snippet passes through the masking helper.
+- Every evidence snippet passes through the masking helper. It masks validated identifiers, then any remaining run of 8+ digits (except ISO dates) to the last 4 digits.
+- Releases: the rule pack is bundled in the wheel (`dpdp_guard/_rulepack`). Gitleaks downloads are checked against the published SHA-256 in the Dockerfile and the Action. Action inputs reach the shell only as quoted environment variables. Report artifacts are kept for 7 days.
 - Optional basic auth (`DPDP_PASSWORD`) and per-IP rate limit.
 
 ## 6. UI

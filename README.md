@@ -90,7 +90,7 @@ DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8766/ --out dpdp-rep
 
 CI quality gate:
 ```bash
-dpdp-guard scan --repo . --fail-on CRITICAL      # exit 1 on BLOCKER/CRITICAL findings; writes report.sarif
+dpdp-guard scan --repo . --fail-on CRITICAL      # exit 1 on BLOCKER/CRITICAL findings, 2 if the scan is incomplete; writes report.sarif
 ```
 
 ## Project layout (spec-driven)

@@ -86,13 +86,51 @@ def normalise(url: str) -> str:
     return url
 
 
+# Common two-part public suffixes, so unrelated example.co.in and other.co.in are not treated as one site.
+TWO_PART_SUFFIXES = {"co.in", "net.in", "org.in", "firm.in", "gen.in", "ind.in", "ac.in", "edu.in", "res.in",
+                     "gov.in", "nic.in", "mil.in", "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au",
+                     "org.au", "co.nz", "com.sg", "com.my", "co.jp", "com.br", "co.za"}
+
+
 def _site(host: str) -> str:
-    return ".".join((host or "").lower().removeprefix("www.").split(".")[-2:])
+    """Registrable domain (approximate): example.com, example.co.in."""
+    parts = (host or "").lower().rstrip(".").removeprefix("www.").split(".")
+    n = 3 if ".".join(parts[-2:]) in TWO_PART_SUFFIXES else 2
+    return ".".join(parts[-n:])
+
+
+_PUBLIC_CACHE: dict[str, bool] = {}
+
+
+def _is_public(host: str) -> bool:
+    """True when every address the host resolves to is public. Cached per host."""
+    if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":
+        return True
+    host = (host or "").lower()
+    if host not in _PUBLIC_CACHE:
+        try:
+            ips = {i[4][0] for i in socket.getaddrinfo(host, None)}
+            _PUBLIC_CACHE[host] = bool(ips) and all(ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips)
+        except (socket.gaierror, ValueError):
+            _PUBLIC_CACHE[host] = False
+    return _PUBLIC_CACHE[host]
+
+
+def _guard(route):
+    """Every request the browser makes (pages, redirects, scripts, images) must go to a public http(s) host."""
+    u = urlparse(route.request.url)
+    if u.scheme in ("data", "blob", "about"):
+        return route.continue_()
+    if u.scheme not in ("http", "https") or not _is_public(u.hostname):
+        return route.abort("blockedbyclient")
+    return route.continue_()
 
 
 def _new_context(browser):
-    return browser.new_context(viewport={"width": 1280, "height": 800}, ignore_https_errors=True,
-                               user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.1 Chrome/130 Safari/537.36")
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, ignore_https_errors=False,
+                              user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.1 Chrome/130 Safari/537.36")
+    ctx.route("**/*", _guard)
+    return ctx
 
 
 def _goto(page, url, timeout=30000):
@@ -157,8 +195,14 @@ def _sitemap_urls(ctx, base_url, limit=200):
     for _ in range(4):
         if not todo or len(out) >= limit:
             break
+        nxt = todo.pop(0)
+        h = urlparse(nxt).hostname
+        # Direct requests bypass the browser guard, so check the host here and do not follow redirects
+        if urlparse(nxt).scheme not in ("http", "https") or _site(h) != _site(urlparse(base_url).hostname) \
+                or not _is_public(h):
+            continue
         try:
-            r = ctx.request.get(todo.pop(0), timeout=15000)
+            r = ctx.request.get(nxt, timeout=15000, max_redirects=0)
             if not r.ok:
                 continue
             locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text())
