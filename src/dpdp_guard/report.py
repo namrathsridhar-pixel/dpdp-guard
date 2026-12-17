@@ -64,8 +64,8 @@ def src_link(meta: dict, e: dict):
 env.globals.update(cite=cite, src_link=src_link)
 
 DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
-              "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations marked MANUAL "
-              "require organisational evidence.")
+              "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations needing manual evidence "
+              "require organisational records.")
 
 REPO_STEPS = ["Downloading repository", "Reading code files", "Checking for secrets"]
 WEB_STEPS = ["Crawling website", "Testing consent banner"]
