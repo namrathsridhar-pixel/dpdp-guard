@@ -1,63 +1,109 @@
-"""India-specific identifier validators (FR-2.3)."""
+"""Identifier detection with standard open-source components (FR-2.3).
+
+- Presidio Analyzer (MIT): Aadhaar (Verhoeff), PAN, credit card (Luhn), GSTIN, passport, voter ID,
+  vehicle registration and email recognisers. Pattern, checksum and context-word based; no ML model:
+  spaCy is used only as a blank tokenizer.
+- phonenumbers (Apache-2.0, Google libphonenumber): Indian mobile numbers.
+- tldextract (BSD-3) is forced to its bundled Public Suffix List snapshot: no network access at runtime.
+"""
 import re
+from functools import lru_cache
 
-_D = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],
-      [4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],
-      [8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]]
-_P = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
-      [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]]
+import phonenumbers
+import tldextract
+import tldextract.tldextract as _tld
 
+# Offline, reproducible domain parsing (Presidio's email recogniser calls tldextract.extract)
+_tld.TLD_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+tldextract.extract = _tld.TLD_EXTRACTOR
 
-def verhoeff_valid(num: str) -> bool:
-    c = 0
-    for i, ch in enumerate(reversed(num)):
-        c = _D[c][_P[i % 8][int(ch)]]
-    return c == 0
-
-
-def is_aadhaar(s: str) -> bool:
-    d = re.sub(r"[\s-]", "", s)
-    return bool(re.fullmatch(r"[2-9]\d{11}", d)) and verhoeff_valid(d)
-
-
-def is_pan(s: str) -> bool:
-    # 4th char = holder type (P person, C company, H HUF, F firm, A AOP, T trust, B BOI, L local, J AJP, G govt)
-    return bool(re.fullmatch(r"[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]", s))
+PRESIDIO_TO_CAT = {"IN_AADHAAR": "AADHAAR", "IN_PAN": "PAN", "CREDIT_CARD": "CARD", "IN_GSTIN": "GSTIN",
+                   "IN_PASSPORT": "PASSPORT", "IN_VOTER": "VOTER_ID", "IN_VEHICLE_REGISTRATION": "VEHICLE_REG",
+                   "EMAIL_ADDRESS": "EMAIL"}
+DEFAULT_CFG = {"report": ["AADHAAR", "PAN", "CARD", "PHONE", "PASSPORT", "VOTER_ID"],
+               "mask_only": ["GSTIN", "VEHICLE_REG", "EMAIL"], "min_score": {}}
+# Cheap pre-filter: only lines that could hold an identifier go to Presidio (most code lines do not)
+_MAYBE = re.compile(r"\d[\d\s.\-]{5,}\d|@|[A-Za-z]{3,5}\d{4}|\b[A-Z]\d{7}\b|\b\d{2}[A-Z]{5}\d{4}")
 
 
-def luhn_valid(num: str) -> bool:
-    d = [int(x) for x in num][::-1]
-    total = sum(d[0::2]) + sum(sum(divmod(2 * x, 10)) for x in d[1::2])
-    return total % 10 == 0
+def _cfg() -> dict:
+    try:
+        from . import rulepack
+        return {**DEFAULT_CFG, **(rulepack.load()["patterns"].get("identifiers") or {})}
+    except Exception:
+        return DEFAULT_CFG
 
 
-def is_card(s: str) -> bool:
-    d = re.sub(r"[\s-]", "", s)
-    return 13 <= len(d) <= 19 and d.isdigit() and d[0] in "3456" and luhn_valid(d)
+@lru_cache(maxsize=1)
+def _analyzer():
+    import spacy
+    from spacy.language import Language
+    from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
+    from presidio_analyzer.nlp_engine import SpacyNlpEngine
+    from presidio_analyzer.predefined_recognizers import (
+        CreditCardRecognizer, EmailRecognizer, InAadhaarRecognizer, InGstinRecognizer, InPanRecognizer,
+        InPassportRecognizer, InVehicleRegistrationRecognizer, InVoterRecognizer)
+
+    if "dpdp_lower_lemma" not in Language.factories:
+        @Language.component("dpdp_lower_lemma")
+        def _lower_lemma(doc):  # lets Presidio's context words ("passport", "pan") match without a model
+            for t in doc:
+                t.lemma_ = t.lower_
+            return doc
+
+    class TokenizerOnly(SpacyNlpEngine):
+        """Blank spaCy pipeline: tokenisation only, nothing to download, deterministic."""
+        def __init__(self):
+            super().__init__(models=[{"lang_code": "en", "model_name": "blank"}])
+
+        def load(self):
+            nlp = spacy.blank("en")
+            nlp.add_pipe("dpdp_lower_lemma")
+            self.nlp = {"en": nlp}
+
+    engine = TokenizerOnly()
+    engine.load()
+    reg = RecognizerRegistry(supported_languages=["en"])
+    for rec in (InAadhaarRecognizer, InPanRecognizer, CreditCardRecognizer, InGstinRecognizer, InPassportRecognizer,
+                InVoterRecognizer, InVehicleRegistrationRecognizer, EmailRecognizer):
+        reg.add_recognizer(rec(supported_language="en"))
+    return AnalyzerEngine(nlp_engine=engine, registry=reg, supported_languages=["en"])
 
 
-def is_indian_mobile(s: str) -> bool:
-    d = re.sub(r"[\s-]", "", s)
-    d = re.sub(r"^(\+91|0091|91|0)(?=\d{10}$)", "", d)
-    return bool(re.fullmatch(r"[6-9]\d{9}", d)) and len(set(d)) > 2
+def _phones(text: str):
+    for m in phonenumbers.PhoneNumberMatcher(text, "IN"):
+        if phonenumbers.number_type(m.number) in (phonenumbers.PhoneNumberType.MOBILE,
+                                                  phonenumbers.PhoneNumberType.FIXED_LINE_OR_MOBILE):
+            yield m.start, m.end, m.raw_string
 
 
-# Candidate patterns in source text; each candidate is then validated.
-CANDIDATES = [
-    ("AADHAAR", re.compile(r"(?<![\d])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![\d])"), is_aadhaar),
-    ("PAN", re.compile(r"(?<![A-Z0-9])[A-Z]{5}\d{4}[A-Z](?![A-Z0-9])"), is_pan),
-    ("CARD", re.compile(r"(?<![\d])(?:\d[\s-]?){12,18}\d(?![\d])"), is_card),
-    ("PHONE", re.compile(r"(?<![\d+])(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\d])"), is_indian_mobile),
-]
+def detect(text: str):
+    """Yield (category, raw_value, start, end) for every identifier found, highest-confidence first."""
+    if not text or not _MAYBE.search(text):
+        return
+    cfg = _cfg()
+    min_score = cfg.get("min_score", {})
+    taken = []
+    hits = []
+    for r in _analyzer().analyze(text, language="en"):
+        cat = PRESIDIO_TO_CAT.get(r.entity_type)
+        if cat and r.score >= min_score.get(cat, 0.5):
+            hits.append((r.score, cat, r.start, r.end))
+    for s, e, raw in _phones(text):
+        hits.append((0.9, "PHONE", s, e))
+    for score, cat, s, e in sorted(hits, key=lambda h: (-h[0], h[2])):
+        if any(s < te and e > ts for ts, te in taken):  # overlapping match: keep the stronger one
+            continue
+        taken.append((s, e))
+        yield cat, text[s:e], s, e
 
 
-def find_identifiers(text: str):
-    """Yield (category, raw_value) for validated identifiers in text."""
+def find_identifiers(text: str, include_mask_only: bool = False):
+    """Yield (category, raw_value). By default only the categories reported as findings."""
+    cfg = _cfg()
+    allowed = set(cfg["report"]) | (set(cfg["mask_only"]) if include_mask_only else set())
     seen = set()
-    for cat, rx, fn in CANDIDATES:
-        for m in rx.finditer(text):
-            v = m.group(0)
-            if v in seen or not fn(v):
-                continue
+    for cat, v, _, _ in detect(text):
+        if cat in allowed and v not in seen:
             seen.add(v)
             yield cat, v

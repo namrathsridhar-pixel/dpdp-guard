@@ -86,17 +86,11 @@ def normalise(url: str) -> str:
     return url
 
 
-# Common two-part public suffixes, so unrelated example.co.in and other.co.in are not treated as one site.
-TWO_PART_SUFFIXES = {"co.in", "net.in", "org.in", "firm.in", "gen.in", "ind.in", "ac.in", "edu.in", "res.in",
-                     "gov.in", "nic.in", "mil.in", "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au",
-                     "org.au", "co.nz", "com.sg", "com.my", "co.jp", "com.br", "co.za"}
-
-
 def _site(host: str) -> str:
-    """Registrable domain (approximate): example.com, example.co.in."""
-    parts = (host or "").lower().rstrip(".").removeprefix("www.").split(".")
-    n = 3 if ".".join(parts[-2:]) in TWO_PART_SUFFIXES else 2
-    return ".".join(parts[-n:])
+    """Registrable domain via the Public Suffix List (tldextract, bundled snapshot): example.com, example.co.in."""
+    from ..validators import tldextract  # configured for offline use
+    ext = tldextract.extract((host or "").lower().rstrip("."))
+    return ".".join(p for p in (ext.domain, ext.suffix) if p) or (host or "").lower()
 
 
 _PUBLIC_CACHE: dict[str, bool] = {}

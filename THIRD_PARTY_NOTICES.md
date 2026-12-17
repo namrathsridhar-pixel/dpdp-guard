@@ -14,7 +14,13 @@ Licences must be re-checked before each release (constitution §6, `specs/03-tas
 | PyYAML | Rule pack loading | MIT |
 | python-multipart | Form parsing | Apache-2.0 |
 | Git | Repository cloning (subprocess) | GPL-2.0 (separate program, not linked) |
+| Presidio Analyzer (data-privacy-stack, formerly Microsoft) | Identifier detection: Aadhaar, PAN, card, GSTIN, passport, voter ID, vehicle registration, email | MIT |
+| phonenumbers (port of Google libphonenumber) | Indian mobile number detection | Apache-2.0 |
+| tldextract + bundled Public Suffix List snapshot | Registrable-domain ("same site") checks, offline | BSD-3-Clause (list data MPL-2.0) |
+| spaCy | Blank tokenizer for Presidio only; no statistical model is downloaded or used | MIT |
 
 Tracker list in `rulepack/dictionaries/website.yaml` is curated by this project (no third-party list included).
+
+No AI or machine-learning model is used for detection (product decision, December 2026).
 
 Avoided for licence reasons: Bearer CLI (Elastic License 2.0), TruffleHog (AGPL-3.0), DuckDuckGo Tracker Radar (CC BY-NC-SA), Semgrep Registry rules (Semgrep Rules License).

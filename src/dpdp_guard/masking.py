@@ -14,8 +14,8 @@ def mask_value(v: str) -> str:
 
 def mask_text(text: str) -> str:
     from .validators import find_identifiers
-    for _, v in list(find_identifiers(text)):
-        text = text.replace(v, mask_value(v))
+    for cat, v in list(find_identifiers(text, include_mask_only=True)):
+        text = text.replace(v, v[0] + "***@***" if cat == "EMAIL" else mask_value(v))
     text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", lambda m: m.group(0)[0] + "***@***", text)
     # Safety net: any remaining run of 8+ digits (spaces, dashes, dots or + allowed) keeps only its last 4 digits,
     # even if no validator recognised it. Evidence needs the location, not the value.

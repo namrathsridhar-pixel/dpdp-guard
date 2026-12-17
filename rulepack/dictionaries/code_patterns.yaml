@@ -15,3 +15,11 @@ endpoints:
   CODE-DPR-002: '((\.delete|\.patch|\.put|DeleteMapping|PatchMapping|PutMapping)\W{1,4}["\x27]?/?(users?/)?(me|account|profile)\b|delete[_-]?account|erase|forget[_-]?me|delete[_-]?my|deactivate|update[_-]?profile|correct(ion)?)'
   CODE-DPR-003: '(grievance|complaint|support[_-]?ticket)'
   CODE-DPR-004: '(nominee|nomination|nominate)'
+# Identifier detection (Presidio recognisers + phonenumbers). Values are never stored, only masked.
+identifiers:
+  # Reported as CODE-SEC-001 (personal identifier literal in code)
+  report: [AADHAAR, PAN, CARD, PHONE, PASSPORT, VOTER_ID]
+  # Masked in every output, but not reported on their own (often business or sample data)
+  mask_only: [GSTIN, VEHICLE_REG, EMAIL]
+  # Minimum Presidio score per type. Passport and voter ID only pass with context words (e.g. "passport", "epic")
+  min_score: {AADHAAR: 0.5, PAN: 0.5, CARD: 0.5, PASSPORT: 0.4, VOTER_ID: 0.5, GSTIN: 0.5, VEHICLE_REG: 0.5, EMAIL: 0.5}

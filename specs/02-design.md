@@ -30,7 +30,7 @@
 |---|---|---|
 | D1 | Python 3.12 + FastAPI + Jinja2, server-rendered pages | One process, no build step, works offline |
 | D2 | Reuse **Gitleaks** (secrets) and **Playwright/Chromium** (website + PDF) | Mature OSS with permissive licences |
-| D3 | Own dictionaries + validators (Verhoeff, Luhn, PAN, mobile) | Small, testable; Presidio/Opengrep can plug into the same signal interface later |
+| D3 | Standard detectors (Presidio, phonenumbers) + own field-name dictionaries | Maintained, tested open source for identifiers (v1.5); Indian field names stay ours |
 | D4 | Own curated tracker list | Avoids GPL/non-commercial list licences |
 | D5 | Scanners emit **signals**; only the engine knows clauses | Detectors change without touching the legal mapping |
 | D6 | **SQLite** for scans and suppressions; running scans marked failed on restart | History and comparison survive restarts with no extra service |
@@ -88,7 +88,8 @@ Scan row:   id, created_at, repo_url, site_url, label, status, step, score, risk
 - Token is used only in the clone URL, scrubbed from errors, never stored or logged.
 - Clone directory is deleted in `finally`; repo size and file count are capped.
 - Website URLs resolving to private/internal addresses are refused (`DPDP_ALLOW_PRIVATE=1` for local tests only). Since v1.4 the same check applies to **every browser request** (redirects, sub-pages, scripts, images) through a route guard, and to sitemap fetches, which also do not follow redirects. TLS certificates are verified.
-- "Same site" uses the registrable domain, with common two-part suffixes (`co.in`, `gov.in`, `co.uk`…), so unrelated `*.co.in` sites are not crawled together.
+- "Same site" uses the registrable domain from the Public Suffix List (tldextract, bundled snapshot, no network), so unrelated `*.co.in` sites are not crawled together.
+- Identifier detection (v1.5): Presidio recognisers (Aadhaar Verhoeff, PAN, card Luhn, GSTIN, passport, voter ID, vehicle, email) on a blank spaCy tokenizer, plus phonenumbers for mobiles. Per-type minimum scores and reported/mask-only lists are in `rulepack/dictionaries/code_patterns.yaml`. A cheap pre-filter skips lines that cannot hold an identifier.
 - Repository scans skip symbolic links, so files outside the scan root are never read.
 - Gitleaks: a non-zero exit (with `--exit-code 0`) is treated as a tool failure and the secret check is skipped, not passed.
 - The web app never scans local paths (CLI only).

@@ -151,7 +151,12 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   3. Replace the suffix list with tldextract.
   4. Update `THIRD_PARTY_NOTICES.md`.
 - **Done when:** existing tests pass, new Indian IDs are detected, and false positives on the demo do not increase. See `docs/strategy/open-source-stack.md`.
-- **Status:** ☐
+- **Status:** ☑ v1.5.0
+  - `validators.py` now uses Presidio (blank tokenizer, no model) plus phonenumbers. The categories and thresholds are in `code_patterns.yaml` under `identifiers:`.
+  - Masking uses the same detector.
+  - tldextract runs offline for site checks.
+  - Demo findings unchanged; no new false positives on our own code. The new IDs (passport, voter ID) are detected only with context words.
+  - 25 tests pass.
 
 ### Step 15. Correct the law and evidence model
 - **Ask first:** Who owns legal review? Which actors are supported at launch?

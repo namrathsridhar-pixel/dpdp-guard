@@ -1,33 +1,47 @@
-from dpdp_guard.validators import find_identifiers, is_aadhaar, is_card, is_indian_mobile, is_pan, verhoeff_valid
+"""Identifier detection (Presidio + phonenumbers) and masking."""
 from dpdp_guard.masking import mask_text, mask_value
+from dpdp_guard.validators import find_identifiers
 
 
-def test_verhoeff():
-    assert verhoeff_valid("498756321010")
-    assert not verhoeff_valid("498756321011")
+def cats(text, **kw):
+    return dict(find_identifiers(text, **kw))
 
 
-def test_aadhaar():
-    assert is_aadhaar("4987 5632 1010")
-    assert not is_aadhaar("1987 5632 1010")  # cannot start with 0/1
-    assert not is_aadhaar("4987 5632 1011")  # bad checksum
+def test_aadhaar_checksum():
+    assert cats('aadhaar = "4987 5632 1010"')["AADHAAR"] == "4987 5632 1010"
+    assert "AADHAAR" not in cats('x = "4987 5632 1011"')  # bad Verhoeff checksum
+    assert "AADHAAR" not in cats('x = "1987 5632 1010"')  # cannot start with 0/1
 
 
 def test_pan():
-    assert is_pan("ABCPE1234F")
-    assert not is_pan("ABCXE1234F")  # invalid holder type
-    assert not is_pan("ABCPE12345")
+    assert cats('pan = "ABCPE1234F"')["PAN"] == "ABCPE1234F"
+    assert "PAN" not in cats('code = "ABCXE1234F"')  # invalid holder type
+    assert "PAN" not in cats('code = "ABCPE12345"')
 
 
 def test_card_and_mobile():
-    assert is_card("4111 1111 1111 1111")
-    assert not is_card("4111 1111 1111 1112")
-    assert is_indian_mobile("+91 98765 43210")
-    assert not is_indian_mobile("5876543210")
+    assert "CARD" in cats("card 4111 1111 1111 1111")
+    assert "CARD" not in cats("card 4111 1111 1111 1112")  # bad Luhn
+    assert cats("call +91 98765 43210")["PHONE"] == "+91 98765 43210"
+    assert "PHONE" not in cats("id 5876543210")
+    assert "PHONE" not in cats("tel 080-2345 6789")  # landline is not reported
+
+
+def test_new_indian_ids_need_context():
+    assert "PASSPORT" in cats('passport_no = "A1234567"')
+    assert "PASSPORT" not in cats('code = "A1234567"')
+    assert "VOTER_ID" in cats('epic = "ABC1234567"')
+    assert "GSTIN" not in cats("gst 27AAPFU0939F1ZV")  # business ID: masked only
+    assert "GSTIN" in cats("gst 27AAPFU0939F1ZV", include_mask_only=True)
+
+
+def test_plain_code_has_no_identifiers():
+    for line in ['const PANEL_HEIGHT = 1234', 'logger.info("user %s", user.id)', 'print(123456789012)',
+                 'version = "2026-12-17"']:
+        assert not cats(line, include_mask_only=True), line
 
 
 def test_masking():
     assert mask_value("4987 5632 1010") == "XXXXXXXX1010"
-    out = mask_text('aadhaar = "4987 5632 1010" email a.b@x.in')
-    assert "4987" not in out and "a.b@x.in" not in out
-    assert dict(find_identifiers("PAN ABCPE1234F"))["PAN"] == "ABCPE1234F"
+    out = mask_text('send to a.b@example.com, aadhaar 4987 5632 1010, gst 27AAPFU0939F1ZV')
+    assert "example.com" not in out and "4987 5632" not in out and "27AAPFU0939" not in out
