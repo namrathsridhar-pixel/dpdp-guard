@@ -1,72 +1,140 @@
-# DPDP Guard — Tasks (rule pack 1.3.0, app 1.3.0)
+# DPDP Guard — Tasks (app 1.3.0, rule pack 1.3.0)
 
-## v1.0 demo
-- [x] T1 Specs: requirements, design, tasks — all
-- [x] T2 Obligation register (52) + rule catalogue + dictionaries — FR-4.1, FR-4.2
-- [x] T3 Validators (Verhoeff, Luhn, PAN, mobile) + masking — FR-2.3, FR-5.3, AC-5
-- [x] T4 Repo scanner incl. Gitleaks — FR-2
-- [x] T5 Website scanner (Playwright) — FR-3
-- [x] T6 DPDP engine: findings, obligation status, score — FR-4
-- [x] T7 Web dashboard + PDF/JSON download — FR-1, FR-5
-- [x] T8 CLI — FR-6
-- [x] T9 Demo sample app + sample site + tests — AC-1…AC-5
-- [x] T10 Dockerfile + THIRD_PARTY_NOTICES — NFR-2, NFR-3
+How to use this file
+- Work top to bottom. Each task lists what it **depends on**; do not start it before those are done.
+- Each task has **steps** in order, the **files** it touches and **done when** (the check that closes it).
+- Every task ends the same way: tests pass (`python -m pytest -q`), the affected screen is checked at desktop and 390 px, the spec files are updated, commit + push.
+- Tasks marked **Decision** need the product owner's answer before step 1.
 
-## v1.0.1
-- [x] T11 Notice best-practice checks: sharing, retention, security, cross-border, children (WEB-NOT-007..011) — FR-3.4a
+---
 
-## v1.1 hardening (from review)
-- [x] T12 Risk band, executive summary, top fixes, countdown, mapping status — FR-11.1–11.4, 11.8
-- [x] T13 SQLite storage, history, comparison, suppressions — FR-11.5–11.7
-- [x] T14 Crawl, consent reject flow, banner/preference checks, Indian-language check — FR-12
-- [x] T15 Multi-line logs, repo limits — FR-13
-- [x] T16 Worker pool, basic auth, rate limit — FR-14
-- [x] T17 SARIF, --fail-on gate, GitHub Action — FR-15
-- [x] T18 UI: filters, progress, legend, responsive, a11y — FR-16
-- [x] T19 docs/legal process — tracked item
+## Done so far (history, in the order built)
 
-## v1.2 agreed scope (requirements review)
-- [x] T20 Website / GitHub / Both scan choice — US-1.3
-- [x] T21 "Process obligations" wording (replaces "manual/organisational") — US-2.3, US-6.2
-- [x] T22 Sitemap crawling — US-1.2
-- [x] T23 Consent banners inside iframes (detect + reject flow) — US-5.1
-- [x] T24 Obligation detail view: law → checks → evidence — US-2.4
-- [x] T25 Gazette PDFs added to docs/legal; `quote` + `source` on all 52 obligations; reconciled (docs/legal/RECONCILIATION.md); rule pack 1.3.0
+| Phase | Tasks | Result |
+|---|---|---|
+| v1.0 demo | T1–T10 | Specs, 52-duty register, rules, validators, repo + website scanners, engine, dashboard, PDF/JSON, CLI, demos, Dockerfile |
+| v1.0.1 | T11 | Best-practice notice checks (WEB-NOT-007…011) |
+| v1.1 hardening | T12–T19 | Risk band, summary, top fixes, SQLite history + comparison + suppressions, crawl + reject flow, multi-line logs, worker pool, basic auth, rate limit, SARIF, `--fail-on`, GitHub Action |
+| v1.2 | T20–T25 | Website / GitHub / Both choice, sitemap, iframe banners, obligation detail page, gazette quotes on all 52 duties |
+| v1.3 | T26–T33 | Wrong-link checks, per-target progress, rules aligned to gazette, clickable law + code links, UI redesign, specs refreshed, WEB-CON-001 evidence fix, detection details in design |
 
-## v1.3 (feedback after first real use)
-- [x] T26 Reject wrong link types in each field (browser + server) — US-1.3
-- [x] T27 Progress shows only the chosen targets' steps, finer steps, elapsed timer — US-1.4
-- [x] T28 Rules aligned to gazette: 1-year minimum retention in erasure fix, 90-day grievance period, language check advisory — US-4.3, US-5.2
-- [x] T29 Readable clause labels linked to the gazette PDF page; clickable GitHub file:line / page URL — US-2.3, US-3.1
-- [x] T30 UI redesign: design system, shared layout, tabbed report per persona, grouped issues, obligation page — US-2.5, NFR accessibility
-- [x] T31 Specs (requirements, design, tasks) brought in line with v1.3
-- [x] T32 WEB-CON-001 evidence points to the scanned page (tracker host in the snippet)
-- [x] T33 Design: scan scope and detection details documented (§4a)
+---
 
-## Open — waiting for a decision
-- [ ] Single link box that detects website vs GitHub (would change US-1.3)
-- [ ] Short management PDF (2–3 pages) alongside the full PDF
-- [ ] Neutral rule titles so a Pass row reads correctly (e.g. "Personal data in logs" instead of "Personal data written to logs")
-- [ ] Hosting: unblock Hugging Face CPU quota, or choose Render Starter / Cloud Run
+## Next: in this order
 
-## Gaps found while walking through the scans (proposed, not started)
-- [ ] Website: optional "pages to always check" and "skip pages containing" fields
-- [ ] Repository: optional "only these folders" / "skip these folders" fields
-- [ ] Move `SRC_EXT` / `SKIP_DIRS` / limits into `rulepack/dictionaries/scan_scope.yaml`
-- [ ] Report shows scan scope: pages visited and why, folders included/excluded
-- [ ] Show the reason next to every "Not checked" (no website scanned, no child data, Gitleaks missing, notice not found…)
-- [ ] Follow links one level beyond the home page when priority slots remain
-- [ ] Notice phrases for other Eighth Schedule languages (a Tamil-only notice currently fails WEB-NOT-002…005 wrongly)
-- [ ] Check the consent request / banner language too (s.6(3)), not only the notice
-- [ ] Personal data in .json/.xml schemas and in field names in other Indian languages
+### Phase A — Make it usable by others (first: nothing else matters if nobody can open it)
 
-## Backlog
-- [ ] Legal review of the 52-obligation breakdown by counsel (status → approved)
-- [ ] Presidio (India recognisers) for value detection; Opengrep taint rules for real data flow
-- [ ] Database scanning (Postgres/MySQL schema + sampling)
-- [ ] AI-assisted reading of privacy policies, quoting the sentence relied on
-- [ ] Upload policy documents to evidence process obligations
-- [ ] Hindi + other Eighth Schedule language phrases for notices
-- [ ] Accept-path tracker test; logged-in pages; GitHub login for private repos
-- [ ] Cross-border (X1): flag data flows to restricted countries once notified
-- [ ] PR comments, GitLab CI, SonarQube/DefectDojo export, data-inventory export
+**A1. Public hosting** · Decision (free Hugging Face vs paid Render ~$7/month) · Depends on: —
+1. Hugging Face: verify email → Space settings → hardware "CPU basic" → restart. If still `limit=0`, contact HF or choose Render.
+2. Set secret `DPDP_PASSWORD` on the host.
+3. Run one website scan and one GitHub scan on the hosted link.
+- Files: none (Dockerfile, README header and `render.yaml` already exist).
+- Done when: the public link loads, both scan types finish, and Gitleaks runs (no "not available" warning).
+
+### Phase B — Trust the result (a reviewer must see why something passed or was not checked)
+
+**B1. Show the reason for every "Not checked"** · Depends on: —
+1. Engine: record a reason per skipped rule: `target not scanned`, `precondition not met: <which>`, `tool missing: gitleaks`, `scan failed`.
+2. Scanners: return the precondition that blocked each conditional rule (no notice, no routes, no child data, no personal data).
+3. Report (Obligations tab + obligation page): show the reason next to "Not checked".
+4. Tests: one case per reason.
+- Files: `engine.py`, `scanners/repo.py`, `scanners/website.py`, `templates/report.html`, `templates/obligation.html`, `tests/`.
+- Done when: every Not-checked duty in a website-only and a repo-only demo scan shows a reason.
+
+**B2. Move scan scope into YAML** · Depends on: —
+1. Create `rulepack/dictionaries/scan_scope.yaml` with `source_extensions`, `skip_dirs`, `max_file_kb`, `max_files`.
+2. Replace the constants in `repo.py` with values loaded from it (same defaults).
+3. Test that changing the YAML changes what is scanned.
+- Files: `rulepack/dictionaries/scan_scope.yaml`, `rulepack.py`, `scanners/repo.py`, `tests/`.
+- Done when: no scope list remains hard-coded in Python.
+
+**B3. Show the scan scope in the report** · Depends on: B2
+1. Website: list each visited page with why it was chosen (start page / priority word / sitemap / leftover slot), and pages skipped because of the limit.
+2. Code: folders scanned, folders skipped, file count, extensions read.
+3. Add both to the Website and Code tabs and to the PDF.
+- Files: `scanners/website.py`, `scanners/repo.py`, `templates/report.html`.
+- Done when: a reviewer can tell from the report alone what was and was not looked at.
+
+### Phase C — Let the user control scope (after Phase B, so the report shows the effect)
+
+**C1. Website: pages to always check + pages to skip** · Depends on: B3
+1. Form: two optional fields under the website box ("Always check these pages", "Skip pages containing").
+2. Validate: same site only, max 10 entries, no private addresses.
+3. Crawler: visit listed pages first, fill remaining slots by ranking, drop skipped patterns.
+4. Save the choices with the scan; show them in the report's scope section.
+5. Requirements: extend US-1.2.
+- Files: `templates/index.html`, `app.py`, `report.py`, `scanners/website.py`, `storage.py`, `specs/01-requirements.md`, `tests/`.
+- Done when: a page that is not linked and not in the sitemap is scanned because the user listed it.
+
+**C2. Repository: only these folders / skip these folders** · Depends on: B2, B3
+1. Form: two optional fields under the repo box.
+2. Validate: relative paths only, no `..`.
+3. `iter_files` applies include first, then exclude, on top of `skip_dirs`.
+4. CLI: `--include`, `--exclude`. Show in the report's scope section; extend US-1.1.
+- Files: `templates/index.html`, `app.py`, `report.py`, `scanners/repo.py`, `cli.py`, `tests/`.
+- Done when: scanning `backend/` only produces no findings from `frontend/`.
+
+**C3. Follow links one level deeper** · Depends on: C1
+1. If slots remain, collect links from visited priority pages (privacy, contact, account) and rank them the same way.
+2. Record "found on <page>" as the reason.
+- Files: `scanners/website.py`, `demo/`, `tests/` (demo notice linked only from `/account`).
+- Done when: that demo notice is found.
+
+### Phase D — Fewer wrong results (accuracy)
+
+**D1. Notice phrases for more Indian languages** · Depends on: — (needs native-speaker wording)
+1. Collect phrases for WEB-NOT-002…005, DPO, grievance and banner buttons in Tamil, Bengali, Telugu, Marathi, Kannada and Gujarati.
+2. Add them to `notice_phrases`, `reject_buttons`, `accept_buttons` and `privacy_link` in `website.yaml`.
+3. Add a Tamil-only demo notice and a test that it passes.
+- Files: `rulepack/dictionaries/website.yaml`, `demo/`, `tests/`.
+- Done when: the Tamil-only demo notice no longer fails WEB-NOT-002…005.
+
+**D2. Language of the consent request (s.6(3))** · Depends on: D1
+1. Check that the banner (and signup form, if found) is offered in English or an Eighth Schedule language.
+2. New rule in `rules.yaml` linked to duty C5.
+- Files: `rules.yaml`, `website.yaml`, `scanners/website.py`, `tests/`.
+- Done when: a banner in an unlisted language is flagged.
+
+**D3. Neutral rule titles** · Decision · Depends on: —
+1. Rename titles to describe the topic, not the failure ("Personal data in logs", "Trackers before consent").
+2. Pass rows show "Not found"; Fail rows show "Found".
+- Files: `rulepack/rules.yaml`, templates.
+- Done when: a Pass row reads correctly.
+
+**D4. Wider personal-data detection** · Depends on: B2
+1. Read key names in `.json` / `.xml` schemas (not values).
+2. Add abbreviations and transliterations to `pii_fields.yaml` (`adhr`, `mob_no`, `naam`…), each with a false-positive test.
+- Files: `rulepack/dictionaries/pii_fields.yaml`, `scanners/repo.py`, `tests/`.
+- Done when: the inventory finds fields in a JSON/OpenAPI schema demo.
+
+### Phase E — Presenting results
+
+**E1. Short management PDF** · Decision · Depends on: B1
+1. New template: page 1 score, risk, deadline, top 5 fixes; page 2 duties by area; page 3 process checklist.
+2. Second download button "Summary PDF"; keep the full PDF.
+- Files: `templates/summary.html`, `report.py`, `app.py`.
+- Done when: the summary PDF is 3 pages or fewer for the demo scan.
+
+**E2. Single link box** · Decision (changes US-1.3) · Depends on: —
+1. One field: `github.com/owner/repo` means code, anything else means website; optional second field for "Both".
+2. Keep the server-side link checks from T26.
+- Files: `templates/index.html`, `app.py`, `specs/01-requirements.md`.
+- Done when: pasting either link type starts the right scan with no extra choice.
+
+### Phase F — Sign-off
+
+**F1. Legal review of the duty breakdown** · Depends on: — (needs a lawyer; can start now, in parallel)
+1. Share `obligations.yaml`, `rules.yaml` and `docs/legal/RECONCILIATION.md` with counsel.
+2. Apply changes; set `legal_review.status: approved`, reviewer and date.
+- Done when: the report says "mapping approved by counsel".
+
+---
+
+## Later (not sequenced yet)
+- Presidio (India recognisers) for value detection; Opengrep taint rules for data flow across functions
+- Database scanning (Postgres/MySQL schema + sampling)
+- AI-assisted reading of privacy policies, quoting the sentence relied on
+- Upload policy documents as evidence for process duties
+- Accept-path tracker test; logged-in pages; GitHub login for private repos
+- Cross-border (X1) once the government notifies restricted countries
+- PR comments, GitLab CI, SonarQube/DefectDojo export, data-inventory export
