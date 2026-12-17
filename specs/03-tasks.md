@@ -30,7 +30,7 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   - Who signs off our reading of the law?
 - **Do:** store both PDFs in `rulepack/legal/`. Record the dates. Break the law into numbered duties, each with a quote and a section reference (`obligations.yaml`).
 - **Done when:** every duty has a gazette quote, and the counsel review is scheduled.
-- **Status:** ◐ (duties are checked against the text; counsel review is still open; see Step 17)
+- **Status:** ◐ (duties are checked against the text; counsel review still open; runs in parallel with Steps 14–21)
 
 ### Step 3. What can a tool check, and what cannot it?
 - **Ask first:**
@@ -122,41 +122,85 @@ Every build step ends the same way: tests pass, the affected screen is checked o
 
 ---
 
-## Stage 4 — Next round (decide each "Ask first" before building)
+## Stage 4 — Next round (merged plan; see `docs/strategy/merged-review-decisions.md`)
 
-### Step 14. Make results explainable
-- **Ask first:** Does every "Not checked" need a visible reason? Should the report list the pages and folders that were scanned?
-- **Do:** record a reason for each skipped rule. Move the scan scope into `scan_scope.yaml`. Show the scope in the report.
-- **Done when:** a reviewer can tell from the report alone what was and was not checked, and why.
+### Step 14. Make results honest and safe
+- **Ask first:** Which scans and tools must succeed by default in CI? Who may export results?
+- **Do:**
+  1. Run states, with exit codes 0 = complete and clean, 1 = finding, 2 = incomplete.
+  2. An empty or failed scan withholds the result.
+  3. One redaction allowlist for HTML, JSON, SARIF, PDF, logs and the database; screenshots off.
+  4. Host allowlist on every request and redirect; reject symlinks outside the scan root.
+  5. Rule pack inside the wheel; pinned tools; safe Action inputs.
+  6. Fix the page links: Rule 11 → p.28, s.10(2) → p.9, Rule 14(3) → p.30.
+- **Done when:** an empty folder returns no score, a missing target exits 2, no fixture value appears in any output, and a clean wheel install works.
+- **Status:** ☐ (T1, T2 and T8 confirmed locally)
+
+### Step 15. Correct the law and evidence model
+- **Ask first:** Who owns legal review? Which actors are supported at launch?
+- **Do:**
+  1. Requirement instances per actor, activity and event, grouped under the 52 IDs.
+  2. New keys: SCOPE, GROUND, EXEMPT, STATE/RESEARCH, CHILD-EXCEPTION, CM, ORDERS, ACTOR.
+  3. Statuses: Proved (system/document), Attested, Failing, Not applicable, Needs evidence (default), plus Upcoming, Applicability unknown and Date unverified.
+  4. Evidence counts and coverage instead of the risk score.
+  5. A confidence field (Confirmed / Possible / Needs review) on the 41 rules.
+  6. Evidence requests for the 27 manual items.
+  7. Act dates shown as "authority pending"; exact clause spans.
+  8. New disclaimer wording in every export.
+- **Done when:** all 52 IDs resolve, the 27 manual items have requests, and each rule has positive, negative and incomplete fixtures.
 - **Status:** ☐
 
-### Step 15. Let users choose what to scan
-- **Ask first:**
-  - Should users list pages to always check or skip, and folders to include or exclude?
-  - Should the crawler follow links one level deeper?
-  - Should these choices be in the UI, the CLI, or both?
-- **Do:** add the fields, validation and crawler changes. Show the choices in the report.
-- **Done when:** a page or folder the user listed is scanned, and one they excluded is not.
+### Step 16. Onboarding, organisation policy and SSO
+- **Ask first:** Approve the 5-stage questions, "law is the floor", Keycloak, and the persona roles.
+- **Do:**
+  1. Onboarding (applicability and policy values, pre-filled from scans).
+  2. Organisation policy file with law limits.
+  3. Template-based organisation rules.
+  4. Keycloak OIDC/SAML login, role checks and audit log.
+- **Done when:** a new organisation signs in with SSO, completes Stages 1–3, and sees applicable and not-applicable duties with their reasons.
 - **Status:** ☐
 
-### Step 16. Accuracy
-- **Ask first:**
-  - Which Indian languages come first, and who provides the wording?
-  - Should we check the language of the consent request (s.6(3))?
-  - Should rule titles be neutral?
-  - Should field names in JSON and XML files be read?
-- **Do:** add language phrases and tests, the new language rule, the title changes and wider personal-data detection.
-- **Done when:** a notice written only in Tamil passes, and the new tests pass.
+### Step 17. Read-only database discovery
+- **Ask first:** Which pilot database? Are aggregate queries and opt-in sampling permitted?
+- **Do:**
+  1. Customer agent with PostgreSQL metadata, then bounded sampling, then MySQL.
+  2. No raw values leave the agent; small counts are suppressed.
+  3. No AI-generated SQL and no auto-delete.
+  4. Link one field from form to code to column to purpose.
+- **Done when:** the agent respects scope and budgets, there are no writes or exported values, and precision and recall are published on fixtures.
 - **Status:** ☐
 
-### Step 17. Presenting and sign-off
-- **Ask first:**
-  - Is a 3-page management PDF needed?
-  - Should there be one link box instead of two?
-  - Who is the legal reviewer, and by when?
-- **Do:** build the summary PDF and the single link box. Run the counsel review and record the approval.
-- **Done when:** the report shows "mapping approved by counsel".
+### Step 18. Guided evidence and documents (optional AI)
+- **Ask first:** Which local model, document types, languages and reviewers? Which customers need AI off?
+- **Do:**
+  1. Start with G2/S6 contract review and N8 notices, then cover all 27.
+  2. Prompt files that return a quote and offsets, or "unknown".
+  3. Human acceptance of every result; everything logged.
+- **Done when:** every manual ID has a path that works without AI, and bad quotes or injected instructions earn no credit.
 - **Status:** ☐
+
+### Step 19. Verifiable packs and monitoring
+- **Do:** signed manifest and offline verifier, scheduled scans, comparison of comparable scans, and expiry and drift alerts.
+- **Done when:** a reviewer can trace a finding to its clause and detect a changed file, and lost scope never counts as a fix.
+- **Status:** ☐
+
+### Step 20. Cases and clocks
+- **Do:**
+  1. Rights requests and the 90-day grievance clock.
+  2. Breach: the initial notices, then the 72-hour report.
+  3. Processor stop receipts.
+  4. Ticketing integration; every outgoing action needs approval.
+- **Status:** ☐
+
+### Step 21. Pilot, pricing, hosting and name
+- **Do:**
+  1. Run the benchmark: synthetic shop, missing processor safeguard clause, withdrawn marketing purpose.
+  2. Customer-hosted pilot.
+  3. Test the pricing tiers.
+  4. Clear a new product name.
+- **Status:** ☐
+
+Counsel review of the mapping runs in parallel; it is required before any "approved" claim.
 
 ---
 
