@@ -135,6 +135,19 @@ dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
 - **Needs attention** on the home page (and `/alerts.json`) lists expiring evidence, documents awaiting review, new issues, lost scope and cases about to be due.
 - **Cases** track grievances, rights requests, breaches and consent withdrawals with their legal clocks. Tickets go to `DPDP_TICKET_WEBHOOK_URL` only after approval.
 
+## Readiness points
+
+Every scan gets a points score, like a resume score: each check is worth points, and the score is points earned out of points available.
+
+| Check | Points |
+|---|---|
+| Critical or Blocker | 10 |
+| Major | 6 |
+| Minor | 3 |
+| Manual check (a process duty only a person can confirm) | 4 |
+
+You earn a check's points when it passes on a rescan, when a Compliance Manager or Engineering Manager marks a website item **Not an issue** with a written reason (recorded in the audit log, and applied to that website's later scans), or when a manual check has an accepted document or an attestation. Accepting a risk earns no points. Checks the scan could not run are left out of the total and listed under **Not tested yet**; a failed scan has no score. 80+ is **Strong**, 60–79 **Fair**, below 60 **Needs work**. The **Earn more points** list on the Score tab orders the work by points gained. The score measures readiness evidence; it is not a legal opinion or a compliance certificate.
+
 ## Sign-in and roles (SSO)
 
 Set these to require sign-in through Keycloak or any OpenID Connect provider (Entra ID, Okta, Google):
@@ -148,7 +161,7 @@ Set these to require sign-in through Keycloak or any OpenID Connect provider (En
 
 Your identity provider confirms **who** someone is; DPDP Guard decides **what they may do**. The first person to sign in becomes **Admin**. The Admin invites others under **Users** (top bar) and gives them one or more of five roles: **Admin, Compliance Manager, Engineering Manager, Contributor, Viewer**. Suspensions and role changes apply on the person's next click. Roles set in the provider (`dpdp_admin`, `dpdp_compliance_manager`, `dpdp_engineering_manager`, `dpdp_contributor`, `dpdp_viewer`, or the older names `org_admin`, `dpo`, `engineering_lead`, `security_lead`, `developer`, `website_owner`, `auditor`, `executive`) are used only the first time someone signs in without an invitation. Register websites, repositories and databases under **Sources** so people can scan them with approved settings; saved passwords are encrypted and can never be viewed again (keep the `secret-key` file with your database backup). The full permission matrix is in `specs/04-rbac.md` and `src/dpdp_guard/auth.py`.
 
-Without these variables the app uses `DPDP_PASSWORD` (one shared login) or, if that is unset too, runs open for local use; that single user holds Admin, Compliance Manager and Engineering Manager. Every sign-in, scan, answer, exclusion, role change and evidence decision is in the **Audit log**.
+Without these variables the app uses `DPDP_PASSWORD` (one shared login). If that is unset too, it runs in **local mode**: the sign-in page asks you to pick a role (Admin, Compliance Manager, Engineering Manager, Contributor or Viewer) so you can see exactly what each person would see. Local mode has no real sign-in and is for trying the product on your own machine only; set `DPDP_LOCAL_LOGIN=0` to skip the role picker (one user holding Admin, Compliance Manager and Engineering Manager). Every sign-in, scan, answer, exclusion, role change and evidence decision is in the **Audit log**.
 
 ## Project layout (spec-driven)
 | Path | Contents |

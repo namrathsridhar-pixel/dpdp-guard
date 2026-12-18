@@ -127,3 +127,19 @@ def source_ids(user: dict | None, perm: str) -> set[str] | None:
 def local_user(name="local") -> dict:
     return {"id": None, "name": name, "email": None, "sub": name, "roles": [ADMIN, CM, EM], "status": "active",
             "org_id": "default", "single_user": True}
+
+
+# What each role is for, shown on the sign-in screen (local mode) and in the profile menu.
+PERSONAS = {
+    ADMIN: "Sets up the organisation, users, data sources and credentials. Cannot approve evidence.",
+    CM: "Owns DPDP compliance: applicability, evidence review, exceptions and privacy cases.",
+    EM: "Owns technical fixes: configures and schedules scans, assigns and verifies work.",
+    CONTRIB: "Runs scans on assigned sources and submits fixes for review.",
+    VIEWER: "Reads reports and dashboards. Cannot run or change anything.",
+}
+
+
+def persona_user(role: str) -> dict:
+    """Local mode only: one person trying the product as a single role."""
+    return {"id": None, "name": ROLES[role], "email": None, "sub": "local-" + role, "roles": [role], "status": "active",
+            "org_id": "default", "single_user": True, "persona": True}

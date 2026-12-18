@@ -16,7 +16,7 @@
 <div class="card section"><div class="card-h"><div><h2>Website rules ({{ W.rules|length }})</h2><p class="muted small">Each rule's result follows Failed › Error › Not Tested › Needs Review › Passed across every page and journey checked. Open a rule to see its evidence.</p></div></div>
 <div class="chips noprint" id="wsf" role="group" aria-label="Filter by outcome" style="margin:10px 0"><button type="button" class="chip" aria-pressed="true" data-o="">All</button>{% for o in ['Failed','Error','Not Tested','Needs Review','Passed','Not Applicable','Informational'] if W.rule_counts.get(o) %}<button type="button" class="chip" aria-pressed="false" data-o="{{ o }}">{{ o }} ({{ W.rule_counts[o] }})</button>{% endfor %}</div>
 <div id="wsrules">{% for rid, x in W.rules.items() %}{% set s = x.summary %}
-<details class="wsrule" data-o="{{ s.outcome }}" style="border-top:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+<details class="wsrule" id="ws-{{ rid }}" data-o="{{ s.outcome }}" style="border-top:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
 <span class="tag" style="color:var(--{{ OUTC[s.outcome] }});background:var(--{{ OUTC[s.outcome] }}-bg)">{{ s.outcome }}</span>{% if s.severity %}{{ sev(s.severity) }}{% endif %}<b>{{ x.instances[0].expected if x.instances else ui_rule(rid, 'title', rid) }}</b><span class="muted xs mono">{{ rid }}</span></summary>
 <div class="stack" style="gap:8px;margin-top:8px">{% for i in x.instances %}
 <div style="border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px">

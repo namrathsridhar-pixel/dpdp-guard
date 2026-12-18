@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, rulepack, storage, vault
-from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
 
 app = FastAPI(title="DPDP Guard")
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
@@ -42,8 +42,11 @@ RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-PUBLIC = {"/healthz", "/login", "/auth/callback", "/logout"}
+PUBLIC = {"/healthz", "/login", "/login/sso", "/login/local", "/auth/callback", "/logout"}
 AUTH_MODE = auth.mode()
+# Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
+# there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
+LOCAL_LOGIN = AUTH_MODE == "open" and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
 from .scanners.website import limits as _web_limits
 env.globals["web_cap"] = _web_limits()["page_cap"]
@@ -80,6 +83,13 @@ async def authenticate(request: Request, call_next):
             if not ok:
                 return Response("Authentication required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="DPDP Guard"'})
             request.state.user = auth.local_user(name or "admin")
+    elif LOCAL_LOGIN:
+        persona = request.session.get("persona")
+        if persona not in auth.ROLES and path not in PUBLIC and not path.startswith("/login"):
+            if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+                return RedirectResponse("/login", status_code=303)
+            return Response("Sign in required", status_code=401)
+        request.state.user = auth.persona_user(persona) if persona in auth.ROLES else None
     else:
         request.state.user = auth.local_user()
     return await call_next(request)
@@ -95,8 +105,13 @@ if AUTH_MODE == "oidc":
                    client_id=os.environ["DPDP_OIDC_CLIENT_ID"], client_secret=os.environ["DPDP_OIDC_CLIENT_SECRET"],
                    client_kwargs={"scope": "openid email profile"})
 
-    @app.get("/login")
-    async def login(request: Request):
+    @app.get("/login", response_class=HTMLResponse)
+    def login(request: Request):
+        return HTMLResponse(env.get_template("login.html").render(mode="oidc", roles=auth.ROLES, personas=auth.PERSONAS,
+                                                                  idp=os.environ.get("DPDP_OIDC_NAME", "your organisation's SSO")))
+
+    @app.get("/login/sso")
+    async def login_sso(request: Request):
         return await OAUTH.idp.authorize_redirect(request, str(request.url_for("auth_callback")))
 
     @app.get("/auth/callback", name="auth_callback")
@@ -127,6 +142,30 @@ if AUTH_MODE == "oidc":
     def logout(request: Request):
         request.session.clear()
         return RedirectResponse("/", status_code=303)
+
+
+if LOCAL_LOGIN:
+    from starlette.middleware.sessions import SessionMiddleware
+    app.add_middleware(SessionMiddleware, secret_key=os.environ.get("DPDP_SESSION_SECRET") or secrets.token_hex(32),
+                       same_site="lax", https_only=False, max_age=8 * 3600)
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login(request: Request):
+        return HTMLResponse(env.get_template("login.html").render(mode="local", roles=auth.ROLES, personas=auth.PERSONAS))
+
+    @app.post("/login/local")
+    def login_local(request: Request, role: str = Form("")):
+        if role not in auth.ROLES:
+            return RedirectResponse("/login", status_code=303)
+        request.session.clear()
+        request.session["persona"] = role
+        storage.audit(auth.ROLES[role] + " (local)", "login", "local", role)
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/logout")
+    def logout(request: Request):
+        request.session.clear()
+        return RedirectResponse("/login", status_code=303)
 
 
 def _user(request: Request) -> dict:
@@ -183,7 +222,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
         row = storage.get_scan(scan_id)
         prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
-        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report)
+        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
+                           summary=json.dumps(scan_summary(report)))
     except Exception as e:  # never leak token or database password
         msg = str(e).replace(token, "***") if token else str(e)
         if db_url:
@@ -204,9 +244,32 @@ def index(request: Request):
     u = _user(request)
     runnable = [x for x in _visible_sources(u) if x["enabled"] and auth.can_source(
         u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])]
+    dash = _dashboard(scans)
     return page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=schedules,
-                form={}, errors={}, runnable=runnable, idem=uuid.uuid4().hex,
+                form={}, errors={}, runnable=runnable, idem=uuid.uuid4().hex, dash=dash,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
+
+
+def _dashboard(scans, live=12):
+    """Live points for the latest scans (reviewer decisions and manual evidence count at once)."""
+    latest, actions = {}, []
+    for s in scans[:live]:
+        s["kind"] = "website" if s.get("site_url") and not s.get("repo_url") else ("repo" if s.get("repo_url") and not s.get("site_url") else "mixed")
+        if s["status"] != "done":
+            continue
+        row = storage.get_scan(s["id"])
+        p = _points(row["report"] or {})
+        s["pts"] = {k: p[k] for k in ("score", "level", "earned", "total")}
+        s["open"] = sum(i["state"] != "untested" for i in p["todo"])
+        s["gain"] = sum(i["points"] for i in p["todo"] if i["state"] != "untested")
+        if s["label"] not in latest:
+            latest[s["label"]] = s
+            actions += [{**i, "scan_id": s["id"], "target": s["label"]} for i in p["todo"] if i["state"] in ("fix", "review")][:6]
+    actions.sort(key=lambda i: -i["points"])
+    tl = list(latest.values())
+    scored = [t["pts"]["score"] for t in tl if t["pts"]["score"] is not None]
+    return {"targets": len(tl), "latest": tl[0] if tl else None, "avg": round(sum(scored) / len(scored)) if scored else None,
+            "open": sum(t["open"] for t in tl), "gain": sum(t["gain"] for t in tl), "actions": actions[:6]}
 
 
 CODE_HOSTS = ("github.com", "www.github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent.com", "gist.github.com")
@@ -408,7 +471,41 @@ def view(request: Request, scan_id: str):
                     steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))), targets=_targets(row))
     u = _user(request)
     return HTMLResponse(render_html(row["report"], scan_id=scan_id, assessment=_assess(row["report"]), user=u,
-                                    can=lambda p: auth.can(u, p)))
+                                    can=lambda p: auth.can(u, p), decisions=_decisions(row["report"]), auth_mode=AUTH_MODE))
+
+
+def _decisions(report):
+    from urllib.parse import urlparse
+    site = (urlparse((report or {}).get("meta", {}).get("site_url") or "").hostname or "").lower()
+    return storage.web_decisions(site) if site else {}
+
+
+def _points(report):
+    from . import points
+    from .report import UI_COPY
+    return points.compute(report, _assess(report), _decisions(report), UI_COPY.get("manual_review", {}))
+
+
+@app.post("/scan/{scan_id}/decision")
+def web_decision(request: Request, scan_id: str, rule_id: str = Form(...), decision: str = Form(...), reason: str = Form("")):
+    """Reviewer decision on a website check: not an issue (earns its points), confirmed issue, or withdraw."""
+    user = _need(request, "finding.not_issue")
+    row = storage.get_scan(scan_id)
+    if not row or row["status"] != "done":
+        raise HTTPException(404, "Scan not found")
+    rule = ((row["report"].get("website") or {}).get("rules") or {}).get(rule_id)
+    if not rule or decision not in ("not_issue", "confirmed", "withdraw"):
+        raise HTTPException(400, "Unknown check or decision")
+    if decision == "not_issue" and rule["summary"]["outcome"] not in ("Failed", "Needs Review"):
+        raise HTTPException(400, "Only failed or review items can be marked not an issue")
+    reason = reason.strip()
+    if decision == "not_issue" and len(reason) < 10:
+        raise HTTPException(400, "Explain why this is not an issue (at least 10 characters)")
+    from urllib.parse import urlparse
+    site = (urlparse(row["report"]["meta"].get("site_url") or "").hostname or "").lower()
+    storage.set_web_decision(site, rule_id, None if decision == "withdraw" else decision, reason, user["name"])
+    storage.audit(user["name"], "website_decision", f"{site} {rule_id}", f"{decision}: {reason}"[:300])
+    return RedirectResponse(f"/scan/{scan_id}#score", status_code=303)
 
 
 @app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)
@@ -1288,7 +1385,7 @@ async def evidence_add(request: Request, oid: str):
     else:
         raise HTTPException(400, "Unknown evidence type")
     storage.add_evidence(rec, user["name"])
-    return RedirectResponse(back + "#evidence", status_code=303)
+    return RedirectResponse(back if "#" in back else back + "#evidence", status_code=303)
 
 
 @app.post("/evidence/{eid}/review")

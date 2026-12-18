@@ -217,12 +217,15 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
 
 
 def render_html(report: dict, scan_id: str | None = None, printable=False, auth=False, assessment=None,
-                user=None, can=None) -> str:
-    from . import assurance
+                user=None, can=None, decisions=None, auth_mode=None) -> str:
+    from . import assurance, points
+    from .auth import ROLES
     rules = rulepack.load()["rules"]
     a = assessment or report.get("assessment") or assurance.assess(report)
+    pts = points.compute(report, a, decisions or {}, UI_COPY.get("manual_review", {}))
     return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules, a=a,
-                                                  user=user, can=can or (lambda p: True))
+                                                  user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES,
+                                                  auth_mode=auth_mode)
 
 
 def render_pdf(report: dict) -> bytes:
@@ -298,3 +301,20 @@ def gate(report: dict, fail_on: str | None, include_possible: bool = False) -> b
     limit = engine.SEV_ORDER.index(fail_on.upper())
     return any(engine.SEV_ORDER.index(f["severity"]) <= limit
                and (include_possible or f.get("confidence", "Possible") == "Confirmed") for f in report["findings"])
+
+
+
+def scan_summary(report: dict) -> dict:
+    """Small, safe summary kept beside each scan for lists (no evidence, no values). Points here are as scanned,
+    before any later reviewer decisions or manual evidence."""
+    from . import points
+    meta, w = report.get("meta", {}), report.get("website") or {}
+    p = points.compute(report)
+    out = {"run_state": meta.get("run_state"), "targets": sorted((meta.get("target_status") or {}).keys()),
+           "issues": {k: v for k, v in report.get("severity_counts", {}).items() if v},
+           "score": p["score"], "earned": p["earned"], "total": p["total"]}
+    if w.get("rules"):
+        scope = (w.get("observations") or {}).get("scope", {})
+        out["website"] = {"state": w.get("run_state"), "pages": scope.get("inspected", 0),
+                          "failed": w.get("rule_counts", {}).get("Failed", 0), "review": w.get("rule_counts", {}).get("Needs Review", 0)}
+    return out

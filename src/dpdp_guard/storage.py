@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS source_versions(
   source_id TEXT, version INTEGER, settings TEXT, secret_changed INTEGER, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS suppressions(
   fingerprint TEXT PRIMARY KEY, rule_id TEXT, target_key TEXT, reason TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS web_decisions(
+  site TEXT, rule_id TEXT, decision TEXT, reason TEXT, by_name TEXT, at REAL, org_id TEXT DEFAULT 'default',
+  PRIMARY KEY(site, rule_id));
 """
 
 
@@ -79,7 +82,7 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem"):
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
@@ -133,9 +136,17 @@ def get_scan(scan_id):
 
 def list_scans(limit=25):
     with _lock:
-        rows = db().execute("SELECT id, created_at, label, status, score, risk FROM scans ORDER BY created_at DESC LIMIT ?",
-                            (limit,)).fetchall()
-    return [dict(r) for r in rows]
+        rows = db().execute("SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id "
+                            "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["summary"] = json.loads(d.get("summary") or "{}")
+        except ValueError:
+            d["summary"] = {}
+        out.append(d)
+    return out
 
 
 def previous_scan(repo_url, site_url, before, db_label=""):
@@ -642,3 +653,18 @@ def scan_by_idem(key):
     with _lock:
         r = db().execute("SELECT id FROM scans WHERE idem=? AND created_at>?", (key, time.time() - 86400)).fetchone()
     return r["id"] if r else None
+
+
+def set_web_decision(site, rule_id, decision, reason, by):
+    """A reviewer's decision on one website check for one site; it carries to later scans until withdrawn."""
+    if decision is None:
+        _exec("DELETE FROM web_decisions WHERE site=? AND rule_id=?", (site, rule_id))
+    else:
+        _exec("INSERT OR REPLACE INTO web_decisions VALUES(?,?,?,?,?,?,'default')",
+              (site, rule_id, decision, reason[:300], by, time.time()))
+
+
+def web_decisions(site):
+    with _lock:
+        rows = db().execute("SELECT * FROM web_decisions WHERE site=?", (site or "",)).fetchall()
+    return {r["rule_id"]: {"decision": r["decision"], "reason": r["reason"], "by": r["by_name"], "at": r["at"]} for r in rows}
