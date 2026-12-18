@@ -151,7 +151,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
         if a["state"] == "review" and len(a["sources"]) == 1:
             a["title"] = a["observed"]
 
-    levels = Counter(r["level"] or "No score" for r in scored)
+    levels = Counter(r["level"] or ("Limited assessment" if r["p"].get("limited") else "No score") for r in scored)
     paper = next((r["p"]["paperwork"] for r in scored if r["p"]["paperwork"]["total"]), None)
     worst = scored[0] if scored else None
     return {

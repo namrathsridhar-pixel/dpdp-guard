@@ -349,7 +349,8 @@ def exit_code(report: dict, fail_on: str | None, include_possible: bool = False)
     """Model 4.0 release gate (SCORE-04): 1 = Fail, 2 = insufficient evidence or incomplete scan, 0 = Pass.
     fail_on is an explicit extra CLI threshold, documented separately from the canonical gate."""
     if fail_on:  # explicit severity threshold: incomplete first, then findings at or above the level
-        if report.get("meta", {}).get("run_state") != "complete" or report.get("score") is None:
+        snap = report.get("assessment_snapshot") or {}
+        if report.get("meta", {}).get("run_state") != "complete" or not snap.get("conclusive", 1 if report.get("score") is not None else 0):
             return 2  # nothing conclusive can never pass a threshold either
         return 1 if gate(report, fail_on, include_possible) else 0
     status = report.get("readiness", {}).get("gate", {}).get("status")

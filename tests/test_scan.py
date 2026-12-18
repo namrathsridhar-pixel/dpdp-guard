@@ -25,7 +25,7 @@ def test_sample_app_ac1():
                 "CODE-DPR-004", "CODE-CHD-001", "CODE-CHD-002", "CODE-TP-001"}
     assert expected <= rules
     report = engine.evaluate({"repo": res})
-    assert report["score"] is not None
+    assert report["score"] is not None or report["assessment_snapshot"]["limited"]  # decision 2: withheld below 80% coverage
     # AC-4: no raw identifiers in output
     blob = json.dumps(public_json({"findings": report["findings"], "inventory": {}}), default=list)
     assert "4987 5632 1010" not in blob and "ABCPE1234F" not in blob

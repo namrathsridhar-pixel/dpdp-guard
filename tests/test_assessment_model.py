@@ -31,7 +31,8 @@ def test_clean_manifest_17_checks_worth_84_and_7_inventory():
 def test_five_passed_eight_review_four_untested_equal_weights():
     xs = items(("Passed", 6, 5), ("Needs Review", 6, 8), ("Not Tested", 6, 4), ("Informational", 0, 7))
     A = points.assess_controls(xs)
-    assert A["score"] == 29 and A["provisional"] and A["coverage"] == 29  # 5/17
+    assert A["coverage"] == 29 and A["limited"] and A["score"] is None  # 5/17: headline score withheld
+    assert A["counts"] == {"passed": 5, "failed": 0, "review": 8, "untested": 4}
     assert (A["conclusive"], A["known"], A["lost"]) == (5, 17, 0)  # zero confirmed failures
     assert A["gate"]["status"] == "Insufficient evidence" and A["rating"] == "Limited assessment"
 
@@ -39,10 +40,11 @@ def test_five_passed_eight_review_four_untested_equal_weights():
 def test_mixed_with_critical_failure():
     xs = items(("Passed", 6, 3), ("Failed", 10, 1), ("Needs Review", 6, 1), ("Not Tested", 3, 1))
     A = points.assess_controls(xs)
-    assert (A["earned"], A["available"], A["score"]) == (18, 37, 49)
+    assert (A["earned"], A["decided"], A["available"]) == (18, 28, 37)  # score base: decided checks only
     assert (A["conclusive"], A["known"], A["coverage"]) == (4, 6, 67)
+    assert A["score"] is None and A["rating"] == "Limited assessment"  # coverage 67% < 80%: withheld
     assert (A["lost"], A["outstanding"]) == (10, 9)
-    assert A["gate"]["status"] == "Fail" and "Critical" in A["gate"]["reason"]
+    assert A["gate"]["status"] == "Fail" and "Critical" in A["gate"]["reason"]  # severe failures still fail
 
 
 def test_ninety_passed_ten_critical_failed():
@@ -60,10 +62,13 @@ def test_six_known_passed_two_scope_facts_unresolved():
     assert A["gate"]["status"] == "Insufficient evidence"
 
 
-def test_evidence_readiness_attested_half_and_pending():
-    duties = [{"state": "attested", "points": 10, "earned": Fraction(5)}, {"state": "todo", "points": 6, "earned": 0}]
-    E = points.readiness(duties)
-    assert (E["earned"], E["total"], E["score"]) == (5, 16, 31)
+def test_evidence_readiness_attestation_tracked_without_credit():
+    """Owner decision 8: self-attestation is tracked separately and earns nothing until a policy is validated."""
+    report = {"obligations": [{"id": "X1", "check": "manual", "summary": "a", "evidence_weight": 10},
+                              {"id": "X2", "check": "manual", "summary": "b", "evidence_weight": 6}]}
+    items = list(points._manual(report, {"duties": {"X1": {"status": "Attested"}, "X2": {"status": "Needs evidence"}}}, {}))
+    E = points.readiness(items)
+    assert (E["earned"], E["total"], E["score"], E["attested"]) == (0, 16, 0, 1)
 
 
 def test_one_check_failing_on_five_forms_loses_its_weight_once(monkeypatch):
@@ -111,6 +116,22 @@ def test_dismissal_returns_to_outstanding_and_never_earns():
     xs = items(("Passed", 6, 4)) + [C("D1", "website", "Excluded", "MAJOR")]
     A = points.assess_controls(xs)
     assert (A["earned"], A["available"], A["outstanding"]) == (24, 30, 6)
+    assert A["score"] == 99 and A["coverage"] == 80  # 24/24 decided, but never 100 while one check is open
+
+
+def test_score_uses_decided_checks_and_coverage_is_independent():
+    xs = items(("Passed", 6, 8), ("Failed", 6, 1), ("Not Tested", 6, 1))
+    A = points.assess_controls(xs)
+    assert (A["earned"], A["decided"], A["coverage"]) == (48, 54, 90)
+    assert A["score"] == 89 and A["rating"] == "Good" and A["provisional"]  # 48/54 = 88.9, untested not charged
+    assert A["counts"] == {"passed": 8, "failed": 1, "review": 0, "untested": 1}
+
+
+def test_exact_80_percent_coverage_is_enough_and_just_below_is_withheld():
+    ok = points.assess_controls(items(("Passed", 6, 8), ("Not Tested", 6, 2)))
+    low = points.assess_controls(items(("Passed", 6, 79), ("Not Tested", 6, 21)))
+    assert ok["coverage"] == 80 and ok["score"] == 99 and not ok["limited"]
+    assert low["score"] is None and low["limited"] and low["rating"] == "Limited assessment"
 
 
 def test_rounding_half_up_and_cap_below_100():

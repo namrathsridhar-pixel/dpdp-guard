@@ -512,7 +512,9 @@ def view(request: Request, scan_id: str):
 
 def _reviewed(row):
     """The scan with this organisation's observation-level review decisions applied (engine.reviewed)."""
-    r = engine.reviewed(row["report"], storage.reviews(row["id"], row.get("org_id", "default")))
+    org = row.get("org_id", "default")
+    r = engine.reviewed(row["report"], storage.reviews(row["id"], org), storage.resolutions(row["id"], org))
+    r["resolutions"] = storage.resolutions(row["id"], org)
     r["assessment"] = _assess(r)
     return points.snapshot(r, r["assessment"])
 
@@ -546,6 +548,60 @@ def review_finding(request: Request, scan_id: str, rule_id: str = Form(...), ins
     if not storage.save_review(org, scan_id, instance_id, rule_id, decision, reason, actor):
         raise HTTPException(400, "No active review to withdraw")
     return RedirectResponse(f"/scan/{scan_id}#overview", status_code=303)
+
+
+def _actor(user):
+    return str(user.get("id") or ("demo:" + (user.get("roles") or ["local"])[0]))
+
+
+@app.post("/scan/{scan_id}/resolution")
+def request_resolution(request: Request, scan_id: str, kind: str = Form(...), rule_id: str = Form(...),
+                       instance_id: str = Form(""), reason: str = Form(""), evidence_ref: str = Form("")):
+    """Owner decision 4: request an evidence-backed false-positive resolution for one observation, or a justified
+    Not Applicable decision for one control. Earns nothing until a different authorised person approves it."""
+    user = _need(request, "finding.not_issue")
+    row = _done(scan_id, request)
+    reason, evidence_ref = " ".join(reason.split())[:300], " ".join(evidence_ref.split())[:120]
+    if len(reason) < 20:
+        raise HTTPException(400, "Explain the decision in at least 20 characters")
+    if any(c in evidence_ref + reason for c in "?@") or "://" in evidence_ref:
+        raise HTTPException(400, "Refer to evidence by its title or ID. Do not paste links, e-mail addresses or personal data")
+    if kind == "false_positive":
+        if len(evidence_ref) < 3:
+            raise HTTPException(400, "Name the evidence that shows this observation is wrong")
+        item = next((i for i in engine.reviewable(row["report"]) if i["id"] == instance_id and i["rule_id"] == rule_id), None)
+        if not item:
+            raise HTTPException(400, "Choose one observation on this scan")
+        b = engine.basis(item)
+    elif kind == "not_applicable":
+        check = (row["report"].get("checks") or {}).get(rule_id)
+        if not check or check["outcome"] in ("Not Applicable", "Informational"):
+            raise HTTPException(400, "Choose a scored check on this scan")
+        instance_id, b = "", points.digest([rule_id, check.get("title")])
+    else:
+        raise HTTPException(400, "Unknown decision type")
+    rid = storage.request_resolution(user.get("org_id", "default"), scan_id, rule_id, instance_id, kind, reason,
+                                     evidence_ref, b, _actor(user))
+    if not rid:
+        raise HTTPException(409, "A decision for this item is already pending or approved")
+    return RedirectResponse(f"/scan/{scan_id}#f-{rule_id}", status_code=303)
+
+
+@app.post("/scan/{scan_id}/resolution/{res_id}/{action}")
+def decide_resolution(request: Request, scan_id: str, res_id: str, action: str):
+    user = _need(request, "finding.not_issue")
+    _done(scan_id, request)
+    if action not in ("approve", "reject", "withdraw"):
+        raise HTTPException(404)
+    res = next((r for r in storage.resolutions(scan_id, user.get("org_id", "default")) if r["id"] == res_id), None)
+    if not res:
+        raise HTTPException(404, "Decision not found")
+    out = storage.decide_resolution(user.get("org_id", "default"), res_id, action, _actor(user))
+    if out == "self":
+        raise HTTPException(403, "An independent reviewer must decide: you requested this one")
+    if out != "ok":
+        raise HTTPException(409, "This decision has already been made or withdrawn")
+    return RedirectResponse(f"/scan/{scan_id}#f-{res['rule_id']}", status_code=303)
 
 
 @app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)

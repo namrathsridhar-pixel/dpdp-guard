@@ -69,15 +69,18 @@ def test_code_and_database_rule_contract(rid):
         return
     expected = "FAIL" if r["confidence"] == "Confirmed" else "REVIEW"
     assert match["rule_status"][rid] == expected
-    assert match["score"] == (0 if expected == "FAIL" else None)
+    assert match["score"] is None  # one conclusive rule among untested siblings: coverage below 80%, score withheld
+    assert match["assessment_snapshot"]["counts"]["failed" if expected == "FAIL" else "review"] == 1
     match["meta"]["scan_date"] = "2026-12-18"
     key = match["findings"][0]["instance_id"]
     assert engine.reviewed(match, {key: {"decision": "not_issue"}})["score"] is None
     if expected == "REVIEW":
-        assert engine.reviewed(match, {key: {"decision": "confirmed"}})["score"] == 0
+        confirmed = engine.reviewed(match, {key: {"decision": "confirmed"}})
+        assert confirmed["score"] is None and confirmed["assessment_snapshot"]["counts"]["failed"] == 1
     result["signals"] = []
-    clean = check()  # model 4.0: one passing rule among untested siblings is a low, honest score, not 100
-    assert clean["rule_status"][rid] == "PASS" and 0 < clean["score"] < 100
+    clean = check()  # one passing rule among untested siblings: Limited assessment, never 100
+    assert clean["rule_status"][rid] == "PASS" and clean["score"] is None
+    assert clean["assessment_snapshot"]["limited"] and clean["assessment_snapshot"]["counts"]["passed"] == 1
     result["skipped"] = {rid}
     assert check()["score"] is None
 

@@ -13,7 +13,8 @@
 <div class="score-ring" style="--v:0;--c:var(--na)"><div><b>—</b><small>no score</small></div></div>
 <div class="score-txt"><div class="lbl">{{ P.name }}</div><h2 style="font-size:22px;margin-top:4px">No score</h2>
 <p class="muted" style="margin-top:6px">{{ P.reason }}</p>
-{% if P.known %}<p class="small" style="margin-top:6px"><b>{{ P.conclusive }} of {{ P.known }}</b> checks gave a conclusive result.</p>{% endif %}
+{% if P.known %}<p class="small" style="margin-top:6px"><b>Assessment Coverage {{ P.conclusive }} of {{ P.known }}</b> ({{ P.coverage }}%) · {{ P.counts.passed }} passed · {{ P.counts.failed }} failed · {{ P.counts.review }} to review · {{ P.counts.untested }} not tested</p>{% endif %}
+{% if P.limited %}<h3 style="font-size:15px;margin-top:4px">Limited assessment</h3>{% endif %}
 <p class="gate-row"><span class="lbl">Release Gate</span> <span class="gate gate-{{ P.gate.status|lower|replace(' ','-') }}">{{ P.gate.status }}</span> <span class="small muted">{{ P.gate.reason }}</span></p></div>
 {% else %}
 <div class="score-ring" style="--v:{{ P.score }};--c:{{ sc_c }}" role="img" aria-label="{{ P.name }} {{ P.score }} out of 100, {{ P.level }}"><div><b>{{ P.score }}</b><small>out of 100</small></div></div>
@@ -25,9 +26,10 @@
 <div><span class="lbl">Release Gate</span><b class="gate gate-{{ P.gate.status|lower|replace(' ','-') }}">{{ P.gate.status }}</b><span class="small muted">{{ P.gate.reason }}</span></div>
 </div>
 <p class="openline" style="margin-top:10px">{% if P.to_fix %}<span class="ol ol-fail">{{ P.to_fix }} to fix</span>{% endif %}{% if P.to_review %}<span class="ol ol-warn">{{ P.to_review }} to review</span>{% endif %}{% if P.not_checked %}<span class="ol ol-na">{{ P.not_checked }} not tested</span>{% endif %}{% if not (P.to_fix or P.to_review or P.not_checked) %}<span class="ol ol-pass">Nothing outstanding</span>{% endif %}</p>
-<p class="small" style="margin-top:8px;color:var(--ink-2)"><b>{{ P.earned }}</b> earned · <b>{{ P.lost }}</b> lost to failures · <b>{{ P.outstanding }}</b> outstanding · <b>{{ P.available }}</b> available</p>
+<p class="small" style="margin-top:8px;color:var(--ink-2)">{{ P.counts.passed }} passed · {{ P.counts.failed }} failed · {{ P.counts.review }} to review · {{ P.counts.untested }} not tested</p>
+<p class="small" style="margin-top:2px;color:var(--ink-2)">Score = <b>{{ P.earned }}</b> earned of <b>{{ P.decided }}</b> points decided (passed or failed). <b>{{ P.outstanding }}</b> more points are not yet assessed.</p>
 {% if P.capped %}<p class="small" style="margin-top:6px;color:var(--fail)">Rating capped at Needs improvement because a Critical or Blocker failure is open.</p>{% endif %}
-{% if P.level == 'Limited assessment' %}<p class="small muted" style="margin-top:6px">{% if P.mode == 'quick' %}Quick mode is a screening scan.{% elif P.scope_pending %}Some applicability facts are unanswered.{% else %}Fewer than 80% of checks were conclusive.{% endif %} No rating is given.</p>{% endif %}
+{% if P.level == 'Limited assessment' %}<p class="small muted" style="margin-top:6px">{% if P.mode == 'quick' %}Quick mode is a screening scan.{% elif P.scope_pending %}Some applicability facts are unanswered.{% endif %} No rating is given.</p>{% endif %}
 <p class="xs muted" style="margin-top:6px">{{ P.disclaimer }}</p>
 </div>
 {% endif %}
@@ -48,6 +50,10 @@
 {% set ICON = {'fix':('!','fail'),'review':('?','warn'),'done':('✓','pass'),'cleared':('✓','pass'),'untested':('–','na'),'info':('i','na')} %}
 {% set PILL = {'fix':('To fix','fail'),'review':('To review','warn'),'done':('Passed','pass'),'cleared':('Reviewed: not an issue','pass'),'untested':('Not checked','na'),'info':('For information','na')} %}
 {% set ncount = P.passed|length + open_items|length + unt|length %}
+{% set RES = {} %}{% for x in r.resolutions or [] if x.state in ('pending','approved') %}{% set _ = RES.update({(x.kind, x.rule_id, x.instance_id): x}) %}{% endfor %}
+{% macro resline(x) %}<div class="res res-{{ x.state }}"><b class="xs">{{ {'false_positive':'False positive','not_applicable':'Not applicable'}[x.kind] }} · {{ {'pending':'waiting for an independent reviewer','approved':'approved','rejected':'rejected','withdrawn':'withdrawn'}[x.state] }}</b>
+<div class="xs muted">{{ x.reason }}{% if x.evidence_ref %} · evidence: {{ x.evidence_ref }}{% endif %}{% if x.id in (r.stale_resolutions or []) %} · <b style="color:var(--warn)">needs revalidation: the observation changed</b>{% endif %}</div>
+{% if can_decide and not printable %}<div class="decide">{% if x.state == 'pending' %}<form method="post" action="/scan/{{ scan_id }}/resolution/{{ x.id }}/approve"><button class="btn btn-sm">Approve</button></form><form method="post" action="/scan/{{ scan_id }}/resolution/{{ x.id }}/reject"><button class="btn btn-sm">Reject</button></form>{% endif %}<form method="post" action="/scan/{{ scan_id }}/resolution/{{ x.id }}/withdraw"><button class="btn-link">Withdraw</button></form></div>{% endif %}</div>{% endmacro %}
 {% set RI = {} %}{% for it in r.review_items or [] %}{% set _ = RI.update({it.id: it}) %}{% endfor %}
 {% macro decide(it) %}{% set d = it.decision %}
 {% if d %}<div class="xs" style="margin-top:6px"><b>{{ 'Dismissed' if d.decision == 'not_issue' else 'Confirmed as a problem' }}</b> by a reviewer · {{ d.reason }}{% if d.decision == 'not_issue' %} <span class="muted">(still needs independent proof to pass)</span>{% endif %}</div>{% endif %}
@@ -55,6 +61,12 @@
 {% if d %}<button class="btn-link" name="decision" value="withdraw">Withdraw decision</button>{% else %}
 <label class="sr" for="why-{{ it.id }}">Reason</label><select class="input" id="why-{{ it.id }}" name="reason"><option value="">Reason for dismissing…</option>{% for reason in dismiss_reasons %}<option>{{ reason }}</option>{% endfor %}</select>
 <button class="btn btn-sm" name="decision" value="not_issue">Not an issue</button>{% if it.outcome == 'Needs Review' %}<button class="btn btn-sm" name="decision" value="confirmed" formnovalidate>Yes, it's a problem</button>{% endif %}{% endif %}</form>{% endif %}
+{% set fx = RES.get(('false_positive', it.rule_id, it.id)) %}{% if fx %}{{ resline(fx) }}
+{% elif can_decide and not P.legacy and not printable %}<details class="xs" style="margin-top:6px"><summary>Resolve as a false positive with evidence</summary>
+<form method="post" action="/scan/{{ scan_id }}/resolution" class="act-form" style="margin-top:6px"><input type="hidden" name="kind" value="false_positive"><input type="hidden" name="rule_id" value="{{ it.rule_id }}"><input type="hidden" name="instance_id" value="{{ it.id }}">
+<label class="xs" for="ev-{{ it.id }}">Evidence (title or ID, no links)</label><input class="input" id="ev-{{ it.id }}" name="evidence_ref" maxlength="120" required>
+<label class="xs" for="fr-{{ it.id }}">Why the observation is wrong</label><textarea class="input" id="fr-{{ it.id }}" name="reason" rows="2" minlength="20" maxlength="300" required></textarea>
+<button class="btn btn-sm">Request independent review</button><span class="xs muted">A different reviewer must approve it before it counts.</span></form></details>{% endif %}
 {% endmacro %}
 
 
@@ -62,6 +74,7 @@
 {% if fixes %}<div class="card section" id="fixfirst"><div class="card-h" style="margin-bottom:6px"><div><h2>Fix first</h2><p class="muted small">Confirmed failures, most serious first. Fix, then rescan the same scope to verify.</p></div></div>
 {% for i in fixes[:3] %}<a class="fixrow" href="#f-{{ i.rule_id }}" data-open-f="{{ i.rule_id }}"><span class="act-st st-fail" aria-hidden="true">!</span><span style="flex:1;min-width:0"><b>{{ i.issue }}</b><span class="act-m"><span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% if i.ref %}<span class="law">DPDP {{ i.ref|join(', ') }}</span>{% endif %}</span></span><span class="gain">+{{ i.gain }}<small>pts on pass</small></span></a>{% endfor %}
 {% if fixes|length > 3 %}<button type="button" class="btn-link small" data-filter="fix">All {{ fixes|length }} to fix →</button>{% endif %}</div>{% endif %}
+{% if r.stale_resolutions %}<div class="callout warn section"><div><b>{{ r.stale_resolutions|length }} approved decision{{ 's' if r.stale_resolutions|length != 1 }} need revalidation</b> because the observation changed. They no longer count until reviewed again.</div></div>{% endif %}
 <div class="grid g-main section">
 <div class="card" id="todo">
 <div class="card-h"><div><h2>Findings</h2><p class="muted small">Every check on this scan. Open one for what we found, where, what the DPDP law says and how to fix it.</p></div></div>
@@ -99,6 +112,11 @@
 {% else %}<p class="small muted">{{ 'No match found in the files read.' if i.state in ('done','cleared') else 'No location recorded.' }}</p>{% endif %}
 {% else %}<p class="small muted">No detail recorded for this check.</p>{% endif %}
 
+{% set nx = RES.get(('not_applicable', i.rule_id, '')) %}{% if nx %}{{ resline(nx) }}
+{% elif can_decide and not P.legacy and not printable and i.state in ('fix','review','untested') %}<details class="xs" style="margin-top:8px"><summary>This check does not apply here</summary>
+<form method="post" action="/scan/{{ scan_id }}/resolution" class="act-form" style="margin-top:6px"><input type="hidden" name="kind" value="not_applicable"><input type="hidden" name="rule_id" value="{{ i.rule_id }}">
+<label class="xs" for="na-{{ i.rule_id }}">Justification and basis (for example, the exemption or the missing condition)</label><textarea class="input" id="na-{{ i.rule_id }}" name="reason" rows="2" minlength="20" maxlength="300" required></textarea>
+<button class="btn btn-sm">Request independent review</button><span class="xs muted">Approved, it leaves the score's denominator.</span></form></details>{% endif %}
 <h3 class="fh">What the law says</h3>
 {% set ob = [] %}{% for oid in R.obligations or [] if obls.get(oid) %}{% set _ = ob.append(obls[oid]) %}{% endfor %}
 {% for o in ob %}<div class="law-q">{% if o.quote %}<blockquote>“{{ o.quote }}”</blockquote>{% endif %}

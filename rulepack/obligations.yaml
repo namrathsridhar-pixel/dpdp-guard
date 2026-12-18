@@ -59,7 +59,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(a)
 - id: N8
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Earlier users may miss updated disclosures.
   theme: Notice
   ref: s.5(2)(a)
@@ -78,7 +78,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(1)
 - id: C2
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Collecting unnecessary data creates avoidable direct exposure.
   theme: Consent
   ref: s.6(1)
@@ -97,7 +97,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(4)
 - id: C4
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Continued processing can defeat a withdrawal across multiple systems.
   theme: Consent
   ref: s.6(6)
@@ -116,7 +116,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(3)
 - id: C6
   evidence_weight: 4
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Interoperability supports delegated choices.
   theme: Consent
   ref: s.6(7)-(9), Rule 4
@@ -135,7 +135,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(10)
 - id: L1
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: An unsupported basis can affect an entire processing operation.
   theme: Legitimate uses
   ref: s.7
@@ -146,7 +146,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.7
 - id: G1
   evidence_weight: 4
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Accountability records support oversight of delegated processing.
   theme: Accountability
   ref: s.8(1)
@@ -157,7 +157,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(1)
 - id: G2
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: A missing contract weakens enforceable processor controls.
   theme: Accountability
   ref: s.8(2)
@@ -168,7 +168,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(2)
 - id: G3
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Inaccuracies can affect decisions or disclosures.
   theme: Accountability
   ref: s.8(3)
@@ -179,7 +179,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(3)
 - id: G4
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Operational controls reduce repeated handling errors.
   theme: Accountability
   ref: s.8(4)
@@ -214,7 +214,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(c)
 - id: S4
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Unrecoverable data loss can interrupt essential services.
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(d)
@@ -233,7 +233,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(e)
 - id: S6
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Weak downstream safeguards can expose shared records.
   theme: Security safeguards
   ref: Rule 6(1)(f)
@@ -244,7 +244,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(f)
 - id: S7
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Operational oversight detects breakdowns in safeguards.
   theme: Security safeguards
   ref: Rule 6(1)(g)
@@ -255,7 +255,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(g)
 - id: B1
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Late warnings reduce time for affected people to protect themselves.
   theme: Breach notification
   ref: s.8(6), Rule 7(1)
@@ -266,7 +266,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 7(1)
 - id: B2
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Late escalation can impede urgent incident response.
   theme: Breach notification
   ref: s.8(6), Rule 7(2)(a)
@@ -277,7 +277,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 7(2)(a)
 - id: B3
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Incomplete incident reporting can obstruct follow-up.
   theme: Breach notification
   ref: Rule 7(2)(b)
@@ -296,7 +296,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(7)
 - id: R2
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Stale records expand the volume exposed in a breach.
   theme: Retention & erasure
   ref: s.8(8), Rule 8, Third Schedule
@@ -307,7 +307,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(1)
 - id: R3
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Unexpected erasure can deprive people of access.
   theme: Retention & erasure
   ref: Rule 8(2)
@@ -350,7 +350,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 10(1)
 - id: K2
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Missing guardian authorisation risks direct harm to a protected person.
   theme: Children & guardians
   ref: s.9(1), Rule 11
@@ -361,7 +361,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 11(1)
 - id: K3
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Preventing harm to children warrants the highest priority.
   theme: Children & guardians
   ref: s.9(2)
@@ -396,7 +396,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.12(1)
 - id: P3
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Delayed resolution prolongs the effects of a grievance.
   theme: Data principal rights
   ref: s.13, Rule 14(3)
@@ -423,7 +423,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 14(1)
 - id: F1
   evidence_weight: 4
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Named accountability supports escalation.
   theme: Significant Data Fiduciary
   ref: s.10(2)(a)
@@ -434,7 +434,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.10(2)(a)
 - id: F2
   evidence_weight: 4
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Independent oversight helps identify blind spots.
   theme: Significant Data Fiduciary
   ref: s.10(2)(b)
@@ -445,7 +445,7 @@ obligations:
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.10(2)(b)
 - id: F3
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Impact assessment can uncover systemic risks before harm occurs.
   theme: Significant Data Fiduciary
   ref: s.10(2)(c)(i), Rule 13(1)
@@ -456,7 +456,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(1)
 - id: F4
   evidence_weight: 6
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Delayed audit findings can allow repeated control failures.
   theme: Significant Data Fiduciary
   ref: s.10(2)(c)(ii), Rule 13(2)
@@ -467,7 +467,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(2)
 - id: F5
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Unsafe algorithmic processing can harm many people at once.
   theme: Significant Data Fiduciary
   ref: Rule 13(3)
@@ -478,7 +478,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(3)
 - id: F6
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: Unauthorised movement can expose an entire dataset.
   theme: Significant Data Fiduciary
   ref: Rule 13(4)
@@ -489,7 +489,7 @@ obligations:
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(4)
 - id: X1
   evidence_weight: 10
-  attestation_credit: half  # preserved from model 3.0; pending legal review
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
   evidence_reason: A restricted transfer can remove control over many records.
   theme: Cross-border transfer
   ref: s.16, Rule 15

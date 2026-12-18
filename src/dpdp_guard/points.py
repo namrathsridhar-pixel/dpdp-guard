@@ -1,7 +1,8 @@
 """Assessment model 4.0 (spec §9-§10, specs/06-points.md). One versioned scoring path for every output.
 
-Compliance Score  = 100 * earned / available over K, the known applicable scored control instances.
-Assessment Coverage = share of K with a conclusive Passed or Failed outcome.
+Compliance Score  = 100 * earned / points of the conclusive (Passed or Failed) controls in K, the known applicable
+                    scored control instances. Withheld below 80% coverage ("Limited assessment").
+Assessment Coverage = share of K with a conclusive Passed or Failed outcome, reported independently.
 Evidence Readiness  = a separate ledger for applicable manual duties. It never changes a source score.
 Release Gate        = a decision for the tested technical scope, with its reason.
 
@@ -146,15 +147,22 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
         reason = "No applicable checks could be scored for this scope."
     elif not conclusive:
         reason = "No check gave a conclusive result. Resolve the reviews or rescan."
-    frac = None if reason else Fraction(100 * earned, available)
     cov = Fraction(len(conclusive), len(K)) if K else Fraction(0)
+    # Owner decision 2: the score uses conclusive (Passed and Failed) controls only; coverage is reported separately.
+    decided = sum(i["points"] for i in conclusive)
+    frac = None if reason else Fraction(100 * earned, decided)
+    limited = frac is not None and cov < COVERAGE_FOR_RATING
+    if limited:  # below 80% coverage the headline number is withheld
+        reason = f"Only {len(conclusive)} of {len(K)} checks were conclusive ({present(cov * 100)}%). " \
+                 "The score is withheld below 80% coverage."
     scope_pending = unknown > 0
-    score = present(frac)
-    if score == 100 and scope_pending:
-        score = 99  # never a perfect score while scope is unresolved
+    unresolved = scope_pending or bool(outstanding) or any(i["gate_critical"] and not i["conclusive"] for i in K)
+    score = None if limited else present(frac)
+    if score == 100 and unresolved:
+        score = 99  # never 100/100 while applicability or a required assessment is unresolved
     if frac is None:
         grade = None
-    elif scope_pending or mode == "quick" or cov < COVERAGE_FOR_RATING:
+    elif limited or scope_pending or mode == "quick":
         grade = LIMITED
     else:
         grade = rating(frac)
@@ -167,7 +175,7 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
         gate = ("Insufficient evidence", "Quick mode is a screening scan. Run Standard for a release decision.")
     elif new_major:
         gate = ("Fail", "A new confirmed Major failure since the comparable scan.")
-    elif frac is None:
+    elif frac is None or limited:
         gate = ("Insufficient evidence", reason)
     elif scope_pending:
         gate = ("Insufficient evidence", "Scope pending: answer the applicability questions first.")
@@ -180,11 +188,14 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
     else:
         gate = ("Pass", "No confirmed Critical or Blocker failure in the assessed scope." +
                 ("" if comparable_baseline else " No baseline for regression checks."))
-    return {"score": score, "exact": frac, "rating": grade, "available": available, "earned": earned,
+    counts = {k: sum(i["state"] == st for i in K) for k, st in
+              (("passed", "done"), ("failed", "fix"), ("review", "review"), ("untested", "untested"))}
+    return {"score": score, "exact": None if limited else frac, "rating": grade, "available": available, "earned": earned,
+            "decided": decided, "counts": counts, "limited": limited,
             "lost": sum(i["points"] for i in failed), "outstanding": sum(i["points"] for i in outstanding),
             "coverage": present(cov * 100) if K else None, "conclusive": len(conclusive), "known": len(K),
-            "unknown": unknown, "scope_pending": scope_pending, "provisional": frac is not None and bool(outstanding),
-            "capped": bool(severe) and frac is not None and grade == CAP and rating(frac) != CAP,
+            "unknown": unknown, "scope_pending": scope_pending, "provisional": score is not None and bool(outstanding),
+            "capped": bool(severe) and frac is not None and not limited and grade == CAP and rating(frac) != CAP,
             "reason": reason, "gate": {"status": gate[0], "reason": gate[1]}, "items": items,
             "failed": failed, "severe": severe}
 
@@ -203,8 +214,9 @@ def _manual(report, assessment, guide):
                  "Risk accepted": "risk"}.get(status, "pending" if detail.get("pending_review") else "todo")
         if state in ("excluded", "unknown"):
             weight = 0
-        half = duty.get("attestation_credit") == "half"
-        earned = weight if state == "done" else (Fraction(weight, 2) if state == "attested" and half else 0)
+        # Owner decision 8 (deferred): self-attestation is tracked but earns no numerical credit until a
+        # duty-specific attestation policy is validated.
+        earned = weight if state == "done" else 0
         g = guide.get(oid, {})
         yield {"section": "manual", "obligation_id": oid, "title": g.get("question") or duty["summary"],
                "area": duty.get("theme", ""), "state": state, "points": weight, "earned": earned,
@@ -225,6 +237,7 @@ def readiness(items):
     frac = Fraction(100 * earned, total) if total else None
     done = [i for i in applicable if i["state"] == "done"]
     return {"score": present(frac), "earned": earned, "total": total, "done": len(done), "count": len(applicable),
+            "attested": sum(i["state"] == "attested" for i in applicable),
             "unknown": sum(i["state"] == "unknown" for i in items),
             "excluded": sum(i["state"] == "excluded" for i in items),
             "message": "Complete profile" if not applicable and items else None}
@@ -280,7 +293,7 @@ def compute(report, assessment=None, guide=None, public=None):
         "earned": A["earned"], "possible": A["available"], "available": A["available"], "lost": A["lost"],
         "outstanding": A["outstanding"], "coverage": A["coverage"], "conclusive": A["conclusive"], "known": A["known"],
         "unknown": A["unknown"], "scope_pending": A["scope_pending"], "provisional": A["provisional"],
-        "capped": A["capped"], "gate": A["gate"],
+        "capped": A["capped"], "gate": A["gate"], "decided": A["decided"], "counts": A["counts"], "limited": A["limited"],
         "to_fix": sum(i["state"] == "fix" for i in todo), "to_review": sum(i["state"] == "review" for i in todo),
         "not_checked": sum(i["state"] == "untested" for i in todo),
         "gain": sum(i["gain"] for i in todo), "todo": todo, "passed": passed, "checks": items,
@@ -291,7 +304,8 @@ def compute(report, assessment=None, guide=None, public=None):
                       "open": open_items, "finished": pdone},
         "technical": {"score": A["score"], "level": A["rating"], "earned": A["earned"], "total": A["available"],
                       "coverage": A["coverage"], "capped": A["capped"],
-                      "scope": scope(report, items) if not legacy and A["score"] is not None else None},
+                      "scope": scope(report, items) if not legacy and A["known"] and
+                      (meta.get("run_state") or "complete") == "complete" else None},
         "site": (meta.get("site_url") or ""),
     }
 
@@ -299,8 +313,8 @@ def compute(report, assessment=None, guide=None, public=None):
 def snapshot(report, assessment=None):
     """Store the as-scanned assessment on the report. Historical snapshots keep their own model version."""
     p = compute(report, assessment)
-    keep = ("version", "score", "rating", "coverage", "conclusive", "known", "available", "earned", "lost",
-            "outstanding", "unknown", "scope_pending", "provisional", "gate", "mode")
+    keep = ("version", "score", "rating", "coverage", "conclusive", "known", "available", "decided", "earned", "lost",
+            "outstanding", "unknown", "scope_pending", "provisional", "limited", "counts", "gate", "mode")
     report["assessment_snapshot"] = {k: p[k] for k in keep}
     report["readiness"] = {"version": VERSION, "technical": p["technical"], "gate": p["gate"],
                            "evidence": {k: (float(v) if isinstance(v, Fraction) else v) for k, v in p["evidence"].items()}}

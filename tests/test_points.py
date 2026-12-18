@@ -79,8 +79,8 @@ def test_manual_proof_is_independent(scan):
         p = points.compute(r, a)
         assert p["technical"]["score"] == 100
         return p["evidence"]
-    assert result("Attested")["score"] == 31
-    assert result("Attested")["earned"] == 5
+    assert result("Attested")["score"] == 0 and result("Attested")["attested"] == 1  # decision 8: tracked, no credit
+    assert result("Attested")["earned"] == 0
     assert result("Proved (document)")["earned"] == result("Proved (system)")["earned"] == 10
     for state in ("Not applicable", "Applicability unknown"):
         assert result(state)["total"] == 6
@@ -94,7 +94,7 @@ def test_partial_failed_and_legacy_no_grade(scan):
         r["meta"]["run_state"] = state
         p = points.compute(r, {"duties": {"C2": {"status": "Attested"}}})
         assert p["technical"]["score"] is None  # no percentage for a partial or failed run
-        assert p["evidence"]["score"] == 50  # organisational evidence stays independently visible (SCORE-05)
+        assert p["evidence"]["earned"] == 0 and p["evidence"]["attested"] == 1  # readiness stays visible, separately
         assert p["gate"]["status"] == "Insufficient evidence"  # model 4.0: never a pass, never blank
     r = scan()
     del r["model_version"]
@@ -108,13 +108,13 @@ def test_review_not_charged_even_when_critical(scan):
     o = copy.deepcopy(OBS)
     o["journeys"]["reject"] = {"state": "completed"}
     p = points.compute(scan(o))
-    # Model 4.0: a review is outstanding. It earns nothing, is never a failure and keeps the result provisional.
-    assert (p["technical"]["total"], p["technical"]["earned"], p["lost"], p["outstanding"]) == (81, 75, 0, 6)
+    # A review is outstanding: never a failure, never earned. The score uses decided checks only; never 100 while open.
+    assert (p["technical"]["total"], p["technical"]["earned"], p["decided"], p["lost"], p["outstanding"]) == (81, 75, 75, 0, 6)
     assert [i["rule_id"] for i in p["reviews"]] == ["WEB-CON-004"] and not p["fixes"]
-    assert p["reviews"][0]["points"] == 6 and p["provisional"] and p["score"] == 93
+    assert p["reviews"][0]["points"] == 6 and p["provisional"] and p["score"] == 99 and p["coverage"] == 94
     o["journeys"]["reject"] = {"state": "not_run"}
     p = points.compute(scan(o))
-    assert p["score"] == 93 and p["coverage"] == 94  # untested stays outstanding: no 100 without proof
+    assert p["score"] == 99 and p["coverage"] == 94  # untested stays outstanding: no 100 without proof
     assert any(i["rule_id"] == "WEB-CON-004" and i["points"] == 6 for i in p["untested"])
 
 

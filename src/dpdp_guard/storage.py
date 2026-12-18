@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS source_versions(
   source_id TEXT, version INTEGER, settings TEXT, secret_changed INTEGER, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS suppressions(
   fingerprint TEXT PRIMARY KEY, rule_id TEXT, target_key TEXT, reason TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS resolutions(
+  id TEXT PRIMARY KEY, org_id TEXT, scan_id TEXT, rule_id TEXT, instance_id TEXT, kind TEXT, reason TEXT,
+  evidence_ref TEXT, basis TEXT, requested_by TEXT, requested_at REAL, decided_by TEXT, decided_at REAL, state TEXT);
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -683,6 +686,59 @@ def save_review(org, scan_id, instance_id, rule_id, decision, reason, actor):
         conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
                      (now, actor, "finding.review", f"{scan_id} {rule_id} {instance_id}", f"{decision} {reason}", org))
     return True
+
+
+RESOLUTION_STATES = ("pending", "approved", "rejected", "withdrawn")
+
+
+def request_resolution(org, scan_id, rule_id, instance_id, kind, reason, evidence_ref, basis, actor):
+    """Owner decision 4: an evidence-backed false-positive resolution (one observation) or a justified Not Applicable
+    decision (one control on this scan). It earns nothing until a different authorised person approves it."""
+    import uuid
+    rid_ = uuid.uuid4().hex[:12]
+    now = time.time()
+    with _lock, db() as conn:
+        if conn.execute("SELECT 1 FROM resolutions WHERE org_id=? AND scan_id=? AND rule_id=? AND instance_id=? AND kind=? "
+                        "AND state IN ('pending','approved')", (org, scan_id, rule_id, instance_id or "", kind)).fetchone():
+            return None
+        conn.execute("INSERT INTO resolutions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (rid_, org, scan_id, rule_id, instance_id or "", kind, reason, evidence_ref, basis, actor, now, "", None,
+                      "pending"))
+        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
+                     (now, actor, f"resolution.request", f"{scan_id} {rule_id} {instance_id or '-'}", f"{kind} {rid_}", org))
+    return rid_
+
+
+def decide_resolution(org, res_id, action, actor):
+    """approve / reject by a different person; withdraw by the requester or an approver. Atomic with its audit entry."""
+    now = time.time()
+    with _lock, db() as conn:
+        row = conn.execute("SELECT * FROM resolutions WHERE org_id=? AND id=?", (org, res_id)).fetchone()
+        if not row:
+            return "missing"
+        if action in ("approve", "reject"):
+            if row["state"] != "pending":
+                return "stale"
+            if row["requested_by"] == actor:
+                return "self"
+            state = "approved" if action == "approve" else "rejected"
+        elif action == "withdraw":
+            if row["state"] not in ("pending", "approved"):
+                return "stale"
+            state = "withdrawn"
+        else:
+            return "invalid"
+        conn.execute("UPDATE resolutions SET state=?, decided_by=?, decided_at=? WHERE id=?", (state, actor, now, res_id))
+        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
+                     (now, actor, f"resolution.{action}", f"{row['scan_id']} {row['rule_id']} {row['instance_id'] or '-'}",
+                      f"{row['kind']} {res_id}", org))
+    return "ok"
+
+
+def resolutions(scan_id, org="default"):
+    with _lock:
+        rows = db().execute("SELECT * FROM resolutions WHERE org_id=? AND scan_id=? ORDER BY requested_at", (org, scan_id)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def reviews(scan_id, org="default"):

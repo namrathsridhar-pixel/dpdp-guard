@@ -212,9 +212,9 @@ def compare(current: dict, previous: dict | None) -> dict | None:
     comparable = bool(now.get("scope") and now["scope"] == then.get("scope")
                       and current.get("rulepack_version") == previous.get("rulepack_version")
                       and current.get("model_version") == previous.get("model_version")
-                      and now.get("score") is not None and then.get("score") is not None
                       and complete(current) and complete(previous))
-    delta = now["score"] - then["score"] if comparable else None
+    # Comparability depends on matching scope, not on whether a headline score is shown (owner decision 2).
+    delta = now["score"] - then["score"] if comparable and now.get("score") is not None and then.get("score") is not None else None
     # Lost scope never counts as a fix: a finding is "fixed" only if the same target was scanned completely
     # this time and the same rule ran. Otherwise it is "not re-checked" (or "excluded" if someone excluded it).
     status = current.get("meta", {}).get("target_status", {})
@@ -279,16 +279,46 @@ def reviewable(report):
                    "observed": ev.get("snippet", "")}
 
 
-def reviewed(report, decisions):
-    """Project the audited decisions on an in-memory copy. Never rewrite the scan snapshot."""
+def basis(item: dict) -> str:
+    """Fingerprint of what a decision was made about. If the observation changes, the decision must be revalidated."""
+    return points.digest([item.get("rule_id"), item.get("where"), item.get("component"), item.get("journey"),
+                          item.get("observed")])
+
+
+def reviewed(report, decisions, resolutions=()):
+    """Project the audited decisions on an in-memory copy. Never rewrite the scan snapshot.
+    resolutions: approved, independently reviewed false-positive and Not Applicable decisions (owner decision 4)."""
     from copy import deepcopy
     items = list(reviewable(report))
-    if not items:
+    approved = [r for r in resolutions if r.get("state") == "approved"]
+    if not items and not approved:
         return dict(report)
     out = deepcopy(report)
-    out["review_items"] = [{**i, "decision": decisions.get(i["id"])} for i in items]
+    by_id = {i["id"]: i for i in items}
+    fp, stale = {}, []
+    for r in approved:
+        if r["kind"] != "false_positive":
+            continue
+        it = by_id.get(r["instance_id"])
+        if it and basis(it) == r["basis"]:
+            fp[r["instance_id"]] = r
+        else:
+            stale.append(r["id"])  # the observation changed or is gone: revalidate
+    na = {}
+    for r in approved:
+        if r["kind"] == "not_applicable":
+            if r["basis"] == points.digest([r["rule_id"], (out.get("checks", {}).get(r["rule_id"]) or {}).get("title")]):
+                na[r["rule_id"]] = r
+            else:
+                stale.append(r["id"])
+    out["stale_resolutions"] = stale
+    out["review_items"] = [{**i, "decision": decisions.get(i["id"]), "resolution": fp.get(i["id"])} for i in items]
+    if fp:
+        decisions = {**decisions, **{k: {"decision": "false_positive", "reason": v["reason"], "ref": v["evidence_ref"]}
+                                     for k, v in fp.items()}}
     if not decisions:
-        return out
+        _apply_na(out, na)
+        return points.snapshot(out) if na else out
     groups = out.get("website", {}).get("rules", {})
     for rid, group in groups.items():
         for i in group["instances"]:
@@ -296,7 +326,10 @@ def reviewed(report, decisions):
             if not d:
                 continue
             i["original_outcome"] = i["outcome"]
-            if d["decision"] == "not_issue":
+            if d["decision"] == "false_positive":  # independently reviewed, evidence-backed: a verified pass
+                i.update(outcome="Passed", confidence="High",
+                         evidence=[f"Verified false positive, evidence: {d['ref']}"])
+            elif d["decision"] == "not_issue":
                 i["outcome"] = "Excluded"
             else:
                 i.update(outcome="Failed", confidence="High")
@@ -307,7 +340,7 @@ def reviewed(report, decisions):
         if f["target"] == "website":
             continue
         d = decisions.get(f.get("instance_id"))
-        if d and d["decision"] == "not_issue":
+        if d and d["decision"] in ("not_issue", "false_positive"):
             continue
         if d:
             f["confidence"] = "Confirmed"
@@ -328,8 +361,24 @@ def reviewed(report, decisions):
         if rid.startswith("WEB-") or not any(i["rule_id"] == rid and i["id"] in decisions for i in items):
             continue
         check.update(evidence=[f["evidence"]["snippet"] for f in matches])
-        outcome = "Excluded" if not matches else (
-            "Failed" if any(f["confidence"] == "Confirmed" for f in matches) else "Needs Review")
+        cleared = [i for i in items if i["rule_id"] == rid and (decisions.get(i["id"]) or {}).get("decision") == "false_positive"]
+        all_fp = cleared and all((decisions.get(i["id"]) or {}).get("decision") == "false_positive"
+                                 for i in items if i["rule_id"] == rid)
+        if not matches and all_fp:
+            outcome = "Passed"
+            check["evidence"] = [f"Verified false positive, evidence: {decisions[i['id']]['ref']}" for i in cleared]
+        else:
+            outcome = "Excluded" if not matches else (
+                "Failed" if any(f["confidence"] == "Confirmed" for f in matches) else "Needs Review")
         check.update(outcome=outcome, status=STATUS[outcome])
+    _apply_na(out, na)
     _summarise(out, date.fromisoformat(out["meta"]["scan_date"]))
     return points.snapshot(out)
+
+
+def _apply_na(out, na):
+    """A justified, independently approved Not Applicable decision removes that control from the denominator."""
+    for rid, r in na.items():
+        if rid in out.get("checks", {}):
+            out["checks"][rid].update(outcome="Not Applicable", status=STATUS["Not Applicable"],
+                                      evidence=[f"Not applicable: {r['reason']}"], resolution=r["id"])
