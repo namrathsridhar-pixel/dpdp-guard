@@ -20,7 +20,7 @@
 </section>
 
 <div class="grid g-main section">
-{% if can('scan.run') %}<div class="card scan-card">
+{% if can('source.manage') %}<div class="card scan-card">
 <h2>Start a new scan</h2>
 <p class="muted small">Takes 1–3 minutes. Only the report is kept.</p>
 <form method="post" action="/scan" id="scanform" novalidate>
@@ -75,7 +75,13 @@
 <div class="field" style="margin-top:22px"><button class="btn btn-primary btn-lg btn-block" type="submit">Run DPDP scan
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button></div>
 </form>
-</div>{% else %}<div class="card scan-card"><h2>Readiness overview</h2><p class="muted">Your role can view reports and summaries. Running scans needs the Admin, Compliance Manager, Engineering Manager or Contributor role — ask your Admin.</p></div>{% endif %}
+</div>{% elif runnable is not none and (can('scan.run') or runnable) %}<div class="card scan-card"><h2>Run a scan</h2>
+<p class="muted small">Scans use the approved settings for each source.</p>
+{% if runnable %}<ul style="list-style:none;padding:0;margin:12px 0 0">{% for s in runnable %}<li style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span><b>{{ s.name }}</b><span class="muted xs" style="display:block">{{ s.target }}</span></span>
+<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-sm btn-primary">Run scan</button></form></li>{% endfor %}</ul>
+<p style="margin-top:10px"><a href="/sources">All data sources</a></p>
+{% else %}<p class="muted" style="margin-top:12px">No data sources are available to scan. Ask your Admin or Engineering Manager for access.</p>{% endif %}</div>
+{% else %}<div class="card scan-card"><h2>Readiness overview</h2><p class="muted">Your role can view reports and summaries. Running scans needs the Admin, Compliance Manager, Engineering Manager or Contributor role — ask your Admin.</p></div>{% endif %}
 
 <div class="card">
 <h2>What gets checked</h2>

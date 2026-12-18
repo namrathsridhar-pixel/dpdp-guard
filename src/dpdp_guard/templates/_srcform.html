@@ -1,0 +1,15 @@
+{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') if errors else '' }}</div>{% endmacro %}
+{% macro source_fields(kind, v, can_secret, db_hosts) %}
+{% if kind in ('website', 'repo', None) %}<div data-k="website repo"><label for="url">{% if kind == 'repo' %}Repository link{% elif kind == 'website' %}Website address{% else %}Address or repository link{% endif %}</label>
+<input class="input" id="url" name="url" value="{{ v.get('url') or v.get('target') or '' }}" placeholder="https://www.example.in or https://github.com/owner/repo">{{ fe('url') }}</div>{% endif %}
+{% if kind in ('database', None) %}<div data-k="database" class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+<div><label for="db_kind">Type</label><select class="input" id="db_kind" name="db_kind"><option value="postgresql">PostgreSQL</option><option value="mysql"{% if (v.settings or v).get('db_kind') == 'mysql' %} selected{% endif %}>MySQL / MariaDB</option></select>{{ fe('db_kind') }}</div>
+<div><label for="host">Host</label><input class="input" id="host" name="host" list="hostlist" value="{{ (v.settings or v).get('host', '') }}">{{ fe('host') }}<datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist></div>
+<div><label for="port">Port <span class="faint">(optional)</span></label><input class="input" id="port" name="port" inputmode="numeric" value="{{ (v.settings or v).get('port', '') }}">{{ fe('port') }}</div>
+<div><label for="database">Database name</label><input class="input" id="database" name="database" value="{{ (v.settings or v).get('database', '') }}">{{ fe('database') }}</div>
+<div><label for="user">Read-only user</label><input class="input" id="user" name="user" value="{{ (v.settings or v).get('user', '') }}" autocomplete="off">{{ fe('user') }}</div></div>{% endif %}
+{% if can_secret %}<div style="margin-top:8px"><label for="secret">{% if kind == 'database' %}Password{% elif kind == 'repo' %}Access token for a private repository <span class="faint">(optional)</span>{% else %}Password or access token <span class="faint">(databases and private repositories)</span>{% endif %}</label>
+<input class="input" type="password" id="secret" name="secret" autocomplete="new-password" placeholder="{{ 'Saved — type to replace' if v.has_secret else '' }}">{{ fe('secret') }}
+<div class="hint">Encrypted and write-only: nobody can view it again, including Admins. Leave blank to keep the saved value.</div></div>
+{% elif v.has_secret is defined %}<p class="hint">Credential: {{ 'saved (hidden)' if v.has_secret else 'none' }}. Only an Admin can set or change it.</p>{% endif %}
+{% endmacro %}

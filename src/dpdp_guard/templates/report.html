@@ -28,6 +28,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </style>{% endblock %}
 {% block nav %}{% if live and (can('report.pdf') or can('report.technical') or can('pack.export')) %}<details class="menu"><summary class="btn btn-sm btn-primary" aria-haspopup="menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>Export</summary>
 <div class="menu-list" role="menu">{% if can('report.pdf') %}<a role="menuitem" href="/scan/{{ scan_id }}/report.pdf">PDF report<small>To share or print</small></a>{% endif %}{% if can('report.technical') %}<a role="menuitem" href="/scan/{{ scan_id }}/report.json">JSON<small>Machine-readable</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.sarif">SARIF<small>For GitHub code scanning</small></a>{% endif %}{% if can('pack.export') %}<a role="menuitem" href="/scan/{{ scan_id }}/pack.zip">Signed evidence pack<small>Report, evidence and audit log, verifiable offline</small></a>{% endif %}</div></details>{% endif %}
+{% if live and can('scan.run') %}<form method="post" action="/scan/{{ scan_id }}/rescan" style="display:inline"><button class="btn btn-sm">Rescan</button></form>{% endif %}
 {% if live %}<a class="btn btn-sm" href="/">New scan</a>{% endif %}{% endblock %}
 
 {% block content %}{% set _rep = true %}

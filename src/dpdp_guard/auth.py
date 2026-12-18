@@ -35,7 +35,11 @@ PERMISSIONS = {
     "scan.run": EXEC,
     "scan.database": EXEC,
     "scan.schedule": {ADMIN, EM},
-    "settings.databases": {ADMIN, EM},          # allowed database hosts (data sources from phase 2)
+    "settings.databases": {ADMIN, EM},          # allowed database hosts
+    "source.view": {ADMIN, CM, EM},             # Contributors see only sources granted to them
+    "source.manage": {ADMIN, EM},               # register, edit, test, disable; free-form scans of new targets
+    "source.credentials": {ADMIN},              # set or rotate saved credentials (write-only)
+    "source.grant": {ADMIN},                    # give someone a role on one source
     # Compliance and remediation (3.3)
     "profile.edit": {CM},                       # determine applicability
     "finding.not_issue": {CM, EM},              # request a false-positive exclusion
@@ -100,6 +104,24 @@ def can(user: dict | None, perm: str) -> bool:
     if not user or user.get("status", "active") != "active":
         return False
     return bool(set(user.get("roles", [])) & PERMISSIONS.get(perm, set()))
+
+
+def can_source(user: dict | None, perm: str, source_id: str) -> bool:
+    """Organisation-wide roles, or a grant scoped to this one source (BR-05: never mix scopes)."""
+    if can(user, perm):
+        return True
+    if not user or user.get("status", "active") != "active":
+        return False
+    roles = {g["role"] for g in user.get("grants", []) if g.get("scope_type") == "source" and g.get("scope_id") == source_id}
+    return bool(roles & PERMISSIONS.get(perm, set()))
+
+
+def source_ids(user: dict | None, perm: str) -> set[str] | None:
+    """None means every source (organisation-wide permission); otherwise the source ids granted for perm."""
+    if can(user, perm):
+        return None
+    return {g["scope_id"] for g in (user or {}).get("grants", [])
+            if g.get("scope_type") == "source" and g["role"] in PERMISSIONS.get(perm, set())}
 
 
 def local_user(name="local") -> dict:

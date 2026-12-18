@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS grants(
 CREATE TABLE IF NOT EXISTS invitations(
   id TEXT PRIMARY KEY, org_id TEXT, email TEXT, roles TEXT, status TEXT, invited_by TEXT, created_at REAL,
   sent_at REAL, expires_at REAL);
+CREATE TABLE IF NOT EXISTS sources(
+  id TEXT PRIMARY KEY, org_id TEXT, kind TEXT, name TEXT, target TEXT, settings TEXT, secret TEXT,
+  enabled INTEGER, version INTEGER, created_by TEXT, created_at REAL, updated_at REAL);
+CREATE TABLE IF NOT EXISTS source_versions(
+  source_id TEXT, version INTEGER, settings TEXT, secret_changed INTEGER, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS suppressions(
   fingerprint TEXT PRIMARY KEY, rule_id TEXT, target_key TEXT, reason TEXT, created_at REAL);
 """
@@ -73,6 +78,14 @@ def db():
             _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
+        scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version"):
+            if c not in scols:  # run history (RBAC phase 2, BR-25)
+                _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
+        hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
+        for c in ("source_id", "owner_uid"):
+            if c not in hcols:
+                _db.execute(f"ALTER TABLE schedules ADD COLUMN {c} TEXT DEFAULT ''")
         # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
         for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
             if "org_id" not in {r[1] for r in _db.execute(f"PRAGMA table_info({t})")}:
@@ -90,10 +103,14 @@ def _exec(sql, args=()):
         return cur
 
 
-def create_scan(scan_id, repo_url, site_url, label, db_label=""):
+def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
+    """run: source_id, run_kind (run/rescan/retry/scheduled), parent_id, initiated_by, initiator, config_version."""
     db()
-    _exec("INSERT INTO scans(id, created_at, repo_url, site_url, label, status, step, db_label) VALUES(?,?,?,?,?,?,?,?)",
-          (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued", db_label or ""))
+    extra = {k: str(v or "") for k, v in run.items()
+             if k in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version")}
+    cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
+    _exec(f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+          (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued", db_label or "", *extra.values()))
 
 
 def update_scan(scan_id, **kw):
@@ -219,7 +236,8 @@ def get_evidence(eid):
 def add_schedule(repo_url, site_url, label, every_days, actor):
     import uuid
     sid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO schedules VALUES(?,?,?,?,?,?,?,?,?,'default')",
+    _exec("INSERT INTO schedules(id, repo_url, site_url, label, every_days, next_at, last_scan_id, created_by, created_at) "
+          "VALUES(?,?,?,?,?,?,?,?,?)",
           (sid, repo_url or "", site_url or "", label, every_days, time.time() + every_days * 86400, None, actor, time.time()))
     audit(actor, "schedule.add", label, f"every {every_days} days")
     return sid
@@ -505,3 +523,113 @@ def update_invitation(iid, action, actor, org_id="default", days=14):
             db().execute("UPDATE invitations SET sent_at=?, expires_at=? WHERE id=?", (now, now + days * 86400, iid))
         db().commit()
     audit(actor["name"], f"invitation.{'revoked' if action == 'revoke' else 'resent'}", inv["email"])
+
+
+# ---------------- Data sources and runs (RBAC phase 2) ----------------
+def _source_row(r):
+    if not r:
+        return None
+    s = dict(r)
+    s["settings"] = json.loads(s["settings"] or "{}")
+    s["has_secret"] = bool(s.pop("secret"))  # the sealed value never leaves storage except via source_secret()
+    return s
+
+
+def list_sources(org_id="default"):
+    with _lock:
+        return [_source_row(r) for r in db().execute("SELECT * FROM sources WHERE org_id=? ORDER BY name", (org_id,)).fetchall()]
+
+
+def get_source(sid, org_id="default"):
+    with _lock:
+        return _source_row(db().execute("SELECT * FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone())
+
+
+def source_secret(sid):
+    """Sealed secret for the scan worker only."""
+    with _lock:
+        r = db().execute("SELECT secret FROM sources WHERE id=?", (sid,)).fetchone()
+    return r["secret"] if r else ""
+
+
+def save_source(sid, kind, name, target, settings, actor, sealed_secret=None, org_id="default"):
+    """Create (sid=None) or update a source; every change of settings or secret is a new version."""
+    now = time.time()
+    with _lock:
+        if sid is None:
+            sid = uuid.uuid4().hex[:10]
+            db().execute("INSERT INTO sources VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
+                         (sid, org_id, kind, name, target, json.dumps(settings), sealed_secret or "", actor, now, now))
+            ver = 1
+        else:
+            cur = db().execute("SELECT * FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone()
+            if not cur:
+                raise AccessError("No such data source.")
+            ver = cur["version"] + 1
+            db().execute("UPDATE sources SET name=?, target=?, settings=?, secret=?, version=?, updated_at=? WHERE id=?",
+                         (name, target, json.dumps(settings), cur["secret"] if sealed_secret is None else sealed_secret,
+                          ver, now, sid))
+        db().execute("INSERT INTO source_versions VALUES(?,?,?,?,?,?)",
+                     (sid, ver, json.dumps(settings), int(sealed_secret is not None), actor, now))
+        db().commit()
+    audit(actor, "source.saved", name, f"version {ver}" + (", credential changed" if sealed_secret is not None else ""))
+    return sid
+
+
+def set_source_enabled(sid, enabled, actor, org_id="default"):
+    _exec("UPDATE sources SET enabled=? WHERE id=? AND org_id=?", (int(enabled), sid, org_id))
+    audit(actor, "source.enabled" if enabled else "source.disabled", sid)
+
+
+def grant_on_source(user_id, role, source_id, actor, org_id="default"):
+    with _lock:
+        db().execute("INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
+                     "VALUES(?,?,?,'source',?,1,?,?)", (user_id, org_id, role, source_id, actor["name"], time.time()))
+        db().commit()
+    audit(actor["name"], "grant.source", source_id, f"{user_id}: {role}")
+
+
+def revoke_grant(grant_id, actor, org_id="default"):
+    _exec("UPDATE grants SET active=0 WHERE id=? AND org_id=? AND scope_type!='org'", (grant_id, org_id))
+    audit(actor["name"], "grant.revoked", str(grant_id))
+
+
+def source_grants(source_id, org_id="default"):
+    with _lock:
+        return [dict(r) for r in db().execute(
+            "SELECT g.id, g.role, u.name, u.email, u.id AS user_id FROM grants g JOIN users u ON u.id=g.user_id "
+            "WHERE g.scope_type='source' AND g.scope_id=? AND g.active=1 AND g.org_id=? AND u.status='active'",
+            (source_id, org_id)).fetchall()]
+
+
+def running_scan(source_id="", label=""):
+    """Duplicate guard: a queued or running scan for the same source (or the same ad-hoc target)."""
+    with _lock:
+        if source_id:
+            r = db().execute("SELECT id FROM scans WHERE source_id=? AND status='running'", (source_id,)).fetchone()
+        else:
+            r = db().execute("SELECT id FROM scans WHERE (source_id IS NULL OR source_id='') AND label=? AND status='running'",
+                             (label,)).fetchone()
+    return r["id"] if r else None
+
+
+def scans_since(ts, org_id="default"):
+    with _lock:
+        return db().execute("SELECT COUNT(*) FROM scans WHERE created_at>=? AND org_id=?", (ts, org_id)).fetchone()[0]
+
+
+def scans_for_source(source_id, limit=10):
+    with _lock:
+        return [dict(r) for r in db().execute(
+            "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version FROM scans "
+            "WHERE source_id=? ORDER BY created_at DESC LIMIT ?", (source_id, limit)).fetchall()]
+
+
+def add_source_schedule(source_id, label, every_days, owner, org_id="default"):
+    sid = uuid.uuid4().hex[:10]
+    _exec("INSERT INTO schedules(id, repo_url, site_url, label, every_days, next_at, last_scan_id, created_by, created_at, "
+          "org_id, source_id, owner_uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+          (sid, "", "", label, every_days, time.time() + every_days * 86400, None, owner["name"], time.time(), org_id,
+           source_id, owner.get("id") or ""))
+    audit(owner["name"], "schedule.add", label, f"every {every_days} days")
+    return sid

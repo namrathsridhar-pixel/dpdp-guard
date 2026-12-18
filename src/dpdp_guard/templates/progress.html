@@ -9,7 +9,7 @@
 <div class="callout bad" role="alert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
 <div><b>The scan could not finish</b><div class="small" style="margin-top:4px">{{ job.error }}</div>
 <div class="small muted" style="margin-top:6px">No report was produced, so nothing should be read as a pass.</div></div></div>
-<p style="margin-top:16px"><a class="btn btn-primary" href="/">Start a new scan</a></p>
+<p style="margin-top:16px;display:flex;gap:8px">{% if can('scan.run') or (user and user.grants) %}<form method="post" action="/scan/{{ scan_id }}/retry"><button class="btn btn-primary">Retry this scan</button></form>{% endif %}<a class="btn" href="/">Back to scans</a></p>
 </div>
 {% else %}
 <div class="card" style="padding:28px">

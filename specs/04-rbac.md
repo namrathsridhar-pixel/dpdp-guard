@@ -9,7 +9,7 @@ Decisions agreed 18 Dec 2026: (1) five roles replace the eight persona roles, ol
 | Phase | Scope | AC | Status |
 |---|---|---|---|
 | 1 | Five roles, one policy (`auth.can`), members, grants with scope, invitations, last-Admin and self-change guards, immediate revocation, `org_id` on every table | 01, 02, 04, 12, 14 (sessions), 18 | ☑ |
-| 2 | Data sources with settings versions, encrypted write-only DB credentials, source-scoped grants, Run / Rescan / Retry with parent run, duplicate guard, usage limits, all-or-nothing multi-target check, revalidation when a queued or scheduled scan starts | 03, 05, 07, 08, 09, 13, 14 (queued jobs), 19 | ☐ |
+| 2 | Data sources with settings versions, encrypted write-only DB credentials, source-scoped grants, Run / Rescan / Retry with parent run, duplicate guard, usage limits, all-or-nothing multi-target check, revalidation when a queued or scheduled scan starts | 03, 05, 07, 08, 09, 13, 14 (queued jobs), 19 | ☑ |
 | 3 | Issues and assignments, states Open → … → Resolved / Reopened, technical verification, compliance closure, exclusion vs exception with expiry, independent review for every approval | 06, 10, 11, 17 | ☐ |
 | 4 | Role dashboards (merged for multi-role), report release to Viewers, export permissions per report type | 16, 20 | ☐ |
 | 5 | Several organisations, isolation through URLs, filters and downloads | 15 | ☐ |
@@ -44,10 +44,25 @@ Contributor actions limited to *assigned* work arrive with assignments in phase 
 3. New identities: first person in an empty organisation → Admin (BR-01); else a pending, unexpired invitation for the e-mail; else roles from the provider token (legacy names mapped); else refused.
 4. Business rules enforced in `storage.py` under one lock: last active Admin cannot be removed, suspended or demoted (BR-03); nobody changes their own roles or status (BR-07).
 
+## Phase 2 additions
+| Permission | Admin | Compliance Mgr | Engineering Mgr | Contributor | Viewer |
+|---|---|---|---|---|---|
+| See all data sources | ✓ | ✓ | ✓ | granted only | — |
+| Register, edit, disable sources; free-form scans of new targets | ✓ | — | ✓ | — | — |
+| Set or rotate saved credentials (write-only) | ✓ | — | — | — | — |
+| Give a member a role on one source | ✓ | — | — | — | — |
+| Run / Rescan / Retry a source | ✓ | ✓ | ✓ | granted | — |
+
+- **Sources** (`/sources`): website, repository or database, with settings versions (`source_versions`). Every run records source, settings version, run kind (run, rescan, retry, scheduled), parent run, initiator and timestamps (BR-25).
+- **Credentials**: encrypted with Fernet (`vault.py`), key in `DPDP_SECRET_KEY` or `secret-key` (mode 600) next to the database. Decrypted only inside the scan worker; never shown, logged or exported. Back up the key with the database.
+- **Run checks**, in order, before any job is created: every selected source authorised and enabled (all-or-nothing, AC-08), database password present, duplicate guard (a running scan for the same source is reused), organisation limit `DPDP_MAX_SCANS_PER_DAY` (0 = none). The worker checks the initiator's authority again when the job starts; scheduled runs use the schedule owner's current authority.
+- Contributors and Compliance Managers see a list of their runnable sources instead of the free-form form (BR-23). Database scans with a typed password cannot be rescanned (nothing is kept); register the database as a source instead.
+- Scheduled database scans now work, because the credential is saved.
+
 ## Not yet (phase 1)
 - Invitation e-mails are not sent; the Admin tells the person to sign in.
 - Basic and Open modes have one shared identity, so independent review cannot be enforced there.
-- Grant scopes `source` and `assignment` are stored but not evaluated until phases 2 and 3.
+- Assignment-scoped grants are stored but not evaluated until phase 3. Scan results and reports are not yet filtered per source for Contributors (phase 4 dashboards).
 - Queries are not yet filtered by `org_id` (single organisation per install until phase 5).
 
 ## Migration and rollback
@@ -57,3 +72,4 @@ Contributor actions limited to *assigned* work arrive with assignments in phase 
 
 ## Tests
 `tests/test_rbac.py`: AC-01, AC-02, AC-04, AC-12, AC-14, AC-18 and the legacy mapping.
+`tests/test_rbac2.py`: AC-03, AC-05, AC-07, AC-08, AC-09, AC-13, AC-14 (queued jobs), AC-19 (credential handling).

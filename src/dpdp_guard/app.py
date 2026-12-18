@@ -14,7 +14,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import assurance, auth, engine, rulepack, storage
+from . import assurance, auth, engine, rulepack, storage, vault
 from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, to_sarif
 
 app = FastAPI(title="DPDP Guard")
@@ -198,8 +198,11 @@ def index(request: Request):
     schedules = storage.list_schedules()
     for x in schedules:
         x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
+    u = _user(request)
+    runnable = [x for x in _visible_sources(u) if x["enabled"] and auth.can_source(
+        u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])]
     return page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=schedules,
-                form={}, errors={},
+                form={}, errors={}, runnable=runnable,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
 
 
@@ -241,6 +244,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
           db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
           db_input: str = Form("fields")):
     user = _need(request, "scan.database" if mode == "database" else "scan.run")
+    _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
     repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
     if mode == "database":
         # Never echo the password or the pasted string back to the page.
@@ -276,7 +280,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
             for x in scans:
                 x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
             resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(),
-                        schedules=[], form=keep, errors=errors,
+                        schedules=[], form=keep, errors=errors, runnable=[],
                         profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
             resp.status_code = 400
             return resp
@@ -301,8 +305,13 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         raise HTTPException(400, err)
     if _rate_limited(request.client.host if request.client else "?"):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+    label = " + ".join(x for x in (repo_url, site_url) if x)
+    dup = storage.running_scan("", label)
+    if dup:
+        return RedirectResponse(f"/scan/{dup}", status_code=303)
     scan_id = uuid.uuid4().hex[:10]
-    storage.create_scan(scan_id, repo_url, site_url, " + ".join(x for x in (repo_url, site_url) if x))
+    storage.create_scan(scan_id, repo_url, site_url, label, run_kind="run", initiated_by=user.get("id") or "",
+                        initiator=user["name"])
     storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x))
     POOL.submit(_work, scan_id, repo_url or None, token, site_url or None)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
@@ -484,6 +493,19 @@ def run_due_schedules():
     """Start every due scheduled scan (public repositories and websites only; no stored secrets)."""
     started = []
     for sch in storage.due_schedules():
+        if sch.get("source_id"):
+            owner = storage.get_user(sch["owner_uid"]) if sch.get("owner_uid") else auth.local_user("scheduler")
+            try:  # the schedule runs with its owner's current authority, re-checked now
+                if not auth.can(owner, "scan.schedule"):
+                    raise RunRefused("schedule owner can no longer schedule scans")
+                ids = launch(owner, [storage.get_source(sch["source_id"])], "scheduled")
+            except RunRefused as e:
+                storage.audit("scheduler", "schedule.skipped", sch["label"], str(e))
+                storage.mark_schedule_run(sch["id"], None, sch["every_days"])
+                continue
+            storage.mark_schedule_run(sch["id"], ids[0], sch["every_days"])
+            started += ids
+            continue
         scan_id = uuid.uuid4().hex[:10]
         storage.create_scan(scan_id, sch["repo_url"], sch["site_url"], sch["label"])
         storage.mark_schedule_run(sch["id"], scan_id, sch["every_days"])
@@ -715,6 +737,301 @@ async def outbox_decide(request: Request, oid: str):
     storage.set_outbox(oid, status=status, approved_by=user["name"], approved_at=time.time(), result=result)
     storage.case_event(ob["case_id"], user["name"], f"action.{status}", f"ticket: {result}")
     return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
+
+
+# ---------------- Data sources and runs (RBAC phase 2) ----------------
+MAX_PER_DAY = int(os.environ.get("DPDP_MAX_SCANS_PER_DAY", "0"))  # organisation usage limit; 0 = no limit
+
+
+class RunRefused(Exception):
+    def __init__(self, msg, code=403):
+        super().__init__(msg)
+        self.code = code
+
+
+def _source_job(src):
+    """(repo_url, token, site_url, db_url) for a source. The credential is decrypted only here, in the worker."""
+    st = src["settings"]
+    secret = vault.open_sealed(storage.source_secret(src["id"])) if src["has_secret"] else ""
+    if src["kind"] == "website":
+        return None, None, src["target"], None
+    if src["kind"] == "repo":
+        return src["target"], secret or None, None, None
+    url = build_db_url(st["db_kind"], st["host"], st.get("port", ""), st["database"], st["user"], secret)
+    err = db_url_error(url)
+    if err:
+        raise RunRefused(err, 400)
+    return None, None, None, url
+
+
+def _check_run(user, src):
+    if not src:
+        raise RunRefused("No such data source.", 404)
+    perm = "scan.database" if src["kind"] == "database" else "scan.run"
+    if not auth.can_source(user, perm, src["id"]):
+        raise RunRefused(f"You are not authorised to scan {src['name']}.")
+    if not src["enabled"]:
+        raise RunRefused(f"{src['name']} is disabled. Ask an Admin or Engineering Manager.", 409)
+    if src["kind"] == "database" and not src["has_secret"]:
+        raise RunRefused(f"{src['name']} has no saved password. Ask an Admin to add it.", 409)
+
+
+def _today_start():
+    d = datetime.now()
+    return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def launch(user, sources, kind="run", parent=None):
+    """Validate every target first, then queue. All-or-nothing (AC-08), duplicate-safe and limited (AC-09)."""
+    for s in sources:
+        _check_run(user, s)
+    fresh = [s for s in sources if not storage.running_scan(s["id"])]
+    if MAX_PER_DAY and storage.scans_since(_today_start()) + len(fresh) > MAX_PER_DAY:
+        raise RunRefused(f"Your organisation's limit of {MAX_PER_DAY} scans per day has been reached.", 429)
+    ids = []
+    for s in sources:
+        dup = storage.running_scan(s["id"])
+        if dup:
+            ids.append(dup)
+            continue
+        scan_id = uuid.uuid4().hex[:10]
+        storage.create_scan(scan_id, s["target"] if s["kind"] == "repo" else "", s["target"] if s["kind"] == "website" else "",
+                            s["name"], db_label=s["target"] if s["kind"] == "database" else "",
+                            source_id=s["id"], run_kind=kind, parent_id=parent or "", initiated_by=user.get("id") or "",
+                            initiator=user["name"], config_version=s["version"])
+        storage.audit(user["name"], "scan.start", s["name"], f"{kind} · source {s['id']} v{s['version']}"
+                      + (f" · parent {parent}" if parent else ""))
+        POOL.submit(_work_source, scan_id, s["id"], user.get("id"))
+        ids.append(scan_id)
+    return ids
+
+
+def _work_source(scan_id, source_id, uid):
+    src = storage.get_source(source_id)
+    try:
+        if uid:  # authority is checked again when the job actually starts (AC-14)
+            _check_run(storage.get_user(uid), src)
+        repo, token, site, db_url = _source_job(src)
+    except (RunRefused, ValueError) as e:
+        storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
+        return
+    _work(scan_id, repo, token, site, db_url)
+
+
+def _refused(e: RunRefused):
+    raise HTTPException(e.code, str(e))
+
+
+def _src_or_404(sid):
+    s = storage.get_source(sid)
+    if not s:
+        raise HTTPException(404, "No such data source")
+    return s
+
+
+def _visible_sources(user):
+    ids = auth.source_ids(user, "source.view")
+    run_ids = auth.source_ids(user, "scan.run")
+    every = storage.list_sources()
+    if ids is None:
+        return every
+    allowed = ids | (run_ids or set())
+    return [s for s in every if s["id"] in allowed]
+
+
+@app.get("/sources", response_class=HTMLResponse)
+def sources_page(request: Request):
+    u = _user(request)
+    srcs = _visible_sources(u)
+    for s in srcs:
+        last = storage.scans_for_source(s["id"], 1)
+        s["last"] = last[0] if last else None
+        s["can_run"] = auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", s["id"])
+    return page(request, "sources.html", sources=srcs, error=request.query_params.get("error", ""),
+                db_hosts=sorted(allowed_db_hosts()), form={}, errors={})
+
+
+def _source_from_form(form, can_secret):
+    kind, name = form.get("kind", ""), (form.get("name") or "").strip()[:120]
+    errors, settings, target, secret = {}, {}, "", None
+    if kind not in ("website", "repo", "database"):
+        errors["kind"] = "Choose website, repository or database"
+    if not name:
+        errors["name"] = "Give the source a name people will recognise"
+    if kind == "website":
+        target = (form.get("url") or "").strip()
+        errors.update({"url": website_url_error(target)} if target and website_url_error(target) else {} if target else {"url": "Enter the website address"})
+        target = target if "://" in target else "https://" + target
+    elif kind == "repo":
+        target = (form.get("url") or "").strip()
+        errors.update({"url": repo_url_error(target)} if target and repo_url_error(target) else {} if target else {"url": "Enter the repository link"})
+    elif kind == "database":
+        settings = {k: (form.get(k) or "").strip() for k in ("db_kind", "host", "port", "database", "user")}
+        settings["host"] = settings["host"].lower()
+        if not HOST_RE.match(settings["host"] or "-"):
+            errors["host"] = "Use a host name or IP address only"
+        if settings["port"] and not (settings["port"].isdigit() and 0 < int(settings["port"]) < 65536):
+            errors["port"] = "Port must be 1-65535"
+        if not settings["database"]:
+            errors["database"] = "Enter the database name"
+        if not settings["user"]:
+            errors["user"] = "Enter the read-only user"
+        if not errors:
+            try:
+                url = build_db_url(settings["db_kind"], settings["host"], settings["port"], settings["database"], settings["user"], "x")
+                err = db_url_error(url)
+                if err:
+                    errors["host"] = err
+                else:
+                    from .scanners.database import safe_label
+                    target = safe_label(url)
+            except ValueError as e:
+                errors["db_kind"] = str(e)
+    pw = form.get("secret") or ""
+    if pw:
+        if not can_secret:
+            errors["secret"] = "Only an Admin can set or change saved credentials"
+        else:
+            secret = vault.seal(pw)
+    return kind, name, target, settings, secret, errors
+
+
+@app.post("/sources")
+async def source_create(request: Request):
+    user = _need(request, "source.manage")
+    form = await request.form()
+    kind, name, target, settings, secret, errors = _source_from_form(form, auth.can(user, "source.credentials"))
+    if errors:
+        keep = {k: form.get(k, "") for k in ("kind", "name", "url", "db_kind", "host", "port", "database", "user")}
+        resp = page(request, "sources.html", sources=_visible_sources(user), error="", db_hosts=sorted(allowed_db_hosts()),
+                    form=keep, errors=errors)
+        resp.status_code = 400
+        return resp
+    sid = storage.save_source(None, kind, name, target, settings, user["name"], secret)
+    return RedirectResponse(f"/sources/{sid}", status_code=303)
+
+
+@app.get("/sources/{sid}", response_class=HTMLResponse)
+def source_detail(request: Request, sid: str):
+    u = _user(request)
+    s = _src_or_404(sid)
+    if s["id"] not in {x["id"] for x in _visible_sources(u)}:
+        raise HTTPException(403, "You do not have access to this data source")
+    runs = storage.scans_for_source(sid, 20)
+    for r in runs:
+        r["when"] = datetime.fromtimestamp(r["created_at"]).strftime("%d %b %Y %H:%M")
+    members = storage.list_users() if auth.can(u, "source.grant") else []
+    return page(request, "source.html", s=s, runs=runs, grants=storage.source_grants(sid), members=members,
+                can_run=auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", sid),
+                error=request.query_params.get("error", ""), schedules=[x for x in storage.list_schedules() if x.get("source_id") == sid])
+
+
+@app.post("/sources/{sid}/edit")
+async def source_edit(request: Request, sid: str):
+    user = _need(request, "source.manage")
+    s = _src_or_404(sid)
+    form = await request.form()
+    kind, name, target, settings, secret, errors = _source_from_form({**dict(form), "kind": s["kind"]},
+                                                                      auth.can(user, "source.credentials"))
+    if errors:
+        from urllib.parse import quote
+        return RedirectResponse(f"/sources/{sid}?error=" + quote("; ".join(errors.values())), status_code=303)
+    storage.save_source(sid, kind, name, target, settings, user["name"], secret)
+    return RedirectResponse(f"/sources/{sid}", status_code=303)
+
+
+@app.post("/sources/{sid}/enabled")
+def source_enabled(request: Request, sid: str, enabled: int = Form(...)):
+    user = _need(request, "source.manage")
+    _src_or_404(sid)
+    storage.set_source_enabled(sid, bool(enabled), user["name"])
+    return RedirectResponse(f"/sources/{sid}", status_code=303)
+
+
+@app.post("/sources/{sid}/grants")
+def source_grant(request: Request, sid: str, user_id: str = Form(...), role: str = Form(...)):
+    actor = _need(request, "source.grant")
+    _src_or_404(sid)
+    if role not in (auth.CONTRIB, auth.EM) or not storage.get_user(user_id):
+        raise HTTPException(400, "Choose a member and Contributor or Engineering Manager")
+    if actor.get("id") and actor["id"] == user_id:
+        raise HTTPException(403, "You cannot grant yourself access")
+    storage.grant_on_source(user_id, role, sid, actor)
+    return RedirectResponse(f"/sources/{sid}", status_code=303)
+
+
+@app.post("/sources/{sid}/grants/{gid}/revoke")
+def source_revoke(request: Request, sid: str, gid: int):
+    actor = _need(request, "source.grant")
+    storage.revoke_grant(gid, actor)
+    return RedirectResponse(f"/sources/{sid}", status_code=303)
+
+
+@app.post("/sources/{sid}/schedule")
+def source_schedule(request: Request, sid: str, every_days: int = Form(7)):
+    user = _need(request, "scan.schedule")
+    s = _src_or_404(sid)
+    if every_days not in (1, 7, 30):
+        raise HTTPException(400, "Choose daily, weekly or monthly")
+    storage.add_source_schedule(sid, s["name"], every_days, user)
+    return RedirectResponse(f"/sources/{sid}", status_code=303)
+
+
+@app.post("/sources/run")
+async def sources_run(request: Request):
+    user = _user(request)
+    form = await request.form()
+    srcs = [storage.get_source(x) for x in form.getlist("source")]
+    if not srcs:
+        raise HTTPException(400, "Choose at least one data source")
+    try:
+        ids = launch(user, srcs)
+    except RunRefused as e:
+        _refused(e)
+    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/", status_code=303)
+
+
+@app.post("/sources/{sid}/run")
+def source_run(request: Request, sid: str):
+    try:
+        ids = launch(_user(request), [storage.get_source(sid)])
+    except RunRefused as e:
+        _refused(e)
+    return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
+
+
+@app.post("/scan/{scan_id}/{kind}")
+def rerun(request: Request, scan_id: str, kind: str):
+    """Rescan a finished run or retry a failed one; the new run links to the original (AC-09)."""
+    if kind not in ("rescan", "retry"):
+        raise HTTPException(404)
+    row = storage.get_scan(scan_id)
+    if not row:
+        raise HTTPException(404, "Scan not found")
+    if kind == "retry" and row["status"] != "error":
+        raise HTTPException(409, "Only a failed scan can be retried")
+    if kind == "rescan" and row["status"] == "running":
+        raise HTTPException(409, "This scan is still running")
+    user = _user(request)
+    if row.get("source_id"):
+        try:
+            ids = launch(user, [storage.get_source(row["source_id"])], kind, parent=scan_id)
+        except RunRefused as e:
+            _refused(e)
+        return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
+    _need(request, "source.manage")  # a typed target: only roles that may choose targets
+    if row.get("db_label"):
+        raise HTTPException(409, "This database scan used a typed password, which is never kept. "
+                                 "Register the database as a data source to rescan it.")
+    dup = storage.running_scan("", row["label"])
+    if dup:
+        return RedirectResponse(f"/scan/{dup}", status_code=303)
+    new = uuid.uuid4().hex[:10]
+    storage.create_scan(new, row["repo_url"], row["site_url"], row["label"], run_kind=kind, parent_id=scan_id,
+                        initiated_by=user.get("id") or "", initiator=user["name"])
+    storage.audit(user["name"], "scan.start", row["label"], f"{kind} · parent {scan_id}")
+    POOL.submit(_work, new, row["repo_url"] or None, None, row["site_url"] or None)
+    return RedirectResponse(f"/scan/{new}", status_code=303)
 
 
 # ---------------- Users and access (RBAC phase 1) ----------------
