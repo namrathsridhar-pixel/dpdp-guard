@@ -12,6 +12,7 @@ low concurrency, and a stop flag. Raw values never leave this module; only maske
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -122,6 +123,13 @@ def _sample_sql(backend, schema, table, cols, est_rows, q):
     return f"SELECT {sel} FROM {fq} LIMIT {SAMPLE_ROWS}"
 
 
+CREDENTIAL_NAME = re.compile(r"(passw|passwd|pwd|secret|token|otp|pin$|^pin|api_?key|private_?key|salt|hash)", re.I)
+
+
+def is_credential(column: str) -> bool:
+    return bool(CREDENTIAL_NAME.search(column or ""))
+
+
 def scan_database(url: str, progress=lambda m: None, stop: threading.Event | None = None,
                   max_values: int = MAX_VALUES, max_cells: int | None = None, time_budget_s: int | None = None) -> dict:
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10)."""
@@ -170,7 +178,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
             if stop.is_set() or time.monotonic() - t0 > budget_s:
                 return key, None, "budget"
             cl = cols.get(key) or []
-            text_cols = [c for c, ty in cl if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))]
+            text_cols = [c for c, ty in cl if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
+                         and not is_credential(c)]  # never read password, token or secret values (spec DB-02)
             if not text_cols:
                 return key, {}, None
             try:
@@ -190,7 +199,7 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                 counts[key] += len(vals)
                 hits = {}
                 for v in vals:
-                    for cat, raw in find_identifiers(v[:500]):
+                    for cat, raw in find_identifiers(v[:512]):  # at most 512 characters per value
                         h = hits.setdefault(cat, {"count": 0, "example": mask_value(raw)})
                         h["count"] += 1
                 if hits:

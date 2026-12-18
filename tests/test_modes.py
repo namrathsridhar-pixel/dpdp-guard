@@ -105,3 +105,21 @@ def test_python_logging_check_uses_the_syntax_tree(tmp_path, monkeypatch):
     logs = [s["evidence"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-002"]
     assert [(e["file"], e["line"]) for e in logs if e["file"] == "svc.py"] == [("svc.py", 7)]
     assert r["stats"]["python_parsed"] == 1 and r["stats"]["python_parse_failed"] == 1  # a parse failure falls back to patterns
+
+
+def test_database_never_samples_credential_columns(tmp_path, monkeypatch):
+    db = tmp_path / "auth.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE users (id INTEGER, email TEXT, password TEXT, api_token TEXT, created_at TEXT)")
+        c.execute("INSERT INTO users VALUES (1, 'asha@example.in', 'asha@example.in', 'sk_live_SENTINEL', '2026-01-01')")
+    seen = []
+    import sqlalchemy
+    real = sqlalchemy.engine.Connection.execute
+    def spy(self, stmt, *a, **k):
+        seen.append(str(stmt))
+        return real(self, stmt, *a, **k)
+    monkeypatch.setattr(sqlalchemy.engine.Connection, "execute", spy)
+    r = report.run_scan(db_url=f"sqlite:///{db}", mode="standard")
+    selects = [q for q in seen if q.upper().startswith("SELECT") and "users" in q]
+    assert selects and not any("password" in q or "api_token" in q for q in selects)
+    assert "SENTINEL" not in str(r)
