@@ -20,8 +20,8 @@ def main():
                         "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db")
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
-    s.add_argument("--fail-on", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
-                   help="Exit 1 if any finding at or above this severity (quality gate). Exit 2 if the scan is incomplete")
+    s.add_argument("--fail-on", default=None, choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
+                   help="Optional severity threshold instead of the Release Gate: exit 1 if any finding is at or above it, 2 if the scan is incomplete. Without it the Release Gate decides: 1 Fail, 2 Insufficient evidence, 0 Pass")
     s.add_argument("--include-possible", action="store_true",
                    help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
     s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
@@ -56,6 +56,8 @@ def main():
         answers = {k: ("yes" if v is True else "no" if v is False else str(v)) for k, v in (yaml.safe_load(Path(a.profile).read_text()) or {}).items()}
     from .assurance import assess
     r["assessment"] = assess(r, answers)
+    from . import points
+    points.snapshot(r, r["assessment"])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
@@ -70,11 +72,15 @@ def main():
         print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
               f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
     from . import points
-    pts = points.compute(r, r.get("assessment"))
-    print(f"{pts['name']}:", pts["reason"] if pts["score"] is None
-          else f"{pts['score']}/100 · {pts['level']} · {pts['to_fix']} to fix · {pts['to_review']} to review · {pts['not_checked']} not checked")
-    if pts["gate"]:
-        print(f"Release check: {pts['gate']} ({pts['gate_reason']})")
+    p = points.compute(r, r.get("assessment"))
+    print(f"{p['name']}:", p["reason"] if p["score"] is None else
+          f"{p['score']}/100 · {p['rating']}{' · provisional' if p['provisional'] else ''} · {p['earned']} of {p['available']} points")
+    if p["known"]:
+        print(f"Assessment Coverage: {p['conclusive']} of {p['known']} checks conclusive ({p['coverage']}%) · mode {p['mode']}")
+    e = p["evidence"]
+    print("Evidence Readiness:", e["message"] or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"))
+    print("Release Gate:", p["gate"]["status"], "·", p["gate"]["reason"])
+    print(points.DISCLAIMER)
     w = r.get("website") or {}
     if w.get("rules"):
         rc = w.get("rule_counts", {})
@@ -92,9 +98,9 @@ def main():
     print(f"Reports written to {out}/")
     code = exit_code(r, a.fail_on, a.include_possible)
     if code == 2:
-        print("Exit 2: the scan did not complete, so it cannot pass a quality gate")
+        print("Exit 2: insufficient evidence or an incomplete scan, so there is no pass")
     elif code == 1:
-        print(f"Quality gate FAILED: findings at or above {a.fail_on}")
+        print(f"Quality gate FAILED: findings at or above {a.fail_on}" if a.fail_on else "Release Gate: Fail")
     else:
         print("Exit 0: the scan workflow finished and no finding reached the gate. This is not a statement of compliance;"
               " review items and manual duties still apply.")

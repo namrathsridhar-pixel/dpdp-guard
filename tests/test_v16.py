@@ -41,7 +41,7 @@ def test_outcomes_only_for_confirmed_steps(tmp_path):
 def test_issue_badge_matches_severity_counts():
     r = run_scan(repo_url=DEMO, allow_local=True)
     html = render_html(r, scan_id="x")
-    groups = {f["rule_id"] for f in r["findings"] if f["severity"] != "INFO"}
+    groups = {f["rule_id"] for f in r["findings"] if f["severity"] != "INFO" and f["target"] != "website"}  # every code/DB match, confirmed or to review
     assert f'Issues<span class="count">{len(groups)}</span>' in html
     assert 'type="checkbox"' not in html  # manual review is read-only
     for h in ("#findings", "#process"):  # old anchors still mapped

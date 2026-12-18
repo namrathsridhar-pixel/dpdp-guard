@@ -73,3 +73,7 @@ Contributor actions limited to *assigned* work arrive with assignments in phase 
 ## Tests
 `tests/test_rbac.py`: AC-01, AC-02, AC-04, AC-12, AC-14, AC-18 and the legacy mapping.
 `tests/test_rbac2.py`: AC-03, AC-05, AC-07, AC-08, AC-09, AC-13, AC-14 (queued jobs), AC-19 (credential handling).
+
+## Finding decisions in model 3.0
+
+Only `finding.not_issue` can confirm, dismiss or withdraw an individual observation. The server matches the organisation, scan, rule and instance against the stored report. Structured reasons prevent reviewer notes from introducing personal data into the scoring ledger. Every change is audited. Site-wide website suppression endpoints are disabled. Only `evidence.review` can accept a document and the server checks the exact checklist item IDs.

@@ -15,7 +15,7 @@ from . import rulepack
 
 CRITICAL = {"BLOCKER", "CRITICAL"}
 SEV_RANK = {"BLOCKER": 0, "CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "INFO": 3}
-LEVELS = ("Needs work", "Fair", "Good")
+LEVELS = ("Critical attention", "High risk", "Needs improvement", "Limited assessment", "Good", "Strong")
 
 
 def ago(ts: float | None, now: float | None = None) -> str:
@@ -108,6 +108,8 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                        score=p["score"], level=p["level"], to_fix=p["to_fix"], to_review=p["to_review"],
                        not_checked=p["not_checked"], reason=p["reason"],
                        critical=sum(1 for i in p["todo"] if i["state"] == "fix" and i.get("severity") in CRITICAL),
+                       coverage=p["coverage"], conclusive=p["conclusive"], known=p["known"], gate=p["gate"],
+                       provisional=p["provisional"], mode=p["mode"],
                        partial=meta.get("run_state") not in (None, "complete"), delta=None, prev_when=None)
             if len(done) > 1 and p["score"] is not None:
                 prev = points_of(load(done[1]["id"])["report"] or {})

@@ -1,4 +1,4 @@
-"""ATS-style readiness points: checks earn points; fixes, reviewer decisions and manual evidence add them."""
+"""Readiness, scope, decisions, and evidence on local fixtures."""
 import copy
 import importlib
 import json
@@ -12,100 +12,6 @@ from dpdp_guard.scanners.website import build_result
 OBS = json.loads((Path(__file__).parent / "fixtures/website/obs_good.json").read_text())
 
 
-def web_report(mutate=lambda o: None, run_state="complete"):
-    o = copy.deepcopy(OBS)
-    mutate(o)
-    res = build_result(o, "t")
-    return {"meta": {"site_url": "https://acme.example/", "run_state": run_state}, "website": res["website"],
-            "obligations": [{"id": "C2", "status": "MANUAL", "summary": "Consent fields", "theme": "Consent"},
-                            {"id": "G2", "status": "MANUAL", "summary": "Processor contracts", "theme": "Accountability"}],
-            "rule_status": {}, "findings": []}
-
-
-MAJOR = ["WEB-SEC-001", "WEB-NOT-001", "WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-CON-001", "WEB-CON-002",
-         "WEB-CON-003", "WEB-CON-004", "WEB-CON-005", "WEB-DPO-001"]          # 6 points each
-MINOR = ["WEB-SEC-002", "WEB-NOT-005", "WEB-NOT-006", "WEB-CON-006", "WEB-GRV-001", "WEB-DPR-004"]  # 3 points each
-
-
-def synth(outcomes=None, severity=None, run_state="complete"):
-    """A website report where every scored check passed, except the outcomes given."""
-    outcomes, severity = outcomes or {}, severity or {}
-    rules = {rid: {"summary": {"outcome": outcomes.get(rid, "Passed"), **({"severity": severity[rid]} if rid in severity else {})},
-                   "instances": []} for rid in MAJOR + MINOR}
-    return {"meta": {"site_url": "https://acme.example/", "run_state": run_state},
-            "website": {"rules": rules, "run_state": "Completed"},
-            "obligations": [{"id": "C2", "status": "MANUAL", "summary": "Consent fields", "theme": "Consent"},
-                            {"id": "G2", "status": "MANUAL", "summary": "Processor contracts", "theme": "Accountability"}]}
-
-
-POSSIBLE = 6 * len(MAJOR) + 3 * len(MINOR)  # 84
-
-
-def test_example_c_clean_site_is_the_only_way_to_100():
-    p = points.compute(synth())
-    assert (p["score"], p["level"], p["to_fix"], p["to_review"], p["gate"]) == (100, "Good", 0, 0, "Passes")
-    assert p["name"] == "Compliance score" and p["possible"] == POSSIBLE
-
-
-def test_example_a_critical_issue_caps_the_label_and_fails_the_release_check():
-    r = synth({"WEB-SEC-001": "Failed", "WEB-SEC-002": "Failed", "WEB-CON-002": "Needs Review",
-               "WEB-NOT-003": "Needs Review", "WEB-NOT-006": "Needs Review", "WEB-CON-004": "Not Tested"},
-              severity={"WEB-SEC-001": "CRITICAL"})
-    p = points.compute(r)
-    assert (p["to_fix"], p["to_review"], p["not_checked"]) == (2, 3, 1)
-    assert p["level"] == "Needs work" and p["capped"] and p["score"] >= 60
-    assert p["gate"] == "Fails" and "1 Critical issue" in p["gate_reason"]
-    assert p["todo"][0]["rule_id"] == "WEB-SEC-001" and p["todo"][0]["points"] == 10
-    assert p["gain"] == 10 + 3 + 6 + 6 + 3
-
-
-def test_example_b_fixing_and_reviewing_raise_the_score():
-    before = points.compute(synth({"WEB-CON-002": "Needs Review", "WEB-SEC-002": "Failed"}))
-    after = points.compute(synth({"WEB-CON-002": "Needs Review", "WEB-SEC-002": "Failed"}),
-                           decisions={"WEB-CON-002": {"decision": "not_issue", "reason": "Strictly necessary", "by": "CM"}})
-    assert after["score"] > before["score"] and after["to_review"] == 0 and after["to_fix"] == 1
-    confirmed = points.compute(synth({"WEB-CON-002": "Needs Review"}),
-                               decisions={"WEB-CON-002": {"decision": "confirmed", "reason": "", "by": "CM"}})
-    assert confirmed["to_fix"] == 1 and confirmed["to_review"] == 0
-
-
-def test_items_to_review_cost_points_so_little_checked_never_means_100():
-    r = synth({rid: "Needs Review" for rid in MAJOR[2:] + MINOR})
-    p = points.compute(r)
-    assert p["score"] < 30 and p["to_review"] == len(MAJOR[2:] + MINOR)
-
-
-def test_100_is_impossible_while_anything_is_open():
-    many_minor = synth({"WEB-NOT-005": "Needs Review"})
-    p = points.compute(many_minor)
-    assert p["score"] < 100
-
-
-def test_too_many_checks_not_run_gives_no_score():
-    p = points.compute(synth({rid: "Not Tested" for rid in MAJOR[:5]}))  # 30 of 84 points
-    assert p["score"] is None and "could not run" in p["reason"] and p["gate"] is None
-    assert points.compute(synth({"WEB-SEC-002": "Not Tested"}))["score"] == 100  # a little left out is fine, and shown
-    assert points.compute(synth(run_state="failed"))["score"] is None
-
-
-def test_paperwork_is_a_checklist_and_never_changes_the_score():
-    r = synth()
-    base = points.compute(r)
-    attested = points.compute(r, {"duties": {"C2": {"status": "Attested"}}})
-    assert attested["score"] == base["score"] == 100
-    assert (base["paperwork"]["done"], base["paperwork"]["total"]) == (0, 2)
-    assert attested["paperwork"]["done"] == 1
-    assert points.compute(r, {"duties": {"C2": {"status": "Not applicable"}}})["paperwork"]["total"] == 1
-    assert points.compute(r, {"duties": {"C2": {"status": "Risk accepted"}}})["paperwork"]["done"] == 0
-    assert points.compute(r, public=True)["paperwork"]["total"] == 0
-
-
-def _noheaders():
-    o = copy.deepcopy(OBS)
-    o["pages"][0]["headers"] = {}
-    return o
-
-
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
@@ -117,35 +23,10 @@ def app(tmp_path, monkeypatch):
     return TestClient(app_mod.app), storage, app_mod
 
 
-def test_review_raises_the_score_and_paperwork_ticks_the_checklist(app, monkeypatch):
-    c, storage, app_mod = app
-    import dpdp_guard.report as report
-    monkeypatch.setattr(report, "scan_website", lambda url, detail, settings: build_result(_noheaders(), "t"))
-    r = report.run_scan(site_url="https://acme.example/")
-    storage.create_scan("w1", "", "https://acme.example/", "acme.example")
-    storage.update_scan("w1", status="done", report=r)
-    s0 = app_mod._points(storage.get_scan("w1")["report"])["score"]
-    assert c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "not_issue", "reason": "short"}).status_code == 400
-    ok = c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "not_issue",
-                                          "reason": "Headers are set by our CDN edge"}, follow_redirects=False)
-    assert ok.status_code == 303
-    p1 = app_mod._points(storage.get_scan("w1")["report"])
-    assert s0 < p1["score"]
-    c.post("/evidence/C2", data={"kind": "attestation", "note": "Consent purposes reviewed by legal", "back": "/scan/w1#review"})
-    p2 = app_mod._points(storage.get_scan("w1")["report"])
-    assert p2["score"] == p1["score"] and p2["paperwork"]["done"] == p1["paperwork"]["done"] + 1  # checklist, not score
-    assert any(a["action"] == "website_decision" for a in storage.audit_log())
-    page = c.get("/scan/w1").text
-    assert "Compliance score" in page and "Findings" in page and "Paperwork checklist" in page
-    assert "Readiness points" not in page and "Manual checks" not in page
-    c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "withdraw"})
-    assert app_mod._points(storage.get_scan("w1")["report"])["score"] == s0
-
-
-def test_viewer_cannot_decide(app, monkeypatch):
+def test_viewer_cannot_decide(app, monkeypatch, scan):
     c, storage, app_mod = app
     storage.create_scan("w1", "", "https://acme.example/", "acme.example")
-    storage.update_scan("w1", status="done", report=web_report())
+    storage.update_scan("w1", status="done", report=scan())
     monkeypatch.setattr(app_mod.auth, "local_user", lambda name="local": app_mod.auth.persona_user("viewer"))
     assert c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "not_issue",
                                             "reason": "Headers are set by our CDN"}).status_code == 403
@@ -172,10 +53,202 @@ def test_local_login_role_picker(tmp_path, monkeypatch):
     assert c.post("/login/local", data={"role": "superuser"}, follow_redirects=False).headers["location"] == "/login"
 
 
-def test_no_notice_counts_dependent_checks_as_gaps():
-    from dpdp_guard import points
-    def r(o): return {"summary": {"outcome": o, "severity": "MAJOR"}, "instances": []}
-    rules = {"WEB-NOT-001": r("Failed"), "WEB-NOT-003": r("Not Tested"), "WEB-NOT-004": r("Not Tested"),
-             "WEB-GRV-001": r("Not Tested"), "WEB-SEC-001": r("Passed")}
-    P = points.compute({"meta": {"scan_type": "public"}, "website": {"rules": rules}}, None, {}, None)
-    assert P["score"] is not None and P["not_checked"] == 0 and P["to_fix"] >= 4
+@pytest.fixture
+def scan(monkeypatch):
+    from dpdp_guard import report
+
+    def run(o=None, **kw):
+        monkeypatch.setattr(report, "scan_website", lambda *a: build_result(copy.deepcopy(o or OBS), "fixture"))
+        return report.run_scan(site_url="https://acme.example/", **kw)
+    return run
+
+
+def test_clean_website_unknown_profile(scan):
+    p = points.compute(scan())
+    t, e = p["technical"], p["evidence"]
+    assert t["score"] == 100 and p["known"] == p["conclusive"] == 17 and p["coverage"] == 100
+    assert t["earned"] == t["total"] == 84 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
+    assert e["score"] is None and e["unknown"] == 27 and e["total"] == 0
+    assert all(i["ref"] and i["evidence"] and i["reason"] for i in p["checks"] if i["points"])
+
+
+def test_manual_proof_is_independent(scan):
+    r = scan()
+    def result(status):
+        a = {"duties": {"C2": {"status": status}, "G2": {"status": "Needs evidence", "pending_review": 1}}}
+        p = points.compute(r, a)
+        assert p["technical"]["score"] == 100
+        return p["evidence"]
+    assert result("Attested")["score"] == 31
+    assert result("Attested")["earned"] == 5
+    assert result("Proved (document)")["earned"] == result("Proved (system)")["earned"] == 10
+    for state in ("Not applicable", "Applicability unknown"):
+        assert result(state)["total"] == 6
+    assert result("Risk accepted")["earned"] == result("Needs evidence")["earned"] == 0
+
+
+def test_partial_failed_and_legacy_no_grade(scan):
+    from dpdp_guard import report
+    for state in ("failed", "partial"):
+        r = scan()
+        r["meta"]["run_state"] = state
+        p = points.compute(r, {"duties": {"C2": {"status": "Attested"}}})
+        assert p["technical"]["score"] is None  # no percentage for a partial or failed run
+        assert p["evidence"]["score"] == 50  # organisational evidence stays independently visible (SCORE-05)
+        assert p["gate"]["status"] == "Insufficient evidence"  # model 4.0: never a pass, never blank
+    r = scan()
+    del r["model_version"]
+    r["website_readiness"] = {"score": 100}
+    assert "Historical scan" in report.render_html(r)
+    assert "website_readiness" not in report.public_json(r)
+    assert points.compute(r)["technical"]["score"] is None
+
+
+def test_review_not_charged_even_when_critical(scan):
+    o = copy.deepcopy(OBS)
+    o["journeys"]["reject"] = {"state": "completed"}
+    p = points.compute(scan(o))
+    # Model 4.0: a review is outstanding. It earns nothing, is never a failure and keeps the result provisional.
+    assert (p["technical"]["total"], p["technical"]["earned"], p["lost"], p["outstanding"]) == (84, 78, 0, 6)
+    assert [i["rule_id"] for i in p["reviews"]] == ["WEB-CON-004"] and not p["fixes"]
+    assert p["reviews"][0]["points"] == 6 and p["provisional"] and p["score"] == 93
+    o["journeys"]["reject"] = {"state": "not_run"}
+    p = points.compute(scan(o))
+    assert p["score"] == 93 and p["coverage"] == 94  # untested stays outstanding: no 100 without proof
+    assert any(i["rule_id"] == "WEB-CON-004" and i["points"] == 6 for i in p["untested"])
+
+
+def test_critical_cap_and_comparable_change(scan):
+    from dpdp_guard import engine
+    before = scan()
+    o = copy.deepcopy(OBS)
+    o["pages"][-1]["forms"][0]["action_scheme"] = "http"
+    r = scan(o)
+    p = points.compute(r)
+    assert p["technical"]["score"] == 89 and p["technical"]["level"] == "Needs improvement" and p["capped"]
+    assert p["gate"]["status"] == "Fail" and p["fixes"][0]["points"] == 10
+    assert p["fixes"][0]["gain"] == 6  # Back to the normal weight after the escalation clears.
+    assert engine.compare(r, before)["score_delta"] == -11
+    assert engine.compare(before, r)["fixed"][0]["rule_id"] == "WEB-SEC-001"
+    for key in ("rulepack_version", "model_version"):
+        assert engine.compare({**r, key: "old"}, before)["score_delta"] is None
+    for key in ("settings", "pages", "dictionary", "eligible"):
+        changed = copy.deepcopy(o)
+        if key == "pages":
+            changed["pages"][2]["url"] += "/extra"
+        elif key == "settings":
+            changed["settings"]["page_limit"] += 1
+        elif key == "eligible":
+            changed["journeys"]["reject"]["confirmed"] = False
+        new = scan(changed)
+        if key == "dictionary":
+            new["website"]["versions"]["dictionary"] = "old"
+            points.snapshot(new)
+        c = engine.compare(new, before)
+        if key == "eligible":  # model 4.0: a check turning to review in the same scope stays comparable (SCORE-06)
+            assert c["comparable"] and c["score_delta"] < 0, key
+        else:
+            assert not c["comparable"] and c["score_delta"] is None, key
+        fixed = [f["rule_id"] for f in engine.compare(before, new)["fixed"]]
+        assert fixed == (["WEB-SEC-001"] if key == "eligible" else []), key  # only a re-checked, comparable fix
+
+
+def test_regression_gate_and_one_charge_per_rule(scan):
+    from dpdp_guard import engine
+    o = copy.deepcopy(OBS)
+    o["pages"][-1]["forms"][0]["checkboxes"][0]["checked"] = True
+    o["pages"][1]["forms"] = copy.deepcopy(o["pages"][-1]["forms"])
+    r = scan(o)
+    assert len(r["findings"]) == 2
+    assert r["readiness"]["technical"]["earned"] == 78
+    assert r["readiness"]["gate"]["status"] == "Pass"
+    r["comparison"] = engine.compare(r, scan())
+    from dpdp_guard.report import exit_code
+    assert points.compute(r)["gate"]["status"] == "Fail"
+    assert exit_code(r, "CRITICAL") == 1
+    r["comparison"] = engine.compare(r, scan(o))
+    assert exit_code(r, "CRITICAL") == 0
+    assert points.compute(r)["gate"]["status"] == "Pass"
+
+
+def test_instance_decisions_isolated_audited_and_reversible(app, scan):
+    c, storage, mod = app
+    o = copy.deepcopy(OBS)
+    o["pages"][-1]["forms"][0]["checkboxes"][0]["checked"] = True
+    o["pages"][1]["forms"] = copy.deepcopy(o["pages"][-1]["forms"])
+    r = scan(o)
+    for sid in ("w1", "w2"):
+        storage.create_scan(sid, "", r["meta"]["site_url"], "acme")
+        storage.update_scan(sid, status="done", report=r)
+    url = "/scan/w1/decision"
+    def live(sid="w1"):
+        return mod._reviewed(storage.get_scan(sid))
+    body = {"rule_id": "WEB-CON-003", "decision": "not_issue", "reason": points.DISMISS_REASONS[0]}
+    assert c.post("/scan/w1/suppress", data={"fingerprint": r["findings"][0]["fingerprint"]}).status_code == 410
+    assert c.post(url, data=body).status_code == 400
+    assert c.post(url, data={**body, "instance_id": "other"}).status_code == 400
+    for remaining, f in zip((1, 0), r["findings"]):
+        body["instance_id"] = f["instance_id"]
+        assert c.post(url, data={**body, "reason": "private@example.invalid"}).status_code == 400
+        assert c.post(url, data=body, follow_redirects=False).status_code == 303
+        assert len(live()["findings"]) == remaining
+        assert len(live("w2")["findings"]) == 2
+    assert live()["rule_status"]["WEB-CON-003"] == "EXCLUDED"
+    assert live()["readiness"]["technical"]["earned"] == 78  # a dismissal never earns the points
+    assert c.get("/scan/w1/report.json").json()["readiness"]["technical"]["total"] == 84
+    assert "Reviewed observations" in c.get("/scan/w1").text
+    assert not c.get("/scan/w1/report.sarif").json()["runs"][0]["results"]
+    assert c.post(url, data={**body, "decision": "withdraw"}, follow_redirects=False).status_code == 303
+    assert live()["rule_status"]["WEB-CON-003"] == "FAIL"
+    assert sum(a["action"] == "finding.review" for a in storage.audit_log()) == 3
+    assert "private@example.invalid" not in str(storage.audit_log())
+    assert len(storage.get_scan("w1")["report"]["findings"]) == 2
+
+
+def test_confirmed_review_updates_findings_and_exports(app, scan):
+    c, storage, mod = app
+    o = copy.deepcopy(OBS)
+    o["journeys"]["reject"]["confirmed"] = False
+    r = scan(o)
+    storage.create_scan("w", "", r["meta"]["site_url"], "acme")
+    storage.update_scan("w", status="done", report=r)
+    item = r["website"]["reviews"][0]
+    assert c.post("/scan/w/decision", data={"rule_id": item["rule_id"], "instance_id": item["instance_id"],
+                                            "decision": "confirmed"}, follow_redirects=False).status_code == 303
+    actual = c.get("/scan/w/report.json").json()
+    assert actual["readiness"]["technical"]["total"] == 84
+    assert actual["findings"][0]["rule_id"] == item["rule_id"]
+    assert actual["website"]["reviews"] == []
+    assert "Fix first" in c.get("/scan/w").text
+
+
+def test_scope_and_masking(scan):
+    from dpdp_guard import report
+    o = copy.deepcopy(OBS)
+    o["pages"][0]["url"] += "?privateMarker=hidden"
+    o["pages"][0]["html"] = "<p>privateMarker</p>"
+    o["pages"][0]["headers"]["content-security-policy"] = "privateMarker"
+    o["journeys"]["before_choice"]["cookies"] = [{"name": "privateMarker@example.invalid", "value": "privateMarker"}]
+    o["pages"][-1]["forms"][0]["fields"][0].update(value="privateMarker", label="privateMarker")
+    o["notice_docs"][0]["text"] = o["notice_docs"][0]["text"].replace("privacy@", "privateMarker@")
+    o["banner"]["buttons"].append("privateMarker")
+    r = scan(o)
+    assert "privateMarker" not in json.dumps(r) + report.render_html(r) + json.dumps(report.to_sarif(r))
+
+
+@pytest.mark.parametrize("role,allowed", [("admin", False), ("viewer", False), ("contributor", False),
+                                          ("engineering_manager", True), ("compliance_manager", True)])
+def test_review_policy_for_each_role(role, allowed, app, scan, monkeypatch):
+    c, storage, mod = app
+    o = copy.deepcopy(OBS)
+    o["journeys"]["reject"]["confirmed"] = False
+    result = scan(o)
+    storage.create_scan("role", "", result["meta"]["site_url"], "acme")
+    storage.update_scan("role", status="done", report=result)
+    item = result["website"]["reviews"][0]
+    monkeypatch.setattr(mod.auth, "local_user", lambda name="local": mod.auth.persona_user(role))
+    body = {"rule_id": item["rule_id"], "instance_id": item["instance_id"], "decision": "not_issue",
+            "reason": points.DISMISS_REASONS[1]}
+    response = c.post("/scan/role/decision", data=body, follow_redirects=False)
+    assert response.status_code == (303 if allowed else 403)
+    assert sum(a["action"] == "finding.review" for a in storage.audit_log()) == int(allowed)

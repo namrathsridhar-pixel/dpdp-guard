@@ -1,0 +1,142 @@
+"""Model 4.0 arithmetic: every acceptance example in spec §10 (T14), plus rounding, order and determinism."""
+import random
+from fractions import Fraction
+
+import pytest
+
+from dpdp_guard import points
+
+C = points.control
+SEV = {10: "CRITICAL", 6: "MAJOR", 3: "MINOR"}
+
+
+def items(*specs):
+    """specs: (outcome, weight, count) -> control items with distinct rule ids."""
+    out, n = [], 0
+    for outcome, weight, count in specs:
+        for _ in range(count):
+            n += 1
+            out.append(C(f"R{n:03}", "website", outcome, SEV.get(weight, "INFO") if weight else "INFO"))
+    return out
+
+
+def test_clean_manifest_17_checks_worth_84_and_7_inventory():
+    xs = items(("Passed", 6, 11), ("Passed", 3, 6), ("Informational", 0, 7))
+    A = points.assess_controls(xs)
+    assert (A["earned"], A["available"], A["score"], A["known"], A["conclusive"]) == (84, 84, 100, 17, 17)
+    assert A["coverage"] == 100 and A["rating"] == "Strong" and A["gate"]["status"] == "Pass"
+    assert "No baseline for regression checks" in A["gate"]["reason"]
+
+
+def test_five_passed_eight_review_four_untested_equal_weights():
+    xs = items(("Passed", 6, 5), ("Needs Review", 6, 8), ("Not Tested", 6, 4), ("Informational", 0, 7))
+    A = points.assess_controls(xs)
+    assert A["score"] == 29 and A["provisional"] and A["coverage"] == 29  # 5/17
+    assert (A["conclusive"], A["known"], A["lost"]) == (5, 17, 0)  # zero confirmed failures
+    assert A["gate"]["status"] == "Insufficient evidence" and A["rating"] == "Limited assessment"
+
+
+def test_mixed_with_critical_failure():
+    xs = items(("Passed", 6, 3), ("Failed", 10, 1), ("Needs Review", 6, 1), ("Not Tested", 3, 1))
+    A = points.assess_controls(xs)
+    assert (A["earned"], A["available"], A["score"]) == (18, 37, 49)
+    assert (A["conclusive"], A["known"], A["coverage"]) == (4, 6, 67)
+    assert (A["lost"], A["outstanding"]) == (10, 9)
+    assert A["gate"]["status"] == "Fail" and "Critical" in A["gate"]["reason"]
+
+
+def test_ninety_passed_ten_critical_failed():
+    xs = items(("Passed", 6, 15), ("Failed", 10, 1))
+    A = points.assess_controls(xs)
+    assert (A["earned"], A["available"], A["score"], A["coverage"]) == (90, 100, 90, 100)
+    assert A["rating"] == "Needs improvement" and A["capped"] and A["gate"]["status"] == "Fail"
+
+
+def test_six_known_passed_two_scope_facts_unresolved():
+    xs = items(("Passed", 6, 6))
+    A = points.assess_controls(xs, unknown=2)
+    assert (A["conclusive"], A["known"]) == (6, 6) and A["scope_pending"]
+    assert A["score"] == 99 and A["rating"] == "Limited assessment"  # no final 100, no grade
+    assert A["gate"]["status"] == "Insufficient evidence"
+
+
+def test_evidence_readiness_attested_half_and_pending():
+    duties = [{"state": "attested", "points": 10, "earned": Fraction(5)}, {"state": "todo", "points": 6, "earned": 0}]
+    E = points.readiness(duties)
+    assert (E["earned"], E["total"], E["score"]) == (5, 16, 31)
+
+
+def test_one_check_failing_on_five_forms_loses_its_weight_once(monkeypatch):
+    from dpdp_guard import engine
+    rows = [{"page": f"https://acme.example/f{i}", "outcome": "Failed", "evidence": ["checked=true"],
+             "confidence": "High", "severity": "MAJOR", "observed": "Marketing box preselected", "expected": "Unticked"}
+            for i in range(5)]
+    rules = {"WEB-CON-003": points.rulepack.load()["rules"]["WEB-CON-003"]}
+    res = {"website": {"website": {"rules": {"WEB-CON-003": {"instances": rows}}}, "signals": []}}
+    checks = engine._checks(res, rules, [], [])
+    p = points.compute({"model_version": points.VERSION, "rulepack_version": points.rulepack.load()["version"],
+                        "meta": {"run_state": "complete"}, "checks": checks})
+    assert (p["lost"], p["available"]) == (6, 6)  # one control, one weight
+
+
+def test_no_applicable_checks_or_no_conclusive_result_gives_no_score():
+    for xs in ([], items(("Informational", 0, 3)), items(("Not Tested", 6, 3)), items(("Needs Review", 3, 2))):
+        A = points.assess_controls(xs)
+        assert A["score"] is None and A["gate"]["status"] != "Pass" and A["reason"]
+
+
+def test_partial_cancelled_legacy_and_quick():
+    xs = items(("Passed", 6, 10))
+    for state in ("partial", "failed", "cancelled", "interrupted"):
+        A = points.assess_controls(xs, run_state=state)
+        assert A["score"] is None and A["gate"]["status"] == "Insufficient evidence", state
+    assert points.assess_controls(xs, legacy=True)["score"] is None
+    Q = points.assess_controls(xs, mode="quick")
+    assert Q["score"] == 100 and Q["rating"] == "Limited assessment" and Q["gate"]["status"] == "Insufficient evidence"
+    Qf = points.assess_controls(items(("Passed", 6, 5), ("Failed", 10, 1)), mode="quick")
+    assert Qf["gate"]["status"] == "Fail"  # Quick still reports confirmed severe failures
+
+
+def test_new_major_on_comparable_rescan_fails_and_mandatory_check_blocks_pass():
+    xs = items(("Passed", 6, 10))
+    assert points.assess_controls(xs, new_major=True)["gate"]["status"] == "Fail"
+    xs[0]["gate_critical"] = True
+    xs[0].update(points.control("R001", "website", "Not Tested", "MAJOR", gate_critical=True))
+    xs += items(("Passed", 6, 10))
+    A = points.assess_controls(xs)
+    assert A["coverage"] >= 80 and A["gate"]["status"] == "Insufficient evidence"
+
+
+def test_dismissal_returns_to_outstanding_and_never_earns():
+    xs = items(("Passed", 6, 4)) + [C("D1", "website", "Excluded", "MAJOR")]
+    A = points.assess_controls(xs)
+    assert (A["earned"], A["available"], A["outstanding"]) == (24, 30, 6)
+
+
+def test_rounding_half_up_and_cap_below_100():
+    assert points.present(Fraction(49, 2)) == 25 and points.present(Fraction(99, 1) + Fraction(1, 2)) == 99
+    assert points.present(Fraction(1999, 20)) == 99 and points.present(Fraction(100)) == 100
+    assert points.present(Fraction(89, 2)) == 45
+
+
+@pytest.mark.parametrize("cut,name", [(90, "Strong"), (Fraction(8999, 100), "Good"), (75, "Good"),
+                                      (60, "Needs improvement"), (40, "High risk"), (Fraction(3999, 100), "Critical attention")])
+def test_rating_ladder_uses_exact_fractions(cut, name):
+    assert points.rating(Fraction(cut)) == name
+
+
+def test_order_independent_and_deterministic():
+    xs = items(("Passed", 6, 7), ("Failed", 3, 2), ("Needs Review", 10, 1), ("Not Tested", 6, 2))
+    base = points.assess_controls(xs)
+    for seed in range(5):
+        ys = list(xs)
+        random.Random(seed).shuffle(ys)
+        again = points.assess_controls(ys)
+        assert {k: again[k] for k in ("score", "coverage", "rating", "gate", "earned", "available")} == \
+            {k: base[k] for k in ("score", "coverage", "rating", "gate", "earned", "available")}
+        assert [i["rule_id"] for i in again["items"]] == [i["rule_id"] for i in base["items"]]
+
+
+def test_escalation_is_reported_and_gain_uses_normal_weight():
+    i = C("WEB-SEC-001", "website", "Failed", "CRITICAL", default_severity="MAJOR")
+    assert i["escalated"] and i["points"] == 10 and i["gain"] == 6

@@ -1,6 +1,6 @@
 {# Website evidence (WS-08/WS-10): scope first, then confirmed severity, reviews, untested areas, all rule outcomes. #}
 {% set W = r.website %}{% set O = W.observations or {} %}{% set sc = O.scope or {} %}
-{% set OUTC = {'Passed':'pass','Failed':'fail','Needs Review':'warn','Not Tested':'na','Error':'fail','Not Applicable':'na','Informational':'na'} %}
+{% set OUTC = {'Passed':'pass','Failed':'fail','Needs Review':'warn','Not Tested':'na','Error':'warn','Excluded':'na','Not Applicable':'na','Informational':'na'} %}
 {% set fails = [] %}{% for rid, x in W.rules.items() if x.summary.severity %}{% set _ = fails.append(x.summary.severity) %}{% endfor %}
 {% set top = (['CRITICAL','MAJOR','MINOR','INFO']|select('in', fails)|first) if fails else none %}
 <div class="callout {{ 'bad' if W.run_state == 'Failed' else ('warn' if W.run_state == 'Partial' else 'info') }}" style="margin-bottom:12px"><div>

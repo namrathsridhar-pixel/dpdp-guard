@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 from .. import rulepack
 from ..masking import mask_text, mask_value
+from ..points import digest
 from ..validators import find_identifiers
 
 SRC_EXT = {".py", ".java", ".kt", ".js", ".jsx", ".ts", ".tsx", ".go", ".rb", ".php", ".cs", ".scala",
@@ -135,6 +136,12 @@ def run_gitleaks(root: Path):
         Path(out).unlink(missing_ok=True)
 
 
+def _location(value):
+    if re.search(r"[?#@]|[A-Za-z0-9_-]{32,}|(?:token|password|secret|session)=", value, re.I):
+        return "[redacted]"
+    return mask_text(value)
+
+
 def scan_path(root: Path, progress=lambda m: None) -> dict:
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
@@ -148,6 +155,8 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
     route_ctx = []                  # text near route definitions
     files_scanned = 0
     loc = 0
+    checked_lines = 0
+    paths = []
 
     def add(rule, evidence):
         if len(signals[rule]) < MAX_PER_RULE:
@@ -159,14 +168,18 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
             lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
+        paths.append(rel)
+        rel = _location(rel)
         files_scanned += 1
         loc += len(lines)
         is_code = p.suffix.lower() not in {".json", ".xml"}
         for i, line in enumerate(lines, 1):
             if len(line) > 1000:
                 continue
+            if line.strip():
+                checked_lines += 1
             for k in ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate"):
-                if not found[k] and pat[k].search(line):
+                if not found[k] and pat[k].search(code_only(line) if is_code else line):
                     found[k] = True
             cats = set()
             if is_code:
@@ -176,10 +189,10 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
                         cats.add(c)
                         inv = inventory[c]
                         inv["count"] += 1
-                        inv["fields"].add(tok)
+                        inv["fields"].add(_location(tok))
                         if len(inv["files"]) < 5:
                             inv["files"].add(rel)
-            ev = {"file": rel, "line": i, "snippet": mask_text(line.strip())}
+            ev = {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"}
             if is_code and pat["log_calls"].search(line):
                 stmt, j = line, i
                 while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
@@ -187,11 +200,11 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
                     j += 1
                 lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := clf.classify(t))}
                 if lcats:
-                    add("CODE-SEC-002", {"file": rel, "line": i, "snippet": mask_text(stmt.strip()), "categories": sorted(lcats)})
+                    add("CODE-SEC-002", {"file": rel, "line": i, "snippet": "Logging call references " + ", ".join(sorted(lcats)), "categories": sorted(lcats)})
             if pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
                 add("CODE-SEC-004", ev)
             for cat, val in find_identifiers(line):
-                add("CODE-SEC-001", {**ev, "categories": [cat], "value": mask_value(val)})
+                add("CODE-SEC-001", {**ev, "snippet": f"Validated {cat} pattern (masked)", "categories": [cat], "value": mask_value(val)})
             if pat["route_def"].search(line) or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I):
                 route_ctx.append(line + " " + " ".join(lines[i:i + 2]))
                 found["routes"] = True
@@ -206,7 +219,7 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
         errors.append("Gitleaks not available or failed - secret scanning skipped")
     else:
         for l in leaks:
-            add("CODE-SEC-003", {"file": l.get("File", "").replace(str(root) + "/", ""),
+            add("CODE-SEC-003", {"file": _location(l.get("File", "").replace(str(root) + "/", "")),
                                  "line": l.get("StartLine"), "snippet": f"[secret redacted] ({l.get('RuleID')})"})
 
     # SDKs from manifests
@@ -218,7 +231,7 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
             txt = mp.read_text(encoding="utf-8", errors="ignore").lower()
             for s in rp["sdks"]["sdks"]:
                 if s["match"].lower() in txt and s["name"] not in {x["name"] for x in sdks}:
-                    sdks.append({**s, "manifest": str(mp.relative_to(root))})
+                    sdks.append({**s, "manifest": _location(str(mp.relative_to(root)))})
     for s in sdks:
         add("CODE-TP-001", {"file": s["manifest"], "snippet": f"{s['name']} ({s['kind']})"})
 
@@ -258,12 +271,18 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
                  "child": bool(meta[c].get("child")), "occurrences": v["count"],
                  "fields": sorted(v["fields"])[:10], "files": sorted(v["files"])}
                 for c, v in sorted(inventory.items(), key=lambda x: -x[1]["count"])]
+    executed = {}
+    if checked_lines:
+        executed["CODE-SEC-001"] = f"No validated identifier patterns in {checked_lines} non-empty lines across {files_scanned} files"
+    if leaks is not None and files_scanned:
+        executed["CODE-SEC-003"] = "Gitleaks completed on the working tree without a match"
     return {
+        "executed": executed, "inapplicable": skipped - {"CODE-SEC-003"},
         "signals": [s for v in signals.values() for s in v],
         "skipped": skipped,
         "errors": errors,
         "inventory": {"pii_fields": inv_list, "sdks": sdks},
-        "stats": {"files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
+        "stats": {"scope_hash": digest(sorted(paths)), "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
     }
 
 

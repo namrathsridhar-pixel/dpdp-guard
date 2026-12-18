@@ -17,6 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from .. import rulepack
+from ..points import digest
 from ..masking import mask_value
 from ..validators import find_identifiers
 from .repo import Classifier
@@ -153,6 +154,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
 
         progress("Sampling columns")
 
+        counts = {}
+
         def sample(key):
             s, t = key
             if stop.is_set() or time.monotonic() - t0 > TIME_BUDGET_S:
@@ -169,8 +172,10 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
+            counts[key] = 0
             for i, col in enumerate(text_cols):
                 vals = [str(r[i]) for r in rows[:MAX_VALUES] if r[i] is not None]
+                counts[key] += len(vals)
                 hits = {}
                 for v in vals:
                     for cat, raw in find_identifiers(v[:500]):
@@ -219,7 +224,7 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         # Rule: identifiers stored readable (values validated in the sample)
         for col in columns:
             for cat, v in col["values"].items():
-                if not col["protected"]:
+                if v["count"]:  # a column name cannot outweigh observed readable values
                     signals.append({"rule_id": "DB-SEC-001", "evidence": {**where, "column": col["name"],
                                     "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())} (e.g. {v['example']})",
                                     "categories": [cat]}})
@@ -255,9 +260,16 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
     if skipped_tables:
         errors.append(f"Table budget reached: {skipped_tables} tables were not scanned (limit {MAX_TABLES})")
     elapsed = round(time.monotonic() - t0, 2)
+    executed = {}
+    if sum(counts.values()) and not errors:
+        executed["DB-SEC-001"] = f"No validated identifiers in {sum(counts.values())} sampled values"
+        logs = sum(n for (_, t), n in counts.items() if any(w in t.lower() for w in LOG_WORDS))
+        if logs:
+            executed["DB-SEC-003"] = f"No validated identifiers in {logs} log-table values"
     return {
-        "signals": signals, "skipped": set(), "errors": errors,
+        "executed": executed, "signals": signals, "skipped": set(), "errors": errors,
         "inventory": {"label": label, "backend": backend, "tables": inv_tables},
-        "stats": {"tables_scanned": len(tables), "tables_with_personal_data": len(inv_tables),
-                  "personal_data_columns": pii_cols, "seconds": elapsed, "complete": not budget_hit and not skipped_tables},
+        "stats": {"scope_hash": digest([SAMPLE_ROWS, MAX_VALUES, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
+                  "values_sampled": sum(counts.values()), "tables_scanned": len(tables), "tables_with_personal_data": len(inv_tables),
+                  "personal_data_columns": pii_cols, "seconds": elapsed, "complete": not errors},
     }

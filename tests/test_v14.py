@@ -28,7 +28,8 @@ def test_missing_target_exits_2(tmp_path):
 def test_complete_scan_exit_codes():
     r = run_scan(str(ROOT / "demo/sample-app"), allow_local=True)
     assert r["meta"]["run_state"] == "complete" and r["score"] is not None
-    assert exit_code(r, None) == 0
+    status = r["readiness"]["gate"]["status"]  # model 4.0: without a threshold the Release Gate decides
+    assert exit_code(r, None) == {"Fail": 1, "Pass": 0}.get(status, 2)
     assert exit_code(r, "MINOR") == 1
 
 

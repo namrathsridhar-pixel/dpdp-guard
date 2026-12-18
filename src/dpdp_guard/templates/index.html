@@ -44,7 +44,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% block content %}
 {% from "_ico.html" import ico %}
 {% set D = dash %}
-{% set LC = {'Good':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'} %}
+{% set LC = {'Strong':'var(--pass)','Good':'var(--pass)','Needs improvement':'var(--warn)','High risk':'var(--fail)','Critical attention':'var(--fail)','Limited assessment':'var(--ink-2)'} %}
 {% set GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>' %}
 {% set CODE = '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>' %}
 {% set DB = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>' %}
@@ -59,7 +59,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 <section class="home-h">
 <div><h1>Overview</h1>
-<p class="muted">{% if D.scored %}Where your organisation's {{ 'source stands' if D.scored == 1 else D.scored ~ ' sources stand' }} on the automated DPDP checks, and what to do next.{% elif can_scan %}Check a website{% if org_scan %}, a code repository or a database{% endif %} against the DPDP Act, 2023 and the DPDP Rules, 2025.{% else %}Reports on the sources shared with you.{% endif %}</p></div>
+<p class="muted">{% if D.scored %}Where your organisation's {{ 'source stands' if D.scored == 1 else D.scored ~ ' sources stand' }} on the automated DPDP checks, and what to do next. Scores are not averaged across sources.{% elif can_scan %}Check a website{% if org_scan %}, a code repository or a database{% endif %} against the DPDP Act, 2023 and the DPDP Rules, 2025.{% else %}Reports on the sources shared with you.{% endif %}</p></div>
 </section>
 
 {% if D.deadline %}{% set DL = D.deadline %}<div class="dl-line" role="note"><b class="n">{{ DL.days }} days</b><span>until {{ DL.duties }} DPDP legal requirements apply on <b>{{ DL.label }}</b>.</span>
@@ -171,10 +171,10 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if D.scored %}
 <div class="grid g4 kpis" aria-label="Headline figures">
 {% set L = D.levels %}{% set tot = D.scored %}
-<a class="card kpi-t" href="#sources" data-stab="sources"><div class="k">Your sources <span>Compliance score</span></div>
+<a class="card kpi-t" href="#sources" data-stab="sources"><div class="k">Your sources <span>Compliance Score rating</span></div>
 <div class="v">{{ tot }}<small> scored</small></div>
-<div class="dist" aria-hidden="true">{% for lv, c in [('Needs work','var(--fail)'),('Fair','var(--warn)'),('Good','var(--pass)'),('No score','var(--na-line)')] if L[lv] %}<i style="width:{{ 100 * L[lv] / tot }}%;background:{{ c }}"></i>{% endfor %}</div>
-<div class="s">{% for lv in ['Needs work','Fair','Good','No score'] if L[lv] %}{{ L[lv] }} {{ lv|lower if lv != 'No score' else 'with no score' }}{{ ' · ' if not loop.last }}{% endfor %}</div></a>
+<div class="dist" aria-hidden="true">{% for lv, c in [('Critical attention','var(--fail)'),('High risk','#c2410c'),('Needs improvement','var(--warn)'),('Limited assessment','var(--na)'),('Good','#4ade80'),('Strong','var(--pass)'),('No score','var(--na-line)')] if L[lv] %}<i style="width:{{ 100 * L[lv] / tot }}%;background:{{ c }}"></i>{% endfor %}</div>
+<div class="s">{% for lv in ['Critical attention','High risk','Needs improvement','Limited assessment','Good','Strong','No score'] if L[lv] %}{{ L[lv] }} {{ lv|lower if lv != 'No score' else 'with no score' }}{{ ' · ' if not loop.last }}{% endfor %}</div></a>
 <a class="card kpi-t" href="#issues" data-itab="fix"><div class="k">To fix <span>across sources</span></div>
 <div class="v" style="color:{{ 'var(--fail)' if D.to_fix else 'var(--ink)' }}">{{ D.to_fix }}</div>
 <div class="s">{% if D.critical %}<b style="color:var(--fail)">{{ D.critical }} critical</b> · {% endif %}{{ D.fix|length }} distinct check{{ 's' if D.fix|length != 1 }} failing</div></a>
@@ -232,11 +232,13 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 <div data-spanel="sources">
 {% if D.sources %}<p class="muted small" style="margin:-4px 0 12px">Latest scan of each website, repository and database you have access to, weakest first. Scores include review decisions made since each scan.</p>
-<div class="table-wrap"><table class="table"><thead><tr><th>Source</th><th>Compliance score</th><th>To fix</th><th>To review</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
+<div class="table-wrap"><table class="table"><thead><tr><th>Source</th><th>Compliance Score</th><th class="hide-sm">Coverage</th><th>Release Gate</th><th>To fix</th><th>To review</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
 {% for r in D.sources %}<tr>
 <td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{{ KIND.get(r.kind, 'Source') }}{% if r.never %} · not scanned yet{% elif r.runs %} · {{ r.runs }} scan{{ 's' if r.runs != 1 }}{% endif %}</small></span></span></td>
 <td>{% if r.scan and r.score is not none %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:{{ LC[r.level] }}"{% if r.p.capped %} title="Shown as Needs work because a Critical issue is open"{% endif %}><b>{{ r.score }}</b> · {{ r.level }}</a>{% if r.delta is not none %}<span class="delta {{ 'up' if r.delta > 0 else ('down' if r.delta < 0 else 'same') }}" title="Change since the scan {{ r.prev_when }}">{{ '▲ ' ~ r.delta if r.delta > 0 else ('▼ ' ~ (0 - r.delta) if r.delta < 0 else '±0') }}</span>{% endif %}{% if r.partial %}<span class="xs" style="display:block;color:var(--warn);margin-top:3px">Mostly complete</span>{% endif %}
 {% elif r.scan %}<a href="/scan/{{ r.id }}#findings" class="risk INCOMPLETE" title="{{ r.reason }}">No score</a>{% else %}<span class="faint">—</span>{% endif %}</td>
+<td class="small hide-sm">{% if r.scan and r.known %}{{ r.conclusive }} of {{ r.known }}<span class="muted xs" style="display:block">{{ r.mode|title }} · {{ r.coverage }}%</span>{% else %}<span class="faint">—</span>{% endif %}</td>
+<td class="small">{% if r.scan %}<span class="gate gate-{{ r.gate.status|lower|replace(' ','-') }}" title="{{ r.gate.reason }}">{{ r.gate.status }}</span>{% else %}<span class="faint">—</span>{% endif %}</td>
 <td>{% if r.scan %}<a class="num{{ ' z' if not r.to_fix }}" href="/scan/{{ r.id }}#to-fix">{{ r.to_fix }}</a>{% if r.critical %}<span class="crit">{{ r.critical }} critical</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
 <td>{% if r.scan %}<a class="num{{ ' z' if not r.to_review }}" href="/scan/{{ r.id }}#to-review">{{ r.to_review }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
 <td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
@@ -247,7 +249,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 {% if nq %}<div data-spanel="quick" hidden>
 <p class="muted small" style="margin:-4px 0 12px">Websites checked with "No, just check it". Only the person who ran a check sees it, and quick checks never count in this overview.</p>
-<div class="table-wrap"><table class="table"><thead><tr><th>Website</th><th>Compliance score</th><th>To fix</th><th>To review</th><th class="hide-sm">Checked</th></tr></thead><tbody>
+<div class="table-wrap"><table class="table"><thead><tr><th>Website</th><th>Compliance Score</th><th>To fix</th><th>To review</th><th class="hide-sm">Checked</th></tr></thead><tbody>
 {% for r in D.quick %}<tr>
 <td><span class="tgt"><span class="tgt-i">{{ ico(GLOBE, 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>Quick check{% if r.runs > 1 %} · {{ r.runs }} checks{% endif %}</small></span></span></td>
 <td>{% if r.scan and r.score is not none %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:{{ LC[r.level] }}"><b>{{ r.score }}</b> · {{ r.level }}</a>{% if r.delta is not none %}<span class="delta {{ 'up' if r.delta > 0 else ('down' if r.delta < 0 else 'same') }}">{{ '▲ ' ~ r.delta if r.delta > 0 else ('▼ ' ~ (0 - r.delta) if r.delta < 0 else '±0') }}</span>{% endif %}{% elif r.scan %}<span class="risk INCOMPLETE">No score</span>{% else %}<span class="faint">—</span>{% endif %}</td>

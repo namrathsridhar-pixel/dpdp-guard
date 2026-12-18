@@ -63,8 +63,11 @@ def test_lost_scope_is_not_a_fix(demo):
             "meta": {**demo["meta"], "target_status": {"repo": {"state": "failed", "reason": "x"}}}}
     c = engine.compare(lost, demo)
     assert c["fixed"] == [] and len(c["not_rechecked"]) == len(demo["findings"])
-    fixed = {**demo, "findings": []}
-    assert len(engine.compare(fixed, demo)["fixed"]) == len(demo["findings"])
+    missing = {**demo, "findings": []}
+    assert engine.compare(missing, demo)["fixed"] == []  # disappearance alone proves nothing
+    confirmed = next(f for f in demo["findings"] if f["confidence"] == "Confirmed")
+    fixed = {**missing, "rule_status": {confirmed["rule_id"]: "PASS"}}
+    assert engine.compare(fixed, demo)["fixed"]
 
 
 def test_schedule_runs_and_db_refused(client, demo, monkeypatch):
@@ -87,8 +90,16 @@ def test_alerts_expiry_and_drift(client, demo):
     c, storage, app_mod = client
     storage.add_evidence({"obligation_id": "B2", "kind": "risk", "status": "accepted", "note": "x", "expires_at": "2000-01-01"}, "t")
     storage.add_evidence({"obligation_id": "G2", "kind": "document", "status": "submitted", "title": "DPA"}, "t")
-    rep = {**demo, "comparison": {"new": [{"rule_id": "X"}], "not_rechecked": [{"rule_id": "Y"}]}}
+    finding = {"rule_id": "X", "severity": "MAJOR", "confidence": "Possible"}
+    rep = {**demo, "comparison": {"comparable": True, "new": [finding], "not_rechecked": [{"rule_id": "Y"}]}}
     storage.create_scan("s1", DEMO, "", "demo")
+    storage.update_scan("s1", status="done", report=rep)
+    assert "drift" not in {a["kind"] for a in c.get("/alerts.json").json()}
+    finding["confidence"] = "Confirmed"
+    rep["comparison"]["comparable"] = False
+    storage.update_scan("s1", status="done", report=rep)
+    assert "drift" not in {a["kind"] for a in c.get("/alerts.json").json()}
+    rep["comparison"]["comparable"] = True
     storage.update_scan("s1", status="done", report=rep)
     kinds = {a["kind"] for a in c.get("/alerts.json").json()}
     assert {"expired", "review", "drift", "scope"} <= kinds

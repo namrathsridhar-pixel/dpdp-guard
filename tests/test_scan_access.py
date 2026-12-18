@@ -105,7 +105,9 @@ def test_public_checks_stay_out_of_the_dashboard_and_reviews(env, people):
     assert len(dash["quick"]) == 1 and dash["quick"][0]["public"]  # the public check is listed apart, never counted
     pub = app_mod._tag(storage.get_scan("p1"))["report"]
     org = app_mod._tag(storage.get_scan("o1"))["report"]
-    assert app_mod._decision_key(pub) != app_mod._decision_key(org)  # a review on a public check never changes ours
+    assert pub and org
+    storage.save_review("default", "p1", "obs-1", "WEB-SEC-002", "not_issue", "Synthetic test data", people["admin"]["id"])
+    assert storage.reviews("p1") and not storage.reviews("o1")  # decisions bind to one scan: a public check never changes ours
 
 
 def test_home_groups_one_issue_across_sources(env, people):
@@ -144,6 +146,7 @@ def test_report_findings_show_where_law_and_fix(env, people):
     sec["summary"].update(outcome="Failed", severity="MAJOR")
     for i in sec["instances"]:
         i["outcome"] = "Failed"
+    r["checks"]["WEB-SEC-001"].update(outcome="Failed", status="FAIL", evidence=["Landing page served over plain HTTP"])
     storage.update_scan("o1", report=r)
     html = as_user(env, people["admin"]["id"]).get("/scan/o1").text
     assert 'id="f-WEB-SEC-001" data-s="fix"' in html

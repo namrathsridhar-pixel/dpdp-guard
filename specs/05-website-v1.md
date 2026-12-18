@@ -21,7 +21,7 @@ summaries --to_engine--> only High-confidence Failed instances become DPDP engin
   never produce a pass.
 * Rules whose summary is not Passed or Failed are reported to the engine as *skipped*, so they are never counted
   as checked. The report keeps a `website` section with schema `website-v1`. The report schema is
-  `dpdp-guard-report/1.10`.
+  `dpdp-guard-report/2.0`.
 
 ## Requirement → change
 
@@ -35,7 +35,7 @@ summaries --to_engine--> only High-confidence Failed instances become DPDP engin
 | WS-06 | The 24 rules in `rulepack/rules.yaml`. Severities follow the spec defaults. `mapping` is `required_technical` for SEC-001, CON-001 and CON-004 (the only proof rules) and `supporting` for the rest. |
 | WS-07 | Each form's field categories are compared with the form's own inline notice and the linked notice. Specific category wording passes. Generic wording or no match creates a review item for each field. |
 | WS-08/09 | Outcome contract and precedence as above. Confidence below High turns Failed into Needs Review. |
-| WS-10 | Report tab "Website evidence": scope counts first, then the highest confirmed severity, review count, untested count, all 24 rules with outcome filters and per-instance evidence, consent journeys and pages. Website-only scans show no percentage-compliance or penalty figure (risk `UNGRADED`); the Compliance score (`specs/06-points.md`) is shown instead. CLI prints the website summary. Exit 0 = workflow finished with no gate breach (stated as not a compliance statement), 1 = gate breach, 2 = partial or failed. Rescans are linked through `parent_id`. A comparison marks a website finding fixed only if its page was inspected again and the rule passed there. |
+| WS-10 | Report tab "Website evidence": scope counts first, then the highest confirmed severity, review count, untested count, all 24 rules with outcome filters and per-instance evidence, consent journeys and pages. Website-only scans use model 3.0. No legal grade is assigned. CLI prints the website summary. Exit 0 = workflow finished with no gate breach (stated as not a compliance statement), 1 = gate breach, 2 = partial or failed. Rescans are linked through `parent_id`. A comparison marks a website finding fixed only if its page was inspected again and the rule passed there. |
 
 ## Defaults and limits (`website_v1.yaml`, environment overrides)
 
@@ -107,4 +107,6 @@ summaries --to_engine--> only High-confidence Failed instances become DPDP engin
 
 ## Website readiness integration
 
-Completed runs expose a separate `website_readiness` field. The nine eligible checks cover transport and headers, notice discovery and six consent and tracking rules. Only explicit Passed and Failed summaries enter the denominator. The numerator is the sum of the weights of Passed checks. Each rule counts once, using its highest confirmed failure severity or the configured default. Weights are Critical 8, Major 5 and Minor 2. Review items, exclusions from testing and advisory checks earn no credit. Muting an issue does not alter collected evidence. Partial and failed scans withhold the indicator. Compare only matching versions, settings, inspected URLs and scored rules. Earlier reports retain their original values.
+[Model 3.0](06-points.md) replaces both the earlier nine-rule indicator and blended readiness points. The 24 checks comprise 17 potentially scored rules and seven inventory rules. Missing phrases in a readable notice require review. Missing prerequisites prevent a test. Explicitly captured empty header sets differ from unavailable headers. Reject needs a confirmed choice, network evidence and observation after reload. Review decisions are bound to an exact instance in one scan. Only matching technical snapshots can produce a delta.
+
+Rule pack 1.7.0 carries the impact rationale next to each citation. A configured HTTP form that collects personal data is Critical. A plain HTTP landing page alone is Major. Neither requires submitting a form.

@@ -9,7 +9,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import __version__, engine, rulepack
 from .scanners.repo import scan_repo
-from . import website_score
+from . import points
 from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
@@ -119,21 +119,6 @@ DB_STEPS = ["Connecting to database", "Reading database structure", "Sampling co
 STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, *DB_STEPS, "Applying DPDP rules", "Done"]
 
 
-def _scrub_db_error(e: Exception, url: str, label: str) -> str:
-    """Error text with the connection string, user name and password removed."""
-    msg = f"{type(e).__name__}: {e}"
-    secrets = [url]
-    try:
-        from sqlalchemy.engine import make_url
-        u = make_url(url)
-        secrets += [x for x in (u.password, u.username) if x]
-    except Exception:
-        pass
-    for x in sorted(secrets, key=len, reverse=True):
-        msg = msg.replace(str(x), "***" if x != url else label)
-    return msg
-
-
 def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
     """Only the steps that apply to this scan's targets."""
     return (REPO_STEPS if repo else []) + (WEB_STEPS if site else []) + (DB_STEPS if db else []) + ["Applying DPDP rules"]
@@ -149,6 +134,11 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     if repo_url:
         progress("Downloading repository")
         try:
+            from urllib.parse import urlparse
+            u = urlparse(repo_url)
+            if u.username or u.password or u.query or u.fragment:
+                repo_url = None
+                raise ValueError("Remove credentials and query strings from repository URLs")
             r = scan_repo(repo_url, token, allow_local, progress)
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
@@ -159,12 +149,13 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             else:
                 status["repo"] = {"state": "empty", "reason": "No source files were found to scan"}
         except Exception as e:
-            msg = str(e).replace(token, "***") if token else str(e)
+            msg = f"Check repository access and scan limits ({type(e).__name__})"
             errors.append(f"Repository scan failed: {msg}")
             status["repo"] = {"state": "failed", "reason": msg}
         for st in REPO_STEPS:
             outcome(st, "done" if status["repo"]["state"] == "complete" else status["repo"]["state"])
     if site_url:
+        from .scanners.website import prepare_url, safe_url
         progress("Crawling website")
         try:
             def website_event(message):
@@ -176,6 +167,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
                 if activity is not None:
                     activity(friendly(message))
 
+            site_url = safe_url(prepare_url(site_url))
             w = scan_website(site_url, website_event, site_settings)
             inventory["website"] = w["inventory"]
             errors += w["errors"]
@@ -186,12 +178,13 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             status["website"] = {"state": state, "pages_scanned": w["inventory"]["scope"]["inspected"]}
             if w["reason"]:
                 status["website"]["reason"] = w["reason"]
-        except ValueError as e:  # invalid or out-of-scope input
-            errors.append(f"Website scan failed: {e}")
-            status["website"] = {"state": "failed", "reason": str(e)}
+        except ValueError:  # invalid or out-of-scope input
+            site_url = None
+            errors.append("Website address or scan settings could not be used")
+            status["website"] = {"state": "failed", "reason": errors[-1]}
         except Exception as e:
-            errors.append(f"Website scan failed: {str(e).splitlines()[0][:300]}")
-            status["website"] = {"state": "failed", "reason": str(e).splitlines()[0][:300]}
+            errors.append(f"Website scan failed: {type(e).__name__}")
+            status["website"] = {"state": "failed", "reason": type(e).__name__}
         site_state = status["website"]["state"]
         scope = inventory.get("website", {}).get("scope", {})
         crawl = "failed" if site_state == "failed" else ("partial" if scope.get("failed") else "done")
@@ -221,7 +214,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             else:
                 status["database"] = {"state": "empty", "reason": "No tables were found"}
         except Exception as e:  # never echo the connection string: it may hold a password
-            msg = _scrub_db_error(e, db_url, db_label)
+            msg = f"Check database access and read permissions ({type(e).__name__})"
             errors.append(f"Database scan failed: {msg[:300]}")
             status["database"] = {"state": "failed", "reason": msg[:300]}
         for st in DB_STEPS:
@@ -232,38 +225,33 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     incomplete = [k for k, v in status.items() if v["state"] != "complete"]
     # complete: every target finished; partial: usable evidence with gaps; failed: nothing usable (WS-05, AC-20)
     run_state = "complete" if status and not incomplete else ("partial" if results else "failed")
+    ev.pop("meta")
     if run_state != "complete":
         names = {"repo": "repository", "website": "website", "database": "database"}
         why = "; ".join(f"{names[k]}: {status[k].get('reason', status[k]['state'])}" for k in incomplete) or "nothing was scanned"
-        ev["score"], ev["risk"] = None, "INCOMPLETE"
         ev["summary"] = [f"Scan {'partial' if run_state == 'partial' else 'failed'} ({why}). Missing evidence is not a pass: "
-                         f"results below cover only what was checked."] + [
-            s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
-    elif list(results) == ["website"]:
-        # Website-only V1: coverage and outcome counts replace the legacy percentage and risk grade (WS-10.2)
-        ev["score"], ev["risk"] = None, "UNGRADED"
-        ev["summary"] = [s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
-    if site_url:
-        pack = rulepack.load()
-        ev["website_readiness"] = website_score.calculate(
-            results.get("website"), pack["rules"], engine.WEIGHT, pack["version"], run_state == "complete")
-    return {
+                         f"results below cover only what was checked."] + ev["summary"]
+    report = {
         "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "db_label": db_label, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                  "scan_date": date.today().isoformat(), "targets": list(results),
-                 "run_state": run_state, "target_status": status, "schema": "dpdp-guard-report/1.10"},
+                 "run_state": run_state, "target_status": status, "schema": "dpdp-guard-report/2.0"},
         **({"website": website_section} if website_section else {}),
         **ev, "inventory": inventory, "stats": stats, "errors": errors, "disclaimer": DISCLAIMER,
     }
 
+    return points.snapshot(report)
+
 
 def render_html(report: dict, scan_id: str | None = None, printable=False, auth=False, assessment=None,
-                user=None, can=None, decisions=None, auth_mode=None) -> str:
+                user=None, can=None, auth_mode=None) -> str:
     from . import assurance, points
     from .auth import ROLES
     rules = rulepack.load()["rules"]
     a = assessment or report.get("assessment") or assurance.assess(report)
-    pts = points.compute(report, a, decisions or {}, UI_COPY.get("manual_review", {}))
+    if "review_items" not in report:
+        report = engine.reviewed(report, {})
+    pts = points.compute(report, a, UI_COPY.get("manual_review", {}))
     from collections import Counter
     from datetime import date as _date
     today = _date.today()
@@ -271,9 +259,9 @@ def render_html(report: dict, scan_id: str | None = None, printable=False, auth=
     deadlines = [{"date": d, "label": _date.fromisoformat(d).strftime("%d %b %Y"), "duties": n,
                   "days": (_date.fromisoformat(d) - today).days} for d, n in sorted(by_day.items())]
     return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules, a=a,
-                                                  user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES, deadlines=deadlines,
-                                                  obls={o["id"]: o for o in rulepack.load()["obligations"]},
-                                                  auth_mode=auth_mode)
+                                                  user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES,
+                                                  deadlines=deadlines, obls={o["id"]: o for o in rulepack.load()["obligations"]},
+                                                  auth_mode=auth_mode, dismiss_reasons=points.DISMISS_REASONS)
 
 
 def render_pdf(report: dict) -> bytes:
@@ -292,11 +280,21 @@ def render_pdf(report: dict) -> bytes:
 
 
 def public_json(report: dict) -> dict:
-    """Machine-readable report. 'score' and 'risk' are kept for older integrations but are deprecated:
-    use 'assessment' (evidence statuses and coverage)."""
+    """Expose technical and evidence ledgers without reviewer notes or document names."""
     r = copy.deepcopy(report)
     if "website" in r.get("inventory", {}):
         r["inventory"]["website"].pop("screenshot", None)
+    r.pop("website_readiness", None)
+    for duty in r.get("assessment", {}).get("duties", {}).values():
+        duty["evidence"] = [{k: item.get(k) for k in ("id", "kind", "status", "expires_at")}
+                            for item in duty.get("evidence", [])]
+    if r.get("model_version") == points.VERSION:
+        p = points.compute(r)
+        r["readiness"] = {k: p[k] for k in ("version", "technical", "evidence", "gate", "checks", "manual")}
+        r["score"] = p["technical"]["score"]
+    else:
+        r.pop("readiness", None)
+        r["score"] = None
     return r
 
 
@@ -322,7 +320,8 @@ def to_sarif(report: dict) -> dict:
         loc = {"physicalLocation": {"artifactLocation": {"uri": uri.lstrip("/") if uri else "."}}}
         if ev.get("line"):
             loc["physicalLocation"]["region"] = {"startLine": int(ev["line"])}
-        results.append({"ruleId": f["rule_id"], "level": SARIF_LEVEL[f["severity"]],
+        results.append({"ruleId": f["rule_id"], "level": SARIF_LEVEL[f["severity"]] if f["confidence"] == "Confirmed" else "note",
+                        "properties": {"outcome": report.get("checks", {}).get(f["rule_id"], {}).get("outcome", "Informational")},
                         "message": {"text": f"{f['title']}. {ev.get('snippet', '')} (DPDP {', '.join(f['ref'])})"},
                         "locations": [loc], "partialFingerprints": {"dpdpGuard/v1": f["fingerprint"]}})
     return {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
@@ -330,22 +329,29 @@ def to_sarif(report: dict) -> dict:
                                           "informationUri": "https://github.com/namrathsridhar-pixel/dpdp-guard",
                                           "rules": sarif_rules}},
                       "results": results,
-                      "properties": {"score": report["score"], "risk": report["risk"],
+                      "properties": {"score": report["score"], "risk": report["risk"], "readiness": report.get("readiness"),
                                      "run_state": report.get("meta", {}).get("run_state"),
                                      "rulepack_version": report["rulepack_version"]}}]}
 
 
 def exit_code(report: dict, fail_on: str | None, include_possible: bool = False) -> int:
-    """0 = complete and within the gate; 1 = Confirmed findings at or above the gate; 2 = scan incomplete."""
-    if report.get("meta", {}).get("run_state") != "complete":
-        return 2
-    return 1 if gate(report, fail_on, include_possible) else 0
+    """Model 4.0 release gate (SCORE-04): 1 = Fail, 2 = insufficient evidence or incomplete scan, 0 = Pass.
+    fail_on is an explicit extra CLI threshold, documented separately from the canonical gate."""
+    if fail_on:  # explicit severity threshold: incomplete first, then findings at or above the level
+        if report.get("meta", {}).get("run_state") != "complete" or report.get("score") is None:
+            return 2  # nothing conclusive can never pass a threshold either
+        return 1 if gate(report, fail_on, include_possible) else 0
+    status = report.get("readiness", {}).get("gate", {}).get("status")
+    return 1 if status == "Fail" else 0 if status == "Pass" else 2
 
 
 def gate(report: dict, fail_on: str | None, include_possible: bool = False) -> bool:
     """True when the quality gate fails (FR-15.2). Only Confirmed findings block unless include_possible."""
     if not fail_on:
         return False
+    if fail_on.upper() == "CRITICAL" and (report.get("comparison") or {}).get("comparable"):
+        if points.compute(report)["gate"]["status"] == "Fail":
+            return True
     limit = engine.SEV_ORDER.index(fail_on.upper())
     return any(engine.SEV_ORDER.index(f["severity"]) <= limit
                and (include_possible or f.get("confidence", "Possible") == "Confirmed") for f in report["findings"])
@@ -355,13 +361,14 @@ def gate(report: dict, fail_on: str | None, include_possible: bool = False) -> b
 def scan_summary(report: dict) -> dict:
     """Small, safe summary kept beside each scan for lists (no evidence, no values). Points here are as scanned,
     before any later reviewer decisions or manual evidence."""
-    from . import points
     meta, w = report.get("meta", {}), report.get("website") or {}
-    p = points.compute(report)
-    out = {"run_state": meta.get("run_state"), "targets": sorted((meta.get("target_status") or {}).keys()),
+    p = points.compute(report, report.get("assessment"))
+    out = {"model_version": points.VERSION, "gate": p["gate"]["status"], "mode": p["mode"],
+           "evidence_score": p["evidence"]["score"], "run_state": meta.get("run_state"),
+           "targets": sorted((meta.get("target_status") or {}).keys()),
            "issues": {k: v for k, v in report.get("severity_counts", {}).items() if v},
-           "score": p["score"], "level": p["level"], "earned": p["earned"], "possible": p["possible"],
-           "to_fix": p["to_fix"], "to_review": p["to_review"], "not_checked": p["not_checked"]}
+           "score": p["score"], "level": p["rating"], "coverage": p["coverage"], "earned": p["earned"],
+           "possible": p["available"], "to_fix": p["to_fix"], "to_review": p["to_review"], "not_checked": p["not_checked"]}
     if w.get("rules"):
         scope = (w.get("observations") or {}).get("scope", {})
         out["website"] = {"state": w.get("run_state"), "pages": scope.get("inspected", 0),

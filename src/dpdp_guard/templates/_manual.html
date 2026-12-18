@@ -13,9 +13,9 @@
 </div>
 {% for area in M|map(attribute='area')|unique|list %}{% set xs = M|selectattr('area','equalto',area)|list %}{% set dn = xs|selectattr('state','equalto','done')|list|length %}
 <div class="marea" data-area="{{ area }}">
-<div class="marea-h"><h3>{{ area or 'Other' }}</h3><span class="xs muted">{{ dn }} of {{ xs|length }} done</span><div class="bar" style="flex:1;max-width:140px"><i style="width:{{ 100 * dn / xs|length }}%;background:var(--pass)"></i></div></div>
+<div class="marea-h"><h3>{{ area or 'Other' }}</h3><span class="xs muted">{{ dn }} of {{ xs|length }} proved</span><div class="bar" style="flex:1;max-width:140px"><i style="width:{{ 100 * dn / xs|length }}%;background:var(--pass)"></i></div></div>
 {% for i in xs %}{% set st = STATE[i.state] %}
-<details class="act" data-m="{{ i.state }}"><summary>
+<details {% if printable %}open{% endif %} class="act" data-m="{{ i.state }}"><summary>
 <span class="act-st st-{{ st[1] }}" aria-hidden="true">{% if i.state == 'done' %}✓{% elif i.state == 'pending' %}…{% else %}+{% endif %}</span>
 <span class="act-t"><b>{{ i.title }}</b><span class="act-m"><span class="mono">{{ i.obligation_id }}</span><span class="pill pill-{{ st[1] }}">{{ st[0] }}</span></span></span>
 </summary>

@@ -361,7 +361,8 @@ def web_report(monkeypatch):
 
 def test_ac16_website_only_has_no_percentage_penalty_or_certificate(web_report):
     report, r = web_report
-    assert r["score"] is None and r["risk"] == "UNGRADED" and r["meta"]["run_state"] == "complete"
+    assert r["score"] == r["readiness"]["technical"]["score"] and r["risk"] == "HIGH"
+    assert r["readiness"]["gate"]["status"] == "Fail" and r["meta"]["run_state"] == "complete"
     html = report.render_html(r)
     out = json.dumps(report.public_json(r)) + json.dumps(report.to_sarif(r)) + html
     assert "Readiness score" not in out and "₹" not in out and "crore" not in out.lower()
@@ -373,7 +374,7 @@ def test_ac16_website_only_has_no_percentage_penalty_or_certificate(web_report):
 def test_ac15_ac18_failures_stay_visible_and_markup_is_escaped(web_report):
     report, r = web_report
     html = report.render_html(r)
-    assert "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html
+    assert "<script>alert(1)</script>" not in html and "alert(1)" not in html  # arbitrary button text is discarded
     w = r["website"]
     assert w["rules"]["WEB-CON-001"]["summary"]["outcome"] == "Failed"
     assert any(f["rule_id"] == "WEB-CON-001" for f in r["findings"])

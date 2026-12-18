@@ -43,14 +43,14 @@ lets you download it as a PDF or JSON report.
   - Risk band, executive summary and "Fix these first"
   - Countdown to the 13 May 2027 deadline
   - Scan history and re-scan comparison
-  - "Mark as not an issue" (suppressions)
+  - Review a single observation per scan. Only authorised reviewers can confirm, dismiss or withdraw it.
   - Legal-review status shown on every report
 - **Website (V1, `specs/05-website-v1.md`):**
   - 24 rules, each with an outcome per page, form and journey: Passed, Failed, Needs Review, Not Tested, Error, Not Applicable or Informational. Every result shows what was expected, what was observed and the evidence
   - Inspects 10 pages by default (1 to 25, the start page included). It reports pages discovered, attempted, inspected, failed, omitted, excluded and blocked
   - Before-choice, Reject and Preferences journeys, each in its own clean browser session. The Accept journey runs only when approved
   - Each form's fields are compared with its notice and the linked privacy notice
-  - Website-only scans show a separate technical score for completed runs with eligible evidence. The legacy compliance grade stays off; a run is Completed, Partial or Failed
+  - Website, repository and database scans use the same versioned readiness model. Only complete scans receive scores.
   - Public HTTPS only: private, local, metadata and IPv6-internal destinations are refused, redirects stay on approved hosts, and query strings are never stored
 - **Developer workflow:**
   - SARIF export
@@ -118,8 +118,8 @@ The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALL
 
 - **Organisation** (top bar): twelve questions decide which duties apply. A duty is *Not applicable* only through an answer, and the clause is quoted. Unanswered questions leave duties as *Applicability unknown*.
 - **Evidence** (open any duty): upload a document, attest, or accept a risk. A DPO or Org admin accepts a document by ticking every item on its checklist.
-- **Coverage** replaces the 0–100 score: applicable duties with accepted proof (*Proved (system)* from scans or *Proved (document)*). *Attested* and *Risk accepted* never count as proof. Duties that start later are marked *Upcoming*.
-- **CI gate:** `--fail-on CRITICAL` now fails only on **Confirmed** findings (validated values, secret-scanner matches, behaviour seen in the browser). Add `--include-possible` for the old behaviour. An incomplete scan always exits 2.
+- **Proof coverage** counts applicable duties with accepted proof (*Proved (system)* from scans or *Proved (document)*). *Attested* and *Risk accepted* never count as proof. Duties that start later are marked *Upcoming*.
+- **CI gate** defaults to `--fail-on CRITICAL` and blocks on **Confirmed** findings (validated values, secret-scanner matches, behaviour seen in the browser). Add `--include-possible` for the old behaviour. An incomplete scan always exits 2.
 - From the command line, pass answers with `--profile profile.yaml` (keys as in `rulepack/applicability.yaml`).
 
 ## Evidence packs, schedules and cases
@@ -153,6 +153,22 @@ When you scan a website you choose **"Is this your organisation's website?"**
 | Not applicable | Left out |
 
 100 means nothing left to fix or review. Any open Critical issue keeps the label at **Needs work**. Good is 80+, Fair 60–79. A separate **Release check** fails while a Critical issue is open. The **Paperwork checklist** ("8 of 27 done") covers records no scan can see and never changes the score. Full rules: `specs/06-points.md`. The score is not legal advice or a certificate of compliance.
+
+## Reading a report
+
+Model 3.0 gives two independent results. A clean website can earn **100/100 Technical checks** while **Evidence readiness** asks you to complete the organisation profile.
+
+| Result | What changes it |
+|---|---|
+| Technical checks | A conclusive pass earns the rule weight once. Blocker and Critical carry 10 points, Major 6 and Minor 3. A confirmed failure earns zero. Critical or Blocker failures cap the rating at Needs work. |
+| Evidence readiness | Each applicable manual duty carries 10, 6 or 4 points according to its documented risk. A current attestation earns half and accepted proof earns full credit. Risk acceptance earns zero. Unknown or excluded duties cost nothing. |
+| Release gate | Any confirmed Critical or Blocker fails the gate. A new confirmed Major also fails on a comparable dashboard rescan. Partial, failed or unscored runs have no gate verdict. |
+
+Each result shows earned and available points. Select a check to see its observations, clause, impact and remediation. Review items, errors, inventory and untested checks stay outside the denominator. A reviewer can dismiss a single observation for this scan, without earning pass points. The next scan tests it again.
+
+Only like-for-like scans show a technical score change. The comparison uses the original scan results. The current report includes subsequent decisions and current evidence. JSON schema `dpdp-guard-report/2.0` exposes `readiness.technical`, `readiness.evidence`, `readiness.gate`, `readiness.checks` and `readiness.manual`. The top-level `score` mirrors the technical value. The old website-only field is retired. Rescan historical reports to use the new model.
+
+See [the scoring design, examples and vendor references](specs/06-points.md), [rule severity and outcomes](rulepack/rules.yaml) and [manual evidence weights](rulepack/obligations.yaml). These indicators support review and cannot establish legal compliance.
 
 ## Sign-in and roles (SSO)
 

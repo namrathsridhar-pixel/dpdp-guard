@@ -24,12 +24,14 @@
 a.rowlink{color:var(--ink);font-weight:500}
 .shot{width:100%;border:1px solid var(--line);border-radius:var(--r);display:block}
 .sched{display:inline-flex;gap:6px;align-items:center;margin-left:10px;padding-left:10px;border-left:1px solid var(--line)}
+@media(max-width:520px){.new-scan-link{display:none}.mobile-brand{white-space:nowrap}.topnav .btn{padding:0 9px}}
+@media(max-width:380px){.mobile-brand span{display:none}.topnav .menu-list{position:fixed;right:12px;top:60px}}
 @media (max-width:640px){.theme-row{grid-template-columns:110px minmax(0,1fr) 50px}}
 </style>{% endblock %}
 {% block nav %}{% if live and (can('report.pdf') or can('report.technical') or can('pack.export')) %}<details class="menu"><summary class="btn btn-sm btn-primary" aria-haspopup="menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>Export</summary>
 <div class="menu-list" role="menu">{% if can('report.pdf') %}<a role="menuitem" href="/scan/{{ scan_id }}/report.pdf">PDF report<small>To share or print</small></a>{% endif %}{% if can('report.technical') %}<a role="menuitem" href="/scan/{{ scan_id }}/report.json">JSON<small>Machine-readable</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.sarif">SARIF<small>For GitHub code scanning</small></a>{% endif %}{% if can('pack.export') %}<a role="menuitem" href="/scan/{{ scan_id }}/pack.zip">Signed evidence pack<small>Report, evidence and audit log, verifiable offline</small></a>{% endif %}</div></details>{% endif %}
 {% if live and can('scan.run') %}<form method="post" action="/scan/{{ scan_id }}/rescan" style="display:inline"><button class="btn btn-sm">Rescan</button></form>{% endif %}
-{% if live %}<a class="btn btn-sm" href="/">New scan</a>{% endif %}{% endblock %}
+{% if live and can('scan.run') %}<a class="btn btn-sm new-scan-link" href="/">New scan</a>{% endif %}{% endblock %}
 
 {% block content %}{% set _rep = true %}
 {% set dbi = r.inventory.get('database') %}{% set nsrc = [web, repo, dbi]|select|list|length %}
@@ -52,6 +54,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if incomplete %}<span class="risk {{ 'MODERATE' if pts.score is not none else 'INCOMPLETE' }}">{{ 'Mostly complete' if pts.score is not none else 'Scan ' ~ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
 {% if pts.score is not none %}<span class="mini-score" style="--c:{{ {'Good':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'}[pts.level] }}"><b>{{ pts.score }}</b>/100 · {{ pts.level }}</span>{% if pts.to_fix or pts.to_review %}<span class="xs muted" style="margin-left:6px">{% if pts.to_fix %}{{ pts.to_fix }} to fix{% endif %}{% if pts.to_fix and pts.to_review %} · {% endif %}{% if pts.to_review %}{{ pts.to_review }} to review{% endif %}</span>{% endif %}{% endif %}</div>
 {% if r.meta.get('run_state') not in (None, 'complete') %}{% if pts.score is not none %}<div class="callout" role="status" style="margin-top:12px;border-color:var(--warn);background:var(--warn-bg)"><div><b>Some parts could not be checked.</b> The score uses only what was checked; anything missing is listed under Not checked, never counted as a pass.{% else %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan {{ r.meta.get('run_state') }}: no score is given.</b> Too much could not be checked. Missing evidence is never treated as a pass.{% endif %}<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason|replace(' page attempt(s) failed (http_error)',' page(s) did not load (server error)')|replace('(http_error)','(server error)') }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% if pts.legacy %}<div class="callout warn" role="status" style="margin-top:12px"><div><b>Historical scan.</b> This report was produced by an earlier assessment model or rule pack, so it is shown as scanned and not regraded. Rescan to get a current Compliance Score.</div></div>{% endif %}
 <div class="target">{% if r.meta.repo_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}{% endif %}
 {% if r.meta.repo_url and r.meta.site_url %}<span class="muted"> · </span>{% endif %}
 {% if r.meta.get('db_label') %}{% if r.meta.repo_url or r.meta.site_url %}<span class="muted"> · </span>{% endif %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg><span class="wrap mono">{{ r.meta.db_label }}</span>{% endif %}
@@ -109,12 +112,19 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="table-wrap"><table class="table"><thead><tr><th>Where</th><th>What was found</th>{% if live %}<th class="noprint" style="width:96px"></th>{% endif %}</tr></thead><tbody>
 {% for f in items %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
 <td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="muted xs" style="margin-top:4px">{{ e.categories|join(', ') }}</div>{% endif %}</td>
-{% if live %}<td class="noprint"><form method="post" action="/scan/{{ scan_id }}/suppress" class="nai"><input type="hidden" name="fingerprint" value="{{ f.fingerprint }}"><input type="hidden" name="reason"><button class="btn-link" type="submit">Not an issue</button></form></td>{% endif %}</tr>{% endfor %}
+{% if live %}<td class="noprint">
+{% if can('finding.not_issue') and not pts.legacy and f.instance_id %}
+<form method="post" action="/scan/{{ scan_id }}/decision">
+<input type="hidden" name="rule_id" value="{{ f.rule_id }}"><input type="hidden" name="instance_id" value="{{ f.instance_id }}">
+<select class="input" name="reason" aria-label="Reason for dismissing {{ f.rule_id }}" required><option value="">Choose a reason</option>
+{% for reason in dismiss_reasons %}<option>{{ reason }}</option>{% endfor %}</select>
+<button class="btn-link" name="decision" value="not_issue">Not an issue</button></form>
+{% endif %}</td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>
 <details {% if printable %}open{% endif %}><summary><b class="small">Related legal requirements</b></summary>
 <div style="margin-top:8px">{{ refs(f0.ref, printable) }}</div>
 {% if f0.obligations %}<div class="small muted" style="margin-top:6px">Duties: {% for o in f0.obligations %}{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o }}">{{ o }}</a>{% else %}{{ o }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</details>
-{% if live %}<details class="noprint" style="margin-top:12px"><summary><b class="small">More actions</b></summary>
+{% if live and can('finding.exclude') and f0.target != 'website' %}<details class="noprint" style="margin-top:12px"><summary><b class="small">More actions</b></summary>
 <form method="post" action="/scan/{{ scan_id }}/exclude" class="exclude" style="margin-top:10px">
 <input type="hidden" name="rule_id" value="{{ g.rid }}">
 <p class="small" style="margin:0 0 6px"><b>Exclude matching findings for this organisation</b><br><span class="muted">Every match of this check on this {{ {'repo':'repository','website':'website','database':'database'}.get(f0.target) }} will be left out of future scans and listed as excluded. The legal duty itself stays in the report.</span></p>
@@ -168,9 +178,11 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="k">Final address</div><div class="mono wrap">{{ web.final_url }}</div>
 <div class="k">Privacy notice</div><div class="wrap">{% if web.privacy_url %}{% if not printable %}<a href="{{ web.privacy_url }}" target="_blank" rel="noopener">{{ web.privacy_url }}</a>{% else %}{{ web.privacy_url }}{% endif %}{% else %}<span style="color:var(--fail)">Not found</span>{% endif %}</div>
 <div class="k">Cookie banner</div><div>{% if web.consent_banner %}Found{% if web.banner_location and web.banner_location != 'main' %} (inside an embedded frame){% endif %}{% if web.banner_buttons %}<div class="chips" style="margin-top:6px">{% for b in web.banner_buttons %}<span class="tag">{{ b }}</span>{% endfor %}</div>{% endif %}{% else %}<span style="color:var(--fail)">Not found</span>{% endif %}</div>
-<div class="k">“Reject” test</div><div>{% if web.reject_flow %}Clicked “{{ web.reject_flow.button }}”: {% if web.reject_flow.trackers_after_reject %}<span style="color:var(--fail)">trackers still loaded — {{ web.reject_flow.trackers_after_reject|join(', ') }}</span>{% else %}<span style="color:var(--pass)">no trackers afterwards</span>{% endif %}{% else %}<span class="muted">Not run (no Reject button)</span>{% endif %}</div>
-<div class="k">Trackers before consent</div><div>{% for t in web.trackers %}<div>{{ t.name }} <span class="muted mono xs">{{ t.host }}</span></div>{% else %}<span style="color:var(--pass)">None</span>{% endfor %}</div>
-<div class="k">Cookies</div><div>{{ web.cookies|length }} set · {{ web.cookies|selectattr('tracker')|list|length }} tracking</div>
+{% set checks = (r.website or {}).get('rules', {}) %}
+<div class="k">Reject journey</div><div>{{ checks.get('WEB-CON-004', {}).get('summary', {}).get('outcome','Not Tested') }}</div>
+<div class="k">Before choice</div><div>{{ checks.get('WEB-CON-001', {}).get('summary', {}).get('outcome','Not Tested') }}
+{% for t in web.trackers %}<div>{{ t.name }} <span class="muted mono xs">{{ t.host }}</span></div>{% endfor %}</div>
+<div class="k">Cookies</div><div>{{ web.cookies|length }} set · {{ web.cookies|selectattr('category','equalto','known_tracker')|list|length }} known tracker cookies</div>
 <div class="k">Indian languages</div><div>{{ web.indian_languages|join(', ') or 'None found' }}</div>
 <div class="k">Security headers</div><div>{{ web.headers_present|join(', ') or 'None' }}</div>
 </div></div>
@@ -238,6 +250,7 @@ a.rowlink{color:var(--ink);font-weight:500}
     document.querySelectorAll('#todo .act').forEach(d => { d.hidden = !!v && d.dataset.s !== v; if (!d.hidden) n++; });
     const e = document.getElementById('tfnone'); if (e) e.hidden = n > 0; };
   document.querySelectorAll('#tf .chip').forEach(c => c.addEventListener('click', () => filt(c.dataset.s)));
+  document.querySelectorAll('[data-open-f]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show('f-' + a.dataset.openF); }));
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { filt(b.dataset.filter); document.getElementById('todo').scrollIntoView({behavior: 'smooth'}); }));
   document.querySelectorAll('[data-evbtn]').forEach(b => b.addEventListener('click', () => { b.parentElement.querySelectorAll('[data-evmore]').forEach(x => x.hidden = false); b.remove(); }));
   tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
@@ -249,11 +262,11 @@ a.rowlink{color:var(--ink);font-weight:500}
   chipFilter('#mf', 'm', '#p-review .act');
   document.getElementById('actmore')?.addEventListener('click', e => { document.body.dataset.all = 1; document.querySelectorAll('#todo .act[data-more]').forEach(d => d.hidden = false); e.target.remove(); });
   document.querySelectorAll('[data-rule]').forEach(a => a.addEventListener('click', () => { const d = document.getElementById('ws-' + a.dataset.rule);
-    if (d) { d.open = true; setTimeout(() => d.scrollIntoView({behavior: 'smooth', block: 'start'}), 50); } }));
+    if (d) { document.querySelector('#wsf [data-o=""]')?.click(); d.open = true; setTimeout(() => d.scrollIntoView({behavior: 'smooth', block: 'start'}), 50); } }));
   document.querySelectorAll('#wsf .chip').forEach(c => c.addEventListener('click', () => {
     document.querySelectorAll('#wsf .chip').forEach(x => x.setAttribute('aria-pressed', x === c));
     document.querySelectorAll('.wsrule').forEach(d => d.hidden = !!c.dataset.o && d.dataset.o !== c.dataset.o); }));
-  document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { show(b.dataset.goto); document.querySelector('.tabs').scrollIntoView({behavior: 'smooth'}); }));
+  document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { show(b.dataset.goto); if (!b.dataset.rule) document.querySelector('.tabs').scrollIntoView({behavior: 'smooth'}); }));
   document.querySelector('.tabs')?.addEventListener('keydown', e => { const i = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); show(n.dataset.tab); } });
   show(location.hash.slice(1) || 'overview');
@@ -285,8 +298,6 @@ a.rowlink{color:var(--ink);font-weight:500}
     document.getElementById('dprev').disabled = cur <= 0; document.getElementById('dnext').disabled = cur >= list.length - 1;
     wire(b); if (!dlg.open) dlg.showModal(); document.getElementById('dh').focus?.(); };
   const wire = b => {
-    b.querySelectorAll('form.nai').forEach(f => f.addEventListener('submit', e => { const r = prompt('Why is this match not an issue? (kept as an audit note)');
-      if (!r || r.trim().length < 5) { e.preventDefault(); if (r !== null) alert('Please give a reason of at least 5 characters.'); return; } f.reason.value = r; }));
     b.querySelectorAll('form.exclude').forEach(f => f.addEventListener('submit', e => {
       if (!confirm('Exclude every match of this check on this target from future scans?')) e.preventDefault(); }));
   };
