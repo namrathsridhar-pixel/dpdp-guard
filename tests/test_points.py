@@ -66,8 +66,8 @@ def scan(monkeypatch):
 def test_clean_website_unknown_profile(scan):
     p = points.compute(scan())
     t, e = p["technical"], p["evidence"]
-    assert t["score"] == 100 and p["known"] == p["conclusive"] == 17 and p["coverage"] == 100
-    assert t["earned"] == t["total"] == 84 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
+    assert t["score"] == 100 and p["known"] == p["conclusive"] == 16 and p["coverage"] == 100  # WEB-SEC-002 advisory
+    assert t["earned"] == t["total"] == 81 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
     assert e["score"] is None and e["unknown"] == 27 and e["total"] == 0
     assert all(i["ref"] and i["evidence"] and i["reason"] for i in p["checks"] if i["points"])
 
@@ -109,7 +109,7 @@ def test_review_not_charged_even_when_critical(scan):
     o["journeys"]["reject"] = {"state": "completed"}
     p = points.compute(scan(o))
     # Model 4.0: a review is outstanding. It earns nothing, is never a failure and keeps the result provisional.
-    assert (p["technical"]["total"], p["technical"]["earned"], p["lost"], p["outstanding"]) == (84, 78, 0, 6)
+    assert (p["technical"]["total"], p["technical"]["earned"], p["lost"], p["outstanding"]) == (81, 75, 0, 6)
     assert [i["rule_id"] for i in p["reviews"]] == ["WEB-CON-004"] and not p["fixes"]
     assert p["reviews"][0]["points"] == 6 and p["provisional"] and p["score"] == 93
     o["journeys"]["reject"] = {"state": "not_run"}
@@ -125,10 +125,10 @@ def test_critical_cap_and_comparable_change(scan):
     o["pages"][-1]["forms"][0]["action_scheme"] = "http"
     r = scan(o)
     p = points.compute(r)
-    assert p["technical"]["score"] == 89 and p["technical"]["level"] == "Needs improvement" and p["capped"]
+    assert p["technical"]["score"] == 88 and p["technical"]["level"] == "Needs improvement" and p["capped"]
     assert p["gate"]["status"] == "Fail" and p["fixes"][0]["points"] == 10
     assert p["fixes"][0]["gain"] == 6  # Back to the normal weight after the escalation clears.
-    assert engine.compare(r, before)["score_delta"] == -11
+    assert engine.compare(r, before)["score_delta"] == -12
     assert engine.compare(before, r)["fixed"][0]["rule_id"] == "WEB-SEC-001"
     for key in ("rulepack_version", "model_version"):
         assert engine.compare({**r, key: "old"}, before)["score_delta"] is None
@@ -160,7 +160,7 @@ def test_regression_gate_and_one_charge_per_rule(scan):
     o["pages"][1]["forms"] = copy.deepcopy(o["pages"][-1]["forms"])
     r = scan(o)
     assert len(r["findings"]) == 2
-    assert r["readiness"]["technical"]["earned"] == 78
+    assert r["readiness"]["technical"]["earned"] == 75
     assert r["readiness"]["gate"]["status"] == "Pass"
     r["comparison"] = engine.compare(r, scan())
     from dpdp_guard.report import exit_code
@@ -194,8 +194,8 @@ def test_instance_decisions_isolated_audited_and_reversible(app, scan):
         assert len(live()["findings"]) == remaining
         assert len(live("w2")["findings"]) == 2
     assert live()["rule_status"]["WEB-CON-003"] == "EXCLUDED"
-    assert live()["readiness"]["technical"]["earned"] == 78  # a dismissal never earns the points
-    assert c.get("/scan/w1/report.json").json()["readiness"]["technical"]["total"] == 84
+    assert live()["readiness"]["technical"]["earned"] == 75  # a dismissal never earns the points
+    assert c.get("/scan/w1/report.json").json()["readiness"]["technical"]["total"] == 81
     assert "Reviewed observations" in c.get("/scan/w1").text
     assert not c.get("/scan/w1/report.sarif").json()["runs"][0]["results"]
     assert c.post(url, data={**body, "decision": "withdraw"}, follow_redirects=False).status_code == 303
@@ -216,7 +216,7 @@ def test_confirmed_review_updates_findings_and_exports(app, scan):
     assert c.post("/scan/w/decision", data={"rule_id": item["rule_id"], "instance_id": item["instance_id"],
                                             "decision": "confirmed"}, follow_redirects=False).status_code == 303
     actual = c.get("/scan/w/report.json").json()
-    assert actual["readiness"]["technical"]["total"] == 84
+    assert actual["readiness"]["technical"]["total"] == 81
     assert actual["findings"][0]["rule_id"] == item["rule_id"]
     assert actual["website"]["reviews"] == []
     assert "Fix first" in c.get("/scan/w").text

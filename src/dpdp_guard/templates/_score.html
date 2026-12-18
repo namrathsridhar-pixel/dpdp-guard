@@ -38,7 +38,7 @@
 
 {# ---------- Findings: every check, one list, filtered by result. Each one shows what was found, where, the law and the fix. ---------- #}
 {% set WR = (r.website or {}).get('rules') or {} %}
-{% set infos = [] %}{% for rid, x in WR.items() if x.summary.outcome in ('Informational', 'Not Applicable') %}{% set _ = infos.append({'rule_id': rid, 'state': 'info', 'section': 'website', 'title': (x.instances[0].observed if x.instances else rules[rid].title), 'outcome': x.summary.outcome}) %}{% endfor %}
+{% set infos = [] %}{% for rid, x in WR.items() if x.summary.outcome in ('Informational', 'Not Applicable') or rules.get(rid, {}).get('severity') == 'INFO' %}{% set _ = infos.append({'rule_id': rid, 'state': 'info', 'section': 'website', 'title': (x.instances[0].observed if x.instances else rules[rid].title), 'outcome': x.summary.outcome}) %}{% endfor %}
 {% set open_items = P.todo|selectattr('state','in',['fix','review'])|list %}
 {% set unt = P.todo|selectattr('state','equalto','untested')|list %}
 {% set all_items = open_items + P.passed + unt + infos %}

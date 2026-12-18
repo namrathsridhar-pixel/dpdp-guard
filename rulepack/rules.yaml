@@ -186,7 +186,7 @@ rules:
   - id: WEB-SEC-002
     target: website
     title: Missing security headers
-    severity: MINOR
+    severity: INFO  # spec Appendix B: advisory by default, never a statutory failure on its own
     confidence: Confirmed
     mapping: supporting
     obligations: []

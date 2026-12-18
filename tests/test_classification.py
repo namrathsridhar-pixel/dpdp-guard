@@ -31,7 +31,8 @@ def test_website_rule_decision_contract(rid):
     """Exercise the scoring boundary for every rule, even outcomes the detector cannot emit."""
     group = wr.evaluate(obs())["rules"][rid]
     row = group["instances"][0]
-    assert group["summary"]["outcome"] == ("Informational" if RULES[rid]["severity"] == "INFO" else "Passed")
+    advisory = rid == "WEB-SEC-002"  # header hygiene keeps its pass/fail evidence but is never scored (Appendix B)
+    assert group["summary"]["outcome"] == ("Informational" if RULES[rid]["severity"] == "INFO" and not advisory else "Passed")
     for outcome in wr.OUTCOMES:
         item = {**row, "outcome": outcome, "confidence": "High", "evidence": ["Fixture observation"]}
         group = {"instances": [wr.validate(item)]}
