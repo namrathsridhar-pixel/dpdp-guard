@@ -1,0 +1,97 @@
+# Implementation status: unified compliance engine, iteration 1
+
+- **Branch:** `feat/unified-compliance-engine-v1`, from `main` (`a3eb4c8`) with PR #3 (`fix/evidence-based-scoring-v3`, `4be3912`) merged in.
+- **Spec:** *DPDP Guard · Product and engineering specification, edition 1.0* (18 Dec 2026).
+- **Scope agreed for this iteration:**
+  - unified engine
+  - Compliance Score and coverage
+  - classification
+  - Quick, Standard and Deep modes
+  - website, repository and database improvements
+  - RBAC compatibility
+  - the UI for all of the above
+  - tests
+- **Tests:** `python -m pytest -q` passes in full (see the PR for the exact count). Only local fixtures are used; no live customer system is touched.
+
+## Done in this iteration
+
+| Area | Spec | What changed | Tests |
+|---|---|---|---|
+| Reconciliation | §1 | PR #3 merged into `main`'s state. Main's scan types, visibility checks and screens are kept. v3's explicit check records, observation-level review decisions and retirement of blanket suppression are kept. Hunks where v3 would have dropped access checks were resolved in main's favour. | full suite |
+| Assessment model 4.0 | §9–10, SCORE-01..06 | Score, coverage, rating ladder or Limited assessment, scope pending, provisional, deterministic gate, exact fractions, separate Evidence Readiness ledger, CLI exit codes. | `test_assessment_model.py` (every §10 example), `test_points.py` |
+| Manual scans only | RUN-02, T03 | Scheduler thread, startup hook and job replay removed. Schedule routes return 410. Legacy rows are kept disabled and can be removed. | `test_v19.py` |
+| Scan modes | §5, T10, T21 | `modes.py`. The form shows reads, never-does and keeps per mode before running. Deep needs confirmation and is organisation-only. Mode is stored per run, kept on rescan and available in the CLI (`--mode`). | `test_modes.py` |
+| Website | WEB-02, WEB-05, RUN-02 | Notices published as PDFs are read locally (pypdf, bounded, every hop checked). A 404 on an ordinary link no longer makes a run partial; required flows, timeouts and server errors still do. Mode limits are applied. | `test_website_browser.py`, `test_assessment_model.py` |
+| Repository | CODE-02, CODE-03, T08 | Priority file selection under the mode cap. Absence rules become Not Tested when the read is cut short. Syntax-tree check for personal data in Python logs (comments, plain strings and masking helpers never count). | `test_modes.py` |
+| Database | DB-01, DB-02, T10 | Quick reads metadata only. Per-column and total-cell budgets. Credential columns are never sampled. Values capped at 512 characters. | `test_modes.py` |
+| Classification | Appendix B, DEC-01 | Missing security headers are advisory. Dismissal never earns points. Old reports are historical, never regraded. | `test_classification.py` |
+| Rule pack | LAW-03, T20 | `packcheck.py`: IDs, references, citations, enums, dates, weights and an honest review status. Invalid packs are rejected at load. `dpdp-guard validate-pack`. | `test_packcheck.py` |
+| Roles | RBAC-02 | `engineering_manager` is shown as **Engineer** (same ID and permissions). Contributor is kept for existing members, never offered when onboarding and never converted. | `test_roles_v4.py` |
+| UI | §12 | Home: score, coverage and gate per source, ratings breakdown, no averaging. Report: score, coverage and gate in one row, earned / lost / outstanding / available, Fix first, per-observation review with controlled reasons, historical-scan notice, mode label. | browser screenshots, route tests |
+| Bugs fixed | T04, RBAC-01 | The double-submit key was never stored. Rescanning a public check made it an organisation scan. A running scan was joined across different types or modes. Alerts named scans the person could not see. | `test_modes.py`, `test_scan_access.py` |
+
+## Deliberate amendments to earlier product decisions (flag for owner review)
+
+1. The single score keeps the name **Compliance Score**. Its labels follow the spec: Strong, Good, Needs improvement, High risk, Critical attention, or Limited assessment. This replaces Good, Fair, Needs work.
+2. **Not tested and review items stay in the denominator** as outstanding. The earlier "25% not checked means no score" rule is replaced by coverage and the Limited assessment rating.
+3. A **partial run has no score.** The earlier amber "Mostly complete" with a score is gone; the gate reads Insufficient evidence.
+4. A reviewer's **"Not an issue" no longer earns the points**. It returns the check to outstanding until independent proof exists.
+5. **The release gate is visible** in the report, home page and CLI (it was CLI-only).
+6. **Scan sizes follow the modes.** Quick is 10 pages, Standard 50 pages and 180 s, Deep 250 pages. The earlier "own website: 300 pages, 2,700 s" preset is retired.
+7. Missing security headers are advisory (not scored).
+8. Attestation half-credit is preserved from model 3.0 as a catalogue field (`attestation_credit: half`). It is **pending legal review**.
+
+## Remaining for the next iteration
+
+**Workflow and evidence**
+- Applications and environments (the Application, Environment and SourceBinding model), source-to-application mapping, and application and organisation roll-ups (SCORE-02).
+- Questionnaire bank: Q-01 and the 52 Appendix A prompts with conditional presentation, delegation, "why am I asked", and reopening only affected answers.
+- Evidence library: EV-01 versioning, one document mapped to several controls, independent review checklists, expiry and per-mapping credit.
+- Processing activity register (REG-01/02) and cross-source correlation (REG-03, T16, T22).
+
+**Scanning and jobs**
+- One-time credential handles with 10-minute expiry, `/sources/{id}/test`, and the job states Validating, Discovering, Inspecting and Interrupted (RUN-01, RUN-03, RUN-04).
+- Repository:
+  - immutable commit SHA display
+  - Tree-sitter for JS/TS
+  - source → sanitiser → sink tracing beyond single calls
+  - incremental analysis
+  - a pinned Gitleaks binary in CI
+- Website:
+  - link-depth enforcement (the current discovery is start page plus sitemap)
+  - the withdrawal journey
+  - locale variants
+  - a Hindi or Kannada fixture before claiming language support
+
+**Quality and assurance**
+- Second reviewer for Critical or Blocker dismissals (RBAC-03), finding workflow states (DEC-03) and risk acceptance on findings.
+- Report schema `dpdp-guard-report/3.0` migration notes. PDF, JSON and SARIF fields for coverage and gate (they use the same model but the field names aren't final). The signed pack includes the new snapshot fields.
+- A labelled accuracy corpus across the 8 sectors, precision and recall reporting (ACC-01) and benchmarks on a recorded 4 vCPU, 8 GiB profile. No accuracy or speed claim is made yet.
+- Accessibility pass at 320, 768, 1280 and 1440 px plus 200% zoom. Only 390 px and 1366 px were inspected in this iteration.
+
+## Legal review items
+
+- Every rule-to-duty mapping (legal review status: `text-verified`, mapping not approved).
+- Attestation half-credit per duty.
+- The severity of WEB-SEC-001 escalation to Critical for plain-HTTP personal-data forms.
+- The 80% coverage threshold and the rating ladder (pilot policy).
+
+## How to resume
+
+```bash
+git checkout feat/unified-compliance-engine-v1
+```
+
+```bash
+pip install -e .
+```
+
+```bash
+python -m pytest -q
+```
+
+```bash
+dpdp-guard validate-pack
+```
+
+Start with the first item under "Remaining for the next iteration": applications and environments.

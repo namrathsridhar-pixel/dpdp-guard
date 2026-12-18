@@ -122,7 +122,7 @@ The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALL
 - **CI gate** defaults to `--fail-on CRITICAL` and blocks on **Confirmed** findings (validated values, secret-scanner matches, behaviour seen in the browser). Add `--include-possible` for the old behaviour. An incomplete scan always exits 2.
 - From the command line, pass answers with `--profile profile.yaml` (keys as in `rulepack/applicability.yaml`).
 
-## Evidence packs, schedules and cases
+## Evidence packs and cases
 
 - **Signed evidence pack:** Export → *Signed evidence pack*. Anyone can check it offline; get the public key separately from `/pack/public-key`:
 
@@ -131,44 +131,26 @@ dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
 ```
 
   The signing key is created on first use next to the database (`signing-key.pem`, readable only by the app) or read from `DPDP_SIGNING_KEY`. Back it up.
-- **Repeat a scan** daily, weekly or monthly from the report header. Set `DPDP_SCHEDULER=0` to turn the scheduler off.
 - **Needs attention** on the home page (and `/alerts.json`) lists expiring evidence, documents awaiting review, new issues, lost scope and cases about to be due.
 - **Cases** track grievances, rights requests, breaches and consent withdrawals with their legal clocks. Tickets go to `DPDP_TICKET_WEBHOOK_URL` only after approval.
 
-## Scan types and scores
+## Scan types, modes and the Compliance Score
 
-When you scan a website you choose **"Is this your organisation's website?"**
+- **Is this your organisation's website?** *No, just check it* (public check: only you and Admins see it, never counted in
+  the overview) or *Yes, it's ours* (counts in the overview and adds the paperwork checklist).
+- **How thorough?** Quick (screening, no rating or release decision), **Standard** (default) or Deep (expanded scope,
+  explicit confirmation, own sources only). The form shows what will be read, skipped and kept before anything runs.
+- Every scan is started by a person. Scheduled scanning is switched off.
 
-- **No, just check it** (default): any website. You get a **Compliance score** only. Only you see the result, and it never counts in the organisation's dashboard. Every role except Viewer can do this.
-- **Yes, it's ours**: also shows the **Paperwork checklist** and counts in the dashboard. Admin and Engineering Manager can add new targets; others run registered sources.
+Each report shows the **Compliance Score** (points earned by passed checks out of those available), **Assessment
+Coverage** (checks with a conclusive pass or fail), the **Release Gate** (Fail, Insufficient evidence or Pass, with the
+reason) and, separately, **Evidence Readiness** for paperwork. Reviews and untested checks stay outstanding; a review is
+never a failure and a dismissal never earns points. Ratings appear only with at least 80% coverage. See
+[specs/06-points.md](specs/06-points.md) for the full model and worked examples. Based on the checks in this
+assessment. This is not a certification.
 
-**The score.** Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. Score = points earned ÷ points possible.
-
-| Result | Points |
-|---|---|
-| Passed | Earned |
-| To fix | 0 |
-| To review | 0 until a Compliance Manager or Engineering Manager decides; "Not an issue" (with a reason, audited) earns the points |
-| Not checked | Left out, but always shown. If more than a quarter could not run there is no score |
-| Not applicable | Left out |
-
-100 means nothing left to fix or review. Any open Critical issue keeps the label at **Needs work**. Good is 80+, Fair 60–79. A separate **Release check** fails while a Critical issue is open. The **Paperwork checklist** ("8 of 27 done") covers records no scan can see and never changes the score. Full rules: `specs/06-points.md`. The score is not legal advice or a certificate of compliance.
-
-## Reading a report
-
-Model 3.0 gives two independent results. A clean website can earn **100/100 Technical checks** while **Evidence readiness** asks you to complete the organisation profile.
-
-| Result | What changes it |
-|---|---|
-| Technical checks | A conclusive pass earns the rule weight once. Blocker and Critical carry 10 points, Major 6 and Minor 3. A confirmed failure earns zero. Critical or Blocker failures cap the rating at Needs work. |
-| Evidence readiness | Each applicable manual duty carries 10, 6 or 4 points according to its documented risk. A current attestation earns half and accepted proof earns full credit. Risk acceptance earns zero. Unknown or excluded duties cost nothing. |
-| Release gate | Any confirmed Critical or Blocker fails the gate. A new confirmed Major also fails on a comparable dashboard rescan. Partial, failed or unscored runs have no gate verdict. |
-
-Each result shows earned and available points. Select a check to see its observations, clause, impact and remediation. Review items, errors, inventory and untested checks stay outside the denominator. A reviewer can dismiss a single observation for this scan, without earning pass points. The next scan tests it again.
-
-Only like-for-like scans show a technical score change. The comparison uses the original scan results. The current report includes subsequent decisions and current evidence. JSON schema `dpdp-guard-report/2.0` exposes `readiness.technical`, `readiness.evidence`, `readiness.gate`, `readiness.checks` and `readiness.manual`. The top-level `score` mirrors the technical value. The old website-only field is retired. Rescan historical reports to use the new model.
-
-See [the scoring design, examples and vendor references](specs/06-points.md), [rule severity and outcomes](rulepack/rules.yaml) and [manual evidence weights](rulepack/obligations.yaml). These indicators support review and cannot establish legal compliance.
+Command line: `dpdp-guard scan --url https://example.in --mode standard --out report` exits 1 when the gate fails,
+2 for insufficient evidence or an incomplete scan, and 0 when it passes. `dpdp-guard validate-pack` checks the rule pack.
 
 ## Sign-in and roles (SSO)
 
