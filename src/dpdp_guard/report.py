@@ -9,6 +9,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import __version__, engine, rulepack
 from .scanners.repo import scan_repo
+from . import website_score
 from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
@@ -119,7 +120,7 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
-             detail=lambda m: None, site_settings=None) -> dict:
+             detail=lambda m: None, site_settings=None, activity=None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
@@ -145,7 +146,16 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     if site_url:
         progress("Crawling website")
         try:
-            w = scan_website(site_url, detail, site_settings)
+            def website_event(message):
+                if message.startswith("Testing "):
+                    progress(WEB_STEPS[1])
+                elif message in ("Comparing form fields with disclosures", "Preparing findings"):
+                    progress("Applying DPDP rules")
+                detail(message)
+                if activity is not None:
+                    activity(message)
+
+            w = scan_website(site_url, website_event, site_settings)
             inventory["website"] = w["inventory"]
             errors += w["errors"]
             website_section = w["website"]
@@ -161,8 +171,14 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         except Exception as e:
             errors.append(f"Website scan failed: {str(e).splitlines()[0][:300]}")
             status["website"] = {"state": "failed", "reason": str(e).splitlines()[0][:300]}
-        for st in WEB_STEPS:
-            outcome(st, "done" if status["website"]["state"] == "complete" else status["website"]["state"])
+        site_state = status["website"]["state"]
+        scope = inventory.get("website", {}).get("scope", {})
+        crawl = "failed" if site_state == "failed" else ("partial" if scope.get("failed") else "done")
+        outcome(WEB_STEPS[0], crawl)
+        journeys = (website_section or {}).get("observations", {}).get("journeys", {})
+        states = {journeys.get(k, {}).get("state") for k in ("reject", "preferences", "accept")}
+        consent = "failed" if "error" in states else ("done" if "completed" in states else "untested")
+        outcome(WEB_STEPS[1], consent)
     db_label = None
     if db_url:
         from .scanners.database import safe_label, scan_database
@@ -206,6 +222,10 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         # Website-only V1: coverage and outcome counts replace the legacy percentage and risk grade (WS-10.2)
         ev["score"], ev["risk"] = None, "UNGRADED"
         ev["summary"] = [s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
+    if site_url:
+        pack = rulepack.load()
+        ev["website_readiness"] = website_score.calculate(
+            results.get("website"), pack["rules"], engine.WEIGHT, pack["version"], run_state == "complete")
     return {
         "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "db_label": db_label, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),

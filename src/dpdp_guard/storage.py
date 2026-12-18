@@ -77,6 +77,10 @@ def db():
         _db = _conn()
         _db.executescript(SCHEMA)
         cols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
+        if "website_score" not in cols:
+            _db.execute("ALTER TABLE scans ADD COLUMN website_score INTEGER")
+        if "activity" not in cols:
+            _db.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
         if "step_log" not in cols:  # per-step outcomes confirmed by the server
             _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
         if "db_label" not in cols:
@@ -136,7 +140,7 @@ def get_scan(scan_id):
 
 def list_scans(limit=25):
     with _lock:
-        rows = db().execute("SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id "
+        rows = db().execute("SELECT id, created_at, label, status, score, risk, website_score, site_url, repo_url, summary, parent_id "
                             "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:

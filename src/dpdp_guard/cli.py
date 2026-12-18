@@ -69,6 +69,10 @@ def main():
         cv = r["assessment"]["coverage"]
         print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
               f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
+    from . import points
+    pts = points.compute(r, r.get("assessment"))
+    print("Readiness points:", "no score (scan failed)" if pts["score"] is None
+          else f"{pts['score']}/100 · {pts['level']} · {pts['earned']} of {pts['total']} points earned")
     w = r.get("website") or {}
     if w.get("rules"):
         rc = w.get("rule_counts", {})

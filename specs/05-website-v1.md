@@ -104,3 +104,7 @@ summaries --to_engine--> only High-confidence Failed instances become DPDP engin
 * **Tracker classification.** The service list is a versioned dictionary. Unknown third parties are listed as
   third-party hosts, not as trackers.
 * **Security headers.** Only the landing response is evaluated, and only for presence, not effectiveness.
+
+## Website readiness integration
+
+Completed runs expose a separate `website_readiness` field. The nine eligible checks cover transport and headers, notice discovery and six consent and tracking rules. Only explicit Passed and Failed summaries enter the denominator. The numerator is the sum of the weights of Passed checks. Each rule counts once, using its highest confirmed failure severity or the configured default. Weights are Critical 8, Major 5 and Minor 2. Review items, exclusions from testing and advisory checks earn no credit. Muting an issue does not alter collected evidence. Partial and failed scans withhold the indicator. Compare only matching versions, settings, inspected URLs and scored rules. Earlier reports retain their original values.

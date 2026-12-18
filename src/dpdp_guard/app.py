@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, rulepack, storage, vault
+from .scanners.website import limits as _web_limits
 from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
 
 app = FastAPI(title="DPDP Guard")
@@ -48,7 +49,7 @@ AUTH_MODE = auth.mode()
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
 LOCAL_LOGIN = AUTH_MODE == "open" and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
-from .scanners.website import limits as _web_limits
+env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
 
 
@@ -217,12 +218,13 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
                           db_url=db_url, stop=stop, site_settings=site_settings,
                           detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
-                          progress=lambda m: storage.update_scan(scan_id, step=m),
+                          progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
         prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
+                           website_score=report.get("website_readiness", {}).get("score"),
                            summary=json.dumps(scan_summary(report)))
     except Exception as e:  # never leak token or database password
         msg = str(e).replace(token, "***") if token else str(e)
@@ -528,7 +530,8 @@ def status(scan_id: str):
     row = storage.get_scan(scan_id)
     if not row:
         raise HTTPException(404, "Scan not found")
-    return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "", "error": row["error"],
+    return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "",
+            "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
             "steps": row["step_log"]}
 
 

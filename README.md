@@ -50,7 +50,7 @@ lets you download it as a PDF or JSON report.
   - Inspects 10 pages by default (1 to 25, the start page included). It reports pages discovered, attempted, inspected, failed, omitted, excluded and blocked
   - Before-choice, Reject and Preferences journeys, each in its own clean browser session. The Accept journey runs only when approved
   - Each form's fields are compared with its notice and the linked privacy notice
-  - Website-only scans give no score; a run is Completed, Partial or Failed
+  - Website-only scans show a separate technical score for completed runs with eligible evidence. The legacy compliance grade stays off; a run is Completed, Partial or Failed
   - Public HTTPS only: private, local, metadata and IPv6-internal destinations are refused, redirects stay on approved hosts, and query strings are never stored
 - **Developer workflow:**
   - SARIF export
