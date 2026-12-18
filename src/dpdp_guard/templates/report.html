@@ -58,7 +58,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if r.meta.site_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}{% endif %}</div>
 <div class="muted small" style="margin-top:8px">Scanned {{ r.meta.scanned_at }}
 {%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} files{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
-{% if web %} · {{ (r.website or {}).get("rules", {})|length }} automated checks run{% else %} · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically{% endif %}{% if live and can('scan.schedule') and not r.meta.get('db_label') %}<form method="post" action="/scan/{{ scan_id }}/schedule" class="noprint sched"><label class="sr" for="every">Repeat every</label><select id="every" name="every_days" style="font:inherit;border:1px solid var(--line);border-radius:4px"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select> <button class="btn-link">Repeat this scan</button></form>{% endif %}
+{% if web %} · {{ (r.website or {}).get("rules", {})|length }} automated checks run{% else %} · {{ evaluated }} of {{ r.obligations|length }} requirements checked automatically{% endif %}{% if live and can('scan.schedule') and not r.meta.get('db_label') %}<form method="post" action="/scan/{{ scan_id }}/schedule" class="noprint sched"><label class="sr" for="every">Repeat every</label><select id="every" name="every_days" style="font:inherit;border:1px solid var(--line);border-radius:4px"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select> <button class="btn-link">Repeat this scan</button></form>{% endif %}
 <details class="small sdet" style="margin-top:6px" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
 <div class="muted xs" style="margin-top:6px">DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
 {{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}
@@ -69,7 +69,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Findings',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),] + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','DPDP duties',r.obligations|length),('evidence','Scan evidence',none)] %}
+{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Findings',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),] + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','Legal requirements',r.obligations|length),('evidence','Scan evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>
@@ -111,7 +111,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="muted xs" style="margin-top:4px">{{ e.categories|join(', ') }}</div>{% endif %}</td>
 {% if live %}<td class="noprint"><form method="post" action="/scan/{{ scan_id }}/suppress" class="nai"><input type="hidden" name="fingerprint" value="{{ f.fingerprint }}"><input type="hidden" name="reason"><button class="btn-link" type="submit">Not an issue</button></form></td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>
-<details {% if printable %}open{% endif %}><summary><b class="small">Related duties and legal references</b></summary>
+<details {% if printable %}open{% endif %}><summary><b class="small">Related legal requirements</b></summary>
 <div style="margin-top:8px">{{ refs(f0.ref, printable) }}</div>
 {% if f0.obligations %}<div class="small muted" style="margin-top:6px">Duties: {% for o in f0.obligations %}{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o }}">{{ o }}</a>{% else %}{{ o }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</details>
 {% if live %}<details class="noprint" style="margin-top:12px"><summary><b class="small">More actions</b></summary>
@@ -137,10 +137,10 @@ a.rowlink{color:var(--ink);font-weight:500}
 </section>
 
 <section class="panel" id="p-obligations" role="tabpanel" aria-labelledby="t-obligations" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">DPDP duties</h2>
+<h2 class="print-h">Legal requirements</h2>
 <div class="card">
 <div class="callout info" style="margin-bottom:20px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-<div>Each row is one duty the DPDP law places on your organisation. <b>Scan result</b> is what the automated checks saw. <b>Evidence status</b> combines it with your organisation profile and the evidence you have submitted: only <b>Proved</b> counts towards coverage; <b>Attested</b> and <b>Risk accepted</b> do not. <b>Upcoming</b> duties start later and are not yet counted. <b>Act Section</b> refers to the DPDP Act, 2023 and <b>Rules, Rule</b> to the DPDP Rules, 2025{% if live %}. Open a reference for the official gazette page, or a duty for the law text, checks and evidence{% endif %}.</div></div>
+<div>Each row is one legal requirement your organisation must meet. A website scan can check only some of them; the rest need your own records. <b>Scan result</b> is what the automated checks saw. <b>Evidence status</b> combines it with your organisation profile and the evidence you have submitted: only <b>Proved</b> counts towards coverage; <b>Attested</b> and <b>Risk accepted</b> do not. <b>Upcoming</b> duties start later and are not yet counted. <b>Act Section</b> refers to the DPDP Act, 2023 and <b>Rules, Rule</b> to the DPDP Rules, 2025{% if live %}. Open a reference for the official gazette page, or a duty for the law text, checks and evidence{% endif %}.</div></div>
 {% set seen = [] %}{% for o0 in r.obligations %}{% if o0.theme not in seen %}{% set _ = seen.append(o0.theme) %}
 <div class="obl-group"><h3>{{ o0.theme }}</h3>
 <div class="table-wrap"><table class="table"><thead><tr><th style="width:62px">Code</th><th>Duty</th><th style="width:28%">Law</th><th style="width:120px">Checked via</th><th style="width:150px">Scan result</th><th style="width:190px">Evidence status</th></tr></thead><tbody>
