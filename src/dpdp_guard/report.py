@@ -9,6 +9,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import __version__, engine, rulepack
 from .scanners.repo import scan_repo
+from . import website_score
 from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
@@ -118,10 +119,12 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
-             suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None) -> dict:
+             suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
+             detail=lambda m: None, site_settings=None, activity=None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
+    website_section = None
     if repo_url:
         progress("Downloading repository")
         try:
@@ -143,20 +146,39 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     if site_url:
         progress("Crawling website")
         try:
-            w = scan_website(site_url, progress)
-            n = len(w["inventory"].get("pages", []))
+            def website_event(message):
+                if message.startswith("Testing "):
+                    progress(WEB_STEPS[1])
+                elif message in ("Comparing form fields with disclosures", "Preparing findings"):
+                    progress("Applying DPDP rules")
+                detail(message)
+                if activity is not None:
+                    activity(message)
+
+            w = scan_website(site_url, website_event, site_settings)
             inventory["website"] = w["inventory"]
             errors += w["errors"]
-            if n:
+            website_section = w["website"]
+            state = {"Completed": "complete", "Partial": "partial", "Failed": "failed"}[w["state"]]
+            if state != "failed":
                 results["website"], targets["website"] = w, site_url
-                status["website"] = {"state": "complete", "pages_scanned": n}
-            else:
-                status["website"] = {"state": "empty", "reason": "No pages could be loaded"}
-        except Exception as e:
+            status["website"] = {"state": state, "pages_scanned": w["inventory"]["scope"]["inspected"]}
+            if w["reason"]:
+                status["website"]["reason"] = w["reason"]
+        except ValueError as e:  # invalid or out-of-scope input
             errors.append(f"Website scan failed: {e}")
             status["website"] = {"state": "failed", "reason": str(e)}
-        for st in WEB_STEPS:
-            outcome(st, "done" if status["website"]["state"] == "complete" else status["website"]["state"])
+        except Exception as e:
+            errors.append(f"Website scan failed: {str(e).splitlines()[0][:300]}")
+            status["website"] = {"state": "failed", "reason": str(e).splitlines()[0][:300]}
+        site_state = status["website"]["state"]
+        scope = inventory.get("website", {}).get("scope", {})
+        crawl = "failed" if site_state == "failed" else ("partial" if scope.get("failed") else "done")
+        outcome(WEB_STEPS[0], crawl)
+        journeys = (website_section or {}).get("observations", {}).get("journeys", {})
+        states = {journeys.get(k, {}).get("state") for k in ("reject", "preferences", "accept")}
+        consent = "failed" if "error" in states else ("done" if "completed" in states else "untested")
+        outcome(WEB_STEPS[1], consent)
     db_label = None
     if db_url:
         from .scanners.database import safe_label, scan_database
@@ -187,19 +209,29 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     ev = engine.evaluate(results, targets, suppressed or {})
     outcome("Applying DPDP rules", "done")
     incomplete = [k for k, v in status.items() if v["state"] != "complete"]
-    run_state = "incomplete" if incomplete or not status else "complete"
-    if run_state == "incomplete":
+    # complete: every target finished; partial: usable evidence with gaps; failed: nothing usable (WS-05, AC-20)
+    run_state = "complete" if status and not incomplete else ("partial" if results else "failed")
+    if run_state != "complete":
         names = {"repo": "repository", "website": "website", "database": "database"}
-        why = "; ".join(f"{names[k]}: {status[k]['reason']}" for k in incomplete) or "nothing was scanned"
+        why = "; ".join(f"{names[k]}: {status[k].get('reason', status[k]['state'])}" for k in incomplete) or "nothing was scanned"
         ev["score"], ev["risk"] = None, "INCOMPLETE"
-        ev["summary"] = [f"Scan incomplete ({why}). No result is given: missing evidence is not a pass. "
-                         f"Fix the problem and run the scan again."] + [
+        ev["summary"] = [f"Scan {'partial' if run_state == 'partial' else 'failed'} ({why}). Missing evidence is not a pass: "
+                         f"results below cover only what was checked."] + [
             s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
+    elif list(results) == ["website"]:
+        # Website-only V1: coverage and outcome counts replace the legacy percentage and risk grade (WS-10.2)
+        ev["score"], ev["risk"] = None, "UNGRADED"
+        ev["summary"] = [s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
+    if site_url:
+        pack = rulepack.load()
+        ev["website_readiness"] = website_score.calculate(
+            results.get("website"), pack["rules"], engine.WEIGHT, pack["version"], run_state == "complete")
     return {
         "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "db_label": db_label, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                  "scan_date": date.today().isoformat(), "targets": list(results),
-                 "run_state": run_state, "target_status": status},
+                 "run_state": run_state, "target_status": status, "schema": "dpdp-guard-report/1.10"},
+        **({"website": website_section} if website_section else {}),
         **ev, "inventory": inventory, "stats": stats, "errors": errors, "disclaimer": DISCLAIMER,
     }
 

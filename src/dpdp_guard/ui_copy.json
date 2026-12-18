@@ -7,8 +7,8 @@
   "Queued": {
    "id": "queued",
    "label": "Waiting to start",
-   "heading": "Waiting to scan {targets}",
-   "description": "Your scan is in the queue. It will start automatically."
+   "heading": "Scan queued",
+   "description": "Waiting for a scanner to become available."
   },
   "Downloading repository": {
    "id": "repo_download",
@@ -31,19 +31,19 @@
   "Crawling website": {
    "id": "site_visit",
    "label": "Visit website pages",
-   "heading": "Visiting pages on {site}",
-   "description": "We’re looking for a privacy notice and recording which trackers load before a visitor makes a choice."
+   "heading": "Inspecting website pages",
+   "description": "Connecting to {site}"
   },
   "Testing consent banner": {
    "id": "site_consent",
    "label": "Check consent banner",
-   "heading": "Checking the consent banner on {site}",
-   "description": "We’re looking for a Reject option. If we can select it, we’ll reload the page and check which trackers still load."
+   "heading": "Checking consent choices",
+   "description": "Looking for a banner and a Reject option on {site}."
   },
   "Applying DPDP rules": {
    "id": "evaluate",
    "label": "Prepare report",
-   "heading": "Preparing the report for {targets}",
+   "heading": "Preparing the report",
    "description": "We’re grouping matches and linking them to relevant DPDP duties."
   },
   "Done": {
@@ -141,8 +141,8 @@
    "review_hint": "Confirm where the library runs and what data it receives before adding it to the data inventory."
   },
   "WEB-SEC-001": {
-   "title": "The final page loaded without HTTPS",
-   "review_hint": "Verify the final address and whether the page redirects visitors to HTTPS."
+   "title": "A page or form destination uses HTTP",
+   "review_hint": "Check the landing page and the destination of each personal data form."
   },
   "WEB-SEC-002": {
    "title": "Some security headers are missing",

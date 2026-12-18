@@ -112,9 +112,9 @@ def test_database_stop_and_errors_hide_password(tmp_path):
     ev = threading.Event()
     ev.set()
     r = run_scan(db_url=_shop(tmp_path), stop=ev)
-    assert r["meta"]["run_state"] == "incomplete" and r["score"] is None
+    assert r["meta"]["run_state"] == "partial" and r["score"] is None
     bad = run_scan(db_url="postgresql://admin:Sup3rSecret@127.0.0.1:1/x")
-    assert bad["meta"]["run_state"] == "incomplete"
+    assert bad["meta"]["run_state"] == "failed"
     assert "Sup3rSecret" not in json.dumps(bad, default=list) and "admin" not in json.dumps(bad["errors"])
 
 

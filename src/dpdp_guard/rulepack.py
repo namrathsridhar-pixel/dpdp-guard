@@ -30,6 +30,7 @@ def load():
         "patterns": y("dictionaries/code_patterns.yaml"),
         "sdks": y("dictionaries/sdks.yaml"),
         "website": y("dictionaries/website.yaml"),
+        "website_v1": y("dictionaries/website_v1.yaml"),
         "applicability": y("applicability.yaml"),
         "checklists": y("evidence_checklists.yaml"),
         "cases": y("cases.yaml"),

@@ -1,0 +1,245 @@
+{
+ "settings": {
+  "page_limit": 10,
+  "accept_journey": true,
+  "preferences_journey": true,
+  "notice_url": "",
+  "exclude_paths": []
+ },
+ "limits": {
+  "default_pages": 10,
+  "page_cap": 25,
+  "page_timeout_ms": 30000,
+  "max_redirects": 5,
+  "max_requests": 600,
+  "time_budget_s": 300,
+  "sitemap_urls": 200,
+  "observe_ms": 2000
+ },
+ "approved_hosts": [
+  "acme.example",
+  "www.acme.example"
+ ],
+ "pages": [
+  {
+   "url": "https://acme.example/",
+   "path": "/",
+   "kind": "start",
+   "link_text": "",
+   "ok": true,
+   "status": 200,
+   "error": null,
+   "error_kind": null,
+   "text": "Create account Contact Privacy notice\nAcme Store\n\nHousehold goods delivered across India.\n\nWe use cookies for analytics only with your consent. Read our privacy notice.\n\nReject all Accept all Manage preferences",
+   "lang": "en",
+   "headers": {
+    "strict-transport-security": "",
+    "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+    "x-content-type-options": ""
+   },
+   "https": true,
+   "title": "Acme Store",
+   "forms": [],
+   "language_variants": [],
+   "inline_notices": []
+  },
+  {
+   "url": "https://acme.example/privacy.html",
+   "path": "/privacy.html",
+   "kind": "link",
+   "link_text": "privacy notice",
+   "ok": true,
+   "status": 200,
+   "error": null,
+   "error_kind": null,
+   "text": "Privacy notice\n\nWe collect your name, email address and phone number when you create an account. We use your email address and phone number for the purpose of delivering your orders and sending order updates.\n\nYou can withdraw your consent at any time from the privacy settings page at /privacy-settings or by writing to privacy@acme.example.\n\nYou have the right to access your personal data by writing to privacy@acme.example. You have the right to correction of your personal data through your account page at /account. You have the right to erasure of your personal data by writing to privacy@acme.example.\n\nYou may nominate another person to exercise your rights in the event of death or incapacity by writing to privacy@acme.example.\n\nOur Grievance Officer handles complaints. Contact the Grievance Officer at grievance@acme.example.\n\nOur Data Protection Officer can be reached at dpo@acme.example.\n\nIf you are not satisfied with our response, you may complain to the Data Protection Board of India at https://www.dpb.gov.in.\n\nWe share order details with our delivery partners only to deliver your orders. We retain account data for 3 years after your last order and then delete it. We protect your data with encryption and access controls.",
+   "lang": "en",
+   "headers": {},
+   "https": true,
+   "title": "Privacy notice",
+   "forms": [],
+   "language_variants": [],
+   "inline_notices": []
+  },
+  {
+   "url": "https://acme.example/contact.html",
+   "path": "/contact.html",
+   "kind": "link",
+   "link_text": "contact",
+   "ok": true,
+   "status": 200,
+   "error": null,
+   "error_kind": null,
+   "text": "Contact us\n\nWrite to support@acme.example.\n\nPrivacy notice",
+   "lang": "en",
+   "headers": {},
+   "https": true,
+   "title": "Contact",
+   "forms": [],
+   "language_variants": [],
+   "inline_notices": []
+  },
+  {
+   "url": "https://acme.example/signup.html",
+   "path": "/signup.html",
+   "kind": "link",
+   "link_text": "create account",
+   "ok": true,
+   "status": 200,
+   "error": null,
+   "error_kind": null,
+   "text": "Create account\nFull name  Email  Mobile number   Send me offers by email\n\nWe use your email address and phone number to deliver your orders. See our privacy notice.\n\nCreate account\nPrivacy notice",
+   "lang": "en",
+   "headers": {},
+   "https": true,
+   "title": "Create account",
+   "forms": [
+    {
+     "id": "f0-signup",
+     "method": "post",
+     "fields": [
+      {
+       "category": "name",
+       "label": "full_name"
+      },
+      {
+       "category": "email",
+       "label": "email"
+      },
+      {
+       "category": "phone",
+       "label": "phone"
+      }
+     ],
+     "checkboxes": [
+      {
+       "label": "Send me offers by email",
+       "checked": false
+      }
+     ],
+     "notice": "We use your email address and phone number to deliver your orders. See our privacy notice.",
+     "action_scheme": "https",
+     "action_host": "acme.example"
+    }
+   ],
+   "language_variants": [],
+   "inline_notices": []
+  }
+ ],
+ "notice_docs": [
+  {
+   "url": "https://acme.example/privacy.html",
+   "kind": "linked",
+   "inspected": true,
+   "text": "Privacy notice\n\nWe collect your name, email address and phone number when you create an account. We use your email address and phone number for the purpose of delivering your orders and sending order updates.\n\nYou can withdraw your consent at any time from the privacy settings page at /privacy-settings or by writing to privacy@acme.example.\n\nYou have the right to access your personal data by writing to privacy@acme.example. You have the right to correction of your personal data through your account page at /account. You have the right to erasure of your personal data by writing to privacy@acme.example.\n\nYou may nominate another person to exercise your rights in the event of death or incapacity by writing to privacy@acme.example.\n\nOur Grievance Officer handles complaints. Contact the Grievance Officer at grievance@acme.example.\n\nOur Data Protection Officer can be reached at dpo@acme.example.\n\nIf you are not satisfied with our response, you may complain to the Data Protection Board of India at https://www.dpb.gov.in.\n\nWe share order details with our delivery partners only to deliver your orders. We retain account data for 3 years after your last order and then delete it. We protect your data with encryption and access controls.",
+   "lang": "en"
+  },
+  {
+   "url": "https://acme.example/signup.html",
+   "kind": "inline",
+   "inspected": true,
+   "text": "We use your email address and phone number to deliver your orders. See our privacy notice.",
+   "lang": "en",
+   "page": "https://acme.example/signup.html",
+   "form": "f0-signup"
+  }
+ ],
+ "blocked": [],
+ "excluded": [],
+ "journeys": {
+  "before_choice": {
+   "state": "completed",
+   "pages": 4,
+   "requests": 4,
+   "services": [],
+   "third_party_hosts": [],
+   "cookies": []
+  },
+  "reject": {
+   "state": "completed",
+   "reason": "",
+   "control": "reject all",
+   "services": [],
+   "requests": 2,
+   "confirmed": true,
+   "persisted": true,
+   "third_party_hosts": [],
+   "cookies": []
+  },
+  "accept": {
+   "state": "completed",
+   "reason": "",
+   "control": "accept all",
+   "services": [
+    {
+     "name": "Google Analytics",
+     "host": "www.google-analytics.com",
+     "category": "analytics",
+     "phase": "immediate",
+     "page": "https://acme.example/",
+     "completed": true
+    },
+    {
+     "name": "Google Analytics",
+     "host": "www.google-analytics.com",
+     "category": "analytics",
+     "phase": "reload",
+     "page": "https://acme.example/",
+     "completed": true
+    }
+   ],
+   "requests": 4,
+   "confirmed": true,
+   "persisted": true,
+   "third_party_hosts": [],
+   "cookies": []
+  },
+  "preferences": {
+   "state": "completed",
+   "reason": "",
+   "control": "manage preferences",
+   "categories": [
+    {
+     "label": "analytics cookies",
+     "initial": false,
+     "necessary": false
+    },
+    {
+     "label": "strictly necessary",
+     "initial": true,
+     "necessary": true
+    }
+   ],
+   "saved": true,
+   "services": [],
+   "save_control": "save preferences",
+   "persisted": true
+  }
+ },
+ "banner": {
+  "found": true,
+  "location": "main",
+  "buttons": [
+   "privacy notice",
+   "reject all",
+   "accept all",
+   "manage preferences"
+  ]
+ },
+ "errors": [],
+ "scope": {
+  "discovered": 4,
+  "attempted": 4,
+  "inspected": 4,
+  "failed": 0,
+  "omitted": []
+ },
+ "start": {
+  "url": "https://acme.example/",
+  "ok": true,
+  "status": 200,
+  "error": null,
+  "error_kind": null,
+  "https": true
+ }
+}

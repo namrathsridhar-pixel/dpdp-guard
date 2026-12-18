@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, rulepack, storage, vault
+from .scanners.website import limits as _web_limits
 from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, to_sarif
 
 app = FastAPI(title="DPDP Guard")
@@ -45,6 +46,8 @@ _hits: dict[str, deque] = defaultdict(deque)
 PUBLIC = {"/healthz", "/login", "/auth/callback", "/logout"}
 AUTH_MODE = auth.mode()
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
+env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
+env.globals["web_cap"] = _web_limits()["page_cap"]
 
 
 @app.middleware("http")
@@ -170,17 +173,19 @@ def db_url_error(url: str) -> str | None:
     return None
 
 
-def _work(scan_id, repo_url, token, site_url, db_url=None):
+def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
     try:
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
-                          db_url=db_url, stop=stop,
-                          progress=lambda m: storage.update_scan(scan_id, step=m),
+                          db_url=db_url, stop=stop, site_settings=site_settings,
+                          detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
+                          progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
         prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
-        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report)
+        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"],
+                            website_score=report.get("website_readiness", {}).get("score"), report=report)
     except Exception as e:  # never leak token or database password
         msg = str(e).replace(token, "***") if token else str(e)
         if db_url:
@@ -202,7 +207,7 @@ def index(request: Request):
     runnable = [x for x in _visible_sources(u) if x["enabled"] and auth.can_source(
         u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])]
     return page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=schedules,
-                form={}, errors={}, runnable=runnable,
+                form={}, errors={}, runnable=runnable, idem=uuid.uuid4().hex,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
 
 
@@ -216,10 +221,44 @@ def _host(url: str) -> str:
 
 
 def website_url_error(url: str) -> str | None:
-    """A code-hosting link in the Website box is a user mistake (US-1.3)."""
+    """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
     if _host(url) in CODE_HOSTS:
         return "This looks like a code repository link. Choose 'GitHub repository' and paste it in the repository box, or enter the website address here."
+    from .scanners.website import prepare_url
+    try:
+        prepare_url(url)
+    except ValueError as e:
+        return str(e)
     return None
+
+
+def website_settings(form) -> tuple[dict, dict]:
+    """Approved website settings from a form: page limit (capped), consent journeys, optional notice URL."""
+    from .scanners.website import limits, prepare_url
+    lim, errors, out = limits(), {}, {}
+    raw = (form.get("page_limit") or "").strip()
+    if raw:
+        if not raw.isdigit() or not 1 <= int(raw) <= lim["page_cap"]:
+            errors["page_limit"] = f"Choose between 1 and {lim['page_cap']} pages"
+        else:
+            out["page_limit"] = int(raw)
+    out["accept_journey"] = form.get("accept_journey") in ("on", "1", "true")
+    if "preferences_journey" in form:
+        out["preferences_journey"] = form.get("preferences_journey") in ("on", "1", "true")
+    else:
+        out["preferences_journey"] = form.get("skip_preferences") not in ("on", "1", "true")
+    nu = (form.get("notice_url") or "").strip()
+    if nu:
+        try:
+            out["notice_url"] = prepare_url(nu)
+        except ValueError as e:
+            errors["notice_url"] = str(e)
+    ex = [x.strip() for x in (form.get("exclude_paths") or "").split(",") if x.strip()]
+    if any(not x.startswith("/") for x in ex):
+        errors["exclude_paths"] = "Paths start with /, separated by commas"
+    elif ex:
+        out["exclude_paths"] = ex[:20]
+    return out, errors
 
 
 def repo_url_error(url: str) -> str | None:
@@ -242,7 +281,12 @@ def legal_pdf(name: str):
 def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), token: str = Form(""),
           site_url: str = Form(""), db_url: str = Form(""), db_kind: str = Form("postgresql"), db_host: str = Form(""),
           db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
-          db_input: str = Form("fields")):
+          db_input: str = Form("fields"), idem: str = Form(""),
+          page_limit: str = Form(""), notice_url: str = Form(""), exclude_paths: str = Form(""),
+          accept_journey: str = Form(""), skip_preferences: str = Form("")):
+    form = {"page_limit": page_limit, "notice_url": notice_url, "exclude_paths": exclude_paths,
+            "accept_journey": accept_journey, "skip_preferences": skip_preferences}
+    idem = (idem or "")[:64]
     user = _need(request, "scan.database" if mode == "database" else "scan.run")
     _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
     repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
@@ -298,11 +342,31 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     elif mode == "repo":
         site_url = ""
     need = {"website": [site_url], "repo": [repo_url], "both": [site_url, repo_url]}.get(mode)
-    if need is None or not all(need):
-        raise HTTPException(400, "Fill in the URL(s) for the selected scan type")
-    err = (site_url and website_url_error(site_url)) or (repo_url and repo_url_error(repo_url))
-    if err:
-        raise HTTPException(400, err)
+    if need is None:
+        raise HTTPException(400, "Choose what to scan")
+    errors = {}
+    if mode in ("website", "both"):
+        errors["site_url"] = website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
+    if mode in ("repo", "both"):
+        errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the GitHub repository link"
+    web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
+    errors = {k: v for k, v in {**errors, **werr}.items() if v}
+    if errors:
+        scans = storage.list_scans()
+        for x in scans:
+            x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
+        keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url,
+                **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}}
+        resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=[],
+                    form=keep, errors=errors, runnable=[], idem=uuid.uuid4().hex,
+                    profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
+        resp.status_code = 400
+        return resp
+    from .scanners.website import prepare_url
+    site_url = prepare_url(site_url) if site_url else ""
+    prior = storage.scan_by_idem(idem)
+    if prior:  # the same submission again (double click or browser retry): one job only
+        return RedirectResponse(f"/scan/{prior}", status_code=303)
     if _rate_limited(request.client.host if request.client else "?"):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     label = " + ".join(x for x in (repo_url, site_url) if x)
@@ -311,9 +375,9 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     scan_id = uuid.uuid4().hex[:10]
     storage.create_scan(scan_id, repo_url, site_url, label, run_kind="run", initiated_by=user.get("id") or "",
-                        initiator=user["name"])
+                        initiator=user["name"], idem=idem, config_version=json.dumps(web_settings) if web_settings else "")
     storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x))
-    POOL.submit(_work, scan_id, repo_url or None, token, site_url or None)
+    POOL.submit(_work, scan_id, repo_url or None, token, site_url or None, None, web_settings or None)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
 
@@ -369,7 +433,9 @@ def status(scan_id: str):
     row = storage.get_scan(scan_id)
     if not row:
         raise HTTPException(404, "Scan not found")
-    return {"status": row["status"], "step": row["step"], "error": row["error"], "steps": row["step_log"]}
+    return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "",
+            "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
+            "steps": row["step_log"]}
 
 
 @app.post("/scan/{scan_id}/stop")
@@ -563,7 +629,7 @@ def alerts() -> list[dict]:
         if c.get("not_rechecked"):
             out.append({"level": "warn", "kind": "scope", "scan_id": row["id"],
                         "text": f"{len(c['not_rechecked'])} earlier issues on {row['label']} were not re-checked in the latest scan"})
-        if (row["report"] or {}).get("meta", {}).get("run_state") == "incomplete":
+        if (row["report"] or {}).get("meta", {}).get("run_state") not in (None, "complete"):
             out.append({"level": "bad", "kind": "incomplete", "scan_id": row["id"], "text": f"The latest scan of {row['label']} is incomplete"})
     for cs in storage.list_cases(open_only=True):
         if cs.get("due_at") and cs["due_at"] - time.time() < 24 * 3600:
@@ -754,7 +820,7 @@ def _source_job(src):
     st = src["settings"]
     secret = vault.open_sealed(storage.source_secret(src["id"])) if src["has_secret"] else ""
     if src["kind"] == "website":
-        return None, None, src["target"], None
+        return None, None, src["target"], None  # settings are passed separately (website_settings)
     if src["kind"] == "repo":
         return src["target"], secret or None, None, None
     url = build_db_url(st["db_kind"], st["host"], st.get("port", ""), st["database"], st["user"], secret)
@@ -815,7 +881,7 @@ def _work_source(scan_id, source_id, uid):
     except (RunRefused, ValueError) as e:
         storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
         return
-    _work(scan_id, repo, token, site, db_url)
+    _work(scan_id, repo, token, site, db_url, site_settings=src["settings"] if src["kind"] == "website" else None)
 
 
 def _refused(e: RunRefused):
@@ -862,6 +928,8 @@ def _source_from_form(form, can_secret):
         target = (form.get("url") or "").strip()
         errors.update({"url": website_url_error(target)} if target and website_url_error(target) else {} if target else {"url": "Enter the website address"})
         target = target if "://" in target else "https://" + target
+        settings, werr = website_settings(form)
+        errors.update(werr)
     elif kind == "repo":
         target = (form.get("url") or "").strip()
         errors.update({"url": repo_url_error(target)} if target and repo_url_error(target) else {} if target else {"url": "Enter the repository link"})
@@ -902,7 +970,8 @@ async def source_create(request: Request):
     form = await request.form()
     kind, name, target, settings, secret, errors = _source_from_form(form, auth.can(user, "source.credentials"))
     if errors:
-        keep = {k: form.get(k, "") for k in ("kind", "name", "url", "db_kind", "host", "port", "database", "user")}
+        keep = {k: form.get(k, "") for k in ("kind", "name", "url", "db_kind", "host", "port", "database", "user",
+                                              "page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}
         resp = page(request, "sources.html", sources=_visible_sources(user), error="", db_hosts=sorted(allowed_db_hosts()),
                     form=keep, errors=errors)
         resp.status_code = 400
@@ -1028,9 +1097,13 @@ def rerun(request: Request, scan_id: str, kind: str):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     new = uuid.uuid4().hex[:10]
     storage.create_scan(new, row["repo_url"], row["site_url"], row["label"], run_kind=kind, parent_id=scan_id,
-                        initiated_by=user.get("id") or "", initiator=user["name"])
+                        initiated_by=user.get("id") or "", initiator=user["name"], config_version=row.get("config_version") or "")
     storage.audit(user["name"], "scan.start", row["label"], f"{kind} · parent {scan_id}")
-    POOL.submit(_work, new, row["repo_url"] or None, None, row["site_url"] or None)
+    try:
+        prev_settings = json.loads(row.get("config_version") or "{}") if (row.get("config_version") or "").startswith("{") else None
+    except ValueError:
+        prev_settings = None
+    POOL.submit(_work, new, row["repo_url"] or None, None, row["site_url"] or None, None, prev_settings)
     return RedirectResponse(f"/scan/{new}", status_code=303)
 
 

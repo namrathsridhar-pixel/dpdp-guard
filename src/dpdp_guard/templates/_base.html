@@ -8,12 +8,53 @@
 <a class="brand" href="/"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--brand)" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/><path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></svg>
 <span>DPDP <b>Guard</b></span></a>
 {% block crumbs %}{% endblock %}
-{% if not printable %}<nav class="topnav">{% block nav %}<a href="/" class="btn btn-sm btn-primary">New scan</a>{% endblock %}
-{% if user %}{% if can and can('scan.run') or (user and user.grants) %}<a class="btn btn-sm" href="/sources">Sources</a>{% endif %}<a class="btn btn-sm" href="/cases">Cases</a><a class="btn btn-sm" href="/setup">Organisation</a>{% if can and (can('settings.databases') or can('scan.database')) %}<a class="btn btn-sm" href="/settings/databases">Databases</a>{% endif %}{% if can and can('audit.view') %}<a class="btn btn-sm" href="/audit">Audit log</a>{% endif %}{% if can and can('users.manage') %}<a class="btn btn-sm" href="/admin/users">Users</a>{% endif %}
-<span class="who" title="{{ user.roles|map('replace','_',' ')|join(', ') }}"><span><b>{{ user.name }}</b> · {{ (role_names or {}).get(user.roles[0], user.roles[0]|replace('_',' ')|title) if user.roles else 'no role' }}</span>{% if auth_mode == 'oidc' %}<a href="/logout">Sign out</a>{% endif %}</span>{% endif %}
-</nav>{% endif %}
+{% if not printable %}
+<nav class="topnav" aria-label="Main">
+  {% macro links() %}
+    <a href="/">Scans</a>
+    {% if can('scan.run') or user.grants %}<a href="/sources">Sources</a>{% endif %}
+    <a href="/cases">Cases</a>
+    {% if can('users.manage') %}<a href="/admin/users">Users</a>{% endif %}
+  {% endmacro %}
+  {% if user %}<div class="primary-links">{{ links() }}</div>{% endif %}
+  {% block nav %}{% endblock %}
+  {% if user %}
+  <details class="menu account">
+    <summary class="btn btn-sm"><span class="desktop-name">{{ user.name }}</span><span class="mobile-only">Menu</span> ▾</summary>
+    <div class="menu-list">
+      <div class="identity wrap"><b>{{ user.name }}</b>
+        <small>{% for role in user.roles %}{{ role_names.get(role, role) }}{{ ', ' if not loop.last }}{% else %}No organisation role{% endfor %}</small>
+      </div>
+      <div class="mobile-only">{{ links() }}</div>
+      <a href="/setup">Organisation</a>
+      {% if can('settings.databases') or can('scan.database') %}<a href="/settings/databases">Databases</a>{% endif %}
+      {% if can('audit.view') %}<a href="/audit">Audit log</a>{% endif %}
+      {% if auth_mode == 'oidc' %}<a href="/logout">Sign out</a>{% endif %}
+    </div>
+  </details>
+  {% endif %}
+</nav>
+{% endif %}
 </div></header>
 <main id="main" class="{% block mainclass %}container{% endblock %}">{% block content %}{% endblock %}</main>
-<footer class="foot container">DPDP Guard reports technical indicators mapped to the DPDP Act, 2023 and DPDP Rules, 2025. Not legal advice and not a certification of compliance.</footer>
+<footer class="foot container">DPDP Guard · Technical assessment only. No legal advice or certification.</footer>
+{% if user and not printable %}
+<script>
+document.querySelectorAll('.topnav a').forEach(link => {
+  if (link.pathname === location.pathname || (link.pathname === '/sources' && location.pathname.startsWith('/sources/')))
+    link.setAttribute('aria-current','page');
+});
+document.addEventListener('click', e => {
+  for (const menu of document.querySelectorAll('.topnav details[open]'))
+    if (!menu.contains(e.target)) menu.open = false;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') for (const menu of document.querySelectorAll('.topnav details[open]')) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
+</script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body></html>
