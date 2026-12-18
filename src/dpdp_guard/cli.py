@@ -71,8 +71,10 @@ def main():
               f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
     from . import points
     pts = points.compute(r, r.get("assessment"))
-    print("Readiness points:", "no score (scan failed)" if pts["score"] is None
-          else f"{pts['score']}/100 · {pts['level']} · {pts['earned']} of {pts['total']} points earned")
+    print(f"{pts['name']}:", pts["reason"] if pts["score"] is None
+          else f"{pts['score']}/100 · {pts['level']} · {pts['to_fix']} to fix · {pts['to_review']} to review · {pts['not_checked']} not checked")
+    if pts["gate"]:
+        print(f"Release check: {pts['gate']} ({pts['gate_reason']})")
     w = r.get("website") or {}
     if w.get("rules"):
         rc = w.get("rule_counts", {})

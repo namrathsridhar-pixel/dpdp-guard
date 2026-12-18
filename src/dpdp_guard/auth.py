@@ -33,6 +33,7 @@ APPROVER_ROLES = {CM, EM}        # BR-07: an Admin cannot grant these to themsel
 PERMISSIONS = {
     # Scanning (3.2)
     "scan.run": EXEC,
+    "scan.public_check": EXEC,                  # check any website; the result is visible only to whoever ran it
     "scan.database": EXEC,
     "scan.schedule": {ADMIN, EM},
     "settings.databases": {ADMIN, EM},          # allowed database hosts
@@ -114,6 +115,33 @@ def can_source(user: dict | None, perm: str, source_id: str) -> bool:
         return False
     roles = {g["role"] for g in user.get("grants", []) if g.get("scope_type") == "source" and g.get("scope_id") == source_id}
     return bool(roles & PERMISSIONS.get(perm, set()))
+
+
+def owns_scan(user: dict | None, row: dict) -> bool:
+    if not user:
+        return False
+    if user.get("id") and row.get("initiated_by"):
+        return str(row["initiated_by"]) == str(user["id"])
+    return bool(row.get("initiator")) and row.get("initiator") == user.get("name")
+
+
+def can_view_scan(user: dict | None, row: dict) -> bool:
+    """Who may see a scan, its report and every export of it. The one check for scan visibility.
+
+    Public website checks: only the person who ran them (and an Admin). Organisation scans: Admin, Compliance
+    Manager and Engineering Manager see all; everyone else sees scans they ran and scans of sources granted to them.
+    """
+    if not user or user.get("status", "active") != "active" or not row:
+        return False
+    roles = set(user.get("roles", []))
+    if ADMIN in roles or owns_scan(user, row):
+        return True
+    if row.get("scan_type") == "public":
+        return False
+    if roles & {CM, EM}:
+        return True
+    sid = row.get("source_id")
+    return bool(sid) and any(g.get("scope_type") == "source" and g.get("scope_id") == sid for g in user.get("grants", []))
 
 
 def source_ids(user: dict | None, perm: str) -> set[str] | None:

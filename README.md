@@ -135,18 +135,24 @@ dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
 - **Needs attention** on the home page (and `/alerts.json`) lists expiring evidence, documents awaiting review, new issues, lost scope and cases about to be due.
 - **Cases** track grievances, rights requests, breaches and consent withdrawals with their legal clocks. Tickets go to `DPDP_TICKET_WEBHOOK_URL` only after approval.
 
-## Readiness points
+## Scan types and scores
 
-Every scan gets a points score, like a resume score: each check is worth points, and the score is points earned out of points available.
+When you scan a website you choose **"Is this your organisation's website?"**
 
-| Check | Points |
+- **No, just check it** (default): any website. You get a **Website score** only. Only you see the result, and it never counts in the organisation's dashboard. Every role except Viewer can do this.
+- **Yes, it's ours**: also shows the **Paperwork checklist** and counts in the dashboard. Admin and Engineering Manager can add new targets; others run registered sources.
+
+**The score.** Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. Score = points earned ÷ points possible.
+
+| Result | Points |
 |---|---|
-| Critical or Blocker | 10 |
-| Major | 6 |
-| Minor | 3 |
-| Manual check (a process duty only a person can confirm) | 4 |
+| Passed | Earned |
+| To fix | 0 |
+| To review | 0 until a Compliance Manager or Engineering Manager decides; "Not an issue" (with a reason, audited) earns the points |
+| Not checked | Left out, but always shown. If more than a quarter could not run there is no score |
+| Not applicable | Left out |
 
-You earn a check's points when it passes on a rescan, when a Compliance Manager or Engineering Manager marks a website item **Not an issue** with a written reason (recorded in the audit log, and applied to that website's later scans), or when a manual check has an accepted document or an attestation. Accepting a risk earns no points. Checks the scan could not run are left out of the total and listed under **Not tested yet**; a failed scan has no score. 80+ is **Strong**, 60–79 **Fair**, below 60 **Needs work**. The **Earn more points** list on the Score tab orders the work by points gained. The score measures readiness evidence; it is not a legal opinion or a compliance certificate.
+100 means nothing left to fix or review. Any open Critical issue keeps the label at **Needs work**. Good is 80+, Fair 60–79. A separate **Release check** fails while a Critical issue is open. The **Paperwork checklist** ("8 of 27 done") covers records no scan can see and never changes the score. Full rules: `specs/06-points.md`. The score is not legal advice or a certificate of compliance.
 
 ## Sign-in and roles (SSO)
 

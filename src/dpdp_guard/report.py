@@ -332,7 +332,8 @@ def scan_summary(report: dict) -> dict:
     p = points.compute(report)
     out = {"run_state": meta.get("run_state"), "targets": sorted((meta.get("target_status") or {}).keys()),
            "issues": {k: v for k, v in report.get("severity_counts", {}).items() if v},
-           "score": p["score"], "earned": p["earned"], "total": p["total"]}
+           "score": p["score"], "level": p["level"], "earned": p["earned"], "possible": p["possible"],
+           "to_fix": p["to_fix"], "to_review": p["to_review"], "not_checked": p["not_checked"]}
     if w.get("rules"):
         scope = (w.get("observations") or {}).get("scope", {})
         out["website"] = {"state": w.get("run_state"), "pages": scope.get("inspected", 0),

@@ -1,14 +1,13 @@
-{# Manual checks: things no scanner can see. Each is worth points once evidence is accepted or confirmed. #}
-{% set M = pts.todo|selectattr('section','equalto','manual')|list + pts.done|selectattr('section','equalto','manual')|list %}
-{% set msec = pts.sections|selectattr('key','equalto','manual')|first %}
-{% set STATE = {'done':('Done','pass'),'todo':('To do','proc'),'pending':('Awaiting review','warn'),'risk':('Risk accepted','na')} %}
+{# Paperwork checklist: records no scan can see. Own organisation only; never part of the score. #}
+{% set W = pts.paperwork %}{% set M = W.open + W.finished %}
+{% set STATE = {'done':('Done','pass'),'todo':('To do','proc'),'pending':('Waiting for approval','warn'),'risk':('Risk accepted','na')} %}
 <div class="card">
-<div class="card-h"><div><h2>Manual checks</h2>
-<p class="muted small">Contracts, procedures and appointments cannot be seen in code or on a website. Each check is worth {{ 4 }} points: confirm it is in place, or upload a document a Compliance Manager accepts.</p></div>
-{% if msec %}<div class="mprog" style="flex:none"><b>{{ msec.done }}</b><span class="muted"> of {{ msec.count }} done</span><div class="bar" style="width:160px;margin-top:6px"><i style="width:{{ 100 * msec.done / msec.count if msec.count else 0 }}%;background:var(--pass)"></i></div><div class="xs muted" style="margin-top:4px">{{ msec.earned }} / {{ msec.total }} points</div></div>{% endif %}
+<div class="card-h"><div><h2>Paperwork checklist</h2>
+<p class="muted small">Contracts, procedures and appointments no scan can see. Tick each one off by confirming it is in place or uploading a document. This checklist is separate from the score.</p></div>
+{% if W.total %}<div class="mprog" style="flex:none"><b>{{ W.done }}</b><span class="muted"> of {{ W.total }} done</span><div class="bar" style="width:160px;margin-top:6px"><i style="width:{{ 100 * W.done / W.total }}%;background:var(--pass)"></i></div></div>{% endif %}
 </div>
-{% if not a.coverage.profile_complete %}<div class="callout info small" style="margin-bottom:12px"><div>Some checks may not apply to you. {% if live %}<a href="/setup">Answer the 12 profile questions</a>{% else %}Answer the organisation profile{% endif %} and checks that do not apply are removed from your total.</div></div>{% endif %}
-<div class="chips noprint" id="mf" role="group" aria-label="Filter manual checks" style="margin-bottom:10px">
+{% if not a.coverage.profile_complete %}<div class="callout info small" style="margin-bottom:12px"><div>Some checks may not apply to you. {% if live %}<a href="/setup">Answer the 12 profile questions</a>{% else %}Answer the organisation profile{% endif %} and items that do not apply to you are removed from this list.</div></div>{% endif %}
+<div class="chips noprint" id="mf" role="group" aria-label="Filter checklist" style="margin-bottom:10px">
 <button type="button" class="chip" aria-pressed="true" data-m="">All ({{ M|length }})</button>
 {% for k, v in STATE.items() %}{% set n = M|selectattr('state','equalto',k)|list|length %}{% if n %}<button type="button" class="chip" aria-pressed="false" data-m="{{ k }}">{{ v[0] }} ({{ n }})</button>{% endif %}{% endfor %}
 </div>
@@ -19,26 +18,26 @@
 <details class="act" data-m="{{ i.state }}"><summary>
 <span class="act-st st-{{ st[1] }}" aria-hidden="true">{% if i.state == 'done' %}✓{% elif i.state == 'pending' %}…{% else %}+{% endif %}</span>
 <span class="act-t"><b>{{ i.title }}</b><span class="act-m"><span class="mono">{{ i.obligation_id }}</span><span class="pill pill-{{ st[1] }}">{{ st[0] }}</span></span></span>
-<span class="gain{% if i.state == 'done' %} gain-done{% endif %}">{% if i.state == 'done' %}{{ i.earned }}{% else %}+{{ i.points }}{% endif %}<small>pts</small></span></summary>
+</summary>
 <div class="act-b">
-<p class="small"><b>What counts as evidence:</b> {{ i.evidence_hint }}</p>
+<p class="small"><b>Good enough proof:</b> {{ i.evidence_hint }}</p>
 {% if i.duty %}<p class="xs muted">Duty: {{ i.duty }}</p>{% endif %}
-{% if i.state == 'done' %}<p class="small" style="color:var(--pass)"><b>Done:</b> {{ i.how }}.</p>{% else %}<p class="small"><b>Next step:</b> {{ i.action }}.</p>{% endif %}
+{% if i.state == 'done' %}<p class="small" style="color:var(--pass)"><b>Done</b> ({{ i.how }}).</p>{% else %}<p class="small"><b>Next step:</b> {{ i.action }}.</p>{% endif %}
 {% if live and i.state in ('todo', 'risk') %}<div class="act-forms">
 {% if can('evidence.attest') %}<form method="post" action="/evidence/{{ i.obligation_id }}" class="act-form">
 <input type="hidden" name="kind" value="attestation"><input type="hidden" name="back" value="/scan/{{ scan_id }}#review">
 <label class="small" for="mat-{{ i.obligation_id }}"><b>Confirm it is in place</b></label>
 <textarea class="input" id="mat-{{ i.obligation_id }}" name="note" rows="2" minlength="10" required placeholder="What is in place, who owns it, where the record is kept"></textarea>
-<button class="btn btn-sm btn-primary">Confirm · +{{ i.points }} pts</button></form>{% endif %}
+<button class="btn btn-sm btn-primary">Confirm</button></form>{% endif %}
 {% if can('evidence.submit') %}<form method="post" action="/evidence/{{ i.obligation_id }}" enctype="multipart/form-data" class="act-form">
 <input type="hidden" name="kind" value="document"><input type="hidden" name="back" value="/scan/{{ scan_id }}#review">
-<label class="small" for="mup-{{ i.obligation_id }}"><b>Or upload a document</b> <span class="muted">(earns points once accepted)</span></label>
+<label class="small" for="mup-{{ i.obligation_id }}"><b>Or upload a document</b> <span class="muted">(counts once a Compliance Manager accepts it)</span></label>
 <input class="input" type="file" id="mup-{{ i.obligation_id }}" name="file" required accept=".pdf,.docx,.png,.jpg,.jpeg,.txt">
 <button class="btn btn-sm">Submit for review</button></form>{% endif %}
-{% if not can('evidence.attest') and not can('evidence.submit') %}<p class="small muted">Your role can view this check. A Compliance Manager, Engineering Manager or Contributor can complete it.</p>{% endif %}
+{% if not can('evidence.attest') and not can('evidence.submit') %}<p class="small muted">Your role can view this item. A Compliance Manager, Engineering Manager or Contributor can complete it.</p>{% endif %}
 </div>{% endif %}
 {% if live %}<a class="small" href="/scan/{{ scan_id }}/obligation/{{ i.obligation_id }}">Open the duty, law text and evidence history →</a>{% endif %}
 </div></details>{% endfor %}
 </div>{% endfor %}
-{% if not M %}<div class="empty"><div class="big">No manual checks</div>Every check that applies to you can be scanned automatically.</div>{% endif %}
+{% if not M %}<div class="empty"><div class="big">Nothing on the checklist</div>No paperwork items apply to this scan.</div>{% endif %}
 </div>

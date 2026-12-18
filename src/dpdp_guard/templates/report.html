@@ -50,7 +50,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="lbl">{{ kind }} scan · DPDP readiness report</div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><h1 class="wrap" style="font-size:26px;letter-spacing:-.02em">{{ host }}</h1>
 {% if incomplete %}<span class="risk INCOMPLETE">Scan {{ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
-{% if pts.score is not none %}<span class="mini-score" style="--c:{{ {'Strong':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'}[pts.level] }}"><b>{{ pts.score }}</b>/100 · {{ pts.level }}</span>{% endif %}</div>
+{% if pts.score is not none %}<span class="mini-score" style="--c:{{ {'Good':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'}[pts.level] }}"><b>{{ pts.score }}</b>/100 · {{ pts.level }}</span>{% if pts.to_fix or pts.to_review %}<span class="xs muted" style="margin-left:6px">{% if pts.to_fix %}{{ pts.to_fix }} to fix{% endif %}{% if pts.to_fix and pts.to_review %} · {% endif %}{% if pts.to_review %}{{ pts.to_review }} to review{% endif %}</span>{% endif %}{% endif %}</div>
 {% if r.meta.get('run_state') not in (None, 'complete') %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan {{ r.meta.get('run_state') }}: no overall result is given.</b> Missing evidence is never treated as a pass.<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason }}</li>{% endfor %}</ul></div></div>{% endif %}
 <div class="target">{% if r.meta.repo_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}{% endif %}
 {% if r.meta.repo_url and r.meta.site_url %}<span class="muted"> · </span>{% endif %}
@@ -69,7 +69,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set mopen = (pts.sections|selectattr('key','equalto','manual')|map(attribute='open')|first) or 0 %}{% set tabs = [('overview','Score',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),('review','Manual checks',mopen),('obligations','DPDP duties',r.obligations|length),('evidence','Scan evidence',none)] %}
+{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Score',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),] + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','DPDP duties',r.obligations|length),('evidence','Scan evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>
@@ -89,7 +89,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="fbox" id="fbox"><label class="sr" for="fsev">Severity</label><select id="fsev"><option value="ALL">All severities</option>{% for s in SEVS if gcount[s] %}<option value="{{ s }}">{{ s|title }} ({{ gcount[s] }})</option>{% endfor %}</select>
 {% if nsrc > 1 %}<label class="sr" for="fsrc">Source</label><select id="fsrc"><option value="all">All sources</option>{% if repo %}<option value="repo">Code</option>{% endif %}{% if web %}<option value="website">Website</option>{% endif %}{% if dbi %}<option value="database">Database</option>{% endif %}</select>{% endif %}</div>
 <span class="muted small" id="icount" aria-live="polite">{{ ordered|length }} issues · {{ issues|length }} matches</span></div>{% endif %}
-{% if not ordered %}<div class="empty">{% if incomplete %}<div class="big">Nothing was checked</div>The scan did not complete, so the absence of issues means nothing. See the notice at the top.{% else %}<div class="big">No issues detected in the checks that ran.</div>Duties that need manual evidence are listed under Manual review.{% endif %}</div>
+{% if not ordered %}<div class="empty">{% if incomplete %}<div class="big">Nothing was checked</div>The scan did not complete, so the absence of issues means nothing. See the notice at the top.{% else %}<div class="big">No issues detected in the checks that ran.</div>Duties that need paperwork are listed under Paperwork review.{% endif %}</div>
 {% else %}
 <div class="table-wrap"><table class="itable"><thead><tr><th class="c-sev" style="width:110px">Severity</th><th>Issue</th><th class="c-src" style="width:110px">Source</th><th style="width:90px">Matches</th></tr></thead><tbody id="ibody">
 {% for g in ordered %}{% set f0 = g.f %}<tr class="row" data-rid="{{ g.rid }}" data-sev="{{ f0.severity }}" data-tgt="{{ f0.target }}" data-q="{{ (ui_rule(g.rid,'title',f0.title) ~ ' ' ~ f0.title ~ ' ' ~ g.rid ~ ' ' ~ (g['items']|map(attribute='evidence')|map('tojson')|join(' ')))|lower }}">
@@ -132,8 +132,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% set mr = ui_copy.manual_review %}
 {% set manual = r.obligations|selectattr('status','equalto','MANUAL')|list %}
 <section class="panel" id="p-review" role="tabpanel" aria-labelledby="t-review" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">Manual checks</h2>
-{% include "_manual.html" %}
+<h2 class="print-h">Paperwork checklist</h2>
+{% if not pts.public %}{% include "_manual.html" %}{% endif %}
 </section>
 
 <section class="panel" id="p-obligations" role="tabpanel" aria-labelledby="t-obligations" {% if not printable %}hidden{% endif %}>
@@ -148,7 +148,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <td>{% if live %}<a class="rowlink" href="/scan/{{ scan_id }}/obligation/{{ o.id }}">{{ o.summary }}</a>{% else %}{{ o.summary }}{% endif %}
 <div class="muted xs">{% if lbl %}{{ lbl }} · {% endif %}Applies from {{ o.effective }}</div></td>
 <td>{{ refs(o.ref, printable) }}</td>
-<td class="small">{{ {'website':'Website','code':'Code','code+website':'Code + website','manual':'Manual review'}.get(o.check, o.check) }}</td>
+<td class="small">{{ {'website':'Website','code':'Code','code+website':'Code + website','manual':'Paperwork'}.get(o.check, o.check) }}</td>
 <td>{{ status(o.status) }}</td><td>{{ astatus(a.duties.get(o.id)) }}{% if a.duties.get(o.id) and a.duties[o.id].applicability.state == 'not_applicable' %}<div class="muted xs" style="margin-top:3px">{{ a.duties[o.id].applicability.ref }}</div>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}{% endfor %}
 </div>

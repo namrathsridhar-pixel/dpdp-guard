@@ -12,7 +12,8 @@ def test_workspace_controls_follow_role(env):
     for role in ("compliance_manager", "contributor", "viewer", "engineering_manager"):
         user = member(storage, role, [role])
         html = as_user(env, user["id"]).get("/").text
-        assert ('id="scanform"' in html) == (role == "engineering_manager")
+        assert ('id="scanform"' in html) == (role != "viewer")  # anyone who scans can check a website
+        assert ('name="scan_type" value="org"' in html) == (role == "engineering_manager")  # own targets: source.manage
         assert 'href="/admin/users"' not in html
         if role == "viewer":
             assert "Run scan" not in html

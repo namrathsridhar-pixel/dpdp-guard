@@ -22,52 +22,82 @@ def web_report(mutate=lambda o: None, run_state="complete"):
             "rule_status": {}, "findings": []}
 
 
-def test_clean_site_earns_all_website_points():
-    p = points.compute(web_report())
-    web = next(s for s in p["sections"] if s["key"] == "website")
-    assert web["earned"] == web["total"] > 0 and web["open"] == 0
-    assert p["total"] == web["total"] + 2 * points.MANUAL_PTS  # manual checks are available but not earned
-    assert p["score"] == round(100 * web["total"] / p["total"])
+MAJOR = ["WEB-SEC-001", "WEB-NOT-001", "WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-CON-001", "WEB-CON-002",
+         "WEB-CON-003", "WEB-CON-004", "WEB-CON-005", "WEB-DPO-001"]          # 6 points each
+MINOR = ["WEB-SEC-002", "WEB-NOT-005", "WEB-NOT-006", "WEB-CON-006", "WEB-GRV-001", "WEB-DPR-004"]  # 3 points each
 
 
-def test_failed_check_costs_its_points_and_fix_is_first():
-    def bad(o):
-        o["journeys"]["before_choice"]["services"] = [{"name": "Google Analytics", "host": "www.google-analytics.com",
-                                                       "category": "analytics", "phase": "before_choice",
-                                                       "page": "https://acme.example/", "completed": True}]
-    p = points.compute(web_report(bad))
-    top = p["todo"][0]
-    assert top["rule_id"] == "WEB-CON-001" and top["state"] == "fix" and top["points"] == points.PTS["MAJOR"]
-    assert top not in p["done"]
+def synth(outcomes=None, severity=None, run_state="complete"):
+    """A website report where every scored check passed, except the outcomes given."""
+    outcomes, severity = outcomes or {}, severity or {}
+    rules = {rid: {"summary": {"outcome": outcomes.get(rid, "Passed"), **({"severity": severity[rid]} if rid in severity else {})},
+                   "instances": []} for rid in MAJOR + MINOR}
+    return {"meta": {"site_url": "https://acme.example/", "run_state": run_state},
+            "website": {"rules": rules, "run_state": "Completed"},
+            "obligations": [{"id": "C2", "status": "MANUAL", "summary": "Consent fields", "theme": "Consent"},
+                            {"id": "G2", "status": "MANUAL", "summary": "Processor contracts", "theme": "Accountability"}]}
 
 
-def test_not_an_issue_decision_earns_points():
-    def bad(o):
-        o["pages"][0]["headers"] = {}
-    r = web_report(bad)
-    before = points.compute(r)
-    after = points.compute(r, decisions={"WEB-SEC-002": {"decision": "not_issue", "reason": "CDN sets them", "by": "CM"}})
-    assert after["earned"] == before["earned"] + points.PTS["MINOR"] and after["score"] > before["score"]
-    confirmed = points.compute(r, decisions={"WEB-SEC-002": {"decision": "confirmed", "reason": "", "by": "CM"}})
-    assert confirmed["earned"] == before["earned"]
+POSSIBLE = 6 * len(MAJOR) + 3 * len(MINOR)  # 84
 
 
-def test_manual_check_earns_points_only_with_accepted_evidence():
-    r = web_report()
+def test_example_c_clean_site_is_the_only_way_to_100():
+    p = points.compute(synth())
+    assert (p["score"], p["level"], p["to_fix"], p["to_review"], p["gate"]) == (100, "Good", 0, 0, "Passes")
+    assert p["name"] == "Website score" and p["possible"] == POSSIBLE
+
+
+def test_example_a_critical_issue_caps_the_label_and_fails_the_release_check():
+    r = synth({"WEB-SEC-001": "Failed", "WEB-SEC-002": "Failed", "WEB-CON-002": "Needs Review",
+               "WEB-NOT-003": "Needs Review", "WEB-NOT-006": "Needs Review", "WEB-CON-004": "Not Tested"},
+              severity={"WEB-SEC-001": "CRITICAL"})
+    p = points.compute(r)
+    assert (p["to_fix"], p["to_review"], p["not_checked"]) == (2, 3, 1)
+    assert p["level"] == "Needs work" and p["capped"] and p["score"] >= 60
+    assert p["gate"] == "Fails" and "1 Critical issue" in p["gate_reason"]
+    assert p["todo"][0]["rule_id"] == "WEB-SEC-001" and p["todo"][0]["points"] == 10
+    assert p["gain"] == 10 + 3 + 6 + 6 + 3
+
+
+def test_example_b_fixing_and_reviewing_raise_the_score():
+    before = points.compute(synth({"WEB-CON-002": "Needs Review", "WEB-SEC-002": "Failed"}))
+    after = points.compute(synth({"WEB-CON-002": "Needs Review", "WEB-SEC-002": "Failed"}),
+                           decisions={"WEB-CON-002": {"decision": "not_issue", "reason": "Strictly necessary", "by": "CM"}})
+    assert after["score"] > before["score"] and after["to_review"] == 0 and after["to_fix"] == 1
+    confirmed = points.compute(synth({"WEB-CON-002": "Needs Review"}),
+                               decisions={"WEB-CON-002": {"decision": "confirmed", "reason": "", "by": "CM"}})
+    assert confirmed["to_fix"] == 1 and confirmed["to_review"] == 0
+
+
+def test_items_to_review_cost_points_so_little_checked_never_means_100():
+    r = synth({rid: "Needs Review" for rid in MAJOR[2:] + MINOR})
+    p = points.compute(r)
+    assert p["score"] < 30 and p["to_review"] == len(MAJOR[2:] + MINOR)
+
+
+def test_100_is_impossible_while_anything_is_open():
+    many_minor = synth({"WEB-NOT-005": "Needs Review"})
+    p = points.compute(many_minor)
+    assert p["score"] < 100
+
+
+def test_too_many_checks_not_run_gives_no_score():
+    p = points.compute(synth({rid: "Not Tested" for rid in MAJOR[:5]}))  # 30 of 84 points
+    assert p["score"] is None and "could not run" in p["reason"] and p["gate"] is None
+    assert points.compute(synth({"WEB-SEC-002": "Not Tested"}))["score"] == 100  # a little left out is fine, and shown
+    assert points.compute(synth(run_state="failed"))["score"] is None
+
+
+def test_paperwork_is_a_checklist_and_never_changes_the_score():
+    r = synth()
     base = points.compute(r)
-    for status, gained in (("Attested", True), ("Proved (document)", True), ("Risk accepted", False), ("Needs evidence", False)):
-        a = {"duties": {"C2": {"status": status, "pending_review": 0}}}
-        assert (points.compute(r, a)["earned"] > base["earned"]) is gained, status
-    na = points.compute(r, {"duties": {"C2": {"status": "Not applicable"}}})
-    assert na["total"] == base["total"] - points.MANUAL_PTS  # not applicable leaves the total
-
-
-def test_untested_checks_are_not_counted_and_failed_runs_have_no_score():
-    def no_reject(o):
-        o["journeys"]["reject"] = {"state": "error", "reason": "timeout"}
-    p = points.compute(web_report(no_reject))
-    assert p["untested_points"] > 0 and any(i["state"] == "untested" for i in p["todo"])
-    assert points.compute(web_report(run_state="failed"))["score"] is None
+    attested = points.compute(r, {"duties": {"C2": {"status": "Attested"}}})
+    assert attested["score"] == base["score"] == 100
+    assert (base["paperwork"]["done"], base["paperwork"]["total"]) == (0, 2)
+    assert attested["paperwork"]["done"] == 1
+    assert points.compute(r, {"duties": {"C2": {"status": "Not applicable"}}})["paperwork"]["total"] == 1
+    assert points.compute(r, {"duties": {"C2": {"status": "Risk accepted"}}})["paperwork"]["done"] == 0
+    assert points.compute(r, public=True)["paperwork"]["total"] == 0
 
 
 def _noheaders():
@@ -87,7 +117,7 @@ def app(tmp_path, monkeypatch):
     return TestClient(app_mod.app), storage, app_mod
 
 
-def test_decision_and_attestation_raise_the_score_end_to_end(app, monkeypatch):
+def test_review_raises_the_score_and_paperwork_ticks_the_checklist(app, monkeypatch):
     c, storage, app_mod = app
     import dpdp_guard.report as report
     monkeypatch.setattr(report, "scan_website", lambda url, detail, settings: build_result(_noheaders(), "t"))
@@ -99,15 +129,17 @@ def test_decision_and_attestation_raise_the_score_end_to_end(app, monkeypatch):
     ok = c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "not_issue",
                                           "reason": "Headers are set by our CDN edge"}, follow_redirects=False)
     assert ok.status_code == 303
-    s1 = app_mod._points(storage.get_scan("w1")["report"])["score"]
+    p1 = app_mod._points(storage.get_scan("w1")["report"])
+    assert s0 < p1["score"]
     c.post("/evidence/C2", data={"kind": "attestation", "note": "Consent purposes reviewed by legal", "back": "/scan/w1#review"})
-    s2 = app_mod._points(storage.get_scan("w1")["report"])["score"]
-    assert s0 < s1 < s2
+    p2 = app_mod._points(storage.get_scan("w1")["report"])
+    assert p2["score"] == p1["score"] and p2["paperwork"]["done"] == p1["paperwork"]["done"] + 1  # checklist, not score
     assert any(a["action"] == "website_decision" for a in storage.audit_log())
     page = c.get("/scan/w1").text
-    assert "Readiness points" in page and "Earn more points" in page and "Manual checks" in page
+    assert "Website score" in page and "Earn more points" in page and "Paperwork checklist" in page
+    assert "Readiness points" not in page and "Manual checks" not in page
     c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "withdraw"})
-    assert app_mod._points(storage.get_scan("w1")["report"])["score"] < s2
+    assert app_mod._points(storage.get_scan("w1")["report"])["score"] == s0
 
 
 def test_viewer_cannot_decide(app, monkeypatch):

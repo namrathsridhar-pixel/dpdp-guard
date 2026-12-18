@@ -1,25 +1,25 @@
-"""Readiness points: an ATS-style score that rises as checks pass, issues are fixed or cleared, and manual checks
-are completed with evidence.
+"""Scoring, as in specs/06-points.md (plain-language spec).
 
-Every check is worth points (Critical 10, Major 6, Minor 3; each manual check 4). The score is earned / available,
-out of 100. Items that could not be tested are not available yet, so they neither earn nor lose points; they are
-listed with what they would be worth. Points are earned only by evidence:
-
-  * an automated check that passed on the latest scan;
-  * an issue an authorised reviewer marked "not an issue" with a reason (website checks; recorded and audited);
-  * a manual check with an accepted document or a confirmation (attestation) from an authorised person.
-
-A fix in code or on the website earns its points when a rescan sees it. Accepting a risk does not earn points.
-The score measures progress on DPDP Guard's checks; it is not a statement of compliance.
+* One score out of 100 for the automated checks (website, code, database). Each check is worth points by
+  severity: Critical/Blocker 10, Major 6, Minor 3. Score = points earned / points possible.
+* Passed earns the points. To fix earns 0. To review earns 0 until a person decides: "Not an issue" earns the
+  points, "Yes, it's a problem" moves it to To fix. Not checked and not applicable are left out, but the number
+  not checked is always shown, and if more than a quarter of the points could not be checked there is no score.
+* 100 is only possible with nothing to fix and nothing to review. Any open Critical/Blocker caps the label at
+  "Needs work". Labels: Good 80+, Fair 60-79, Needs work below 60.
+* The paperwork checklist (own organisation only) is "x of y done". It never changes the score.
+* The release check fails on any open Critical/Blocker. It is separate from the score.
+The score measures DPDP Guard's checks; it is not a statement of compliance.
 """
 from __future__ import annotations
 
 from . import rulepack
 
 PTS = {"BLOCKER": 10, "CRITICAL": 10, "MAJOR": 6, "MINOR": 3}
-MANUAL_PTS = 4
 SEV_ORDER = ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"]
-LEVELS = [(80, "Strong"), (60, "Fair"), (0, "Needs work")]
+LEVELS = [(80, "Good"), (60, "Fair"), (0, "Needs work")]
+CRITICAL = {"BLOCKER", "CRITICAL"}
+INCOMPLETE_SHARE = 0.25  # more than this share of points not checked: no score
 DONE_MANUAL = {"Proved (document)", "Attested", "Proved (system)"}
 
 
@@ -100,48 +100,74 @@ def _manual_items(report, assessment, guide):
             elif any(e["kind"] == "risk" for e in evs):
                 st = "Risk accepted"
         g = guide.get(o["id"], {})
-        item = {"key": "manual:" + o["id"], "section": "manual", "obligation_id": o["id"], "points": MANUAL_PTS,
-                "earned": 0, "title": g.get("question") or o.get("summary", o["id"]), "area": o.get("theme", ""),
+        item = {"key": "manual:" + o["id"], "section": "manual", "obligation_id": o["id"], "title": g.get("question") or o.get("summary", o["id"]), "area": o.get("theme", ""),
                 "evidence_hint": g.get("suggested_evidence") or "A document or record showing this duty is met",
                 "duty": o.get("summary", ""), "status": st, "pending": d.get("pending_review", 0)}
         if st in DONE_MANUAL:
-            item.update(state="done", earned=MANUAL_PTS, how=st)
+            item.update(state="done", how="Proved" if st.startswith("Proved") else "Confirmed")
         elif d.get("pending_review"):
-            item.update(state="pending", action="Evidence submitted: a Compliance Manager must accept it")
+            item.update(state="pending", action="Document uploaded: waiting for a Compliance Manager to accept it")
         elif st == "Risk accepted":
-            item.update(state="risk", action="Risk accepted: earns no points. Add evidence when the gap is closed")
+            item.update(state="risk", action="Risk accepted. Still open: add proof when the gap is closed")
         else:
-            item.update(state="todo", action="Upload evidence or confirm it is in place")
+            item.update(state="todo", action="Upload a document or confirm it is in place")
         out.append(item)
     return out
 
 
-SECTIONS = [("website", "Website checks"), ("code", "Code checks"), ("database", "Database checks"), ("manual", "Manual checks")]
+SECTIONS = [("website", "Website checks"), ("code", "Code checks"), ("database", "Database checks")]
+SCORE_NAME = {"website": "Website score", "code": "Code score", "database": "Database score"}
+RANK = {"fix": 0, "review": 1, "untested": 2}
 
 
-def compute(report: dict, assessment: dict | None = None, decisions: dict | None = None, guide: dict | None = None) -> dict:
-    items = _website_items(report, decisions or {}) + _code_items(report) + _manual_items(report, assessment, guide or {})
-    avail = [i for i in items if i["state"] != "untested"]
-    total, earned = sum(i["points"] for i in avail), sum(i["earned"] for i in avail)
+def compute(report: dict, assessment: dict | None = None, decisions: dict | None = None, guide: dict | None = None,
+            public: bool = False) -> dict:
+    public = public or report.get("meta", {}).get("scan_type") == "public"
+    checks = _website_items(report, decisions or {}) + _code_items(report)
+    counted = [i for i in checks if i["state"] != "untested"]
+    possible, earned = sum(i["points"] for i in counted), sum(i["earned"] for i in counted)
+    unchecked = sum(i["points"] for i in checks if i["state"] == "untested")
+    to_fix = [i for i in checks if i["state"] == "fix"]
+    to_review = [i for i in checks if i["state"] == "review"]
+    not_checked = [i for i in checks if i["state"] == "untested"]
+    critical_open = [i for i in to_fix if i.get("severity") in CRITICAL]
     failed_run = report.get("meta", {}).get("run_state") == "failed"
-    score = round(100 * earned / total) if total and not failed_run else None
+    reason = None
+    if failed_run:
+        reason = "The scan failed. Fix the problem shown and rescan."
+    elif not possible:
+        reason = "Nothing could be checked. Rescan."
+    elif unchecked > INCOMPLETE_SHARE * (possible + unchecked):
+        reason = "Too many checks could not run. Rescan to get a score."
+    score = None if reason else round(100 * earned / possible)
+    if score == 100 and (to_fix or to_review):  # 100 means nothing left to do
+        score = 99
+    lvl = None if score is None else ("Needs work" if critical_open else level(score))
     sections = []
     for key, label in SECTIONS:
-        xs = [i for i in items if i["section"] == key]
-        if not xs:
-            continue
-        av = [i for i in xs if i["state"] != "untested"]
-        t, e = sum(i["points"] for i in av), sum(i["earned"] for i in av)
-        sections.append({"key": key, "label": label, "total": t, "earned": e, "score": round(100 * e / t) if t else None,
-                         "open": sum(i["state"] in ("fix", "review", "todo", "pending", "risk") for i in xs),
-                         "done": sum(i["earned"] > 0 for i in xs), "untested": sum(i["state"] == "untested" for i in xs),
-                         "count": len(xs)})
-    rank = {"fix": 0, "review": 1, "todo": 2, "pending": 3, "risk": 4, "untested": 5}
-    todo = sorted((i for i in items if i["state"] in rank),
-                  key=lambda i: (rank[i["state"]] if i["section"] != "manual" else 2, -i["points"],
-                                 SEV_ORDER.index(i.get("severity") or "INFO") if i.get("severity") in SEV_ORDER else 9))
-    return {"score": score, "level": level(score), "earned": earned, "total": total, "sections": sections,
-            "todo": todo, "done": [i for i in items if i["earned"] > 0], "untested_points": sum(i["points"] for i in items if i["state"] == "untested"),
-            "site": _site_key(report),
-            "method": "Each check is worth points: Critical 10, Major 6, Minor 3, manual check 4. Score = points earned / "
-                      "points available. Untested checks are not counted until a scan can test them."}
+        xs = [i for i in checks if i["section"] == key]
+        if xs:
+            av = [i for i in xs if i["state"] != "untested"]
+            sections.append({"key": key, "label": label, "possible": sum(i["points"] for i in av),
+                             "earned": sum(i["earned"] for i in av), "passed": sum(i["earned"] > 0 for i in xs),
+                             "fix": sum(i["state"] == "fix" for i in xs), "review": sum(i["state"] == "review" for i in xs),
+                             "not_checked": sum(i["state"] == "untested" for i in xs), "count": len(xs)})
+    keys = [s["key"] for s in sections]
+    name = SCORE_NAME[keys[0]] if len(keys) == 1 else "Scan score"
+    todo = sorted((i for i in checks if i["state"] in RANK),
+                  key=lambda i: (RANK[i["state"]], -i["points"], SEV_ORDER.index(i["severity"]) if i.get("severity") in SEV_ORDER else 9))
+    paper = [] if public else _manual_items(report, assessment, guide or {})
+    pdone = [i for i in paper if i["state"] == "done"]
+    gate = None if reason else ("Fails" if critical_open else "Passes")
+    return {"score": score, "level": lvl, "name": name, "reason": reason, "earned": earned, "possible": possible,
+            "capped": bool(critical_open) and score is not None and level(score) != "Needs work",
+            "to_fix": len(to_fix), "to_review": len(to_review), "not_checked": len(not_checked),
+            "gain": sum(i["points"] for i in to_fix + to_review), "sections": sections, "todo": todo,
+            "passed": [i for i in checks if i["earned"] > 0], "gate": gate,
+            "gate_reason": (f"{len(critical_open)} Critical issue{'s' if len(critical_open) != 1 else ''} to fix" if critical_open
+                            else "No Critical issues in what was checked") if gate else None,
+            "paperwork": {"items": paper, "done": len(pdone), "total": len(paper),
+                          "open": [i for i in paper if i["state"] != "done"], "finished": pdone},
+            "public": public, "site": _site_key(report),
+            "method": "Each check is worth points: Critical 10, Major 6, Minor 3. Score = points earned / points possible. "
+                      "Checks that could not run are left out but always shown. 100 means nothing left to fix or review."}

@@ -221,7 +221,9 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
                           progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
-        prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
+        report.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
+        prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"), row.get("scan_type") or "org",
+                                     row.get("initiated_by") or row.get("initiator") or "")
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
                            website_score=report.get("website_readiness", {}).get("score"),
@@ -235,9 +237,13 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
         STOPS.pop(scan_id, None)
 
 
+def _my_scans(user):
+    return [s for s in storage.list_scans() if auth.can_view_scan(user, s)]
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    scans = storage.list_scans()
+    scans = _my_scans(_user(request))
     for s in scans:
         s["when"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M")
     schedules = storage.list_schedules()
@@ -256,15 +262,16 @@ def _dashboard(scans, live=12):
     """Live points for the latest scans (reviewer decisions and manual evidence count at once)."""
     latest, actions = {}, []
     for s in scans[:live]:
+        s["public"] = s.get("scan_type") == "public"
         s["kind"] = "website" if s.get("site_url") and not s.get("repo_url") else ("repo" if s.get("repo_url") and not s.get("site_url") else "mixed")
         if s["status"] != "done":
             continue
-        row = storage.get_scan(s["id"])
+        row = _tag(storage.get_scan(s["id"]))
         p = _points(row["report"] or {})
-        s["pts"] = {k: p[k] for k in ("score", "level", "earned", "total")}
-        s["open"] = sum(i["state"] != "untested" for i in p["todo"])
-        s["gain"] = sum(i["points"] for i in p["todo"] if i["state"] != "untested")
-        if s["label"] not in latest:
+        s["pts"] = {k: p[k] for k in ("score", "level", "name", "to_fix", "to_review", "not_checked")}
+        s["open"] = p["to_fix"] + p["to_review"]
+        s["gain"] = p["gain"]
+        if s["label"] not in latest and not s["public"]:  # public checks never count in the organisation's dashboard
             latest[s["label"]] = s
             actions += [{**i, "scan_id": s["id"], "target": s["label"]} for i in p["todo"] if i["state"] in ("fix", "review")][:6]
     actions.sort(key=lambda i: -i["points"])
@@ -346,12 +353,16 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
           db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
           db_input: str = Form("fields"), idem: str = Form(""),
           page_limit: str = Form(""), notice_url: str = Form(""), exclude_paths: str = Form(""),
-          accept_journey: str = Form(""), skip_preferences: str = Form("")):
+          accept_journey: str = Form(""), skip_preferences: str = Form(""), scan_type: str = Form("public")):
     form = {"page_limit": page_limit, "notice_url": notice_url, "exclude_paths": exclude_paths,
             "accept_journey": accept_journey, "skip_preferences": skip_preferences}
     idem = (idem or "")[:64]
-    user = _need(request, "scan.database" if mode == "database" else "scan.run")
-    _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
+    scan_type = "public" if mode == "website" and scan_type != "org" else "org"
+    if scan_type == "public":  # check any website; only the person who ran it sees the result
+        user = _need(request, "scan.public_check")
+    else:
+        user = _need(request, "scan.database" if mode == "database" else "scan.run")
+        _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
     repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
     if mode == "database":
         # Never echo the password or the pasted string back to the page.
@@ -383,7 +394,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
             if err:
                 errors["db_host" if db_input != "url" else "db_url"] = err
         if errors:
-            scans = storage.list_scans()
+            scans = _my_scans(user)
             for x in scans:
                 x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
             resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(),
@@ -415,10 +426,10 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
-        scans = storage.list_scans()
+        scans = _my_scans(user)
         for x in scans:
             x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
-        keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url,
+        keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
                 **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}}
         resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=[],
                     form=keep, errors=errors, runnable=[], idem=uuid.uuid4().hex,
@@ -434,20 +445,36 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     label = " + ".join(x for x in (repo_url, site_url) if x)
     dup = storage.running_scan("", label)
-    if dup:
+    if dup and auth.can_view_scan(user, storage.get_scan(dup)):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     scan_id = uuid.uuid4().hex[:10]
     storage.create_scan(scan_id, repo_url, site_url, label, run_kind="run", initiated_by=user.get("id") or "",
-                        initiator=user["name"], idem=idem, config_version=json.dumps(web_settings) if web_settings else "")
-    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x))
+                        initiator=user["name"], idem=idem, scan_type=scan_type, config_version=json.dumps(web_settings) if web_settings else "")
+    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type})")
     POOL.submit(_work, scan_id, repo_url or None, token, site_url or None, None, web_settings or None)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
 
-def _done(scan_id):
+def _scan(request: Request, scan_id: str) -> dict:
+    """The scan, if this user may see it. Hidden scans answer 404 so their existence is not revealed."""
     row = storage.get_scan(scan_id)
-    if not row:
+    if not row or not auth.can_view_scan(_user(request), row):
         raise HTTPException(404, "Scan not found")
+    _tag(row)
+    return row
+
+
+def _tag(row):
+    """Older reports predate scan types; the scan row is the source of truth."""
+    if isinstance(row.get("report"), dict):
+        meta = row["report"].setdefault("meta", {})
+        meta["scan_type"] = row.get("scan_type") or "org"
+        meta["owner"] = row.get("initiated_by") or row.get("initiator") or ""
+    return row
+
+
+def _done(scan_id, request: Request):
+    row = _scan(request, scan_id)
     if row["status"] != "done":
         raise HTTPException(409, "Scan not finished")
     return row
@@ -465,9 +492,7 @@ def _assess(report):
 
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
 def view(request: Request, scan_id: str):
-    row = storage.get_scan(scan_id)
-    if not row:
-        raise HTTPException(404, "Scan not found")
+    row = _scan(request, scan_id)
     if row["status"] != "done":
         return page(request, "progress.html", job=row, scan_id=scan_id,
                     steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))), targets=_targets(row))
@@ -476,10 +501,20 @@ def view(request: Request, scan_id: str):
                                     can=lambda p: auth.can(u, p), decisions=_decisions(row["report"]), auth_mode=AUTH_MODE))
 
 
-def _decisions(report):
+def _decision_key(report):
+    """Review decisions apply to that website for the organisation. Decisions on a public check stay with the
+    person who ran it, so they never change the organisation's own scans."""
     from urllib.parse import urlparse
-    site = (urlparse((report or {}).get("meta", {}).get("site_url") or "").hostname or "").lower()
-    return storage.web_decisions(site) if site else {}
+    meta = (report or {}).get("meta", {})
+    site = (urlparse(meta.get("site_url") or "").hostname or "").lower()
+    if not site:
+        return ""
+    return f"public:{meta.get('owner', '')}:{site}" if meta.get("scan_type") == "public" else site
+
+
+def _decisions(report):
+    key = _decision_key(report)
+    return storage.web_decisions(key) if key else {}
 
 
 def _points(report):
@@ -492,7 +527,7 @@ def _points(report):
 def web_decision(request: Request, scan_id: str, rule_id: str = Form(...), decision: str = Form(...), reason: str = Form("")):
     """Reviewer decision on a website check: not an issue (earns its points), confirmed issue, or withdraw."""
     user = _need(request, "finding.not_issue")
-    row = storage.get_scan(scan_id)
+    row = _scan(request, scan_id)
     if not row or row["status"] != "done":
         raise HTTPException(404, "Scan not found")
     rule = ((row["report"].get("website") or {}).get("rules") or {}).get(rule_id)
@@ -504,7 +539,7 @@ def web_decision(request: Request, scan_id: str, rule_id: str = Form(...), decis
     if decision == "not_issue" and len(reason) < 10:
         raise HTTPException(400, "Explain why this is not an issue (at least 10 characters)")
     from urllib.parse import urlparse
-    site = (urlparse(row["report"]["meta"].get("site_url") or "").hostname or "").lower()
+    site = _decision_key(row["report"])
     storage.set_web_decision(site, rule_id, None if decision == "withdraw" else decision, reason, user["name"])
     storage.audit(user["name"], "website_decision", f"{site} {rule_id}", f"{decision}: {reason}"[:300])
     return RedirectResponse(f"/scan/{scan_id}#score", status_code=303)
@@ -513,7 +548,7 @@ def web_decision(request: Request, scan_id: str, rule_id: str = Form(...), decis
 @app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)
 def obligation(request: Request, scan_id: str, oid: str):
     """US-2.4: law quote -> linked checks -> evidence (Step 18: guided evidence)."""
-    r = _done(scan_id)["report"]
+    r = _done(scan_id, request)["report"]
     o = next((o for o in r["obligations"] if o["id"] == oid), None)
     if not o:
         raise HTTPException(404, "Obligation not found")
@@ -526,10 +561,8 @@ def obligation(request: Request, scan_id: str, oid: str):
 
 
 @app.get("/scan/{scan_id}/status")
-def status(scan_id: str):
-    row = storage.get_scan(scan_id)
-    if not row:
-        raise HTTPException(404, "Scan not found")
+def status(request: Request, scan_id: str):
+    row = _scan(request, scan_id)
     return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "",
             "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
             "steps": row["step_log"]}
@@ -537,7 +570,9 @@ def status(scan_id: str):
 
 @app.post("/scan/{scan_id}/stop")
 def stop_scan(request: Request, scan_id: str):
-    _need(request, "scan.run")
+    _scan(request, scan_id)
+    if not (auth.can(_user(request), "scan.run") or auth.can(_user(request), "scan.public_check")):
+        raise HTTPException(403, "Your role does not allow this (scan.run)")
     """Stop button: the database scanner finishes the table it is on and stops; the report is marked incomplete."""
     ev = STOPS.get(scan_id)
     if ev:
@@ -549,7 +584,7 @@ def stop_scan(request: Request, scan_id: str):
 def exclude(request: Request, scan_id: str, rule_id: str = Form(...), reason: str = Form("")):
     """Exclude every match of one rule on this target from future scans. A reason is required (audit note)."""
     user = _need(request, "finding.exclude")
-    row = _done(scan_id)
+    row = _done(scan_id, request)
     f = next((f for f in row["report"]["findings"] if f["rule_id"] == rule_id), None)
     if not f:
         raise HTTPException(404, "Issue not found")
@@ -563,7 +598,7 @@ def exclude(request: Request, scan_id: str, rule_id: str = Form(...), reason: st
 @app.post("/scan/{scan_id}/suppress")
 def suppress(request: Request, scan_id: str, fingerprint: str = Form(...), reason: str = Form("")):
     user = _need(request, "finding.not_issue")
-    row = _done(scan_id)
+    row = _done(scan_id, request)
     f = next((f for f in row["report"]["findings"] if f["fingerprint"] == fingerprint), None)
     if not f:
         raise HTTPException(404, "Finding not found")
@@ -579,7 +614,7 @@ def _download(data, media, name):
 @app.get("/scan/{scan_id}/report.json")
 def report_json(request: Request, scan_id: str):
     _need(request, "report.technical")
-    r = _done(scan_id)["report"]
+    r = _done(scan_id, request)["report"]
     r["assessment"] = _assess(r)
     return _download(json.dumps(public_json(r), indent=2, default=list),
                      "application/json", f"dpdp-guard-{scan_id}.json")
@@ -588,14 +623,14 @@ def report_json(request: Request, scan_id: str):
 @app.get("/scan/{scan_id}/report.sarif")
 def report_sarif(request: Request, scan_id: str):
     _need(request, "report.technical")
-    return _download(json.dumps(to_sarif(_done(scan_id)["report"]), indent=2), "application/sarif+json",
+    return _download(json.dumps(to_sarif(_done(scan_id, request)["report"]), indent=2), "application/sarif+json",
                      f"dpdp-guard-{scan_id}.sarif")
 
 
 @app.get("/scan/{scan_id}/report.pdf")
 def report_pdf(request: Request, scan_id: str):
     _need(request, "report.pdf")
-    row = _done(scan_id)
+    row = _done(scan_id, request)
     r = row["report"]
     r["assessment"] = _assess(r)  # evidence changes after the scan, so the PDF is rendered fresh
     pdf = render_pdf(r)
@@ -607,7 +642,7 @@ def report_pdf(request: Request, scan_id: str):
 def evidence_pack(request: Request, scan_id: str):
     from . import pack
     user = _need(request, "pack.export")
-    r = _done(scan_id)["report"]
+    r = _done(scan_id, request)["report"]
     a = _assess(r)
     r["assessment"] = a
     files = {"report.json": json.dumps(public_json(r), indent=2, default=list).encode(),
@@ -635,7 +670,7 @@ def pack_public_key():
 @app.post("/scan/{scan_id}/schedule")
 def schedule_scan(request: Request, scan_id: str, every_days: int = Form(7)):
     user = _need(request, "scan.schedule")
-    row = _done(scan_id)
+    row = _done(scan_id, request)
     if row.get("db_label"):
         raise HTTPException(400, "Database scans cannot be scheduled from the web app: the connection string is never stored. "
                                  "Schedule the command-line scan in your own job runner instead.")
@@ -1171,9 +1206,7 @@ def rerun(request: Request, scan_id: str, kind: str):
     """Rescan a finished run or retry a failed one; the new run links to the original (AC-09)."""
     if kind not in ("rescan", "retry"):
         raise HTTPException(404)
-    row = storage.get_scan(scan_id)
-    if not row:
-        raise HTTPException(404, "Scan not found")
+    row = _scan(request, scan_id)
     if kind == "retry" and row["status"] != "error":
         raise HTTPException(409, "Only a failed scan can be retried")
     if kind == "rescan" and row["status"] == "running":

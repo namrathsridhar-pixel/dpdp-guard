@@ -1,102 +1,87 @@
 {% from "_ico.html" import ico %}
-{# ATS-style readiness points: score, section bars, "earn more points" actions, completed items. #}
+{# One score for the automated checks; open work always beside it; paperwork as a checklist (specs/06-points.md). #}
 {% set P = pts %}
-{% set lvl_c = {'Strong':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'} %}
+{% set lvl_c = {'Good':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'} %}
 {% set sc_c = lvl_c.get(P.level, 'var(--na)') %}
-{% set SEC_ICON = {'website':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>','code':'<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>','database':'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>','manual':'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'} %}
-{% set STATE = {'fix':('Fix','fail'),'review':('Review','warn'),'todo':('To do','proc'),'pending':('Awaiting review','warn'),'risk':('Risk accepted','na'),'untested':('Not tested','na')} %}
-{% set SECNAME = {'website':'Website','code':'Code','database':'Database','manual':'Manual check'} %}
+{% set SEC_ICON = {'website':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>','code':'<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>','database':'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>'} %}
+{% set STATE = {'fix':('To fix','fail'),'review':('To review','warn'),'untested':('Not checked','na')} %}
+{% set SECNAME = {'website':'Website','code':'Code','database':'Database'} %}
 {% set can_decide = live and can('finding.not_issue') %}
 
 <div class="card score-hero">
 {% if P.score is none %}
 <div class="score-ring" style="--v:0;--c:var(--na)"><div><b>—</b><small>no score</small></div></div>
-<div class="score-txt"><div class="lbl">Readiness points</div><h2 style="font-size:22px;margin-top:4px">No score yet</h2>
-<p class="muted" style="margin-top:6px">{% if incomplete %}The scan did not finish, so nothing could be counted. Fix the problem shown above and rescan.{% else %}No checks could be decided on this scan.{% endif %}</p></div>
+<div class="score-txt"><div class="lbl">{{ P.name }}</div><h2 style="font-size:22px;margin-top:4px">No score yet</h2>
+<p class="muted" style="margin-top:6px">{{ P.reason }}</p></div>
 {% else %}
-<div class="score-ring" style="--v:{{ P.score }};--c:{{ sc_c }}" role="img" aria-label="Score {{ P.score }} out of 100, {{ P.level }}"><div><b>{{ P.score }}</b><small>out of 100</small></div></div>
+<div class="score-ring" style="--v:{{ P.score }};--c:{{ sc_c }}" role="img" aria-label="{{ P.name }} {{ P.score }} out of 100, {{ P.level }}"><div><b>{{ P.score }}</b><small>out of 100</small></div></div>
 <div class="score-txt">
-<div class="lbl">Readiness points</div>
-<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:2px"><h2 style="font-size:26px;letter-spacing:-.02em;color:{{ sc_c }}">{{ P.level }}</h2><span class="muted">{{ P.earned }} of {{ P.total }} points earned</span></div>
-{% set gain = P.todo|rejectattr('state','equalto','untested')|map(attribute='points')|sum %}
-<p style="margin-top:6px;color:var(--ink-2)">{% if gain %}<b>{{ P.todo|rejectattr('state','equalto','untested')|list|length }} actions</b> can earn up to <b style="color:var(--pass)">+{{ gain }} points</b>. Start with the top of the list below.{% else %}Every available point is earned. Keep it there with scheduled rescans.{% endif %}</p>
-{% if P.untested_points %}<p class="xs muted" style="margin-top:4px">{{ P.untested_points }} points from checks that could not be tested are not counted yet.</p>{% endif %}
+<div class="lbl">{{ P.name }}</div>
+<h2 style="font-size:26px;letter-spacing:-.02em;color:{{ sc_c }};margin-top:2px">{{ P.level }}</h2>
+<p class="openline" style="margin-top:6px">{% if P.to_fix %}<span class="ol ol-fail">{{ P.to_fix }} to fix</span>{% endif %}{% if P.to_review %}<span class="ol ol-warn">{{ P.to_review }} to review</span>{% endif %}{% if P.not_checked %}<span class="ol ol-na">{{ P.not_checked }} not checked</span>{% endif %}{% if not (P.to_fix or P.to_review) %}<span class="ol ol-pass">Nothing to fix or review</span>{% endif %}</p>
+{% if P.capped %}<p class="small" style="margin-top:6px;color:var(--fail)">Shown as Needs work because a Critical issue is open.</p>{% endif %}
+{% if P.gain %}<p class="small" style="margin-top:6px;color:var(--ink-2)">Fix or review the items below to earn up to <b style="color:var(--pass)">+{{ P.gain }} points</b>.</p>{% endif %}
 </div>
 <div class="score-secs">
-{% for s in P.sections %}<div class="ssec"><div class="ssec-h"><span class="ssec-i">{{ ico(SEC_ICON[s.key]) }}</span><b>{{ s.label }}</b><span class="ssec-n">{{ s.earned }}<span class="muted">/{{ s.total }}</span></span></div>
-<div class="bar"><i style="width:{{ (100 * s.earned / s.total) if s.total else 0 }}%;background:{{ 'var(--pass)' if s.total and s.earned / s.total >= 0.8 else ('var(--warn)' if s.total and s.earned / s.total >= 0.6 else 'var(--fail)') }}"></i></div>
-<div class="xs muted">{{ s.done }} done · {{ s.open }} open{% if s.untested %} · {{ s.untested }} not tested{% endif %}</div></div>{% endfor %}
+{% for s in P.sections %}<div class="ssec"><div class="ssec-h"><span class="ssec-i">{{ ico(SEC_ICON[s.key]) }}</span><b>{{ s.label }}</b><span class="ssec-n">{{ s.passed }}<span class="muted">/{{ s.count }} passed</span></span></div>
+<div class="bar"><i style="width:{{ (100 * s.earned / s.possible) if s.possible else 0 }}%;background:{{ 'var(--pass)' if s.possible and s.earned / s.possible >= 0.8 else ('var(--warn)' if s.possible and s.earned / s.possible >= 0.6 else 'var(--fail)') }}"></i></div>
+<div class="xs muted">{{ s.fix }} to fix · {{ s.review }} to review{% if s.not_checked %} · {{ s.not_checked }} not checked{% endif %}</div></div>{% endfor %}
+<div class="ssec"><div class="ssec-h"><b>Release check</b><span class="ssec-n" style="color:{{ 'var(--pass)' if P.gate == 'Passes' else 'var(--fail)' }}">{{ P.gate }}</span></div><div class="xs muted">{{ P.gate_reason }}</div></div>
 </div>
 {% endif %}
 </div>
-<details class="small howpts noprint"><summary>How points work</summary><p>{{ P.method }} Points are earned when a check passes on a scan, when an authorised reviewer marks an issue "not an issue" with a reason, or when a manual check has accepted evidence or a confirmation. Accepting a risk earns no points. The score shows progress on DPDP Guard's checks. It is not a certificate of compliance.</p></details>
+<details class="small howpts noprint"><summary>How the score works</summary><p>Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. The score is the points earned out of the points possible. A check earns its points when it passes, or when a Compliance Manager or Engineering Manager reviews it and marks it "Not an issue" with a reason. Items to fix or to review earn nothing until then, so 100 means there is nothing left to fix or review. Checks that could not run are left out but always shown; if more than a quarter could not run, there is no score. Any open Critical issue keeps the label at Needs work. Good is 80 or more, Fair 60 to 79. This score shows how the target did on DPDP Guard's checks. It is not legal advice or a certificate of compliance.</p></details>
 
 <div class="grid g-main section">
 <div class="card" id="todo">
-<div class="card-h"><div><h2>Earn more points</h2><p class="muted small">Highest value first. Open an item to see what to do.</p></div>
-<div class="chips noprint" id="tf" role="group" aria-label="Filter actions"><button type="button" class="chip" aria-pressed="true" data-s="">All</button>{% for s in P.sections if s.open %}<button type="button" class="chip" aria-pressed="false" data-s="{{ s.key }}">{{ s.label }} ({{ s.open }})</button>{% endfor %}</div></div>
+<div class="card-h"><div><h2>Earn more points</h2><p class="muted small">Biggest gains first. Open an item to see what to do.</p></div>
+<div class="chips noprint" id="tf" role="group" aria-label="Filter"><button type="button" class="chip" aria-pressed="true" data-s="">All</button>{% if P.to_fix %}<button type="button" class="chip" aria-pressed="false" data-s="fix">To fix ({{ P.to_fix }})</button>{% endif %}{% if P.to_review %}<button type="button" class="chip" aria-pressed="false" data-s="review">To review ({{ P.to_review }})</button>{% endif %}</div></div>
 {% set open_items = P.todo|rejectattr('state','equalto','untested')|list %}
 {% for i in open_items %}{% set st = STATE[i.state] %}
-<details class="act" data-s="{{ i.section }}"{% if loop.index > 8 and not printable %} data-more hidden{% endif %}>
-<summary><span class="act-st st-{{ st[1] }}" aria-hidden="true">{% if i.state == 'fix' %}!{% elif i.state == 'review' %}?{% elif i.state == 'pending' %}…{% else %}+{% endif %}</span>
+<details class="act" data-s="{{ i.state }}"{% if loop.index > 8 and not printable %} data-more hidden{% endif %}>
+<summary><span class="act-st st-{{ st[1] }}" aria-hidden="true">{{ '!' if i.state == 'fix' else '?' }}</span>
 <span class="act-t"><b>{{ i.issue if i.state == 'fix' else i.title }}</b>
-<span class="act-m"><span>{{ SECNAME[i.section] }}</span>{% if i.severity %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ st[1] }}">{{ st[0] }}</span>{% if i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}{% if i.area %}<span>{{ i.area }}</span>{% endif %}</span></span>
+<span class="act-m"><span>{{ SECNAME[i.section] }}</span>{% if i.severity %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ st[1] }}">{{ st[0] }}</span>{% if i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}</span></span>
 <span class="gain">+{{ i.points }}<small>pts</small></span></summary>
 <div class="act-b">
-<p class="small"><b>Next step:</b> {{ i.action }}.</p>
-{% if i.section == 'manual' %}
-<p class="small"><b>What counts as evidence:</b> {{ i.evidence_hint }}</p>
-{% if i.duty %}<p class="xs muted">Duty {{ i.obligation_id }}: {{ i.duty }}</p>{% endif %}
-{% if live %}<div class="act-forms">
-{% if can('evidence.attest') and i.state in ('todo', 'risk') %}<form method="post" action="/evidence/{{ i.obligation_id }}" class="act-form">
-<input type="hidden" name="kind" value="attestation"><input type="hidden" name="back" value="/scan/{{ scan_id }}#overview">
-<label class="small" for="at-{{ i.obligation_id }}"><b>Confirm it is in place</b></label>
-<textarea class="input" id="at-{{ i.obligation_id }}" name="note" rows="2" minlength="10" required placeholder="What is in place, who owns it, where the record is kept"></textarea>
-<button class="btn btn-sm btn-primary">Confirm · +{{ i.points }} pts</button></form>{% endif %}
-{% if can('evidence.submit') and i.state in ('todo', 'risk') %}<form method="post" action="/evidence/{{ i.obligation_id }}" enctype="multipart/form-data" class="act-form">
-<input type="hidden" name="kind" value="document"><input type="hidden" name="back" value="/scan/{{ scan_id }}#overview">
-<label class="small" for="up-{{ i.obligation_id }}"><b>Or upload a document</b> <span class="muted">(earns points once a Compliance Manager accepts it)</span></label>
-<input class="input" type="file" id="up-{{ i.obligation_id }}" name="file" required accept=".pdf,.docx,.png,.jpg,.jpeg,.txt">
-<button class="btn btn-sm">Submit for review</button></form>{% endif %}
-<a class="small" href="/scan/{{ scan_id }}/obligation/{{ i.obligation_id }}">Open the duty, law text and evidence history →</a>
-</div>{% endif %}
-{% else %}
-{% if i.remediation %}<p class="small"><b>How to fix:</b> {{ i.remediation }}</p>{% endif %}
+<p class="small"><b>Next step:</b> {{ 'Fix it, then rescan' if i.state == 'fix' else 'Look at the evidence and decide: is this a problem or not' }}.</p>
+{% if i.remediation and i.state == 'fix' %}<p class="small"><b>How to fix:</b> {{ i.remediation }}</p>{% endif %}
 {% if i.section == 'website' %}{% set w = r.website.rules[i.rule_id] %}
-<div class="ev-mini">{% for x in w.instances if x.outcome in ('Failed', 'Needs Review') %}{% if loop.index <= 3 %}<div class="xs"><b>{{ x.outcome }}</b> · <span class="wrap">{{ x.page }}</span>{% if x.journey and x.journey != 'none' %} · {{ x.journey }}{% endif %}<div style="color:var(--ink-2)">{{ x.observed }}</div></div>{% endif %}{% endfor %}</div>
+<div class="ev-mini">{% for x in w.instances if x.outcome in ('Failed', 'Needs Review') %}{% if loop.index <= 3 %}<div class="xs"><b>{{ 'Found' if x.outcome == 'Failed' else 'Unsure' }}</b> · <span class="wrap">{{ x.page }}</span>{% if x.journey and x.journey != 'none' %} · {{ x.journey }}{% endif %}<div style="color:var(--ink-2)">{{ x.observed }}</div></div>{% endif %}{% endfor %}</div>
 {% if live %}<p class="small"><a href="#website" data-goto="website" data-rule="{{ i.rule_id }}">See all evidence for this check →</a></p>{% endif %}
-{% if i.decision %}<p class="xs muted">Decision: {{ i.decision.decision|replace('_',' ') }} by {{ i.decision.by }}{% if i.decision.reason %} — “{{ i.decision.reason }}”{% endif %}</p>{% endif %}
+{% if i.decision %}<p class="xs muted">{{ {'not_issue':'Marked not an issue','confirmed':'Confirmed as a problem'}.get(i.decision.decision, '') }} by {{ i.decision.by }}{% if i.decision.reason %}: “{{ i.decision.reason }}”{% endif %}</p>{% endif %}
 {% if can_decide %}<form method="post" action="/scan/{{ scan_id }}/decision" class="act-form"><input type="hidden" name="rule_id" value="{{ i.rule_id }}">
-<label class="small" for="re-{{ i.rule_id }}"><b>{% if i.state == 'review' %}Your review{% else %}False alarm?{% endif %}</b> <span class="muted">Give the reason; it is recorded in the audit log.</span></label>
-<textarea class="input" id="re-{{ i.rule_id }}" name="reason" rows="2" placeholder="For example: this script is strictly necessary for checkout and sets no tracking cookies"></textarea>
+<label class="small" for="re-{{ i.rule_id }}"><b>{% if i.state == 'review' %}Your decision{% else %}Is this a false alarm?{% endif %}</b> <span class="muted">Give a reason. It is saved in the audit log.</span></label>
+<textarea class="input" id="re-{{ i.rule_id }}" name="reason" rows="2" placeholder="For example: this script is needed for checkout and sets no tracking cookies"></textarea>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" name="decision" value="not_issue">Not an issue · +{{ i.points }} pts</button>
-{% if i.state == 'review' %}<button class="btn btn-sm" name="decision" value="confirmed" formnovalidate>Confirm as issue</button>{% endif %}
-{% if i.decision %}<button class="btn btn-sm" name="decision" value="withdraw" formnovalidate>Withdraw decision</button>{% endif %}</div></form>{% endif %}
-{% else %}
-{% if live %}<p class="small"><a href="#issues" data-goto="issues">See where it was found →</a></p>{% endif %}
-{% endif %}
+{% if i.state == 'review' %}<button class="btn btn-sm" name="decision" value="confirmed" formnovalidate>Yes, it's a problem</button>{% endif %}
+{% if i.decision %}<button class="btn btn-sm" name="decision" value="withdraw" formnovalidate>Undo decision</button>{% endif %}</div></form>{% endif %}
+{% elif live %}<p class="small"><a href="#issues" data-goto="issues">See where it was found →</a></p>
 {% endif %}
 </div></details>
-{% else %}<div class="empty"><div class="big">Nothing left to earn</div>All available points are earned.</div>{% endfor %}
-{% if open_items|length > 8 and not printable %}<button type="button" class="btn btn-sm noprint" id="actmore" style="margin-top:12px">Show all {{ open_items|length }} actions</button>{% endif %}
+{% else %}<div class="empty"><div class="big">Nothing to fix or review</div>Every check that ran has passed or been reviewed.</div>{% endfor %}
+{% if open_items|length > 8 and not printable %}<button type="button" class="btn btn-sm noprint" id="actmore" style="margin-top:12px">Show all {{ open_items|length }}</button>{% endif %}
 {% set unt = P.todo|selectattr('state','equalto','untested')|list %}
-{% if unt %}<details class="small" style="margin-top:14px"><summary><b>Not tested yet ({{ unt|length }})</b> <span class="muted">— worth {{ P.untested_points }} points once a scan can test them</span></summary>
-<ul style="margin:8px 0 0;padding-left:18px">{% for i in unt %}<li>{{ i.title }} <span class="muted">· {{ i.points }} pts</span></li>{% endfor %}</ul></details>{% endif %}
+{% if unt %}<details class="small" style="margin-top:14px"><summary><b>Not checked ({{ unt|length }})</b> <span class="muted">— these could not run on this scan and are left out of the score</span></summary>
+<ul style="margin:8px 0 0;padding-left:18px">{% for i in unt %}<li>{{ i.title }}{% if live %} · <a href="#website" data-goto="website" data-rule="{{ i.rule_id }}">why</a>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
 </div>
 
 <div class="stack">
-<div class="card"><h2>Points earned</h2><p class="muted small">Checks passed, issues cleared and manual checks completed.</p>
-{% for i in P.done[:12] %}<div class="done-row"><span class="tick" aria-hidden="true">✓</span><span style="min-width:0;flex:1"><span class="small" style="display:block">{{ i.title }}</span><span class="xs muted">{{ SECNAME[i.section] }} · {{ i.how }}</span></span><b class="small" style="color:var(--pass)">+{{ i.earned }}</b></div>
-{% else %}<p class="small muted" style="margin-top:10px">No points earned yet.</p>{% endfor %}
-{% if P.done|length > 12 %}<details class="small" style="margin-top:8px"><summary>{{ P.done|length - 12 }} more</summary>{% for i in P.done[12:] %}<div class="done-row"><span class="tick">✓</span><span style="flex:1" class="small">{{ i.title }}</span><b class="small" style="color:var(--pass)">+{{ i.earned }}</b></div>{% endfor %}</details>{% endif %}
+{% if not P.public and P.paperwork.total %}{% set W = P.paperwork %}
+<div class="card"><h2>Paperwork checklist</h2><p class="muted small">Records no scan can see. Separate from the score.</p>
+<div style="display:flex;align-items:baseline;gap:8px;margin-top:10px"><b style="font-size:26px">{{ W.done }}</b><span class="muted">of {{ W.total }} done</span></div>
+<div class="bar"><i style="width:{{ 100 * W.done / W.total }}%;background:var(--brand)"></i></div>
+{% if live %}<p class="small" style="margin-top:8px"><a href="#review" data-goto="review">Open the checklist →</a></p>{% endif %}</div>{% endif %}
+<div class="card"><h2>Passed</h2><p class="muted small">Checks that passed or were reviewed as not an issue.</p>
+{% for i in P.passed[:12] %}<div class="done-row"><span class="tick" aria-hidden="true">✓</span><span style="min-width:0;flex:1"><span class="small" style="display:block">{{ i.title }}</span><span class="xs muted">{{ SECNAME[i.section] }} · {{ 'Passed' if i.state == 'done' else 'Reviewed: not an issue' }}</span></span><b class="small" style="color:var(--pass)">+{{ i.earned }}</b></div>
+{% else %}<p class="small muted" style="margin-top:10px">Nothing passed yet.</p>{% endfor %}
+{% if P.passed|length > 12 %}<details class="small" style="margin-top:8px"><summary>{{ P.passed|length - 12 }} more</summary>{% for i in P.passed[12:] %}<div class="done-row"><span class="tick">✓</span><span style="flex:1" class="small">{{ i.title }}</span><b class="small" style="color:var(--pass)">+{{ i.earned }}</b></div>{% endfor %}</details>{% endif %}
 </div>
 {% if r.comparison %}{% set c = r.comparison %}<div class="card"><h2>Since last scan</h2><p class="muted xs">{{ c.previous_at }}</p>
 <div class="grid g3" style="margin-top:10px;gap:8px">
 <div><div class="muted xs">Fixed</div><b style="font-size:20px;color:var(--pass)">{{ c.fixed|length }}</b></div>
 <div><div class="muted xs">New</div><b style="font-size:20px;color:var(--fail)">{{ c.new|length }}</b></div>
 <div><div class="muted xs">Not re-checked</div><b style="font-size:20px;color:var(--warn)">{{ (c.get('not_rechecked') or [])|length }}</b></div></div>
-{% if c.get('not_rechecked') %}<p class="xs muted" style="margin-top:8px">Issues that were not re-checked are never counted as fixed.</p>{% endif %}</div>{% endif %}
-<div class="card"><h2>Summary</h2><ul class="summary" style="margin-top:10px">{% for s in r.summary if not s.startswith('Readiness score') %}<li>{{ s|replace('see checklist', 'see Manual checks') }}</li>{% endfor %}</ul>
-{% if not a.coverage.profile_complete and live %}<p class="small" style="margin-top:10px"><a href="/setup">Answer the organisation profile</a> to remove manual checks that do not apply to you.</p>{% endif %}</div>
+{% if c.get('not_rechecked') %}<p class="xs muted" style="margin-top:8px">A page that was not checked again is never counted as fixed.</p>{% endif %}</div>{% endif %}
 </div>
 </div>

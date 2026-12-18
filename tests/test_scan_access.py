@@ -1,0 +1,107 @@
+"""Two kinds of scan and who sees them (specs/06-points.md sections 1 and 7)."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+OBS = json.loads((Path(__file__).parent / "fixtures/website/obs_good.json").read_text())
+_REPORT = {}
+
+
+def real_report():
+    if not _REPORT:
+        import dpdp_guard.report as report
+        from dpdp_guard.scanners.website import build_result
+        orig = report.scan_website
+        report.scan_website = lambda *a, **k: build_result(copy.deepcopy(OBS), "t")
+        try:
+            _REPORT["r"] = report.run_scan(site_url="https://acme.example/")
+        finally:
+            report.scan_website = orig
+    return copy.deepcopy(_REPORT["r"])
+
+from test_rbac import as_user, env, member  # noqa: F401
+
+
+def scan(storage, sid, site, user, scan_type="org", source_id=""):
+    storage.create_scan(sid, "", site, site, run_kind="run", initiated_by=user["id"], initiator=user["name"],
+                        scan_type=scan_type, source_id=source_id)
+    r = real_report()
+    r["meta"]["site_url"] = site
+    storage.update_scan(sid, status="done", report=r)
+
+
+@pytest.fixture
+def people(env):
+    _, _, storage = env
+    admin = member(storage, "asha", [])
+    return {"admin": admin, **{r: member(storage, r, [r]) for r in
+                               ("compliance_manager", "engineering_manager", "contributor", "viewer")}}
+
+
+def test_every_role_but_viewer_can_check_any_website(env, people, monkeypatch):
+    import dpdp_guard.app as app_mod
+    monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)  # do not start a browser
+    for role, u in people.items():
+        r = as_user(env, u["id"]).post("/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "public"},
+                                       follow_redirects=False)
+        assert (r.status_code == 303) == (role != "viewer"), role
+
+
+def test_only_source_managers_scan_as_the_organisation(env, people, monkeypatch):
+    import dpdp_guard.app as app_mod
+    monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)
+    for role, u in people.items():
+        r = as_user(env, u["id"]).post("/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "org"},
+                                       follow_redirects=False)
+        assert (r.status_code == 303) == (role in ("admin", "engineering_manager")), role
+
+
+def test_a_public_check_is_seen_only_by_who_ran_it(env, people):
+    _, _, storage = env
+    scan(storage, "p1", "https://tarento.example/", people["contributor"], "public")
+    for role, u in people.items():
+        c = as_user(env, u["id"])
+        visible = role in ("contributor", "admin")
+        assert (c.get("/scan/p1").status_code == 200) == visible, role
+        assert ("/scan/p1" in c.get("/").text) == visible, role
+        if not visible:
+            assert c.get("/scan/p1/status").status_code == 404, role  # hidden, not "forbidden"
+            for path in ("/scan/p1/report.json", "/scan/p1/report.sarif", "/scan/p1/pack.zip"):
+                assert c.get(path).status_code in (403, 404), (role, path)  # 403 only for roles that never may export
+
+
+def test_organisation_scans_follow_roles_and_grants(env, people):
+    _, _, storage = env
+    a = storage.save_source(None, "website", "Shop", "https://shop.example.in", {}, "asha")
+    b = storage.save_source(None, "website", "Blog", "https://blog.example.in", {}, "asha")
+    scan(storage, "o1", "https://shop.example.in/", people["admin"], source_id=a)
+    scan(storage, "o2", "https://blog.example.in/", people["admin"], source_id=b)
+    storage.grant_on_source(people["viewer"]["id"], "viewer", a, people["admin"])
+    storage.grant_on_source(people["contributor"]["id"], "contributor", b, people["admin"])
+    see = lambda role, sid: as_user(env, people[role]["id"]).get(f"/scan/{sid}").status_code == 200
+    assert see("compliance_manager", "o1") and see("compliance_manager", "o2")
+    assert see("engineering_manager", "o1") and see("engineering_manager", "o2")
+    assert see("viewer", "o1") and not see("viewer", "o2")            # only the granted source
+    assert see("contributor", "o2") and not see("contributor", "o1")
+
+
+def test_viewer_without_grants_sees_no_scans(env, people):
+    _, _, storage = env
+    scan(storage, "o1", "https://shop.example.in/", people["admin"])
+    html = as_user(env, people["viewer"]["id"]).get("/").text
+    assert "/scan/o1" not in html
+
+
+def test_public_checks_stay_out_of_the_dashboard_and_reviews(env, people):
+    _, _, storage = env
+    import dpdp_guard.app as app_mod
+    scan(storage, "p1", "https://acme.example/", people["admin"], "public")
+    scan(storage, "o1", "https://acme.example/", people["admin"])
+    rows = [s for s in storage.list_scans()]
+    dash = app_mod._dashboard(rows)
+    assert dash["targets"] == 1  # only the organisation scan counts
+    pub = app_mod._tag(storage.get_scan("p1"))["report"]
+    org = app_mod._tag(storage.get_scan("o1"))["report"]
+    assert app_mod._decision_key(pub) != app_mod._decision_key(org)  # a review on a public check never changes ours

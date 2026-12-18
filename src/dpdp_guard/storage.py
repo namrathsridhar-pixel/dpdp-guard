@@ -86,7 +86,7 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary"):
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
@@ -114,7 +114,7 @@ def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
     """run: source_id, run_kind (run/rescan/retry/scheduled), parent_id, initiated_by, initiator, config_version."""
     db()
     extra = {k: str(v or "") for k, v in run.items()
-             if k in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version")}
+             if k in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "scan_type")}
     cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
     _exec(f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
           (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued", db_label or "", *extra.values()))
@@ -140,7 +140,8 @@ def get_scan(scan_id):
 
 def list_scans(limit=25):
     with _lock:
-        rows = db().execute("SELECT id, created_at, label, status, score, risk, website_score, site_url, repo_url, summary, parent_id "
+        rows = db().execute("SELECT id, created_at, label, status, score, risk, website_score, site_url, repo_url, summary, parent_id, "
+                            "scan_type, source_id, initiated_by, initiator "
                             "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:
@@ -153,11 +154,16 @@ def list_scans(limit=25):
     return out
 
 
-def previous_scan(repo_url, site_url, before, db_label=""):
+def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owner=""):
+    """The previous run of the same target and kind. A public check compares only with the same person's checks."""
+    q = ("SELECT id FROM scans WHERE repo_url=? AND site_url=? AND COALESCE(db_label,'')=? "
+         "AND status='done' AND created_at<? AND COALESCE(NULLIF(scan_type,''),'org')=?")
+    args = [repo_url or "", site_url or "", db_label or "", before, scan_type or "org"]
+    if scan_type == "public":
+        q += " AND (COALESCE(NULLIF(initiated_by,''), initiator)=?)"
+        args.append(owner)
     with _lock:
-        row = db().execute("SELECT id FROM scans WHERE repo_url=? AND site_url=? AND COALESCE(db_label,'')=? "
-                           "AND status='done' AND created_at<? ORDER BY created_at DESC LIMIT 1",
-                           (repo_url or "", site_url or "", db_label or "", before)).fetchone()
+        row = db().execute(q + " ORDER BY created_at DESC LIMIT 1", args).fetchone()
     return get_scan(row["id"]) if row else None
 
 
@@ -280,7 +286,7 @@ def mark_schedule_run(sid, scan_id, every_days):
 def latest_scans_per_target():
     with _lock:
         rows = db().execute("SELECT s.id FROM scans s JOIN (SELECT repo_url, site_url, COALESCE(db_label,'') d, MAX(created_at) m "
-                            "FROM scans WHERE status='done' GROUP BY repo_url, site_url, COALESCE(db_label,'')) x "
+                            "FROM scans WHERE status='done' AND COALESCE(scan_type,'')!='public' GROUP BY repo_url, site_url, COALESCE(db_label,'')) x "
                             "ON s.repo_url=x.repo_url AND s.site_url=x.site_url AND COALESCE(s.db_label,'')=x.d AND s.created_at=x.m").fetchall()
     return [get_scan(r["id"]) for r in rows]
 

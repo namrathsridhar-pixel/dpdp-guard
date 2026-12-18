@@ -66,8 +66,8 @@ def test_score_report_and_legacy(monkeypatch):
     assert report.public_json(r)["website_readiness"]["score"] == 100
     # The report shows one score: readiness points (specs/06-points.md), not a second website score box
     html = report.render_html(r)
-    assert "Readiness points" in html and "How points work" in html and "How this score works" not in html
-    assert "Readiness points" in report.render_html(r, printable=True)
+    assert "Website score" in html and "How the score works" in html and "How this score works" not in html
+    assert "Website score" in report.render_html(r, printable=True)
 
 
 def test_v1_review_does_not_inflate_readiness():
@@ -104,5 +104,5 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert row["status"] == "done" and row["website_score"] == 100
     assert row["score"] is None and len(row["report"]["website"]["rules"]) == 24
     html = client.get("/scan/joined").text
-    assert "Website checks" in html and "Readiness points" in html
+    assert "Website checks" in html and "Website score" in html
     assert "Your DPDP readiness" in client.get("/").text
