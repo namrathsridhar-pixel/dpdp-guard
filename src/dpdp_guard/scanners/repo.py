@@ -163,6 +163,64 @@ def _location(value):
     return mask_text(value)
 
 
+LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
+LOGGER_NAMES = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
+SANITIZERS = re.compile(r"(mask|redact|hash|anonymi[sz]e|pseudonymi[sz]e|sanitiz|sanitis|encrypt|tokeni[sz]e|scrub)", re.I)
+
+
+def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str]]], bool]:
+    """CODE-SEC-002 for Python via the syntax tree: logging or print calls whose arguments reference personal-data
+    variables, attributes or f-string fields. Comments and plain string text never count; values passed through a
+    masking helper are treated as protected. Returns ([(line, categories)], parsed)."""
+    import ast
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return [], False
+    out = []
+
+    def names(node):
+        """Identifiers that reach the call, skipping anything wrapped by a sanitiser."""
+        if isinstance(node, ast.Call):
+            fn = node.func
+            fname = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if SANITIZERS.search(fname or ""):
+                return []
+            return [n for a in [*node.args, *[k.value for k in node.keywords]] for n in names(a)] + \
+                (names(fn.value) if isinstance(fn, ast.Attribute) else [])
+        if isinstance(node, ast.Name):
+            return [node.id]
+        if isinstance(node, ast.Attribute):
+            return [node.attr]
+        if isinstance(node, ast.Subscript):
+            key = node.slice
+            return names(node.value) + ([key.value] if isinstance(key, ast.Constant) and isinstance(key.value, str) else [])
+        if isinstance(node, ast.JoinedStr):
+            return [n for v in node.values if isinstance(v, ast.FormattedValue) for n in names(v.value)]
+        if isinstance(node, ast.FormattedValue):
+            return names(node.value)
+        if isinstance(node, (ast.BinOp,)):
+            return names(node.left) + names(node.right)
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return [n for e in node.elts for n in names(e)]
+        return []  # constants: plain text in a string is never personal data flowing to a log
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        is_log = (isinstance(fn, ast.Attribute) and fn.attr in LOG_METHODS and
+                  isinstance(fn.value, (ast.Name, ast.Attribute)) and
+                  LOGGER_NAMES.search(fn.value.id if isinstance(fn.value, ast.Name) else fn.value.attr)) or \
+                 (isinstance(fn, ast.Name) and fn.id == "print")
+        if not is_log:
+            continue
+        cats = sorted({c for a in [*node.args, *[k.value for k in node.keywords]] for n in names(a) if (c := classify(n))})
+        if cats:
+            out.append((node.lineno, cats))
+    return out, True
+
+
 def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None) -> dict:
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
@@ -175,6 +233,7 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
     found = defaultdict(bool)       # codebase-level pattern presence
     route_ctx = []                  # text near route definitions
     files_scanned = 0
+    parsed = {"python": 0, "python_failed": 0}
     loc = 0
     checked_lines = 0
     paths = []
@@ -200,6 +259,14 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
         files_scanned += 1
         loc += len(lines)
         is_code = p.suffix.lower() not in {".json", ".xml"}
+        py_ast = False
+        if p.suffix.lower() == ".py":
+            hits, py_ast = python_log_findings("\n".join(lines), clf.classify)
+            parsed["python"] += int(py_ast)
+            parsed["python_failed"] += int(not py_ast)
+            for ln, lcats in hits:
+                add("CODE-SEC-002", {"file": rel, "line": ln, "snippet": "Logging call passes " + ", ".join(lcats) +
+                                     " (syntax tree)", "categories": lcats})
         for i, line in enumerate(lines, 1):
             if len(line) > 1000:
                 continue
@@ -220,7 +287,7 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
                         if len(inv["files"]) < 5:
                             inv["files"].add(rel)
             ev = {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"}
-            if is_code and pat["log_calls"].search(line):
+            if is_code and not py_ast and pat["log_calls"].search(line):
                 stmt, j = line, i
                 while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
                     stmt += " " + lines[j].strip()
@@ -319,7 +386,8 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
         "errors": errors,
         "inventory": {"pii_fields": inv_list, "sdks": sdks},
         "stats": {"scope_hash": digest([sorted(paths), max_files]), "files_limit": max_files, "files_over_limit": over_limit,
-                  "timed_out": timed_out, "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
+                  "timed_out": timed_out, "python_parsed": parsed["python"], "python_parse_failed": parsed["python_failed"],
+                  "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
     }
 
 

@@ -87,3 +87,21 @@ def test_web_scan_form_enforces_deep_rules(tmp_path, monkeypatch):
     q = c.post("/scan", data={**base, "scan_type": "public", "scan_mode": "quick", "idem": "k2"}, follow_redirects=False)
     assert storage.get_scan(q.headers["location"].rsplit("/", 1)[1])["scan_mode"] == "quick"
     assert "How thorough?" in c.get("/").text
+
+
+def test_python_logging_check_uses_the_syntax_tree(tmp_path, monkeypatch):
+    """T08: comments, plain strings and masking helpers never become a logging finding."""
+    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: [])
+    (tmp_path / "svc.py").write_text(
+        "import logging\nlogger = logging.getLogger(__name__)\n"
+        "def a(user):\n"
+        "    # logger.info(user.email)\n"
+        "    logger.info('user email updated')\n"
+        "    logger.info('sent to %s', mask_email(user.email))\n"
+        "    logger.info('sent to %s', user.email)\n")
+    (tmp_path / "broken.py").write_text("def x(:\n    logger.info(user.phone)\n")
+    from dpdp_guard.scanners.repo import scan_path
+    r = scan_path(tmp_path)
+    logs = [s["evidence"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-002"]
+    assert [(e["file"], e["line"]) for e in logs if e["file"] == "svc.py"] == [("svc.py", 7)]
+    assert r["stats"]["python_parsed"] == 1 and r["stats"]["python_parse_failed"] == 1  # a parse failure falls back to patterns
