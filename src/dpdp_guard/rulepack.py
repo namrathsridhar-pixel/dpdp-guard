@@ -23,7 +23,10 @@ def load():
     from .packcheck import PackError, validate
     ids = [r.get("id") for r in rules]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
+    version = (ROOT / "VERSION").read_text().strip()
     errors = [f"Rule {d}: duplicate ID" for d in dupes] + validate(rules, ob["obligations"], ob.get("legal_review"))
+    if str(y("rules.yaml").get("version", version)) != version:
+        errors.append("rules.yaml version does not match the pack VERSION")
     if errors:  # reject the whole pack; the installed, previously valid version stays in use
         raise PackError("Rule pack rejected:\n- " + "\n- ".join(errors))
     return {
