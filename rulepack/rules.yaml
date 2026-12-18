@@ -1,22 +1,30 @@
-# DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
-# Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
-# breach & children (up to Rs 200 cr) -> CRITICAL;
-# Website rules (WEB-*) are evaluated per instance by scanners/website_rules.py; only High-confidence
-# Failed instances reach the engine, so their catalogue confidence is Confirmed.
-# confidence: Confirmed = value validated (checksum), secret scanner match, or behaviour observed in the browser;
-#             Possible = inferred from names, keywords or missing features. CI blocks only on Confirmed.
-# other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
-version: 1.6.0
+# Severity estimates potential harm under the adjacent ref, independently of confidence.
+# This is product triage policy. No statutory penalty is used.
+version: 1.7.0
+severity_levels:
+  BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
+  CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
+  MAJOR: Material loss of choice, access, confidentiality or lifecycle control.
+  MINOR: Indirect risk or a supporting control with alternative implementations.
+  INFO: Inventory or context only.
+outcomes:
+  Passed: Positive, high-confidence evidence from an executed check within its stated scope.
+  Failed: A directly observed breach of the technical expectation or a confirmed review.
+  Needs Review: Ambiguous evidence, a heuristic signal or a missing phrase requires a person.
+  Not Tested: No observation, skipped dependency, missing prerequisite or insufficient coverage.
+  Error: An attempted observation failed.
+  Not Applicable: A specific condition rules this check out.
+  Informational: Context only. Never earns points or fails the gate.
 rules:
   # ---------------- Repository (code) ----------------
   - id: CODE-SEC-001
     target: repo
-    title: Real personal identifier hard-coded in source
+    title: Validated identifier pattern in source
     severity: CRITICAL
     confidence: Confirmed
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: Valid Aadhaar/PAN/card/mobile values in source code are exposed to everyone with repo access and to its history.
+    rationale: A validated identifier pattern in a tracked file can be copied by anyone with access. Verify whether it is synthetic.
     remediation: Remove the value, rewrite git history if real, use synthetic test data (e.g. invalid-checksum Aadhaar).
   - id: CODE-SEC-002
     target: repo
@@ -25,7 +33,7 @@ rules:
     confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: Logs are widely accessed and retained; personal data in logs defeats masking and access control.
+    rationale: Logs can spread identifiers across systems and readers. A variable name alone cannot show its runtime value.
     remediation: Mask (e.g. last 4 digits) or drop personal fields before logging; use structured logging with a redaction filter.
   - id: CODE-SEC-003
     target: repo
@@ -34,7 +42,7 @@ rules:
     confidence: Confirmed
     obligations: [S2]
     ref: [s.8(5), Rule 6(1)(b)]
-    rationale: Committed credentials give uncontrolled access to systems holding personal data.
+    rationale: A detected credential pattern could enable immediate unauthorised access. Its validity is never tested.
     remediation: Revoke and rotate the secret, move it to a secret manager / environment variable, purge from history.
   - id: CODE-SEC-004
     target: repo
@@ -43,7 +51,7 @@ rules:
     confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: MD5/SHA-1 are broken; hashed passwords or identifiers can be reversed.
+    rationale: Fast legacy hashes can expose protected values to guessing. The call site needs verification.
     remediation: Use bcrypt/argon2 for passwords; SHA-256+ with salt/HMAC or tokenisation for identifiers.
   - id: CODE-SEC-005
     target: repo
@@ -52,7 +60,7 @@ rules:
     confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: Government IDs, financial and health data should be encrypted, masked or tokenised.
+    rationale: An unprotected identifier could be exposed in storage. Protection may be supplied by infrastructure.
     remediation: Add field-level encryption or tokenisation for Aadhaar/PAN/bank/health fields and mask on display.
   - id: CODE-SEC-006
     target: repo
@@ -61,7 +69,7 @@ rules:
     confidence: Possible
     obligations: [S3]
     ref: [s.8(5), Rule 6(1)(c)]
-    rationale: Access to personal data must be logged and reviewable to detect unauthorised access.
+    rationale: Missing audit trails can delay investigation. Central logging may run outside this repository.
     remediation: Add audit logging (who accessed which record, when) for personal-data operations.
   - id: CODE-SEC-007
     target: repo
@@ -70,7 +78,7 @@ rules:
     confidence: Possible
     obligations: [S5, R4]
     ref: [Rule 6(1)(e), Rule 8(3)]
-    rationale: Logs relevant to personal data processing must be retained for at least one year.
+    rationale: Short-lived records can impede investigation. Retention is often configured outside the codebase.
     remediation: Configure log retention >= 365 days (e.g. CloudWatch retentionInDays, logback maxHistory, logrotate).
   - id: CODE-CON-001
     target: repo
@@ -79,7 +87,7 @@ rules:
     confidence: Possible
     obligations: [C7]
     ref: [s.6(10)]
-    rationale: The Data Fiduciary must be able to prove that notice was given and consent obtained.
+    rationale: Missing consent records could prevent tracing a person's choices. A model name alone is inconclusive.
     remediation: Store consent records (principal, purpose, notice version, timestamp, channel, withdrawal timestamp).
   - id: CODE-CON-002
     target: repo
@@ -88,7 +96,7 @@ rules:
     confidence: Possible
     obligations: [C3]
     ref: [s.6(4)]
-    rationale: Withdrawing consent must be as easy as giving it.
+    rationale: A missing withdrawal path could leave unwanted processing active. Other channels may exist.
     remediation: Expose a withdraw/revoke-consent API and UI control next to where consent is given.
   - id: CODE-RET-001
     target: repo
@@ -97,7 +105,7 @@ rules:
     confidence: Possible
     obligations: [R1]
     ref: [s.8(7)]
-    rationale: Personal data must be erased once consent is withdrawn or the purpose is served.
+    rationale: Indefinite storage increases the impact of a breach. A separate service may perform deletion.
     remediation: Implement deletion/anonymisation jobs with retention periods per purpose and propagate them to processors. Do not erase before the one-year minimum - Rule 8(3) requires personal data, traffic data and processing logs to be kept for at least one year from processing (Rule 6(1)(e) likewise for security logs), unless another law requires longer.
   - id: CODE-DPR-001
     target: repo
@@ -106,7 +114,7 @@ rules:
     confidence: Possible
     obligations: [P1]
     ref: [s.11]
-    rationale: Data principals can ask for a summary of their personal data and processing.
+    rationale: People may struggle to see their records. An export endpoint is one possible channel.
     remediation: Provide an endpoint/self-service page returning the principal's data and processing summary.
   - id: CODE-DPR-002
     target: repo
@@ -115,7 +123,7 @@ rules:
     confidence: Possible
     obligations: [P2]
     ref: [s.12]
-    rationale: Data principals have the right to correction, completion, updating and erasure.
+    rationale: Inaccurate or unwanted records could remain in use. Check for a separate rights workflow.
     remediation: Provide update-profile and delete-account/erase-data endpoints.
   - id: CODE-DPR-003
     target: repo
@@ -124,7 +132,7 @@ rules:
     confidence: Possible
     obligations: [D2]
     ref: [s.8(10), s.13]
-    rationale: An effective grievance redressal mechanism is mandatory.
+    rationale: People may lose a complaint channel. An external help desk could handle requests.
     remediation: Provide a grievance submission endpoint with tracking and response SLA (<= 90 days).
   - id: CODE-DPR-004
     target: repo
@@ -133,7 +141,7 @@ rules:
     confidence: Possible
     obligations: [P4]
     ref: [s.14]
-    rationale: Data principals may nominate a person to exercise rights on death or incapacity.
+    rationale: Nominees may struggle to act for a person. Offline arrangements are possible.
     remediation: Allow principals to register a nominee.
   - id: CODE-CHD-001
     target: repo
@@ -142,7 +150,7 @@ rules:
     confidence: Possible
     obligations: [K1]
     ref: [s.9(1), Rule 10]
-    rationale: Processing a child's (under 18) data requires verifiable parental consent.
+    rationale: Missing guardian checks could expose a child to processing without authorisation. Field names require context.
     remediation: Add age verification and a verifiable parental-consent flow before processing.
   - id: CODE-CHD-002
     target: repo
@@ -151,7 +159,7 @@ rules:
     confidence: Possible
     obligations: [K4]
     ref: [s.9(3)]
-    rationale: Tracking, behavioural monitoring and targeted ads directed at children are prohibited.
+    rationale: Profiling children could cause exceptional harm. Coexistence of an SDK and child fields requires review of actual flows.
     remediation: Remove ad/tracking SDKs or ensure they are never loaded for users under 18.
   - id: CODE-TP-001
     target: repo
@@ -160,21 +168,21 @@ rules:
     confidence: Possible
     obligations: []
     ref: [s.8(1), s.8(2)]
-    rationale: Third parties receiving personal data are processors and need a valid contract.
-    remediation: List in processor register; ensure a DPDP-compliant contract and minimise data shared.
+    rationale: A dependency identifies a potential recipient. Installation alone does not establish a transfer.
+    remediation: List in processor register; review processor terms and minimise data shared.
 
   # ---------------- Website ----------------
   - id: WEB-SEC-001
     target: website
-    title: Site not served over HTTPS
+    title: HTTP on the landing page or a personal-data form
     severity: MAJOR
     confidence: Confirmed
     mapping: required_technical
     obligations: [S1]
     proof: true
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: Personal data in transit must be encrypted.
-    remediation: Serve all pages over HTTPS and redirect HTTP to HTTPS.
+    rationale: HTTP permits interception or modification. A personal-data form configured for HTTP raises this to Critical due to direct exposure.
+    remediation: Serve the landing page and every personal-data form destination over HTTPS. Update HTTP form actions before rescanning.
   - id: WEB-SEC-002
     target: website
     title: Missing security headers
@@ -183,7 +191,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.8(5)]
-    rationale: Headers such as HSTS and CSP reduce interception and injection risks.
+    rationale: Missing response headers weaken defence in depth. Presence alone cannot establish their effectiveness.
     remediation: Add Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options/frame-ancestors.
   - id: WEB-NOT-001
     target: website
@@ -193,7 +201,7 @@ rules:
     mapping: supporting
     obligations: [N1]
     ref: [s.5(1), Rule 3]
-    rationale: A notice must be given at or before seeking consent.
+    rationale: A collection page without a discoverable notice can leave people uninformed when sharing data.
     remediation: Publish a standalone privacy notice linked from every page and every data-collection form.
   - id: WEB-NOT-002
     target: website
@@ -203,7 +211,7 @@ rules:
     mapping: supporting
     obligations: [N2]
     ref: [s.5(1)(i), Rule 3(b)]
-    rationale: The notice must itemise the personal data and the specified purpose.
+    rationale: Unclear data and purpose descriptions can prevent an informed choice. Unmatched wording needs review.
     remediation: Add an itemised list of personal data collected and the purpose for each.
   - id: WEB-NOT-003
     target: website
@@ -213,7 +221,7 @@ rules:
     mapping: supporting
     obligations: [N3]
     ref: [s.5(1)(ii), s.6(4), Rule 3(c)]
-    rationale: Principals must be told how to withdraw consent, and it must be as easy as giving it.
+    rationale: An unclear withdrawal route can prolong unwanted processing.
     remediation: Explain withdrawal and link directly to the withdrawal control.
   - id: WEB-NOT-004
     target: website
@@ -223,7 +231,7 @@ rules:
     mapping: supporting
     obligations: [N4]
     ref: [s.5(1)(ii), s.11, s.12, Rule 3(c), Rule 14(1)]
-    rationale: The notice must explain how to access, correct and erase data.
+    rationale: Unclear rights instructions can impede access, correction and erasure.
     remediation: Describe each right (access, correction, erasure, nomination, grievance) and how to exercise it.
   - id: WEB-NOT-005
     target: website
@@ -233,7 +241,7 @@ rules:
     mapping: supporting
     obligations: [N5]
     ref: [s.5(1)(iii), Rule 3(c)]
-    rationale: Principals must be told how to complain to the Data Protection Board of India.
+    rationale: Missing escalation guidance may delay a complaint. Other complaint channels may exist.
     remediation: Add the manner of making a complaint to the Data Protection Board.
   - id: WEB-NOT-006
     target: website
@@ -243,7 +251,7 @@ rules:
     mapping: supporting
     obligations: [N6]
     ref: [s.5(3)]
-    rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
+    rationale: Language metadata can flag accessibility concerns but cannot establish the language options offered.
     remediation: Provide the notice in English and offer Indian-language versions.
   # Transparency best practice: not expressly required in the s.5 / Rule 3 notice, so not linked to an obligation
   # (shown as findings, excluded from the score). Common in auditor and competitor checklists.
@@ -255,7 +263,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.8(1), s.8(2)]
-    rationale: Principals should know which categories of processors or third parties receive their data.
+    rationale: Sharing wording provides context. Verify actual processor arrangements separately.
     remediation: List categories of recipients (processors, partners, authorities) and why data is shared.
   - id: WEB-NOT-008
     target: website
@@ -265,7 +273,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.8(7), Rule 8]
-    rationale: Data must be erased once the purpose is served; stating retention periods shows how this is met.
+    rationale: Retention wording does not establish that deletion occurs.
     remediation: State retention periods (or criteria) per data category and when erasure happens.
   - id: WEB-NOT-009
     target: website
@@ -275,7 +283,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.8(5), Rule 6]
-    rationale: Describing safeguards (encryption, access control, monitoring) evidences reasonable security practices.
+    rationale: A statement about safeguards does not test deployed protections.
     remediation: Summarise the safeguards used to protect personal data.
   - id: WEB-NOT-010
     target: website
@@ -285,7 +293,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.16, Rule 15]
-    rationale: Transfers outside India may be restricted by Central Government notification.
+    rationale: Transfer wording alone cannot establish a restricted transfer.
     remediation: State whether data is stored or processed outside India and where.
   - id: WEB-NOT-011
     target: website
@@ -295,18 +303,18 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.9, Rule 10]
-    rationale: Processing data of children (under 18) needs verifiable parental consent; the notice should say how this is handled.
+    rationale: A mention of children does not establish that children use the service.
     remediation: Add a children's data section (age verification, parental consent, no tracking or targeted ads).
   - id: WEB-CON-001
     target: website
-    title: Trackers loaded before consent
+    title: Optional service requested before a choice
     severity: MAJOR
     confidence: Confirmed
     mapping: required_technical
     obligations: [C1]
     proof: true
     ref: [s.6(1)]
-    rationale: Consent requires a clear affirmative action; trackers firing on page load process data without it.
+    rationale: A known optional request may disclose activity before a visitor chooses. Inspect its purpose separately.
     remediation: Block analytics/ads tags until the user opts in (consent-mode / tag manager gating).
   - id: WEB-CON-002
     target: website
@@ -316,7 +324,7 @@ rules:
     mapping: supporting
     obligations: [C1]
     ref: [s.6(1), s.6(3)]
-    rationale: Users must be asked for consent in clear and plain language.
+    rationale: Optional requests without a visible choice interface may deprive visitors of control.
     remediation: Add a consent banner with equal Accept / Reject options and purpose-wise choices.
   - id: WEB-CON-003
     target: website
@@ -326,18 +334,18 @@ rules:
     mapping: supporting
     obligations: [C1]
     ref: [s.6(1)]
-    rationale: Pre-ticked boxes are not a clear affirmative action.
+    rationale: A preselected option may record a choice the person never made.
     remediation: Leave consent checkboxes unticked by default.
   - id: WEB-CON-004
     target: website
-    title: Trackers still load after consent is rejected
+    title: Optional service requested after rejection
     severity: MAJOR
     confidence: Confirmed
     mapping: required_technical
     obligations: [C1, C3]
     proof: true
     ref: [s.6(1), s.6(4), s.6(6)]
-    rationale: After the user rejects, processing for those purposes must not happen.
+    rationale: An optional request after confirmed refusal can expose activity against the expressed choice.
     remediation: Wire the Reject choice to your tag manager / consent mode so analytics and ads tags never fire.
   - id: WEB-CON-005
     target: website
@@ -347,17 +355,17 @@ rules:
     mapping: supporting
     obligations: [C1]
     ref: [s.6(1), s.6(4)]
-    rationale: Consent must be free; refusing (and withdrawing) must be as easy as accepting.
+    rationale: An unavailable refusal route may pressure visitors to accept unwanted processing.
     remediation: Add a "Reject all" / "Necessary only" button with the same prominence as "Accept".
   - id: WEB-CON-006
     target: website
-    title: No purpose-wise preference centre
+    title: Optional purpose preselected in preferences
     severity: MINOR
     confidence: Confirmed
     mapping: supporting
     obligations: [C1]
     ref: [s.6(1)]
-    rationale: Consent must be specific to each purpose.
+    rationale: Preference settings support control. A separate centre is one of several possible implementations.
     remediation: Offer per-purpose toggles (analytics, marketing, personalisation) in a preference centre.
   - id: WEB-NOT-012
     target: website
@@ -367,7 +375,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.5(3)]
-    rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
+    rationale: Language variants are useful discovery signals. A switcher is not a universal requirement.
     remediation: Offer the notice in Hindi and other relevant Eighth Schedule languages, with a visible language switch.
   - id: WEB-DPO-001
     target: website
@@ -377,7 +385,7 @@ rules:
     mapping: supporting
     obligations: [D1]
     ref: [s.8(9), Rule 9]
-    rationale: Business contact information of the DPO or responsible person must be published.
+    rationale: An unclear privacy contact may prevent a person from resolving a data concern.
     remediation: Publish name/designation, email and phone of the DPO or grievance officer.
   - id: WEB-GRV-001
     target: website
@@ -387,7 +395,7 @@ rules:
     mapping: supporting
     obligations: [D2, P3]
     ref: [s.8(10), s.13, Rule 14(3)]
-    rationale: Principals need an effective grievance channel, and Rule 14(3) requires the response period (not exceeding ninety days) to be published prominently.
+    rationale: Unclear complaint instructions may delay redress even when a working channel exists.
     remediation: Describe the grievance process and channel, and publish the response period (at most 90 days).
   - id: WEB-DPR-004
     target: website
@@ -397,7 +405,7 @@ rules:
     mapping: supporting
     obligations: [P5]
     ref: [s.14]
-    rationale: Principals may nominate another person to exercise their rights.
+    rationale: Missing guidance makes nomination harder to discover. Alternative routes may exist.
     remediation: Explain how to register a nominee.
   - id: WEB-INV-001
     target: website
@@ -407,7 +415,7 @@ rules:
     mapping: supporting
     obligations: []
     ref: [s.5, s.6]
-    rationale: Each collection point needs notice and consent.
+    rationale: Form categories identify collection surfaces. No submission or misuse is inferred.
     remediation: Link the privacy notice and consent control next to this form.
 
   # ---------------- Database ----------------
@@ -418,7 +426,7 @@ rules:
     confidence: Confirmed
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: Sampled values in this column pass the checksum or format checks for real identifiers (Aadhaar, PAN, card, phone, passport, voter ID) and are stored as plain text.
+    rationale: Readable identifier patterns in a sample can expose people to a reader. Verify access controls and synthetic data.
     remediation: Encrypt the column (application-level or database TDE plus column encryption), or replace values with tokens and keep the mapping in a separate vault. Mask in every read path that does not need the full value.
   - id: DB-SEC-002
     target: database
@@ -427,7 +435,7 @@ rules:
     confidence: Possible
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: The column name indicates sensitive personal data (financial, health, identity, credential) and neither its name nor its sample shows protection.
+    rationale: A naming heuristic may indicate exposure of a sensitive field. The schema cannot establish encryption at rest.
     remediation: Confirm how the column is protected. Hash passwords and OTPs with a slow salted hash (Argon2, bcrypt); encrypt or tokenise identity and financial data.
   - id: DB-SEC-003
     target: database
@@ -436,7 +444,7 @@ rules:
     confidence: Confirmed
     obligations: [S1, S3]
     ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(c)]
-    rationale: Log-like tables are widely read and long-lived; readable identifiers there defeat access control and masking.
+    rationale: Readable identifiers in log-like tables can spread to broad audiences and long-lived copies.
     remediation: Store a reference ID or masked value in logs instead of the identifier; purge existing rows.
   - id: DB-RET-001
     target: database
@@ -445,7 +453,7 @@ rules:
     confidence: Possible
     obligations: [R1]
     ref: [s.8(7), Rule 8]
-    rationale: Without a created, updated or expiry column there is no way to find records whose purpose is served, so erasure cannot be applied.
+    rationale: A missing lifecycle marker can hinder deletion. An external schedule may control retention.
     remediation: Add created_at / last_activity_at (and an expiry or retention class) and run a scheduled erasure job.
   - id: DB-CHD-001
     target: database
@@ -454,7 +462,7 @@ rules:
     confidence: Possible
     obligations: [K1]
     ref: [s.9(1), Rule 10]
-    rationale: The table stores date of birth, age or guardian data but has no column recording verifiable parental consent.
+    rationale: Without a linked guardian record it may be difficult to verify authorisation. Check related systems.
     remediation: Record parental consent (method, time, verifier) for every child account, linked to this table.
   - id: DB-INV-001
     target: database
@@ -463,5 +471,5 @@ rules:
     confidence: Possible
     obligations: []
     ref: [s.8(1)]
-    rationale: Inventory of where personal data lives, for your record of processing.
+    rationale: Table inventory helps locate data. A matching field alone does not imply misuse.
     remediation: Confirm the purpose, owner and retention period for this table.

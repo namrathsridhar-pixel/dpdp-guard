@@ -14,8 +14,8 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import assurance, auth, engine, rulepack, storage, vault
-from .scanners.website import limits as _web_limits
+from . import assurance, auth, engine, points, rulepack, storage, vault
+from .scanners.website import limits as _web_limits, safe_path
 from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
 
 app = FastAPI(title="DPDP Guard")
@@ -221,15 +221,14 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
                           progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
-        prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
+        prev = (storage.get_scan(row["parent_id"]) if row.get("parent_id") else
+                storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label")))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+        points.snapshot(report, _assess(report))
         storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
-                           website_score=report.get("website_readiness", {}).get("score"),
                            summary=json.dumps(scan_summary(report)))
     except Exception as e:  # never leak token or database password
-        msg = str(e).replace(token, "***") if token else str(e)
-        if db_url:
-            msg = msg.replace(db_url, "database")
+        msg = f"Scan could not finish ({type(e).__name__}). Retry or check the scanner configuration."
         storage.update_scan(scan_id, status="error", error=msg)
     finally:
         STOPS.pop(scan_id, None)
@@ -260,18 +259,17 @@ def _dashboard(scans, live=12):
         if s["status"] != "done":
             continue
         row = storage.get_scan(s["id"])
-        p = _points(row["report"] or {})
-        s["pts"] = {k: p[k] for k in ("score", "level", "earned", "total")}
-        s["open"] = sum(i["state"] != "untested" for i in p["todo"])
-        s["gain"] = sum(i["points"] for i in p["todo"] if i["state"] != "untested")
+        p = points.compute(_reviewed(row))
+        s["pts"] = p["technical"]
+        s["evidence"] = p["evidence"]
+        s["gate"] = p["gate"]
+        s["open"] = len(p["fixes"])
+        s["reviews"] = len(p["reviews"])
         if s["label"] not in latest:
             latest[s["label"]] = s
-            actions += [{**i, "scan_id": s["id"], "target": s["label"]} for i in p["todo"] if i["state"] in ("fix", "review")][:6]
-    actions.sort(key=lambda i: -i["points"])
-    tl = list(latest.values())
-    scored = [t["pts"]["score"] for t in tl if t["pts"]["score"] is not None]
-    return {"targets": len(tl), "latest": tl[0] if tl else None, "avg": round(sum(scored) / len(scored)) if scored else None,
-            "open": sum(t["open"] for t in tl), "gain": sum(t["gain"] for t in tl), "actions": actions[:6]}
+            actions.extend({**i, "scan_id": s["id"], "target": s["label"]} for i in p["fixes"])
+    actions.sort(key=lambda i: points.SEV_ORDER.index(i["severity"]))
+    return {"targets": len(latest), "latest": next(iter(latest.values()), None), "actions": actions[:6]}
 
 
 CODE_HOSTS = ("github.com", "www.github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent.com", "gist.github.com")
@@ -317,7 +315,7 @@ def website_settings(form) -> tuple[dict, dict]:
         except ValueError as e:
             errors["notice_url"] = str(e)
     ex = [x.strip() for x in (form.get("exclude_paths") or "").split(",") if x.strip()]
-    if any(not x.startswith("/") for x in ex):
+    if any(not x.startswith("/") or safe_path(x) != x for x in ex):
         errors["exclude_paths"] = "Paths start with /, separated by commas"
     elif ex:
         out["exclude_paths"] = ex[:20]
@@ -420,6 +418,9 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
             x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
         keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url,
                 **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}}
+        for key in ("site_url", "repo_url", "notice_url", "exclude_paths"):
+            if key in errors or any(char in keep.get(key, "") for char in "?@#"):
+                keep[key] = ""
         resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=[],
                     form=keep, errors=errors, runnable=[], idem=uuid.uuid4().hex,
                     profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
@@ -472,48 +473,43 @@ def view(request: Request, scan_id: str):
         return page(request, "progress.html", job=row, scan_id=scan_id,
                     steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))), targets=_targets(row))
     u = _user(request)
-    return HTMLResponse(render_html(row["report"], scan_id=scan_id, assessment=_assess(row["report"]), user=u,
-                                    can=lambda p: auth.can(u, p), decisions=_decisions(row["report"]), auth_mode=AUTH_MODE))
+    r = _reviewed(row)
+    return HTMLResponse(render_html(r, scan_id=scan_id, user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE))
 
 
-def _decisions(report):
-    from urllib.parse import urlparse
-    site = (urlparse((report or {}).get("meta", {}).get("site_url") or "").hostname or "").lower()
-    return storage.web_decisions(site) if site else {}
-
-
-def _points(report):
-    from . import points
-    from .report import UI_COPY
-    return points.compute(report, _assess(report), _decisions(report), UI_COPY.get("manual_review", {}))
+def _reviewed(row):
+    r = engine.reviewed(row["report"], storage.reviews(row["id"], row.get("org_id", "default")))
+    r["assessment"] = _assess(r)
+    return points.snapshot(r, r["assessment"])
 
 
 @app.post("/scan/{scan_id}/decision")
-def web_decision(request: Request, scan_id: str, rule_id: str = Form(...), decision: str = Form(...), reason: str = Form("")):
-    """Reviewer decision on a website check: not an issue (earns its points), confirmed issue, or withdraw."""
+def review_finding(request: Request, scan_id: str, rule_id: str = Form(...), instance_id: str = Form(""),
+                   decision: str = Form(...), reason: str = Form("")):
     user = _need(request, "finding.not_issue")
-    row = storage.get_scan(scan_id)
-    if not row or row["status"] != "done":
+    row = _done(scan_id)
+    org = user.get("org_id", "default")
+    if row.get("org_id", "default") != org:
         raise HTTPException(404, "Scan not found")
-    rule = ((row["report"].get("website") or {}).get("rules") or {}).get(rule_id)
-    if not rule or decision not in ("not_issue", "confirmed", "withdraw"):
-        raise HTTPException(400, "Unknown check or decision")
-    if decision == "not_issue" and rule["summary"]["outcome"] not in ("Failed", "Needs Review"):
-        raise HTTPException(400, "Only failed or review items can be marked not an issue")
-    reason = reason.strip()
-    if decision == "not_issue" and len(reason) < 10:
-        raise HTTPException(400, "Explain why this is not an issue (at least 10 characters)")
-    from urllib.parse import urlparse
-    site = (urlparse(row["report"]["meta"].get("site_url") or "").hostname or "").lower()
-    storage.set_web_decision(site, rule_id, None if decision == "withdraw" else decision, reason, user["name"])
-    storage.audit(user["name"], "website_decision", f"{site} {rule_id}", f"{decision}: {reason}"[:300])
-    return RedirectResponse(f"/scan/{scan_id}#score", status_code=303)
+    item = next((i for i in engine.reviewable(row["report"]) if i["id"] == instance_id and i["rule_id"] == rule_id), None)
+    if not item or decision not in ("not_issue", "confirmed", "withdraw"):
+        raise HTTPException(400, "Choose one reviewable observation on this scan")
+    if decision == "confirmed" and item["outcome"] != "Needs Review":
+        raise HTTPException(400, "Only an uncertain observation can be confirmed")
+    if decision == "not_issue" and reason not in points.DISMISS_REASONS:
+        raise HTTPException(400, "Select a reason for this decision")
+    if decision != "not_issue":
+        reason = "Reviewer verified the observation" if decision == "confirmed" else "Review withdrawn"
+    actor = str(user.get("id") or user["roles"][0])
+    if not storage.save_review(org, scan_id, instance_id, rule_id, decision, reason, actor):
+        raise HTTPException(400, "No active review to withdraw")
+    return RedirectResponse(f"/scan/{scan_id}#overview", status_code=303)
 
 
 @app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)
 def obligation(request: Request, scan_id: str, oid: str):
     """US-2.4: law quote -> linked checks -> evidence (Step 18: guided evidence)."""
-    r = _done(scan_id)["report"]
+    r = _reviewed(_done(scan_id))
     o = next((o for o in r["obligations"] if o["id"] == oid), None)
     if not o:
         raise HTTPException(404, "Obligation not found")
@@ -555,6 +551,8 @@ def exclude(request: Request, scan_id: str, rule_id: str = Form(...), reason: st
         raise HTTPException(404, "Issue not found")
     if len(reason.strip()) < 5:
         raise HTTPException(400, "A reason is required to exclude findings")
+    if f["target"] == "website":
+        raise HTTPException(400, "Review the individual website observation instead")
     storage.add_suppression(f"rule:{rule_id}:{f['target_key']}", rule_id, f["target_key"], reason.strip()[:300])
     storage.audit(user["name"], "finding.exclude", f"{rule_id} on {f['target_key']}", reason.strip()[:300])
     return RedirectResponse(f"/scan/{scan_id}#issues", status_code=303)
@@ -562,14 +560,9 @@ def exclude(request: Request, scan_id: str, rule_id: str = Form(...), reason: st
 
 @app.post("/scan/{scan_id}/suppress")
 def suppress(request: Request, scan_id: str, fingerprint: str = Form(...), reason: str = Form("")):
-    user = _need(request, "finding.not_issue")
-    row = _done(scan_id)
-    f = next((f for f in row["report"]["findings"] if f["fingerprint"] == fingerprint), None)
-    if not f:
-        raise HTTPException(404, "Finding not found")
-    storage.add_suppression(fingerprint, f["rule_id"], f["target_key"], reason.strip()[:300] or "Marked as not an issue")
-    storage.audit(user["name"], "finding.not_issue", f"{f['rule_id']} {fingerprint}", reason.strip()[:300])
-    return RedirectResponse(f"/scan/{scan_id}#findings", status_code=303)
+    # Fingerprints can identify several observations and were formerly applied to future scans.
+    _need(request, "finding.not_issue")
+    raise HTTPException(410, "Use the scan decision form to review one observation")
 
 
 def _download(data, media, name):
@@ -579,7 +572,7 @@ def _download(data, media, name):
 @app.get("/scan/{scan_id}/report.json")
 def report_json(request: Request, scan_id: str):
     _need(request, "report.technical")
-    r = _done(scan_id)["report"]
+    r = _reviewed(_done(scan_id))
     r["assessment"] = _assess(r)
     return _download(json.dumps(public_json(r), indent=2, default=list),
                      "application/json", f"dpdp-guard-{scan_id}.json")
@@ -588,7 +581,7 @@ def report_json(request: Request, scan_id: str):
 @app.get("/scan/{scan_id}/report.sarif")
 def report_sarif(request: Request, scan_id: str):
     _need(request, "report.technical")
-    return _download(json.dumps(to_sarif(_done(scan_id)["report"]), indent=2), "application/sarif+json",
+    return _download(json.dumps(to_sarif(_reviewed(_done(scan_id))), indent=2), "application/sarif+json",
                      f"dpdp-guard-{scan_id}.sarif")
 
 
@@ -596,8 +589,7 @@ def report_sarif(request: Request, scan_id: str):
 def report_pdf(request: Request, scan_id: str):
     _need(request, "report.pdf")
     row = _done(scan_id)
-    r = row["report"]
-    r["assessment"] = _assess(r)  # evidence changes after the scan, so the PDF is rendered fresh
+    r = _reviewed(row)
     pdf = render_pdf(r)
     return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
 
@@ -607,7 +599,7 @@ def report_pdf(request: Request, scan_id: str):
 def evidence_pack(request: Request, scan_id: str):
     from . import pack
     user = _need(request, "pack.export")
-    r = _done(scan_id)["report"]
+    r = _reviewed(_done(scan_id))
     a = _assess(r)
     r["assessment"] = a
     files = {"report.json": json.dumps(public_json(r), indent=2, default=list).encode(),
@@ -720,9 +712,10 @@ def alerts() -> list[dict]:
         out.append({"level": "warn", "kind": "profile", "text": "The organisation profile has not been reviewed for over 12 months"})
     for row in storage.latest_scans_per_target():
         c = (row["report"] or {}).get("comparison") or {}
-        if c.get("new"):
+        new = [f for f in c.get("new", []) if f.get("confidence") == "Confirmed" and f["severity"] != "INFO"]
+        if c.get("comparable") and new:
             out.append({"level": "bad", "kind": "drift", "scan_id": row["id"],
-                        "text": f"{len(c['new'])} new issues on {row['label']} since the previous scan"})
+                        "text": f"{len(new)} new confirmed findings on {row['label']} at scan time"})
         if c.get("not_rechecked"):
             out.append({"level": "warn", "kind": "scope", "scan_id": row["id"],
                         "text": f"{len(c['not_rechecked'])} earlier issues on {row['label']} were not re-checked in the latest scan"})
@@ -1024,7 +1017,8 @@ def _source_from_form(form, can_secret):
     if kind == "website":
         target = (form.get("url") or "").strip()
         errors.update({"url": website_url_error(target)} if target and website_url_error(target) else {} if target else {"url": "Enter the website address"})
-        target = target if "://" in target else "https://" + target
+        from .scanners.website import prepare_url
+        target = prepare_url(target) if not errors else ""
         settings, werr = website_settings(form)
         errors.update(werr)
     elif kind == "repo":
@@ -1069,6 +1063,9 @@ async def source_create(request: Request):
     if errors:
         keep = {k: form.get(k, "") for k in ("kind", "name", "url", "db_kind", "host", "port", "database", "user",
                                               "page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}
+        for key in ("url", "notice_url", "exclude_paths"):
+            if key in errors or any(ch in keep.get(key, "") for ch in "?@#"):
+                keep[key] = ""
         resp = page(request, "sources.html", sources=_visible_sources(user), error="", db_hosts=sorted(allowed_db_hosts()),
                     form=keep, errors=errors)
         resp.status_code = 400
@@ -1358,7 +1355,12 @@ async def evidence_add(request: Request, oid: str):
     if not any(o["id"] == oid for o in rulepack.load()["obligations"]):
         raise HTTPException(404, "Unknown duty")
     note = (form.get("note") or "").strip()[:1000]
-    expires = (form.get("expires_at") or "").strip()[:10] or None
+    expires = (form.get("expires_at") or "").strip() or None
+    if expires:
+        try:
+            expires = date.fromisoformat(expires).isoformat()
+        except ValueError:
+            raise HTTPException(400, "Enter a valid evidence expiry date")
     if kind == "document":
         user = _need(request, "evidence.submit")
         up = form.get("file")
@@ -1403,11 +1405,11 @@ async def evidence_review(request: Request, eid: str):
         raise HTTPException(400, "Accept or reject")
     if ev["created_by"] == user["name"] and decision == "accepted" and AUTH_MODE == "oidc":
         raise HTTPException(403, "Someone other than the submitter must accept evidence")
-    ticks = [k.removeprefix("check__") for k in form.keys() if k.startswith("check__")]
+    ticks = [k.removeprefix("check__") for k in form.keys() if k.startswith("check__") and form[k] == "on"]
     note = (form.get("review_note") or "").strip()[:500]
     if decision == "accepted" and ev["kind"] == "document":
         guide = evidence_guide(ev["obligation_id"])
-        if len(ticks) < len(guide["items"]):
+        if set(ticks) != {str(i) for i in range(1, len(guide["items"]) + 1)}:
             raise HTTPException(400, "Tick every checklist item before accepting, or reject with a note")
     if decision == "rejected" and len(note) < 5:
         raise HTTPException(400, "Say why the evidence is rejected")

@@ -11,20 +11,21 @@ Safety and privacy:
 - TLS certificates are validated. Redirects, requests, page waits and total run time are bounded.
 - Nothing is submitted, no form is filled and only verified consent controls inside the banner are clicked.
 - Persisted evidence holds URLs without query strings, header names, cookie names and categories,
-  short masked excerpts and counts. No cookie values, field values, request bodies or full HTML.
+  structural observations and counts. No cookie values, field values, request bodies or full HTML.
 Known limitation: the destination check resolves DNS just before the browser connects; a hostile DNS server
 could still answer differently to the browser (DNS rebinding). Run workers behind an egress policy that
 blocks private ranges for full protection.
 """
 from __future__ import annotations
 
+import copy
 import ipaddress
 import logging
 import os
 import re
 import socket
 import time
-from urllib.parse import urldefrag, urljoin, urlparse, parse_qsl
+from urllib.parse import urldefrag, unquote, urljoin, urlparse, parse_qsl
 
 from .. import rulepack
 from . import website_rules
@@ -65,13 +66,24 @@ def prepare_url(raw: str) -> str:
     sens = [k for k in keys if any(k == w or re.search(r"(^|[_\-.])" + re.escape(w) + r"($|[_\-.])", k)
                                    for w in rulepack.load()["website_v1"]["sensitive_query_keys"])]
     if sens:
-        raise ValueError("The address contains sensitive query values (" + ", ".join(sorted(sens)) + "). Remove them and try again")
+        raise ValueError("Remove sensitive query parameters and try again")
     try:
         host = u.hostname.encode("idna").decode("ascii").lower()
     except UnicodeError:
         raise ValueError("The host name is not valid")
     port = f":{u.port}" if u.port else ""
-    return urldefrag(f"{u.scheme}://{host}{port}{u.path or '/'}" + (f"?{u.query}" if u.query else ""))[0]
+    if safe_path(u.path) != (u.path or "/"):
+        raise ValueError("Remove personal identifiers or credentials from the website path")
+    return f"{u.scheme}://{host}{port}{u.path or '/'}"
+
+
+def safe_path(path):
+    """Avoid retaining identifiers and opaque tokens in page locations."""
+    path = path or "/"
+    if re.search(r"@|[?#]|[0-9]{7,}|[A-Za-z0-9_-]{32,}|[A-Z]{5}[0-9]{4}[A-Z]|(?:token|password|secret|session)[=/]",
+                 unquote(path), re.I):
+        return "/[redacted]"
+    return path
 
 
 def safe_url(url: str) -> str:
@@ -80,7 +92,7 @@ def safe_url(url: str) -> str:
     if u.scheme not in ("http", "https"):
         return u.scheme + ":" if u.scheme else ""
     port = f":{u.port}" if u.port else ""
-    return f"{u.scheme}://{(u.hostname or '').lower()}{port}{u.path or '/'}"
+    return f"{u.scheme}://{(u.hostname or '').lower()}{port}{safe_path(u.path)}"
 
 
 def approved_hosts(url: str) -> set[str]:
@@ -122,7 +134,7 @@ def destination_decision(url: str, approved: set[str], main_navigation: bool) ->
     if u.scheme in ("data", "blob", "about"):
         return None
     if u.scheme not in ("http", "https"):
-        return f"scheme {u.scheme} not allowed"
+        return "scheme not allowed"
     if not _is_public(u.hostname or ""):
         return "private, local or reserved destination"
     if main_navigation and (u.hostname or "").lower() not in approved:
@@ -232,7 +244,7 @@ FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
   let action = f.getAttribute('action') || location.href; try { action = new URL(action, location.href).href } catch (e) {}
   const notice = [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
     .sort((a, b) => b.length - a.length)[0] || '';
-  return {id: 'f' + i + (f.id ? '-' + f.id.slice(0, 20) : ''), action, method: (f.method || 'get').toLowerCase(), fields, checkboxes, notice: notice.slice(0, 3000)};
+  return {id: 'f' + i, action, method: (f.method || 'get').toLowerCase(), fields, checkboxes, notice: notice.slice(0, 3000)};
 })"""
 LINKS_JS = r"""() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || a.getAttribute('aria-label') || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
 LANG_JS = r"""(names) => {
@@ -313,7 +325,7 @@ class Collector:
     def _visit(self, page, url, rec, kind, link_text=""):
         """One page attempt. Returns the observation; never raises."""
         rec["page"] = safe_url(url)
-        o = {"url": safe_url(url), "path": urlparse(url).path or "/", "kind": kind, "link_text": link_text[:80], "ok": False,
+        o = {"url": safe_url(url), "path": safe_path(urlparse(url).path), "kind": kind, "link_text": link_text[:80], "ok": False,
              "status": None, "error": None, "error_kind": None}
         if time.monotonic() > self.deadline:
             o.update(error="Time budget reached before this page", error_kind="budget")
@@ -332,7 +344,7 @@ class Collector:
             if kind_ == "blocked":
                 b = rec["blocked"][-1] if rec["blocked"] else None
                 msg = f"Blocked: {b['reason'] if b else 'destination not allowed'}"
-            o.update(error=msg, error_kind=kind_)
+            o.update(error=msg if kind_ == "blocked" else f"Page request failed ({kind_})", error_kind=kind_)
             return o
         o["url"] = safe_url(page.url)
         o["status"] = resp.status if resp else None
@@ -350,7 +362,7 @@ class Collector:
             o.update(error=f"HTTP {o['status']} error page", error_kind="http_error")
             return o
         if ctype and "html" not in ctype:
-            o.update(error=f"Unsupported document type {ctype.split(';')[0]}", error_kind="not_html")
+            o.update(error="Unsupported document type", error_kind="not_html")
             return o
         try:
             text = page.inner_text("body")
@@ -582,17 +594,17 @@ class Collector:
                 return
             label = self._pick(b["buttons"], labels)
             if not label:
-                j.update(reason=f"No unambiguous {name} control in the banner (buttons: {', '.join(b['buttons'][:6]) or 'none'})")
+                j.update(reason=f"No unambiguous {name} control in the banner")
                 return
             j["control"] = label
             rec["phase"] = "immediate"
             res = b["frame"].evaluate(CLICK_IN_BANNER_JS, label)
             if res != "clicked":
-                j.update(reason=f"The '{label}' control could not be clicked safely ({res})")
+                j.update(reason="Control could not be clicked safely")
                 return
             page.wait_for_timeout(self.lim["observe_ms"])
             if self._find_banner(page):
-                j.update(reason=f"No confirmation: the banner was still shown after clicking '{label}'")
+                j.update(reason="Banner still visible after the click")
                 return
             rec["phase"] = "reload"
             o2 = self._visit(page, self.url, rec, "start")
@@ -606,7 +618,7 @@ class Collector:
                      services=[s for s in services if s["phase"] in ("immediate", "reload")], third_party_hosts=third[:50],
                      cookies=self._cookies(ctx, urlparse(self.url).hostname))
         except Exception as e:
-            j.update(state="error", reason=str(e).splitlines()[0][:160])
+            j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
         finally:
             self.obs["blocked"] += rec["blocked"]
             ctx.close()
@@ -632,7 +644,7 @@ class Collector:
                 return
             j["control"] = label
             if b["frame"].evaluate(CLICK_IN_BANNER_JS, label) != "clicked":
-                j.update(reason=f"The '{label}' control could not be clicked safely")
+                j.update(reason="Control could not be clicked safely")
                 return
             page.wait_for_timeout(800)
             cats = b["frame"].evaluate(PANEL_JS, [self.cfg1["necessary_words"], True])
@@ -658,7 +670,7 @@ class Collector:
                      save_control=save, services=[s for s in services if s["phase"] in ("immediate", "reload")],
                      persisted=self._find_banner(page) is None)
         except Exception as e:
-            j.update(state="error", reason=str(e).splitlines()[0][:160])
+            j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
         finally:
             self.obs["blocked"] += rec["blocked"]
             ctx.close()
@@ -670,6 +682,10 @@ def run_state(obs: dict) -> tuple[str, str]:
     if not st.get("ok"):
         return "Failed", st.get("error") or "The start page could not be opened"
     gaps = []
+    if not any(p.get("ok") for p in obs.get("pages", [])):
+        return "Failed", "No inspected pages"
+    if obs.get("scope", {}).get("failed") and not any(not p["ok"] for p in obs["pages"]):
+        gaps.append("Page coverage incomplete")
     failed = [p for p in obs["pages"] if not p["ok"]]
     if failed:
         gaps.append(f"{len(failed)} page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})")
@@ -681,13 +697,65 @@ def run_state(obs: dict) -> tuple[str, str]:
     return "Completed", ""
 
 
+def _safe_observations(source):
+    """Minimise dynamic labels before building instances, legacy inventory or rule evidence."""
+    obs = copy.deepcopy(source)
+    cfg = rulepack.load()["website_v1"]
+    labels = set(sum((cfg[k] for k in ("accept_labels", "reject_labels", "preference_labels", "save_labels")), []))
+    for entry in [obs.get("start", {}), *obs.get("pages", []), *obs.get("notice_docs", []),
+                  *obs.get("blocked", []), *obs.get("excluded", [])]:
+        for k in ("url", "page"):
+            if entry.get(k):
+                entry[k] = safe_url(entry[k])
+        if "path" in entry:
+            entry["path"] = safe_path(entry["path"].split("?")[0])
+        if entry.get("lang") and not re.fullmatch(r"[a-zA-Z]{2,3}(-[a-zA-Z]{2,4})?", entry["lang"]):
+            entry["lang"] = ""
+        if entry.get("language_variants"):
+            entry["language_variants"] = [v for v in entry["language_variants"] if re.fullmatch("[a-z-]{2,10}", v)]
+        for form in entry.get("forms", []):
+            form["fields"] = [{"category": f["category"]} for f in form.get("fields", [])]
+            for key in ("value", "values", "action"):
+                form.pop(key, None)
+    if obs.get("settings", {}).get("notice_url"):
+        obs["settings"]["notice_url"] = safe_url(obs["settings"]["notice_url"])
+    if obs.get("settings", {}).get("exclude_paths"):
+        obs["settings"]["exclude_paths"] = [safe_path(v.split("?")[0]) for v in obs["settings"]["exclude_paths"]]
+    if obs.get("scope", {}).get("omitted"):
+        obs["scope"]["omitted"] = [safe_url(u) for u in obs["scope"]["omitted"]]
+    if obs.get("banner"):
+        obs["banner"]["buttons"] = [b if b in labels else "other control" for b in obs["banner"].get("buttons", [])]
+        obs["banner"].pop("text", None)
+    for journey in obs.get("journeys", {}).values():
+        for key in ("control", "save_control"):
+            if journey.get(key) and journey[key] not in labels:
+                journey[key] = "other control"
+        for c in journey.get("categories", []):
+            c["label"] = "necessary" if c.get("necessary") else "optional"
+        for svc in journey.get("services", []):
+            if svc.get("page"):
+                svc["page"] = safe_url(svc["page"])
+        if "cookies" in journey:
+            cookies = []
+            for cookie in journey["cookies"]:
+                name = cookie.get("name", "")
+                if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,60}", name) or safe_path(name) != name:
+                    name = "[redacted]"
+                cookies.append({k: cookie[k] for k in ("category", "domain") if k in cookie} | {"name": name})
+            journey["cookies"] = cookies
+    return obs
+
+
 def persistable(obs: dict) -> dict:
     """Observations without page text, links or raw requests (WS-03 minimum evidence)."""
-    pages = [{k: v for k, v in p.items() if k not in ("text", "links", "inline_notices")}
+    obs = _safe_observations(obs)
+    pages = [{k: v for k, v in p.items() if k not in ("text", "links", "inline_notices", "title", "link_text", "html", "body", "raw_html")}
              | {"forms": [{k: v for k, v in f.items() if k != "notice"} for f in p.get("forms", [])]} for p in obs.get("pages", [])]
     for p in pages:
         for f in p["forms"]:
-            f["checkboxes"] = [{"label": website_rules.excerpt(c["label"], 80), "checked": c["checked"]} for c in f.get("checkboxes", [])]
+            f["checkboxes"] = [{"checked": c.get("checked")} for c in f.get("checkboxes", [])]
+        if "headers" in p:
+            p["headers"] = {k: "" for k in (p["headers"] or {})}
     notices = [{k: v for k, v in n.items() if k != "text"} | ({"length": len(n.get("text", ""))} if n.get("text") else {})
                for n in obs.get("notice_docs", [])]
     out = {k: v for k, v in obs.items() if k not in ("pages", "notice_docs")}
@@ -713,6 +781,7 @@ def scan_website(url: str, progress=lambda m: None, settings: dict | None = None
 def build_result(obs: dict, browser_version: str = "") -> dict:
     """Evaluate observations into the website section, engine signals and legacy inventory."""
     rp = rulepack.load()
+    obs = _safe_observations(obs)
     state, why = run_state(obs)
     result = website_rules.evaluate(obs)
     signals, skipped = website_rules.to_engine(result, obs) if state != "Failed" else ([], set(website_rules.WEB_RULES))

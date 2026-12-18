@@ -1,147 +1,148 @@
-"""Readiness points: an ATS-style score that rises as checks pass, issues are fixed or cleared, and manual checks
-are completed with evidence.
-
-Every check is worth points (Critical 10, Major 6, Minor 3; each manual check 4). The score is earned / available,
-out of 100. Items that could not be tested are not available yet, so they neither earn nor lose points; they are
-listed with what they would be worth. Points are earned only by evidence:
-
-  * an automated check that passed on the latest scan;
-  * an issue an authorised reviewer marked "not an issue" with a reason (website checks; recorded and audited);
-  * a manual check with an accepted document or a confirmation (attestation) from an authorised person.
-
-A fix in code or on the website earns its points when a rescan sees it. Accepting a risk does not earn points.
-The score measures progress on DPDP Guard's checks; it is not a statement of compliance.
-"""
+"""Single readiness model. The evidence and technical ledgers never share a denominator."""
 from __future__ import annotations
+
+import hashlib
+import json
 
 from . import rulepack
 
+VERSION = "3.0"
+DISMISS_REASONS = ("Synthetic test data", "Incorrect detector match", "Verified equivalent control", "Outside this processing activity")
 PTS = {"BLOCKER": 10, "CRITICAL": 10, "MAJOR": 6, "MINOR": 3}
-MANUAL_PTS = 4
-SEV_ORDER = ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"]
-LEVELS = [(80, "Strong"), (60, "Fair"), (0, "Needs work")]
-DONE_MANUAL = {"Proved (document)", "Attested", "Proved (system)"}
+SEV_ORDER = [*PTS, "INFO"]
+SECTIONS = {"website": "Website", "repo": "Repository", "database": "Database"}
+STATES = {"PASS": "done", "FAIL": "fix", "REVIEW": "review", "EXCLUDED": "excluded",
+          "NOT_EVALUATED": "untested", "NOT_APPLICABLE": "excluded"}
 
 
-def level(score):
-    return None if score is None else next(name for floor, name in LEVELS if score >= floor)
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def _site_key(report: dict) -> str:
-    from urllib.parse import urlparse
-    return (urlparse(report.get("meta", {}).get("site_url") or "").hostname or "").lower()
-
-
-def _website_items(report, decisions):
+def scope(report, technical):
+    """Only comparable coverage may produce a trend. No observed values in the key."""
+    meta = report.get("meta", {})
     w = report.get("website") or {}
-    if not w.get("rules") or w.get("run_state") == "Failed":
-        return []
-    rules, out = rulepack.load()["rules"], []
-    for rid, x in w["rules"].items():
-        s = x["summary"]
-        sev = s.get("severity") if s["outcome"] == "Failed" and s.get("severity") else rules[rid]["severity"]
-        pts = PTS.get(sev, 0)
-        if not pts or s["outcome"] in ("Not Applicable", "Informational"):
+    obs = w.get("observations", {})
+    pages = sorted(p["url"] for p in obs.get("pages", []) if p.get("ok"))
+    resources = {k: s.get("scope_hash") for k, s in report.get("stats", {}).items()}
+    if (not report.get("rulepack_version") or not meta.get("target_status")
+            or ("website" in meta["target_status"] and (not pages or not w.get("versions", {}).get("dictionary")))
+            or any("[redacted]" in u for u in pages)
+            or any(not resources.get(k) for k in meta["target_status"] if k != "website")):
+        return None
+    return digest([VERSION, report["rulepack_version"], sorted(meta["target_status"]),
+                   meta.get("site_url"), meta.get("repo_url"), meta.get("db_label"), resources,
+                   pages, obs.get("settings"), obs.get("limits"), w.get("versions", {}).get("dictionary"),
+                   sorted(i["rule_id"] for i in technical if i["state"] in ("done", "fix"))])
+
+
+def _technical(report):
+    rules = rulepack.load()["rules"]
+    observed = report.get("checks", {})
+    for rid, check in observed.items():
+        rule = rules.get(rid)
+        if not rule or rule["severity"] == "INFO" or check["outcome"] == "Informational":
             continue
-        d = decisions.get(rid) or {}
-        item = {"key": "web:" + rid, "section": "website", "rule_id": rid, "severity": sev, "points": pts, "earned": 0,
-                "title": (x["instances"][0]["expected"] if x["instances"] else rules[rid]["title"]),
-                "issue": rules[rid]["title"], "remediation": rules[rid].get("remediation", ""), "outcome": s["outcome"],
-                "decision": d or None}
-        if s["outcome"] == "Passed":
-            item.update(state="done", earned=pts, how="Passed on the latest scan")
-        elif s["outcome"] in ("Failed", "Needs Review") and d.get("decision") == "not_issue":
-            item.update(state="cleared", earned=pts, how=f"Marked not an issue by {d.get('by')}: {d.get('reason')}")
-        elif s["outcome"] == "Failed" or d.get("decision") == "confirmed":
-            item.update(state="fix", action="Fix it, then rescan to earn the points")
-        elif s["outcome"] == "Needs Review":
-            item.update(state="review", action="Review the evidence: confirm it as an issue or mark it not an issue")
-        else:  # Not Tested / Error: not available yet
-            item.update(state="untested", action="Not tested on this scan. Rescan, or check the reason in Website checks")
-        out.append(item)
-    return out
+        state = STATES[check["status"]]
+        severity = check["severity"]
+        evidence = check["evidence"]
+        if state in ("done", "fix") and not evidence:
+            state = "untested"
+        weight = PTS[severity] if state in ("done", "fix") else 0
+        yield {"rule_id": rid, "section": rule["target"], "state": state, "title": check["title"],
+               "issue": rule["title"], "severity": severity, "points": weight,
+               "earned": weight if state == "done" else 0,
+               "gain": PTS[rule["severity"]] if state == "fix" else 0, "ref": rule["ref"], "reason": rule["rationale"],
+               "evidence": evidence, "remediation": rule["remediation"], "outcome": check["outcome"]}
 
 
-def _code_items(report):
-    rules, out = rulepack.load()["rules"], []
-    for rid, st in (report.get("rule_status") or {}).items():
-        r = rules.get(rid)
-        if not r or r.get("target") == "website" or st not in ("PASS", "FAIL"):
+def _manual(report, assessment, guide):
+    for duty in report.get("obligations", []):
+        if duty.get("check") != "manual":
             continue
-        pts = PTS.get(r["severity"], 0)
-        if not pts:
-            continue
-        n = sum(f["rule_id"] == rid for f in report.get("findings", []))
-        out.append({"key": "code:" + rid, "section": "database" if r.get("target") == "database" else "code", "rule_id": rid,
-                    "severity": r["severity"], "points": pts, "earned": pts if st == "PASS" else 0,
-                    "state": "done" if st == "PASS" else "fix", "title": r["title"], "issue": r["title"],
-                    "remediation": r.get("remediation", ""), "count": n,
-                    "how": "Passed on the latest scan" if st == "PASS" else "",
-                    "action": "" if st == "PASS" else f"Fix {n} place{'s' if n != 1 else ''}, then rescan to earn the points"})
-    return out
+        oid = duty["id"]
+        detail = assessment.get("duties", {}).get(oid, {})
+        status = detail.get("status", "Applicability unknown")
+        weight = duty.get("evidence_weight", 0)
+        state = {"Not applicable": "excluded", "Applicability unknown": "unknown",
+                 "Proved (document)": "done", "Proved (system)": "done", "Attested": "attested",
+                 "Risk accepted": "risk"}.get(status, "pending" if detail.get("pending_review") else "todo")
+        if state in ("excluded", "unknown"):
+            weight = 0
+        earned = weight if state == "done" else weight // 2 if state == "attested" else 0
+        g = guide.get(oid, {})
+        yield {"section": "manual", "obligation_id": oid, "title": g.get("question") or duty["summary"],
+               "area": duty["theme"], "state": state, "points": weight, "earned": earned,
+               "remaining": weight - earned, "how": status, "ref": duty["ref"], "duty": duty["summary"],
+               "reason": duty.get("evidence_reason", ""), "pending": detail.get("pending_review", 0),
+               "evidence_ids": [e["id"] for e in detail.get("evidence", []) if e.get("id") and
+                                ((state == "done" and e["kind"] == "document" and e["status"] == "accepted")
+                                 or (state == "attested" and e["kind"] == "attestation"
+                                     and e["status"] in ("submitted", "accepted")))],
+               "evidence_hint": g.get("suggested_evidence") or "A record demonstrating this duty",
+               "action": {"todo": "Submit evidence for review", "risk": "Accepted risk earns zero. Submit evidence after remediation",
+                          "attested": "Submit a document for full credit", "pending": "Awaiting document review",
+                          "unknown": "Complete the organisation profile", "excluded": "Outside the organisation profile",
+                          "done": status}[state]}
 
 
-def _manual_items(report, assessment, guide):
-    duties = (assessment or {}).get("duties", {})
-    out = []
-    for o in report.get("obligations", []):
-        if o.get("status") != "MANUAL":
-            continue
-        d = duties.get(o["id"], {})
-        st = d.get("status", "Needs evidence")
-        if st == "Not applicable":
-            continue
-        if st == "Applicability unknown":  # evidence still counts before the profile question is answered
-            evs = d.get("evidence", [])
-            if any(e["kind"] == "document" and e["status"] == "accepted" for e in evs):
-                st = "Proved (document)"
-            elif any(e["kind"] == "attestation" and e["status"] in ("accepted", "submitted") for e in evs):
-                st = "Attested"
-            elif any(e["kind"] == "risk" for e in evs):
-                st = "Risk accepted"
-        g = guide.get(o["id"], {})
-        item = {"key": "manual:" + o["id"], "section": "manual", "obligation_id": o["id"], "points": MANUAL_PTS,
-                "earned": 0, "title": g.get("question") or o.get("summary", o["id"]), "area": o.get("theme", ""),
-                "evidence_hint": g.get("suggested_evidence") or "A document or record showing this duty is met",
-                "duty": o.get("summary", ""), "status": st, "pending": d.get("pending_review", 0)}
-        if st in DONE_MANUAL:
-            item.update(state="done", earned=MANUAL_PTS, how=st)
-        elif d.get("pending_review"):
-            item.update(state="pending", action="Evidence submitted: a Compliance Manager must accept it")
-        elif st == "Risk accepted":
-            item.update(state="risk", action="Risk accepted: earns no points. Add evidence when the gap is closed")
-        else:
-            item.update(state="todo", action="Upload evidence or confirm it is in place")
-        out.append(item)
-    return out
+def _ledger(items, complete):
+    earned = sum(i["earned"] for i in items)
+    total = sum(i["points"] for i in items)
+    score = round(100 * earned / total) if total and complete else None
+    level = None if score is None else "Strong" if score >= 80 else "Fair" if score >= 60 else "Needs work"
+    return {"score": score, "level": level, "earned": earned, "total": total,
+            "done": sum(i["state"] == "done" for i in items), "count": sum(bool(i["points"]) for i in items),
+            "open": sum(i["points"] > i["earned"] for i in items),
+            "unknown": sum(i["state"] == "unknown" for i in items),
+            "excluded": sum(i["state"] == "excluded" for i in items)}
 
 
-SECTIONS = [("website", "Website checks"), ("code", "Code checks"), ("database", "Database checks"), ("manual", "Manual checks")]
+def release_gate(technical, failures, comparison=None, active=()):
+    if technical["score"] is None:
+        return {"status": "Unavailable", "reason": "A complete scan with conclusive checks is required."}
+    severe = sum(i["severity"] in ("BLOCKER", "CRITICAL") for i in failures)
+    if severe:
+        return {"status": "Fail", "reason": f"{severe} failed at Critical or Blocker severity."}
+    if comparison and comparison.get("comparable"):
+        new = {f.get("fingerprint") for f in comparison["new"] if f["severity"] == "MAJOR"}
+        if any(f.get("fingerprint") in new and f["confidence"] == "Confirmed" for f in active):
+            return {"status": "Fail", "reason": "New confirmed Major finding since the comparable scan."}
+        return {"status": "Pass", "reason": "No Critical, Blocker or new Major failures."}
+    return {"status": "Pass", "reason": "No Critical or Blocker failures. No comparable baseline for new Major findings."}
 
 
-def compute(report: dict, assessment: dict | None = None, decisions: dict | None = None, guide: dict | None = None) -> dict:
-    items = _website_items(report, decisions or {}) + _code_items(report) + _manual_items(report, assessment, guide or {})
-    avail = [i for i in items if i["state"] != "untested"]
-    total, earned = sum(i["points"] for i in avail), sum(i["earned"] for i in avail)
-    failed_run = report.get("meta", {}).get("run_state") == "failed"
-    score = round(100 * earned / total) if total and not failed_run else None
-    sections = []
-    for key, label in SECTIONS:
-        xs = [i for i in items if i["section"] == key]
-        if not xs:
-            continue
-        av = [i for i in xs if i["state"] != "untested"]
-        t, e = sum(i["points"] for i in av), sum(i["earned"] for i in av)
-        sections.append({"key": key, "label": label, "total": t, "earned": e, "score": round(100 * e / t) if t else None,
-                         "open": sum(i["state"] in ("fix", "review", "todo", "pending", "risk") for i in xs),
-                         "done": sum(i["earned"] > 0 for i in xs), "untested": sum(i["state"] == "untested" for i in xs),
-                         "count": len(xs)})
-    rank = {"fix": 0, "review": 1, "todo": 2, "pending": 3, "risk": 4, "untested": 5}
-    todo = sorted((i for i in items if i["state"] in rank),
-                  key=lambda i: (rank[i["state"]] if i["section"] != "manual" else 2, -i["points"],
-                                 SEV_ORDER.index(i.get("severity") or "INFO") if i.get("severity") in SEV_ORDER else 9))
-    return {"score": score, "level": level(score), "earned": earned, "total": total, "sections": sections,
-            "todo": todo, "done": [i for i in items if i["earned"] > 0], "untested_points": sum(i["points"] for i in items if i["state"] == "untested"),
-            "site": _site_key(report),
-            "method": "Each check is worth points: Critical 10, Major 6, Minor 3, manual check 4. Score = points earned / "
-                      "points available. Untested checks are not counted until a scan can test them."}
+def compute(report, assessment=None, guide=None):
+    """Use only explicit check records. Old reports are readable but never regraded."""
+    from .assurance import assess
+    legacy = report.get("model_version") != VERSION or report.get("rulepack_version") != rulepack.load()["version"]
+    complete = report.get("meta", {}).get("run_state") == "complete" and not legacy
+    tech = [] if legacy else list(_technical(report))
+    manual = [] if legacy else list(_manual(report, assessment or report.get("assessment") or assess(report), guide or {}))
+    manual.sort(key=lambda i: (-i["remaining"], i["obligation_id"]))
+    tech.sort(key=lambda i: (SEV_ORDER.index(i["severity"]), i["rule_id"]))
+    technical, evidence = _ledger(tech, complete), _ledger(manual, complete)
+    fixes = [i for i in tech if i["state"] == "fix"]
+    technical["capped"] = complete and any(i["severity"] in ("CRITICAL", "BLOCKER") for i in fixes)
+    if technical["capped"]:
+        technical["level"] = "Needs work"
+    technical["scope"] = scope(report, tech) if complete else None
+    review_ids = {i["rule_id"] for i in report.get("review_items", [])
+                  if i["outcome"] == "Needs Review" and not i["decision"]}
+    return {"version": VERSION, "legacy": legacy, "technical": technical, "evidence": evidence,
+            "gate": release_gate(technical, fixes, report.get("comparison"), report.get("findings", [])),
+            "checks": tech, "manual": manual, "fixes": fixes,
+            "reviews": [i for i in tech if i["state"] == "review" or i["rule_id"] in review_ids],
+            "untested": [i for i in tech if i["state"] == "untested"],
+            "sections": [dict(key=k, label=label, **_ledger(group, complete)) for k, label in SECTIONS.items()
+                         if (group := [i for i in tech if i["section"] == k])]}
+
+
+def snapshot(report, assessment=None):
+    p = compute(report, assessment)
+    report["readiness"] = {k: p[k] for k in ("version", "technical", "evidence", "gate")}
+    report["score"] = p["technical"]["score"]  # Backwards-compatible alias, never a blended score.
+    report["risk"] = ("INCOMPLETE" if report.get("meta", {}).get("run_state") != "complete"
+                      else "HIGH" if p["technical"]["capped"] else "UNGRADED")
+    return report

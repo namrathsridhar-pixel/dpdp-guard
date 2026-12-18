@@ -8,7 +8,7 @@ Organisations processing personal data in India must meet the DPDP Act 2023 and 
 **Product position:**
 - Software cannot certify compliance: about half of the obligations are **process obligations** (contracts, breach procedures, DPO appointment) that leave no trace in code or websites.
 - DPDP Guard automatically checks the obligations that leave technical evidence, shows proof for each finding, and lists the rest as a manual checklist.
-- It reports a **readiness score and risk level**, never "compliant".
+- It reports **technical checks, evidence readiness and a release gate**, never "compliant".
 
 **Two references are compared:**
 - **A. The law:** the official gazette PDFs of the DPDP Act 2023 (No. 22 of 2023) and DPDP Rules 2025 (G.S.R. 846(E), 13 Nov 2025), stored in `rulepack/legal/` and served by the app. They are broken into an obligation register (`rulepack/obligations.yaml`). Each obligation has its clause, the official quote and its source.
@@ -84,9 +84,9 @@ law clause → obligation (obligations.yaml) → check/rule (rules.yaml) → det
 - Failures show the reason.
 
 ### Epic 2 — Understand readiness
-**US-2.1 Score and risk.**
-- Score 0–100 is calculated from automatically evaluated obligations only, weighted by severity.
-- Risk: Low (≥ 80, no blocker), Moderate (60–79), High (40–59 or any blocker), Critical (< 40), Unknown (nothing evaluated).
+**US-2.1 Technical checks and evidence readiness**
+
+Use [model 3.0](06-points.md) for both ledgers. Only conclusive technical outcomes and applicable manual duties count in their respective totals. Show missing scope and coverage separately. A Critical or Blocker failure caps the technical rating and fails the release gate.
 
 **US-2.2 Executive summary.** 3–5 plain sentences:
 - score and pass rate;
@@ -99,7 +99,7 @@ law clause → obligation (obligations.yaml) → check/rule (rules.yaml) → det
 - All 52 obligations from `rulepack/obligations.yaml` are shown by theme with ID, clause, check type and effective date.
 - Clauses are shown in words ("Act Section 8(5)", "Rules, Rule 6(1)(a)") and link to the official gazette PDF at that page.
 - Each has one status:
-  - Pass: all linked checks passed;
+  - Pass when the evaluated checks passed. Only complete direct proof counts as system evidence.
   - Fail: any linked check failed;
   - Not evaluated: the target wasn't scanned or the condition doesn't apply;
   - Manual evidence (process obligation).
@@ -112,7 +112,7 @@ law clause → obligation (obligations.yaml) → check/rule (rules.yaml) → det
 
 This makes the chain law → check → evidence visible.
 
-**US-2.5 Report layout for each persona.** The report opens with the risk level and four key numbers (score, duties passing, issues by severity, days to the deadline), then tabs:
+**US-2.5 Report layout for each persona.** The report opens with the two ledgers and the release gate.
 - **Overview** (DPO): summary, top fixes, status by area, change since the last scan;
 - **Issues** (developer): one card per problem with fix, law and locations;
 - **Obligations** (DPO / legal): all duties by area;
@@ -132,7 +132,7 @@ The selected tab is kept in the URL so it can be shared.
 
 **US-3.4 Suppress.**
 - A finding can be marked "not an issue" with a reason.
-- The same finding in later scans of that target is listed as suppressed and excluded from the score.
+- Website decisions are scoped to one observation in one scan. Explicit repository and database exclusions remain available and cannot earn credit.
 
 ### Epic 4 — Code checks (rules in `rulepack/rules.yaml`)
 **US-4.1 Personal-data inventory.**
@@ -185,7 +185,7 @@ The selected tab is kept in the URL so it can be shared.
   - WEB-DPO-001: DPO/contact (also checked on contact pages).
   - WEB-GRV-001: grievance, including the published response period of at most 90 days (Rule 14(3)); also checked on contact pages.
   - WEB-DPR-004: nomination.
-- **Best practice (Minor, excluded from score):**
+- **Informational inventory**
   - WEB-NOT-007: sharing.
   - WEB-NOT-008: retention period.
   - WEB-NOT-009: security.
@@ -205,7 +205,7 @@ The selected tab is kept in the URL so it can be shared.
 - forms collecting personal data;
 - Indian languages;
 - headers;
-- a screenshot.
+- redacted observation metadata without screenshots.
 
 ### Epic 6 — Reports
 **US-6.1** Download PDF (every tab printed in full), JSON (no screenshot) and SARIF 2.1.0.
@@ -215,13 +215,13 @@ The selected tab is kept in the URL so it can be shared.
 **US-6.3** Every report shows the disclaimer ("indicators, not legal advice"), the rule-pack version and the legal-review status (draft → text-verified → approved by counsel).
 
 ### Epic 7 — Progress and CI
-**US-7.1** Scan history persists across restarts and shows date, target, score and risk.
+**US-7.1** Scan history persists across restarts and shows date, target, technical result and confirmed findings.
 
-**US-7.2** A re-scan of the same targets shows the score change and the fixed and new findings.
+**US-7.2** Rescans compare matching model, pack, scope, settings and eligible rules. Otherwise show Not comparable.
 
 **US-7.3** `dpdp-guard scan [--fail-on <SEVERITY>]` exit codes:
 - 2 if the scan is incomplete: a requested target failed, or had no files or pages to scan. No score or risk is given, and the report says why;
-- 1 if any unsuppressed finding is at or above the `--fail-on` severity;
+- 1 for a confirmed finding at or above the CLI threshold (default Critical), with explicit opt-in for possible findings.
 - 0 otherwise;
 - always writes the reports.
 

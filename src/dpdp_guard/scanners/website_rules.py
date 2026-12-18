@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 
 from .. import rulepack
+from ..points import digest
 
 OUTCOMES = ["Passed", "Failed", "Needs Review", "Not Applicable", "Not Tested", "Error", "Informational"]
 PRECEDENCE = ["Failed", "Error", "Not Tested", "Needs Review", "Passed"]
@@ -31,12 +32,10 @@ def _rule_sev(rid):
 
 
 def excerpt(text: str, n: int = EXCERPT) -> str:
-    """Short, masked excerpt safe to persist (no e-mail addresses, phone numbers or long digit runs)."""
-    from ..masking import mask_text
-    t = re.sub(r"\s+", " ", text or "").strip()
-    t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[e-mail]", t)
-    t = re.sub(r"\+?\d[\d -]{7,}\d", "[number]", t)
-    return mask_text(t[:n] + ("…" if len(t) > n else ""))
+    """Return match metadata only. Even a masked sentence can contain a name or a token."""
+    if not text:
+        return ""
+    return f"Text match ({len(text)} characters)"
 
 
 def validate(inst: dict) -> dict:
@@ -46,10 +45,8 @@ def validate(inst: dict) -> dict:
         raise ValueError(f"{inst.get('rule_id')}: missing {missing}")
     if inst["outcome"] not in OUTCOMES:
         raise ValueError(f"{inst['rule_id']}: unknown outcome {inst['outcome']}")
-    if inst["outcome"] == "Passed" and not inst["evidence"]:
-        raise ValueError(f"{inst['rule_id']}: Passed needs evidence")
-    if inst["outcome"] == "Failed" and inst["confidence"] != "High":
-        raise ValueError(f"{inst['rule_id']}: only high-confidence decisions can fail automatically")
+    if inst["outcome"] in ("Passed", "Failed") and (not any(inst["evidence"]) or inst["confidence"] != "High"):
+        raise ValueError(f"{inst['rule_id']}: A decisive outcome needs high-confidence evidence")
     if inst["outcome"] == "Not Applicable" and not inst["reason"]:
         raise ValueError(f"{inst['rule_id']}: Not Applicable needs a reason")
     return inst
@@ -63,12 +60,14 @@ class _Eval:
 
     def add(self, rid, outcome, reason, expected, observed, *, page="", component="site", journey="none", evidence=(),
             confidence="High", severity=None, limitation="", applicability="applies"):
-        if outcome == "Failed" and confidence != "High":
+        page = page or self.obs.get("start", {}).get("url", "")
+        if outcome in ("Passed", "Failed") and (confidence != "High" or not any(evidence)):
             outcome = "Needs Review"  # WS-09: only high-confidence decisions fail automatically
         inst = {"rule_id": rid, "rule_version": self.version, "page": page, "component": component, "journey": journey,
                 "applicability": applicability, "expected": expected, "observed": observed,
                 "evidence": [e for e in evidence if e], "outcome": outcome, "reason": reason, "confidence": confidence,
                 "severity": severity or _rule_sev(rid), "limitation": limitation}
+        inst["instance_id"] = digest([self.version, rid, page, component, journey, reason, len(self.out[rid])])
         self.out[rid].append(validate(inst))
 
     # ---------- text helpers ----------
@@ -89,7 +88,8 @@ class _Eval:
         if not sentence:
             return None
         i = (text or "").find(sentence)
-        window = (text or "")[i:i + len(sentence) + 300] if i >= 0 else sentence
+        following = (text or "")[i + len(sentence):i + len(sentence) + 300].strip() if i >= 0 else ""
+        window = sentence + " " + re.split(r"(?<=[.!?।])\s+|\n+", following, maxsplit=1)[0]
         for p in self.c["route_patterns"]:
             m = re.search(p, window, re.I)
             if m:
@@ -113,7 +113,7 @@ class _Eval:
     def notice_text_rule(self, rid, phrases, generic, *, need_route=True, regex=False, fail=True,
                          expected="", label=""):
         """Shared logic for notice statements: explicit statement + route passes; generic wording needs review;
-        absence in a fully read notice fails; anything less is review or not tested."""
+        a phrase search cannot prove absence."""
         docs = self.notices()
         if not docs:
             cand = [n for n in self.obs.get("notice_docs", []) if not n.get("inspected")]
@@ -147,9 +147,9 @@ class _Eval:
                 return
         full = self.full_notice()
         if full and fail:
-            self.add(rid, "Failed", "absent_in_full_notice", expected,
-                     f"No {label.lower()} in the fully read notice ({len(full['text'])} characters)", page=full["url"],
-                     component="notice:linked", evidence=[f"searched {len(phrases)} phrases"], confidence="High")
+            self.add(rid, "Needs Review", "no_phrase_match", expected,
+                     f"No matching wording for {label.lower()} in the inspected notice ({len(full['text'])} characters)", page=full["url"],
+                     component="notice:linked", evidence=[f"searched {len(phrases)} phrases"], confidence="Low")
         else:
             self.add(rid, "Needs Review", "limited_notice_evidence", expected,
                      f"No {label.lower()} found, but only a partial or non-English notice was available", page=docs[0]["url"],
@@ -158,7 +158,7 @@ class _Eval:
     # ---------- rules ----------
     def run(self):
         st = self.obs.get("start", {})
-        if not st.get("ok"):
+        if not st.get("ok") or not self.pages():
             for rid in WEB_RULES:
                 self.add(rid, "Error", f"start_{st.get('error_kind') or 'failed'}", "Start page opened",
                          f"The start page could not be inspected: {st.get('error') or 'unknown error'}",
@@ -175,7 +175,9 @@ class _Eval:
     def sec001(self):
         st, rid = self.obs["start"], "WEB-SEC-001"
         exp = "Landing page and personal-data form destinations use valid HTTPS"
-        if st.get("https"):
+        if not isinstance(st.get("https"), bool):
+            self.add(rid, "Not Tested", "missing_transport", exp, "Transport was not recorded", confidence="Low")
+        elif st.get("https"):
             self.add(rid, "Passed", "https_valid", exp, "Landing page loaded over HTTPS with a certificate the browser accepted",
                      page=st["url"], component="transport", evidence=[f"final URL {st['url']}"])
         else:
@@ -183,6 +185,12 @@ class _Eval:
                      component="transport", evidence=[f"final URL {st['url']}"], severity="MAJOR")
         for p in self.pages():
             for f in p.get("forms", []):
+                if f.get("fields") and f.get("action_scheme") not in ("http", "https"):
+                    self.add(rid, "Needs Review", "unknown_destination", exp, "Form destination could not be verified",
+                             page=p["url"], component=f"form:{f['id']}", confidence="Low")
+                if f.get("fields") and f.get("action_scheme") == "https":
+                    self.add(rid, "Passed", "form_action_https", exp, "The form is configured to submit over HTTPS",
+                             page=p["url"], component=f"form:{f['id']}", evidence=["Configured action scheme HTTPS"])
                 if f.get("fields") and f.get("action_scheme") == "http":
                     self.add(rid, "Failed", "form_action_http", exp,
                              f"A form collecting {', '.join(sorted({x['category'] for x in f['fields']}))} is configured to submit over "
@@ -193,7 +201,10 @@ class _Eval:
     def sec002(self):
         rid, base = "WEB-SEC-002", self.c["security_headers"]
         for p in self.pages():
-            h = p.get("headers") or {}
+            if not isinstance(p.get("headers"), dict):
+                return self.add(rid, "Not Tested", "headers_unavailable", "Inspect response headers",
+                                "Headers were not captured", page=p["url"], confidence="Low")
+            h = p["headers"]
             missing = []
             for name, equivalents in base.items():
                 ok = name in h or any(e.split(":")[0] in h and e.split(":")[1] in (h.get(e.split(":")[0]) or "")
@@ -225,7 +236,8 @@ class _Eval:
             return
         collection = [p for p in self.pages() if any(f.get("fields") for f in p.get("forms", []))]
         sc = self.obs.get("scope", {})
-        limited = sc.get("omitted") or sc.get("failed") or self.obs.get("blocked")
+        limited = (sc.get("omitted") or sc.get("failed") or self.obs.get("blocked")
+                   or any(v.get("reason") == "excluded by source settings" for v in self.obs.get("excluded", [])))
         if collection and not limited:
             self.add(rid, "Failed", "no_notice_route", exp, f"No notice link or inline disclosure on {len(self.pages())} inspected page(s), "
                      f"including a page that collects personal data", page=collection[0]["url"], component="site",
@@ -262,8 +274,8 @@ class _Eval:
                     self.add(rid, "Needs Review", "generic_purpose_only", exp, "The word 'purpose' appears, but no data category is linked to a purpose",
                              page=g[0]["url"], component=f"notice:{g[0]['kind']}", evidence=[excerpt(g[1])], confidence="Low")
                 elif full:
-                    self.add(rid, "Failed", "absent_in_full_notice", exp, "No data category is linked to a purpose in the fully read notice",
-                             page=full["url"], component="notice:linked", evidence=["searched category and purpose terms"])
+                    self.add(rid, "Needs Review", "no_phrase_match", exp, "No category and purpose match in the inspected text",
+                             page=full["url"], component="notice:linked", evidence=["searched category and purpose terms"], confidence="Low")
                 else:
                     self.add(rid, "Needs Review", "limited_notice_evidence", exp, "Only partial notice evidence", page=docs[0]["url"],
                              component=f"notice:{docs[0]['kind']}", confidence="Low")
@@ -333,7 +345,7 @@ class _Eval:
         for n in docs if generic else []:
             g = self.find(generic, n["text"])
             if g:
-                self.add(rid, "Needs Review", "generic_wording_only", f"Locate: {label.lower()}",
+                self.add(rid, "Informational", "generic_wording_only", f"Locate: {label.lower()}",
                          "Only generic wording found; no period or criterion", page=n["url"], component=f"notice:{n['kind']}",
                          evidence=[excerpt(g)], confidence="Low", applicability="advisory")
                 return
@@ -362,10 +374,10 @@ class _Eval:
                              evidence=[excerpt(hit[1])], confidence="Medium")
             else:
                 full = self.full_notice()
-                self.add(rid, "Failed" if full else "Needs Review", "right_absent" if full else "limited_notice_evidence",
-                         f"Right to {right} with a route", f"Right to {right} not stated in the {'fully read' if full else 'available'} notice",
+                self.add(rid, "Needs Review", "right_not_matched" if full else "limited_notice_evidence",
+                         f"Right to {right} with a route", f"Right to {right} not matched in the inspected text",
                          page=(full or docs[0])["url"], component=f"right:{right}", evidence=[f"searched {len(phrases)} phrases"],
-                         confidence="High" if full else "Low")
+                         confidence="Low")
         if not any_found:
             g = next(((n, self.find(c["rights_generic"], n["text"])) for n in docs if self.find(c["rights_generic"], n["text"])), None)
             if g:
@@ -378,7 +390,7 @@ class _Eval:
         docs = self.notices()
         hit = next(((n, self.find(c["board_route"], n["text"])) for n in docs if self.find(c["board_route"], n["text"])), None)
         named = next(((n, self.find(c["board"], n["text"])) for n in docs if self.find(c["board"], n["text"])), None)
-        if hit and named:
+        if hit and named and hit[0] is named[0] and self.route_near(hit[1], hit[0]["text"]):
             self.add(rid, "Passed", "board_and_route", exp, "Board complaint instructions found", page=hit[0]["url"],
                      component=f"notice:{hit[0]['kind']}", evidence=[excerpt(hit[1])])
         elif named:
@@ -431,6 +443,8 @@ class _Eval:
                             j.get("reason") or "Before-choice observation incomplete", page=self.obs["start"]["url"],
                             journey="before_choice", component="network", confidence="Low",
                             limitation="Incomplete observation window")
+        if not j.get("pages") or not j.get("requests") or not isinstance(j.get("services"), list):
+            return self.add(rid, "Not Tested", "missing_network", exp, "No usable request capture", confidence="Low")
         opt = set(self.c["optional_categories"])
         flagged = [s for s in self.services(j) if s.get("category") in opt]
         unclear = [s for s in self.services(j) if s.get("category") not in opt]
@@ -443,6 +457,10 @@ class _Eval:
             self.add(rid, "Needs Review", "unclassified_service", exp,
                      f"{s['name']} was requested before any choice; its purpose is not classified", page=s.get("page") or self.obs["start"]["url"],
                      component=f"service:{s['name']}", journey="before_choice", evidence=[f"host {s['host']}"], confidence="Medium")
+        if not flagged and not unclear and (j.get("third_party_hosts") or self.obs.get("blocked")):
+            return self.add(rid, "Needs Review", "incomplete_classification", exp,
+                            "Unclassified or blocked requests need review", page=self.obs["start"]["url"],
+                            component="network", journey="before_choice", confidence="Medium")
         if not flagged and not unclear:
             self.add(rid, "Passed", "none_observed", exp,
                      f"0 known optional services across {j.get('pages', 0)} page(s) in a complete observation window",
@@ -454,12 +472,16 @@ class _Eval:
         b = self.obs.get("banner")
         exp = "A recognised choice interface when optional services are present (approved policy)"
         opt = [s for s in self.services(j) if s.get("category") in self.c["optional_categories"]]
-        if b and b.get("found"):
+        if b and b.get("found") and not any(x != "other control" for x in b.get("buttons", [])):
+            self.add(rid, "Needs Review", "no_controls", exp, "Banner text without recognised controls", confidence="Low")
+        elif b and b.get("found"):
             self.add(rid, "Passed", "interface_found", exp, "A consent interface was recognised", page=self.obs["start"]["url"],
                      component=f"banner:{b.get('location', 'main')}", evidence=["buttons: " + ", ".join(b.get("buttons", [])[:6])])
         elif j["state"] != "completed":
             self.add(rid, "Not Tested", "journey_incomplete", exp, "Before-choice observation incomplete", page=self.obs["start"]["url"],
                      component="banner", confidence="Low")
+        elif not isinstance(b, dict) or "found" not in b or not j.get("requests") or "services" not in j:
+            self.add(rid, "Not Tested", "missing_capture", exp, "Banner or network observation unavailable", confidence="Low")
         elif not opt:
             self.add(rid, "Not Applicable", "no_optional_services", exp, "No optional services observed, so the policy does not require an interface",
                      page=self.obs["start"]["url"], component="banner", applicability="not_applicable")
@@ -479,7 +501,10 @@ class _Eval:
                             f"No consent checkbox on inspected forms ({len(boxes)} other checkbox(es) excluded)",
                             page=self.obs["start"]["url"], component="forms", applicability="not_applicable")
         for p, f, b in consent:
-            if b.get("checked"):
+            if not isinstance(b.get("checked"), bool):
+                self.add(rid, "Not Tested", "missing_checkbox_state", exp, "Checkbox state unavailable",
+                         page=p["url"], component=f"form:{f['id']}:checkbox", confidence="Low")
+            elif b.get("checked"):
                 self.add(rid, "Failed", "preselected_consent", exp, "A consent checkbox is ticked before the visitor acts",
                          page=p["url"], component=f"form:{f['id']}:checkbox", evidence=[excerpt(b["label"], 100)])
             else:
@@ -488,14 +513,14 @@ class _Eval:
 
     def con_journey(self, rid, name):
         j = self.journey(name)
-        exp = "After a confirmed Reject, no optional service immediately or after reload"
+        exp = "No optional service after confirmed rejection or reload"
         if j["state"] != "completed":
             return self.add(rid, "Error" if j["state"] == "error" else "Not Tested", f"journey_{j['state']}", exp,
                             j.get("reason") or "Reject journey not run", page=self.obs["start"]["url"], component="banner",
                             journey=name, confidence="Low", limitation="An untested or unconfirmed Reject proves nothing")
-        if j.get("confirmed") is False:
+        if j.get("confirmed") is not True or not j.get("control"):
             return self.add(rid, "Needs Review", "reject_unconfirmed", exp,
-                            f"'{j.get('control')}' was clicked but the consent interface stayed visible, so the choice is not confirmed",
+                            "The observation does not confirm that the visitor's refusal took effect",
                             page=self.obs["start"]["url"], component="banner", journey=name,
                             evidence=[f"control '{j.get('control')}'"], confidence="Low",
                             limitation="An unconfirmed Reject proves nothing")
@@ -510,6 +535,13 @@ class _Eval:
             self.add(rid, "Needs Review", "unclassified_after_reject", exp, f"{s['name']} requested after Reject; purpose not classified",
                      page=s.get("page") or self.obs["start"]["url"], component=f"service:{s['name']}", journey=name,
                      evidence=[f"host {s['host']}"], confidence="Medium")
+        if not bad and not unclear and (not j.get("requests") or not isinstance(j.get("services"), list)):
+            return self.add(rid, "Not Tested", "missing_network", exp, "Missing post-choice request capture",
+                            page=self.obs["start"]["url"], journey=name, confidence="Low")
+        if not bad and not unclear and (j.get("persisted") is not True or j.get("third_party_hosts")
+                                        or any(x.get("journey") == name for x in self.obs.get("blocked", []))):
+            return self.add(rid, "Needs Review", "reload_uncertain", exp, "Verify the saved choice and unclassified requests after reload",
+                            page=self.obs["start"]["url"], journey=name, confidence="Medium")
         if not bad and not unclear:
             self.add(rid, "Passed", "none_after_reject", exp, "Reject confirmed; 0 known optional services immediately and after reload",
                      page=self.obs["start"]["url"], component="banner", journey=name,
@@ -522,15 +554,17 @@ class _Eval:
             return self.add(rid, "Not Applicable", "no_banner", exp, "No consent interface was found", page=self.obs["start"]["url"],
                             component="banner", applicability="not_applicable")
         rej = self.journey("reject")
-        if rej.get("control"):
+        if rej.get("control") and rej.get("state") == "completed" and rej.get("confirmed") is True:
             return self.add(rid, "Passed", "reject_in_first_layer", exp, f"Refusal control '{rej['control']}' in the first layer",
                             page=self.obs["start"]["url"], component="banner:layer1", evidence=[f"control '{rej['control']}'"])
         pref = self.journey("preferences")
         if pref["state"] == "completed":
-            if pref.get("saved") and any(not c.get("necessary") for c in pref.get("categories", [])):
+            if pref.get("saved") and pref.get("persisted") and any(not c.get("necessary") for c in pref.get("categories", [])):
                 return self.add(rid, "Passed", "refusal_in_preferences", exp, "Optional categories could be switched off and saved",
                                 page=self.obs["start"]["url"], component="banner:preferences", journey="preferences",
                                 evidence=[", ".join(c["label"] for c in pref["categories"][:5])])
+            if not pref.get("categories") or not pref.get("saved") or not pref.get("persisted"):
+                return self.add(rid, "Needs Review", "preferences_uncertain", exp, "Could not verify a saved refusal", confidence="Low")
             return self.add(rid, "Failed", "no_refusal_route", exp, "No refusal control in the first layer or the preferences panel",
                             page=self.obs["start"]["url"], component="banner", evidence=["buttons: " + ", ".join(b.get("buttons", [])[:6])])
         self.add(rid, "Needs Review", "layers_not_inspected", exp, "No refusal control in the first layer; the preferences layer could not be inspected",
@@ -550,10 +584,14 @@ class _Eval:
                             f"{len(on)} optional purpose(s) already switched on when the panel opened",
                             page=self.obs["start"]["url"], component="banner:preferences", journey="preferences",
                             evidence=[", ".join(c["label"] for c in on[:6])])
-        if pref["state"] == "completed" and pref.get("categories") and pref.get("saved"):
+        if (pref["state"] == "completed" and pref.get("saved") and pref.get("persisted")
+                and any(c.get("necessary") is False and c.get("initial") is False for c in pref.get("categories", []))):
             return self.add(rid, "Passed", "purposes_saved", exp, f"{len(pref['categories'])} purpose(s) selectable; choice saved and kept after reload",
                             page=self.obs["start"]["url"], component="banner:preferences", journey="preferences",
                             evidence=[", ".join(c["label"] for c in pref["categories"][:6])])
+        if pref["state"] in ("not_run", "error"):
+            return self.add(rid, "Error" if pref["state"] == "error" else "Not Tested", "preferences_unavailable", exp,
+                            "Preferences were not tested", page=self.obs["start"]["url"], confidence="Low")
         if pref.get("control"):
             return self.add(rid, "Needs Review", "settings_label_only", exp, f"A '{pref['control']}' control exists; purposes or saving could not be verified",
                             page=self.obs["start"]["url"], component="banner:preferences", journey="preferences",
@@ -586,10 +624,12 @@ def _dedupe(services):
 
 def summarise(instances: list) -> dict:
     """One summary per rule (WS-08). Informational and Not Applicable never make a pass."""
-    req = [i for i in instances if i["outcome"] not in ("Not Applicable", "Informational")]
+    req = [i for i in instances if i["outcome"] in PRECEDENCE]
     counts = {o: sum(i["outcome"] == o for i in instances) for o in OUTCOMES if any(i["outcome"] == o for i in instances)}
     if req:
         outcome = next(o for o in PRECEDENCE if any(i["outcome"] == o for i in req))
+    elif any(i["outcome"] == "Excluded" for i in instances):
+        outcome = "Excluded"
     elif any(i["outcome"] == "Not Applicable" for i in instances):
         outcome = "Not Applicable"
     elif instances:
@@ -621,7 +661,7 @@ def to_engine(result: dict, obs: dict) -> tuple[list, set]:
             skipped.add(rid)
         for i in r["instances"]:
             if i["outcome"] == "Failed":
-                signals.append({"rule_id": rid, "severity": i["severity"],
+                signals.append({"rule_id": rid, "severity": i["severity"], "instance_id": i["instance_id"],
                                 "evidence": {"url": i["page"], "component": i["component"], "journey": i["journey"],
                                              "snippet": i["observed"][:200], "reason": i["reason"]}})
     return signals, skipped

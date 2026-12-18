@@ -20,7 +20,7 @@ def main():
                         "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db")
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
-    s.add_argument("--fail-on", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
+    s.add_argument("--fail-on", default="CRITICAL", choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
                    help="Exit 1 if any finding at or above this severity (quality gate). Exit 2 if the scan is incomplete")
     s.add_argument("--include-possible", action="store_true",
                    help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
@@ -56,6 +56,8 @@ def main():
         answers = {k: ("yes" if v is True else "no" if v is False else str(v)) for k, v in (yaml.safe_load(Path(a.profile).read_text()) or {}).items()}
     from .assurance import assess
     r["assessment"] = assess(r, answers)
+    from . import points
+    points.snapshot(r, r["assessment"])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
@@ -69,10 +71,13 @@ def main():
         cv = r["assessment"]["coverage"]
         print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
               f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
-    from . import points
-    pts = points.compute(r, r.get("assessment"))
-    print("Readiness points:", "no score (scan failed)" if pts["score"] is None
-          else f"{pts['score']}/100 · {pts['level']} · {pts['earned']} of {pts['total']} points earned")
+    pts = r["readiness"]
+    for key, label in (("technical", "Technical checks"), ("evidence", "Evidence readiness")):
+        ledger = pts[key]
+        value = "unscored" if ledger["score"] is None else (
+            f"{ledger['score']}/100 · {ledger['level']} · {ledger['earned']} of {ledger['total']} points")
+        print(label, value)
+    print("Release gate", pts["gate"]["status"], pts["gate"]["reason"])
     w = r.get("website") or {}
     if w.get("rules"):
         rc = w.get("rule_counts", {})
