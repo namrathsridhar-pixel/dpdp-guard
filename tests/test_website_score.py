@@ -104,5 +104,5 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert row["status"] == "done" and row["website_score"] == 100
     assert row["score"] is None and len(row["report"]["website"]["rules"]) == 24
     html = client.get("/scan/joined").text
-    assert "Website evidence" in html and "How this score works" in html
-    assert "100/100" in client.get("/").text
+    assert "Website checks" in html and "Readiness points" in html
+    assert "Your DPDP readiness" in client.get("/").text
