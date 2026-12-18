@@ -10,7 +10,7 @@
 <a class="brand side-brand" href="/"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--brand)" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/><path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>DPDP <b>Guard</b></span></a>
 {% if user %}<nav class="side-nav">
 <div class="side-h">Scan</div>
-<a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Scan &amp; history</a>
+<a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Overview</a>
 {% if can and can('scan.run') or (user and user.grants) or (can and can('source.view')) %}<a href="/sources" data-nav="/sources">{{ ico('<ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/>') }}Data sources</a>{% endif %}
 {% if can and (can('settings.databases') or can('scan.database')) %}<a href="/settings/databases" data-nav="/settings/databases">{{ ico('<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>') }}Database hosts</a>{% endif %}
 <div class="side-h">Comply</div>
