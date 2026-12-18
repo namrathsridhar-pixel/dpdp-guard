@@ -7,7 +7,7 @@ Sign-in modes, picked from the environment:
            and are re-read on every request, so suspensions and role changes apply immediately.
   Basic  - DPDP_PASSWORD is set: one shared login (small installs).
   Open   - neither is set: local use only.
-In Basic and Open mode the single user holds Admin, Compliance Manager and Engineering Manager so that
+In Basic and Open mode the single user holds Admin, Compliance Manager and Engineer so that
 every feature can be tried; independent review cannot be enforced with one shared identity.
 
 Five roles (RBAC requirements v1.1). Each grant has a scope: organisation, source or assignment.
@@ -20,7 +20,10 @@ import os
 
 ADMIN, CM, EM, CONTRIB, VIEWER = "admin", "compliance_manager", "engineering_manager", "contributor", "viewer"
 
-ROLES = {ADMIN: "Admin", CM: "Compliance Manager", EM: "Engineering Manager", CONTRIB: "Contributor", VIEWER: "Viewer"}
+ROLES = {ADMIN: "Admin", CM: "Compliance Manager", EM: "Engineer", CONTRIB: "Contributor", VIEWER: "Viewer"}
+# RBAC-02: four standard personas. engineering_manager keeps its ID and claims and is shown as Engineer. Contributor is
+# kept for existing grants and scoped assignments but is not offered when onboarding, and is never converted.
+ONBOARDING = [ADMIN, CM, EM, VIEWER]
 
 # Earlier role names (v1.8-v1.9) keep working in identity-provider claims during migration.
 LEGACY = {"org_admin": ADMIN, "dpo": CM, "engineering_lead": EM, "security_lead": EM,
@@ -129,7 +132,7 @@ def can_view_scan(user: dict | None, row: dict) -> bool:
     """Who may see a scan, its report and every export of it. The one check for scan visibility.
 
     Public website checks: only the person who ran them (and an Admin). Organisation scans: Admin, Compliance
-    Manager and Engineering Manager see all; everyone else sees scans they ran and scans of sources granted to them.
+    Manager and Engineer see all; everyone else sees scans they ran and scans of sources granted to them.
     """
     if not user or user.get("status", "active") != "active" or not row:
         return False
@@ -161,7 +164,7 @@ def local_user(name="local") -> dict:
 PERSONAS = {
     ADMIN: "Sets up the organisation, users, data sources and credentials. Cannot approve evidence.",
     CM: "Owns DPDP compliance: applicability, evidence review, exceptions and privacy cases.",
-    EM: "Owns technical fixes: configures and schedules scans, assigns and verifies work.",
+    EM: "Owns technical fixes: registers targets, runs scans, reviews observations and verifies work.",
     CONTRIB: "Runs scans on assigned sources and submits fixes for review.",
     VIEWER: "Reads reports and dashboards. Cannot run or change anything.",
 }

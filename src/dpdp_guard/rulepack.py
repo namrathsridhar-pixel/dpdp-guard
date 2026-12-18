@@ -20,6 +20,12 @@ def load():
     y = lambda p: yaml.safe_load((ROOT / p).read_text(encoding="utf-8"))
     rules = y("rules.yaml")["rules"]
     ob = y("obligations.yaml")
+    from .packcheck import PackError, validate
+    ids = [r.get("id") for r in rules]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    errors = [f"Rule {d}: duplicate ID" for d in dupes] + validate(rules, ob["obligations"], ob.get("legal_review"))
+    if errors:  # reject the whole pack; the installed, previously valid version stays in use
+        raise PackError("Rule pack rejected:\n- " + "\n- ".join(errors))
     return {
         "legal_review": ob.get("legal_review", {"status": "draft"}),
         "effective_note": ob.get("effective_note", ""),

@@ -3,7 +3,7 @@
 {% macro roles(selected) %}
 <fieldset class="roles">
   <legend>Organisation roles</legend>
-  {% for key, label in role_names.items() %}
+  {% for key, label in role_names.items() if key != 'contributor' or 'contributor' in selected %}
   <label><input type="checkbox" name="role__{{ key }}" {% if key in selected %}checked{% endif %}> {{ label }}</label>
   {% endfor %}
 </fieldset>
@@ -43,7 +43,7 @@
   <form method="post" action="/admin/users/invite">
     <div class="field"><label for="email">Work email</label>
     <input class="input" id="email" name="email" type="email" required autofocus placeholder="name@company.in"></div>
-    {{ roles(['contributor']) }}
+    {{ roles(['viewer']) }}
     <p class="small muted">No email is sent. Share this site's link and ask them to sign in within 14 days.</p>
     <div class="actions">{{ close() }}<button type="submit" class="btn btn-primary">Create invitation</button></div>
   </form>
@@ -72,9 +72,9 @@
 </tbody></table></div>{% endif %}
 
 <details class="section disclosure"><summary>Role permissions</summary>
-  <p><b>Admin</b> manages access, sources, schedules and audit history.</p>
+  <p><b>Admin</b> manages access, sources, credentials and audit history.</p>
   <p><b>Compliance Manager</b> reviews evidence, exceptions and applicability.</p>
-  <p><b>Engineering Manager</b> manages technical settings, schedules and exclusions.</p>
+  <p><b>Engineer</b> registers targets, runs scans and resolves technical findings. Existing <b>Contributor</b> access keeps working for the sources already assigned.</p>
   <p><b>Contributor</b> runs approved scans and submits evidence.</p>
   <p><b>Viewer</b> has read-only access. Other roles can run scans within their scope.</p>
 </details>

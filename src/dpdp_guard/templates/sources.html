@@ -18,7 +18,7 @@
 </tbody></table></div>
 <button class="btn btn-primary section" id="bulk" hidden>Run selected</button>
 </form>
-{% else %}<p class="muted" style="margin-top:12px">{% if can('source.manage') %}Add your first website, repository or database.{% else %}Ask an Admin or Engineering Manager for access to a source.{% endif %}</p>{% endif %}
+{% else %}<p class="muted" style="margin-top:12px">{% if can('source.manage') %}Add your first website, repository or database.{% else %}Ask an Admin or Engineer for access to a source.{% endif %}</p>{% endif %}
 </div>
 {% if can('source.manage') %}<dialog id="new-source" aria-labelledby="new-title"><h2 id="new-title">Add source</h2>
 <form method="post" action="/sources" id="srcform" style="margin-top:10px" novalidate>

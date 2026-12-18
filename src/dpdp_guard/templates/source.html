@@ -30,6 +30,6 @@
 {% set others = members|rejectattr('id', 'equalto', user.id)|list %}
 {% if not others %}<p class="hint">No other members yet. Invite people under Users first.</p>{% else %}<form method="post" action="/sources/{{ s.id }}/grants" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
 <select class="input" name="user_id" style="width:auto" aria-label="Member">{% for m in others %}<option value="{{ m.id }}">{{ m.name }}{% if m.email %} ({{ m.email }}){% endif %}</option>{% endfor %}</select>
-<select class="input" name="role" style="width:auto" aria-label="Role"><option value="contributor">Contributor</option><option value="engineering_manager">Engineering Manager</option></select>
+<select class="input" name="role" style="width:auto" aria-label="Role"><option value="contributor">Contributor</option><option value="engineering_manager">Engineer</option></select>
 <button class="btn btn-sm">Give access</button></form>{% endif %}</details>{% endif %}
 {% endblock %}

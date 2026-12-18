@@ -108,7 +108,7 @@ if AUTH_MODE == "oidc":
 
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request):
-        return HTMLResponse(env.get_template("login.html").render(mode="oidc", roles=auth.ROLES, personas=auth.PERSONAS,
+        return HTMLResponse(env.get_template("login.html").render(mode="oidc", roles={k: auth.ROLES[k] for k in auth.ONBOARDING}, personas=auth.PERSONAS,
                                                                   idp=os.environ.get("DPDP_OIDC_NAME", "your organisation's SSO")))
 
     @app.get("/login/sso")
@@ -152,7 +152,7 @@ if LOCAL_LOGIN:
 
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request):
-        return HTMLResponse(env.get_template("login.html").render(mode="local", roles=auth.ROLES, personas=auth.PERSONAS))
+        return HTMLResponse(env.get_template("login.html").render(mode="local", roles={k: auth.ROLES[k] for k in auth.ONBOARDING}, personas=auth.PERSONAS))
 
     @app.post("/login/local")
     def login_local(request: Request, role: str = Form("")):
@@ -957,7 +957,7 @@ def _check_run(user, src):
     if not auth.can_source(user, perm, src["id"]):
         raise RunRefused(f"You are not authorised to scan {src['name']}.")
     if not src["enabled"]:
-        raise RunRefused(f"{src['name']} is disabled. Ask an Admin or Engineering Manager.", 409)
+        raise RunRefused(f"{src['name']} is disabled. Ask an Admin or Engineer.", 409)
     if src["kind"] == "database" and not src["has_secret"]:
         raise RunRefused(f"{src['name']} has no saved password. Ask an Admin to add it.", 409)
 
@@ -1151,7 +1151,7 @@ def source_grant(request: Request, sid: str, user_id: str = Form(...), role: str
     actor = _need(request, "source.grant")
     _src_or_404(sid)
     if role not in (auth.CONTRIB, auth.EM) or not storage.get_user(user_id):
-        raise HTTPException(400, "Choose a member and Contributor or Engineering Manager")
+        raise HTTPException(400, "Choose a member and Contributor or Engineer")
     if actor.get("id") and actor["id"] == user_id:
         raise HTTPException(403, "You cannot grant yourself access")
     storage.grant_on_source(user_id, role, sid, actor)

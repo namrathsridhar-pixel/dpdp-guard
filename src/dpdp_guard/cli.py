@@ -20,6 +20,7 @@ def main():
                         "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db")
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
+    s.add_argument("--mode", default="standard", choices=["quick", "standard", "deep"], help="Scan mode (default standard)")
     s.add_argument("--fail-on", default=None, choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
                    help="Optional severity threshold instead of the Release Gate: exit 1 if any finding is at or above it, 2 if the scan is incomplete. Without it the Release Gate decides: 1 Fail, 2 Insufficient evidence, 0 Pass")
     s.add_argument("--include-possible", action="store_true",
@@ -31,7 +32,18 @@ def main():
     w = sub.add_parser("web", help="Start the dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
+    sub.add_parser("validate-pack", help="Check the rule pack (IDs, references, citations, enums, review status)")
     a = ap.parse_args()
+    if a.cmd == "validate-pack":
+        from . import packcheck, rulepack
+        try:
+            p = rulepack.load()
+        except packcheck.PackError as e:
+            print(e)
+            sys.exit(1)
+        print(f"Rule pack {p['version']} is valid: {len(p['rules'])} rules, {len(p['obligations'])} duties, "
+              f"legal review {p['legal_review'].get('status', 'draft')}.")
+        sys.exit(0)
     if a.cmd == "verify":
         from .pack import verify
         res = verify(a.pack, Path(a.public_key).read_bytes() if a.public_key else None)
@@ -49,7 +61,7 @@ def main():
         return
     if not a.repo and not a.url and not a.db:
         ap.error("give --repo, --url and/or --db")
-    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db)
+    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode)
     answers = {}
     if a.profile:
         import yaml

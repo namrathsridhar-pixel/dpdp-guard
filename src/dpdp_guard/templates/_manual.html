@@ -34,7 +34,7 @@
 <label class="small" for="mup-{{ i.obligation_id }}"><b>Or upload a document</b> <span class="muted">(counts once a Compliance Manager accepts it)</span></label>
 <input class="input" type="file" id="mup-{{ i.obligation_id }}" name="file" required accept=".pdf,.docx,.png,.jpg,.jpeg,.txt">
 <button class="btn btn-sm">Submit for review</button></form>{% endif %}
-{% if not can('evidence.attest') and not can('evidence.submit') %}<p class="small muted">Your role can view this item. A Compliance Manager, Engineering Manager or Contributor can complete it.</p>{% endif %}
+{% if not can('evidence.attest') and not can('evidence.submit') %}<p class="small muted">Your role can view this item. A Compliance Manager, Engineer or Contributor can complete it.</p>{% endif %}
 </div>{% endif %}
 {% if live %}<a class="small" href="/scan/{{ scan_id }}/obligation/{{ i.obligation_id }}">Open the duty, law text and evidence history →</a>{% endif %}
 </div></details>{% endfor %}

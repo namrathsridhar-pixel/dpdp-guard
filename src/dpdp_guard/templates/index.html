@@ -103,7 +103,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
 <div data-for="database" class="field" id="dbbox">
-{% if not db_hosts %}<div class="callout warn small" style="margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineering Manager to allow one on the Database hosts page.{% endif %}</div>
+{% if not db_hosts %}<div class="callout warn small" style="margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed hosts: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
 <input type="hidden" name="db_input" id="db_input" value="{{ form.db_input or 'fields' }}">
 <div id="db_fields" {% if form.db_input == 'url' %}hidden{% endif %}>
@@ -194,7 +194,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="s">{% if D.critical %}<b style="color:var(--fail)">{{ D.critical }} critical</b> · {% endif %}{{ D.fix|length }} distinct check{{ 's' if D.fix|length != 1 }} failing</div></a>
 <a class="card kpi-t" href="#issues" data-itab="review"><div class="k">To review <span>a person decides</span></div>
 <div class="v" style="color:{{ 'var(--warn)' if D.to_review else 'var(--ink)' }}">{{ D.to_review }}</div>
-<div class="s">{% if not D.to_review %}Nothing waiting{% elif can('finding.not_issue') %}Waiting for your decision{% else %}Waiting for a Compliance or Engineering Manager{% endif %}</div></a>
+<div class="s">{% if not D.to_review %}Nothing waiting{% elif can('finding.not_issue') %}Waiting for your decision{% else %}Waiting for a Compliance or Engineer{% endif %}</div></a>
 {% if D.paperwork %}{% set PW = D.paperwork %}<a class="card kpi-t" href="/scan/{{ W.id }}#review"><div class="k">Paperwork <span>not in the score</span></div>
 <div class="v">{{ PW.done }}<small> of {{ PW.total }} done</small></div>
 <div class="bar" aria-hidden="true"><i style="width:{{ (100 * PW.done / PW.total) if PW.total else 0 }}%;background:var(--brand)"></i></div>
@@ -257,7 +257,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
 <td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm">Run scan</button></form>{% elif r.scan and not r.source_id and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm">Rescan</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
-{% else %}<div class="empty"><div class="big">No organisation sources yet</div>{% if org_scan %}Scan a website and choose "Yes, it's ours", or <a href="/sources">register a data source</a>.{% elif can_scan %}Your Admin or Engineering Manager adds your organisation's websites, code and databases. Quick checks you run are listed separately.{% else %}No reports have been shared with you yet. Ask your Admin for access to a data source.{% endif %}</div>{% endif %}
+{% else %}<div class="empty"><div class="big">No organisation sources yet</div>{% if org_scan %}Scan a website and choose "Yes, it's ours", or <a href="/sources">register a data source</a>.{% elif can_scan %}Your Admin or Engineer adds your organisation's websites, code and databases. Quick checks you run are listed separately.{% else %}No reports have been shared with you yet. Ask your Admin for access to a data source.{% endif %}</div>{% endif %}
 </div>
 
 {% if nq %}<div data-spanel="quick" hidden>
