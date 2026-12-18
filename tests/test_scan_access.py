@@ -101,7 +101,37 @@ def test_public_checks_stay_out_of_the_dashboard_and_reviews(env, people):
     scan(storage, "o1", "https://acme.example/", people["admin"])
     rows = [s for s in storage.list_scans()]
     dash = app_mod._dashboard(rows)
-    assert dash["targets"] == 1  # only the organisation scan counts
+    assert dash["scored"] == 1 and len(dash["sources"]) == 1  # only the organisation scan counts
+    assert len(dash["quick"]) == 1 and dash["quick"][0]["public"]  # the public check is listed apart, never counted
     pub = app_mod._tag(storage.get_scan("p1"))["report"]
     org = app_mod._tag(storage.get_scan("o1"))["report"]
     assert app_mod._decision_key(pub) != app_mod._decision_key(org)  # a review on a public check never changes ours
+
+
+def test_home_groups_one_issue_across_sources(env, people):
+    _, _, storage = env
+    import dpdp_guard.app as app_mod
+    scan(storage, "o1", "https://shop.example/", people["admin"])
+    scan(storage, "o2", "https://blog.example/", people["admin"])
+    dash = app_mod._dashboard(storage.list_scans())
+    keys = [(a["state"], a["rule_id"]) for a in dash["issues"]]
+    assert len(keys) == len(set(keys))  # one row per check, never one per site
+    assert all(len(a["sources"]) == 2 for a in dash["issues"])  # both sites fail the same checks
+    assert dash["to_fix"] == sum(r["to_fix"] for r in dash["sources"])
+    html = as_user(env, people["admin"]["id"]).get("/").text
+    for a in dash["issues"][:3]:
+        assert f'/scan/o1#f-{a["rule_id"]}' in html or f'/scan/o2#f-{a["rule_id"]}' in html  # every row opens its finding
+
+
+def test_alerts_never_name_scans_a_person_cannot_see(env, people):
+    _, _, storage = env
+    import dpdp_guard.app as app_mod
+    scan(storage, "o1", "https://secret.example/", people["admin"])
+    r = storage.get_scan("o1")["report"]
+    r["meta"]["run_state"] = "partial"
+    storage.update_scan("o1", report=r)
+    assert any(a.get("scan_id") == "o1" for a in app_mod.alerts(people["admin"]))
+    for role in ("contributor", "viewer"):
+        assert not any(a.get("scan_id") == "o1" for a in app_mod.alerts(people[role])), role
+        assert "secret.example" not in as_user(env, people[role]["id"]).get("/alerts.json").text, role
+

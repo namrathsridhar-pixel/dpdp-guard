@@ -237,48 +237,41 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
         STOPS.pop(scan_id, None)
 
 
-def _my_scans(user):
-    return [s for s in storage.list_scans() if auth.can_view_scan(user, s)]
+def _my_scans(user, limit=200):
+    return [s for s in storage.list_scans(limit) if auth.can_view_scan(user, s)]
 
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    scans = _my_scans(_user(request))
-    for s in scans:
-        s["when"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M")
+    return _home(request)
+
+
+def _home(request: Request, form=None, errors=None, status=200):
+    """The home page; also re-shown with field errors when a scan cannot start."""
+    u = _user(request)
+    scans = _my_scans(u)
     schedules = storage.list_schedules()
     for x in schedules:
         x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
-    u = _user(request)
-    runnable = [x for x in _visible_sources(u) if x["enabled"] and auth.can_source(
+    visible = _visible_sources(u)
+    runnable = [x for x in visible if x["enabled"] and auth.can_source(
         u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])]
-    dash = _dashboard(scans)
-    return page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=schedules,
-                form={}, errors={}, runnable=runnable, idem=uuid.uuid4().hex, dash=dash,
+    dash = _dashboard(scans, u, visible, runnable)
+    resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(u), schedules=schedules,
+                form=form or {}, errors=errors or {}, runnable=runnable, idem=uuid.uuid4().hex, dash=dash,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
+    resp.status_code = status
+    return resp
 
 
-def _dashboard(scans, live=12):
-    """Live points for the latest scans (reviewer decisions and manual evidence count at once)."""
-    latest, actions = {}, []
-    for s in scans[:live]:
-        s["public"] = s.get("scan_type") == "public"
-        s["kind"] = "website" if s.get("site_url") and not s.get("repo_url") else ("repo" if s.get("repo_url") and not s.get("site_url") else "mixed")
-        if s["status"] != "done":
-            continue
-        row = _tag(storage.get_scan(s["id"]))
-        p = _points(row["report"] or {})
-        s["pts"] = {k: p[k] for k in ("score", "level", "name", "to_fix", "to_review", "not_checked")}
-        s["open"] = p["to_fix"] + p["to_review"]
-        s["gain"] = p["gain"]
-        if s["label"] not in latest and not s["public"]:  # public checks never count in the organisation's dashboard
-            latest[s["label"]] = s
-            actions += [{**i, "scan_id": s["id"], "target": s["label"]} for i in p["todo"] if i["state"] in ("fix", "review")][:6]
-    actions.sort(key=lambda i: -i["points"])
-    tl = list(latest.values())
-    scored = [t["pts"]["score"] for t in tl if t["pts"]["score"] is not None]
-    return {"targets": len(tl), "latest": tl[0] if tl else None, "avg": round(sum(scored) / len(scored)) if scored else None,
-            "open": sum(t["open"] for t in tl), "gain": sum(t["gain"] for t in tl), "actions": actions[:6]}
+def _dashboard(scans, user=None, sources=(), runnable=()):
+    """Live figures for the home page (reviewer decisions and paperwork evidence count at once). See dashboard.py."""
+    from . import dashboard
+
+    def load(sid):
+        return _tag(storage.get_scan(sid))
+    return dashboard.build(scans, _points, load, progress=progress_pct, sources=sources,
+                           runnable=[x["id"] for x in runnable])
 
 
 CODE_HOSTS = ("github.com", "www.github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent.com", "gist.github.com")
@@ -402,14 +395,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
             if err:
                 errors["db_host" if db_input != "url" else "db_url"] = err
         if errors:
-            scans = _my_scans(user)
-            for x in scans:
-                x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
-            resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(),
-                        schedules=[], form=keep, errors=errors, runnable=[],
-                        profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
-            resp.status_code = 400
-            return resp
+            return _home(request, keep, errors, 400)
         if _rate_limited(request.client.host if request.client else "?"):
             raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
         from .scanners.database import safe_label
@@ -434,16 +420,9 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
-        scans = _my_scans(user)
-        for x in scans:
-            x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
         keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
                 **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")}}
-        resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=[],
-                    form=keep, errors=errors, runnable=[], idem=uuid.uuid4().hex,
-                    profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
-        resp.status_code = 400
-        return resp
+        return _home(request, keep, errors, 400)
     from .scanners.website import prepare_url
     site_url = prepare_url(site_url) if site_url else ""
     prior = storage.scan_by_idem(idem)
@@ -761,12 +740,16 @@ def _start_scheduler():
 app.router.on_startup.append(_start_scheduler)
 
 
-def alerts() -> list[dict]:
-    """Expiry and drift: what needs attention now. Also served as JSON at /alerts.json."""
+def alerts(user: dict | None = None) -> list[dict]:
+    """Expiry and drift: what needs attention now. Also served as JSON at /alerts.json.
+    With a user, only what that person may see: scans they can open, evidence and cases their role works on."""
+    from . import dashboard
     today = date.today()
     soon = (today.toordinal() + 30)
     out = []
-    for e in storage.list_evidence():
+    may = (lambda p: auth.can(user, p)) if user else (lambda p: True)
+    evidence = storage.list_evidence() if (may("evidence.submit") or may("evidence.review") or may("audit.view")) else []
+    for e in evidence:
         if e["status"] not in ("accepted", "submitted") or not e.get("expires_at"):
             continue
         d = date.fromisoformat(e["expires_at"])
@@ -777,24 +760,30 @@ def alerts() -> list[dict]:
         elif d.toordinal() <= soon:
             out.append({"level": "warn", "kind": "expiring", "duty": e["obligation_id"],
                         "text": f"{what} for {e['obligation_id']} expires on {e['expires_at']}"})
-    for e in storage.list_evidence():
+    for e in evidence:
         if e["status"] == "submitted" and e["kind"] == "document":
             out.append({"level": "info", "kind": "review", "duty": e["obligation_id"],
                         "text": f"Document for {e['obligation_id']} is waiting for review: {e['title']}"})
-    prof = storage.get_profile()
+    prof = storage.get_profile() if may("profile.edit") or may("audit.view") else None
     if prof and max((v.get("updated_at") or 0) for v in prof.values()) < time.time() - 365 * 86400:
         out.append({"level": "warn", "kind": "profile", "text": "The organisation profile has not been reviewed for over 12 months"})
     for row in storage.latest_scans_per_target():
+        if user and not auth.can_view_scan(user, row):
+            continue
         c = (row["report"] or {}).get("comparison") or {}
+        nm = dashboard.name(row)
         if c.get("new"):
-            out.append({"level": "bad", "kind": "drift", "scan_id": row["id"],
-                        "text": f"{len(c['new'])} new issues on {row['label']} since the previous scan"})
+            n = len(c["new"])
+            out.append({"level": "bad", "kind": "drift", "scan_id": row["id"], "anchor": "fix",
+                        "text": f"{n} new issue{'s' if n != 1 else ''} on {nm} since the previous scan"})
         if c.get("not_rechecked"):
-            out.append({"level": "warn", "kind": "scope", "scan_id": row["id"],
-                        "text": f"{len(c['not_rechecked'])} earlier issues on {row['label']} were not re-checked in the latest scan"})
+            n = len(c["not_rechecked"])
+            out.append({"level": "warn", "kind": "scope", "scan_id": row["id"], "anchor": "notchecked",
+                        "text": f"{n} earlier issue{'s were' if n != 1 else ' was'} not re-checked on {nm}: rescan to confirm"})
         if (row["report"] or {}).get("meta", {}).get("run_state") not in (None, "complete"):
-            out.append({"level": "bad", "kind": "incomplete", "scan_id": row["id"], "text": f"The latest scan of {row['label']} is incomplete"})
-    for cs in storage.list_cases(open_only=True):
+            out.append({"level": "warn", "kind": "incomplete", "scan_id": row["id"], "anchor": "evidence",
+                        "text": f"The latest scan of {nm} is only partly complete: some pages or checks could not run"})
+    for cs in (storage.list_cases(open_only=True) if may("case.manage") or may("audit.view") else []):
         if cs.get("due_at") and cs["due_at"] - time.time() < 24 * 3600:
             out.append({"level": "bad", "kind": "case", "case_id": cs["id"],
                         "text": f"{cs['title']}: {'overdue' if cs['due_at'] < time.time() else 'due within 24 hours'}"})
@@ -803,8 +792,8 @@ def alerts() -> list[dict]:
 
 
 @app.get("/alerts.json")
-def alerts_json():
-    return JSONResponse(alerts())
+def alerts_json(request: Request):
+    return JSONResponse(alerts(_user(request)))
 
 
 # ---------------- Cases and clocks (Step 20) ----------------
