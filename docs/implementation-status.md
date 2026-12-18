@@ -30,16 +30,22 @@
 | UI | §12 | Home: score, coverage and gate per source, ratings breakdown, no averaging. Report: score, coverage and gate in one row, earned / lost / outstanding / available, Fix first, per-observation review with controlled reasons, historical-scan notice, mode label. | browser screenshots, route tests |
 | Bugs fixed | T04, RBAC-01 | The double-submit key was never stored. Rescanning a public check made it an organisation scan. A running scan was joined across different types or modes. Alerts named scans the person could not see. | `test_modes.py`, `test_scan_access.py` |
 
-## Deliberate amendments to earlier product decisions (flag for owner review)
+## Owner decisions on PR #4 (18 Dec 2026)
 
-1. The single score keeps the name **Compliance Score**. Its labels follow the spec: Strong, Good, Needs improvement, High risk, Critical attention, or Limited assessment. This replaces Good, Fair, Needs work.
-2. **Not tested and review items stay in the denominator** as outstanding. The earlier "25% not checked means no score" rule is replaced by coverage and the Limited assessment rating.
-3. A **partial run has no score.** The earlier amber "Mostly complete" with a score is gone; the gate reads Insufficient evidence.
-4. A reviewer's **"Not an issue" no longer earns the points**. It returns the check to outstanding until independent proof exists.
-5. **The release gate is visible** in the report, home page and CLI (it was CLI-only).
-6. **Scan sizes follow the modes.** Quick is 10 pages, Standard 50 pages and 180 s, Deep 250 pages. The earlier "own website: 300 pages, 2,700 s" preset is retired.
-7. Missing security headers are advisory (not scored).
-8. Attestation half-credit is preserved from model 3.0 as a catalogue field (`attestation_credit: half`). It is **pending legal review**.
+| # | Decision | Status |
+|---|---|---|
+| 1 | Rating labels Strong, Good, Needs improvement, High risk, Critical attention, or Limited assessment | Accepted |
+| 2 | Score from conclusive Passed and Failed controls only; coverage reported independently; score withheld below 80% coverage; counts always shown; Quick never gives release assurance; unresolved mandatory controls block a Pass; Critical/Blocker cap kept; never 100 while anything is unresolved | **Modified, implemented** |
+| 3 | A partial run has no score | Accepted |
+| 4 | Simple dismissal never earns points; evidence-backed false positive and justified Not Applicable need an independent approver; history, audit and revalidation on evidence change | **Modified, implemented** |
+| 5 | Release gate visible in report, home page and CLI | Accepted |
+| 6 | Scan sizes follow the modes | Accepted |
+| 7 | Missing security headers are advisory | Accepted |
+| 8 | Attestation credit | **Deferred**: tracked separately, no numerical credit until a duty-specific policy is validated |
+
+Verified for this decision round: regression tests for every revised scenario (`test_assessment_model.py`,
+`test_resolutions.py`, `test_consistency.py`), screen/PDF/JSON/SARIF/CLI consistency, and no horizontal overflow on
+8 screens at 320, 768, 1280 and 1440 px and at 200% zoom (1280 px).
 
 ## Remaining for the next iteration
 
@@ -64,15 +70,15 @@
   - a Hindi or Kannada fixture before claiming language support
 
 **Quality and assurance**
-- Second reviewer for Critical or Blocker dismissals (RBAC-03), finding workflow states (DEC-03) and risk acceptance on findings.
+- Finding workflow states (DEC-03) and risk acceptance on findings. Independent review now exists for false positives and Not Applicable; a second reviewer for plain dismissals of Critical or Blocker items is still to do.
 - Report schema `dpdp-guard-report/3.0` migration notes. PDF, JSON and SARIF fields for coverage and gate (they use the same model but the field names aren't final). The signed pack includes the new snapshot fields.
 - A labelled accuracy corpus across the 8 sectors, precision and recall reporting (ACC-01) and benchmarks on a recorded 4 vCPU, 8 GiB profile. No accuracy or speed claim is made yet.
-- Accessibility pass at 320, 768, 1280 and 1440 px plus 200% zoom. Only 390 px and 1366 px were inspected in this iteration.
+- A screen-reader and contrast review. Layout at 320, 768, 1280 and 1440 px and 200% zoom has been checked automatically for overflow.
 
 ## Legal review items
 
 - Every rule-to-duty mapping (legal review status: `text-verified`, mapping not approved).
-- Attestation half-credit per duty.
+- A duty-specific attestation policy (decision 8) before any attestation earns credit.
 - The severity of WEB-SEC-001 escalation to Critical for plain-HTTP personal-data forms.
 - The 80% coverage threshold and the rating ladder (pilot policy).
 
