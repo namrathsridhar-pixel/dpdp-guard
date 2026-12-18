@@ -367,7 +367,7 @@ def test_ac16_website_only_has_no_percentage_penalty_or_certificate(web_report):
     assert "Readiness score" not in out and "₹" not in out and "crore" not in out.lower()
     assert not re.search(r"\b\d{1,3}\s?%\s*(ready|readiness|compliant)", out, re.I)
     assert not re.search(r"compliance certificate|certified (as )?compliant|is dpdp compliant", out, re.I)
-    assert "Website evidence" in html and "sev-CRITICAL" in html
+    assert "Scan evidence" in html and "sev-CRITICAL" in html
 
 
 def test_ac15_ac18_failures_stay_visible_and_markup_is_escaped(web_report):

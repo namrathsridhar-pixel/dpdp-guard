@@ -141,7 +141,7 @@ def get_scan(scan_id):
 def list_scans(limit=25):
     with _lock:
         rows = db().execute("SELECT id, created_at, label, status, score, risk, website_score, site_url, repo_url, summary, parent_id, "
-                            "scan_type, source_id, initiated_by, initiator "
+                            "scan_type, source_id, initiated_by, initiator, db_label, error "
                             "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:

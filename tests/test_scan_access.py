@@ -101,7 +101,8 @@ def test_public_checks_stay_out_of_the_dashboard_and_reviews(env, people):
     scan(storage, "o1", "https://acme.example/", people["admin"])
     rows = [s for s in storage.list_scans()]
     dash = app_mod._dashboard(rows)
-    assert dash["targets"] == 1  # only the organisation scan counts
+    assert dash["scored"] == 1 and len(dash["sources"]) == 1  # only the organisation scan counts
+    assert len(dash["quick"]) == 1 and dash["quick"][0]["public"]  # the public check is listed apart, never counted
     pub = app_mod._tag(storage.get_scan("p1"))["report"]
     org = app_mod._tag(storage.get_scan("o1"))["report"]
     assert app_mod._decision_key(pub) != app_mod._decision_key(org)  # a review on a public check never changes ours

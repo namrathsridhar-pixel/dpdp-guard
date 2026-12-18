@@ -30,52 +30,91 @@
 <details class="small howpts noprint"><summary>How the score works</summary><p>Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. The score is the points earned out of the points possible. A check earns its points when it passes, or when a Compliance Manager or Engineering Manager reviews it and marks it "Not an issue" with a reason. Items to fix or to review earn nothing until then, so 100 means there is nothing left to fix or review. Checks that could not run are left out but always shown; if more than a quarter could not run, there is no score. Any open Critical issue keeps the label at Needs work, whatever the number. Good is 80 or more, Fair 60 to 79. This score shows how the target did on DPDP Guard's checks. It is not legal advice or a certificate of compliance.</p></details>
 {% include "_found.html" %}
 
+
+{# ---------- Findings: every check, one list, filtered by result. Each one shows what was found, where, the law and the fix. ---------- #}
+{% set WR = (r.website or {}).get('rules') or {} %}
+{% set infos = [] %}{% for rid, x in WR.items() if x.summary.outcome in ('Informational', 'Not Applicable') %}{% set _ = infos.append({'rule_id': rid, 'state': 'info', 'section': 'website', 'title': (x.instances[0].observed if x.instances else rules[rid].title), 'outcome': x.summary.outcome}) %}{% endfor %}
+{% set open_items = P.todo|selectattr('state','in',['fix','review'])|list %}
+{% set unt = P.todo|selectattr('state','equalto','untested')|list %}
+{% set all_items = open_items + P.passed + unt + infos %}
+{% set JOURNEY = {'before_choice':'Before any cookie choice','reject':'After clicking Reject','accept':'After clicking Accept','preferences':'Preferences panel'} %}
+{% set OUT = {'Failed':('Problem found','fail'),'Needs Review':('Unsure: a person must look','warn'),'Passed':('Passed','pass'),'Not Tested':('Not checked','na'),'Error':('Could not check','na'),'Not Applicable':('Does not apply','na'),'Informational':('For information','na')} %}
+{% set SORD = {'Failed':0,'Needs Review':1,'Error':2,'Not Tested':3,'Passed':4,'Informational':5,'Not Applicable':6} %}
+{% set ICON = {'fix':('!','fail'),'review':('?','warn'),'done':('✓','pass'),'cleared':('✓','pass'),'untested':('–','na'),'info':('i','na')} %}
+{% set PILL = {'fix':('To fix','fail'),'review':('To review','warn'),'done':('Passed','pass'),'cleared':('Reviewed: not an issue','pass'),'untested':('Not checked','na'),'info':('For information','na')} %}
+{% set ncount = P.passed|length + open_items|length + unt|length %}
+
 <div class="grid g-main section">
 <div class="card" id="todo">
-<div class="card-h"><div><h2>Findings</h2><p class="muted small">What to fix or review, biggest score gain first. Open an item for the evidence, the law and the fix.</p></div>
-<div class="chips noprint" id="tf" role="group" aria-label="Filter"><button type="button" class="chip" aria-pressed="true" data-s="">All</button>{% if P.to_fix %}<button type="button" class="chip" aria-pressed="false" data-s="fix">To fix ({{ P.to_fix }})</button>{% endif %}{% if P.to_review %}<button type="button" class="chip" aria-pressed="false" data-s="review">To review ({{ P.to_review }})</button>{% endif %}</div></div>
-{% set open_items = P.todo|rejectattr('state','equalto','untested')|list %}
-{% for i in open_items %}{% set st = STATE[i.state] %}
-<details class="act" data-s="{{ i.state }}"{% if loop.index > 8 and not printable %} data-more hidden{% endif %}>
-<summary><span class="act-st st-{{ st[1] }}" aria-hidden="true">{{ '!' if i.state == 'fix' else '?' }}</span>
+<div class="card-h"><div><h2>Findings</h2><p class="muted small">Every check on this scan. Open one for what we found, where, what the DPDP law says and how to fix it.</p></div></div>
+<div class="chips noprint" id="tf" role="group" aria-label="Show findings">
+<button type="button" class="chip" aria-pressed="true" data-s="">All ({{ all_items|length }})</button>
+<button type="button" class="chip" aria-pressed="false" data-s="fix">To fix ({{ P.to_fix }})</button>
+<button type="button" class="chip" aria-pressed="false" data-s="review">To review ({{ P.to_review }})</button>
+<button type="button" class="chip" aria-pressed="false" data-s="done">Passed ({{ P.passed|length }})</button>
+{% if unt %}<button type="button" class="chip" aria-pressed="false" data-s="untested">Not checked ({{ unt|length }})</button>{% endif %}
+{% if infos %}<button type="button" class="chip" aria-pressed="false" data-s="info">For information ({{ infos|length }})</button>{% endif %}
+</div>
+{% for i in all_items %}{% set st = 'done' if i.state in ('done','cleared') else i.state %}{% set R = rules.get(i.rule_id, {}) %}{% set w = WR.get(i.rule_id) %}
+<details class="act" id="f-{{ i.rule_id }}" data-s="{{ st }}"{% if printable %} open{% endif %}>
+<summary><span class="act-st st-{{ ICON[i.state][1] }}" aria-hidden="true">{{ ICON[i.state][0] }}</span>
 <span class="act-t"><b>{{ i.issue if i.state == 'fix' else i.title }}</b>
-<span class="act-m"><span>{{ SECNAME[i.section] }}</span>{% if i.severity %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ st[1] }}">{{ st[0] }}</span>{% if i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}{% if rules[i.rule_id].ref %}<span class="law">DPDP {{ rules[i.rule_id].ref|join(', ') }}</span>{% endif %}</span></span>
-<span class="gain">+{{ i.points }}<small>pts</small></span></summary>
+<span class="act-m"><span>{{ SECNAME.get(i.section, i.section) }}</span>{% if i.severity and i.state in ('fix','review') %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ PILL[i.state][1] }}">{{ PILL[i.state][0] }}</span>{% if w %}{% set pages = w.instances|map(attribute='page')|select|unique|list %}{% if pages %}<span>{{ pages|length }} page{{ 's' if pages|length != 1 }}</span>{% endif %}{% elif i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}{% if R.ref %}<span class="law">DPDP {{ R.ref|join(', ') }}</span>{% endif %}</span></span>
+{% if i.state in ('fix','review') %}<span class="gain">+{{ i.points }}<small>pts</small></span>{% elif i.state in ('done','cleared') %}<span class="gain gain-done">+{{ i.earned }}<small>earned</small></span>{% endif %}</summary>
 <div class="act-b">
-<p class="small"><b>Next step:</b> {{ 'Fix it, then rescan' if i.state == 'fix' else 'Look at the evidence and decide: is this a problem or not' }}.</p>
-{% set R = rules[i.rule_id] %}{% if R.ref %}<p class="small"><b>Law:</b> {{ refs(R.ref, printable) }}{% if R.rationale %} <span class="muted">— {{ R.rationale }}</span>{% endif %}</p>{% endif %}
-{% if i.remediation and i.state == 'fix' %}<p class="small"><b>How to fix:</b> {{ i.remediation }}</p>{% endif %}
-{% if i.section == 'website' %}{% set w = r.website.rules[i.rule_id] %}
-<div class="ev-mini">{% for x in w.instances if x.outcome in ('Failed', 'Needs Review') %}{% if loop.index <= 3 %}<div class="xs"><b>{{ 'Found' if x.outcome == 'Failed' else 'Unsure' }}</b> · <span class="wrap">{{ x.page }}</span>{% if x.journey and x.journey != 'none' %} · {{ x.journey }}{% endif %}<div style="color:var(--ink-2)">{{ x.observed }}</div></div>{% endif %}{% endfor %}</div>
-{% if live %}<p class="small"><a href="#website" data-goto="website" data-rule="{{ i.rule_id }}">See all evidence for this check →</a></p>{% endif %}
+{% if i.state == 'untested' %}<p class="small"><b>Why it was not checked:</b> {% if w and w.instances %}{{ w.instances[0].limitation or w.instances[0].observed }}{% else %}This part of the scan did not run.{% endif %} It is left out of the score. Rescan to check it.</p>{% endif %}
+
+<h3 class="fh">What we found</h3>
+{% if w and w.instances %}<div class="ev-list">{% for x in w.instances|sort(attribute='outcome', reverse=false) %}{% set o = OUT.get(x.outcome, (x.outcome, 'na')) %}
+<div class="ev-i"{% if loop.index > 5 and not printable %} data-evmore hidden{% endif %}>
+<div class="ev-top"><span class="pill pill-{{ o[1] }}">{{ o[0] }}</span><b class="small">{{ x.observed }}</b></div>
+<div class="ev-m xs">{% if x.page %}<span>Where: {% if not printable %}<a class="wrap" href="{{ x.page }}" target="_blank" rel="noopener">{{ x.page|replace('https://','')|replace('http://','') }} ↗</a>{% else %}<span class="wrap">{{ x.page }}</span>{% endif %}</span>{% endif %}{% if x.journey and x.journey != 'none' %}<span>When: {{ JOURNEY.get(x.journey, x.journey) }}</span>{% endif %}{% if x.confidence %}<span>{{ x.confidence }} confidence</span>{% endif %}</div>
+{% if x.evidence %}{% set evs = [x.evidence] if x.evidence is string else x.evidence %}{% for e in evs if e %}<div class="ev-q">{{ e }}</div>{% endfor %}{% endif %}
+{% if x.expected and x.outcome in ('Failed','Needs Review') %}<div class="xs muted">Expected: {{ x.expected }}</div>{% endif %}
+{% if x.limitation %}<div class="xs muted">Limit: {{ x.limitation }}</div>{% endif %}
+</div>{% endfor %}
+{% if w.instances|length > 5 and not printable %}<button type="button" class="btn-link small" data-evbtn>Show all {{ w.instances|length }}</button>{% endif %}</div>
+{% elif i.section in ('code','database') %}{% set ms = r.findings|selectattr('rule_id','equalto',i.rule_id)|list %}
+{% if ms %}<div class="ev-list">{% for f in ms[:10] %}{% set e = f.evidence %}<div class="ev-i"><div class="ev-m xs"><span>Where: {% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% else %}—{% endif %}</span></div>{% if e.snippet %}<code class="code" style="margin:4px 0 0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="xs muted">{{ e.categories|join(', ') }}</div>{% endif %}</div>{% endfor %}
+{% if ms|length > 10 %}<p class="xs muted">{{ ms|length - 10 }} more{% if live %} under <a href="#issues" data-goto="issues">Code issues</a>{% endif %}.</p>{% endif %}</div>
+{% else %}<p class="small muted">{{ 'No match found in the files read.' if i.state in ('done','cleared') else 'No location recorded.' }}</p>{% endif %}
+{% else %}<p class="small muted">No detail recorded for this check.</p>{% endif %}
+
+<h3 class="fh">What the law says</h3>
+{% set ob = [] %}{% for oid in R.obligations or [] if obls.get(oid) %}{% set _ = ob.append(obls[oid]) %}{% endfor %}
+{% for o in ob %}<div class="law-q">{% if o.quote %}<blockquote>“{{ o.quote }}”</blockquote>{% endif %}
+<div class="xs" style="display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">{{ refs(o.ref, printable) }}<span class="muted">{{ o.summary }} · applies from {{ o.effective }}</span>{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">Open requirement {{ o.id }} →</a>{% endif %}</div></div>
+{% else %}{% if R.ref %}<div class="xs">{{ refs(R.ref, printable) }}</div>{% endif %}{% endfor %}
+{% if R.rationale %}<p class="small" style="margin-top:8px"><b>Why it matters:</b> {{ R.rationale }}</p>{% endif %}
+
+{% if i.state in ('fix','review') and (i.remediation or R.remediation) %}<h3 class="fh">How to fix</h3><p class="small">{{ i.remediation or R.remediation }}</p>
+{% if ui_rule(i.rule_id, 'review_hint') and i.state == 'review' %}<p class="small"><b>What to check:</b> {{ ui_rule(i.rule_id, 'review_hint') }}</p>{% endif %}
+<p class="small muted">Next step: {{ 'fix it, then rescan to earn the points' if i.state == 'fix' else 'look at the evidence and decide: is this a problem or not' }}.</p>{% endif %}
+
 {% if i.decision %}<p class="xs muted">{{ {'not_issue':'Marked not an issue','confirmed':'Confirmed as a problem'}.get(i.decision.decision, '') }} by {{ i.decision.by }}{% if i.decision.reason %}: “{{ i.decision.reason }}”{% endif %}</p>{% endif %}
-{% if can_decide %}<form method="post" action="/scan/{{ scan_id }}/decision" class="act-form"><input type="hidden" name="rule_id" value="{{ i.rule_id }}">
+{% if can_decide and i.section == 'website' and i.state in ('fix','review','cleared') %}<form method="post" action="/scan/{{ scan_id }}/decision" class="act-form"><input type="hidden" name="rule_id" value="{{ i.rule_id }}">
+{% if i.state == 'cleared' %}<button class="btn btn-sm" name="decision" value="withdraw" formnovalidate>Undo decision</button>{% else %}
 <label class="small" for="re-{{ i.rule_id }}"><b>{% if i.state == 'review' %}Your decision{% else %}Is this a false alarm?{% endif %}</b> <span class="muted">Give a reason. It is saved in the audit log.</span></label>
 <textarea class="input" id="re-{{ i.rule_id }}" name="reason" rows="2" placeholder="For example: this script is needed for checkout and sets no tracking cookies"></textarea>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" name="decision" value="not_issue">Not an issue · +{{ i.points }} pts</button>
 {% if i.state == 'review' %}<button class="btn btn-sm" name="decision" value="confirmed" formnovalidate>Yes, it's a problem</button>{% endif %}
-{% if i.decision %}<button class="btn btn-sm" name="decision" value="withdraw" formnovalidate>Undo decision</button>{% endif %}</div></form>{% endif %}
-{% elif live %}<p class="small"><a href="#issues" data-goto="issues">See where it was found →</a></p>
-{% endif %}
+{% if i.decision %}<button class="btn btn-sm" name="decision" value="withdraw" formnovalidate>Undo decision</button>{% endif %}</div>{% endif %}</form>{% endif %}
+{% if live and i.section in ('code','database') and i.state == 'fix' %}<p class="small"><a href="#issues" data-goto="issues">Mark single matches as not an issue, or exclude this check →</a></p>{% endif %}
 </div></details>
-{% else %}<div class="empty"><div class="big">Nothing to fix or review</div>Every check that ran has passed or been reviewed.</div>{% endfor %}
-{% if open_items|length > 8 and not printable %}<button type="button" class="btn btn-sm noprint" id="actmore" style="margin-top:12px">Show all {{ open_items|length }}</button>{% endif %}
-{% set unt = P.todo|selectattr('state','equalto','untested')|list %}
-{% if unt %}<details class="small" style="margin-top:14px"><summary><b>Not checked ({{ unt|length }})</b> <span class="muted">— these could not run on this scan and are left out of the score</span></summary>
-<ul style="margin:8px 0 0;padding-left:18px">{% for i in unt %}<li>{{ i.title }}{% if live %} · <a href="#website" data-goto="website" data-rule="{{ i.rule_id }}">why</a>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% else %}<div class="empty"><div class="big">No checks ran</div>See the notice at the top.</div>{% endfor %}
+<div class="empty" id="tfnone" hidden><div class="big">Nothing here</div>No findings with this result.</div>
 </div>
 
 <div class="stack">
+<div class="card"><h2>At a glance</h2><p class="muted small">{{ ncount }} checks on this scan{% if infos %}, plus {{ infos|length }} for information{% endif %}.</p>
+{% for k, lbl, n, c in [('fix','To fix',P.to_fix,'fail'),('review','To review',P.to_review,'warn'),('done','Passed',P.passed|length,'pass'),('untested','Not checked',unt|length,'na'),('info','For information',infos|length,'na')] if n or k in ('fix','done') %}
+<button type="button" class="glance noprint" data-filter="{{ k }}"><span class="act-st st-{{ c }}" aria-hidden="true">{{ ICON[k][0] }}</span><span>{{ lbl }}</span><b>{{ n }}</b></button>{% endfor %}
+</div>
 {% if not P.public and P.paperwork.total %}{% set W = P.paperwork %}
 <div class="card"><h2>Paperwork checklist</h2><p class="muted small">Records no scan can see. Separate from the score.</p>
 <div style="display:flex;align-items:baseline;gap:8px;margin-top:10px"><b style="font-size:26px">{{ W.done }}</b><span class="muted">of {{ W.total }} done</span></div>
 <div class="bar"><i style="width:{{ 100 * W.done / W.total }}%;background:var(--brand)"></i></div>
 {% if live %}<p class="small" style="margin-top:8px"><a href="#review" data-goto="review">Open the checklist →</a></p>{% endif %}</div>{% endif %}
-<div class="card"><h2>Passed</h2><p class="muted small">Checks that passed or were reviewed as not an issue.</p>
-{% for i in P.passed[:12] %}<div class="done-row"><span class="tick" aria-hidden="true">✓</span><span style="min-width:0;flex:1"><span class="small" style="display:block">{{ i.title }}</span><span class="xs muted">{{ SECNAME[i.section] }} · {{ 'Passed' if i.state == 'done' else 'Reviewed: not an issue' }}</span></span><b class="small" style="color:var(--pass)">+{{ i.earned }}</b></div>
-{% else %}<p class="small muted" style="margin-top:10px">Nothing passed yet.</p>{% endfor %}
-{% if P.passed|length > 12 %}<details class="small" style="margin-top:8px"><summary>{{ P.passed|length - 12 }} more</summary>{% for i in P.passed[12:] %}<div class="done-row"><span class="tick">✓</span><span style="flex:1" class="small">{{ i.title }}</span><b class="small" style="color:var(--pass)">+{{ i.earned }}</b></div>{% endfor %}</details>{% endif %}
-</div>
 {% if r.comparison %}{% set c = r.comparison %}<div class="card"><h2>Since last scan</h2><p class="muted xs">{{ c.previous_at }}</p>
 <div class="grid g3" style="margin-top:10px;gap:8px">
 <div><div class="muted xs">Fixed</div><b style="font-size:20px;color:var(--pass)">{{ c.fixed|length }}</b></div>
