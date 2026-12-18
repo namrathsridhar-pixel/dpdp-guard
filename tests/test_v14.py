@@ -12,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_empty_folder_gives_no_score(tmp_path):
     r = run_scan(str(tmp_path), allow_local=True)
-    assert r["meta"]["run_state"] == "incomplete"
+    assert r["meta"]["run_state"] == "failed"
     assert r["score"] is None and r["risk"] == "INCOMPLETE"
-    assert r["summary"][0].startswith("Scan incomplete")
+    assert r["summary"][0].startswith("Scan failed")
     assert exit_code(r, None) == 2 and exit_code(r, "CRITICAL") == 2
-    assert "Scan incomplete" in render_html(r)
+    assert "Scan failed" in render_html(r)
 
 
 def test_missing_target_exits_2(tmp_path):

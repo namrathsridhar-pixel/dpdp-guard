@@ -20,6 +20,9 @@ def target_key(target: str, value: str | None) -> str:
 
 def fingerprint(rule_id: str, tkey: str, ev: dict) -> str:
     loc = ev.get("file") or urlparse(ev.get("url") or "").path or ev.get("url") or ""
+    if "component" in ev:  # website V1: stable rule, location, component and journey; no transient text (WS-10.4)
+        raw = "|".join([rule_id, tkey, loc, ev["component"], ev.get("journey", "")])
+        return hashlib.sha1(raw.encode()).hexdigest()[:16]
     raw = "|".join([rule_id, tkey, loc, ev.get("snippet", "")])
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
@@ -54,7 +57,7 @@ def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None
             r = rules[s["rule_id"]]
             ev = s.get("evidence", {})
             fp = fingerprint(r["id"], tkey, ev)
-            f = {"rule_id": r["id"], "title": r["title"], "severity": r["severity"], "target": r["target"],
+            f = {"rule_id": r["id"], "title": r["title"], "severity": s.get("severity") or r["severity"], "target": r["target"],
                  "ref": r["ref"], "obligations": r["obligations"], "rationale": r["rationale"],
                  "remediation": r["remediation"], "evidence": ev, "fingerprint": fp, "target_key": tkey,
                  "confidence": r.get("confidence", "Possible")}
@@ -64,7 +67,7 @@ def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None
                               "suppression_scope": "rule" if str(hit.get("fingerprint", "")).startswith("rule:") else "finding"})
                 continue
             findings.append(f)
-            if r["severity"] != "INFO":
+            if f["severity"] != "INFO":
                 failed.add(r["id"])
     findings.sort(key=lambda f: (SEV_ORDER.index(f["severity"]), f["rule_id"]))
 
@@ -131,8 +134,7 @@ def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None
                        f"{evaluated_n} automatically checked DPDP obligations pass.")
     hi = sev["BLOCKER"] + sev["CRITICAL"]
     if hi:
-        summary.append(f"{hi} blocker/critical issue(s) need immediate attention — these map to the highest penalty "
-                       f"tiers (security safeguards up to ₹250 crore; children's data up to ₹200 crore).")
+        summary.append(f"{hi} blocker/critical issue(s) need immediate attention.")
     if top_fixes:
         summary.append("Fix first: " + "; ".join(t["title"].lower() for t in top_fixes[:3]) + ".")
     summary.append(f"{status_counts.get('MANUAL', 0)} process obligations (contracts, procedures, appointments) need manual evidence — see checklist.")
@@ -175,7 +177,7 @@ def compare(current: dict, previous: dict | None) -> dict | None:
         if k in muted:
             excluded.append(slim(f))
         elif status.get(f.get("target"), {}).get("state", "complete" if not status else "missing") == "complete" \
-                and ran.get(f["rule_id"], "PASS") != "NOT_EVALUATED":
+                and ran.get(f["rule_id"], "PASS") != "NOT_EVALUATED" and _website_rechecked(current, f):
             fixed.append(slim(f))
         else:
             unchecked.append(slim(f))
@@ -183,3 +185,18 @@ def compare(current: dict, previous: dict | None) -> dict | None:
             "previous_score": previous.get("score"), "score_delta": delta,
             "fixed": fixed, "not_rechecked": unchecked, "excluded": excluded,
             "new": [slim(f) for k, f in cur.items() if k not in prev]}
+
+
+def _website_rechecked(current: dict, f: dict) -> bool:
+    """A website finding counts as fixed only if its page was inspected again and the rule now passes there
+    (AC-17). Missing pages, changed rules or a narrower scope leave it unverified."""
+    if f.get("target") != "website" or "website" not in current:
+        return True
+    web = current["website"]
+    path = urlparse(f["evidence"].get("url") or "").path or "/"
+    if path not in web.get("inspected_paths", []):
+        return False
+    rule = web.get("rules", {}).get(f["rule_id"], {})
+    comp = f["evidence"].get("component")
+    same = [i for i in rule.get("instances", []) if urlparse(i["page"]).path == path and (not comp or i["component"] == comp)]
+    return any(i["outcome"] == "Passed" for i in same) or (rule.get("summary", {}).get("outcome") == "Passed")

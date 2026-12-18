@@ -64,11 +64,19 @@ def main():
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
     if r["meta"]["run_state"] != "complete":
-        print("\nSCAN INCOMPLETE - no result given")
+        print(f"\nSCAN {r['meta']['run_state'].upper()} - no overall result given")
     else:
         cv = r["assessment"]["coverage"]
         print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
               f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
+    w = r.get("website") or {}
+    if w.get("rules"):
+        rc = w.get("rule_counts", {})
+        sc = (w.get("observations") or {}).get("scope", {})
+        print(f"Website ({w['run_state']}): {sc.get('inspected', 0)} of {sc.get('attempted', 0)} attempted pages inspected; rules "
+              + ", ".join(f"{k} {v}" for k, v in rc.items() if v))
+        if w.get("reviews"):
+            print(f"  {len(w['reviews'])} item(s) need human review. They are not passes.")
     print("Findings:", ", ".join(f"{k} {v}" for k, v in r["severity_counts"].items()))
     for line in r["summary"]:
         if not line.startswith("Readiness score"):
@@ -81,6 +89,9 @@ def main():
         print("Exit 2: the scan did not complete, so it cannot pass a quality gate")
     elif code == 1:
         print(f"Quality gate FAILED: findings at or above {a.fail_on}")
+    else:
+        print("Exit 0: the scan workflow finished and no finding reached the gate. This is not a statement of compliance;"
+              " review items and manual duties still apply.")
     sys.exit(code)
 
 

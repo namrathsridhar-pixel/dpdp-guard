@@ -1,10 +1,12 @@
 # DPDP Guard rule catalogue v1.0.0 — maps detector signals to DPDP obligations.
 # Severity follows the DPDP Schedule: security safeguards (up to Rs 250 cr) -> BLOCKER/CRITICAL;
 # breach & children (up to Rs 200 cr) -> CRITICAL;
+# Website rules (WEB-*) are evaluated per instance by scanners/website_rules.py; only High-confidence
+# Failed instances reach the engine, so their catalogue confidence is Confirmed.
 # confidence: Confirmed = value validated (checksum), secret scanner match, or behaviour observed in the browser;
 #             Possible = inferred from names, keywords or missing features. CI blocks only on Confirmed.
 # other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
-version: 1.5.0
+version: 1.6.0
 rules:
   # ---------------- Repository (code) ----------------
   - id: CODE-SEC-001
@@ -165,8 +167,9 @@ rules:
   - id: WEB-SEC-001
     target: website
     title: Site not served over HTTPS
-    severity: CRITICAL
+    severity: MAJOR
     confidence: Confirmed
+    mapping: required_technical
     obligations: [S1]
     proof: true
     ref: [s.8(5), Rule 6(1)(a)]
@@ -176,7 +179,8 @@ rules:
     target: website
     title: Missing security headers
     severity: MINOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.8(5)]
     rationale: Headers such as HSTS and CSP reduce interception and injection risks.
@@ -185,7 +189,8 @@ rules:
     target: website
     title: No privacy notice found
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [N1]
     ref: [s.5(1), Rule 3]
     rationale: A notice must be given at or before seeking consent.
@@ -194,7 +199,8 @@ rules:
     target: website
     title: Notice does not describe personal data and purpose
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [N2]
     ref: [s.5(1)(i), Rule 3(b)]
     rationale: The notice must itemise the personal data and the specified purpose.
@@ -203,7 +209,8 @@ rules:
     target: website
     title: Notice does not explain how to withdraw consent
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [N3]
     ref: [s.5(1)(ii), s.6(4), Rule 3(c)]
     rationale: Principals must be told how to withdraw consent, and it must be as easy as giving it.
@@ -212,7 +219,8 @@ rules:
     target: website
     title: Notice does not explain data principal rights
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [N4]
     ref: [s.5(1)(ii), s.11, s.12, Rule 3(c), Rule 14(1)]
     rationale: The notice must explain how to access, correct and erase data.
@@ -221,7 +229,8 @@ rules:
     target: website
     title: Notice does not mention complaint to the Data Protection Board
     severity: MINOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [N5]
     ref: [s.5(1)(iii), Rule 3(c)]
     rationale: Principals must be told how to complain to the Data Protection Board of India.
@@ -230,7 +239,8 @@ rules:
     target: website
     title: Notice language not English or an Eighth Schedule language
     severity: MINOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [N6]
     ref: [s.5(3)]
     rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
@@ -240,8 +250,9 @@ rules:
   - id: WEB-NOT-007
     target: website
     title: Notice does not disclose sharing with third parties / processors
-    severity: MINOR
-    confidence: Possible
+    severity: INFO
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.8(1), s.8(2)]
     rationale: Principals should know which categories of processors or third parties receive their data.
@@ -249,8 +260,9 @@ rules:
   - id: WEB-NOT-008
     target: website
     title: Notice does not state data retention period
-    severity: MINOR
-    confidence: Possible
+    severity: INFO
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.8(7), Rule 8]
     rationale: Data must be erased once the purpose is served; stating retention periods shows how this is met.
@@ -258,8 +270,9 @@ rules:
   - id: WEB-NOT-009
     target: website
     title: Notice does not describe security safeguards
-    severity: MINOR
-    confidence: Possible
+    severity: INFO
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.8(5), Rule 6]
     rationale: Describing safeguards (encryption, access control, monitoring) evidences reasonable security practices.
@@ -267,8 +280,9 @@ rules:
   - id: WEB-NOT-010
     target: website
     title: Notice does not address cross-border transfer
-    severity: MINOR
-    confidence: Possible
+    severity: INFO
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.16, Rule 15]
     rationale: Transfers outside India may be restricted by Central Government notification.
@@ -276,8 +290,9 @@ rules:
   - id: WEB-NOT-011
     target: website
     title: Notice does not address children's data
-    severity: MINOR
-    confidence: Possible
+    severity: INFO
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.9, Rule 10]
     rationale: Processing data of children (under 18) needs verifiable parental consent; the notice should say how this is handled.
@@ -285,8 +300,9 @@ rules:
   - id: WEB-CON-001
     target: website
     title: Trackers loaded before consent
-    severity: CRITICAL
+    severity: MAJOR
     confidence: Confirmed
+    mapping: required_technical
     obligations: [C1]
     proof: true
     ref: [s.6(1)]
@@ -296,7 +312,8 @@ rules:
     target: website
     title: No consent banner while trackers or non-essential cookies are present
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [C1]
     ref: [s.6(1), s.6(3)]
     rationale: Users must be asked for consent in clear and plain language.
@@ -306,6 +323,7 @@ rules:
     title: Pre-ticked consent checkbox
     severity: MAJOR
     confidence: Confirmed
+    mapping: supporting
     obligations: [C1]
     ref: [s.6(1)]
     rationale: Pre-ticked boxes are not a clear affirmative action.
@@ -313,8 +331,9 @@ rules:
   - id: WEB-CON-004
     target: website
     title: Trackers still load after consent is rejected
-    severity: CRITICAL
+    severity: MAJOR
     confidence: Confirmed
+    mapping: required_technical
     obligations: [C1, C3]
     proof: true
     ref: [s.6(1), s.6(4), s.6(6)]
@@ -324,7 +343,8 @@ rules:
     target: website
     title: Consent banner has no reject option
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [C1]
     ref: [s.6(1), s.6(4)]
     rationale: Consent must be free; refusing (and withdrawing) must be as easy as accepting.
@@ -333,7 +353,8 @@ rules:
     target: website
     title: No purpose-wise preference centre
     severity: MINOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [C1]
     ref: [s.6(1)]
     rationale: Consent must be specific to each purpose.
@@ -341,8 +362,9 @@ rules:
   - id: WEB-NOT-012
     target: website
     title: No Indian-language version of the site or notice
-    severity: MINOR
-    confidence: Possible
+    severity: INFO
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.5(3)]
     rationale: s.5(3) requires the option to access the notice in English or any Eighth Schedule language. An English notice may already satisfy this, so it is advisory and not scored; offering Indian languages is good practice.
@@ -351,7 +373,8 @@ rules:
     target: website
     title: No DPO / contact person published
     severity: MAJOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [D1]
     ref: [s.8(9), Rule 9]
     rationale: Business contact information of the DPO or responsible person must be published.
@@ -360,7 +383,8 @@ rules:
     target: website
     title: No grievance redressal mechanism described
     severity: MINOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [D2, P3]
     ref: [s.8(10), s.13, Rule 14(3)]
     rationale: Principals need an effective grievance channel, and Rule 14(3) requires the response period (not exceeding ninety days) to be published prominently.
@@ -369,7 +393,8 @@ rules:
     target: website
     title: Right to nominate not described
     severity: MINOR
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: [P5]
     ref: [s.14]
     rationale: Principals may nominate another person to exercise their rights.
@@ -378,7 +403,8 @@ rules:
     target: website
     title: Form collecting personal data
     severity: INFO
-    confidence: Possible
+    confidence: Confirmed
+    mapping: supporting
     obligations: []
     ref: [s.5, s.6]
     rationale: Each collection point needs notice and consent.

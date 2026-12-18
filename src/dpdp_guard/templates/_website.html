@@ -1,0 +1,38 @@
+{# Website evidence (WS-08/WS-10): scope first, then confirmed severity, reviews, untested areas, all rule outcomes. #}
+{% set W = r.website %}{% set O = W.observations or {} %}{% set sc = O.scope or {} %}
+{% set OUTC = {'Passed':'pass','Failed':'fail','Needs Review':'warn','Not Tested':'na','Error':'fail','Not Applicable':'na','Informational':'na'} %}
+{% set fails = [] %}{% for rid, x in W.rules.items() if x.summary.severity %}{% set _ = fails.append(x.summary.severity) %}{% endfor %}
+{% set top = (['CRITICAL','MAJOR','MINOR','INFO']|select('in', fails)|first) if fails else none %}
+<div class="callout {{ 'bad' if W.run_state == 'Failed' else ('warn' if W.run_state == 'Partial' else 'info') }}" style="margin-bottom:12px"><div>
+<b>Website scan {{ W.run_state|lower }}.</b> {{ W.run_reason }}
+<div class="small muted" style="margin-top:4px">A website scan checks what a first-time visitor can see on the pages listed below. It gives no score: Passed means the evidence shown was found, not that the site complies.</div></div></div>
+<div class="grid g4" style="margin-bottom:16px">
+<div class="card stat"><div class="k">Pages</div><div class="v">{{ sc.inspected or 0 }}<span class="muted" style="font-size:17px;font-weight:500"> inspected</span></div>
+<div class="s">{{ sc.discovered or 0 }} discovered · {{ sc.attempted or 0 }} attempted · {{ sc.failed or 0 }} failed · {{ (sc.omitted or [])|length }} omitted · {{ (O.excluded or [])|length }} excluded · {{ (O.blocked or [])|length }} blocked</div></div>
+<div class="card stat"><div class="k">Highest confirmed severity</div><div class="v">{% if top %}{{ sev(top) }}{% else %}<span class="muted" style="font-size:17px">None confirmed</span>{% endif %}</div><div class="s">Only high-confidence evidence can fail a rule.</div></div>
+<div class="card stat"><div class="k">Needs review</div><div class="v">{{ W.reviews|length }}</div><div class="s">Items a person must decide. They are not passes.</div></div>
+<div class="card stat"><div class="k">Not tested or error</div><div class="v">{{ W.rule_counts.get('Not Tested',0) + W.rule_counts.get('Error',0) }}</div><div class="s">Rules with no usable evidence in this run.</div></div>
+</div>
+<div class="card section"><div class="card-h"><div><h2>Website rules ({{ W.rules|length }})</h2><p class="muted small">Each rule's result follows Failed › Error › Not Tested › Needs Review › Passed across every page and journey checked. Open a rule to see its evidence.</p></div></div>
+<div class="chips noprint" id="wsf" role="group" aria-label="Filter by outcome" style="margin:10px 0"><button type="button" class="chip" aria-pressed="true" data-o="">All</button>{% for o in ['Failed','Error','Not Tested','Needs Review','Passed','Not Applicable','Informational'] if W.rule_counts.get(o) %}<button type="button" class="chip" aria-pressed="false" data-o="{{ o }}">{{ o }} ({{ W.rule_counts[o] }})</button>{% endfor %}</div>
+<div id="wsrules">{% for rid, x in W.rules.items() %}{% set s = x.summary %}
+<details class="wsrule" data-o="{{ s.outcome }}" style="border-top:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+<span class="tag" style="color:var(--{{ OUTC[s.outcome] }});background:var(--{{ OUTC[s.outcome] }}-bg)">{{ s.outcome }}</span>{% if s.severity %}{{ sev(s.severity) }}{% endif %}<b>{{ x.instances[0].expected if x.instances else ui_rule(rid, 'title', rid) }}</b><span class="muted xs mono">{{ rid }}</span></summary>
+<div class="stack" style="gap:8px;margin-top:8px">{% for i in x.instances %}
+<div style="border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px">
+<div class="xs muted" style="display:flex;gap:6px 12px;flex-wrap:wrap"><b style="color:var(--{{ OUTC[i.outcome] }})">{{ i.outcome }}</b><span>{{ i.confidence }} confidence</span>{% if i.page %}<span class="wrap">{{ i.page }}</span>{% endif %}{% if i.component %}<span>{{ i.component }}</span>{% endif %}{% if i.journey and i.journey != 'none' %}<span>Journey: {{ i.journey }}</span>{% endif %}</div>
+<div class="small" style="margin-top:4px">{{ i.observed }}</div>
+{% if i.evidence %}<div class="xs" style="margin-top:4px;color:var(--ink-2)">Evidence: {{ i.evidence if i.evidence is string else i.evidence|join(' · ') }}</div>{% endif %}
+{% if i.limitation %}<div class="xs muted" style="margin-top:2px">Limit: {{ i.limitation }}</div>{% endif %}
+<div class="xs faint mono" style="margin-top:2px">{{ i.reason }}</div></div>
+{% else %}<div class="muted small">No instance recorded.</div>{% endfor %}</div></details>{% endfor %}</div></div>
+<div class="grid g2" style="gap:16px;margin-top:16px">
+<div class="card"><h2>Consent journeys</h2><p class="muted small">Each journey runs in its own clean browser session.</p><ul class="small" style="padding-left:18px;margin:10px 0 0">
+{% for n, jx in (O.journeys or {}).items() %}<li><b>{{ n|replace('_',' ')|capitalize }}</b>: {{ jx.state|replace('_',' ') }}{% if jx.control %} · clicked “{{ jx.control }}”{% endif %}{% if jx.services is defined %} · {{ jx.services|length }} service(s) seen{% endif %}{% if jx.reason %}<div class="xs muted">{{ jx.reason }}</div>{% endif %}</li>{% endfor %}</ul></div>
+<div class="card"><h2>Pages</h2><ul class="small" style="padding-left:18px;margin:10px 0 0">
+{% if not O.pages and O.start %}<li class="wrap">{{ O.start.url }} — {{ 'inspected' if O.start.ok else 'failed: ' ~ (O.start.error or O.start.error_kind) }}</li>{% endif %}
+{% for p in O.pages or [] %}<li class="wrap">{{ p.url }} — {{ 'inspected' if p.ok else 'failed: ' ~ (p.error or p.error_kind) }}</li>{% endfor %}
+{% for u in sc.omitted or [] %}<li class="wrap muted">{{ u }} — omitted (page limit)</li>{% endfor %}
+{% for e in O.excluded or [] %}<li class="wrap muted">{{ e.url if e is mapping else e }} — excluded{% if e is mapping and e.reason %}: {{ e.reason }}{% endif %}</li>{% endfor %}
+{% for b in O.blocked or [] %}<li class="wrap muted">{{ b.url if b is mapping else b }} — blocked{% if b is mapping and b.reason %}: {{ b.reason }}{% endif %}</li>{% endfor %}</ul>
+<p class="xs muted" style="margin-top:8px">Rule pack {{ W.versions.rulepack }} · dictionary {{ W.versions.dictionary }} ({{ W.versions.legal_review }} legal review) · {{ W.versions.browser }}</p></div></div>

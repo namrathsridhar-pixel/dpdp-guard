@@ -24,27 +24,43 @@
 <h2>Start a new scan</h2>
 <p class="muted small">Takes 1–3 minutes. Only the report is kept.</p>
 <form method="post" action="/scan" id="scanform" novalidate>
+<input type="hidden" name="idem" value="{{ idem }}">
 <div class="field"><label id="mode-l">What do you want to scan?</label>
 <div class="seg" role="radiogroup" aria-labelledby="mode-l">
-<label><input type="radio" name="mode" value="website"{% if form.mode != 'database' %} checked{% endif %}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Website</label>
-<label><input type="radio" name="mode" value="repo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>GitHub repo</label>
+<label><input type="radio" name="mode" value="website"{% if not form.mode or form.mode == 'website' %} checked{% endif %}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Website</label>
+<label><input type="radio" name="mode" value="repo"{% if form.mode == 'repo' %} checked{% endif %}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>GitHub repo</label>
 {% if can('scan.database') %}<label><input type="radio" name="mode" value="database"{% if form.mode == 'database' %} checked{% endif %}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Database</label>{% endif %}
-<label><input type="radio" name="mode" value="both"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Both</label>
+<label><input type="radio" name="mode" value="both"{% if form.mode == 'both' %} checked{% endif %}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Both</label>
 </div></div>
 
 <div data-for="website both" class="field">
 <label for="site_url">Website address</label>
 <div class="input-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-<input class="input" type="text" id="site_url" name="site_url" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"></div>
-<div class="ferr" id="site_err" role="alert"></div>
-<div class="hint">We visit up to 10 pages like a first-time visitor and test the cookie banner.</div>
+<input class="input" type="text" id="site_url" name="site_url" value="{{ form.site_url or '' }}" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"></div>
+<div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div>
+<div class="hint">We open public pages over HTTPS like a first-time visitor (10 pages by default, the start page included) and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</div>
+<details id="webopts" style="margin-top:12px"{% if errors.get('page_limit') or errors.get('notice_url') or errors.get('exclude_paths') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Website scan settings</summary>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
+<div class="field"><label for="page_limit">Pages to inspect</label>
+<input class="input" type="number" min="1" max="{{ web_cap }}" id="page_limit" name="page_limit" value="{{ form.page_limit or '' }}" placeholder="10" aria-describedby="page_limit_err">
+<div class="ferr" id="page_limit_err" role="alert">{{ errors.get('page_limit', '') }}</div><div class="hint">1 to {{ web_cap }}. Pages beyond the limit are listed as omitted.</div></div>
+<div class="field"><label for="notice_url">Privacy notice address (optional)</label>
+<input class="input" type="text" id="notice_url" name="notice_url" value="{{ form.notice_url or '' }}" placeholder="www.example.in/privacy" aria-describedby="notice_url_err">
+<div class="ferr" id="notice_url_err" role="alert">{{ errors.get('notice_url', '') }}</div><div class="hint">Use when the site does not link its notice clearly.</div></div>
+<div class="field"><label for="exclude_paths">Paths to skip (optional)</label>
+<input class="input" type="text" id="exclude_paths" name="exclude_paths" value="{{ form.exclude_paths or '' }}" placeholder="/checkout, /account" aria-describedby="exclude_paths_err">
+<div class="ferr" id="exclude_paths_err" role="alert">{{ errors.get('exclude_paths', '') }}</div><div class="hint">Skipped paths are reported as exclusions.</div></div>
+</div>
+<label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="accept_journey"{% if form.accept_journey %} checked{% endif %}> I approve clicking Accept in a separate session (off by default; it can register a test consent with the site)</label>
+<label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="skip_preferences"{% if form.skip_preferences %} checked{% endif %}> Skip the preferences panel test</label>
+</details>
 </div>
 
 <div data-for="repo both" class="field">
 <label for="repo_url">GitHub repository</label>
 <div class="input-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
-<input class="input" type="text" id="repo_url" name="repo_url" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"></div>
-<div class="ferr" id="repo_err" role="alert"></div>
+<input class="input" type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"></div>
+<div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div>
 <details id="priv" style="margin-top:12px"><summary class="small" style="cursor:pointer;font-weight:600">Private repository</summary>
 <div class="field" style="margin-top:8px"><label for="token">Access token</label>
 <input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
@@ -103,7 +119,7 @@
 <div class="card-h"><h2>Recent scans</h2></div>
 <div class="table-wrap"><table class="table"><thead><tr><th>Target</th><th>Result</th><th>Status</th><th>When</th></tr></thead><tbody>
 {% for j in recent %}<tr><td class="wrap"><a href="/scan/{{ j.id }}"><b>{{ j.label }}</b></a></td>
-<td>{% if j.status != 'done' %}<span class="faint">—</span>{% elif j.risk == 'INCOMPLETE' %}<span class="risk INCOMPLETE">Incomplete</span>{% else %}<span class="muted">Complete</span>{% endif %}</td>
+<td>{% if j.status != 'done' %}<span class="faint">—</span>{% elif j.risk == 'INCOMPLETE' %}<span class="risk INCOMPLETE">Incomplete</span>{% elif j.risk == 'UNGRADED' %}<span class="muted">Evidence only</span>{% else %}<span class="muted">Complete</span>{% endif %}</td>
 <td>{% if j.status == 'done' %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% elif j.status == 'error' %}<span class="badge st-FAIL"><span class="dot"></span>Failed</span>{% else %}<span class="badge st-MANUAL"><span class="dot"></span>Running</span>{% endif %}</td>
 <td class="muted nowrap">{{ j.when }}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}
@@ -131,6 +147,9 @@
   };
   const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err']].filter(([i]) => i).forEach(([i, id]) => {
     const msg = i.required ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
+  const pl = f.page_limit, showPl = () => { if (!pl) return; const msg = pl.validity.valid ? '' : 'Choose between 1 and ' + pl.max + ' pages';
+    document.getElementById('page_limit_err').textContent = msg; pl.setAttribute('aria-invalid', !!msg); if (msg) document.getElementById('webopts').open = true; };
+  pl?.addEventListener('input', showPl); f.addEventListener('submit', showPl); f.addEventListener('invalid', showPl, true);
   let tried = false;
   [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
   document.getElementById('priv').addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });

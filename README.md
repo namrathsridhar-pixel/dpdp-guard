@@ -45,12 +45,13 @@ lets you download it as a PDF or JSON report.
   - Scan history and re-scan comparison
   - "Mark as not an issue" (suppressions)
   - Legal-review status shown on every report
-- **Website:**
-  - Crawls up to 10 pages
-  - Clicks *Reject* and re-checks trackers
-  - Banner reject option and preference-centre checks
-  - Indian-language availability
-  - DPO and grievance details also looked for on contact pages
+- **Website (V1, `specs/05-website-v1.md`):**
+  - 24 rules, each with an outcome per page, form and journey: Passed, Failed, Needs Review, Not Tested, Error, Not Applicable or Informational. Every result shows what was expected, what was observed and the evidence
+  - Inspects 10 pages by default (1 to 25, the start page included). It reports pages discovered, attempted, inspected, failed, omitted, excluded and blocked
+  - Before-choice, Reject and Preferences journeys, each in its own clean browser session. The Accept journey runs only when approved
+  - Each form's fields are compared with its notice and the linked privacy notice
+  - Website-only scans give no score; a run is Completed, Partial or Failed
+  - Public HTTPS only: private, local, metadata and IPv6-internal destinations are refused, redirects stay on approved hosts, and query strings are never stored
 - **Developer workflow:**
   - SARIF export
   - `--fail-on` quality gate
@@ -58,7 +59,7 @@ lets you download it as a PDF or JSON report.
 - **Platform:**
   - SQLite storage (`DPDP_DB`) and worker pool (`DPDP_WORKERS`)
   - Optional password (`DPDP_PASSWORD`) and rate limit (`DPDP_RATE_PER_HOUR`)
-  - Repo size limit (`DPDP_MAX_REPO_MB`) and crawl depth (`DPDP_MAX_PAGES`)
+  - Repo size limit (`DPDP_MAX_REPO_MB`); website page limit and timeouts (`DPDP_MAX_PAGES`, `DPDP_WEB_PAGE_CAP`, `DPDP_WEB_PAGE_TIMEOUT`, `DPDP_WEB_TIME_BUDGET`)
 
 ## Run locally
 ```bash
@@ -161,5 +162,6 @@ Without these variables the app uses `DPDP_PASSWORD` (one shared login) or, if t
 ## Security notes
 - Private-repo tokens are used only for `git clone`. They are never stored or shown.
 - Clones are deleted after each scan.
-- The web app refuses private and internal addresses unless `DPDP_ALLOW_PRIVATE=1` is set.
+- The web app refuses private and internal addresses unless `DPDP_ALLOW_PRIVATE=1` is set (local testing only). Destinations are checked just before each request; also apply an egress policy on scan workers, because DNS can change between the check and the connection.
+- Website scans keep only minimum evidence: no page HTML, cookie values, query strings, field values or screenshots.
 - Identifier values are masked in every output.

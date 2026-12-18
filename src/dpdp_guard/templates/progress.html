@@ -16,6 +16,7 @@
 <div class="muted small" id="count" aria-hidden="true"></div>
 <div class="card-h" style="margin:4px 0 6px"><h1 style="font-size:21px" id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1><span class="tag" id="el" title="Elapsed time">0s</span></div>
 <p class="muted" id="desc" style="margin-bottom:18px">{{ ui_step(job.step, 'description', **nm) }}</p>
+<p class="small" id="detail" style="margin:-8px 0 14px;font-weight:600">{{ job.detail or '' }}</p>
 <ol class="steps" id="steps">{% for s in steps %}<li data-step="{{ s }}"><span class="ic"></span><span>{{ ui_step(s, 'label') }}</span><span class="st xs muted"></span></li>{% endfor %}</ol>
 <div id="live" class="sr" aria-live="polite"></div>
 {% if job.db_label %}<p style="margin-top:14px"><button type="button" class="btn btn-sm" id="stopbtn">Stop database scan</button> <span class="muted small" id="stopmsg"></span></p>{% endif %}
@@ -48,7 +49,7 @@ paint({{ job.step|tojson }}, {{ (job.step_log or {})|tojson }});
 let fails=0;
 async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status');if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
  if(j.status==='done'||j.status==='error'){location.reload();return}
- paint(j.step,j.steps);}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
+ paint(j.step,j.steps); document.getElementById('detail').textContent=j.detail||'';}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
 setTimeout(poll,1500);
 document.getElementById('stopbtn')?.addEventListener('click', async e => { e.target.disabled = true;
  await fetch('/scan/{{ scan_id }}/stop', {method: 'POST'}); document.getElementById('stopmsg').textContent = 'Stopping after the current table. The report will be marked incomplete.'; });

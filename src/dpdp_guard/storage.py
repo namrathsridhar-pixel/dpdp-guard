@@ -79,7 +79,7 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version"):
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
@@ -633,3 +633,12 @@ def add_source_schedule(source_id, label, every_days, owner, org_id="default"):
            source_id, owner.get("id") or ""))
     audit(owner["name"], "schedule.add", label, f"every {every_days} days")
     return sid
+
+
+def scan_by_idem(key):
+    """Idempotency: the scan already created for this form submission, if any (WS-01, AC-03)."""
+    if not key:
+        return None
+    with _lock:
+        r = db().execute("SELECT id FROM scans WHERE idem=? AND created_at>?", (key, time.time() - 86400)).fetchone()
+    return r["id"] if r else None

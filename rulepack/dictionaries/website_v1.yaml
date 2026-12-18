@@ -1,0 +1,119 @@
+# Website scan V1 dictionaries (versioned with the rule pack). Matching is deterministic; no AI.
+# Phrases are lower-case and matched on word boundaries inside one notice sentence unless stated.
+version: 1.0.0
+legal_review: draft          # mappings are product-defined; no legal approval has been recorded
+
+limits:                      # documented defaults; deployment can lower them through environment variables
+  default_pages: 10          # DPDP_MAX_PAGES
+  page_cap: 25               # DPDP_WEB_PAGE_CAP: highest page limit any setting may approve
+  page_timeout_ms: 30000     # DPDP_WEB_PAGE_TIMEOUT
+  max_redirects: 5
+  max_requests_per_journey: 600
+  time_budget_s: 300         # DPDP_WEB_TIME_BUDGET
+  sitemap_urls: 200
+  observe_after_action_ms: 2000
+
+# Personal-data field categories for forms (labels, names, ids, placeholders, autocomplete).
+field_categories:
+  email: ['email', 'e-mail', 'mail id']
+  phone: ['phone', 'mobile', 'tel', 'whatsapp', 'contact number']
+  name: ['name', 'full name', 'first name', 'last name', 'fname', 'lname', 'given-name', 'family-name']
+  address: ['address', 'street', 'city', 'pincode', 'pin code', 'postal', 'zip', 'locality']
+  date_of_birth: ['dob', 'date of birth', 'birth', 'bday', 'birthday']
+  government_id: ['aadhaar', 'aadhar', 'pan number', 'pan card', 'passport', 'voter id', 'driving licence']
+  financial: ['card number', 'cc-number', 'cvv', 'upi', 'account number', 'ifsc']
+  authentication: ['password', 'otp', 'one-time']
+# Words in a notice that name each category explicitly. A generic term (contact information) is only a review hint.
+category_terms:
+  email: ['email address', 'e-mail address', 'email']
+  phone: ['phone number', 'mobile number', 'telephone number', 'phone', 'mobile']
+  name: ['your name', 'full name', 'name']
+  address: ['postal address', 'address']
+  date_of_birth: ['date of birth', 'age']
+  government_id: ['aadhaar', 'pan', 'passport', 'government identifier', 'government id']
+  financial: ['payment', 'card details', 'bank account', 'upi']
+  authentication: ['password', 'login credentials']
+generic_category_terms: ['contact information', 'contact details', 'personal information', 'personal data', 'details you provide']
+purpose_connectors: ['to deliver', 'to send', 'to process', 'to provide', 'to contact', 'to verify', 'to create', 'to manage',
+                     'in order to', 'so that we can', 'for the purpose of', 'used for', 'use it to', 'use them to', 'we use', 'to fulfil', 'to fulfill']
+generic_purpose_words: ['purpose', 'purposes']
+
+notice_link: ['privacy', 'data protection', 'data-protection', 'personal data', 'गोपनीयता', 'निजता']
+notice_heading: ['privacy notice', 'privacy policy', 'data protection notice', 'how we use your data', 'how we use your personal data']
+
+withdrawal: ['withdraw your consent', 'withdraw consent', 'withdrawal of consent', 'revoke your consent', 'सहमति वापस']
+withdrawal_generic: ['opt out', 'opt-out', 'unsubscribe']
+rights:
+  access: ['right to access', 'access your personal data', 'access your data', 'request a copy', 'summary of your personal data']
+  correction: ['right to correct', 'right to correction', 'correction of your', 'correct your personal data', 'update your personal data', 'correct inaccurate']
+  erasure: ['right to erasure', 'erasure of your', 'erase your personal data', 'delete your personal data', 'deletion of your personal data']
+rights_generic: ['your rights', 'rights of the data principal', 'अधिकार']
+board: ['data protection board']
+board_route: ['complain to the data protection board', 'complaint with the data protection board', 'approach the data protection board',
+              'file a complaint', 'dpb.gov.in', 'register a complaint with the board']
+dpo_role: ['data protection officer', 'grievance officer', 'privacy officer', 'dpo', 'शिकायत अधिकारी']
+contact_generic: ['contact us', 'get in touch', 'reach us']
+grievance: ['grievance redressal', 'grievance officer', 'raise a grievance', 'submit a grievance', 'grievance', 'शिकायत']
+grievance_generic: ['complaint', 'complaints', 'feedback']
+nomination: ['nominate another individual', 'nominate another person', 'nominate someone', 'nominate a person', 'nominate an individual', 'right to nominate', 'nomination']
+nomination_generic: ['nominee']
+# A usable route near the statement: an e-mail address, a phone number, a link, or a named form or settings page.
+route_patterns: ['[\w.+-]+@[\w-]+\.[\w.]+', '\+?\d[\d -]{8,}\d', 'https?://\S+', '\bform\b', '\bsettings\b', '\bportal\b', '\bwrite to\b', '\bemail us\b', '\bclick\b']
+sharing: ['share your personal data', 'share your data', 'we share', 'partners', 'disclose your personal data', 'third parties', 'service providers', 'data processors', 'processors']
+retention_specific: ['\b\d+\s*(day|days|month|months|year|years)\b', 'until you withdraw', 'until your account is closed', 'as long as your account']
+retention_generic: ['retain', 'retention', 'how long', 'stored for']
+safeguards: ['encrypt', 'encryption', 'encrypted', 'access controls', 'security safeguards', 'access control', 'reasonable security']
+transfers: ['outside india', 'cross-border', 'cross border', 'transferred to', 'other countries', 'overseas']
+children: ['children', 'child', 'under 18', 'under the age of 18', 'verifiable consent of the parent', 'parental consent', 'guardian']
+
+# Consent controls. Only exact or whole-phrase matches inside the banner are clicked.
+reject_labels: ['reject all', 'reject', 'decline', 'decline all', 'deny', 'deny all', 'necessary only', 'only necessary',
+                'essential only', 'only essential', 'reject non-essential', 'refuse', 'refuse all', 'अस्वीकार']
+accept_labels: ['accept all', 'accept', 'agree', 'i agree', 'allow all', 'accept cookies', 'स्वीकार']
+preference_labels: ['manage preferences', 'preferences', 'cookie settings', 'settings', 'manage', 'customise', 'customize', 'manage cookies', 'options', 'प्राथमिकता']
+save_labels: ['save preferences', 'save', 'save my choices', 'confirm my choices', 'save settings', 'confirm']
+necessary_words: ['necessary', 'essential', 'strictly', 'required']
+
+# Checkbox purposes: consent purposes fail when preselected; display preferences are excluded.
+consent_purpose_words: ['marketing', 'newsletter', 'promotional', 'promotions', 'offers', 'share my data', 'third party', 'third-party',
+                        'personalised ads', 'personalized ads', 'consent', 'agree to receive', 'whatsapp updates', 'sms updates']
+unrelated_checkbox_words: ['remember me', 'keep me signed in', 'dark mode', 'show password', 'stay logged in']
+
+# Service classification. Category 'optional' needs consent under the approved policy; 'unclassified' goes to review.
+tracker_categories:
+  Google Analytics: analytics
+  Google Tag Manager: unclassified      # a tag manager can load anything: its behaviour needs review
+  Google Ads (DoubleClick): advertising
+  Google Ads: advertising
+  Google AdSense: advertising
+  Meta Pixel: advertising
+  Hotjar: analytics
+  Microsoft Clarity: analytics
+  Microsoft Ads: advertising
+  Mixpanel: analytics
+  Segment: unclassified
+  Amplitude: analytics
+  CleverTap: analytics
+  MoEngage: analytics
+  WebEngage: analytics
+  LinkedIn Insight: advertising
+  LinkedIn Ads: advertising
+  X/Twitter Ads: advertising
+  TikTok Pixel: advertising
+  Criteo: advertising
+  Taboola: advertising
+  Outbrain: advertising
+  Comscore: analytics
+  Quantcast: advertising
+  Yandex Metrica: analytics
+  New Relic: unclassified
+  PostHog: analytics
+optional_categories: [analytics, advertising]
+
+challenge_phrases: ['just a moment', 'attention required', 'verify you are human', 'are you a robot', 'captcha', 'access denied']
+sensitive_query_keys: ['token', 'key', 'secret', 'password', 'passwd', 'pwd', 'session', 'sid', 'auth', 'email', 'phone', 'mobile', 'otp', 'code', 'sig', 'signature']
+security_headers:
+  strict-transport-security: []
+  content-security-policy: []
+  x-content-type-options: []
+  x-frame-options: ['content-security-policy:frame-ancestors']   # supported equivalent

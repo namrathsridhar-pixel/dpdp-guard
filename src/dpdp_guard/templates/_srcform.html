@@ -2,6 +2,13 @@
 {% macro source_fields(kind, v, can_secret, db_hosts) %}
 {% if kind in ('website', 'repo', None) %}<div data-k="website repo"><label for="url">{% if kind == 'repo' %}Repository link{% elif kind == 'website' %}Website address{% else %}Address or repository link{% endif %}</label>
 <input class="input" id="url" name="url" value="{{ v.get('url') or v.get('target') or '' }}" placeholder="https://www.example.in or https://github.com/owner/repo">{{ fe('url') }}</div>{% endif %}
+{% if kind in ('website', None) %}{% set ws = v.settings if v.settings is mapping else v %}<div data-k="website" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px">
+<div><label for="page_limit">Pages to inspect <span class="faint">(default 10)</span></label><input class="input" type="number" min="1" id="page_limit" name="page_limit" value="{{ ws.get('page_limit', '') }}">{{ fe('page_limit') }}</div>
+<div><label for="notice_url">Privacy notice address <span class="faint">(optional)</span></label><input class="input" id="notice_url" name="notice_url" value="{{ ws.get('notice_url', '') }}">{{ fe('notice_url') }}</div>
+<div><label for="exclude_paths">Paths to skip <span class="faint">(optional)</span></label><input class="input" id="exclude_paths" name="exclude_paths" value="{{ ws.get('exclude_paths')|join(', ') if ws.get('exclude_paths') is iterable and ws.get('exclude_paths') is not string else ws.get('exclude_paths', '') }}">{{ fe('exclude_paths') }}</div>
+<label class="small" style="display:flex;gap:8px"><input type="checkbox" name="accept_journey"{% if ws.get('accept_journey') %} checked{% endif %}> Approve the Accept journey (separate session)</label>
+<label class="small" style="display:flex;gap:8px"><input type="checkbox" name="skip_preferences"{% if ws.get('skip_preferences') or ws.get('preferences_journey') == false %} checked{% endif %}> Skip the preferences panel test</label>
+</div>{% endif %}
 {% if kind in ('database', None) %}<div data-k="database" class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
 <div><label for="db_kind">Type</label><select class="input" id="db_kind" name="db_kind"><option value="postgresql">PostgreSQL</option><option value="mysql"{% if (v.settings or v).get('db_kind') == 'mysql' %} selected{% endif %}>MySQL / MariaDB</option></select>{{ fe('db_kind') }}</div>
 <div><label for="host">Host</label><input class="input" id="host" name="host" list="hostlist" value="{{ (v.settings or v).get('host', '') }}">{{ fe('host') }}<datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist></div>
