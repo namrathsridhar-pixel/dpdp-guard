@@ -74,6 +74,8 @@ def db():
         _db = _conn()
         _db.executescript(SCHEMA)
         cols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
+        if "activity" not in cols:
+            _db.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
         if "step_log" not in cols:  # per-step outcomes confirmed by the server
             _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
         if "db_label" not in cols:

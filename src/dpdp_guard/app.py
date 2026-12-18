@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, rulepack, storage, vault
+from .scanners.website import MAX_PAGES
 from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, to_sarif
 
 app = FastAPI(title="DPDP Guard")
@@ -44,7 +45,7 @@ _hits: dict[str, deque] = defaultdict(deque)
 
 PUBLIC = {"/healthz", "/login", "/auth/callback", "/logout"}
 AUTH_MODE = auth.mode()
-env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
+env.globals.update(website_limit=MAX_PAGES, role_names=auth.ROLES, auth_mode=AUTH_MODE)
 
 
 @app.middleware("http")
@@ -175,7 +176,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None):
     try:
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
                           db_url=db_url, stop=stop,
-                          progress=lambda m: storage.update_scan(scan_id, step=m),
+                          progress=lambda m: storage.update_scan(scan_id, step=m, activity=""),
+                          activity=lambda text: storage.update_scan(scan_id, activity=text),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
         prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
@@ -369,7 +371,8 @@ def status(scan_id: str):
     row = storage.get_scan(scan_id)
     if not row:
         raise HTTPException(404, "Scan not found")
-    return {"status": row["status"], "step": row["step"], "error": row["error"], "steps": row["step_log"]}
+    return {"status": row["status"], "step": row["step"], "error": row["error"], "steps": row["step_log"],
+            "activity": row.get("activity") or ""}
 
 
 @app.post("/scan/{scan_id}/stop")

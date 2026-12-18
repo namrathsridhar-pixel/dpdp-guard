@@ -214,7 +214,8 @@ def _page_info(page, cfg, link_text=""):
             "hreflang": page.evaluate(HREFLANG_JS)}
 
 
-def scan_website(url: str, progress=lambda m: None) -> dict:
+def scan_website(url: str, progress=lambda m: None, activity=lambda text: None,
+                 outcome=lambda step, state: None) -> dict:
     from playwright.sync_api import sync_playwright
 
     cfg = rulepack.load()["website"]
@@ -231,6 +232,7 @@ def scan_website(url: str, progress=lambda m: None) -> dict:
             requests = []
             page.on("request", lambda r: requests.append(r.url))
             try:
+                activity("Opening the first page")
                 resp = _goto(page, url, 45000)
             except Exception as e:
                 raise RuntimeError(f"Could not load {url}: {str(e).splitlines()[0]}")
@@ -246,6 +248,7 @@ def scan_website(url: str, progress=lambda m: None) -> dict:
             if missing:
                 add("WEB-SEC-002", {"url": final_url, "snippet": "Missing: " + ", ".join(missing)})
 
+            activity("Finding links and checking the sitemap")
             pages = [_page_info(page, cfg)]
             seen, queue = {urldefrag(final_url)[0]}, []
             for link in page.evaluate(LINKS_JS):
@@ -262,13 +265,19 @@ def scan_website(url: str, progress=lambda m: None) -> dict:
                     seen.add(h)
                     queue.append({"text": "", "href": h, "from": "sitemap"})
             queue.sort(key=lambda link: _score_link(link, cfg))
-            for link in queue[: MAX_PAGES - 1]:
+            selected = queue[:max(0, MAX_PAGES - 1)]
+            for index, link in enumerate(selected, start=2):
+                rank = _score_link(link, cfg)
+                priorities = cfg["crawl_priority"]
+                hint = f" · {priorities[rank]}" if rank < len(priorities) else ""
+                activity(f"Opening page {index} of {len(selected) + 1}{hint} · {len(pages)} loaded")
                 try:
                     _goto(page, link["href"])
                     pages.append(_page_info(page, cfg, link["text"]))
                 except Exception as e:
                     errors.append(f"Could not open {link['href']}: {str(e).splitlines()[0][:120]}")
 
+            activity(f"Checking forms and trackers · {len(pages)} of {len(selected) + 1} pages loaded")
             trackers = _match_trackers(requests, cfg["trackers"], site_host)
             cookies = [{"name": c["name"], "domain": c["domain"],
                         "tracker": c["name"].startswith(TRACKER_COOKIE_PREFIXES),
@@ -295,6 +304,7 @@ def scan_website(url: str, progress=lambda m: None) -> dict:
                     add("WEB-INV-001", {"url": pg["url"], "snippet": "Form collects: " + ", ".join(f["pii"])})
 
             # ---------- Pass 2: banner options + reject flow ----------
+            outcome("Crawling website", "partial" if len(pages) < len(selected) + 1 else "done")
             progress("Testing consent banner")
             reject_result = None
             if banner:
@@ -306,11 +316,13 @@ def scan_website(url: str, progress=lambda m: None) -> dict:
                 if not find(cfg["preference_buttons"]):
                     add("WEB-CON-006", {"url": final_url, "snippet": "No manage/preferences option in banner"})
                 if reject_label:
+                    activity("Looking for the Reject button in a fresh session")
                     ctx2 = _new_context(browser)
                     pg2 = ctx2.new_page()
                     try:
                         _goto(pg2, final_url)
                         if _click_everywhere(pg2, reject_label):
+                            activity("Checking tracker requests after rejection")
                             pg2.wait_for_timeout(1500)
                             after = []
                             pg2.on("request", lambda r: after.append(r.url))

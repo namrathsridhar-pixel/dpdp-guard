@@ -3,36 +3,36 @@
 {% block title %}{{ s.name }} · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/sources">Data sources</a><span>›</span><span>{{ s.name }}</span></div>{% endblock %}
 {% block content %}
-<div class="card"><div class="card-h"><div><h1>{{ s.name }}</h1><div class="muted small">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }} · {{ s.target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
+<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }} · {{ s.target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
 {% if can_run and s.enabled %}<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-primary">{{ 'Rescan' if runs else 'Run scan' }}</button></form>{% endif %}</div>
 {% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
 <h2 style="margin-top:18px">Run history</h2>
-<div class="table-wrap" style="margin-top:8px"><table class="table"><thead><tr><th>When</th><th>Run</th><th>Started by</th><th>Settings</th><th>Result</th></tr></thead><tbody>
+<div class="table-wrap" style="margin-top:8px"><table class="table compact"><thead><tr><th>When</th><th>Run</th><th>Started by</th><th>Settings</th><th>Result</th></tr></thead><tbody>
 {% for r in runs %}<tr><td class="small nowrap"><a href="/scan/{{ r.id }}">{{ r.when }}</a></td>
 <td class="small">{{ {'run':'First run','rescan':'Rescan','retry':'Retry','scheduled':'Scheduled'}.get(r.run_kind, r.run_kind or 'Run') }}{% if r.parent_id %} <span class="faint">of <a href="/scan/{{ r.parent_id }}">{{ r.parent_id }}</a></span>{% endif %}</td>
 <td class="small">{{ r.initiator or '—' }}</td><td class="small">v{{ r.config_version }}</td>
 <td class="small">{% if r.status == 'done' %}{{ 'Incomplete' if r.risk == 'INCOMPLETE' else 'Complete' }}{% elif r.status == 'error' %}<span style="color:var(--fail)">Failed</span>{% else %}Running{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">Not scanned yet.</td></tr>{% endfor %}</tbody></table></div></div>
 
-{% if can('source.manage') %}<div class="card section"><h2>Settings</h2>
+{% if can('source.manage') %}<details class="card section disclosure" {% if error %}open{% endif %}><summary>Settings</summary>
 <form method="post" action="/sources/{{ s.id }}/edit" style="margin-top:10px">
 <label for="name">Name</label><input class="input" id="name" name="name" value="{{ s.name }}">
 <div style="margin-top:10px">{{ source_fields(s.kind, s, can('source.credentials'), []) }}</div>
 <button class="btn" style="margin-top:12px">Save as version {{ s.version + 1 }}</button></form>
-<form method="post" action="/sources/{{ s.id }}/enabled" style="margin-top:12px"><input type="hidden" name="enabled" value="{{ 0 if s.enabled else 1 }}"><button class="btn-link">{{ 'Disable this source' if s.enabled else 'Enable this source' }}</button></form></div>{% endif %}
+<form method="post" action="/sources/{{ s.id }}/enabled" style="margin-top:12px"><input type="hidden" name="enabled" value="{{ 0 if s.enabled else 1 }}"><button class="btn-link">{{ 'Disable this source' if s.enabled else 'Enable this source' }}</button></form></details>{% endif %}
 
-{% if can('scan.schedule') %}<div class="card section"><h2>Schedule</h2>
+{% if can('scan.schedule') %}<details class="card section disclosure"><summary>Schedule</summary>
 {% for x in schedules %}<p class="small">Every {{ x.every_days }} days, owned by {{ x.created_by }} <form method="post" action="/schedules/{{ x.id }}/delete" style="display:inline"><button class="btn-link">Stop</button></form></p>{% endfor %}
 <form method="post" action="/sources/{{ s.id }}/schedule" style="display:flex;gap:8px;align-items:center;margin-top:8px"><label for="every">Repeat</label>
 <select class="input" id="every" name="every_days" style="width:auto"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select><button class="btn btn-sm">Add schedule</button></form>
-<p class="hint">Scheduled runs use your authority, checked again each time they start.</p></div>{% endif %}
+<p class="hint">Scheduled runs use your authority, checked again each time they start.</p></details>{% endif %}
 
-{% if can('source.grant') %}<div class="card section"><h2>Who can scan this source</h2>
-<p class="muted small">Roles across the organisation already apply. Give someone access to this source only.</p>
+{% if can('source.grant') %}<details class="card section disclosure"><summary>Source access</summary>
+<p class="muted small wrap">Roles across the organisation already apply. Give someone access to this source only.</p>
 <ul class="small" style="margin:8px 0;padding-left:18px">{% for g in grants %}<li>{{ g.name }} — {{ role_names[g.role] }} <form method="post" action="/sources/{{ s.id }}/grants/{{ g.id }}/revoke" style="display:inline"><button class="btn-link">Remove</button></form></li>{% else %}<li class="muted">No source-only access.</li>{% endfor %}</ul>
 {% set others = members|rejectattr('id', 'equalto', user.id)|list %}
 {% if not others %}<p class="hint">No other members yet. Invite people under Users first.</p>{% else %}<form method="post" action="/sources/{{ s.id }}/grants" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
 <select class="input" name="user_id" style="width:auto" aria-label="Member">{% for m in others %}<option value="{{ m.id }}">{{ m.name }}{% if m.email %} ({{ m.email }}){% endif %}</option>{% endfor %}</select>
 <select class="input" name="role" style="width:auto" aria-label="Role"><option value="contributor">Contributor</option><option value="engineering_manager">Engineering Manager</option></select>
-<button class="btn btn-sm">Give access</button></form>{% endif %}</div>{% endif %}
+<button class="btn btn-sm">Give access</button></form>{% endif %}</details>{% endif %}
 {% endblock %}

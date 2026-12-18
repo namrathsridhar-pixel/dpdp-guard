@@ -118,7 +118,8 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
-             suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None) -> dict:
+             suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
+             activity=lambda text: None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
@@ -143,7 +144,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     if site_url:
         progress("Crawling website")
         try:
-            w = scan_website(site_url, progress)
+            w = scan_website(site_url, progress, activity=activity, outcome=outcome)
             n = len(w["inventory"].get("pages", []))
             inventory["website"] = w["inventory"]
             errors += w["errors"]
@@ -155,8 +156,13 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         except Exception as e:
             errors.append(f"Website scan failed: {e}")
             status["website"] = {"state": "failed", "reason": str(e)}
-        for st in WEB_STEPS:
-            outcome(st, "done" if status["website"]["state"] == "complete" else status["website"]["state"])
+        state = status["website"]["state"]
+        if state == "complete":
+            consent = "done" if w["inventory"].get("reject_flow") else "untested"
+            outcome(WEB_STEPS[1], consent)
+        else:
+            outcome(WEB_STEPS[0], state)
+            outcome(WEB_STEPS[1], "untested")
     db_label = None
     if db_url:
         from .scanners.database import safe_label, scan_database
