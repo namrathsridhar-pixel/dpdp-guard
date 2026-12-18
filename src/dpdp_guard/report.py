@@ -9,6 +9,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import __version__, engine, rulepack
 from .scanners.repo import scan_repo
+from . import website_score
 from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
@@ -201,6 +202,10 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         ev["summary"] = [f"Scan incomplete ({why}). No result is given: missing evidence is not a pass. "
                          f"Fix the problem and run the scan again."] + [
             s for s in ev["summary"] if not s.startswith(("Readiness score", "No obligations could be evaluated"))]
+    if site_url:
+        pack = rulepack.load()
+        ev["website_readiness"] = website_score.calculate(
+            results.get("website"), pack["rules"], engine.WEIGHT, pack["version"], run_state == "complete")
     return {
         "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "db_label": db_label, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),

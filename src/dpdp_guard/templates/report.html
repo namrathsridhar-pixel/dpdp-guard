@@ -74,6 +74,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% else %}<div style="height:16px"></div>{% endif %}
 
 <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+{% if r.get('website_readiness') %}{% include "_website_score.html" %}{% endif %}
 <div class="grid g4" style="margin-bottom:16px">
 <div class="card stat"><div class="k">Issues</div><div class="v">{{ ordered|length }}</div>
 <div class="s">{% for s in SEVS if gcount[s] %}<span class="sev sev-{{ s }}" style="margin-right:8px">{{ gcount[s] }} {{ s|lower }}</span>{% else %}{{ 'Nothing could be checked' if incomplete else 'No issues detected in the checks that ran' }}{% endfor %}</div></div>

@@ -179,7 +179,13 @@ def compare(current: dict, previous: dict | None) -> dict | None:
             fixed.append(slim(f))
         else:
             unchecked.append(slim(f))
-    return {"previous_id": previous.get("meta", {}).get("scan_id"), "previous_at": previous.get("meta", {}).get("scanned_at"),
+    web = current.get("website_readiness", {})
+    prior = previous.get("website_readiness", {})
+    change = None
+    if (web.get("score") is not None and prior.get("score") is not None
+            and web.get("scope") and web["scope"] == prior.get("scope")):
+        change = web["score"] - prior["score"]
+    return {"website_score_delta": change, "previous_id": previous.get("meta", {}).get("scan_id"), "previous_at": previous.get("meta", {}).get("scanned_at"),
             "previous_score": previous.get("score"), "score_delta": delta,
             "fixed": fixed, "not_rechecked": unchecked, "excluded": excluded,
             "new": [slim(f) for k, f in cur.items() if k not in prev]}

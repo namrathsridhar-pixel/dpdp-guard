@@ -69,6 +69,9 @@ def main():
         cv = r["assessment"]["coverage"]
         print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
               f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
+    if "website_readiness" in r:
+        ws = r["website_readiness"]
+        print("Website readiness:", ws["reason"] or f"{ws['score']}/100 · {ws['tested']}/{ws['eligible']} technical checks run")
     print("Findings:", ", ".join(f"{k} {v}" for k, v in r["severity_counts"].items()))
     for line in r["summary"]:
         if not line.startswith("Readiness score"):

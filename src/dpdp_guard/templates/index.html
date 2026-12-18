@@ -87,12 +87,13 @@
 {% for x in schedules %}<tr><td class="wrap">{{ x.label }}</td><td>{{ x.every_days }} days</td><td class="small">{{ x.next }}</td><td>{% if can('scan.schedule') %}<form method="post" action="/schedules/{{ x.id }}/delete"><button class="btn-link">Stop</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 {% if recent %}<div class="card section">
 <div class="card-h"><h2>Recent scans</h2></div>
-<div class="table-wrap"><table class="table compact"><thead><tr><th>Target</th><th>Status</th><th>When</th></tr></thead><tbody>
+<div class="table-wrap"><table class="table compact"><thead><tr><th>Target</th><th>Status</th><th>Readiness</th><th>When</th></tr></thead><tbody>
 {% for j in recent %}<tr><td class="wrap"><a href="/scan/{{ j.id }}"><b>{{ j.label }}</b></a></td>
 <td>{% if j.status == 'done' and j.risk == 'INCOMPLETE' %}<span class="risk INCOMPLETE">Incomplete</span>
 {% elif j.status == 'done' %}<span class="badge st-PASS">Completed</span>
 {% elif j.status == 'error' %}<span class="badge st-FAIL">Failed</span>
 {% else %}<span class="badge st-MANUAL">{{ 'Queued' if j.step == 'Queued' else 'Running' }}</span>{% endif %}</td>
+{% if j.website_score is defined and j.website_score is not none %}<td>Website <b>{{ j.website_score }}/100</b></td>{% else %}<td>—</td>{% endif %}
 <td class="muted nowrap">{{ j.when }}</td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}
 {% endblock %}

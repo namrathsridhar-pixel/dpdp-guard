@@ -282,4 +282,20 @@ dialog.drawer::backdrop{background:rgba(24,34,56,.35)}
   .actions,.member-status{flex-wrap:wrap}
   .scan-card .grid,dialog .grid{grid-template-columns:minmax(0,1fr)!important}
 }
+.website-score{margin-bottom:16px}
+.score-summary{display:grid;grid-template-columns:2fr repeat(4,minmax(0,1fr));gap:20px;align-items:center}
+.score-number{font-size:30px;font-weight:700;line-height:1.4}
+.score-number span{font-size:14px;font-weight:500}
+.score-area{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:13px}
+.score-area meter{grid-column:1/-1;width:100%;height:12px}
+.score-area meter::-webkit-meter-optimum-value{background:var(--brand)}
+.website-score details{margin-top:12px;font-size:13px}
+.website-score summary{color:var(--brand-600);font-weight:600;cursor:pointer}
+.website-score details[open]{overflow-x:auto}
+.website-score details[open] summary{margin-bottom:10px}
+@media(max-width:900px){
+  .score-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .score-summary>div:first-child{grid-column:1/-1}
+}
+@media(max-width:390px){.score-area{font-size:12px}.website-score{padding:14px}}
 </style>

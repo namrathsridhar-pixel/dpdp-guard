@@ -182,7 +182,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None):
         row = storage.get_scan(scan_id)
         prev = storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
-        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report)
+        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"],
+                            website_score=report.get("website_readiness", {}).get("score"), report=report)
     except Exception as e:  # never leak token or database password
         msg = str(e).replace(token, "***") if token else str(e)
         if db_url:

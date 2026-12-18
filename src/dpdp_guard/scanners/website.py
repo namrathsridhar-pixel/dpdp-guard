@@ -130,6 +130,8 @@ def _new_context(browser):
 def _goto(page, url, timeout=30000):
     log.info("open %s", url)
     resp = page.goto(url, wait_until="load", timeout=timeout)
+    if resp is None or not resp.ok or resp.status in (204, 205):
+        raise RuntimeError(f"Page unavailable ({resp.status if resp else 'no response'})")
     try:
         page.wait_for_load_state("networkidle", timeout=6000)
     except Exception:
@@ -294,10 +296,12 @@ def scan_website(url: str, progress=lambda m: None, activity=lambda text: None,
             else:
                 skipped.add("WEB-CON-002")
 
+            preselected = False
             forms = []
             for pg in pages:
                 for label in pg["checked"]:
                     if any(w in label.lower() for w in cfg["consent_checkbox_words"]):
+                        preselected = True
                         add("WEB-CON-003", {"url": pg["url"], "snippet": mask_text(label)})
                 for f in pg["forms"]:
                     forms.append({**f, "url": pg["url"]})
@@ -306,14 +310,15 @@ def scan_website(url: str, progress=lambda m: None, activity=lambda text: None,
             # ---------- Pass 2: banner options + reject flow ----------
             outcome("Crawling website", "partial" if len(pages) < len(selected) + 1 else "done")
             progress("Testing consent banner")
-            reject_result = None
+            reject_result = reject_label = preferences = None
             if banner:
                 btns = banner["buttons"]
                 find = lambda words: next((b for b in btns if any(w == b or w in b for w in words)), None)
                 reject_label = find(cfg["reject_buttons"])
                 if not reject_label:
                     add("WEB-CON-005", {"url": final_url, "snippet": "Banner buttons: " + ", ".join(btns[:6] or ["none"])})
-                if not find(cfg["preference_buttons"]):
+                preferences = find(cfg["preference_buttons"])
+                if not preferences:
                     add("WEB-CON-006", {"url": final_url, "snippet": "No manage/preferences option in banner"})
                 if reject_label:
                     activity("Looking for the Reject button in a fresh session")
@@ -379,6 +384,17 @@ def scan_website(url: str, progress=lambda m: None, activity=lambda text: None,
 
     return {
         "signals": signals, "skipped": skipped, "errors": errors,
+        "observations": {
+            "WEB-SEC-001": urlparse(final_url).scheme == "https",
+            "WEB-SEC-002": not missing,
+            "WEB-NOT-001": notice is not None,
+            "WEB-CON-001": not trackers,
+            "WEB-CON-002": bool(banner) if trackers or tracker_cookies else None,
+            "WEB-CON-003": not preselected,
+            "WEB-CON-004": None if reject_result is None else not reject_result["trackers_after_reject"],
+            "WEB-CON-005": bool(reject_label) if banner else None,
+            "WEB-CON-006": bool(preferences) if banner else None,
+        },
         "inventory": {
             "final_url": final_url, "privacy_url": notice["url"] if notice else None,
             "consent_banner": bool(banner), "banner_buttons": banner["buttons"][:8] if banner else [],
