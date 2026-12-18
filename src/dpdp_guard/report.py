@@ -264,8 +264,14 @@ def render_html(report: dict, scan_id: str | None = None, printable=False, auth=
     rules = rulepack.load()["rules"]
     a = assessment or report.get("assessment") or assurance.assess(report)
     pts = points.compute(report, a, decisions or {}, UI_COPY.get("manual_review", {}))
+    from collections import Counter
+    from datetime import date as _date
+    today = _date.today()
+    by_day = Counter(o.get("effective") for o in report.get("obligations", []) if o.get("effective"))
+    deadlines = [{"date": d, "label": _date.fromisoformat(d).strftime("%d %b %Y"), "duties": n,
+                  "days": (_date.fromisoformat(d) - today).days} for d, n in sorted(by_day.items())]
     return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules, a=a,
-                                                  user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES,
+                                                  user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES, deadlines=deadlines,
                                                   auth_mode=auth_mode)
 
 

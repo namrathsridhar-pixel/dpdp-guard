@@ -302,20 +302,18 @@ def website_url_error(url: str) -> str | None:
     return None
 
 
-SCAN_SIZES = {"quick": (10, 300), "standard": (50, 900), "full": (300, 2700)}  # pages, time limit in seconds
+SCAN_SIZES = {"public": (50, 900), "own": (300, 2700)}  # any website / your own website: pages, time limit (s)
 
 
 def website_settings(form) -> tuple[dict, dict]:
     """Approved website settings from a form: page limit (capped), consent journeys, optional notice URL."""
     from .scanners.website import limits, prepare_url
     lim, errors, out = limits(), {}, {}
-    depth = form.get("depth") or ""
+    depth = form.get("depth") or ("own" if form.get("scan_type") == "org" else "public" if form.get("scan_type") else "")
     if depth in SCAN_SIZES:
-        if depth == "full" and form.get("scan_type") != "org":
-            errors["depth"] = "A Full scan is only for your own website"
         pages, budget = SCAN_SIZES[depth]
         out["page_limit"], out["time_budget_s"], out["depth"] = min(pages, lim["page_cap"]), budget, depth
-    raw = "" if depth in SCAN_SIZES else (form.get("page_limit") or "").strip()
+    raw = (form.get("page_limit") or "").strip()  # an explicit page limit overrides the preset
     if raw:
         if not raw.isdigit() or not 1 <= int(raw) <= lim["page_cap"]:
             errors["page_limit"] = f"Choose between 1 and {lim['page_cap']} pages"

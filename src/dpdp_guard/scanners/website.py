@@ -261,6 +261,10 @@ class Collector:
         self.progress = progress
         budget = s.get("time_budget_s") or self.lim["time_budget_s"]
         self.deadline = time.monotonic() + min(int(budget), 3600)
+        # Real pages load 60-100 requests each, so the allowance grows with the page limit, and the consent
+        # journeys (run after the pages) keep a reserved share of the time so they are never starved.
+        self.max_requests = max(self.lim["max_requests"], 120 * self.page_limit)
+        self.reserve_s = min(150, int(budget) // 3)
         self.obs = {"settings": {"page_limit": self.page_limit, "accept_journey": self.run_accept, "preferences_journey": self.run_prefs,
                                  "notice_url": safe_url(self.notice_url) if self.notice_url else "", "exclude_paths": self.exclude},
                     "limits": self.lim, "approved_hosts": sorted(self.approved), "pages": [], "notice_docs": [], "blocked": [],
@@ -281,7 +285,7 @@ class Collector:
                 nav = False
             why = destination_decision(req.url, self.approved, nav)
             rec["count"] += 1
-            if why is None and rec["count"] > self.lim["max_requests"]:
+            if why is None and rec["count"] > self.max_requests:
                 why = "request limit reached"
             if why:
                 rec["blocked"].append({"url": safe_url(req.url), "reason": why, "journey": journey})
@@ -494,8 +498,8 @@ class Collector:
             self.obs["scope"]["discovered"] = 1 + len(queue)
             budget = self.page_limit - 1
             for i, link in enumerate(queue):
-                if i >= budget:
-                    self.obs["scope"]["omitted"].append(safe_url(link["href"]))
+                if i >= budget or time.monotonic() > self.deadline - self.reserve_s:
+                    self.obs["scope"]["omitted"].append(safe_url(link["href"]))  # skipped, not failed
                     continue
                 self.progress(f"Inspecting {i + 2} of {min(self.page_limit, 1 + len(queue))} allowed pages")
                 o = self._visit(page, link["href"], rec, link["from"], link["text"])

@@ -19,19 +19,16 @@
 <div class="lbl">{{ P.name }}</div>
 <h2 style="font-size:26px;letter-spacing:-.02em;color:{{ sc_c }};margin-top:2px">{{ P.level }}</h2>
 <p class="openline" style="margin-top:6px">{% if P.to_fix %}<span class="ol ol-fail">{{ P.to_fix }} to fix</span>{% endif %}{% if P.to_review %}<span class="ol ol-warn">{{ P.to_review }} to review</span>{% endif %}{% if P.not_checked %}<span class="ol ol-na">{{ P.not_checked }} not checked</span>{% endif %}{% if not (P.to_fix or P.to_review) %}<span class="ol ol-pass">Nothing to fix or review</span>{% endif %}</p>
-<p class="xs muted" style="margin-top:6px">Based on automated checks. Not a legal certification.</p>
+{% set npass = P.sections|sum(attribute='passed') %}{% set ncount = P.sections|sum(attribute='count') - P.sections|sum(attribute='not_checked') %}
+<p class="small" style="margin-top:8px;color:var(--ink-2)"><b>{{ npass }} of {{ ncount }}</b> checks passed</p>
+<p class="xs muted" style="margin-top:4px">Based on automated checks. Not a legal certification.</p>
 {% if P.capped %}<p class="small" style="margin-top:6px;color:var(--fail)">Shown as Needs work because a Critical issue is open.</p>{% endif %}
 {% if P.gain %}<p class="small" style="margin-top:6px;color:var(--ink-2)">Fix or review the items below to earn up to <b style="color:var(--pass)">+{{ P.gain }} points</b>.</p>{% endif %}
 </div>
-<div class="score-secs">
-{% for s in P.sections %}<div class="ssec"><div class="ssec-h"><span class="ssec-i">{{ ico(SEC_ICON[s.key]) }}</span><b>{{ s.label }}</b><span class="ssec-n">{{ s.passed }}<span class="muted">/{{ s.count }} passed</span></span></div>
-<div class="bar"><i style="width:{{ (100 * s.earned / s.possible) if s.possible else 0 }}%;background:{{ 'var(--pass)' if s.possible and s.earned / s.possible >= 0.8 else ('var(--warn)' if s.possible and s.earned / s.possible >= 0.6 else 'var(--fail)') }}"></i></div>
-<div class="xs muted">{{ s.fix }} to fix · {{ s.review }} to review{% if s.not_checked %} · {{ s.not_checked }} not checked{% endif %}</div></div>{% endfor %}
-<div class="ssec"><div class="ssec-h"><b>Release check</b><span class="ssec-n" style="color:{{ 'var(--pass)' if P.gate == 'Passes' else 'var(--fail)' }}">{{ P.gate }}</span></div><div class="xs muted">{{ P.gate_reason }}</div></div>
-</div>
 {% endif %}
 </div>
-<details class="small howpts noprint"><summary>How the score works</summary><p>Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. The score is the points earned out of the points possible. A check earns its points when it passes, or when a Compliance Manager or Engineering Manager reviews it and marks it "Not an issue" with a reason. Items to fix or to review earn nothing until then, so 100 means there is nothing left to fix or review. Checks that could not run are left out but always shown; if more than a quarter could not run, there is no score. Any open Critical issue keeps the label at Needs work. Good is 80 or more, Fair 60 to 79. This score shows how the target did on DPDP Guard's checks. It is not legal advice or a certificate of compliance.</p></details>
+<details class="small howpts noprint"><summary>How the score works</summary><p>Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. The score is the points earned out of the points possible. A check earns its points when it passes, or when a Compliance Manager or Engineering Manager reviews it and marks it "Not an issue" with a reason. Items to fix or to review earn nothing until then, so 100 means there is nothing left to fix or review. Checks that could not run are left out but always shown; if more than a quarter could not run, there is no score. Any open Critical issue keeps the label at Needs work, whatever the number. Good is 80 or more, Fair 60 to 79. This score shows how the target did on DPDP Guard's checks. It is not legal advice or a certificate of compliance.</p></details>
+{% include "_found.html" %}
 
 <div class="grid g-main section">
 <div class="card" id="todo">

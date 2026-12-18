@@ -34,7 +34,7 @@
 {% set org_scan = can('source.manage') %}
 {% if org_scan or can('scan.public_check') %}<div class="card scan-card">
 <h2 id="scan">{{ 'New scan' if org_scan else 'Check a website' }}</h2>
-<p class="muted small">{{ 'A website scan takes about 2 minutes. Only the report is kept.' if org_scan else 'Check any website in about 2 minutes. Only you see the result.' }}</p>
+<p class="muted small">{{ 'Only the report is kept.' if org_scan else 'Check any website: up to 50 pages, about 10 minutes. Only you see the result.' }}</p>
 <form method="post" action="/scan" id="scanform" novalidate>
 <input type="hidden" name="idem" value="{{ idem }}">
 {% if not org_scan %}<input type="hidden" name="mode" value="website"><input type="hidden" name="scan_type" value="public">{% endif %}
@@ -52,17 +52,10 @@
 <input class="input" type="text" id="site_url" name="site_url" value="{{ form.site_url or '' }}" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"></div>
 <div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div>
 {% if org_scan %}<fieldset class="field owner-q" data-for="website" style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Is this your organisation's website?</legend>
-<label class="owner-opt"><input type="radio" name="scan_type" value="public"{% if form.scan_type != 'org' %} checked{% endif %}><span><b>No, just check it</b><span class="xs muted">Compliance score only. Only you see the result.</span></span></label>
-<label class="owner-opt"><input type="radio" name="scan_type" value="org"{% if form.scan_type == 'org' %} checked{% endif %}><span><b>Yes, it's ours</b><span class="xs muted">Adds the paperwork checklist and counts in your dashboard.</span></span></label>
+<label class="owner-opt"><input type="radio" name="scan_type" value="public"{% if form.scan_type != 'org' %} checked{% endif %}><span><b>No, just check it</b><span class="xs muted">Up to 50 pages, about 10 min. Only you see the result.</span></span></label>
+<label class="owner-opt"><input type="radio" name="scan_type" value="org"{% if form.scan_type == 'org' %} checked{% endif %}><span><b>Yes, it's ours</b><span class="xs muted">Whole site, up to 300 pages. Adds the paperwork checklist and counts in your dashboard.</span></span></label>
 </fieldset>{% endif %}
 <div class="hint">We open public pages over HTTPS like a first-time visitor (10 pages by default, the start page included) and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</div>
-<fieldset class="field depth-q" style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:6px">How deep?</legend>
-<div class="depth-opts">
-<label class="owner-opt"><input type="radio" name="depth" value="quick"{% if form.depth not in ('standard', 'full') %} checked{% endif %}><span><b>Quick</b><span class="xs muted">10 pages · about 2 min</span></span></label>
-<label class="owner-opt"><input type="radio" name="depth" value="standard"{% if form.depth == 'standard' %} checked{% endif %}><span><b>Standard</b><span class="xs muted">50 pages · about 10 min</span></span></label>
-{% if org_scan %}<label class="owner-opt" data-own><input type="radio" name="depth" value="full"{% if form.depth == 'full' %} checked{% endif %}><span><b>Full</b><span class="xs muted">Up to 300 pages · up to 45 min · your own website only</span></span></label>{% endif %}
-</div><div class="ferr" role="alert">{{ errors.get('depth', '') }}</div>
-<div class="hint">Privacy, cookie, contact and sign-up pages are always checked first.</div></fieldset>
 <details id="webopts" style="margin-top:12px"{% if errors.get('notice_url') or errors.get('exclude_paths') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Website scan settings</summary>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
 <div class="field"><label for="notice_url">Privacy notice address (optional)</label>
@@ -194,9 +187,6 @@
   f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.querySelector('[aria-invalid=true]')?.focus(); }
     else { const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Starting scan…'; } });
   f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
-  const own = () => { const pub = f.querySelector('input[name=scan_type][value=public]')?.checked !== false;
-    f.querySelectorAll('[data-own]').forEach(l => { l.hidden = pub; if (pub && l.querySelector('input').checked) f.querySelector('input[name=depth][value=quick]').checked = true; }); };
-  f.querySelectorAll('input[name=scan_type]').forEach(r => r.addEventListener('change', own)); own();
   const tg = document.getElementById('db_toggle');
   if (tg) tg.addEventListener('click', () => { const url = f.db_input.value !== 'url'; f.db_input.value = url ? 'url' : 'fields';
     document.getElementById('db_fields').hidden = url; document.getElementById('db_urlbox').hidden = !url;
