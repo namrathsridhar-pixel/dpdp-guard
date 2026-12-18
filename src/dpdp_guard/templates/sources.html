@@ -3,11 +3,12 @@
 {% block title %}Data sources · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Data sources</span></div>{% endblock %}
 {% block content %}
-<div class="card"><h1>Data sources</h1>
-<p class="muted small">Registered websites, repositories and databases. Anyone with scan access to a source can run it with its approved settings; only Admins and Engineering Managers change targets or settings.</p>
+<div class="card-h"><h1>Data sources</h1>
+{% if can('source.manage') %}<button class="btn btn-primary" id="add-source">Add source</button>{% endif %}</div>
+<div class="card">
 {% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
 {% if sources %}<form method="post" action="/sources/run">
-<div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th style="width:28px"></th><th>Source</th><th>Type</th><th>Settings</th><th>Last run</th><th></th></tr></thead><tbody>
+<div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th style="width:28px"></th><th>Source</th><th>Type</th><th>Settings</th><th>Last run</th><th></th></tr></thead><tbody>
 {% for s in sources %}<tr><td>{% if s.can_run and s.enabled %}<input type="checkbox" name="source" value="{{ s.id }}" aria-label="Select {{ s.name }}">{% endif %}</td>
 <td><a href="/sources/{{ s.id }}"><b>{{ s.name }}</b></a><div class="muted xs wrap">{{ s.target }}</div></td>
 <td class="small">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }}</td>
@@ -15,19 +16,49 @@
 <td class="small">{% if s.last %}<a href="/scan/{{ s.last.id }}">{{ {'done':'Done','error':'Failed','running':'Running'}[s.last.status] }}</a>{% else %}<span class="faint">Never</span>{% endif %}</td>
 <td>{% if s.can_run and s.enabled %}<button class="btn btn-sm" formaction="/sources/{{ s.id }}/run">{{ 'Rescan' if s.last else 'Run scan' }}</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
-<button class="btn btn-primary" style="margin-top:10px">Run selected</button>
-<span class="hint">If you are not authorised for any selected source, nothing starts.</span></form>
-{% else %}<p class="muted" style="margin-top:12px">No data sources are available to scan. Ask your Admin or Engineering Manager for access.</p>{% endif %}
+<button class="btn btn-primary section" id="bulk" hidden>Run selected</button>
+</form>
+{% else %}<p class="muted" style="margin-top:12px">{% if can('source.manage') %}Add your first website, repository or database.{% else %}Ask an Admin or Engineering Manager for access to a source.{% endif %}</p>{% endif %}
 </div>
-{% if can('source.manage') %}<div class="card section"><h2>Add a data source</h2>
+{% if can('source.manage') %}<dialog id="new-source" aria-labelledby="new-title"><h2 id="new-title">Add source</h2>
 <form method="post" action="/sources" id="srcform" style="margin-top:10px" novalidate>
 <div class="grid" style="grid-template-columns:1fr 2fr;gap:10px">
 <div><label for="kind">Type</label><select class="input" id="kind" name="kind">
 {% for k, l in [('website','Website'),('repo','GitHub repository'),('database','Database')] %}<option value="{{ k }}"{% if form.get('kind') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{{ fe('kind') }}</div>
 <div><label for="name">Name</label><input class="input" id="name" name="name" value="{{ form.get('name', '') }}" placeholder="Checkout website, Orders replica…">{{ fe('name') }}</div></div>
 <div style="margin-top:10px">{{ source_fields(None, form, can('source.credentials'), db_hosts) }}</div>
-<button class="btn btn-primary" style="margin-top:12px">Save data source</button></form></div>{% endif %}
+<div class="actions"><button type="button" class="btn" id="dismiss">Cancel</button>
+<button type="submit" class="btn btn-primary">Save source</button></div></form></dialog>{% endif %}
 {% endblock %}
-{% block scripts %}<script>(() => { const k = document.getElementById('kind'); if (!k) return;
-const sync = () => document.querySelectorAll('[data-k]').forEach(d => d.hidden = !d.dataset.k.split(' ').includes(k.value));
-k.addEventListener('change', sync); sync(); })();</script>{% endblock %}
+{% block scripts %}<script>
+const bulk = document.getElementById('bulk');
+if (bulk) bulk.form.onchange = () => {
+  const count = bulk.form.querySelectorAll('input:checked').length;
+  bulk.hidden = !count;
+  bulk.textContent = 'Run selected (' + count + ')';
+};
+const modal = document.getElementById('new-source');
+if (modal) {
+  const kind = document.getElementById('kind');
+  const secret = document.getElementById('secret');
+  function sync() {
+    modal.querySelectorAll('[data-k]').forEach(group => {
+      group.hidden = !group.dataset.k.split(' ').includes(kind.value);
+      group.querySelectorAll('input,select').forEach(input => input.disabled = group.hidden);
+    });
+    const repo = kind.value === 'repo';
+    modal.querySelector('[for="url"]').textContent = repo ? 'GitHub repository' : 'Website URL';
+    document.getElementById('url').placeholder = repo ? 'https://github.com/owner/repo' : 'https://example.in';
+    if (secret) {
+      secret.value = '';
+      modal.querySelector('[for="secret"]').textContent = repo ? 'Access token (optional)' : 'Password';
+    }
+  }
+  kind.onchange = sync;
+  document.getElementById('add-source').onclick = () => modal.showModal();
+  document.getElementById('dismiss').onclick = () => modal.close();
+  modal.onclose = () => { kind.form.reset(); sync(); };
+  sync();
+  {% if errors %}modal.showModal();{% endif %}
+}
+</script>{% endblock %}

@@ -5,15 +5,15 @@
 {% set top = (['CRITICAL','MAJOR','MINOR','INFO']|select('in', fails)|first) if fails else none %}
 <div class="callout {{ 'bad' if W.run_state == 'Failed' else ('warn' if W.run_state == 'Partial' else 'info') }}" style="margin-bottom:12px"><div>
 <b>Website scan {{ W.run_state|lower }}.</b> {{ W.run_reason }}
-<div class="small muted" style="margin-top:4px">A website scan checks what a first-time visitor can see on the pages listed below. It gives no score: Passed means the evidence shown was found, not that the site complies.</div></div></div>
+<div class="small muted" style="margin-top:4px">Results cover the inspected pages and consent journeys. Expand a check to review its evidence.</div></div></div>
 <div class="grid g4" style="margin-bottom:16px">
 <div class="card stat"><div class="k">Pages</div><div class="v">{{ sc.inspected or 0 }}<span class="muted" style="font-size:17px;font-weight:500"> inspected</span></div>
 <div class="s">{{ sc.discovered or 0 }} discovered · {{ sc.attempted or 0 }} attempted · {{ sc.failed or 0 }} failed · {{ (sc.omitted or [])|length }} omitted · {{ (O.excluded or [])|length }} excluded · {{ (O.blocked or [])|length }} blocked</div></div>
 <div class="card stat"><div class="k">Highest confirmed severity</div><div class="v">{% if top %}{{ sev(top) }}{% else %}<span class="muted" style="font-size:17px">None confirmed</span>{% endif %}</div><div class="s">Only high-confidence evidence can fail a rule.</div></div>
-<div class="card stat"><div class="k">Needs review</div><div class="v">{{ W.reviews|length }}</div><div class="s">Items a person must decide. They are not passes.</div></div>
+<div class="card stat"><div class="k">Needs review</div><div class="v">{{ W.reviews|length }}</div><div class="s">Items awaiting a decision.</div></div>
 <div class="card stat"><div class="k">Not tested or error</div><div class="v">{{ W.rule_counts.get('Not Tested',0) + W.rule_counts.get('Error',0) }}</div><div class="s">Rules with no usable evidence in this run.</div></div>
 </div>
-<div class="card section"><div class="card-h"><div><h2>Website rules ({{ W.rules|length }})</h2><p class="muted small">Each rule's result follows Failed › Error › Not Tested › Needs Review › Passed across every page and journey checked. Open a rule to see its evidence.</p></div></div>
+<div class="card section"><div class="card-h"><div><h2>Website rules ({{ W.rules|length }})</h2><p class="muted small">Select a result to filter the checks.</p></div></div>
 <div class="chips noprint" id="wsf" role="group" aria-label="Filter by outcome" style="margin:10px 0"><button type="button" class="chip" aria-pressed="true" data-o="">All</button>{% for o in ['Failed','Error','Not Tested','Needs Review','Passed','Not Applicable','Informational'] if W.rule_counts.get(o) %}<button type="button" class="chip" aria-pressed="false" data-o="{{ o }}">{{ o }} ({{ W.rule_counts[o] }})</button>{% endfor %}</div>
 <div id="wsrules">{% for rid, x in W.rules.items() %}{% set s = x.summary %}
 <details class="wsrule" data-o="{{ s.outcome }}" style="border-top:1px solid var(--line);padding:10px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">

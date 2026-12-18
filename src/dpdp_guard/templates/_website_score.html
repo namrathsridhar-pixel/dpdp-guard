@@ -1,0 +1,40 @@
+{% set ws = r.website_readiness %}
+<section class="card website-score" aria-label="Website readiness">
+  <div class="score-summary"{% if ws.score is none %} style="display:block"{% endif %}>
+    <div>
+      <h2>Website readiness</h2>
+      {% if ws.score is none %}
+        <p class="muted">{{ ws.reason }}</p>
+      {% else %}
+        <div class="score-number">{{ ws.score }}<span class="muted"> / 100</span>
+        {% if r.comparison and r.comparison.get('website_score_delta') is not none %}
+          <span class="small">{{ '%+d'|format(r.comparison.website_score_delta) }} pts since last scan</span>
+        {% endif %}</div>
+        <div class="small muted">{{ ws.tested }} of {{ ws.eligible }} technical checks scored</div>
+        {% if ws.critical %}<strong class="small" style="color:var(--fail)">{{ ws.critical }} critical {{ 'check' if ws.critical == 1 else 'checks' }} flagged</strong>{% endif %}
+      {% endif %}
+    </div>
+    {% for group in ws.groups %}
+      <div class="score-area">
+        <span>{{ group.name }}</span>
+        <b>{{ group.score if group.score is not none else '—' }}</b>
+        {% if group.score is not none %}<meter min="0" max="100" value="{{ group.score }}" aria-label="{{ group.name }}"></meter>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% if ws.score is not none %}
+  <details {% if printable %}open{% endif %}>
+    <summary>How this score works</summary>
+    <p>{{ ws.earned }} of {{ ws.possible }} weighted points. Each tested check counts once, even when a finding is excluded from the issue list. Only Passed and Failed results count. Critical checks weigh 8 points, Major 5 and Minor 2.</p>
+    <p>Discovery measures whether the scanner found a privacy notice. Notice wording, rights, form inventory and manual duties are outside this score. It covers only the pages visited.</p>
+    <table class="table"><thead><tr><th>Check</th><th>Result</th><th>Points</th></tr></thead><tbody>
+      {% for item in ws.checks %}
+      <tr><td>{{ item.label }}</td>
+        {% if item.passed is none %}<td>{{ item.state|default("Untested") }}</td><td>—</td>
+        {% else %}<td>{{ 'Passed' if item.passed else 'Flagged' }}</td><td>{{ item.weight if item.passed else 0 }}/{{ item.weight }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody></table>
+  </details>
+  {% endif %}
+</section>
