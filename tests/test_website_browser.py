@@ -192,7 +192,8 @@ def test_cli_exit_codes_ac19(local, tmp_path):
     run = lambda url, *extra: subprocess.run([sys.executable, "-m", "dpdp_guard.cli", "scan", "--url", url, "--out",
                                               str(tmp_path / "o"), "--no-pdf", *extra], env=env, capture_output=True, text=True,
                                              timeout=240)
-    ok = run(s.url)
+    ok = run(s.url, "--fail-on", "BLOCKER")  # this HTTP fixture has a Critical HTTP form
+    assert run(s.url).returncode == 1  # default release gate
     assert ok.returncode == 0, ok.stdout + ok.stderr
     assert "not a statement of compliance" in ok.stdout and "Website (Completed)" in ok.stdout
     gate = run(s.url, "--fail-on", "MAJOR")  # WEB-SEC-001 fails: the fixture is plain HTTP

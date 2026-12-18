@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS source_versions(
   source_id TEXT, version INTEGER, settings TEXT, secret_changed INTEGER, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS suppressions(
   fingerprint TEXT PRIMARY KEY, rule_id TEXT, target_key TEXT, reason TEXT, created_at REAL);
-CREATE TABLE IF NOT EXISTS web_decisions(
-  site TEXT, rule_id TEXT, decision TEXT, reason TEXT, by_name TEXT, at REAL, org_id TEXT DEFAULT 'default',
-  PRIMARY KEY(site, rule_id));
+CREATE TABLE IF NOT EXISTS finding_reviews(
+  org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
+  PRIMARY KEY(org_id, scan_id, instance_id));
 """
 
 
@@ -77,8 +77,6 @@ def db():
         _db = _conn()
         _db.executescript(SCHEMA)
         cols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        if "website_score" not in cols:
-            _db.execute("ALTER TABLE scans ADD COLUMN website_score INTEGER")
         if "activity" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
         if "step_log" not in cols:  # per-step outcomes confirmed by the server
@@ -140,7 +138,7 @@ def get_scan(scan_id):
 
 def list_scans(limit=25):
     with _lock:
-        rows = db().execute("SELECT id, created_at, label, status, score, risk, website_score, site_url, repo_url, summary, parent_id "
+        rows = db().execute("SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id "
                             "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:
@@ -215,14 +213,18 @@ def add_evidence(rec: dict, actor: str) -> str:
     if isinstance(vals.get("checklist"), (dict, list)):
         vals["checklist"] = json.dumps(vals["checklist"])
     _exec(f"INSERT INTO evidence({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [vals.get(c) for c in cols])
-    audit(actor, f"evidence.{rec['kind']}", rec["obligation_id"], rec.get("title") or rec.get("note") or "")
+    audit(actor, f"evidence.{rec['kind']}", rec["obligation_id"], eid)
     return eid
 
 
 def review_evidence(eid, status, note, actor):
-    _exec("UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
-          (status, actor, time.time(), note, eid))
-    audit(actor, f"evidence.{status}", eid, note or "")
+    now = time.time()
+    with _lock, db() as conn:
+        updated = conn.execute("UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
+                               (status, actor, now, note, eid))
+        if updated.rowcount:
+            conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,'default')",
+                         (now, actor, f"evidence.{status}", eid, "Evidence reviewed"))
 
 
 def list_evidence(obligation_id=None, with_content=False):
@@ -659,16 +661,24 @@ def scan_by_idem(key):
     return r["id"] if r else None
 
 
-def set_web_decision(site, rule_id, decision, reason, by):
-    """A reviewer's decision on one website check for one site; it carries to later scans until withdrawn."""
-    if decision is None:
-        _exec("DELETE FROM web_decisions WHERE site=? AND rule_id=?", (site, rule_id))
-    else:
-        _exec("INSERT OR REPLACE INTO web_decisions VALUES(?,?,?,?,?,?,'default')",
-              (site, rule_id, decision, reason[:300], by, time.time()))
+def save_review(org, scan_id, instance_id, rule_id, decision, reason, actor):
+    """The audit entry and the decision must commit or roll back together."""
+    now = time.time()
+    with _lock, db() as conn:
+        if decision == "withdraw":
+            removed = conn.execute("DELETE FROM finding_reviews WHERE org_id=? AND scan_id=? AND instance_id=?",
+                                   (org, scan_id, instance_id))
+            if not removed.rowcount:
+                return False
+        else:
+            conn.execute("INSERT OR REPLACE INTO finding_reviews VALUES(?,?,?,?,?,?,?,?)",
+                         (org, scan_id, instance_id, rule_id, decision, reason, actor, now))
+        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
+                     (now, actor, "finding.review", f"{scan_id} {rule_id} {instance_id}", f"{decision} {reason}", org))
+    return True
 
 
-def web_decisions(site):
+def reviews(scan_id, org="default"):
     with _lock:
-        rows = db().execute("SELECT * FROM web_decisions WHERE site=?", (site or "",)).fetchall()
-    return {r["rule_id"]: {"decision": r["decision"], "reason": r["reason"], "by": r["by_name"], "at": r["at"]} for r in rows}
+        rows = db().execute("SELECT * FROM finding_reviews WHERE org_id=? AND scan_id=?", (org, scan_id)).fetchall()
+    return {r["instance_id"]: {k: r[k] for k in ("decision", "reason", "at")} for r in rows}

@@ -58,6 +58,8 @@ obligations:
   quote: be presented and be understandable independently of any other information that has been, is or may be made available by such Data Fiduciary
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(a)
 - id: N8
+  evidence_weight: 6
+  evidence_reason: Earlier users may miss updated disclosures.
   theme: Notice
   ref: s.5(2)(a)
   summary: Notice to principals whose consent was given before the Act
@@ -74,6 +76,8 @@ obligations:
   quote: The consent given by the Data Principal shall be free, specific, informed, unconditional and unambiguous with a clear affirmative action
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(1)
 - id: C2
+  evidence_weight: 10
+  evidence_reason: Collecting unnecessary data creates avoidable direct exposure.
   theme: Consent
   ref: s.6(1)
   summary: Consent limited to personal data necessary for the purpose
@@ -90,6 +94,8 @@ obligations:
   quote: such Data Principal shall have the right to withdraw her consent at any time, with the ease of doing so being comparable to the ease with which such consent was given.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(4)
 - id: C4
+  evidence_weight: 10
+  evidence_reason: Continued processing can defeat a withdrawal across multiple systems.
   theme: Consent
   ref: s.6(6)
   summary: Stop processing (and cause processors to stop) after withdrawal
@@ -106,6 +112,8 @@ obligations:
   quote: Every request for consent ... shall be presented to the Data Principal in a clear and plain language, giving her the option to access such request in English or any language specified in the Eighth Schedule to the Constitution and providing the contact details of a Data Protection Officer, where applicable, or of any other person authorised by the Data Fiduciary
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(3)
 - id: C6
+  evidence_weight: 4
+  evidence_reason: Interoperability supports delegated choices.
   theme: Consent
   ref: s.6(7)-(9), Rule 4
   summary: Support consent managers where used
@@ -122,6 +130,8 @@ obligations:
   quote: the Data Fiduciary shall be obliged to prove that a notice was given by her to the Data Principal and consent was given by such Data Principal to the Data Fiduciary
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(10)
 - id: L1
+  evidence_weight: 10
+  evidence_reason: An unsupported basis can affect an entire processing operation.
   theme: Legitimate uses
   ref: s.7
   summary: Processing without consent only for specified legitimate uses
@@ -130,6 +140,8 @@ obligations:
   quote: A Data Fiduciary may process personal data of a Data Principal for any of following uses
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.7
 - id: G1
+  evidence_weight: 4
+  evidence_reason: Accountability records support oversight of delegated processing.
   theme: Accountability
   ref: s.8(1)
   summary: Fiduciary responsible for processing incl. by processors
@@ -138,6 +150,8 @@ obligations:
   quote: A Data Fiduciary shall ... be responsible for complying with the provisions of this Act and the rules made thereunder in respect of any processing undertaken by it or on its behalf by a Data Processor.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(1)
 - id: G2
+  evidence_weight: 6
+  evidence_reason: A missing contract weakens enforceable processor controls.
   theme: Accountability
   ref: s.8(2)
   summary: Engage processors only under a valid contract
@@ -146,6 +160,8 @@ obligations:
   quote: A Data Fiduciary may engage, appoint, use or otherwise involve a Data Processor to process personal data on its behalf ... only under a valid contract.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(2)
 - id: G3
+  evidence_weight: 6
+  evidence_reason: Inaccuracies can affect decisions or disclosures.
   theme: Accountability
   ref: s.8(3)
   summary: Ensure completeness, accuracy and consistency where data used for decisions or disclosed
@@ -154,6 +170,8 @@ obligations:
   quote: the Data Fiduciary processing such personal data shall ensure its completeness, accuracy and consistency.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(3)
 - id: G4
+  evidence_weight: 6
+  evidence_reason: Operational controls reduce repeated handling errors.
   theme: Accountability
   ref: s.8(4)
   summary: Implement appropriate technical and organisational measures
@@ -186,6 +204,8 @@ obligations:
   quote: visibility on the accessing of such personal data, through appropriate logs, monitoring and review, for enabling detection of unauthorised access, its investigation and remediation to prevent recurrence
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(c)
 - id: S4
+  evidence_weight: 10
+  evidence_reason: Unrecoverable data loss can interrupt essential services.
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(d)
   summary: Measures for continued processing (backups etc.)
@@ -202,6 +222,8 @@ obligations:
   quote: retain such logs and personal data for a period of one year, unless compliance with any law for the time being in force requires otherwise
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(e)
 - id: S6
+  evidence_weight: 10
+  evidence_reason: Weak downstream safeguards can expose shared records.
   theme: Security safeguards
   ref: Rule 6(1)(f)
   summary: Safeguards provided for in contracts with processors
@@ -210,6 +232,8 @@ obligations:
   quote: appropriate provision in the contract entered into between such Data Fiduciary and such a Data Processor, wherever applicable, for taking reasonable security safeguards
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(f)
 - id: S7
+  evidence_weight: 6
+  evidence_reason: Operational oversight detects breakdowns in safeguards.
   theme: Security safeguards
   ref: Rule 6(1)(g)
   summary: Technical and organisational measures to observe safeguards
@@ -218,6 +242,8 @@ obligations:
   quote: appropriate technical and organisational measures to ensure effective observance of security safeguards
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(g)
 - id: B1
+  evidence_weight: 10
+  evidence_reason: Late warnings reduce time for affected people to protect themselves.
   theme: Breach notification
   ref: s.8(6), Rule 7(1)
   summary: Intimate each affected data principal without delay
@@ -226,6 +252,8 @@ obligations:
   quote: On becoming aware of any personal data breach, the Data Fiduciary shall, to the best of its knowledge, intimate to each affected Data Principal, in a concise, clear and plain manner and without delay, through her user account or any mode of communication registered by her
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 7(1)
 - id: B2
+  evidence_weight: 10
+  evidence_reason: Late escalation can impede urgent incident response.
   theme: Breach notification
   ref: s.8(6), Rule 7(2)(a)
   summary: Intimate the Board without delay
@@ -234,6 +262,8 @@ obligations:
   quote: the Data Fiduciary shall intimate to the Board, (a) without delay, a description of the breach, including its nature, extent, timing and location of occurrence and the likely impact
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 7(2)(a)
 - id: B3
+  evidence_weight: 6
+  evidence_reason: Incomplete incident reporting can obstruct follow-up.
   theme: Breach notification
   ref: Rule 7(2)(b)
   summary: Detailed report to the Board within 72 hours
@@ -250,6 +280,8 @@ obligations:
   quote: erase personal data, upon the Data Principal withdrawing her consent or as soon as it is reasonable to assume that the specified purpose is no longer being served, whichever is earlier; and (b) cause its Data Processor to erase any personal data
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(7)
 - id: R2
+  evidence_weight: 6
+  evidence_reason: Stale records expand the volume exposed in a breach.
   theme: Retention & erasure
   ref: s.8(8), Rule 8, Third Schedule
   summary: Erase after prescribed period of inactivity for specified classes
@@ -258,6 +290,8 @@ obligations:
   quote: A Data Fiduciary, who is of such class and is processing personal data for such corresponding purposes as are specified in Third Schedule, shall erase such personal data
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(1)
 - id: R3
+  evidence_weight: 6
+  evidence_reason: Unexpected erasure can deprive people of access.
   theme: Retention & erasure
   ref: Rule 8(2)
   summary: Inform principal at least 48 hours before erasure
@@ -298,6 +332,8 @@ obligations:
   quote: A Data Fiduciary shall adopt appropriate technical and organisational measures to ensure that verifiable consent of the parent is obtained before the processing of any personal data of a child
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 10(1)
 - id: K2
+  evidence_weight: 10
+  evidence_reason: Missing guardian authorisation risks direct harm to a protected person.
   theme: Children & guardians
   ref: s.9(1), Rule 11
   summary: Lawful guardian consent for persons with disability
@@ -306,6 +342,8 @@ obligations:
   quote: shall observe due diligence to verify that such guardian is appointed by a court of law, or by a designated authority or by a local level committee
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 11(1)
 - id: K3
+  evidence_weight: 10
+  evidence_reason: Preventing harm to children warrants the highest priority.
   theme: Children & guardians
   ref: s.9(2)
   summary: No processing likely to cause detrimental effect on a child
@@ -338,6 +376,8 @@ obligations:
   quote: A Data Principal shall have the right to correction, completion, updating and erasure of her personal data
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.12(1)
 - id: P3
+  evidence_weight: 6
+  evidence_reason: Delayed resolution prolongs the effects of a grievance.
   theme: Data principal rights
   ref: s.13, Rule 14(3)
   summary: Respond to grievances within prescribed period (max 90 days)
@@ -362,6 +402,8 @@ obligations:
   quote: the Data Fiduciary ... shall prominently publish on its website or app, or both, ... (a) the details of the means using which a Data Principal may make a request for the exercise of such rights; and (b) the particulars, if any, such as the username or other identifier ... which may be required to identify her
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 14(1)
 - id: F1
+  evidence_weight: 4
+  evidence_reason: Named accountability supports escalation.
   theme: Significant Data Fiduciary
   ref: s.10(2)(a)
   summary: Appoint a DPO based in India
@@ -370,6 +412,8 @@ obligations:
   quote: appoint a Data Protection Officer who shall ... (ii) be based in India; (iii) be an individual responsible to the Board of Directors ...; and (iv) be the point of contact for the grievance redressal mechanism
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.10(2)(a)
 - id: F2
+  evidence_weight: 4
+  evidence_reason: Independent oversight helps identify blind spots.
   theme: Significant Data Fiduciary
   ref: s.10(2)(b)
   summary: Appoint an independent data auditor
@@ -378,6 +422,8 @@ obligations:
   quote: appoint an independent data auditor to carry out data audit, who shall evaluate the compliance of the Significant Data Fiduciary
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.10(2)(b)
 - id: F3
+  evidence_weight: 6
+  evidence_reason: Impact assessment can uncover systemic risks before harm occurs.
   theme: Significant Data Fiduciary
   ref: s.10(2)(c)(i), Rule 13(1)
   summary: Data Protection Impact Assessment once every 12 months
@@ -386,6 +432,8 @@ obligations:
   quote: A Significant Data Fiduciary shall, once in every period of twelve months ..., undertake a Data Protection Impact Assessment and an audit
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(1)
 - id: F4
+  evidence_weight: 6
+  evidence_reason: Delayed audit findings can allow repeated control failures.
   theme: Significant Data Fiduciary
   ref: s.10(2)(c)(ii), Rule 13(2)
   summary: Annual audit and report of significant observations to the Board
@@ -394,6 +442,8 @@ obligations:
   quote: A Significant Data Fiduciary shall cause the person carrying out the Data Protection Impact Assessment and audit to furnish to the Board a report containing significant observations
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(2)
 - id: F5
+  evidence_weight: 10
+  evidence_reason: Unsafe algorithmic processing can harm many people at once.
   theme: Significant Data Fiduciary
   ref: Rule 13(3)
   summary: Due diligence on algorithmic software
@@ -402,6 +452,8 @@ obligations:
   quote: A Significant Data Fiduciary shall observe due diligence to verify that technical measures including algorithmic software adopted by it ... are not likely to pose a risk to the rights of Data Principals.
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(3)
 - id: F6
+  evidence_weight: 10
+  evidence_reason: Unauthorised movement can expose an entire dataset.
   theme: Significant Data Fiduciary
   ref: Rule 13(4)
   summary: Localise specified personal data as directed
@@ -410,6 +462,8 @@ obligations:
   quote: personal data specified by the Central Government ... is processed subject to the restriction that the personal data and the traffic data pertaining to its flow is not transferred outside the territory of India.
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(4)
 - id: X1
+  evidence_weight: 10
+  evidence_reason: A restricted transfer can remove control over many records.
   theme: Cross-border transfer
   ref: s.16, Rule 15
   summary: No transfer to countries restricted by Central Government notification

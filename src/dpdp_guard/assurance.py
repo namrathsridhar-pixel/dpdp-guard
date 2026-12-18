@@ -13,7 +13,7 @@ Each of the 52 duties gets one status, in this order of precedence:
 Upcoming is a flag on any of these: the duty's date is in the future, so it is not yet counted.
 
 Coverage = due, applicable duties with accepted proof / all due, applicable duties.
-There is no 0-100 score.
+The independent readiness ledgers live in points.py.
 """
 from __future__ import annotations
 
@@ -140,5 +140,4 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
     return {"duties": duties, "counts": counts, "contradictions": contradictions,
             "coverage": {"proved": proved, "due_applicable": due_applicable, "percent": pct, "upcoming": upcoming,
                          "applicable": applicable, "proved_all": proved_all,
-                         "readiness_percent": round(100 * proved_all / applicable) if applicable else None,
                          "profile_complete": all(answers.get(q["id"]) not in (None, "") for q in questions())}}

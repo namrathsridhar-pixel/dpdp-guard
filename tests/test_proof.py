@@ -18,8 +18,8 @@ def test_consent_comment_does_not_prove_c7(tmp_path):
     (tmp_path / "b/mini.py").write_text("email = None  # consent\n")
     a = assurance.assess(run_scan(repo_url=str(tmp_path / "a"), allow_local=True), ALL_YES)["duties"]["C7"]
     b = assurance.assess(run_scan(repo_url=str(tmp_path / "b"), allow_local=True), ALL_YES)["duties"]["C7"]
-    assert a["status"] == "Failing"
-    assert b["status"] == "Needs evidence" and b["scan_clean"]
+    assert a["status"] == b["status"] == "Needs evidence"
+    assert not a["scan_clean"] and not b["scan_clean"]
 
 
 def test_empty_folder_is_incomplete_and_proves_nothing(tmp_path):
@@ -36,7 +36,7 @@ def test_one_clean_keyword_check_proves_nothing():
     rep.setdefault("meta", {})["run_state"] = "complete"
     duties = assurance.assess(rep, ALL_YES)["duties"]
     assert not any(d["status"].startswith("Proved") for d in duties.values())
-    assert duties["N4"]["scan_clean"]
+    assert not duties["N4"]["scan_clean"]  # no observations at all
     for oid in ("P1", "P2", "P5"):  # no longer driven by notice wording
         assert "WEB-NOT-004" not in next(o for o in rep["obligations"] if o["id"] == oid)["rules"]
 

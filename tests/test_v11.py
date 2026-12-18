@@ -16,7 +16,9 @@ def _sample():
 def test_risk_summary_topfixes_countdown():
     r = engine.evaluate(_sample(), {"repo": "demo/sample-app"}, today=date(2026, 12, 17))
     assert r["risk"] in ("HIGH", "CRITICAL")
-    assert len(r["top_fixes"]) == 5 and r["top_fixes"][0]["severity"] == "BLOCKER"
+    assert r["top_fixes"] and all(r["rule_status"][x["rule_id"]] == "FAIL" for x in r["top_fixes"])
+    assert r["rule_status"]["CODE-CHD-002"] == "REVIEW"
+    assert "CODE-CHD-002" not in {x["rule_id"] for x in r["top_fixes"]}
     assert r["effective"]["date"] == "2027-05-13" and r["effective"]["days_left"] == 147
     assert any("days" in s for s in r["summary"])
 
@@ -43,4 +45,4 @@ def test_sarif_and_gate():
 
 def test_multiline_log():
     res = scan_repo(str(ROOT / "demo/sample-app"), allow_local=True)
-    assert any(s["rule_id"] == "CODE-SEC-002" and "phone_number" in s["evidence"]["snippet"] for s in res["signals"])
+    assert any(s["rule_id"] == "CODE-SEC-002" and "PHONE" in s["evidence"]["categories"] and s["evidence"]["line"] == 32 for s in res["signals"])
