@@ -23,7 +23,7 @@
 
 <div class="fi"><div class="fi-h"><b>Cookie banner</b>{{ law('WEB-CON-002') }}</div>
 {{ yes(inv.consent_banner, 'Shown on the home page', 'No cookie banner found') }}
-{% if inv.banner_buttons %}<div class="xs muted" style="margin-top:4px">Buttons: {{ inv.banner_buttons|join(', ') }}</div>{% endif %}</div>
+{% if inv.banner_buttons %}<div class="xs muted" style="margin-top:4px">Buttons: {{ inv.banner_buttons|unique|join(', ') }}</div>{% endif %}</div>
 
 <div class="fi"><div class="fi-h"><b>Reject button</b>{{ law('WEB-CON-004') }}</div>
 {% if rej.get('state') == 'completed' %}{{ yes(not (inv.reject_flow or {}).get('trackers_after_reject'), 'Reject works: tracking stops', 'Tracking continues after Reject') }}

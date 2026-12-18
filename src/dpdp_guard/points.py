@@ -58,6 +58,8 @@ def _website_items(report, decisions):
         elif s["outcome"] == "Failed" or d.get("decision") == "confirmed":
             item.update(state="fix", action="Fix it, then rescan to earn the points")
         elif s["outcome"] == "Needs Review":
+            if x["instances"] and x["instances"][0].get("observed"):
+                item["title"] = x["instances"][0]["observed"]
             item.update(state="review", action="Review the evidence: confirm it as an issue or mark it not an issue")
         elif s["outcome"] == "Not Tested" and no_notice and rid.split("-")[1] in NOTICE_GROUPS:
             # Not checkable only because there is no notice at all: that is a gap, not a gap in our coverage.
