@@ -31,6 +31,7 @@ PERMISSIONS = {
     "finding.not_issue": {"org_admin", "dpo", "engineering_lead", "developer", "security_lead", "website_owner"},
     "finding.exclude": {"org_admin", "dpo", "engineering_lead", "security_lead"},
     "profile.edit": {"org_admin", "dpo"},
+    "settings.databases": {"org_admin", "security_lead"},
     "evidence.submit": {"org_admin", "dpo", "engineering_lead", "developer", "website_owner", "security_lead"},
     "evidence.attest": {"org_admin", "dpo", "engineering_lead", "security_lead", "website_owner"},
     "evidence.review": {"org_admin", "dpo"},

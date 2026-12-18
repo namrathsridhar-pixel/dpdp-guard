@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS evidence(
   owner TEXT, created_by TEXT, created_at REAL, expires_at TEXT,
   reviewed_by TEXT, reviewed_at REAL, review_note TEXT);
 CREATE INDEX IF NOT EXISTS evidence_ob ON evidence(obligation_id);
+CREATE TABLE IF NOT EXISTS db_hosts(
+  host TEXT PRIMARY KEY, note TEXT, added_by TEXT, added_at REAL);
 CREATE TABLE IF NOT EXISTS schedules(
   id TEXT PRIMARY KEY, repo_url TEXT, site_url TEXT, label TEXT, every_days INTEGER, next_at REAL,
   last_scan_id TEXT, created_by TEXT, created_at REAL);
@@ -308,3 +310,19 @@ def get_outbox(oid):
 def set_outbox(oid, **kw):
     cols = ", ".join(f"{k}=?" for k in kw)
     _exec(f"UPDATE outbox SET {cols} WHERE id=?", (*kw.values(), oid))
+
+
+# ---------------- Allowed database hosts (managed in the UI) ----------------
+def list_db_hosts():
+    with _lock:
+        return [dict(r) for r in db().execute("SELECT * FROM db_hosts ORDER BY host").fetchall()]
+
+
+def add_db_host(host, note, actor):
+    _exec("INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?)", (host, note, actor, time.time()))
+    audit(actor, "dbhost.allow", host, note or "")
+
+
+def remove_db_host(host, actor):
+    _exec("DELETE FROM db_hosts WHERE host=?", (host,))
+    audit(actor, "dbhost.remove", host)

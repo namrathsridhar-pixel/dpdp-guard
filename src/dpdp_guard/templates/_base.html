@@ -9,7 +9,7 @@
 <span>DPDP <b>Guard</b></span></a>
 {% block crumbs %}{% endblock %}
 {% if not printable %}<nav class="topnav">{% block nav %}<a href="/" class="btn btn-sm btn-primary">New scan</a>{% endblock %}
-{% if user %}<a class="btn btn-sm" href="/cases">Cases</a><a class="btn btn-sm" href="/setup">Organisation</a>{% if can and can('audit.view') %}<a class="btn btn-sm" href="/audit">Audit log</a>{% endif %}
+{% if user %}<a class="btn btn-sm" href="/cases">Cases</a><a class="btn btn-sm" href="/setup">Organisation</a>{% if can and (can('settings.databases') or can('scan.database')) %}<a class="btn btn-sm" href="/settings/databases">Databases</a>{% endif %}{% if can and can('audit.view') %}<a class="btn btn-sm" href="/audit">Audit log</a>{% endif %}
 <span class="who" title="{{ user.roles|map('replace','_',' ')|join(', ') }}"><span><b>{{ user.name }}</b> · {{ (role_names or {}).get(user.roles[0], user.roles[0]|replace('_',' ')|title) if user.roles else 'no role' }}</span>{% if auth_mode == 'oidc' %}<a href="/logout">Sign out</a>{% endif %}</span>{% endif %}
 </nav>{% endif %}
 </div></header>

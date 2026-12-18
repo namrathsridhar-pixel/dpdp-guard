@@ -1,0 +1,20 @@
+{% extends "_base.html" %}
+{% block title %}Databases · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Databases</span></div>{% endblock %}
+{% block content %}
+<div class="card"><h1>Database hosts</h1>
+<p class="muted small">Scans can connect only to hosts on this list. This stops anyone from pointing the scanner at other machines on your network. Passwords are never saved here — they are typed at scan time and discarded.</p>
+{% if error %}<div class="callout bad small" style="margin-top:10px">Enter a host name or IP address only, without http://, a port or a path.</div>{% endif %}
+<div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Host</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
+{% for h in env_hosts %}<tr><td class="mono">{{ h }}</td><td class="muted small">Set by server setting DPDP_DB_ALLOWED_HOSTS</td><td></td><td></td></tr>{% endfor %}
+{% for h in hosts %}<tr><td class="mono">{{ h.host }}</td><td class="small wrap">{{ h.note or '' }}</td><td class="small nowrap">{{ h.when }} · {{ h.added_by }}</td>
+<td>{% if can('settings.databases') %}<form method="post" action="/settings/databases/remove"><input type="hidden" name="host" value="{{ h.host }}"><button class="btn-link">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+{% if not hosts and not env_hosts %}<tr><td colspan="4" class="muted">No hosts allowed yet.</td></tr>{% endif %}
+</tbody></table></div>
+{% if can('settings.databases') %}<form method="post" action="/settings/databases" class="grid" style="grid-template-columns:1fr 2fr auto;gap:10px;margin-top:16px;align-items:end">
+<div><label for="host">Host</label><input class="input" id="host" name="host" placeholder="db-replica.internal" required></div>
+<div><label for="note">Note <span class="faint">(optional)</span></label><input class="input" id="note" name="note" placeholder="Orders replica, owned by Platform team"></div>
+<button class="btn btn-primary">Allow host</button></form>
+{% else %}<p class="muted small" style="margin-top:12px">Only an Org admin or Security lead can change this list.</p>{% endif %}
+</div>
+{% endblock %}

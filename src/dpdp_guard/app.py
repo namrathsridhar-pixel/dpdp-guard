@@ -21,6 +21,22 @@ app = FastAPI(title="DPDP Guard")
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
 PASSWORD = os.environ.get("DPDP_PASSWORD")
 DB_ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("DPDP_DB_ALLOWED_HOSTS", "").split(",") if h.strip()}
+DB_PORTS = {"postgresql": 5432, "mysql": 3306}
+HOST_RE = __import__("re").compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
+
+
+def allowed_db_hosts() -> set[str]:
+    """Hosts from DPDP_DB_ALLOWED_HOSTS plus those an admin allowed on the Databases page."""
+    return DB_ALLOWED_HOSTS | {h["host"] for h in storage.list_db_hosts()}
+
+
+def build_db_url(kind, host, port, database, user, password) -> str:
+    """Connection string from form fields; every part is URL-encoded so special characters in passwords work."""
+    from sqlalchemy.engine import URL
+    if kind not in DB_PORTS:
+        raise ValueError("Choose PostgreSQL or MySQL / MariaDB")
+    return URL.create(kind, username=user or None, password=password or None, host=host,
+                      port=int(port) if port else DB_PORTS[kind], database=database or None).render_as_string(hide_password=False)
 STOPS: dict[str, threading.Event] = {}
 RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
@@ -129,8 +145,7 @@ def _rate_limited(ip: str) -> bool:
 
 def db_url_error(url: str) -> str | None:
     """Web scans may reach only database hosts the administrator listed; never local files."""
-    if not DB_ALLOWED_HOSTS:
-        return "Database scanning is not enabled on this server. Ask your administrator to set DPDP_DB_ALLOWED_HOSTS."
+    allowed = allowed_db_hosts()
     try:
         from sqlalchemy.engine import make_url
         u = make_url(url)
@@ -138,8 +153,9 @@ def db_url_error(url: str) -> str | None:
         return "Not a valid connection string. Use postgresql://user:password@host:5432/dbname or mysql://..."
     if u.get_backend_name() not in ("postgresql", "mysql", "mariadb"):
         return "Only PostgreSQL and MySQL/MariaDB can be scanned from the web app"
-    if (u.host or "").lower() not in DB_ALLOWED_HOSTS:
-        return "This database host is not on the server's allowed list"
+    if (u.host or "").lower() not in allowed:
+        return (f"The host {u.host or '(none)'} is not on the allowed list. An Org admin or Security lead can allow it "
+                f"on the Databases page.")
     return None
 
 
@@ -171,7 +187,8 @@ def index(request: Request):
     schedules = storage.list_schedules()
     for x in schedules:
         x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
-    return page(request, "index.html", recent=scans, db_enabled=bool(DB_ALLOWED_HOSTS), alerts=alerts(), schedules=schedules,
+    return page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=schedules,
+                form={}, errors={},
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
 
 
@@ -209,13 +226,49 @@ def legal_pdf(name: str):
 
 @app.post("/scan")
 def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), token: str = Form(""),
-          site_url: str = Form(""), db_url: str = Form("")):
+          site_url: str = Form(""), db_url: str = Form(""), db_kind: str = Form("postgresql"), db_host: str = Form(""),
+          db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
+          db_input: str = Form("fields")):
     user = _need(request, "scan.database" if mode == "database" else "scan.run")
     repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
     if mode == "database":
-        err = db_url_error(db_url) if db_url else "Enter the database connection string"
-        if err:
-            raise HTTPException(400, err)
+        # Never echo the password or the pasted string back to the page.
+        keep = {"mode": "database", "db_kind": db_kind, "db_host": db_host.strip(), "db_port": db_port.strip(),
+                "db_name": db_name.strip(), "db_user": db_user.strip(), "db_input": db_input}
+        errors = {}
+        if db_input == "url":
+            if not db_url:
+                errors["db_url"] = "Paste the connection string"
+        else:
+            h = db_host.strip().lower()
+            if not h:
+                errors["db_host"] = "Enter the database host"
+            elif not HOST_RE.match(h):
+                errors["db_host"] = "Use a host name or IP address only, without http:// or a port"
+            if db_port.strip() and not (db_port.strip().isdigit() and 0 < int(db_port) < 65536):
+                errors["db_port"] = "Port must be a number between 1 and 65535"
+            if not db_name.strip():
+                errors["db_name"] = "Enter the database name"
+            if not db_user.strip():
+                errors["db_user"] = "Enter the read-only user name"
+            if not errors:
+                try:
+                    db_url = build_db_url(db_kind, h, db_port.strip(), db_name.strip(), db_user.strip(), db_password)
+                except ValueError as e:
+                    errors["db_kind"] = str(e)
+        if not errors:
+            err = db_url_error(db_url)
+            if err:
+                errors["db_host" if db_input != "url" else "db_url"] = err
+        if errors:
+            scans = storage.list_scans()
+            for x in scans:
+                x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
+            resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(),
+                        schedules=[], form=keep, errors=errors,
+                        profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
+            resp.status_code = 400
+            return resp
         if _rate_limited(request.client.host if request.client else "?"):
             raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
         from .scanners.database import safe_label
@@ -648,6 +701,33 @@ async def outbox_decide(request: Request, oid: str):
     storage.set_outbox(oid, status=status, approved_by=user["name"], approved_at=time.time(), result=result)
     storage.case_event(ob["case_id"], user["name"], f"action.{status}", f"ticket: {result}")
     return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
+
+
+# ---------------- Allowed database hosts (UI) ----------------
+@app.get("/settings/databases", response_class=HTMLResponse)
+def db_settings(request: Request):
+    hosts = storage.list_db_hosts()
+    for h in hosts:
+        h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
+    return page(request, "databases.html", hosts=hosts, env_hosts=sorted(DB_ALLOWED_HOSTS),
+                error=request.query_params.get("error"))
+
+
+@app.post("/settings/databases")
+def db_settings_add(request: Request, host: str = Form(""), note: str = Form("")):
+    user = _need(request, "settings.databases")
+    h = host.strip().lower()
+    if not HOST_RE.match(h):
+        return RedirectResponse("/settings/databases?error=host", status_code=303)
+    storage.add_db_host(h, note.strip()[:200], user["name"])
+    return RedirectResponse("/settings/databases", status_code=303)
+
+
+@app.post("/settings/databases/remove")
+def db_settings_remove(request: Request, host: str = Form("")):
+    user = _need(request, "settings.databases")
+    storage.remove_db_host(host.strip().lower(), user["name"])
+    return RedirectResponse("/settings/databases", status_code=303)
 
 
 # ---------------- Onboarding profile (Step 16) ----------------
