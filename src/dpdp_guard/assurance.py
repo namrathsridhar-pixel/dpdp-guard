@@ -5,7 +5,8 @@ Each of the 52 duties gets one status, in this order of precedence:
   Applicability unknown   - an answer it depends on is missing
   Failing                 - a scan found an issue for this duty
   Proved (document)       - an accepted document
-  Proved (system)         - automated checks ran on it and found no issue
+  Proved (system)         - every linked check ran and each directly observes behaviour (proof: true);
+                            keyword/pattern checks that find nothing leave the duty at Needs evidence (scan_clean)
   Attested                - a named person confirmed it (not counted as proof)
   Risk accepted           - a named owner accepted the risk until a date (not counted as proof)
   Needs evidence          - the default
@@ -101,7 +102,7 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
             st = "Failing"
         elif accepted_docs:
             st = "Proved (document)"
-        elif o["status"] == "PASS" and complete:
+        elif o["status"] == "PASS" and complete and o.get("system_proof"):
             st = "Proved (system)"
         elif attest:
             st = "Attested"
@@ -119,7 +120,7 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
             else:
                 due_applicable += 1
                 proved += st in PROOF
-        duties[oid] = {"status": st, "upcoming": is_upcoming, "applicability": ap,
+        duties[oid] = {"status": st, "scan_clean": o["status"] == "PASS" and st == "Needs evidence", "upcoming": is_upcoming, "applicability": ap,
                        "evidence": evs, "pending_review": len(pending)}
     contradictions = []
     if answers.get("children") == "no" and any(f["rule_id"] in ("CODE-CHD-001", "CODE-CHD-002", "DB-CHD-001")

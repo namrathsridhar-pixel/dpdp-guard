@@ -3,7 +3,7 @@ privacy_link: ['privacy', 'data protection', 'data-protection', 'गोपनी
 notice_phrases:
   WEB-NOT-002: ['personal data we collect', 'information we collect', 'data we collect', 'categories of personal data', 'purpose', 'we use your', 'how we use', 'एकत्र']
   WEB-NOT-003: ['withdraw your consent', 'withdraw consent', 'withdrawal of consent', 'revoke your consent', 'opt out', 'opt-out', 'सहमति वापस']
-  WEB-NOT-004: ['right to access', 'access your', 'correct', 'erasure', 'delete your', 'your rights', 'rights of the data principal', 'अधिकार']
+  WEB-NOT-004: ['right to access', 'access your personal data', 'access your data', 'right to correct', 'correction of', 'correct your personal data', 'erasure', 'delete your', 'your rights', 'rights of the data principal', 'अधिकार']
   WEB-NOT-005: ['data protection board', 'डेटा संरक्षण बोर्ड']
   WEB-DPO-001: ['data protection officer', 'grievance officer', 'dpo@', 'privacy officer', 'contact us', 'शिकायत अधिकारी']
   WEB-GRV-001: ['grievance', 'complaint', 'शिकायत']

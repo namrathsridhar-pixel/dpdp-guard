@@ -4,7 +4,7 @@
 # confidence: Confirmed = value validated (checksum), secret scanner match, or behaviour observed in the browser;
 #             Possible = inferred from names, keywords or missing features. CI blocks only on Confirmed.
 # other obligations (up to Rs 50 cr) -> MAJOR/MINOR; INFO = inventory only.
-version: 1.4.0
+version: 1.5.0
 rules:
   # ---------------- Repository (code) ----------------
   - id: CODE-SEC-001
@@ -21,7 +21,7 @@ rules:
     title: Personal data written to logs
     severity: CRITICAL
     confidence: Possible
-    obligations: [S1, S3]
+    obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Logs are widely accessed and retained; personal data in logs defeats masking and access control.
     remediation: Mask (e.g. last 4 digits) or drop personal fields before logging; use structured logging with a redaction filter.
@@ -167,7 +167,8 @@ rules:
     title: Site not served over HTTPS
     severity: CRITICAL
     confidence: Confirmed
-    obligations: [S2]
+    obligations: [S1]
+    proof: true
     ref: [s.8(5), Rule 6(1)(a)]
     rationale: Personal data in transit must be encrypted.
     remediation: Serve all pages over HTTPS and redirect HTTP to HTTPS.
@@ -176,7 +177,7 @@ rules:
     title: Missing security headers
     severity: MINOR
     confidence: Possible
-    obligations: [S2]
+    obligations: []
     ref: [s.8(5)]
     rationale: Headers such as HSTS and CSP reduce interception and injection risks.
     remediation: Add Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options/frame-ancestors.
@@ -185,7 +186,7 @@ rules:
     title: No privacy notice found
     severity: MAJOR
     confidence: Possible
-    obligations: [N1, N7]
+    obligations: [N1]
     ref: [s.5(1), Rule 3]
     rationale: A notice must be given at or before seeking consent.
     remediation: Publish a standalone privacy notice linked from every page and every data-collection form.
@@ -203,7 +204,7 @@ rules:
     title: Notice does not explain how to withdraw consent
     severity: MAJOR
     confidence: Possible
-    obligations: [N3, C3]
+    obligations: [N3]
     ref: [s.5(1)(ii), s.6(4), Rule 3(c)]
     rationale: Principals must be told how to withdraw consent, and it must be as easy as giving it.
     remediation: Explain withdrawal and link directly to the withdrawal control.
@@ -212,7 +213,7 @@ rules:
     title: Notice does not explain data principal rights
     severity: MAJOR
     confidence: Possible
-    obligations: [N4, P5, P1, P2]
+    obligations: [N4]
     ref: [s.5(1)(ii), s.11, s.12, Rule 3(c), Rule 14(1)]
     rationale: The notice must explain how to access, correct and erase data.
     remediation: Describe each right (access, correction, erasure, nomination, grievance) and how to exercise it.
@@ -287,6 +288,7 @@ rules:
     severity: CRITICAL
     confidence: Confirmed
     obligations: [C1]
+    proof: true
     ref: [s.6(1)]
     rationale: Consent requires a clear affirmative action; trackers firing on page load process data without it.
     remediation: Block analytics/ads tags until the user opts in (consent-mode / tag manager gating).
@@ -295,7 +297,7 @@ rules:
     title: No consent banner while trackers or non-essential cookies are present
     severity: MAJOR
     confidence: Possible
-    obligations: [C1, C5]
+    obligations: [C1]
     ref: [s.6(1), s.6(3)]
     rationale: Users must be asked for consent in clear and plain language.
     remediation: Add a consent banner with equal Accept / Reject options and purpose-wise choices.
@@ -314,6 +316,7 @@ rules:
     severity: CRITICAL
     confidence: Confirmed
     obligations: [C1, C3]
+    proof: true
     ref: [s.6(1), s.6(4), s.6(6)]
     rationale: After the user rejects, processing for those purposes must not happen.
     remediation: Wire the Reject choice to your tag manager / consent mode so analytics and ads tags never fire.
@@ -322,7 +325,7 @@ rules:
     title: Consent banner has no reject option
     severity: MAJOR
     confidence: Possible
-    obligations: [C1, C3]
+    obligations: [C1]
     ref: [s.6(1), s.6(4)]
     rationale: Consent must be free; refusing (and withdrawing) must be as easy as accepting.
     remediation: Add a "Reject all" / "Necessary only" button with the same prominence as "Accept".
@@ -367,7 +370,7 @@ rules:
     title: Right to nominate not described
     severity: MINOR
     confidence: Possible
-    obligations: [P4]
+    obligations: [P5]
     ref: [s.14]
     rationale: Principals may nominate another person to exercise their rights.
     remediation: Explain how to register a nominee.

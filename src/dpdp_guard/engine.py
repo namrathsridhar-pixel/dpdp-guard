@@ -89,7 +89,11 @@ def evaluate(results: dict, targets: dict | None = None, suppressed: dict | None
         if status in ("PASS", "FAIL"):
             den += w
             num += w if status == "PASS" else 0
-        obligations.append({**o, "status": status, "rules": linked, "failed_rules": [r for r in ev if r in failed]})
+        # A clean scan is only proof when every linked check ran and each one observes behaviour directly
+        # (rules marked proof: true). Keyword and pattern checks that find nothing are leads, not proof.
+        system_proof = status == "PASS" and bool(linked) and len(ev) == len(linked) and all(rules[r].get("proof") for r in linked)
+        obligations.append({**o, "status": status, "rules": linked, "failed_rules": [r for r in ev if r in failed],
+                            "system_proof": system_proof})
 
     counts = defaultdict(int)
     for f in findings:

@@ -261,6 +261,16 @@ Every build step ends the same way: tests pass, the affected screen is checked o
   4. Clear a new product name.
 - **Status:** ◐ Item 1 built (`tests/test_benchmark.py`): synthetic shop (code + database), a processor contract missing the safeguards clause (cannot be accepted, stays unproved), and a withdrawn marketing purpose (case stays open and is flagged until every processor confirms). Items 2–4 are business decisions for the owner: pilot customer and hosting, pricing tiers, product name.
 
+## Step 22 · A clean scan is not proof (production review, part A)
+- **Why:** An external review of v1.3 showed one comment (`# consent`) or one word ("correct") could turn duties from Fail to Pass. Re-run on v1.9: the empty folder and missing-profile cases were already fixed, but `# consent` still moved C7 to "Proved (system)".
+- **Do:**
+  1. "Proved (system)" only when every linked check ran and each is marked `proof: true` (it observes behaviour directly: HTTPS, trackers before consent, trackers after Reject). Otherwise a clean scan leaves the duty at Needs evidence, labelled "scan found no issue (not proof)".
+  2. Re-map detectors per the review: CODE-SEC-002 → S1; WEB-SEC-001 → S1; WEB-SEC-002 → hardening only; WEB-NOT-001 → N1; WEB-NOT-003 → N3; WEB-NOT-004 → N4; WEB-CON-002 and WEB-CON-005 → C1; WEB-DPR-004 → P5.
+  3. Remove weak rights keywords ("correct", "access your").
+  4. Keep the review's experiments as release tests (`tests/test_proof.py`).
+- **Status:** ☑ Rule pack 1.5.0. Today no duty can reach "Proved (system)" from scans alone, because every duty also links keyword or pattern checks. That is intended: proof comes from documents, cases or future behavioural tests.
+- **Not yet:** the 16-case withdrawal simulation becomes a release test in part C, once the withdrawal journey exists.
+
 Counsel review of the mapping runs in parallel; it is required before any "approved" claim.
 
 ---
