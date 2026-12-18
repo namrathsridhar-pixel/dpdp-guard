@@ -135,3 +135,18 @@ def test_alerts_never_name_scans_a_person_cannot_see(env, people):
         assert not any(a.get("scan_id") == "o1" for a in app_mod.alerts(people[role])), role
         assert "secret.example" not in as_user(env, people[role]["id"]).get("/alerts.json").text, role
 
+
+def test_report_findings_show_where_law_and_fix(env, people):
+    _, _, storage = env
+    scan(storage, "o1", "https://shop.example/", people["admin"])
+    r = storage.get_scan("o1")["report"]
+    sec = r["website"]["rules"]["WEB-SEC-001"]
+    sec["summary"].update(outcome="Failed", severity="MAJOR")
+    for i in sec["instances"]:
+        i["outcome"] = "Failed"
+    storage.update_scan("o1", report=r)
+    html = as_user(env, people["admin"]["id"]).get("/scan/o1").text
+    assert 'id="f-WEB-SEC-001" data-s="fix"' in html
+    for s in ( 'data-s="done"', "What we found", "What the law says", "How to fix", "/legal/act.pdf"):
+        assert s in html, s
+    assert "Website checks" not in html  # merged into Findings

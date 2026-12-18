@@ -34,8 +34,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% block content %}{% set _rep = true %}
 {% set dbi = r.inventory.get('database') %}{% set nsrc = [web, repo, dbi]|select|list|length %}
 {% set SRC = {'repo':'Code','website':'Website','database':'Database'} %}
-{% set issues = r.findings|rejectattr('severity','equalto','INFO')|list %}
-{% set infos = r.findings|selectattr('severity','equalto','INFO')|list %}
+{% set issues = r.findings|rejectattr('severity','equalto','INFO')|rejectattr('target','equalto','website')|list %}
+{% set infos = r.findings|selectattr('severity','equalto','INFO')|rejectattr('target','equalto','website')|list %}
 {% set rids = [] %}{% for f in issues %}{% if f.rule_id not in rids %}{% set _ = rids.append(f.rule_id) %}{% endif %}{% endfor %}
 {% set SEVS = ['BLOCKER','CRITICAL','MAJOR','MINOR'] %}
 {% set groups = [] %}{% for rid in rids %}{% set items = issues|selectattr('rule_id','equalto',rid)|list %}{% set _ = groups.append({'rid': rid, 'items': items, 'f': items[0], 'n': items|length, 'rank': SEVS.index(items[0].severity)}) %}{% endfor %}
@@ -69,7 +69,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Findings',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),] + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','Legal requirements',r.obligations|length),('evidence','Scan evidence',none)] %}
+{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Findings',pts.to_fix + pts.to_review)] + ([('issues','Issues',ordered|length)] if ordered else []) + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','Legal requirements',r.obligations|length),('evidence','Scan evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>
@@ -154,18 +154,16 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div>
 </section>
 
-{% if r.website and r.website.rules %}<section class="panel" id="p-website" role="tabpanel" aria-labelledby="t-website" {% if not printable %}hidden{% endif %}>
-<h2 class="print-h">Website evidence</h2>
-{% include "_website.html" %}
-</section>{% endif %}
+
 <section class="panel" id="p-evidence" role="tabpanel" aria-labelledby="t-evidence" {% if not printable %}hidden{% endif %}>
 <h2 class="print-h">Scan evidence</h2>
 {% set evs = [('website', web), ('code', repo), ('database', dbi)]|selectattr(1)|map(attribute=0)|list %}
 {% if not printable and evs|length > 1 %}<div class="chips noprint" role="group" aria-label="Evidence source" style="margin-bottom:12px">{% for e in evs %}<button type="button" class="chip" data-ev="{{ e }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ {'website':'Website','code':'Code','database':'Database'}[e] }}</button>{% endfor %}</div>{% endif %}
 {% if not evs %}<div class="card"><div class="empty"><div class="big">No evidence was collected</div>The scan did not complete.</div></div>{% endif %}
-{% if web %}<div class="evsub" id="ev-website">
-<div class="grid g-main">
-<div class="card"><h2>What we observed on the website</h2>
+{% if web %}<div class="evsub" id="ev-website"><h3 class="print-h">Website evidence</h3>
+{% if r.website and r.website.rules %}{% include "_website.html" %}{% endif %}
+<div class="grid g-main section">
+<div class="card"><h2>Website inventory</h2>
 <div class="kv" style="margin-top:10px">
 <div class="k">Final address</div><div class="mono wrap">{{ web.final_url }}</div>
 <div class="k">Privacy notice</div><div class="wrap">{% if web.privacy_url %}{% if not printable %}<a href="{{ web.privacy_url }}" target="_blank" rel="noopener">{{ web.privacy_url }}</a>{% else %}{{ web.privacy_url }}{% endif %}{% else %}<span style="color:var(--fail)">Not found</span>{% endif %}</div>
@@ -177,8 +175,13 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="k">Security headers</div><div>{{ web.headers_present|join(', ') or 'None' }}</div>
 </div></div>
 <div class="stack">{% if web.screenshot %}<div class="card"><h2 style="margin-bottom:10px">First view</h2><img class="shot" alt="Screenshot of the website as a first-time visitor sees it" src="data:image/jpeg;base64,{{ web.screenshot }}"></div>{% endif %}
-<div class="card"><h2>Pages visited ({{ web.pages|length }})</h2><ul class="small" style="padding-left:18px;margin:10px 0 0">{% for p in web.pages %}<li class="wrap">{% if not printable %}<a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.url }}</a>{% else %}{{ p.url }}{% endif %}{% if p.lang %} <span class="muted">({{ p.lang }})</span>{% endif %}</li>{% endfor %}</ul></div>
+
 </div></div>
+{% if web.forms %}<div class="card section"><h2 style="margin-bottom:4px">Forms collecting personal data</h2><p class="muted small" style="margin-bottom:12px">What each form asks for. Field values are never read or stored.</p><div class="table-wrap"><table class="table"><thead><tr><th>Page</th><th>Asks for</th></tr></thead><tbody>
+{% for f in web.forms %}<tr><td class="wrap">{% if not printable %}<a href="{{ f.url }}" target="_blank" rel="noopener">{{ f.url }}</a>{% else %}{{ f.url }}{% endif %}</td><td>{{ (f.pii or [])|join(', ') or 'Other data' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% set JS = ((r.website or {}).get('observations') or {}).get('journeys') or {} %}{% set svc = [] %}{% for jn, jx in JS.items() %}{% for x in jx.get('services') or [] %}{% set _ = svc.append({'j': jn, 'x': x}) %}{% endfor %}{% endfor %}
+{% if svc %}<div class="card section"><h2 style="margin-bottom:4px">Trackers and third-party services</h2><p class="muted small" style="margin-bottom:12px">Requests seen during the cookie consent tests.</p><div class="table-wrap"><table class="table"><thead><tr><th>Service</th><th>Type</th><th>When</th><th>Page</th></tr></thead><tbody>
+{% for y in svc %}{% set x = y.x %}<tr><td><b>{{ x.name }}</b><div class="mono xs muted">{{ x.host }}</div></td><td>{{ (x.category or '')|capitalize }}</td><td>{{ {'before_choice':'Before any choice','reject':'After Reject','accept':'After Accept','preferences':'Preferences panel'}.get(y.j, y.j) }}{% if x.phase == 'reload' %} (after reload){% endif %}</td><td class="wrap small">{{ x.page }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 {% if web.cookies %}<div class="card section"><h2 style="margin-bottom:12px">Cookies</h2><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third party</th></tr></thead><tbody>
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono wrap">{{ c.domain }}</td><td>{{ 'Yes' if c.tracker else '—' }}</td><td>{{ 'Yes' if c.third_party else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
@@ -217,23 +220,33 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 {% block scripts %}{% if not printable %}<script>
 (() => {
-  const ALIAS = {findings: 'issues', process: 'review', website: 'evidence', code: 'evidence', database: 'evidence'};
+  const ALIAS = {findings: 'overview', process: 'review', website: 'overview', code: 'evidence', database: 'evidence'};
+  const FILTER = {'to-fix': 'fix', 'to-review': 'review', passed: 'done', 'not-checked': 'untested', notchecked: 'untested', info: 'info', all: ''};
   const tabs = [...document.querySelectorAll('.tab')], sel = document.getElementById('secsel');
   const showEv = w => document.querySelectorAll('.evsub').forEach(d => { const on = d.id === 'ev-' + w; d.hidden = !on;
     document.querySelectorAll('[data-ev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ev === w)); });
-  const show = (h, push) => { let id = (h === 'website' && document.getElementById('p-website')) ? h : (ALIAS[h] || h); if (!document.getElementById('p-' + id)) id = 'overview';
+  const show = (h, push) => { let id = ALIAS[h] || h;
+    if (h in FILTER) { id = 'overview'; setTimeout(() => filt(FILTER[h]), 0); }
+    if (h.startsWith('f-') && document.getElementById(h)) { id = 'overview'; const d = document.getElementById(h); setTimeout(() => { filt(''); d.open = true; d.scrollIntoView({block: 'start'}); }, 0); }
+    if (!document.getElementById('p-' + id)) id = 'overview';
     if (['website', 'code', 'database'].includes(h) && document.getElementById('ev-' + h)) showEv(h);
     tabs.forEach(t => { const on = t.dataset.tab === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
     if (sel) sel.value = id;
     document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + id);
-    history.replaceState(null, '', '#' + id); };
+    if (!(h in FILTER) && !h.startsWith('f-')) history.replaceState(null, '', '#' + id); };
+  const filt = v => { let n = 0; document.querySelectorAll('#tf .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.s === v));
+    document.querySelectorAll('#todo .act').forEach(d => { d.hidden = !!v && d.dataset.s !== v; if (!d.hidden) n++; });
+    const e = document.getElementById('tfnone'); if (e) e.hidden = n > 0; };
+  document.querySelectorAll('#tf .chip').forEach(c => c.addEventListener('click', () => filt(c.dataset.s)));
+  document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { filt(b.dataset.filter); document.getElementById('todo').scrollIntoView({behavior: 'smooth'}); }));
+  document.querySelectorAll('[data-evbtn]').forEach(b => b.addEventListener('click', () => { b.parentElement.querySelectorAll('[data-evmore]').forEach(x => x.hidden = false); b.remove(); }));
   tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
   sel?.addEventListener('change', () => show(sel.value));
   document.querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => showEv(b.dataset.ev)));
   const chipFilter = (grp, attr, rows) => document.querySelectorAll(grp + ' .chip').forEach(c => c.addEventListener('click', () => {
     document.querySelectorAll(grp + ' .chip').forEach(x => x.setAttribute('aria-pressed', x === c));
     document.querySelectorAll(rows).forEach(d => { const v = c.dataset[attr]; d.hidden = (!!v && d.dataset[attr] !== v) || (!v && d.hasAttribute('data-more') && !document.body.dataset.all); }); }));
-  chipFilter('#tf', 's', '#todo .act'); chipFilter('#mf', 'm', '#p-review .act');
+  chipFilter('#mf', 'm', '#p-review .act');
   document.getElementById('actmore')?.addEventListener('click', e => { document.body.dataset.all = 1; document.querySelectorAll('#todo .act[data-more]').forEach(d => d.hidden = false); e.target.remove(); });
   document.querySelectorAll('[data-rule]').forEach(a => a.addEventListener('click', () => { const d = document.getElementById('ws-' + a.dataset.rule);
     if (d) { d.open = true; setTimeout(() => d.scrollIntoView({behavior: 'smooth', block: 'start'}), 50); } }));

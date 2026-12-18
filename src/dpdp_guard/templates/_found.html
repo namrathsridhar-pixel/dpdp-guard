@@ -1,4 +1,4 @@
-{# What the scan saw on the website, and the DPDP deadlines. Facts only: no personal values, no cookie values. #}
+{# The DPDP deadlines. What the scan saw now lives inside each finding (_score.html). #}
 {% set inv = (r.inventory or {}).get('website') or {} %}
 {% set obs = (r.website or {}).get('observations') or {} %}
 {% set J = obs.get('journeys') or {} %}
@@ -16,50 +16,3 @@
 <div class="dl-all">{% for d in deadlines %}<span class="dl-chip{{ ' past' if d.days < 0 }}">{{ d.label }} · {{ d.duties }} requirement{{ '' if d.duties == 1 else 's' }} · {% if d.days < 0 %}in force{% else %}{{ d.days }} days left{% endif %}</span>{% endfor %}</div></div>
 </div>{% endif %}
 
-{% if inv %}
-<div class="card section found">
-<div class="card-h"><div><h2>What we found on this website</h2><p class="muted small">What a first-time visitor's browser saw on {{ (obs.get('scope') or {}).get('inspected', inv.pages|length) }} page{{ 's' if (inv.pages|length) != 1 }}. No personal values or cookie values are stored.</p></div></div>
-<div class="found-grid">
-
-<div class="fi"><div class="fi-h"><b>Cookie banner</b>{{ law('WEB-CON-002') }}</div>
-{{ yes(inv.consent_banner, 'Shown on the home page', 'No cookie banner found') }}
-{% if inv.banner_buttons %}<div class="xs muted" style="margin-top:4px">Buttons: {{ inv.banner_buttons|unique|join(', ') }}</div>{% endif %}</div>
-
-<div class="fi"><div class="fi-h"><b>Reject button</b>{{ law('WEB-CON-004') }}</div>
-{% if rej.get('state') == 'completed' %}{{ yes(not (inv.reject_flow or {}).get('trackers_after_reject'), 'Reject works: tracking stops', 'Tracking continues after Reject') }}
-{% elif rej and 'No unambiguous' in (rej.get('reason') or '') %}<span class="fv fv-bad">✗ No Reject button in the banner</span><div class="xs" style="margin-top:4px">Buttons seen: {{ (rej.reason.split('buttons: ')[-1]).rstrip(')') }}. Refusing should be as easy as accepting.</div>
-{% elif rej %}<span class="fv fv-na">Not tested{% if rej.get('reason') %}: {{ rej.reason }}{% endif %}</span>{% else %}<span class="fv fv-na">No Reject option found</span>{% endif %}
-{% if (inv.reject_flow or {}).get('trackers_after_reject') %}<div class="xs" style="margin-top:4px;color:var(--fail)">Still loading: {{ inv.reject_flow.trackers_after_reject|join(', ') }}</div>{% endif %}</div>
-
-<div class="fi"><div class="fi-h"><b>Trackers before consent</b>{{ law('WEB-CON-001') }}</div>
-{% set svc = before.get('services') or [] %}
-{% if before.get('state') != 'completed' %}<span class="fv fv-na">Not checked</span>{% elif svc %}<span class="fv fv-bad">✗ {{ svc|length }} loaded before any choice</span>
-<div class="xs" style="margin-top:4px">{{ svc|map(attribute='name')|unique|join(', ') }}</div>{% else %}<span class="fv fv-ok">✓ None loaded before a choice</span>{% endif %}</div>
-
-<div class="fi"><div class="fi-h"><b>Trackers and cookies seen</b>{{ law('WEB-CON-001') }}</div>
-<span class="fv">{{ (inv.trackers or [])|length }} tracker{{ 's' if (inv.trackers or [])|length != 1 }} · {{ (inv.cookies or [])|length }} cookie{{ 's' if (inv.cookies or [])|length != 1 }}</span>
-{% if inv.trackers %}<div class="xs muted" style="margin-top:4px">{% for t in inv.trackers[:8] %}{{ t.name if t is mapping else t }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
-{% if before.get('third_party_hosts') %}<div class="xs muted">{{ before.third_party_hosts|length }} other third-party service{{ 's' if before.third_party_hosts|length != 1 }} contacted</div>{% endif %}</div>
-
-<div class="fi"><div class="fi-h"><b>Privacy notice</b>{{ law('WEB-NOT-001') }}</div>
-{{ yes(inv.privacy_url is not none and inv.privacy_url != '', 'Found', 'No privacy notice found') }}
-{% if inv.privacy_url %}<div class="xs wrap" style="margin-top:4px"><a href="{{ inv.privacy_url }}" target="_blank" rel="noopener">{{ inv.privacy_url }}</a></div>{% endif %}
-{% if inv.indian_languages %}<div class="xs muted">Languages: {{ inv.indian_languages|join(', ') }}</div>{% endif %}</div>
-
-<div class="fi"><div class="fi-h"><b>Forms collecting personal data</b>{{ law('WEB-NOT-012') or law('WEB-INV-001') }}</div>
-{% if inv.forms %}<span class="fv">{{ inv.forms|length }} form{{ 's' if inv.forms|length != 1 }}</span>
-{% for f in inv.forms[:5] %}<div class="xs" style="margin-top:4px"><span class="wrap">{{ (f.url or '')|replace('https://', '')|replace('http://', '') }}</span> <span class="muted">asks for {{ (f.pii or [])|join(', ') or 'other data' }}</span></div>{% endfor %}
-{% else %}<span class="fv">No forms asking for personal data</span>{% endif %}</div>
-
-<div class="fi"><div class="fi-h"><b>Secure connection</b>{{ law('WEB-SEC-001') }}</div>
-{{ yes((obs.get('start') or {}).get('https'), 'HTTPS', 'Not served over HTTPS') }}
-<div class="xs muted" style="margin-top:4px">Security headers: {{ (inv.headers_present or [])|length }} of 4 present</div></div>
-
-<div class="fi"><div class="fi-h"><b>Pages checked</b></div>
-<span class="fv">{{ inv.pages|length }} page{{ 's' if inv.pages|length != 1 }}</span>
-<div class="xs muted" style="margin-top:4px">{% for p in inv.pages[:8] %}{{ (p.url or '')|replace('https://', '')|replace('http://', '') }}{{ ' · ' if not loop.last }}{% endfor %}{% if inv.pages|length > 8 %} · +{{ inv.pages|length - 8 }} more{% endif %}</div></div>
-
-</div>
-{% if live %}<p class="small" style="margin-top:12px"><a href="#website" data-goto="website">See every check with its evidence →</a></p>{% endif %}
-</div>
-{% endif %}

@@ -272,6 +272,7 @@ def render_html(report: dict, scan_id: str | None = None, printable=False, auth=
                   "days": (_date.fromisoformat(d) - today).days} for d, n in sorted(by_day.items())]
     return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules, a=a,
                                                   user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES, deadlines=deadlines,
+                                                  obls={o["id"]: o for o in rulepack.load()["obligations"]},
                                                   auth_mode=auth_mode)
 
 
