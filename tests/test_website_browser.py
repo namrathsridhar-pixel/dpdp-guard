@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import json
 from dpdp_guard.scanners.website import scan_website
 
 FIX = Path(__file__).parent / "fixtures/website"
@@ -302,3 +303,42 @@ def test_ac04_invalid_certificate_never_passes_transport(local, tmp_path):
     assert res["website"]["run_state"] == "Failed"
     assert rules(res)["WEB-SEC-001"] == "Error"
     assert res["website"]["observations"]["start"]["error_kind"] in ("tls", "network")
+
+
+def _pdf(text: str) -> bytes:
+    """A minimal valid one-page PDF with real text (no external library)."""
+    lines = [text[i:i + 90] for i in range(0, len(text), 90)]
+    ops = "BT /F1 9 Tf 40 800 Td 11 TL " + " ".join(f"({l.replace('(', '').replace(')', '')}) '" for l in lines) + " ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010} 00000 n \n".encode() for o in offs)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return out
+
+
+def test_pdf_privacy_notice_is_read_locally_and_bounded(local, tmp_path):
+    import shutil
+    root = tmp_path / "site"
+    shutil.copytree(FIX / "good", root)
+    html = (root / "index.html").read_text().replace('href="/privacy.html"', 'href="/privacy.pdf"')
+    (root / "index.html").write_text(html)
+    notice = (root / "privacy.html").read_text()
+    import re as _re
+    words = _re.sub(r"<[^>]+>", " ", notice)
+    (root / "privacy.pdf").write_bytes(_pdf(" ".join(words.split())))
+    (root / "scan.pdf").write_bytes(b"%PDF-1.4\n%%EOF")
+    s = local(root, tracker=False)
+    res = scan_website(s.url)
+    docs = [d for d in res["website"]["observations"]["notice_docs"] if d["kind"] == "pdf"]
+    assert docs and docs[0]["inspected"], docs
+    assert "text" not in json.dumps(res["website"]["observations"]["notice_docs"])  # extracted text is never persisted
+    rules = {rid: g["summary"]["outcome"] for rid, g in res["website"]["rules"].items()}
+    assert rules["WEB-NOT-001"] == "Passed" and rules["WEB-NOT-003"] in ("Passed", "Needs Review")
+    from dpdp_guard.scanners.website import pdf_text
+    assert pdf_text(b"%PDF-1.4\n%%EOF")[2] and pdf_text(b"not a pdf")[2]  # unreadable: a reason, never text

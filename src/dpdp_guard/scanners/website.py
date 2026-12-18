@@ -258,6 +258,35 @@ INLINE_NOTICE_JS = r"""(heads) => [...document.querySelectorAll('section,aside,d
 }).map(el => (el.innerText || '').slice(0, 20000)).slice(0, 2)"""
 
 
+# ---------------------------------------------------------------- PDF notices (spec WEB-05)
+PDF_MAX_BYTES = 10 * 1024 * 1024
+PDF_MAX_PAGES = 60
+PDF_MAX_CHARS = 200_000
+
+
+def pdf_text(data: bytes) -> tuple[str, int, str]:
+    """Text of a PDF read locally with pypdf: bounded pages and characters, never a network fetch, no OCR.
+    Returns (text, pages read, reason when unreadable). Empty or image-only PDFs stay unreadable (Needs Review)."""
+    try:
+        from io import BytesIO
+        from pypdf import PdfReader
+        reader = PdfReader(BytesIO(data))
+        if reader.is_encrypted:
+            return "", 0, "The PDF is encrypted"
+        out, n = [], 0
+        for page in reader.pages[:PDF_MAX_PAGES]:
+            n += 1
+            out.append(page.extract_text() or "")
+            if sum(map(len, out)) > PDF_MAX_CHARS:
+                break
+        text = re.sub(r"\s+", " ", " ".join(out)).strip()[:PDF_MAX_CHARS]
+        if len(text) < 200:
+            return "", n, "No readable text in the PDF (it may be scanned images)"
+        return text, n, ""
+    except Exception as e:  # malformed or unsupported PDF: unread, never a pass or a fail
+        return "", 0, f"The PDF could not be read ({type(e).__name__})"
+
+
 # ---------------------------------------------------------------- collector
 class Collector:
     def __init__(self, url, settings=None, progress=lambda m: None):
@@ -282,6 +311,44 @@ class Collector:
                     "limits": self.lim, "approved_hosts": sorted(self.approved), "pages": [], "notice_docs": [], "blocked": [],
                     "excluded": [], "journeys": {}, "banner": None, "errors": [],
                     "scope": {"discovered": 0, "attempted": 0, "inspected": 0, "failed": 0, "omitted": []}}
+
+    def _pdf_notice(self, ctx, url):
+        """Download one notice PDF within scope: every hop checked, at most 5 redirects, at most 10 MiB."""
+        doc = {"url": safe_url(url), "kind": "pdf", "inspected": False}
+        cur = url
+        try:
+            for _ in range(6):
+                why = destination_decision(cur, self.approved, True)
+                if why:
+                    doc["reason"] = f"Blocked: {why}"
+                    return doc
+                resp = ctx.request.get(cur, max_redirects=0, timeout=self.lim["page_timeout_ms"])
+                if resp.status in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+                    cur = urljoin(cur, resp.headers["location"])
+                    continue
+                break
+            else:
+                doc["reason"] = "Too many redirects"
+                return doc
+            if resp.status >= 400:
+                doc["reason"] = f"HTTP {resp.status} for the notice PDF"
+                return doc
+            if int(resp.headers.get("content-length") or 0) > PDF_MAX_BYTES:
+                doc["reason"] = "The notice PDF is larger than 10 MiB"
+                return doc
+            data = resp.body()
+            if len(data) > PDF_MAX_BYTES or not data.startswith(b"%PDF"):
+                doc["reason"] = "Not a readable PDF within the size limit"
+                return doc
+            text, pages, reason = pdf_text(data)
+            if reason:
+                doc["reason"] = reason
+                return doc
+            doc.update(inspected=True, text=text, pdf_pages=pages, lang="en" if re.search(r"[a-zA-Z]{4}", text) else "")
+            return doc
+        except Exception as e:
+            doc["reason"] = f"The notice PDF could not be fetched ({type(e).__name__})"
+            return doc
 
     # ----- network observation per journey
     def _context(self, browser, journey):
@@ -493,10 +560,10 @@ class Collector:
                     return
                 if urlparse(h).path.lower().endswith(UNSUPPORTED_DOC):
                     is_notice = any(k in (text + " " + h).lower() for k in cfg1["notice_link"])
-                    self.obs["excluded"].append({"url": key, "reason": "PDF not inspected in V1"})
                     if is_notice:
-                        self.obs["notice_docs"].append({"url": key, "kind": "pdf", "inspected": False,
-                                                        "reason": "PDF notices are not read in V1; review it manually"})
+                        self.obs["notice_docs"].append(self._pdf_notice(ctx, h))
+                    else:
+                        self.obs["excluded"].append({"url": key, "reason": "Document other than a privacy notice"})
                     return
                 queue.append({"href": h, "text": text, "from": src})
 
