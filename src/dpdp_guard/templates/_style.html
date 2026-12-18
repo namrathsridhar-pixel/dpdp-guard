@@ -234,7 +234,10 @@ dialog.drawer::backdrop{background:rgba(24,34,56,.35)}
 @media print{.side,.scrim,.menu-btn{display:none!important}.has-side .shell{margin-left:0}}
 
 /* ---------- Points (ATS-style) ---------- */
-.owner-q{display:grid;gap:8px}.owner-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.law{font-weight:600;color:var(--brand-600)}
+.pct-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.pct{font-size:40px;line-height:1;letter-spacing:-.03em;color:var(--brand)}
+.pbar{height:12px;border-radius:99px;background:#edf0f5;overflow:hidden;margin-top:10px}.pbar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--brand),#8b5cf6);transition:width .6s ease}
+.owner-q{display:grid;gap:8px}.depth-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.owner-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .owner-opt:has(input:checked){border-color:var(--brand);background:var(--brand-50)}.owner-opt input{margin-top:3px;accent-color:var(--brand)}.owner-opt b{display:block;font-size:13.5px}
 .openline{display:flex;flex-wrap:wrap;gap:6px}.ol{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;font-size:12.5px;font-weight:600}
 .ol-fail{background:var(--fail-bg);color:var(--fail)}.ol-warn{background:var(--warn-bg);color:var(--warn)}.ol-na{background:var(--na-bg);color:var(--muted)}.ol-pass{background:var(--pass-bg);color:var(--pass)}

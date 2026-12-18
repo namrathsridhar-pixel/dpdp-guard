@@ -302,11 +302,20 @@ def website_url_error(url: str) -> str | None:
     return None
 
 
+SCAN_SIZES = {"quick": (10, 300), "standard": (50, 900), "full": (300, 2700)}  # pages, time limit in seconds
+
+
 def website_settings(form) -> tuple[dict, dict]:
     """Approved website settings from a form: page limit (capped), consent journeys, optional notice URL."""
     from .scanners.website import limits, prepare_url
     lim, errors, out = limits(), {}, {}
-    raw = (form.get("page_limit") or "").strip()
+    depth = form.get("depth") or ""
+    if depth in SCAN_SIZES:
+        if depth == "full" and form.get("scan_type") != "org":
+            errors["depth"] = "A Full scan is only for your own website"
+        pages, budget = SCAN_SIZES[depth]
+        out["page_limit"], out["time_budget_s"], out["depth"] = min(pages, lim["page_cap"]), budget, depth
+    raw = "" if depth in SCAN_SIZES else (form.get("page_limit") or "").strip()
     if raw:
         if not raw.isdigit() or not 1 <= int(raw) <= lim["page_cap"]:
             errors["page_limit"] = f"Choose between 1 and {lim['page_cap']} pages"
@@ -353,11 +362,12 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
           db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
           db_input: str = Form("fields"), idem: str = Form(""),
           page_limit: str = Form(""), notice_url: str = Form(""), exclude_paths: str = Form(""),
-          accept_journey: str = Form(""), skip_preferences: str = Form(""), scan_type: str = Form("public")):
+          accept_journey: str = Form(""), skip_preferences: str = Form(""), scan_type: str = Form("public"), depth: str = Form("")):
     form = {"page_limit": page_limit, "notice_url": notice_url, "exclude_paths": exclude_paths,
-            "accept_journey": accept_journey, "skip_preferences": skip_preferences}
+            "accept_journey": accept_journey, "skip_preferences": skip_preferences, "depth": depth, "scan_type": scan_type}
     idem = (idem or "")[:64]
     scan_type = "public" if mode == "website" and scan_type != "org" else "org"
+    form["scan_type"] = scan_type
     if scan_type == "public":  # check any website; only the person who ran it sees the result
         user = _need(request, "scan.public_check")
     else:
@@ -430,7 +440,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         for x in scans:
             x["when"] = datetime.fromtimestamp(x["created_at"]).strftime("%d %b %Y %H:%M")
         keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
-                **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}}
+                **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")}}
         resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(), schedules=[],
                     form=keep, errors=errors, runnable=[], idem=uuid.uuid4().hex,
                     profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
@@ -494,7 +504,7 @@ def _assess(report):
 def view(request: Request, scan_id: str):
     row = _scan(request, scan_id)
     if row["status"] != "done":
-        return page(request, "progress.html", job=row, scan_id=scan_id,
+        return page(request, "progress.html", job=row, scan_id=scan_id, percent=progress_pct(row),
                     steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))), targets=_targets(row))
     u = _user(request)
     return HTMLResponse(render_html(row["report"], scan_id=scan_id, assessment=_assess(row["report"]), user=u,
@@ -560,10 +570,30 @@ def obligation(request: Request, scan_id: str, oid: str):
                 guide=evidence_guide(oid), today=date.today().isoformat())
 
 
+STEP_WEIGHT = {"Crawling website": 6, "Testing consent banner": 3, "Sampling columns": 4, "Reading code files": 3}
+
+
+def progress_pct(row) -> int:
+    """How far the scan is, 0-100. Page crawling counts page by page; other steps count when done."""
+    import re
+    if row["status"] == "done":
+        return 100
+    steps = steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label")))
+    log, cur = row.get("step_log") or {}, row.get("step") or ""
+    total = sum(STEP_WEIGHT.get(x, 1) for x in steps)
+    pos = steps.index(cur) if cur in steps else -1
+    done = sum(STEP_WEIGHT.get(x, 1) for i, x in enumerate(steps) if log.get(x) or i < pos)  # earlier steps are finished
+    if cur in steps and not log.get(cur):
+        m = re.search(r"page (\d+) of (\d+)", row.get("detail") or "")
+        part = int(m[1]) / max(int(m[2]), 1) if m and cur == "Crawling website" else 0.3
+        done += STEP_WEIGHT.get(cur, 1) * min(part, 0.95)
+    return max(1 if cur != "Queued" else 0, min(99, round(100 * done / total)))
+
+
 @app.get("/scan/{scan_id}/status")
 def status(request: Request, scan_id: str):
     row = _scan(request, scan_id)
-    return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "",
+    return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "", "percent": progress_pct(row),
             "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
             "steps": row["step_log"]}
 

@@ -30,21 +30,21 @@
   },
   "Crawling website": {
    "id": "site_visit",
-   "label": "Visit website pages",
-   "heading": "Inspecting website pages",
+   "label": "Scan pages",
+   "heading": "Scanning pages",
    "description": "Connecting to {site}"
   },
   "Testing consent banner": {
    "id": "site_consent",
-   "label": "Check consent banner",
-   "heading": "Checking consent choices",
-   "description": "Looking for a banner and a Reject option on {site}."
+   "label": "Test cookie consent",
+   "heading": "Testing cookie consent",
+   "description": "Checking that Reject stops tracking on {site}."
   },
   "Applying DPDP rules": {
    "id": "evaluate",
-   "label": "Prepare report",
-   "heading": "Preparing the report",
-   "description": "We’re grouping matches and linking them to relevant DPDP duties."
+   "label": "Generate report",
+   "heading": "Generating report",
+   "description": "Mapping findings to the DPDP Act and Rules."
   },
   "Done": {
    "id": "done",

@@ -44,7 +44,7 @@ POSSIBLE = 6 * len(MAJOR) + 3 * len(MINOR)  # 84
 def test_example_c_clean_site_is_the_only_way_to_100():
     p = points.compute(synth())
     assert (p["score"], p["level"], p["to_fix"], p["to_review"], p["gate"]) == (100, "Good", 0, 0, "Passes")
-    assert p["name"] == "Website score" and p["possible"] == POSSIBLE
+    assert p["name"] == "Compliance score" and p["possible"] == POSSIBLE
 
 
 def test_example_a_critical_issue_caps_the_label_and_fails_the_release_check():
@@ -136,7 +136,7 @@ def test_review_raises_the_score_and_paperwork_ticks_the_checklist(app, monkeypa
     assert p2["score"] == p1["score"] and p2["paperwork"]["done"] == p1["paperwork"]["done"] + 1  # checklist, not score
     assert any(a["action"] == "website_decision" for a in storage.audit_log())
     page = c.get("/scan/w1").text
-    assert "Website score" in page and "Earn more points" in page and "Paperwork checklist" in page
+    assert "Compliance score" in page and "Findings" in page and "Paperwork checklist" in page
     assert "Readiness points" not in page and "Manual checks" not in page
     c.post("/scan/w1/decision", data={"rule_id": "WEB-SEC-002", "decision": "withdraw"})
     assert app_mod._points(storage.get_scan("w1")["report"])["score"] == s0

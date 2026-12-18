@@ -15,14 +15,14 @@ When you paste a link, the app asks one question:
 | | **Just check it** | **It's ours** |
 |---|---|---|
 | Use it for | Any website: a client, vendor, competitor, or a quick look | Your own website, code and databases |
-| You get | **Website score** | **Website score** + **Paperwork checklist** |
+| You get | **Compliance score** | **Compliance score** + **Paperwork checklist** |
 | Company questions | Never asked | Asked once, pre-filled from what the scan saw |
 | Who sees the result | Only the person who ran it | People with access to that source |
 | Counts in the company dashboard | No | Yes |
 
 ---
 
-## 2. Website score (out of 100)
+## 2. Compliance score (out of 100)
 
 **What it is:** how well the website itself behaves for a visitor, checked automatically.
 
@@ -36,7 +36,7 @@ When you paste a link, the app asks one question:
 | Major | 6 |
 | Minor | 3 |
 
-**Website score = points earned ÷ points possible × 100**
+**Compliance score = points earned ÷ points possible × 100**
 
 ### What each result means
 
@@ -53,7 +53,7 @@ When you paste a link, the app asks one question:
 1. **100 means nothing left to do.** Nothing to fix, nothing to review.
 2. **Any Critical issue caps the label at "Needs work"**, whatever the number.
 3. **The open work is always shown next to the number:**
-   **Website score 74 · Fair · 2 to fix · 3 to review · 1 not checked**
+   **Compliance score 74 · Fair · 2 to fix · 3 to review · 1 not checked**
 
 Labels: **Good** 80+ · **Fair** 60–79 · **Needs work** below 60.
 
@@ -85,7 +85,7 @@ Things no scanner can see: vendor contracts, breach procedure, data retention, D
 - Each item is a plain question, e.g. *"Do your vendors that handle personal data have a signed contract?"*. It says what proof is good enough, with buttons for **Upload document** and **Confirm it's in place**.
 - **Done** = a document accepted by a Compliance Manager, or a confirmation. Confirmed items show "Confirmed"; documented ones show "Proved".
 - Items that don't apply to your company are hidden after you answer the company questions. Unanswered questions **never cost anything**.
-- The checklist **never changes the Website score**.
+- The checklist **never changes the Compliance score**.
 
 ---
 
@@ -122,7 +122,7 @@ Separate from the score, for teams who need a yes or no:
 
 ## 8. Words used on screen
 
-Use: **Website score, To fix, To review, Not checked, Paperwork checklist, Earn more points, Passed, Proved, Confirmed.**
+Use: **Compliance score, To fix, To review, Not checked, Paperwork checklist, Earn more points, Passed, Proved, Confirmed.**
 
 Never show: denominator, ledger, model version, scope, eligible, escalation, inventory, ties-to-even.
 
@@ -133,13 +133,13 @@ The report never says "compliant" or "certified" and never shows penalty amounts
 ## 9. Worked examples
 
 **A. Public check of a typical site:** 18 passed, 2 to fix (one Critical), 3 to review, 1 not checked.
-→ **Website score 71 · Needs work** (capped by the Critical) · 2 to fix · 3 to review · 1 not checked. No paperwork section.
+→ **Compliance score 71 · Needs work** (capped by the Critical) · 2 to fix · 3 to review · 1 not checked. No paperwork section.
 
 **B. The same site after fixing the Critical issue and reviewing the 3 items as "Not an issue":**
-→ **Website score 96 · Good** · 1 to fix · 0 to review.
+→ **Compliance score 96 · Good** · 1 to fix · 0 to review.
 
 **C. Clean site, nothing open, everything checked:**
-→ **Website score 100 · Good**. This is the only way to get 100.
+→ **Compliance score 100 · Good**. This is the only way to get 100.
 
 ---
 

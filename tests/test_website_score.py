@@ -66,8 +66,8 @@ def test_score_report_and_legacy(monkeypatch):
     assert report.public_json(r)["website_readiness"]["score"] == 100
     # The report shows one score: readiness points (specs/06-points.md), not a second website score box
     html = report.render_html(r)
-    assert "Website score" in html and "How the score works" in html and "How this score works" not in html
-    assert "Website score" in report.render_html(r, printable=True)
+    assert "Compliance score" in html and "How the score works" in html and "How this score works" not in html
+    assert "Compliance score" in report.render_html(r, printable=True)
 
 
 def test_v1_review_does_not_inflate_readiness():
@@ -100,9 +100,9 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     app._work("joined", None, None, url, site_settings={"page_limit": 5})
     row = storage.get_scan("joined")
     assert events[0]["step"] == "Testing consent banner"
-    assert events[0]["detail"] == "Testing Reject on the homepage"
+    assert events[0]["detail"] == "Testing cookie consent: Reject"
     assert row["status"] == "done" and row["website_score"] == 100
     assert row["score"] is None and len(row["report"]["website"]["rules"]) == 24
     html = client.get("/scan/joined").text
-    assert "Website checks" in html and "Website score" in html
-    assert "Your DPDP readiness" in client.get("/").text
+    assert "Website checks" in html and "Compliance score" in html
+    assert "History" in client.get("/").text

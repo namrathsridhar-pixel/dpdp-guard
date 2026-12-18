@@ -139,7 +139,7 @@ dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
 
 When you scan a website you choose **"Is this your organisation's website?"**
 
-- **No, just check it** (default): any website. You get a **Website score** only. Only you see the result, and it never counts in the organisation's dashboard. Every role except Viewer can do this.
+- **No, just check it** (default): any website. You get a **Compliance score** only. Only you see the result, and it never counts in the organisation's dashboard. Every role except Viewer can do this.
 - **Yes, it's ours**: also shows the **Paperwork checklist** and counts in the dashboard. Admin and Engineering Manager can add new targets; others run registered sources.
 
 **The score.** Each check is worth points by how serious it is: Critical 10, Major 6, Minor 3. Score = points earned ÷ points possible.

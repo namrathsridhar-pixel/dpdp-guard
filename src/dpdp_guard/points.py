@@ -116,7 +116,6 @@ def _manual_items(report, assessment, guide):
 
 
 SECTIONS = [("website", "Website checks"), ("code", "Code checks"), ("database", "Database checks")]
-SCORE_NAME = {"website": "Website score", "code": "Code score", "database": "Database score"}
 RANK = {"fix": 0, "review": 1, "untested": 2}
 
 
@@ -153,7 +152,7 @@ def compute(report: dict, assessment: dict | None = None, decisions: dict | None
                              "fix": sum(i["state"] == "fix" for i in xs), "review": sum(i["state"] == "review" for i in xs),
                              "not_checked": sum(i["state"] == "untested" for i in xs), "count": len(xs)})
     keys = [s["key"] for s in sections]
-    name = SCORE_NAME[keys[0]] if len(keys) == 1 else "Scan score"
+    name = "Compliance score"
     todo = sorted((i for i in checks if i["state"] in RANK),
                   key=lambda i: (RANK[i["state"]], -i["points"], SEV_ORDER.index(i["severity"]) if i.get("severity") in SEV_ORDER else 9))
     paper = [] if public else _manual_items(report, assessment, guide or {})

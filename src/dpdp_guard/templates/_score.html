@@ -1,4 +1,4 @@
-{% from "_ico.html" import ico %}
+{% from "_ico.html" import ico %}{% from "_cite.html" import refs with context %}
 {# One score for the automated checks; open work always beside it; paperwork as a checklist (specs/06-points.md). #}
 {% set P = pts %}
 {% set lvl_c = {'Good':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'} %}
@@ -19,6 +19,7 @@
 <div class="lbl">{{ P.name }}</div>
 <h2 style="font-size:26px;letter-spacing:-.02em;color:{{ sc_c }};margin-top:2px">{{ P.level }}</h2>
 <p class="openline" style="margin-top:6px">{% if P.to_fix %}<span class="ol ol-fail">{{ P.to_fix }} to fix</span>{% endif %}{% if P.to_review %}<span class="ol ol-warn">{{ P.to_review }} to review</span>{% endif %}{% if P.not_checked %}<span class="ol ol-na">{{ P.not_checked }} not checked</span>{% endif %}{% if not (P.to_fix or P.to_review) %}<span class="ol ol-pass">Nothing to fix or review</span>{% endif %}</p>
+<p class="xs muted" style="margin-top:6px">Based on automated checks. Not a legal certification.</p>
 {% if P.capped %}<p class="small" style="margin-top:6px;color:var(--fail)">Shown as Needs work because a Critical issue is open.</p>{% endif %}
 {% if P.gain %}<p class="small" style="margin-top:6px;color:var(--ink-2)">Fix or review the items below to earn up to <b style="color:var(--pass)">+{{ P.gain }} points</b>.</p>{% endif %}
 </div>
@@ -34,17 +35,18 @@
 
 <div class="grid g-main section">
 <div class="card" id="todo">
-<div class="card-h"><div><h2>Earn more points</h2><p class="muted small">Biggest gains first. Open an item to see what to do.</p></div>
+<div class="card-h"><div><h2>Findings</h2><p class="muted small">What to fix or review, biggest score gain first. Open an item for the evidence, the law and the fix.</p></div>
 <div class="chips noprint" id="tf" role="group" aria-label="Filter"><button type="button" class="chip" aria-pressed="true" data-s="">All</button>{% if P.to_fix %}<button type="button" class="chip" aria-pressed="false" data-s="fix">To fix ({{ P.to_fix }})</button>{% endif %}{% if P.to_review %}<button type="button" class="chip" aria-pressed="false" data-s="review">To review ({{ P.to_review }})</button>{% endif %}</div></div>
 {% set open_items = P.todo|rejectattr('state','equalto','untested')|list %}
 {% for i in open_items %}{% set st = STATE[i.state] %}
 <details class="act" data-s="{{ i.state }}"{% if loop.index > 8 and not printable %} data-more hidden{% endif %}>
 <summary><span class="act-st st-{{ st[1] }}" aria-hidden="true">{{ '!' if i.state == 'fix' else '?' }}</span>
 <span class="act-t"><b>{{ i.issue if i.state == 'fix' else i.title }}</b>
-<span class="act-m"><span>{{ SECNAME[i.section] }}</span>{% if i.severity %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ st[1] }}">{{ st[0] }}</span>{% if i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}</span></span>
+<span class="act-m"><span>{{ SECNAME[i.section] }}</span>{% if i.severity %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ st[1] }}">{{ st[0] }}</span>{% if i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}{% if rules[i.rule_id].ref %}<span class="law">DPDP {{ rules[i.rule_id].ref|join(', ') }}</span>{% endif %}</span></span>
 <span class="gain">+{{ i.points }}<small>pts</small></span></summary>
 <div class="act-b">
 <p class="small"><b>Next step:</b> {{ 'Fix it, then rescan' if i.state == 'fix' else 'Look at the evidence and decide: is this a problem or not' }}.</p>
+{% set R = rules[i.rule_id] %}{% if R.ref %}<p class="small"><b>Law:</b> {{ refs(R.ref, printable) }}{% if R.rationale %} <span class="muted">— {{ R.rationale }}</span>{% endif %}</p>{% endif %}
 {% if i.remediation and i.state == 'fix' %}<p class="small"><b>How to fix:</b> {{ i.remediation }}</p>{% endif %}
 {% if i.section == 'website' %}{% set w = r.website.rules[i.rule_id] %}
 <div class="ev-mini">{% for x in w.instances if x.outcome in ('Failed', 'Needs Review') %}{% if loop.index <= 3 %}<div class="xs"><b>{{ 'Found' if x.outcome == 'Failed' else 'Unsure' }}</b> · <span class="wrap">{{ x.page }}</span>{% if x.journey and x.journey != 'none' %} · {{ x.journey }}{% endif %}<div style="color:var(--ink-2)">{{ x.observed }}</div></div>{% endif %}{% endfor %}</div>

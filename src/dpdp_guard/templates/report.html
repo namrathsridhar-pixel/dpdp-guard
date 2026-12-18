@@ -69,7 +69,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Score',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),] + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','DPDP duties',r.obligations|length),('evidence','Scan evidence',none)] %}
+{% set mopen = pts.paperwork.total - pts.paperwork.done %}{% set tabs = [('overview','Findings',none)] + ([('website','Website checks',r.website.rules|length)] if r.website and r.website.rules else []) + [('issues','Issues',ordered|length),] + ([] if pts.public else [('review','Paperwork',mopen)]) + [('obligations','DPDP duties',r.obligations|length),('evidence','Scan evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>

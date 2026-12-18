@@ -86,6 +86,27 @@ def ui_step(label: str, field: str, **names) -> str:
     return text
 
 
+FRIENDLY = [  # scanner activity in standard product wording
+    (r"^Opening (.+)$", r"Connecting to \1"),
+    (r"^Inspecting (\d+) of (\d+) allowed pages$", r"Scanning page \1 of \2"),
+    (r"^Checking the notice on (.+)$", r"Analyzing privacy notice (\1)"),
+    (r"^Testing Reject on the homepage$", "Testing cookie consent: Reject"),
+    (r"^Testing Accept on the homepage$", "Testing cookie consent: Accept"),
+    (r"^Testing (.+) on the homepage$", "Testing cookie consent: before any choice"),
+    (r"^Testing the preferences panel$", "Testing cookie preferences"),
+    (r"^Comparing form fields with disclosures$", "Analyzing forms"),
+    (r"^Preparing findings$", "Generating report"),
+]
+
+
+def friendly(message: str) -> str:
+    import re
+    for pat, rep in FRIENDLY:
+        if re.match(pat, message):
+            return re.sub(pat, rep, message)
+    return message
+
+
 env.globals.update(cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
 DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
@@ -151,9 +172,9 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
                     progress(WEB_STEPS[1])
                 elif message in ("Comparing form fields with disclosures", "Preparing findings"):
                     progress("Applying DPDP rules")
-                detail(message)
+                detail(friendly(message))
                 if activity is not None:
-                    activity(message)
+                    activity(friendly(message))
 
             w = scan_website(site_url, website_event, site_settings)
             inventory["website"] = w["inventory"]

@@ -14,7 +14,9 @@
 {% else %}
 <div class="card">
 {% if nm.site and not nm.repo and not nm.db %}<div class="scan-site">{{ nm.site }}</div>{% endif %}
-<div class="muted small" id="count" aria-hidden="true"></div>
+<div class="pct-row"><b class="pct" id="pct">{{ percent or 0 }}%</b><span class="muted small" id="eta"></span></div>
+<div class="pbar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent or 0 }}" id="pbar"><i style="width:{{ percent or 0 }}%"></i></div>
+<div class="muted small" id="count" aria-hidden="true" style="margin-top:10px"></div>
 <div class="card-h" style="margin:4px 0 6px"><h1 style="font-size:21px" id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1><span class="tag" id="el" title="Elapsed time">0s</span></div>
 <p class="muted" id="desc" style="margin-bottom:18px">{{ job.detail or job.activity or ui_step(job.step, 'description', **nm) }}</p>
 <ol class="steps" id="steps">{% for s in steps %}<li data-step="{{ s }}"><span class="ic"></span><span>{{ ui_step(s, 'label') }}</span><span class="st xs muted"></span></li>{% endfor %}</ol>
@@ -32,6 +34,12 @@ const fill=t=>(t||'').replace(/\{(\w+)\}/g,(_,k)=>NM[k]||'');
 const steps=[...document.querySelectorAll('#steps li')];
 const LBL={done:'Done',empty:'Nothing found to scan',failed:'Failed',partial:'Partial',untested:'Not tested'};
 let last='';
+const t0={{ (job.created_at or 0)*1000 }}||Date.now();
+function pct(p){ if(p==null) return; const pb=document.getElementById('pbar');
+ document.getElementById('pct').textContent=p+'%'; pb.querySelector('i').style.width=p+'%'; pb.setAttribute('aria-valuenow',p);
+ const el=(Date.now()-t0)/1000; let t='';
+ if(p>=5&&p<100){const left=Math.round(el*(100-p)/p/60); t=left<1?'Less than a minute left':`About ${left} min left`;}
+ document.getElementById('eta').textContent=t;}
 function paint(cur, log, activity){ log=log||{};
  const idx=steps.findIndex(li=>li.dataset.step===cur);
  steps.forEach((li,i)=>{const st=log[li.dataset.step];
@@ -49,10 +57,9 @@ paint({{ job.step|tojson }}, {{ (job.step_log or {})|tojson }}, {{ (job.detail o
 let fails=0;
 async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status');if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
  if(j.status==='done'||j.status==='error'){location.reload();return}
- paint(j.step,j.steps,j.activity);}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
+ paint(j.step,j.steps,j.activity); pct(j.percent);}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
 setTimeout(poll,1500);
 document.getElementById('stopbtn')?.addEventListener('click', async e => { e.target.disabled = true;
  await fetch('/scan/{{ scan_id }}/stop', {method: 'POST'}); document.getElementById('stopmsg').textContent = 'Stopping after the current table. The report will be marked incomplete.'; });
-const t0={{ (job.created_at or 0)*1000 }}||Date.now();
 setInterval(()=>{const s=Math.max(0,Math.round((Date.now()-t0)/1000));document.getElementById('el').textContent=(s>=60?Math.floor(s/60)+'m ':'')+(s%60)+'s'},1000);
 </script>{% endif %}{% endblock %}

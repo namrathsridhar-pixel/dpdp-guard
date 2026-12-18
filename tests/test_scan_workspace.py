@@ -48,6 +48,6 @@ def test_untested_rejection_is_not_done(monkeypatch):
     events, steps = [], {}
     monkeypatch.setattr(report, "scan_website", visit)
     report.run_scan(site_url="https://shop.example.in", outcome=steps.__setitem__, detail=events.append)
-    assert events == ["Opening the first page"]
+    assert events == ["Connecting to the first page"]
     assert steps["Testing consent banner"] == "untested"
     assert steps["Crawling website"] == "partial"

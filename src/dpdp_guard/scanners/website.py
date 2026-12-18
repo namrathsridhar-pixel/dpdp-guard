@@ -259,7 +259,8 @@ class Collector:
         self.url = prepare_url(url)
         self.approved = approved_hosts(self.url)
         self.progress = progress
-        self.deadline = time.monotonic() + self.lim["time_budget_s"]
+        budget = s.get("time_budget_s") or self.lim["time_budget_s"]
+        self.deadline = time.monotonic() + min(int(budget), 3600)
         self.obs = {"settings": {"page_limit": self.page_limit, "accept_journey": self.run_accept, "preferences_journey": self.run_prefs,
                                  "notice_url": safe_url(self.notice_url) if self.notice_url else "", "exclude_paths": self.exclude},
                     "limits": self.lim, "approved_hosts": sorted(self.approved), "pages": [], "notice_docs": [], "blocked": [],

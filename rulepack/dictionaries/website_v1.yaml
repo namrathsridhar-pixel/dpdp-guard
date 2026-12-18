@@ -5,7 +5,7 @@ legal_review: draft          # mappings are product-defined; no legal approval h
 
 limits:                      # documented defaults; deployment can lower them through environment variables
   default_pages: 10          # DPDP_MAX_PAGES
-  page_cap: 25               # DPDP_WEB_PAGE_CAP: highest page limit any setting may approve
+  page_cap: 300              # DPDP_WEB_PAGE_CAP: highest page limit any setting may approve (Full scan)
   page_timeout_ms: 30000     # DPDP_WEB_PAGE_TIMEOUT
   max_redirects: 5
   max_requests_per_journey: 600
