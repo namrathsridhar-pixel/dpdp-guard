@@ -1,6 +1,6 @@
 {% extends "_base.html" %}
 {% from "_cite.html" import refs, where, status, sev, astatus with context %}
-{% block title %}DPDP readiness report · DPDP Guard{% endblock %}
+{% block title %}Compliance report · DPDP Guard{% endblock %}
 {% set sc = r.score %}{% set web = r.inventory.get('website') %}{% set repo = r.inventory.get('repo') %}
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
 {% set col = 'var(--na)' if sc is none else ('var(--pass)' if sc >= 80 else ('var(--warn)' if sc >= 60 else ('#c2410c' if sc >= 40 else 'var(--fail)'))) %}
@@ -47,7 +47,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="rep-h"><div style="min-width:0;flex:1">
 {% set kind = 'Website' if r.meta.site_url and not r.meta.repo_url and not r.meta.get('db_label') else ('Repository' if r.meta.repo_url and not r.meta.site_url and not r.meta.get('db_label') else ('Database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'Combined')) %}
 {% set host = (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','')|trim('/') %}
-<div class="lbl">{{ kind }} scan · DPDP readiness report</div>
+<div class="lbl">{{ kind }} scan · Compliance report</div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><h1 class="wrap" style="font-size:26px;letter-spacing:-.02em">{{ host }}</h1>
 {% if incomplete %}<span class="risk INCOMPLETE">Scan {{ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
 {% if pts.score is not none %}<span class="mini-score" style="--c:{{ {'Good':'var(--pass)','Fair':'var(--warn)','Needs work':'var(--fail)'}[pts.level] }}"><b>{{ pts.score }}</b>/100 · {{ pts.level }}</span>{% if pts.to_fix or pts.to_review %}<span class="xs muted" style="margin-left:6px">{% if pts.to_fix %}{{ pts.to_fix }} to fix{% endif %}{% if pts.to_fix and pts.to_review %} · {% endif %}{% if pts.to_review %}{{ pts.to_review }} to review{% endif %}</span>{% endif %}{% endif %}</div>
@@ -58,7 +58,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if r.meta.site_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}{% endif %}</div>
 <div class="muted small" style="margin-top:8px">Scanned {{ r.meta.scanned_at }}
 {%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} files{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
- · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically{% if live and can('scan.schedule') and not r.meta.get('db_label') %}<form method="post" action="/scan/{{ scan_id }}/schedule" class="noprint sched"><label class="sr" for="every">Repeat every</label><select id="every" name="every_days" style="font:inherit;border:1px solid var(--line);border-radius:4px"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select> <button class="btn-link">Repeat this scan</button></form>{% endif %}
+{% if web %} · {{ (r.website or {}).get("rules", {})|length }} automated checks run{% else %} · {{ evaluated }} of {{ r.obligations|length }} duties checked automatically{% endif %}{% if live and can('scan.schedule') and not r.meta.get('db_label') %}<form method="post" action="/scan/{{ scan_id }}/schedule" class="noprint sched"><label class="sr" for="every">Repeat every</label><select id="every" name="every_days" style="font:inherit;border:1px solid var(--line);border-radius:4px"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select> <button class="btn-link">Repeat this scan</button></form>{% endif %}
 <details class="small sdet" style="margin-top:6px" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
 <div class="muted xs" style="margin-top:6px">DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
 {{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}

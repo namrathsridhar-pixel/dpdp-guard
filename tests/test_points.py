@@ -170,3 +170,12 @@ def test_local_login_role_picker(tmp_path, monkeypatch):
     c.post("/login/local", data={"role": "admin"})
     assert 'id="scanform"' in c.get("/").text
     assert c.post("/login/local", data={"role": "superuser"}, follow_redirects=False).headers["location"] == "/login"
+
+
+def test_no_notice_counts_dependent_checks_as_gaps():
+    from dpdp_guard import points
+    def r(o): return {"summary": {"outcome": o, "severity": "MAJOR"}, "instances": []}
+    rules = {"WEB-NOT-001": r("Failed"), "WEB-NOT-003": r("Not Tested"), "WEB-NOT-004": r("Not Tested"),
+             "WEB-GRV-001": r("Not Tested"), "WEB-SEC-001": r("Passed")}
+    P = points.compute({"meta": {"scan_type": "public"}, "website": {"rules": rules}}, None, {}, None)
+    assert P["score"] is not None and P["not_checked"] == 0 and P["to_fix"] >= 4

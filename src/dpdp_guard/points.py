@@ -19,6 +19,7 @@ PTS = {"BLOCKER": 10, "CRITICAL": 10, "MAJOR": 6, "MINOR": 3}
 SEV_ORDER = ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"]
 LEVELS = [(80, "Good"), (60, "Fair"), (0, "Needs work")]
 CRITICAL = {"BLOCKER", "CRITICAL"}
+NOTICE_GROUPS = {"NOT", "DPO", "DPR", "GRV"}
 INCOMPLETE_SHARE = 0.25  # more than this share of points not checked: no score
 DONE_MANUAL = {"Proved (document)", "Attested", "Proved (system)"}
 
@@ -37,6 +38,8 @@ def _website_items(report, decisions):
     if not w.get("rules") or w.get("run_state") == "Failed":
         return []
     rules, out = rulepack.load()["rules"], []
+    no_notice = (w["rules"].get("WEB-NOT-001") or {}).get("summary", {}).get("outcome") == "Failed" and \
+        all((w["rules"].get(r) or {}).get("summary", {}).get("outcome") == "Not Tested" for r in ("WEB-NOT-003", "WEB-NOT-004"))
     for rid, x in w["rules"].items():
         s = x["summary"]
         sev = s.get("severity") if s["outcome"] == "Failed" and s.get("severity") else rules[rid]["severity"]
@@ -56,6 +59,10 @@ def _website_items(report, decisions):
             item.update(state="fix", action="Fix it, then rescan to earn the points")
         elif s["outcome"] == "Needs Review":
             item.update(state="review", action="Review the evidence: confirm it as an issue or mark it not an issue")
+        elif s["outcome"] == "Not Tested" and no_notice and rid.split("-")[1] in NOTICE_GROUPS:
+            # Not checkable only because there is no notice at all: that is a gap, not a gap in our coverage.
+            item.update(state="fix", outcome="Failed", title=item["title"] + " (no privacy notice published)",
+                        action="Publish a privacy notice that covers this, then rescan to earn the points")
         else:  # Not Tested / Error: not available yet
             item.update(state="untested", action="Not tested on this scan. Rescan, or check the reason in Website checks")
         out.append(item)

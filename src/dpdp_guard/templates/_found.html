@@ -27,6 +27,7 @@
 
 <div class="fi"><div class="fi-h"><b>Reject button</b>{{ law('WEB-CON-004') }}</div>
 {% if rej.get('state') == 'completed' %}{{ yes(not (inv.reject_flow or {}).get('trackers_after_reject'), 'Reject works: tracking stops', 'Tracking continues after Reject') }}
+{% elif rej and 'No unambiguous' in (rej.get('reason') or '') %}<span class="fv fv-bad">✗ No Reject button in the banner</span><div class="xs" style="margin-top:4px">Buttons seen: {{ (rej.reason.split('buttons: ')[-1]).rstrip(')') }}. Refusing should be as easy as accepting.</div>
 {% elif rej %}<span class="fv fv-na">Not tested{% if rej.get('reason') %}: {{ rej.reason }}{% endif %}</span>{% else %}<span class="fv fv-na">No Reject option found</span>{% endif %}
 {% if (inv.reject_flow or {}).get('trackers_after_reject') %}<div class="xs" style="margin-top:4px;color:var(--fail)">Still loading: {{ inv.reject_flow.trackers_after_reject|join(', ') }}</div>{% endif %}</div>
 
