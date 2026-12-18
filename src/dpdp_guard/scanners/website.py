@@ -681,6 +681,11 @@ class Collector:
             ctx.close()
 
 
+# P0 and P1 flows (spec WEB-02): if one of these was found but could not be inspected, the run is partial.
+REQUIRED_FLOWS = ("contact", "grievance", "sign up", "signup", "register", "registration", "create account", "checkout",
+                  "account", "preference", "cookie", "consent", "rights")
+
+
 def run_state(obs: dict) -> tuple[str, str]:
     """Completed / Partial / Failed (WS-05)."""
     st = obs.get("start") or {}
@@ -691,9 +696,18 @@ def run_state(obs: dict) -> tuple[str, str]:
         return "Failed", "No inspected pages"
     if obs.get("scope", {}).get("failed") and not any(not p["ok"] for p in obs["pages"]):
         gaps.append("Page coverage incomplete")
-    failed = [p for p in obs["pages"] if not p["ok"]]
+    # Spec RUN-02: a required stage that failed makes a run partial - a privacy-notice, contact, registration or
+    # preferences page, a timeout, a network error or a server error. A broken ordinary link (404) is counted and
+    # shown, but the run stays complete.
+    words = rulepack.load()["website_v1"].get("notice_link", []) + list(REQUIRED_FLOWS)
+    def required(p):
+        text = (p.get("link_text", "") + " " + p.get("path", "")).lower()
+        attempted_failed = p.get("error_kind") in ("timeout", "budget", "network") or (
+            p.get("error_kind") == "http_error" and (p.get("status") or 500) >= 500)  # 404/410 is a broken link, not a failed observation
+        return p.get("kind") == "settings" or any(w in text for w in words) or attempted_failed
+    failed = [p for p in obs["pages"] if not p["ok"] and required(p)]
     if failed:
-        gaps.append(f"{len(failed)} page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})")
+        gaps.append(f"{len(failed)} required page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})")
     for name, j in obs.get("journeys", {}).items():
         if j.get("state") == "error":
             gaps.append(f"{name.replace('_', ' ')} journey failed: {j.get('reason')}")

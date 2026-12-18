@@ -140,3 +140,18 @@ def test_order_independent_and_deterministic():
 def test_escalation_is_reported_and_gain_uses_normal_weight():
     i = C("WEB-SEC-001", "website", "Failed", "CRITICAL", default_severity="MAJOR")
     assert i["escalated"] and i["points"] == 10 and i["gain"] == 6
+
+
+def test_broken_ordinary_link_keeps_run_complete_but_failed_notice_makes_it_partial():
+    from dpdp_guard.scanners.website import run_state
+    ok = {"url": "https://a.example/", "ok": True, "kind": "start", "path": "/"}
+    def obs(*pages):
+        return {"start": {"ok": True}, "pages": [ok, *pages], "journeys": {}, "scope": {"failed": len(pages)}}
+    dead = {"url": "https://a.example/hi/", "ok": False, "kind": "page", "path": "/hi/", "link_text": "Hindi",
+            "error_kind": "http_error", "status": 404}
+    notice = {**dead, "path": "/privacy", "link_text": "Privacy policy"}
+    slow = {**dead, "error_kind": "budget"}
+    assert run_state(obs({**dead, "status": 500}))[0] == "Partial"  # a server error is a failed observation
+    assert run_state(obs(dead))[0] == "Completed"
+    assert run_state(obs(notice))[0] == "Partial" and "required" in run_state(obs(notice))[1]
+    assert run_state(obs(slow))[0] == "Partial"

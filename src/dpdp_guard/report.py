@@ -126,9 +126,12 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
-             detail=lambda m: None, site_settings=None, activity=None) -> dict:
+             detail=lambda m: None, site_settings=None, activity=None, mode=None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
+    from . import modes
+    mode = modes.normalise(mode or (site_settings or {}).get("scan_mode"))
+    M = modes.MODES[mode]
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
     website_section = None
     if repo_url:
@@ -139,7 +142,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             if u.username or u.password or u.query or u.fragment:
                 repo_url = None
                 raise ValueError("Remove credentials and query strings from repository URLs")
-            r = scan_repo(repo_url, token, allow_local, progress)
+            r = scan_repo(repo_url, token, allow_local, progress, max_files=M["repo_files"], time_budget_s=M["repo_seconds"])
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
             errors += r["errors"]
@@ -168,7 +171,13 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
                     activity(friendly(message))
 
             site_url = safe_url(prepare_url(site_url))
-            w = scan_website(site_url, website_event, site_settings)
+            from .scanners.website import limits as web_limits
+            ws = dict(site_settings or {})
+            mw = modes.website(mode, web_limits()["page_cap"], ws.get("accept_journey", False), ws.get("preferences_journey", True))
+            if "page_limit" in ws:  # an explicit, smaller page limit narrows the mode; it never widens it
+                mw["page_limit"] = min(int(ws["page_limit"]), mw["page_limit"])
+            ws.update(mw)
+            w = scan_website(site_url, website_event, ws)
             inventory["website"] = w["inventory"]
             errors += w["errors"]
             website_section = w["website"]
@@ -201,7 +210,8 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         except Exception:
             db_label = "database"
         try:
-            d = scan_database(db_url, progress, stop)
+            d = scan_database(db_url, progress, stop, max_values=M["db_values"], max_cells=M["db_cells"],
+                              time_budget_s=M["db_seconds"])
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             errors += d["errors"]
             n = d["stats"]["tables_scanned"]
@@ -235,7 +245,8 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
         "meta": {"scan_id": scan_id, "repo_url": repo_url, "site_url": site_url, "db_label": db_label, "tool_version": __version__,
                  "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                  "scan_date": date.today().isoformat(), "targets": list(results),
-                 "run_state": run_state, "target_status": status, "schema": "dpdp-guard-report/2.0"},
+                 "run_state": run_state, "target_status": status, "schema": "dpdp-guard-report/3.0",
+                 "scan_mode": mode, "mode_limits": {k: M[k] for k in M if k not in ("label", "summary")} | {"journeys": list(M["journeys"])}},
         **({"website": website_section} if website_section else {}),
         **ev, "inventory": inventory, "stats": stats, "errors": errors, "disclaimer": DISCLAIMER,
     }

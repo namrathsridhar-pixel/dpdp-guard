@@ -122,7 +122,9 @@ def _sample_sql(backend, schema, table, cols, est_rows, q):
     return f"SELECT {sel} FROM {fq} LIMIT {SAMPLE_ROWS}"
 
 
-def scan_database(url: str, progress=lambda m: None, stop: threading.Event | None = None) -> dict:
+def scan_database(url: str, progress=lambda m: None, stop: threading.Event | None = None,
+                  max_values: int = MAX_VALUES, max_cells: int | None = None, time_budget_s: int | None = None) -> dict:
+    """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10)."""
     from sqlalchemy import inspect, text
     stop = stop or threading.Event()
     t0 = time.monotonic()
@@ -152,13 +154,20 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
             est = _row_estimates(conn, backend, insp, tables)
         q = eng.dialect.identifier_preparer.quote
 
-        progress("Sampling columns")
+        progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
 
         counts = {}
+        budget_s = min(TIME_BUDGET_S, time_budget_s) if time_budget_s else TIME_BUDGET_S
+        cells = {"used": 0, "capped": False}
 
         def sample(key):
             s, t = key
-            if stop.is_set() or time.monotonic() - t0 > TIME_BUDGET_S:
+            if not max_values:
+                return key, {}, "metadata"
+            if max_cells is not None and cells["used"] >= max_cells:
+                cells["capped"] = True
+                return key, {}, "cells"
+            if stop.is_set() or time.monotonic() - t0 > budget_s:
                 return key, None, "budget"
             cl = cols.get(key) or []
             text_cols = [c for c, ty in cl if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))]
@@ -174,7 +183,10 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
             found = {}
             counts[key] = 0
             for i, col in enumerate(text_cols):
-                vals = [str(r[i]) for r in rows[:MAX_VALUES] if r[i] is not None]
+                vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
+                if max_cells is not None:
+                    vals = vals[:max(0, max_cells - cells["used"])]
+                    cells["used"] += len(vals)
                 counts[key] += len(vals)
                 hits = {}
                 for v in vals:
@@ -198,6 +210,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         found, err = sampled.get(key, ({}, None))
         if err == "budget":
             budget_hit = True
+        elif err in ("metadata", "cells"):
+            pass  # the mode's advertised scope: recorded in stats, not an error
         elif err:
             errors.append(f"Could not sample {name}: {err}")
         cl = cols.get(key, [])
@@ -256,20 +270,22 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                         "categories": sorted({c['category'] or next(iter(c['values']), '') for c in tb['columns']})}})
     if budget_hit:
         errors.append("Stopped by user; some tables were not sampled" if stop.is_set()
-                      else f"Time budget of {TIME_BUDGET_S}s reached; some tables were not sampled")
+                      else f"Time budget of {budget_s}s reached; some tables were not sampled")
     if skipped_tables:
         errors.append(f"Table budget reached: {skipped_tables} tables were not scanned (limit {MAX_TABLES})")
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
-    if sum(counts.values()) and not errors:
+    if sum(counts.values()) and not errors:  # a bounded sample: "no matches in N inspected values", never "safe"
         executed["DB-SEC-001"] = f"No validated identifiers in {sum(counts.values())} sampled values"
         logs = sum(n for (_, t), n in counts.items() if any(w in t.lower() for w in LOG_WORDS))
         if logs:
             executed["DB-SEC-003"] = f"No validated identifiers in {logs} log-table values"
     return {
-        "executed": executed, "signals": signals, "skipped": set(), "errors": errors,
+        "executed": executed, "signals": signals, "errors": errors,
+        "skipped": set() if max_values else {"DB-SEC-001", "DB-SEC-003"},
         "inventory": {"label": label, "backend": backend, "tables": inv_tables},
-        "stats": {"scope_hash": digest([SAMPLE_ROWS, MAX_VALUES, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
+        "stats": {"mode_values_per_column": max_values, "cells_limit": max_cells, "cells_capped": cells["capped"],
+                  "scope_hash": digest([SAMPLE_ROWS, max_values, max_cells, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
                   "values_sampled": sum(counts.values()), "tables_scanned": len(tables), "tables_with_personal_data": len(inv_tables),
                   "personal_data_columns": pii_cols, "seconds": elapsed, "complete": not errors},
     }

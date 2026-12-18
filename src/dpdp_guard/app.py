@@ -212,11 +212,12 @@ def db_url_error(url: str) -> str | None:
     return None
 
 
-def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None):
+def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
     try:
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
                           db_url=db_url, stop=stop, site_settings=site_settings,
+                          mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
                           detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
                           progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
@@ -257,7 +258,13 @@ def _home(request: Request, form=None, errors=None, status=200):
     runnable = [x for x in visible if x["enabled"] and auth.can_source(
         u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])]
     dash = _dashboard(scans, u, visible, runnable)
-    resp = page(request, "index.html", recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(u), schedules=schedules,
+    from . import modes
+    from .scanners.website import limits as web_limits
+    cap = web_limits()["page_cap"]
+    plans = {m: {k: modes.plan(m, kinds, public=k == "public", cap_pages=cap)
+                 for k, kinds in (("public", ["website"]), ("website", ["website"]), ("repo", ["repo"]),
+                                  ("database", ["database"]), ("both", ["website", "repo"]))} for m in modes.MODES}
+    resp = page(request, "index.html", plans=plans, mode_defs=modes.MODES, recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(u), schedules=schedules,
                 form=form or {}, errors=errors or {}, runnable=runnable, idem=uuid.uuid4().hex, dash=dash,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
     resp.status_code = status
@@ -295,17 +302,14 @@ def website_url_error(url: str) -> str | None:
     return None
 
 
-SCAN_SIZES = {"public": (50, 900), "own": (300, 2700)}  # any website / your own website: pages, time limit (s)
 
 
 def website_settings(form) -> tuple[dict, dict]:
     """Approved website settings from a form: page limit (capped), consent journeys, optional notice URL."""
     from .scanners.website import limits, prepare_url
     lim, errors, out = limits(), {}, {}
-    depth = form.get("depth") or ("own" if form.get("scan_type") == "org" else "public" if form.get("scan_type") else "")
-    if depth in SCAN_SIZES:
-        pages, budget = SCAN_SIZES[depth]
-        out["page_limit"], out["time_budget_s"], out["depth"] = min(pages, lim["page_cap"]), budget, depth
+    if form.get("scan_mode"):
+        out["scan_mode"] = form["scan_mode"]  # page and time limits come from the mode (modes.py)
     raw = (form.get("page_limit") or "").strip()  # an explicit page limit overrides the preset
     if raw:
         if not raw.isdigit() or not 1 <= int(raw) <= lim["page_cap"]:
@@ -353,9 +357,13 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
           db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
           db_input: str = Form("fields"), idem: str = Form(""),
           page_limit: str = Form(""), notice_url: str = Form(""), exclude_paths: str = Form(""),
-          accept_journey: str = Form(""), skip_preferences: str = Form(""), scan_type: str = Form("public"), depth: str = Form("")):
+          accept_journey: str = Form(""), skip_preferences: str = Form(""), scan_type: str = Form("public"), depth: str = Form(""),
+          scan_mode: str = Form(""), scan_depth: str = Form(""), confirm_deep: str = Form("")):
+    from . import modes
     form = {"page_limit": page_limit, "notice_url": notice_url, "exclude_paths": exclude_paths,
             "accept_journey": accept_journey, "skip_preferences": skip_preferences, "depth": depth, "scan_type": scan_type}
+    scan_mode = modes.normalise(scan_mode or scan_depth)
+    form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
     scan_type = "public" if mode == "website" and scan_type != "org" else "org"
     form["scan_type"] = scan_type
@@ -364,6 +372,10 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     else:
         user = _need(request, "scan.database" if mode == "database" else "scan.run")
         _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
+    if not modes.allowed(scan_mode, scan_type):
+        raise HTTPException(400, "Deep mode is for your organisation's own sources. Choose Quick or Standard for a public check.")
+    if scan_mode == "deep" and confirm_deep not in ("on", "1", "true"):
+        raise HTTPException(400, "Deep mode reads up to 250 pages or 100,000 files. Confirm the expanded scope to run it.")
     repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
     if mode == "database":
         # Never echo the password or the pasted string back to the page.
@@ -401,9 +413,13 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         from .scanners.database import safe_label
         scan_id = uuid.uuid4().hex[:10]
         label = safe_label(db_url)
-        storage.create_scan(scan_id, "", "", label, db_label=label)
-        storage.audit(user["name"], "scan.start", label)
-        POOL.submit(_work, scan_id, None, None, None, db_url)
+        prior = storage.scan_by_idem(idem)
+        if prior:
+            return RedirectResponse(f"/scan/{prior}", status_code=303)
+        storage.create_scan(scan_id, "", "", label, db_label=label, run_kind="run", initiated_by=user.get("id") or "",
+                            initiator=user["name"], idem=idem, scan_type="org", scan_mode=scan_mode)
+        storage.audit(user["name"], "scan.start", label, f"mode {scan_mode}")
+        POOL.submit(_work, scan_id, None, None, None, db_url, None, scan_mode)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
         repo_url, token = "", None
@@ -435,13 +451,16 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     label = " + ".join(x for x in (repo_url, site_url) if x)
     dup = storage.running_scan("", label)
-    if dup and auth.can_view_scan(user, storage.get_scan(dup)):
+    drow = storage.get_scan(dup) if dup else None
+    if drow and auth.can_view_scan(user, drow) and (drow.get("scan_type") or "org") == scan_type \
+            and (drow.get("scan_mode") or "standard") == scan_mode:  # the same job already running: join it
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     scan_id = uuid.uuid4().hex[:10]
     storage.create_scan(scan_id, repo_url, site_url, label, run_kind="run", initiated_by=user.get("id") or "",
-                        initiator=user["name"], idem=idem, scan_type=scan_type, config_version=json.dumps(web_settings) if web_settings else "")
-    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type})")
-    POOL.submit(_work, scan_id, repo_url or None, token, site_url or None, None, web_settings or None)
+                        initiator=user["name"], idem=idem, scan_type=scan_type, scan_mode=scan_mode,
+                        config_version=json.dumps(web_settings) if web_settings else "")
+    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type}, {scan_mode})")
+    POOL.submit(_work, scan_id, repo_url or None, token, site_url or None, None, web_settings or None, scan_mode)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
 
@@ -948,7 +967,7 @@ def _today_start():
     return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
-def launch(user, sources, kind="run", parent=None):
+def launch(user, sources, kind="run", parent=None, mode=None):
     """Validate every target first, then queue. All-or-nothing (AC-08), duplicate-safe and limited (AC-09)."""
     for s in sources:
         _check_run(user, s)
@@ -965,12 +984,17 @@ def launch(user, sources, kind="run", parent=None):
         storage.create_scan(scan_id, s["target"] if s["kind"] == "repo" else "", s["target"] if s["kind"] == "website" else "",
                             s["name"], db_label=s["target"] if s["kind"] == "database" else "",
                             source_id=s["id"], run_kind=kind, parent_id=parent or "", initiated_by=user.get("id") or "",
-                            initiator=user["name"], config_version=s["version"])
-        storage.audit(user["name"], "scan.start", s["name"], f"{kind} · source {s['id']} v{s['version']}"
+                            initiator=user["name"], config_version=s["version"], scan_mode=modes_normalise(mode))
+        storage.audit(user["name"], "scan.start", s["name"], f"{kind} · source {s['id']} v{s['version']} · {modes_normalise(mode)}"
                       + (f" · parent {parent}" if parent else ""))
         POOL.submit(_work_source, scan_id, s["id"], user.get("id"))
         ids.append(scan_id)
     return ids
+
+
+def modes_normalise(mode):
+    from . import modes
+    return modes.normalise(mode)
 
 
 def _work_source(scan_id, source_id, uid):
@@ -1155,17 +1179,27 @@ async def sources_run(request: Request):
     srcs = [storage.get_source(x) for x in form.getlist("source")]
     if not srcs:
         raise HTTPException(400, "Choose at least one data source")
+    mode = _source_mode(form)
     try:
-        ids = launch(user, srcs)
+        ids = launch(user, srcs, mode=mode)
     except RunRefused as e:
         _refused(e)
     return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/", status_code=303)
 
 
+def _source_mode(form) -> str:
+    from . import modes
+    mode = modes.normalise(form.get("scan_mode"))
+    if mode == "deep" and form.get("confirm_deep") not in ("on", "1", "true"):
+        raise HTTPException(400, "Deep mode reads much more. Confirm the expanded scope to run it.")
+    return mode
+
+
 @app.post("/sources/{sid}/run")
-def source_run(request: Request, sid: str):
+async def source_run(request: Request, sid: str):
+    mode = _source_mode(await request.form())
     try:
-        ids = launch(_user(request), [storage.get_source(sid)])
+        ids = launch(_user(request), [storage.get_source(sid)], mode=mode)
     except RunRefused as e:
         _refused(e)
     return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
@@ -1182,13 +1216,15 @@ def rerun(request: Request, scan_id: str, kind: str):
     if kind == "rescan" and row["status"] == "running":
         raise HTTPException(409, "This scan is still running")
     user = _user(request)
+    mode = row.get("scan_mode") or "standard"
     if row.get("source_id"):
         try:
-            ids = launch(user, [storage.get_source(row["source_id"])], kind, parent=scan_id)
+            ids = launch(user, [storage.get_source(row["source_id"])], kind, parent=scan_id, mode=mode)
         except RunRefused as e:
             _refused(e)
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
-    _need(request, "source.manage")  # a typed target: only roles that may choose targets
+    public = row.get("scan_type") == "public"
+    _need(request, "scan.public_check" if public else "source.manage")  # a typed target: only roles that may choose it
     if row.get("db_label"):
         raise HTTPException(409, "This database scan used a typed password, which is never kept. "
                                  "Register the database as a data source to rescan it.")
@@ -1197,13 +1233,14 @@ def rerun(request: Request, scan_id: str, kind: str):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     new = uuid.uuid4().hex[:10]
     storage.create_scan(new, row["repo_url"], row["site_url"], row["label"], run_kind=kind, parent_id=scan_id,
-                        initiated_by=user.get("id") or "", initiator=user["name"], config_version=row.get("config_version") or "")
+                        initiated_by=user.get("id") or "", initiator=user["name"], config_version=row.get("config_version") or "",
+                        scan_type="public" if public else "org", scan_mode=mode)
     storage.audit(user["name"], "scan.start", row["label"], f"{kind} · parent {scan_id}")
     try:
         prev_settings = json.loads(row.get("config_version") or "{}") if (row.get("config_version") or "").startswith("{") else None
     except ValueError:
         prev_settings = None
-    POOL.submit(_work, new, row["repo_url"] or None, None, row["site_url"] or None, None, prev_settings)
+    POOL.submit(_work, new, row["repo_url"] or None, None, row["site_url"] or None, None, prev_settings, mode)
     return RedirectResponse(f"/scan/{new}", status_code=303)
 
 

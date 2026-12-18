@@ -35,6 +35,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 .typetag{font-size:11px;font-weight:600;color:var(--muted);background:var(--na-bg);border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 .typetag.pub{color:var(--proc);background:var(--proc-bg)}
 .home-cols>.card{margin-top:0}
+.mode-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mode-opt[aria-disabled=true]{opacity:.5;pointer-events:none}
+.plan{margin-top:10px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface-2)}.plan ul{margin:4px 0 0;padding-left:18px}.plan li{margin:2px 0}
+@media (max-width:640px){.mode-opts{grid-template-columns:minmax(0,1fr)}}
 .home-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
 @media (max-width:960px){.home-cols{grid-template-columns:minmax(0,1fr)}.scan-card.compact .owner-q{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.sb-main>.sb-go{margin-top:0;width:100%}.sb-main>.sb-go .btn{width:100%}.dl-line a{margin-left:0}.scan-card.compact .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%}
@@ -120,14 +123,25 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="hint">We open a read-only session, sample up to 100 values per column and keep only counts and masked examples. The password is used once and never stored or logged. Use a replica if you have one.</div>
 </div>{% endif %}
 </div>
-<div class="sb-go"><button class="btn btn-primary btn-lg" type="submit">Start scan
+<div class="sb-go"><button class="btn btn-primary btn-lg" type="submit">Run scan
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button></div>
 </div>
+<fieldset class="field modes" style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:6px">How thorough?</legend>
+<div class="mode-opts" role="radiogroup">{% for key, m in mode_defs.items() %}<label class="owner-opt mode-opt" data-mode="{{ key }}"><input type="radio" name="scan_mode" value="{{ key }}"{% if (form.scan_mode or 'standard') == key %} checked{% endif %}><span><b>{{ m.label }}{% if key == 'standard' %} <span class="xs muted">(default)</span>{% endif %}</b><span class="xs muted">{{ m.summary }}</span></span></label>{% endfor %}</div>
+<label class="small" id="deepconfirm" style="display:flex;gap:8px;margin-top:8px" hidden><input type="checkbox" name="confirm_deep"> I confirm the expanded Deep scope (up to 250 pages, 100,000 files or 1,000 values per column)</label>
+</fieldset>
+<details class="plan" id="plan" open><summary class="small" style="cursor:pointer;font-weight:600">What this scan will do</summary>
+{% for mkey, byk in plans.items() %}{% for kkey, P in byk.items() %}<div class="plan-b" data-plan="{{ mkey }}:{{ kkey }}" hidden>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
+<div><b class="xs lbl">Reads</b><ul class="small">{% for x in P.read %}<li>{{ x }}</li>{% endfor %}</ul></div>
+<div><b class="xs lbl">Never does</b><ul class="small">{% for x in P.skip %}<li>{{ x }}</li>{% endfor %}</ul></div>
+<div><b class="xs lbl">Keeps and shows</b><ul class="small"><li>{{ P.kept }}</li><li>Visible to: {{ P.who }}</li><li>{{ P.credentials }}</li>{% if not P.gate %}<li>No rating or release decision in Quick mode</li>{% endif %}</ul></div>
+</div></div>{% endfor %}{% endfor %}</details>
 <div data-for="website both">
 {% if org_scan %}<fieldset class="field owner-q" data-for="website" style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Is this your organisation's website?</legend>
-<label class="owner-opt"><input type="radio" name="scan_type" value="public"{% if form.scan_type != 'org' %} checked{% endif %}><span><b>No, just check it</b><span class="xs muted">Up to 50 pages, about 10 min. Only you see the result.</span></span></label>
-<label class="owner-opt"><input type="radio" name="scan_type" value="org"{% if form.scan_type == 'org' %} checked{% endif %}><span><b>Yes, it's ours</b><span class="xs muted">Whole site, up to 300 pages. Adds the paperwork checklist and counts in this overview.</span></span></label>
-</fieldset>{% else %}<p class="xs muted" style="margin:8px 0 0">Up to 50 pages, about 10 minutes. Only you see the result.</p>{% endif %}
+<label class="owner-opt"><input type="radio" name="scan_type" value="public"{% if form.scan_type != 'org' %} checked{% endif %}><span><b>No, just check it</b><span class="xs muted">Quick or Standard. Only you see the result, and it never counts in this overview.</span></span></label>
+<label class="owner-opt"><input type="radio" name="scan_type" value="org"{% if form.scan_type == 'org' %} checked{% endif %}><span><b>Yes, it's ours</b><span class="xs muted">Any mode, including Deep. Adds the paperwork checklist and counts in this overview.</span></span></label>
+</fieldset>{% else %}<p class="xs muted" style="margin:8px 0 0">Only you see the result.</p>{% endif %}
 <details id="webopts" style="margin-top:10px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Website scan settings</summary>
 {% if errors.get('page_limit') %}<div class="ferr" id="page_limit_err" role="alert">{{ errors.page_limit }}</div>{% endif %}
 <p class="xs muted" style="margin:8px 0 0">We open public pages over HTTPS like a first-time visitor and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</p>
@@ -171,7 +185,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if D.scored %}
 <div class="grid g4 kpis" aria-label="Headline figures">
 {% set L = D.levels %}{% set tot = D.scored %}
-<a class="card kpi-t" href="#sources" data-stab="sources"><div class="k">Your sources <span>Compliance Score rating</span></div>
+<a class="card kpi-t" href="#sources" data-stab="sources"><div class="k">Your sources <span>by rating</span></div>
 <div class="v">{{ tot }}<small> scored</small></div>
 <div class="dist" aria-hidden="true">{% for lv, c in [('Critical attention','var(--fail)'),('High risk','#c2410c'),('Needs improvement','var(--warn)'),('Limited assessment','var(--na)'),('Good','#4ade80'),('Strong','var(--pass)'),('No score','var(--na-line)')] if L[lv] %}<i style="width:{{ 100 * L[lv] / tot }}%;background:{{ c }}"></i>{% endfor %}</div>
 <div class="s">{% for lv in ['Critical attention','High risk','Needs improvement','Limited assessment','Good','Strong','No score'] if L[lv] %}{{ L[lv] }} {{ lv|lower if lv != 'No score' else 'with no score' }}{{ ' · ' if not loop.last }}{% endfor %}</div></a>
@@ -318,7 +332,16 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     tg.textContent = url ? 'Use separate fields instead' : 'Paste a connection string instead'; });
   const k = document.getElementById('db_kind');
   if (k) k.addEventListener('change', () => { f.db_port.placeholder = k.value === 'mysql' ? '3306' : '5432'; });
-  sync();
+  const plan = () => { const m = f.querySelector('input[name=scan_mode]:checked')?.value || 'standard';
+    const pub = !f.querySelector('input[name=scan_type][value=org]') || (f.querySelector('input[name=scan_type]:checked')?.value !== 'org' && f.mode.value === 'website');
+    const deep = f.querySelector('[data-mode=deep]'), di = deep?.querySelector('input');
+    if (deep) { deep.setAttribute('aria-disabled', pub); deep.title = pub ? 'Deep is for your organisation\'s own sources' : '';
+      if (pub && di.checked) { f.querySelector('input[name=scan_mode][value=standard]').checked = true; return plan(); } }
+    document.getElementById('deepconfirm').hidden = m !== 'deep';
+    const k = f.mode.value === 'website' ? (pub ? 'public' : 'website') : f.mode.value;
+    document.querySelectorAll('[data-plan]').forEach(p => p.hidden = p.dataset.plan !== m + ':' + k); };
+  f.querySelectorAll('input[name=scan_mode],input[name=scan_type],input[name=mode]').forEach(r => r.addEventListener('change', plan));
+  sync(); plan();
 })();
 </script>
 {% endblock %}

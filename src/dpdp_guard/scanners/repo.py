@@ -1,6 +1,7 @@
 """Repository scanner (FR-2): clone, Gitleaks, PII dictionary, pattern checks -> signals."""
 import json
 import os
+import time
 import re
 import shutil
 import subprocess
@@ -99,6 +100,26 @@ def check_size(root: Path):
                 raise ScanError(f"Repository larger than {MAX_REPO_MB} MB (set DPDP_MAX_REPO_MB to raise the limit)")
 
 
+PRIORITY = ("package.json", "requirements", "pyproject", "settings", "config", ".env", "route", "urls", "api",
+            "controller", "view", "handler", "model", "schema", "serializer", "log", "consent", "privacy", "user", "account")
+
+
+def _priority(root: Path, p: Path) -> tuple:
+    """Quick mode reads priority code first: manifests and configuration, request handlers, models, logging."""
+    rel = str(p.relative_to(root)).lower()
+    hit = next((i for i, w in enumerate(PRIORITY) if w in rel), len(PRIORITY))
+    return (hit, rel.count("/"), rel)
+
+
+def select_files(root: Path, max_files: int | None):
+    """The files a mode reads, plus how many supported files were left out by its file limit."""
+    files = list(iter_files(root))
+    if not max_files or len(files) <= max_files:
+        return files, 0
+    files.sort(key=lambda p: _priority(root, p))
+    return files[:max_files], len(files) - max_files
+
+
 def iter_files(root: Path):
     n = 0
     for dp, dns, fns in os.walk(root):
@@ -142,7 +163,7 @@ def _location(value):
     return mask_text(value)
 
 
-def scan_path(root: Path, progress=lambda m: None) -> dict:
+def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None) -> dict:
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
@@ -162,7 +183,13 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
         if len(signals[rule]) < MAX_PER_RULE:
             signals[rule].append({"rule_id": rule, "evidence": evidence})
 
-    for p in iter_files(root):
+    selected, over_limit = select_files(root, max_files)
+    t0 = time.monotonic()
+    timed_out = False
+    for p in selected:
+        if time_budget_s and time.monotonic() - t0 > time_budget_s:
+            timed_out = True
+            break
         rel = str(p.relative_to(root))
         try:
             lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
@@ -239,9 +266,14 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
     sensitive = [c for c in inventory if meta[c].get("sensitive")]
     child = "CHILD" in inventory
 
+    truncated = bool(over_limit or timed_out)
+    unread = set()  # absence cannot be concluded from part of the codebase: Not Tested, never Failed
+
     def absent(rule, flag, condition=True, msg=""):
         if not condition:
             skipped.add(rule)
+        elif truncated and not found[flag]:
+            unread.add(rule)
         elif not found[flag]:
             add(rule, {"file": "(codebase)", "snippet": msg})
 
@@ -264,6 +296,8 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
     for rule, rx in endpoints.items():
         if not api:
             skipped.add(rule)
+        elif truncated and not rx.search(ctx):
+            unread.add(rule)
         elif not rx.search(ctx):
             add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
 
@@ -272,21 +306,25 @@ def scan_path(root: Path, progress=lambda m: None) -> dict:
                  "fields": sorted(v["fields"])[:10], "files": sorted(v["files"])}
                 for c, v in sorted(inventory.items(), key=lambda x: -x[1]["count"])]
     executed = {}
-    if checked_lines:
+    if timed_out:
+        errors.append(f"Time limit of {time_budget_s} s reached: {files_scanned} of {len(selected)} selected files were read")
+    if checked_lines and not truncated:
         executed["CODE-SEC-001"] = f"No validated identifier patterns in {checked_lines} non-empty lines across {files_scanned} files"
     if leaks is not None and files_scanned:
         executed["CODE-SEC-003"] = "Gitleaks completed on the working tree without a match"
     return {
         "executed": executed, "inapplicable": skipped - {"CODE-SEC-003"},
         "signals": [s for v in signals.values() for s in v],
-        "skipped": skipped,
+        "skipped": skipped | unread,
         "errors": errors,
         "inventory": {"pii_fields": inv_list, "sdks": sdks},
-        "stats": {"scope_hash": digest(sorted(paths)), "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
+        "stats": {"scope_hash": digest([sorted(paths), max_files]), "files_limit": max_files, "files_over_limit": over_limit,
+                  "timed_out": timed_out, "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
     }
 
 
-def scan_repo(url: str, token: str | None = None, allow_local: bool = False, progress=lambda m: None) -> dict:
+def scan_repo(url: str, token: str | None = None, allow_local: bool = False, progress=lambda m: None,
+              max_files: int | None = None, time_budget_s: int | None = None) -> dict:
     tmp = tempfile.mkdtemp(prefix="dpdp-repo-")
     try:
         dest = os.path.join(tmp, "repo")
@@ -296,6 +334,6 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False, pro
             clone(url, token, dest)
         check_size(Path(dest))
         progress("Reading code files")
-        return scan_path(Path(dest), progress)
+        return scan_path(Path(dest), progress, max_files, time_budget_s)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
