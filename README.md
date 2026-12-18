@@ -145,7 +145,9 @@ Set these to require sign-in through Keycloak or any OpenID Connect provider (En
 | `DPDP_SESSION_SECRET` | 32+ random characters |
 | `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
 
-Create these roles in the provider (a `dpdp-` prefix is allowed) and assign them to people: `org_admin`, `dpo`, `engineering_lead`, `developer`, `website_owner`, `security_lead`, `auditor`, `executive`. What each role may do is in `src/dpdp_guard/auth.py`. Without these variables the app uses `DPDP_PASSWORD` (one shared login) or, if that is unset too, runs open for local use. Every sign-in, scan, answer, exclusion and evidence decision is in the **Audit log**.
+Your identity provider confirms **who** someone is; DPDP Guard decides **what they may do**. The first person to sign in becomes **Admin**. The Admin invites others under **Users** (top bar) and gives them one or more of five roles: **Admin, Compliance Manager, Engineering Manager, Contributor, Viewer**. Suspensions and role changes apply on the person's next click. Roles set in the provider (`dpdp_admin`, `dpdp_compliance_manager`, `dpdp_engineering_manager`, `dpdp_contributor`, `dpdp_viewer`, or the older names `org_admin`, `dpo`, `engineering_lead`, `security_lead`, `developer`, `website_owner`, `auditor`, `executive`) are used only the first time someone signs in without an invitation. The full permission matrix is in `specs/04-rbac.md` and `src/dpdp_guard/auth.py`.
+
+Without these variables the app uses `DPDP_PASSWORD` (one shared login) or, if that is unset too, runs open for local use; that single user holds Admin, Compliance Manager and Engineering Manager. Every sign-in, scan, answer, exclusion, role change and evidence decision is in the **Audit log**.
 
 ## Project layout (spec-driven)
 | Path | Contents |

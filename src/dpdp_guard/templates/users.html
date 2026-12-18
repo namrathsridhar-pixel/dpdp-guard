@@ -1,0 +1,51 @@
+{% extends "_base.html" %}
+{% block title %}Users and access · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Users and access</span></div>{% endblock %}
+{% block content %}
+<div class="card"><h1>Users and access</h1>
+<p class="muted small">Your identity provider confirms who people are; roles are managed here and apply on the person's next click. Every change is recorded in the audit log.</p>
+{% if single_user %}<div class="callout warn small" style="margin-top:10px">Single sign-on is not configured, so everyone uses one shared login with Admin, Compliance Manager and Engineering Manager roles. Invitations and roles below take effect once single sign-on is on.</div>{% endif %}
+{% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
+
+<h2 style="margin-top:18px">Members</h2>
+<div class="table-wrap" style="margin-top:8px"><table class="table"><thead><tr><th>Person</th><th>Roles</th><th>Status</th><th>Last seen</th><th></th></tr></thead><tbody>
+{% for u in users %}<tr>
+<td><b>{{ u.name }}</b><div class="muted xs">{{ u.email or '' }}</div></td>
+<td>{% if u.id == user.id %}{% for r in u.roles %}{{ role_names[r] }}{{ ', ' if not loop.last }}{% endfor %}<div class="faint xs">You cannot change your own roles</div>
+{% else %}<form method="post" action="/admin/users/{{ u.id }}/roles" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center">
+{% for k, label in role_names.items() %}<label class="small" style="white-space:nowrap"><input type="checkbox" name="role__{{ k }}"{% if k in u.roles %} checked{% endif %}> {{ label }}</label>{% endfor %}
+<button class="btn btn-sm">Save</button></form>{% endif %}</td>
+<td>{% if u.status == 'active' %}<span class="badge st-PASS"><span class="dot"></span>Active</span>{% else %}<span class="badge st-FAIL"><span class="dot"></span>Suspended</span>{% endif %}</td>
+<td class="small nowrap">{{ u.seen }}</td>
+<td class="nowrap">{% if u.id != user.id %}<form method="post" action="/admin/users/{{ u.id }}/status" style="display:inline">
+{% if u.status == 'active' %}<button class="btn-link" name="status" value="suspended">Suspend</button>{% else %}<button class="btn-link" name="status" value="active">Reactivate</button>{% endif %}
+· <button class="btn-link" name="status" value="removed" onclick="return confirm('Remove {{ u.name }} from this organisation?')">Remove</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No one has signed in yet. The first person to sign in becomes Admin.</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2 style="margin-top:22px">Invite someone</h2>
+<form method="post" action="/admin/users/invite" style="margin-top:8px">
+<div class="grid" style="grid-template-columns:1fr 2fr auto;gap:10px;align-items:end">
+<div><label for="email">Work e-mail</label><input class="input" id="email" name="email" type="email" required placeholder="name@company.in"></div>
+<fieldset style="border:0;padding:0;margin:0"><legend class="small" style="margin-bottom:6px">Roles</legend>
+<div style="display:flex;flex-wrap:wrap;gap:4px 12px">{% for k, label in role_names.items() %}<label class="small"><input type="checkbox" name="role__{{ k }}"{% if k == 'contributor' %} checked{% endif %}> {{ label }}</label>{% endfor %}</div></fieldset>
+<button class="btn btn-primary">Invite</button></div>
+<p class="hint">They sign in with single sign-on using this e-mail address. DPDP Guard does not send e-mail yet: tell them to open {{ request_base or 'this site' }} and sign in. Invitations expire after 14 days.</p></form>
+
+{% if invitations %}<h2 style="margin-top:22px">Pending invitations</h2>
+<div class="table-wrap" style="margin-top:8px"><table class="table"><thead><tr><th>E-mail</th><th>Roles</th><th>Invited by</th><th>Expires</th><th></th></tr></thead><tbody>
+{% for i in invitations %}<tr><td>{{ i.email }}</td><td class="small">{% for r in i.roles %}{{ role_names[r] }}{{ ', ' if not loop.last }}{% endfor %}</td><td class="small">{{ i.invited_by }}</td>
+<td class="small nowrap">{{ i.until }}{% if i.expired %} <span class="badge st-FAIL">Expired</span>{% endif %}</td>
+<td class="nowrap"><form method="post" action="/admin/invitations/{{ i.id }}/resend" style="display:inline"><button class="btn-link">Resend</button></form> ·
+<form method="post" action="/admin/invitations/{{ i.id }}/revoke" style="display:inline"><button class="btn-link">Revoke</button></form></td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+
+<h2 style="margin-top:22px">What each role can do</h2>
+<ul class="small" style="margin:8px 0 0;padding-left:18px;line-height:1.6">
+<li><b>Admin</b> — users and access, database hosts, schedules, run scans, exports and the audit log. Cannot approve evidence.</li>
+<li><b>Compliance Manager</b> — applicability profile, evidence review, exceptions, cases, run scans, compliance exports.</li>
+<li><b>Engineering Manager</b> — run and schedule scans, database hosts, exclusions, technical exports (JSON, SARIF).</li>
+<li><b>Contributor</b> — run scans, submit evidence.</li>
+<li><b>Viewer</b> — read-only. No scans, exports or changes.</li></ul>
+</div>
+{% endblock %}

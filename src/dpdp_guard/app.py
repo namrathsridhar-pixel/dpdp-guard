@@ -52,7 +52,13 @@ async def authenticate(request: Request, call_next):
     """Sets request.state.user. OIDC: session from the provider; Basic: one shared login; Open: local use."""
     path = request.url.path
     if AUTH_MODE == "oidc":
-        user = request.session.get("user") if path not in PUBLIC else None
+        user = None
+        if path not in PUBLIC and request.session.get("uid"):
+            # Re-read membership and grants on every request: suspensions and role changes apply at once (BR-13).
+            user = storage.get_user(request.session["uid"])
+            if not user or user["status"] != "active":
+                request.session.clear()
+                return Response("Your access to DPDP Guard has been suspended or removed. Ask an Admin.", status_code=403)
         if not user and path not in PUBLIC:
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
                 request.session["next"] = str(request.url.path)
@@ -103,10 +109,15 @@ if AUTH_MODE == "oidc":
             claims = {**dict(at), **claims}
         except Exception:
             pass  # fall back to roles in the ID token / userinfo
-        user = auth.user_from_claims(claims)
-        if not user["roles"]:
-            return Response("Your account has no DPDP Guard role. Ask your administrator to assign one.", status_code=403)
-        request.session["user"] = user
+        ident = auth.user_from_claims(claims)
+        if not ident.get("sub"):
+            return Response("The identity provider did not return a subject.", status_code=403)
+        try:
+            user, how = storage.sign_in(ident["sub"], ident.get("email"), ident["name"], ident["roles"])
+        except storage.AccessError as e:
+            return Response(str(e), status_code=403)
+        request.session.clear()
+        request.session["uid"] = user["id"]
         storage.audit(user["name"], "login", user.get("email") or "", ",".join(user["roles"]))
         return RedirectResponse(request.session.pop("next", "/"), status_code=303)
 
@@ -394,7 +405,8 @@ def _download(data, media, name):
 
 
 @app.get("/scan/{scan_id}/report.json")
-def report_json(scan_id: str):
+def report_json(request: Request, scan_id: str):
+    _need(request, "report.technical")
     r = _done(scan_id)["report"]
     r["assessment"] = _assess(r)
     return _download(json.dumps(public_json(r), indent=2, default=list),
@@ -402,13 +414,15 @@ def report_json(scan_id: str):
 
 
 @app.get("/scan/{scan_id}/report.sarif")
-def report_sarif(scan_id: str):
+def report_sarif(request: Request, scan_id: str):
+    _need(request, "report.technical")
     return _download(json.dumps(to_sarif(_done(scan_id)["report"]), indent=2), "application/sarif+json",
                      f"dpdp-guard-{scan_id}.sarif")
 
 
 @app.get("/scan/{scan_id}/report.pdf")
-def report_pdf(scan_id: str):
+def report_pdf(request: Request, scan_id: str):
+    _need(request, "report.pdf")
     row = _done(scan_id)
     r = row["report"]
     r["assessment"] = _assess(r)  # evidence changes after the scan, so the PDF is rendered fresh
@@ -448,7 +462,7 @@ def pack_public_key():
 # ---------------- Scheduled scans and alerts (Step 19) ----------------
 @app.post("/scan/{scan_id}/schedule")
 def schedule_scan(request: Request, scan_id: str, every_days: int = Form(7)):
-    user = _need(request, "scan.run")
+    user = _need(request, "scan.schedule")
     row = _done(scan_id)
     if row.get("db_label"):
         raise HTTPException(400, "Database scans cannot be scheduled from the web app: the connection string is never stored. "
@@ -461,7 +475,7 @@ def schedule_scan(request: Request, scan_id: str, every_days: int = Form(7)):
 
 @app.post("/schedules/{sid}/delete")
 def schedule_delete(request: Request, sid: str):
-    user = _need(request, "scan.run")
+    user = _need(request, "scan.schedule")
     storage.delete_schedule(sid, user["name"])
     return RedirectResponse("/#schedules", status_code=303)
 
@@ -701,6 +715,61 @@ async def outbox_decide(request: Request, oid: str):
     storage.set_outbox(oid, status=status, approved_by=user["name"], approved_at=time.time(), result=result)
     storage.case_event(ob["case_id"], user["name"], f"action.{status}", f"ticket: {result}")
     return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
+
+
+# ---------------- Users and access (RBAC phase 1) ----------------
+@app.get("/admin/users", response_class=HTMLResponse)
+def admin_users(request: Request):
+    _need(request, "users.manage")
+    users = storage.list_users()
+    for u in users:
+        u["seen"] = datetime.fromtimestamp(u["last_seen"]).strftime("%d %b %Y %H:%M") if u.get("last_seen") else "—"
+    invs = storage.list_invitations()
+    for i in invs:
+        i["until"] = datetime.fromtimestamp(i["expires_at"]).strftime("%d %b %Y")
+    return page(request, "users.html", users=users, invitations=invs, error=request.query_params.get("error", ""),
+                single_user=AUTH_MODE != "oidc")
+
+
+def _roles_from_form(form) -> list[str]:
+    return [r for r in auth.ROLES if form.get(f"role__{r}")]
+
+
+def _admin_action(request: Request, fn):
+    try:
+        fn()
+    except storage.AccessError as e:
+        from urllib.parse import quote
+        return RedirectResponse("/admin/users?error=" + quote(str(e)), status_code=303)
+    return RedirectResponse("/admin/users", status_code=303)
+
+
+@app.post("/admin/users/invite")
+async def admin_invite(request: Request):
+    actor = _need(request, "users.manage")
+    form = await request.form()
+    return _admin_action(request, lambda: storage.invite(form.get("email", ""), _roles_from_form(form), actor))
+
+
+@app.post("/admin/users/{uid}/roles")
+async def admin_roles(request: Request, uid: str):
+    actor = _need(request, "users.manage")
+    form = await request.form()
+    return _admin_action(request, lambda: storage.set_user_roles(uid, _roles_from_form(form), actor))
+
+
+@app.post("/admin/users/{uid}/status")
+def admin_status(request: Request, uid: str, status: str = Form(...)):
+    actor = _need(request, "users.manage")
+    return _admin_action(request, lambda: storage.set_user_status(uid, status, actor))
+
+
+@app.post("/admin/invitations/{iid}/{action}")
+def admin_invitation(request: Request, iid: str, action: str):
+    actor = _need(request, "users.manage")
+    if action not in ("resend", "revoke"):
+        raise HTTPException(404)
+    return _admin_action(request, lambda: storage.update_invitation(iid, action, actor))
 
 
 # ---------------- Allowed database hosts (UI) ----------------

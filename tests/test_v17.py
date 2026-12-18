@@ -89,11 +89,11 @@ def test_gate_blocks_only_confirmed(demo):
 
 def test_roles_from_keycloak_claims():
     u = auth.user_from_claims({"preferred_username": "asha", "realm_access": {"roles": ["dpdp-dpo", "offline_access"]}})
-    assert u["roles"] == ["dpo"] and auth.can(u, "evidence.review") and auth.can(u, "scan.database")
-    dev = auth.user_from_claims({"sub": "x", "realm_access": {"roles": ["developer"]}})
+    assert u["roles"] == ["compliance_manager"] and auth.can(u, "evidence.review") and auth.can(u, "scan.database")
+    dev = auth.user_from_claims({"sub": "x", "realm_access": {"roles": ["developer"]}})  # legacy name -> Contributor
     assert auth.can(dev, "scan.run") and not auth.can(dev, "evidence.review") and not auth.can(dev, "finding.exclude")
-    aud = auth.user_from_claims({"sub": "y", "realm_access": {"roles": ["auditor"]}})
-    assert auth.can(aud, "audit.view") and not auth.can(aud, "scan.run")
+    aud = auth.user_from_claims({"sub": "y", "realm_access": {"roles": ["dpdp_viewer"]}})
+    assert not auth.can(aud, "scan.run") and not auth.can(aud, "report.pdf") and not auth.can(aud, "audit.view")
 
 
 @pytest.fixture
@@ -146,6 +146,7 @@ def test_permissions_enforced(client, monkeypatch, demo):
     assert c.post("/setup", data={"sdf": "yes"}).status_code == 403
     assert c.post("/scan/s2/exclude", data={"rule_id": "CODE-SEC-001", "reason": "test data only"}).status_code == 403
     assert c.get("/audit").status_code == 403
+    assert c.get("/admin/users").status_code == 403
     assert c.post("/evidence/B1", data={"kind": "risk", "note": "long enough reason", "expires_at": "2099-01-01"}).status_code == 403
 
 

@@ -1,44 +1,57 @@
-"""Sign-in and roles (Step 16).
+"""Sign-in, roles and the single permission policy (RBAC phase 1, specs/04-rbac.md).
 
-Three modes, picked from the environment:
+Sign-in modes, picked from the environment:
   OIDC   - DPDP_OIDC_ISSUER, DPDP_OIDC_CLIENT_ID, DPDP_OIDC_CLIENT_SECRET, DPDP_SESSION_SECRET are set.
-           Works with Keycloak (recommended) or any OpenID Connect provider (Entra ID, Okta, Google).
-           Roles come from the token claim DPDP_OIDC_ROLES_CLAIM (default realm_access.roles).
-  Basic  - DPDP_PASSWORD is set: one shared login with the Org admin role (small installs).
-  Open   - neither is set: local use only; the user is "local" with the Org admin role.
+           The identity provider (Keycloak, Entra ID, Okta, Google) proves who the person is.
+           DPDP Guard stores who may do what: users, role grants and invitations live in its own database
+           and are re-read on every request, so suspensions and role changes apply immediately.
+  Basic  - DPDP_PASSWORD is set: one shared login (small installs).
+  Open   - neither is set: local use only.
+In Basic and Open mode the single user holds Admin, Compliance Manager and Engineering Manager so that
+every feature can be tried; independent review cannot be enforced with one shared identity.
 
-Roles follow the personas in docs/strategy/ai-model-and-sso.md. A provider role may be written
-exactly (dpo) or with a prefix (dpdp-dpo, dpdp_dpo).
+Five roles (RBAC requirements v1.1). Each grant has a scope: organisation, source or assignment.
+Phase 1 evaluates organisation-scope grants; source and assignment scopes are stored and are
+enforced from phase 2 (data sources) and phase 3 (assignments).
 """
 from __future__ import annotations
 
 import os
 
-ROLES = {
-    "org_admin": "Org admin",
-    "dpo": "DPO",
-    "engineering_lead": "Engineering lead",
-    "developer": "Developer",
-    "website_owner": "Website owner",
-    "security_lead": "Security lead",
-    "auditor": "Auditor",
-    "executive": "Executive",
-}
+ADMIN, CM, EM, CONTRIB, VIEWER = "admin", "compliance_manager", "engineering_manager", "contributor", "viewer"
 
+ROLES = {ADMIN: "Admin", CM: "Compliance Manager", EM: "Engineering Manager", CONTRIB: "Contributor", VIEWER: "Viewer"}
+
+# Earlier role names (v1.8-v1.9) keep working in identity-provider claims during migration.
+LEGACY = {"org_admin": ADMIN, "dpo": CM, "engineering_lead": EM, "security_lead": EM,
+          "developer": CONTRIB, "website_owner": CONTRIB, "auditor": VIEWER, "executive": VIEWER}
+
+EXEC = {ADMIN, CM, EM, CONTRIB}  # BR-21: may run first scans, rescans and retries
+APPROVER_ROLES = {CM, EM}        # BR-07: an Admin cannot grant these to themselves
+
+# The default policy from the permission matrix, for features that exist today.
 PERMISSIONS = {
-    "scan.run": {"org_admin", "dpo", "engineering_lead", "developer", "website_owner", "security_lead"},
-    "scan.database": {"org_admin", "dpo", "security_lead", "engineering_lead"},
-    "finding.not_issue": {"org_admin", "dpo", "engineering_lead", "developer", "security_lead", "website_owner"},
-    "finding.exclude": {"org_admin", "dpo", "engineering_lead", "security_lead"},
-    "profile.edit": {"org_admin", "dpo"},
-    "settings.databases": {"org_admin", "security_lead"},
-    "evidence.submit": {"org_admin", "dpo", "engineering_lead", "developer", "website_owner", "security_lead"},
-    "evidence.attest": {"org_admin", "dpo", "engineering_lead", "security_lead", "website_owner"},
-    "evidence.review": {"org_admin", "dpo"},
-    "risk.accept": {"org_admin", "dpo", "executive"},
-    "case.manage": {"org_admin", "dpo", "security_lead"},
-    "pack.export": {"org_admin", "dpo", "auditor", "executive"},
-    "audit.view": {"org_admin", "dpo", "auditor"},
+    # Scanning (3.2)
+    "scan.run": EXEC,
+    "scan.database": EXEC,
+    "scan.schedule": {ADMIN, EM},
+    "settings.databases": {ADMIN, EM},          # allowed database hosts (data sources from phase 2)
+    # Compliance and remediation (3.3)
+    "profile.edit": {CM},                       # determine applicability
+    "finding.not_issue": {CM, EM},              # request a false-positive exclusion
+    "finding.exclude": {CM, EM},
+    "evidence.submit": {CM, EM, CONTRIB},
+    "evidence.attest": {CM, EM},
+    "evidence.review": {CM},                    # approve, reject or return evidence
+    "risk.accept": {CM},                        # exceptions
+    "case.manage": {CM},                        # privacy operations: rights, grievance, breach
+    # Reports and audit (3.4)
+    "report.pdf": {ADMIN, CM, EM},
+    "report.technical": {EM},                   # JSON and SARIF
+    "pack.export": {ADMIN, CM},
+    "audit.view": {ADMIN, CM},
+    # Organisation and administration (3.1)
+    "users.manage": {ADMIN},
 }
 
 
@@ -59,27 +72,36 @@ def _claim(token: dict, path: str):
     return cur
 
 
+def normalise_role(r: str) -> str | None:
+    r = str(r).lower().replace("-", "_").removeprefix("dpdp_")
+    return r if r in ROLES else LEGACY.get(r)
+
+
 def roles_from_claims(claims: dict) -> list[str]:
     raw = _claim(claims, os.environ.get("DPDP_OIDC_ROLES_CLAIM", "realm_access.roles")) or []
     if isinstance(raw, str):
         raw = raw.replace(",", " ").split()
     out = []
     for r in raw:
-        r = str(r).lower().replace("-", "_")
-        r = r.removeprefix("dpdp_")
-        if r in ROLES and r not in out:
-            out.append(r)
+        n = normalise_role(r)
+        if n and n not in out:
+            out.append(n)
     return out
 
 
 def user_from_claims(claims: dict) -> dict:
     return {"name": claims.get("name") or claims.get("preferred_username") or claims.get("email") or claims.get("sub"),
-            "email": claims.get("email"), "sub": claims.get("sub"), "roles": roles_from_claims(claims)}
+            "email": (claims.get("email") or "").lower() or None, "sub": claims.get("sub"),
+            "roles": roles_from_claims(claims), "status": "active"}
 
 
 def can(user: dict | None, perm: str) -> bool:
-    return bool(user) and bool(set(user.get("roles", [])) & PERMISSIONS.get(perm, set()))
+    """The one policy check used by pages, APIs, downloads and background jobs (BR-17, BR-18)."""
+    if not user or user.get("status", "active") != "active":
+        return False
+    return bool(set(user.get("roles", [])) & PERMISSIONS.get(perm, set()))
 
 
 def local_user(name="local") -> dict:
-    return {"name": name, "email": None, "sub": name, "roles": ["org_admin"]}
+    return {"id": None, "name": name, "email": None, "sub": name, "roles": [ADMIN, CM, EM], "status": "active",
+            "org_id": "default", "single_user": True}

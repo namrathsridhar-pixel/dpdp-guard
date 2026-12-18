@@ -4,6 +4,7 @@ import os
 import sqlite3
 import threading
 import time
+import uuid
 from pathlib import Path
 
 DB_PATH = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
@@ -37,6 +38,16 @@ CREATE TABLE IF NOT EXISTS outbox(
   approved_by TEXT, approved_at REAL, result TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   at REAL, actor TEXT, action TEXT, target TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS orgs(id TEXT PRIMARY KEY, name TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS users(
+  id TEXT PRIMARY KEY, org_id TEXT, sub TEXT, email TEXT, name TEXT, status TEXT, created_at REAL, last_seen REAL);
+CREATE UNIQUE INDEX IF NOT EXISTS users_sub ON users(org_id, sub);
+CREATE TABLE IF NOT EXISTS grants(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, org_id TEXT, role TEXT, scope_type TEXT, scope_id TEXT,
+  active INTEGER, granted_by TEXT, granted_at REAL);
+CREATE TABLE IF NOT EXISTS invitations(
+  id TEXT PRIMARY KEY, org_id TEXT, email TEXT, roles TEXT, status TEXT, invited_by TEXT, created_at REAL,
+  sent_at REAL, expires_at REAL);
 CREATE TABLE IF NOT EXISTS suppressions(
   fingerprint TEXT PRIMARY KEY, rule_id TEXT, target_key TEXT, reason TEXT, created_at REAL);
 """
@@ -62,6 +73,11 @@ def db():
             _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
+        # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
+        for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
+            if "org_id" not in {r[1] for r in _db.execute(f"PRAGMA table_info({t})")}:
+                _db.execute(f"ALTER TABLE {t} ADD COLUMN org_id TEXT DEFAULT 'default'")
+        _db.execute("INSERT OR IGNORE INTO orgs VALUES('default','My organisation',?)", (time.time(),))
         _db.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
         _db.commit()
     return _db
@@ -114,7 +130,7 @@ def previous_scan(repo_url, site_url, before, db_label=""):
 
 
 def add_suppression(fingerprint, rule_id, target_key, reason):
-    _exec("INSERT OR REPLACE INTO suppressions VALUES(?,?,?,?,?)", (fingerprint, rule_id, target_key, reason, time.time()))
+    _exec("INSERT OR REPLACE INTO suppressions VALUES(?,?,?,?,?,'default')", (fingerprint, rule_id, target_key, reason, time.time()))
 
 
 def suppressions():
@@ -135,7 +151,7 @@ def log_step(scan_id, step, state):
 
 # ---------------- Organisation profile, evidence, audit (Steps 15, 16, 18) ----------------
 def audit(actor, action, target, detail=""):
-    _exec("INSERT INTO audit VALUES(?,?,?,?,?)", (time.time(), actor or "anonymous", action, target, detail[:500]))
+    _exec("INSERT INTO audit VALUES(?,?,?,?,?,'default')", (time.time(), actor or "anonymous", action, target, detail[:500]))
 
 
 def audit_log(limit=200):
@@ -154,7 +170,7 @@ def answers():
 
 
 def set_answer(key, value, note, actor):
-    _exec("INSERT OR REPLACE INTO profile VALUES(?,?,?,?,?)", (key, value, note, actor, time.time()))
+    _exec("INSERT OR REPLACE INTO profile VALUES(?,?,?,?,?,'default')", (key, value, note, actor, time.time()))
     audit(actor, "profile.set", key, f"{value} {note or ''}".strip())
 
 
@@ -203,7 +219,7 @@ def get_evidence(eid):
 def add_schedule(repo_url, site_url, label, every_days, actor):
     import uuid
     sid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO schedules VALUES(?,?,?,?,?,?,?,?,?)",
+    _exec("INSERT INTO schedules VALUES(?,?,?,?,?,?,?,?,?,'default')",
           (sid, repo_url or "", site_url or "", label, every_days, time.time() + every_days * 86400, None, actor, time.time()))
     audit(actor, "schedule.add", label, f"every {every_days} days")
     return sid
@@ -240,7 +256,7 @@ def latest_scans_per_target():
 def add_case(rec, actor):
     import uuid
     cid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?)",
+    _exec("INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
           (cid, rec["type"], rec["title"], "open", rec["opened_at"], rec.get("aware_at"), rec.get("due_at"),
            json.dumps(rec.get("data", {})), actor, None))
     case_event(cid, actor, "opened", rec["title"])
@@ -286,7 +302,7 @@ def list_cases(open_only=False):
 def add_outbox(case_id, channel, payload, actor):
     import uuid
     oid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?)",
+    _exec("INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
           (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None))
     case_event(case_id, actor, "action.requested", f"{channel}: {payload.get('summary', '')}")
     return oid
@@ -319,10 +335,173 @@ def list_db_hosts():
 
 
 def add_db_host(host, note, actor):
-    _exec("INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?)", (host, note, actor, time.time()))
+    _exec("INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?,'default')", (host, note, actor, time.time()))
     audit(actor, "dbhost.allow", host, note or "")
 
 
 def remove_db_host(host, actor):
     _exec("DELETE FROM db_hosts WHERE host=?", (host,))
     audit(actor, "dbhost.remove", host)
+
+
+# ---------------- Users, role grants and invitations (RBAC phase 1) ----------------
+from .auth import ROLES as _ROLES, normalise_role  # noqa: E402
+
+
+class AccessError(ValueError):
+    """A change refused by a business rule (shown to the Admin as is)."""
+
+
+def _grants(user_id):
+    return [dict(r) for r in db().execute(
+        "SELECT * FROM grants WHERE user_id=? AND active=1 ORDER BY id", (user_id,)).fetchall()]
+
+
+def _with_roles(row):
+    if not row:
+        return None
+    u = dict(row)
+    u["grants"] = _grants(u["id"])
+    u["roles"] = sorted({g["role"] for g in u["grants"] if g["scope_type"] == "org"})
+    return u
+
+
+def get_user(user_id, org_id="default"):
+    with _lock:
+        return _with_roles(db().execute("SELECT * FROM users WHERE id=? AND org_id=?", (user_id, org_id)).fetchone())
+
+
+def list_users(org_id="default"):
+    with _lock:
+        rows = db().execute("SELECT * FROM users WHERE org_id=? AND status!='removed' ORDER BY name", (org_id,)).fetchall()
+        return [_with_roles(r) for r in rows]
+
+
+def _active_admins(org_id, excluding=None):
+    return db().execute(
+        "SELECT COUNT(DISTINCT u.id) FROM users u JOIN grants g ON g.user_id=u.id AND g.active=1 AND g.role='admin' "
+        "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ?", (org_id, excluding)).fetchone()[0]
+
+
+def _set_roles(user_id, org_id, roles, actor):
+    db().execute("UPDATE grants SET active=0 WHERE user_id=? AND scope_type='org' AND active=1", (user_id,))
+    for r in roles:
+        db().execute("INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
+                     "VALUES(?,?,?,'org',?,1,?,?)", (user_id, org_id, r, org_id, actor, time.time()))
+
+
+def sign_in(sub, email, name, idp_roles, org_id="default"):
+    """Find or create the member for a verified identity. Returns (user, how) or raises AccessError.
+
+    BR-01: the first person to sign in to an empty organisation becomes Admin.
+    Otherwise a pending invitation for the e-mail address, or roles set in the identity provider, grant access.
+    """
+    email = (email or "").lower() or None
+    with _lock:
+        row = db().execute("SELECT * FROM users WHERE org_id=? AND sub=?", (org_id, sub)).fetchone()
+        if row:
+            if row["status"] != "active":
+                raise AccessError("Your access to this organisation is suspended or removed. Ask an Admin.")
+            db().execute("UPDATE users SET last_seen=?, name=?, email=COALESCE(?,email) WHERE id=?",
+                         (time.time(), name, email, row["id"]))
+            db().commit()
+            return _with_roles(db().execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()), "existing"
+        first = db().execute("SELECT COUNT(*) FROM users WHERE org_id=?", (org_id,)).fetchone()[0] == 0
+        inv = None
+        if email:
+            inv = db().execute("SELECT * FROM invitations WHERE org_id=? AND email=? AND status='pending' AND expires_at>? "
+                               "ORDER BY created_at DESC", (org_id, email, time.time())).fetchone()
+        if first:
+            roles, how = ["admin"], "first_user"
+        elif inv:
+            roles, how = json.loads(inv["roles"]), "invitation"
+        elif idp_roles and {r for r in (normalise_role(x) for x in idp_roles) if r}:
+            roles, how = sorted({r for r in (normalise_role(x) for x in idp_roles) if r}), "identity_provider"
+        else:
+            raise AccessError("You have no access to DPDP Guard yet. Ask an Admin to invite you.")
+        uid = uuid.uuid4().hex[:12]
+        db().execute("INSERT INTO users VALUES(?,?,?,?,?,'active',?,?)", (uid, org_id, sub, email, name, time.time(), time.time()))
+        _set_roles(uid, org_id, roles, {"first_user": "system", "invitation": inv["invited_by"] if inv else "",
+                                         "identity_provider": "identity provider"}[how])
+        if inv:
+            db().execute("UPDATE invitations SET status='accepted' WHERE id=?", (inv["id"],))
+        db().commit()
+    audit(name, "user.joined", email or sub, f"{how}: {','.join(roles)}")
+    return get_user(uid, org_id), how
+
+
+def set_user_roles(user_id, roles, actor, org_id="default"):
+    """BR-03 last Admin, BR-07 no self-change of roles. Runs under one lock, so concurrent requests are safe."""
+    roles = sorted(set(roles) & set(_ROLES))
+    if not roles:
+        raise AccessError("Choose at least one role, or remove the user instead.")
+    with _lock:
+        u = _with_roles(db().execute("SELECT * FROM users WHERE id=? AND org_id=?", (user_id, org_id)).fetchone())
+        if not u:
+            raise AccessError("No such user.")
+        if actor.get("id") == user_id:
+            raise AccessError("You cannot change your own roles. Ask another Admin.")
+        if "admin" in u["roles"] and "admin" not in roles and _active_admins(org_id, user_id) == 0:
+            raise AccessError("This is the last active Admin. Make someone else Admin first.")
+        _set_roles(user_id, org_id, roles, actor["name"])
+        db().commit()
+    audit(actor["name"], "user.roles", u["email"] or u["name"], f"{','.join(u['roles'])} -> {','.join(roles)}")
+
+
+def set_user_status(user_id, status, actor, org_id="default"):
+    if status not in ("active", "suspended", "removed"):
+        raise AccessError("Unknown status.")
+    with _lock:
+        u = _with_roles(db().execute("SELECT * FROM users WHERE id=? AND org_id=?", (user_id, org_id)).fetchone())
+        if not u:
+            raise AccessError("No such user.")
+        if actor.get("id") == user_id:
+            raise AccessError("You cannot suspend or remove yourself.")
+        if status != "active" and "admin" in u["roles"] and _active_admins(org_id, user_id) == 0:
+            raise AccessError("This is the last active Admin. Make someone else Admin first.")
+        db().execute("UPDATE users SET status=? WHERE id=?", (status, user_id))
+        if status == "removed":
+            db().execute("UPDATE grants SET active=0 WHERE user_id=?", (user_id,))
+        db().commit()
+    audit(actor["name"], f"user.{status}", u["email"] or u["name"])
+
+
+def invite(email, roles, actor, org_id="default", days=14):
+    email = (email or "").strip().lower()
+    if "@" not in email or len(email) > 254:
+        raise AccessError("Enter a valid e-mail address.")
+    roles = sorted(set(roles) & set(_ROLES))
+    if not roles:
+        raise AccessError("Choose at least one role.")
+    with _lock:
+        if db().execute("SELECT 1 FROM users WHERE org_id=? AND email=? AND status!='removed'", (org_id, email)).fetchone():
+            raise AccessError("This person is already a member. Change their roles instead.")
+        db().execute("UPDATE invitations SET status='revoked' WHERE org_id=? AND email=? AND status='pending'", (org_id, email))
+        iid = uuid.uuid4().hex[:12]
+        now = time.time()
+        db().execute("INSERT INTO invitations VALUES(?,?,?,?,'pending',?,?,?,?)",
+                     (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400))
+        db().commit()
+    audit(actor["name"], "invitation.sent", email, ",".join(sorted(set(roles))))
+    return iid
+
+
+def list_invitations(org_id="default"):
+    with _lock:
+        rows = db().execute("SELECT * FROM invitations WHERE org_id=? AND status='pending' ORDER BY created_at DESC",
+                            (org_id,)).fetchall()
+    return [{**dict(r), "roles": json.loads(r["roles"]), "expired": r["expires_at"] < time.time()} for r in rows]
+
+
+def update_invitation(iid, action, actor, org_id="default", days=14):
+    with _lock:
+        inv = db().execute("SELECT * FROM invitations WHERE id=? AND org_id=? AND status='pending'", (iid, org_id)).fetchone()
+        if not inv:
+            raise AccessError("This invitation is no longer pending.")
+        if action == "revoke":
+            db().execute("UPDATE invitations SET status='revoked' WHERE id=?", (iid,))
+        else:
+            now = time.time()
+            db().execute("UPDATE invitations SET sent_at=?, expires_at=? WHERE id=?", (now, now + days * 86400, iid))
+        db().commit()
+    audit(actor["name"], f"invitation.{'revoked' if action == 'revoke' else 'resent'}", inv["email"])
