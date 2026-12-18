@@ -585,7 +585,10 @@ def progress_pct(row) -> int:
     done = sum(STEP_WEIGHT.get(x, 1) for i, x in enumerate(steps) if log.get(x) or i < pos)  # earlier steps are finished
     if cur in steps and not log.get(cur):
         m = re.search(r"page (\d+) of (\d+)", row.get("detail") or "")
-        part = int(m[1]) / max(int(m[2]), 1) if m and cur == "Crawling website" else 0.3
+        if cur == "Crawling website":  # count page by page; nothing until the first page is done
+            part = (int(m[1]) - 1) / max(int(m[2]), 1) if m else 0
+        else:
+            part = 0.3
         done += STEP_WEIGHT.get(cur, 1) * min(part, 0.95)
     return max(1 if cur != "Queued" else 0, min(99, round(100 * done / total)))
 
