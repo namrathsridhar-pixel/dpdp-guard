@@ -21,11 +21,8 @@
 <button class="btn" style="margin-top:12px">Save as version {{ s.version + 1 }}</button></form>
 <form method="post" action="/sources/{{ s.id }}/enabled" style="margin-top:12px"><input type="hidden" name="enabled" value="{{ 0 if s.enabled else 1 }}"><button class="btn-link">{{ 'Disable this source' if s.enabled else 'Enable this source' }}</button></form></details>{% endif %}
 
-{% if can('scan.schedule') %}<details class="card section disclosure"><summary>Schedule</summary>
-{% for x in schedules %}<p class="small">Every {{ x.every_days }} days, owned by {{ x.created_by }} <form method="post" action="/schedules/{{ x.id }}/delete" style="display:inline"><button class="btn-link">Stop</button></form></p>{% endfor %}
-<form method="post" action="/sources/{{ s.id }}/schedule" style="display:flex;gap:8px;align-items:center;margin-top:8px"><label for="every">Repeat</label>
-<select class="input" id="every" name="every_days" style="width:auto"><option value="1">Daily</option><option value="7" selected>Weekly</option><option value="30">Monthly</option></select><button class="btn btn-sm">Add schedule</button></form>
-<p class="hint">Scheduled runs use your authority, checked again each time they start.</p></details>{% endif %}
+{% if schedules and can('scan.schedule') %}<div class="callout warn section"><div><b>Scheduled scans are switched off.</b> {{ schedules|length }} earlier schedule{{ 's' if schedules|length != 1 }} for this source will never run. Scans are started by a person with Run scan.
+{% for x in schedules %}<form method="post" action="/schedules/{{ x.id }}/delete" style="display:inline"> <button class="btn-link">Remove the every-{{ x.every_days }}-days schedule</button></form>{% endfor %}</div></div>{% endif %}
 
 {% if can('source.grant') %}<details class="card section disclosure"><summary>Source access</summary>
 <p class="muted small wrap">Roles across the organisation already apply. Give someone access to this source only.</p>

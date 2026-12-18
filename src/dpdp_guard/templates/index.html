@@ -214,8 +214,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% for a in atts[:10] %}<div class="att"><i style="background:{{ {'bad':'var(--fail)','warn':'var(--warn)','info':'var(--brand)'}[a.level] }}" aria-hidden="true"></i><span>{% if a.href %}<a href="{{ a.href }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</span></div>
 {% else %}<div class="empty" style="padding:22px 8px"><div class="big">Nothing needs attention</div>No running, failed or partial scans, and no evidence or cases due.</div>{% endfor %}
 {% if atts|length > 10 %}<p class="xs muted" style="margin-top:8px">{{ atts|length - 10 }} more not shown.</p>{% endif %}
-{% if schedules and can('scan.schedule') %}<h3 style="margin-top:16px">Scheduled scans</h3>
-{% for x in schedules %}<div class="att"><i style="background:var(--na-line)" aria-hidden="true"></i><span style="flex:1">{{ x.label }} <span class="muted xs">· every {{ x.every_days }} day{{ 's' if x.every_days != 1 }} · next {{ x.next }}</span></span><form method="post" action="/schedules/{{ x.id }}/delete"><button class="btn-link">Stop</button></form></div>{% endfor %}{% endif %}
+{% if schedules and can('scan.schedule') %}<div class="att"><i style="background:var(--warn)" aria-hidden="true"></i><span>Scheduled scans are switched off. {{ schedules|length }} earlier schedule{{ 's' if schedules|length != 1 }} will never run{% for x in schedules %} · {{ x.label }} <form method="post" action="/schedules/{{ x.id }}/delete" style="display:inline"><button class="btn-link">Remove</button></form>{% endfor %}</span></div>{% endif %}
 </div>
 </div>
 {% endif %}

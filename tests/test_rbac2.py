@@ -64,7 +64,7 @@ def test_ac07_em_configures_credentials_hidden(env, org):
     assert em.post(f"/sources/{org['db']}/edit", data={"name": "Orders DB", "db_kind": "postgresql", "host": "db.internal",
                                                        "database": "orders", "user": "reader", "secret": "x"},
                    follow_redirects=False).headers["location"].count("error=") == 1   # only Admin sets credentials
-    assert em.post(f"/sources/{org['site']}/schedule", data={"every_days": "7"}, follow_redirects=False).status_code == 303
+    assert em.post(f"/sources/{org['site']}/schedule", data={"every_days": "7"}, follow_redirects=False).status_code == 410
     for path in (f"/sources/{org['db']}", "/sources"):
         assert "S3cret" not in em.get(path).text
     admin = as_user(env, org["admin"]["id"])

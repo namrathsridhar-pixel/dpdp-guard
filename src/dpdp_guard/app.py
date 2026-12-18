@@ -669,68 +669,24 @@ def pack_public_key():
     return Response(pack.public_pem(), media_type="application/x-pem-file")
 
 
-# ---------------- Scheduled scans and alerts (Step 19) ----------------
+# ---------------- Manual scans only (spec RUN-02, T03) ----------------
+# Scheduled scanning is retired: no background thread, no new schedules and no replay of old rows after an upgrade
+# or a restart. Existing schedule rows stay stored, disabled, for migration review and can be removed.
+RETIRED = "Scheduled scans are switched off. Every scan is started by a person: open the source and choose Run scan."
+
+
 @app.post("/scan/{scan_id}/schedule")
-def schedule_scan(request: Request, scan_id: str, every_days: int = Form(7)):
-    user = _need(request, "scan.schedule")
-    row = _done(scan_id, request)
-    if row.get("db_label"):
-        raise HTTPException(400, "Database scans cannot be scheduled from the web app: the connection string is never stored. "
-                                 "Schedule the command-line scan in your own job runner instead.")
-    if not 1 <= every_days <= 90:
-        raise HTTPException(400, "Choose between 1 and 90 days")
-    storage.add_schedule(row["repo_url"], row["site_url"], row["label"], every_days, user["name"])
-    return RedirectResponse("/#schedules", status_code=303)
+def schedule_scan(request: Request, scan_id: str):
+    _need(request, "scan.schedule")
+    _scan(request, scan_id)
+    raise HTTPException(410, RETIRED)
 
 
 @app.post("/schedules/{sid}/delete")
 def schedule_delete(request: Request, sid: str):
     user = _need(request, "scan.schedule")
     storage.delete_schedule(sid, user["name"])
-    return RedirectResponse("/#schedules", status_code=303)
-
-
-def run_due_schedules():
-    """Start every due scheduled scan (public repositories and websites only; no stored secrets)."""
-    started = []
-    for sch in storage.due_schedules():
-        if sch.get("source_id"):
-            owner = storage.get_user(sch["owner_uid"]) if sch.get("owner_uid") else auth.local_user("scheduler")
-            try:  # the schedule runs with its owner's current authority, re-checked now
-                if not auth.can(owner, "scan.schedule"):
-                    raise RunRefused("schedule owner can no longer schedule scans")
-                ids = launch(owner, [storage.get_source(sch["source_id"])], "scheduled")
-            except RunRefused as e:
-                storage.audit("scheduler", "schedule.skipped", sch["label"], str(e))
-                storage.mark_schedule_run(sch["id"], None, sch["every_days"])
-                continue
-            storage.mark_schedule_run(sch["id"], ids[0], sch["every_days"])
-            started += ids
-            continue
-        scan_id = uuid.uuid4().hex[:10]
-        storage.create_scan(scan_id, sch["repo_url"], sch["site_url"], sch["label"])
-        storage.mark_schedule_run(sch["id"], scan_id, sch["every_days"])
-        storage.audit("scheduler", "scan.start", sch["label"], f"schedule {sch['id']}")
-        POOL.submit(_work, scan_id, sch["repo_url"] or None, None, sch["site_url"] or None)
-        started.append(scan_id)
-    return started
-
-
-def _scheduler_loop():
-    while True:
-        try:
-            run_due_schedules()
-        except Exception:
-            pass
-        time.sleep(60)
-
-
-def _start_scheduler():
-    if os.environ.get("DPDP_SCHEDULER", "1") == "1":
-        threading.Thread(target=_scheduler_loop, daemon=True, name="dpdp-scheduler").start()
-
-
-app.router.on_startup.append(_start_scheduler)
+    return RedirectResponse("/#attention", status_code=303)
 
 
 def alerts(user: dict | None = None) -> list[dict]:
@@ -1186,13 +1142,10 @@ def source_revoke(request: Request, sid: str, gid: int):
 
 
 @app.post("/sources/{sid}/schedule")
-def source_schedule(request: Request, sid: str, every_days: int = Form(7)):
-    user = _need(request, "scan.schedule")
-    s = _src_or_404(sid)
-    if every_days not in (1, 7, 30):
-        raise HTTPException(400, "Choose daily, weekly or monthly")
-    storage.add_source_schedule(sid, s["name"], every_days, user)
-    return RedirectResponse(f"/sources/{sid}", status_code=303)
+def source_schedule(request: Request, sid: str):
+    _need(request, "scan.schedule")
+    _src_or_404(sid)
+    raise HTTPException(410, RETIRED)
 
 
 @app.post("/sources/run")

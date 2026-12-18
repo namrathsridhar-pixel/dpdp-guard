@@ -70,20 +70,26 @@ def test_lost_scope_is_not_a_fix(demo):
     assert engine.compare(fixed, demo)["fixed"]
 
 
-def test_schedule_runs_and_db_refused(client, demo, monkeypatch):
+def test_scheduling_is_retired_and_old_rows_never_run(client, demo, monkeypatch):
+    """T03: manual scans only. No new schedules, no background thread, no replay of legacy rows."""
     c, storage, app_mod = client
     storage.create_scan("s1", "https://github.com/acme/app", "", "acme/app")
     storage.update_scan("s1", status="done", report=demo)
-    assert c.post("/scan/s1/schedule", data={"every_days": 7}, follow_redirects=False).status_code == 303
-    sch = storage.list_schedules()[0]
-    storage._exec("UPDATE schedules SET next_at=0 WHERE id=?", (sch["id"],))
     started = []
     monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: started.append(a))
-    assert len(app_mod.run_due_schedules()) == 1 and started[0][2] == "https://github.com/acme/app"
-    assert storage.list_schedules()[0]["next_at"] > time.time() + 6 * 86400
-    storage.create_scan("s2", "", "", "db", db_label="postgresql://h/x")
-    storage.update_scan("s2", status="done", report=demo)
-    assert c.post("/scan/s2/schedule", data={"every_days": 7}).status_code == 400
+    n = len(storage.list_scans())
+    assert c.post("/scan/s1/schedule", data={"every_days": 7}, follow_redirects=False).status_code == 410
+    assert storage.list_schedules() == []
+    storage.add_schedule("https://github.com/acme/app", "", "acme/app", 1, "legacy")  # a row from an older version
+    storage._exec("UPDATE schedules SET next_at=0")
+    assert not hasattr(app_mod, "run_due_schedules") and not hasattr(app_mod, "_start_scheduler")
+    import threading
+    assert not any(t.name == "dpdp-scheduler" for t in threading.enumerate())
+    c.get("/")  # loading pages never starts a scan
+    assert not started and len(storage.list_scans()) == n
+    assert "Scheduled scans are switched off" in c.get("/").text
+    sid = storage.list_schedules()[0]["id"]
+    assert c.post(f"/schedules/{sid}/delete", follow_redirects=False).status_code == 303 and storage.list_schedules() == []
 
 
 def test_alerts_expiry_and_drift(client, demo):
