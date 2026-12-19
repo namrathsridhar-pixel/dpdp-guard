@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Acme Store</title></head><body>
 <header><nav><a href="/signup.html">Create account</a> <a href="/contact.html">Contact</a> <a href="/privacy.html">Privacy notice</a></nav></header>
 <main><h1>Acme Store</h1><p>Household goods delivered across India.</p></main>
+<footer><button id="cookie-settings">Cookie settings</button></footer>
 <div id="cookie-banner" role="dialog" aria-label="Cookie consent">
  <p>We use cookies for analytics only with your consent. Read our <a href="/privacy.html">privacy notice</a>.</p>
  <button id="reject">Reject all</button> <button id="accept">Accept all</button> <button id="prefs">Manage preferences</button>
@@ -14,6 +15,7 @@ const c=localStorage.getItem('consent');
 if(c){b.remove(); if(c==='all') load();}
 document.getElementById('reject').onclick=()=>{localStorage.setItem('consent','none');b.remove();};
 document.getElementById('accept').onclick=()=>{localStorage.setItem('consent','all');b.remove();load();};
+document.getElementById('cookie-settings').onclick=()=>{document.body.appendChild(b);};
 document.getElementById('prefs').onclick=()=>{document.getElementById('panel').hidden=false;};
 document.getElementById('save').onclick=()=>{const a=document.getElementById('c-analytics').checked;localStorage.setItem('consent',a?'all':'none');b.remove();if(a)load();};
 </script></body></html>
