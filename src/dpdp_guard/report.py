@@ -106,7 +106,7 @@ DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the D
               "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations needing manual evidence "
               "require organisational records.")
 
-REPO_STEPS = ["Downloading repository", "Reading code files", "Checking for secrets"]
+REPO_STEPS = ["Downloading repository", "Reading code files", "Reviewing repository controls"]
 WEB_STEPS = ["Crawling website", "Testing consent banner"]
 DB_STEPS = ["Connecting to database", "Reading database structure", "Sampling columns"]
 STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, *DB_STEPS, "Applying DPDP rules", "Done"]
@@ -126,14 +126,26 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
     results, inventory, errors, stats, targets, status = {}, {}, [], {}, {}, {}
     website_section = None
     if repo_url:
-        progress("Downloading repository")
+        current_step = REPO_STEPS[0]
+        progress(current_step)
+
+        def repo_event(message):
+            nonlocal current_step
+            if message not in REPO_STEPS:
+                detail(message)
+                return
+            if message != current_step:
+                outcome(current_step, "done")
+                current_step = message
+                progress(message)
+
         try:
             from urllib.parse import urlparse
             u = urlparse(repo_url)
             if u.username or u.password or u.query or u.fragment:
                 repo_url = None
                 raise ValueError("Remove credentials and query strings from repository URLs")
-            r = scan_repo(repo_url, token, allow_local, progress, max_files=M["repo_files"], time_budget_s=M["repo_seconds"])
+            r = scan_repo(repo_url, token, allow_local, repo_event, max_files=M["repo_files"], time_budget_s=M["repo_seconds"])
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
             errors += r["errors"]
@@ -146,8 +158,14 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             msg = e.reason if isinstance(e, ScanError) else f"Repository inspection failed ({type(e).__name__})"
             errors.append(f"Repository scan failed: {msg}")
             status["repo"] = {"state": "failed", "reason": msg}
-        for st in REPO_STEPS:
-            outcome(st, "done" if status["repo"]["state"] == "complete" else status["repo"]["state"])
+        state = status["repo"]["state"]
+        if state == "complete":
+            state = "partial" if r["stats"].get("timed_out") or r["stats"].get("files_over_limit") else "done"
+            outcome(REPO_STEPS[1], state)
+            state = "partial" if "CODE-SEC-003" in r.get("skipped", ()) else "done"
+        outcome(current_step, state)
+        for st in REPO_STEPS[REPO_STEPS.index(current_step) + 1:]:
+            outcome(st, "untested")
     if site_url:
         from .scanners.website import BrowserUnavailable, prepare_url, safe_url
         progress("Crawling website")

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -121,6 +122,10 @@ class Classifier:
             for t in c["terms"]:
                 self.terms.append((t.split("_"), cat))
         self.terms.sort(key=lambda x: -len("_".join(x[0])))
+        # Index candidates without changing longest-term and dictionary tie precedence.
+        self.by_first = defaultdict(list)
+        for rank, (parts, category) in enumerate(self.terms):
+            self.by_first[parts[0]].append((rank, parts, category))
         self.cache = {}
 
     def classify(self, tok: str):
@@ -130,11 +135,14 @@ class Classifier:
         joined = "_".join(parts)
         res = None
         if joined not in self.ignore and len(parts) <= 6 and not self.ignore_parts.intersection(parts):
-            for tparts, cat in self.terms:
-                n = len(tparts)
-                if any(parts[i:i + n] == tparts for i in range(len(parts) - n + 1)):
-                    res = cat
-                    break
+            best = len(self.terms)
+            for i, part in enumerate(parts):
+                for rank, term, cat in self.by_first.get(part, ()):
+                    if rank >= best:
+                        break
+                    if parts[i:i + len(term)] == term:
+                        best, res = rank, cat
+                        break
         self.cache[tok] = res
         return res
 
@@ -264,6 +272,14 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     return out, True
 
 def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None) -> dict:
+    # The external process reads the same immutable checkout. Join even on errors
+    # so the temporary directory is never removed while Gitleaks is reading it.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        secrets = pool.submit(run_gitleaks, root)
+        return _inspect(root, progress, max_files, time_budget_s, secrets)
+
+
+def _inspect(root, progress, max_files, time_budget_s, secrets):
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
@@ -287,10 +303,15 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
     selected, over_limit = select_files(root, max_files)
     t0 = time.monotonic()
     timed_out = False
-    for p in selected:
-        if time_budget_s and time.monotonic() - t0 > time_budget_s:
+    next_update = t0
+    for index, p in enumerate(selected, 1):
+        now = time.monotonic()
+        if time_budget_s and now - t0 > time_budget_s:
             timed_out = True
             break
+        if now >= next_update:
+            progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
+            next_update = now + 1
         rel = str(p.relative_to(root))
         try:
             lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
@@ -314,12 +335,13 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
                 continue
             if line.strip():
                 checked_lines += 1
+            code = code_only(line) if is_code else line
             for k in ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate"):
-                if not found[k] and pat[k].search(code_only(line) if is_code else line):
+                if not found[k] and pat[k].search(code):
                     found[k] = True
             cats = set()
             if is_code:
-                for tok in set(TOKEN.findall(code_only(line))):
+                for tok in set(TOKEN.findall(code)):
                     c = clf.classify(tok)
                     if c:
                         cats.add(c)
@@ -348,8 +370,10 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
     # Gitleaks (OSS) for secrets
     skipped = set()
     errors = []
-    progress("Checking for secrets")
-    leaks = run_gitleaks(root)
+    progress("Reviewing repository controls")
+    if not secrets.done():
+        progress(f"{files_scanned:,} files analyzed · Finishing the credential check")
+    leaks = secrets.result()
     if leaks is None:
         skipped.add("CODE-SEC-003")
         errors.append("Gitleaks not available or failed - secret scanning skipped")
@@ -358,6 +382,7 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
             add("CODE-SEC-003", {"file": _location(l.get("File", "").replace(str(root) + "/", "")),
                                  "line": l.get("StartLine"), "snippet": f"[secret redacted] ({l.get('RuleID')})"})
 
+    progress("Reviewing third-party libraries and tracking SDKs")
     # SDKs from manifests
     sdks = []
     for m in rp["sdks"]["manifests"]:
@@ -371,6 +396,7 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
     for s in sdks:
         add("CODE-TP-001", {"file": s["manifest"], "snippet": f"{s['name']} ({s['kind']})"})
 
+    progress("Checking consent, retention, access and deletion controls")
     has_pii = bool(inventory)
     sensitive = [c for c in inventory if meta[c].get("sensitive")]
     child = "CHILD" in inventory
@@ -419,7 +445,7 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
         errors.append(f"Time limit of {time_budget_s} s reached: {files_scanned} of {len(selected)} selected files were read")
     if checked_lines and not truncated:
         executed["CODE-SEC-001"] = f"No validated identifier patterns in {checked_lines} non-empty lines across {files_scanned} files"
-    if leaks is not None and files_scanned:
+    if leaks == [] and files_scanned:
         executed["CODE-SEC-003"] = "Gitleaks completed on the working tree without a match"
     return {
         "executed": executed, "inapplicable": skipped - {"CODE-SEC-003"},

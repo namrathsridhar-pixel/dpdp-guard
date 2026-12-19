@@ -18,15 +18,15 @@
   },
   "Reading code files": {
    "id": "repo_read",
-   "label": "Read source files",
-   "heading": "Reading source files in {repo}",
-   "description": "We’re looking for patterns such as identifiers in log statements and routes for handling data requests."
+   "label": "Analyze source code",
+   "heading": "Analyzing source code",
+   "description": "Identifying files to check for personal data, logging and API routes."
   },
-  "Checking for secrets": {
+  "Reviewing repository controls": {
    "id": "repo_credentials",
-   "label": "Check for exposed credentials",
-   "heading": "Checking {repo} for exposed credentials",
-   "description": "We’re checking whether keys or passwords may have been saved in the code."
+   "label": "Review privacy and security controls",
+   "heading": "Reviewing privacy and security controls",
+   "description": "Reviewing credential checks, third-party libraries and data handling."
   },
   "Crawling website": {
    "id": "site_visit",
