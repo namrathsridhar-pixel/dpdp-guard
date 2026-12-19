@@ -77,6 +77,19 @@ def _phones(text: str):
             yield m.start, m.end, m.raw_string
 
 
+def placeholder(value: str) -> bool:
+    """Synthetic placeholders: one repeated digit (9999999999) or a plain ascending/descending run (1234567890)."""
+    d = re.sub(r"\D", "", value or "")
+    if len(d) < 6:
+        return False
+    return len(set(d)) == 1 or d in "01234567890123456789" or d in "98765432109876543210"
+
+
+def _glued(text: str, s: int) -> bool:
+    """A number that continues another token (ORD-9876543210, INV#123..., ref_98...) is a reference, not an identifier."""
+    return s > 0 and (text[s - 1].isalnum() or text[s - 1] in "-_#/")
+
+
 def detect(text: str):
     """Yield (category, raw_value, start, end) for every identifier found, highest-confidence first."""
     if not text or not _MAYBE.search(text):
@@ -93,6 +106,8 @@ def detect(text: str):
         hits.append((0.9, "PHONE", s, e))
     for score, cat, s, e in sorted(hits, key=lambda h: (-h[0], h[2])):
         if any(s < te and e > ts for ts, te in taken):  # overlapping match: keep the stronger one
+            continue
+        if cat in ("PHONE", "AADHAAR", "CARD") and (placeholder(text[s:e]) or _glued(text, s)):
             continue
         taken.append((s, e))
         yield cat, text[s:e], s, e

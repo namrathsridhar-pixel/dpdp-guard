@@ -126,6 +126,21 @@ def _sample_sql(backend, schema, table, cols, est_rows, q):
 CREDENTIAL_NAME = re.compile(r"(passw|passwd|pwd|secret|token|otp|pin$|^pin|api_?key|private_?key|salt|hash)", re.I)
 
 
+BUSINESS_ID = re.compile(r"(employee|emp_|staff|order|invoice|ref|sku|txn|transaction|ticket|tracking|serial|batch|"
+                         r"voucher|coupon|booking|shipment|receipt)", re.I)
+CATEGORY_WORDS = {"AADHAAR": ("aadhaar", "aadhar", "uid"), "PHONE": ("phone", "mobile", "contact", "msisdn", "whatsapp"),
+                  "PAN": ("pan",), "CARD": ("card",), "PASSPORT": ("passport",), "VOTER_ID": ("voter", "epic")}
+
+
+def column_supports(column: str, category: str, table: str = "") -> bool:
+    """Column context (owner brief §5): a business identifier column such as employee_id or order_number never yields a
+    government ID, phone or card finding unless its own name names that category. Free-text columns keep detection."""
+    name = (column or "").lower()
+    if not BUSINESS_ID.search(name):
+        return True
+    return any(w in name for w in CATEGORY_WORDS.get(category, ()))
+
+
 def is_credential(column: str) -> bool:
     return bool(CREDENTIAL_NAME.search(column or ""))
 
@@ -200,6 +215,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                 hits = {}
                 for v in vals:
                     for cat, raw in find_identifiers(v[:512]):  # at most 512 characters per value
+                        if not column_supports(col, cat, t):
+                            continue
                         h = hits.setdefault(cat, {"count": 0, "example": mask_value(raw)})
                         h["count"] += 1
                 if hits:
