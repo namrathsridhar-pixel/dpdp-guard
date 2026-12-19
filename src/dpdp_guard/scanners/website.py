@@ -176,7 +176,9 @@ def _launch(p):
 BANNER_JS = r"""(phrases) => {
   const vis = el => { const st = getComputedStyle(el); const r = el.getBoundingClientRect();
     return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  let fallback = null;  // a matching container without controls, used only if nothing better exists
   for (const el of document.querySelectorAll('body *')) {
+    if (el.matches('button,a,input,select,textarea,[role=button],[role=link]')) continue;  // a footer "Cookie settings" control is not a banner
     const st = getComputedStyle(el);
     const idc = ((el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '')).toLowerCase();
     const role = (el.getAttribute('role') || '').toLowerCase();
@@ -187,10 +189,13 @@ BANNER_JS = r"""(phrases) => {
     if (t.length > 0 && t.length < 4000 && phrases.some(p => t.includes(p))) {
       const buttons = [...el.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')].filter(vis)
         .map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase()).filter(Boolean);
+      if (!buttons.length) { if (!fallback) fallback = {el, t}; continue; }
+      document.querySelectorAll('[data-dpdp-banner]').forEach(x => x.removeAttribute('data-dpdp-banner'));
       el.setAttribute('data-dpdp-banner', '1');
       return {text: t.slice(0, 300), buttons};
     }
   }
+  if (fallback) { fallback.el.setAttribute('data-dpdp-banner', '1'); return {text: fallback.t.slice(0, 300), buttons: []}; }
   return null;
 }"""
 FRAME_BANNER_JS = r"""(phrases) => {
@@ -294,6 +299,25 @@ def pdf_text(data: bytes) -> tuple[str, int, str]:
         return "", 0, f"The PDF could not be read ({type(e).__name__})"
 
 
+DEFAULT_DEPTH = 4
+# Controls that reopen consent choices after a visitor accepted (withdrawal journey). Matched on visible text of a
+# link or button only. Integration note: these belong in rulepack/dictionaries/website_v1.yaml (withdraw_labels).
+WITHDRAW_LABELS = ("cookie settings", "cookie preferences", "manage cookies", "manage consent", "change consent",
+                   "withdraw consent", "privacy settings", "consent preferences", "your privacy choices",
+                   "कुकी सेटिंग्स", "सहमति वापस", "ಕುಕೀ ಸೆಟ್ಟಿಂಗ್", "ಸಮ್ಮತಿ ಹಿಂಪಡೆ")
+FIND_WITHDRAW_JS = """(labels) => {
+  const els = [...document.querySelectorAll('a,button,[role=button]')];
+  for (const el of els) {
+    const t = (el.innerText || el.textContent || '').trim().toLowerCase();
+    if (!t || t.length > 60) continue;
+    if (el.closest('form') && (el.type === 'submit' || el.tagName === 'BUTTON' && !el.type)) continue;
+    if (labels.some(l => t.includes(l))) { const r = el.getBoundingClientRect();
+      if (r.width && r.height) { el.setAttribute('data-dpdp-withdraw', '1'); return t; } }
+  }
+  return null;
+}"""
+
+
 # ---------------------------------------------------------------- collector
 class Collector:
     def __init__(self, url, settings=None, progress=lambda m: None):
@@ -302,6 +326,7 @@ class Collector:
         self.page_limit = max(1, min(int(s.get("page_limit") or self.lim["default_pages"]), self.lim["page_cap"]))
         self.run_accept = bool(s.get("accept_journey"))
         self.run_prefs = s.get("preferences_journey", True) is not False
+        self.max_depth = max(1, min(int(s.get("max_depth") or DEFAULT_DEPTH), 10))  # link depth from the start page
         self.notice_url = s.get("notice_url") or ""
         self.exclude = [p for p in (s.get("exclude_paths") or []) if p.startswith("/")]
         self.url = prepare_url(url)
@@ -313,7 +338,8 @@ class Collector:
         # journeys (run after the pages) keep a reserved share of the time so they are never starved.
         self.max_requests = max(self.lim["max_requests"], 120 * self.page_limit)
         self.reserve_s = min(150, int(budget) // 3)
-        self.obs = {"settings": {"page_limit": self.page_limit, "accept_journey": self.run_accept, "preferences_journey": self.run_prefs,
+        self.obs = {"settings": {"page_limit": self.page_limit, "max_depth": self.max_depth,
+                                 "accept_journey": self.run_accept, "preferences_journey": self.run_prefs,
                                  "notice_url": safe_url(self.notice_url) if self.notice_url else "", "exclude_paths": self.exclude},
                     "limits": self.lim, "approved_hosts": sorted(self.approved), "pages": [], "notice_docs": [], "blocked": [],
                     "excluded": [], "journeys": {}, "banner": None, "errors": [],
@@ -572,10 +598,16 @@ class Collector:
             # discovery: rendered links, then bounded sitemap traversal
             seen, queue = {safe_url(start["url"])}, []
 
-            def offer(href, text, src):
+            beyond = {"n": 0}
+
+            def offer(href, text, src, depth=1):
                 h = urldefrag(href)[0]
                 key = safe_url(h)
                 if key in seen:
+                    return
+                if depth > self.max_depth:  # never queued: counted and explained
+                    if self._in_scope(h):
+                        beyond["n"] += 1
                     return
                 if not self._in_scope(h):
                     return
@@ -591,7 +623,7 @@ class Collector:
                     else:
                         self.obs["excluded"].append({"url": key, "reason": "Document other than a privacy notice"})
                     return
-                queue.append({"href": h, "text": text, "from": src})
+                queue.append({"href": h, "text": text, "from": src, "depth": depth})
 
             if self.notice_url and self._in_scope(self.notice_url):
                 offer(self.notice_url, "privacy notice", "settings")
@@ -599,20 +631,33 @@ class Collector:
                 offer(link["href"], link["text"], "link")
             for u in self._sitemap(ctx, page.url):
                 offer(u, "", "sitemap")
-            queue.sort(key=lambda l: (l["from"] != "settings", self._rank(l)))
-            self.obs["scope"]["discovered"] = 1 + len(queue)
+            order = lambda l: (l["from"] != "settings", self._rank(l), l.get("depth", 1))
+            queue.sort(key=order)
             budget = self.page_limit - 1
-            for i, link in enumerate(queue):
+            i = 0
+            while i < len(queue):  # breadth-first by priority, bounded by depth, page budget and time
+                link = queue[i]
                 if i >= budget or time.monotonic() > self.deadline - self.reserve_s:
                     self.obs["scope"]["omitted"].append(safe_url(link["href"]))  # skipped, not failed
+                    i += 1
                     continue
                 self.progress(f"Inspecting {i + 2} of {min(self.page_limit, 1 + len(queue))} allowed pages")
                 o = self._visit(page, link["href"], rec, link["from"], link["text"])
                 self.obs["scope"]["attempted"] += 1
+                o["depth"] = link.get("depth", 1)
+                if o["ok"]:
+                    n_before = len(queue)
+                    for l2 in o.get("links", []):
+                        offer(l2["href"], l2["text"], "link", o["depth"] + 1)
+                    if len(queue) > n_before:
+                        queue[i + 1:] = sorted(queue[i + 1:], key=order)
                 o.pop("links", None)
+                i += 1
                 self.obs["pages"].append(o)
                 if not o["ok"] and o["error_kind"] == "not_html" and any(k in (link["text"] + link["href"]).lower() for k in cfg1["notice_link"]):
                     self.obs["notice_docs"].append({"url": o["url"], "kind": "pdf", "inspected": False, "reason": o["error"]})
+            self.obs["scope"]["discovered"] = 1 + len(queue)
+            self.obs["scope"]["beyond_depth"] = beyond["n"]
             services, third = self._services(rec)
             self.obs["journeys"]["before_choice"] = {
                 "state": "completed", "pages": sum(p["ok"] for p in self.obs["pages"]), "requests": len(rec["requests"]),
@@ -631,6 +676,7 @@ class Collector:
                 self._consent_journey(browser, "accept", cfg1["accept_labels"])
             else:
                 self.obs["journeys"]["accept"] = {"state": "not_run", "reason": "Accept journey not approved in the source settings"}
+            self._withdraw(browser, cfg1)
             if self.run_prefs:
                 self._preferences(browser)
             else:
@@ -715,6 +761,81 @@ class Collector:
             j.update(state="completed", reason="", confirmed=True, persisted=persisted, requests=len(rec["requests"]),
                      services=[s for s in services if s["phase"] in ("immediate", "reload")], third_party_hosts=third[:50],
                      cookies=self._cookies(ctx, urlparse(self.url).hostname))
+            if name == "reject":
+                self._revisit(ctx, rec, j)
+        except Exception as e:
+            j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
+        finally:
+            self.obs["blocked"] += rec["blocked"]
+            ctx.close()
+
+    def _revisit(self, ctx, rec, after):
+        """Revisit after a saved Reject: a new tab in the same browser profile, so the saved choice should apply."""
+        r = {"state": "stopped", "after": "reject", "reason": "", "services": [], "banner_reappeared": None}
+        self.obs["journeys"]["revisit"] = r
+        if time.monotonic() > self.deadline:
+            return r.update(state="not_run", reason="Time budget reached")
+        try:
+            rec["phase"] = "revisit"
+            n0 = len(rec["requests"])
+            p2 = ctx.new_page()
+            o = self._visit(p2, self.url, rec, "start")
+            if not o["ok"]:
+                return r.update(state="error", reason=f"Revisit failed: {o['error']}")
+            p2.wait_for_timeout(self.lim["observe_ms"])
+            services, _ = self._services(rec)
+            r.update(state="completed", banner_reappeared=self._find_banner(p2) is not None,
+                     requests=len(rec["requests"]) - n0, services=[s for s in services if s["phase"] == "revisit"])
+        except Exception as e:
+            r.update(state="error", reason=f"Revisit interrupted ({type(e).__name__})")
+
+    def _withdraw(self, browser, cfg1):
+        """Withdrawal after an approved Accept: fresh context, Accept, then find a visible consent-settings control
+        outside any form, reopen the choices and Reject. Only visible links and buttons are clicked; nothing is
+        submitted. If any step cannot be verified the journey stops with the reason (Needs Review)."""
+        j = {"state": "stopped", "reason": "", "control": None, "route": None, "steps": 0, "services": [], "requests": 0}
+        self.obs["journeys"]["withdraw"] = j
+        if not self.run_accept:
+            return j.update(state="not_run", reason="Withdrawal needs the approved Accept journey")
+        if time.monotonic() > self.deadline:
+            return j.update(state="not_run", reason="Time budget reached")
+        self.progress("Testing consent withdrawal on the homepage")
+        ctx, rec = self._context(browser, "withdraw")
+        try:
+            page = ctx.new_page()
+            o = self._visit(page, self.url, rec, "start")
+            if not o["ok"]:
+                return j.update(state="error", reason=o["error"])
+            b = self._find_banner(page)
+            accept = self._pick(b["buttons"], cfg1["accept_labels"]) if b else None
+            if not accept or b["frame"].evaluate(CLICK_IN_BANNER_JS, accept) != "clicked":
+                return j.update(reason="Accept could not be given safely, so withdrawal was not tested")
+            page.wait_for_timeout(self.lim["observe_ms"])
+            route = page.evaluate(FIND_WITHDRAW_JS, list(WITHDRAW_LABELS))
+            if not route:
+                return j.update(reason="No visible control to change or withdraw consent was found on the page")
+            j["route"], j["steps"] = route, 1
+            page.click("[data-dpdp-withdraw='1']", timeout=5000)
+            page.wait_for_timeout(self.lim["observe_ms"])
+            if not self._in_scope(page.url):
+                return j.update(reason="The withdrawal control left the approved site")
+            b2 = self._find_banner(page)
+            label = self._pick(b2["buttons"], cfg1["reject_labels"]) if b2 else None
+            if not label:
+                return j.update(reason="The reopened choices showed no unambiguous refusal control")
+            j["control"], j["steps"] = label, 2
+            rec["phase"] = "immediate"
+            if b2["frame"].evaluate(CLICK_IN_BANNER_JS, label) != "clicked":
+                return j.update(reason="The refusal control could not be clicked safely")
+            page.wait_for_timeout(self.lim["observe_ms"])
+            rec["phase"] = "reload"
+            o2 = self._visit(page, self.url, rec, "start")
+            if not o2["ok"]:
+                return j.update(state="error", reason=f"Reload failed: {o2['error']}")
+            page.wait_for_timeout(500)
+            services, third = self._services(rec)
+            j.update(state="completed", confirmed=self._find_banner(page) is None, requests=len(rec["requests"]),
+                     services=[s for s in services if s["phase"] in ("immediate", "reload")], third_party_hosts=third[:50])
         except Exception as e:
             j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
         finally:

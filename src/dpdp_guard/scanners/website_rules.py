@@ -165,7 +165,8 @@ class _Eval:
                          page=st.get("url", ""), confidence="High", limitation="No usable website evidence")
             return self.out
         self.sec001(); self.sec002(); self.not001(); self.not002(); self.notices_rules(); self.not006(); self.not012()
-        self.con001(); self.con002(); self.con003(); self.con_journey("WEB-CON-004", "reject"); self.con005(); self.con006()
+        self.con001(); self.con002(); self.con003(); self.con_journey("WEB-CON-004", "reject"); self.con_revisit()
+        self.con_withdraw(); self.con005(); self.con006()
         self.inv001()
         return self.out
 
@@ -546,6 +547,55 @@ class _Eval:
             self.add(rid, "Passed", "none_after_reject", exp, "Reject confirmed; 0 known optional services immediately and after reload",
                      page=self.obs["start"]["url"], component="banner", journey=name,
                      evidence=[f"control '{j.get('control')}'", f"{j.get('requests', 0)} requests observed"])
+
+    def con_revisit(self):
+        """Revisit after a saved Reject (same browser profile, new tab). Adds evidence only when the visit ran."""
+        rid, j = "WEB-CON-004", (self.obs.get("journeys") or {}).get("revisit")
+        if not j or j.get("state") == "not_run":
+            return
+        exp = "No optional service when the visitor returns after rejecting"
+        page = self.obs["start"]["url"]
+        if j.get("state") != "completed":
+            return self.add(rid, "Needs Review", "revisit_unverified", exp, j.get("reason") or "The revisit could not be completed",
+                            page=page, component="banner", journey="revisit", confidence="Low",
+                            limitation="An incomplete revisit proves nothing")
+        opt = set(self.c["optional_categories"])
+        bad = [x for x in _dedupe(j.get("services") or []) if x.get("category") in opt]
+        for x in bad:
+            self.add(rid, "Failed", "optional_on_revisit", exp, f"{x['name']} requested when the visitor returned after Reject",
+                     page=x.get("page") or page, component=f"service:{x['name']}", journey="revisit",
+                     evidence=[f"host {x['host']}", "choice saved in the same browser profile"])
+        if not bad and j.get("banner_reappeared"):
+            self.add(rid, "Needs Review", "choice_not_remembered", exp,
+                     "The consent banner appeared again on return; check that the refusal is remembered",
+                     page=page, component="banner", journey="revisit", confidence="Medium")
+        elif not bad and j.get("requests"):
+            self.add(rid, "Passed", "none_on_revisit", exp, "No known optional service when the visitor returned after Reject",
+                     page=page, component="banner", journey="revisit", evidence=[f"{j.get('requests')} requests observed"])
+
+    def con_withdraw(self):
+        """Withdrawal after an approved Accept (s.6(4), s.6(6)). Runs only with the Accept opt-in; never a pass by default."""
+        rid, j = "WEB-CON-004", (self.obs.get("journeys") or {}).get("withdraw")
+        if not j or j.get("state") == "not_run":
+            return
+        exp = "After withdrawing consent, no optional service immediately or after reload"
+        page = self.obs["start"]["url"]
+        if j.get("state") != "completed" or j.get("confirmed") is not True:
+            return self.add(rid, "Needs Review", "withdrawal_unverified", exp,
+                            j.get("reason") or "The withdrawal could not be confirmed", page=page, component="banner",
+                            journey="withdraw", evidence=[f"route '{j['route']}'"] if j.get("route") else [], confidence="Low",
+                            limitation="A withdrawal that could not be completed or confirmed is not a failure")
+        opt = set(self.c["optional_categories"])
+        bad = [x for x in _dedupe(j.get("services") or []) if x.get("category") in opt]
+        for x in bad:
+            self.add(rid, "Failed", "optional_after_withdrawal", exp, f"{x['name']} requested after consent was withdrawn ({x['phase']})",
+                     page=x.get("page") or page, component=f"service:{x['name']}", journey="withdraw",
+                     evidence=[f"host {x['host']}", f"route '{j.get('route')}'", f"control '{j.get('control')}'"])
+        if not bad and j.get("requests"):
+            self.add(rid, "Passed", "none_after_withdrawal", exp,
+                     f"Consent withdrawn in {j.get('steps')} steps; no known optional service afterwards",
+                     page=page, component="banner", journey="withdraw",
+                     evidence=[f"route '{j.get('route')}'", f"control '{j.get('control')}'"])
 
     def con005(self):
         rid, b = "WEB-CON-005", self.obs.get("banner")
