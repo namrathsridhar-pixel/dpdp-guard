@@ -86,7 +86,7 @@ def test_web_scan_form_enforces_deep_rules(tmp_path, monkeypatch):
     assert again.headers["location"].endswith(sid) and len(storage.list_scans()) == 1  # T04: one job per submission
     q = c.post("/scan", data={**base, "scan_type": "public", "scan_mode": "quick", "idem": "k2"}, follow_redirects=False)
     assert storage.get_scan(q.headers["location"].rsplit("/", 1)[1])["scan_mode"] == "quick"
-    assert "How thorough?" in c.get("/").text
+    assert "Scan depth" in c.get("/").text
 
 
 def test_python_logging_check_uses_the_syntax_tree(tmp_path, monkeypatch):

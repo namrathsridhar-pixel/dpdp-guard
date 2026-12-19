@@ -150,6 +150,6 @@ def test_report_findings_show_where_law_and_fix(env, people):
     storage.update_scan("o1", report=r)
     html = as_user(env, people["admin"]["id"]).get("/scan/o1").text
     assert 'id="f-WEB-SEC-001" data-s="fix"' in html
-    for s in ( 'data-s="done"', "What we found", "What the law says", "How to fix", "/legal/act.pdf"):
+    for s in ( 'data-s="done"', "What we found", "Legal reference", "How to fix", "/legal/act.pdf"):
         assert s in html, s
     assert "Website checks" not in html  # merged into Findings

@@ -42,7 +42,7 @@ def test_issue_badge_matches_severity_counts():
     r = run_scan(repo_url=DEMO, allow_local=True)
     html = render_html(r, scan_id="x")
     groups = {f["rule_id"] for f in r["findings"] if f["severity"] != "INFO" and f["target"] != "website"}  # every code/DB match, confirmed or to review
-    assert f'Issues<span class="count">{len(groups)}</span>' in html
+    assert all(f'id="f-{rid}"' in html for rid in groups) and "p-review" not in html.split("<script>")[0]
     assert 'type="checkbox"' not in html  # manual review is read-only
     for h in ("#findings", "#process"):  # old anchors still mapped
         assert h.strip("#") in html

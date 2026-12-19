@@ -77,3 +77,6 @@ Contributor actions limited to *assigned* work arrive with assignments in phase 
 ## Finding decisions in model 3.0
 
 Only `finding.not_issue` can confirm, dismiss or withdraw an individual observation. The server matches the organisation, scan, rule and instance against the stored report. Structured reasons prevent reviewer notes from introducing personal data into the scoring ledger. Every change is audited. Site-wide website suppression endpoints are disabled. Only `evidence.review` can accept a document and the server checks the exact checklist item IDs.
+
+Local demo default (V1): only Full access can sign in locally. It uses the existing single-user grants.
+DPDP_DEMO_ROLES=1 restores the limited role simulation. Sessions must be reselected on mode changes.

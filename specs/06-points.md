@@ -92,3 +92,13 @@ When a file cap or time limit cuts a repository read short, "not found in the co
 | Attested 10-point duty, 6-point duty pending | Evidence Readiness 0/16, 1 attested (tracked, no credit) |
 | One 6-point check failing on five forms | 6 lost once |
 | No applicable or no conclusive checks | No score, no Pass |
+
+## Scanner-first V1
+Use a single full-access local demo persona by default. Never upgrade existing sessions. Retain the
+multi-role demo behind DPDP_DEMO_ROLES=1, with unchanged OIDC, Basic and independent-review rules.
+Prioritise the three source types, Standard and In-depth. Keep metadata-only database scans.
+Use one filterable findings list, scope, coverage and comparable deltas. Hide organisational paperwork
+in scan views. Preserve the law links and scoped exclusions. Pin GitHub links to inspected commits.
+Keep sampled inventory separate from confirmed issues. A missing sample match cannot verify remediation.
+Respect configured table, row and cell limits before fetching values. Use bounded text inspection
+and explicit foreign keys as discovery signals only. No new legal verdicts.

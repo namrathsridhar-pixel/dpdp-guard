@@ -36,13 +36,9 @@ body{background:#fff}
 <aside class="auth-side">
 <div>
 <span class="brand"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="#818cf8" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/><path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>DPDP <b>Guard</b></span></span>
-<h1>DPDP readiness you can prove, not just claim.</h1>
-<p class="lead">Scan your websites, code and databases against the DPDP Act and Rules. Every result comes with the evidence behind it.</p>
-<ul class="vp">
-<li><span class="i"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span><div><b>Website checks a visitor can see</b><span>Consent banner, Reject journey, trackers, notices and HTTPS.</span></div></li>
-<li><span class="i"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6z"/></svg></span><div><b>Evidence for every result</b><span>What was expected, what was observed, and where.</span></div></li>
-<li><span class="i"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg></span><div><b>Built for the whole team</b><span>Compliance, engineering and leadership each see what they need.</span></div></li>
-</ul>
+<h1>Find privacy risks.</h1>
+<p class="lead">See where an issue was found, what to fix and how to check again.</p>
+
 </div>
 <p class="law">Mapped to the Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025. Not legal advice.</p>
 </aside>
@@ -56,18 +52,18 @@ body{background:#fff}
 <p class="small muted" style="margin-top:16px">New here? Ask your Admin for an invitation. Your role (Admin, Compliance Manager, Engineer, Contributor or Viewer) decides what you can see and do.</p>
 {% else %}
 {% set colors = {'admin':'#4f46e5','compliance_manager':'#0f766e','engineering_manager':'#c2410c','contributor':'#2563eb','viewer':'#64748b'} %}
-<h2>Choose a role</h2>
-<p class="muted" style="margin-top:6px">Each role sees only the screens and actions it is allowed.</p>
+<h2>{{ "Choose a role" if roles|length > 1 else "Local workspace" }}</h2>
+
 <form method="post" action="/login/local">
 <div class="roles" role="radiogroup" aria-label="Role">
 {% for k, label in roles.items() %}<label class="role"><input type="radio" name="role" value="{{ k }}"{% if loop.first %} checked{% endif %}>
-<span class="av" style="background:{{ colors[k] }}" aria-hidden="true">{{ label.split()|map('first')|join }}</span>
+<span class="av" style="background:{{ colors.get(k, '#4f46e5') }}" aria-hidden="true">{{ label.split()|map('first')|join }}</span>
 <span><b>{{ label }}</b><span class="d">{{ personas[k] }}</span></span><span class="tick" aria-hidden="true"></span></label>{% endfor %}
 </div>
 <button class="btn btn-primary sso" type="submit" style="margin-top:20px">Continue<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button>
 </form>
 <div class="localnote" role="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-<div><b>Local mode.</b> SSO is not set up, so anyone using this computer can pick any role. Connect your identity provider (DPDP_OIDC_* settings) to require a real sign-in.</div></div>
+<div><b>Local demo.</b> Anyone with access to this server can sign in. Keep it on a trusted computer.</div></div>
 {% endif %}
 </div>
 </main>

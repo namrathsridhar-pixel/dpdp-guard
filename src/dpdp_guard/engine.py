@@ -226,7 +226,7 @@ def compare(current: dict, previous: dict | None) -> dict | None:
             continue
         if k in muted:
             excluded.append(slim(f))
-        elif comparable and status.get(f.get("target"), {}).get("state") == "complete" \
+        elif comparable and f.get("target") != "database" and status.get(f.get("target"), {}).get("state") == "complete" \
                 and current.get("rulepack_version") == previous.get("rulepack_version") \
                 and (ran.get(f["rule_id"]) == "PASS" or f.get("target") == "website") and _website_rechecked(current, f):
             fixed.append(slim(f))

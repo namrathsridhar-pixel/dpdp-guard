@@ -121,3 +121,9 @@ Dockerfile, render.yaml, action.yml, THIRD_PARTY_NOTICES.md
 - **Laptop + Cloudflare quick tunnel**: free public link while the laptop is on.
 - **Render** (`render.yaml`, paid Starter plan): the free 512 MB plan is too small for Chromium.
 - Environment: `DPDP_PASSWORD`, `DPDP_WORKERS`, `DPDP_RATE_PER_HOUR`, `DPDP_MAX_PAGES`, `DPDP_MAX_REPO_MB`, `DPDP_DB`, `DPDP_RULEPACK`.
+
+### Local scan credentials and status
+Queue only an opaque single-use handle for ad hoc connection secrets. Expire it after ten minutes
+or on process loss. Saved sources retain their existing vault and permissions. A connection test
+checks read-only session settings on allowed database hosts, without starting a scan or checking
+account-wide privileges. Expose real activity and interruption without retrying automatically.

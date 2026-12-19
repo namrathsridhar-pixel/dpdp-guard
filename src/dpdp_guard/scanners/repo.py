@@ -1,4 +1,5 @@
 """Repository scanner (FR-2): clone, Gitleaks, PII dictionary, pattern checks -> signals."""
+import base64
 import json
 import os
 import time
@@ -27,37 +28,36 @@ TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 STRING = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(.*?)\1")
 INTERP = re.compile(r"\$?\{([^{}]*)\}")
 
-
 def code_only(line: str) -> str:
     """Drop string-literal text but keep interpolated expressions ({x}, ${x}) and comments removed."""
     line = re.sub(r"(^|\s)(#|//).*$", "", line)
     return STRING.sub(lambda m: " " + " ".join(INTERP.findall(m.group(2))) + " ", line)
 
-
 class ScanError(Exception):
     pass
-
 
 def clone(url: str, token: str | None, dest: str) -> None:
     u = urlparse(url.strip())
     if u.scheme != "https" or not u.netloc:
         raise ScanError("Repository URL must be an https:// URL, e.g. https://github.com/org/repo")
-    auth_url = url.strip()
-    if token:
-        auth_url = f"https://x-access-token:{token}@{u.netloc}{u.path}"
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    p = subprocess.run(["git", "clone", "--depth", "1", "--quiet", auth_url, dest],
+    if token:
+        if u.hostname != "github.com" or u.username or u.password or u.port not in (None, 443):
+            raise ScanError("Private repository scans require a GitHub HTTPS URL")
+        # Keep the token out of process arguments and the checkout's remote URL.
+        value = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraHeader",
+                   GIT_CONFIG_VALUE_0="Authorization: Basic " + value)
+    p = subprocess.run(["git", "clone", "--depth", "1", "--quiet", url.strip(), dest],
                        capture_output=True, text=True, timeout=180, env=env)
     if p.returncode != 0:
-        err = p.stderr.replace(token, "***") if token else p.stderr
-        raise ScanError("git clone failed: " + err.strip()[-300:])
+        raise ScanError("Could not download the repository. Check the URL and read access.")
 
 
 def split_ident(tok: str) -> list[str]:
     s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", tok)
     s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", s)
     return [p for p in s.lower().split("_") if p]
-
 
 class Classifier:
     def __init__(self, pii):
@@ -86,7 +86,6 @@ class Classifier:
         self.cache[tok] = res
         return res
 
-
 def check_size(root: Path):
     total = 0
     for dp, dns, fns in os.walk(root):
@@ -99,17 +98,14 @@ def check_size(root: Path):
             if total > MAX_REPO_MB * 1024 * 1024:
                 raise ScanError(f"Repository larger than {MAX_REPO_MB} MB (set DPDP_MAX_REPO_MB to raise the limit)")
 
-
 PRIORITY = ("package.json", "requirements", "pyproject", "settings", "config", ".env", "route", "urls", "api",
             "controller", "view", "handler", "model", "schema", "serializer", "log", "consent", "privacy", "user", "account")
-
 
 def _priority(root: Path, p: Path) -> tuple:
     """Quick mode reads priority code first: manifests and configuration, request handlers, models, logging."""
     rel = str(p.relative_to(root)).lower()
     hit = next((i for i, w in enumerate(PRIORITY) if w in rel), len(PRIORITY))
     return (hit, rel.count("/"), rel)
-
 
 def select_files(root: Path, max_files: int | None):
     """The files a mode reads, plus how many supported files were left out by its file limit."""
@@ -118,7 +114,6 @@ def select_files(root: Path, max_files: int | None):
         return files, 0
     files.sort(key=lambda p: _priority(root, p))
     return files[:max_files], len(files) - max_files
-
 
 def iter_files(root: Path):
     n = 0
@@ -139,7 +134,6 @@ def iter_files(root: Path):
                 except OSError:
                     pass
 
-
 def run_gitleaks(root: Path):
     if not shutil.which("gitleaks"):
         return None
@@ -156,17 +150,14 @@ def run_gitleaks(root: Path):
     finally:
         Path(out).unlink(missing_ok=True)
 
-
 def _location(value):
     if re.search(r"[?#@]|[A-Za-z0-9_-]{32,}|(?:token|password|secret|session)=", value, re.I):
         return "[redacted]"
     return mask_text(value)
 
-
 LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
 LOGGER_NAMES = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
 SANITIZERS = re.compile(r"(mask|redact|hash|anonymi[sz]e|pseudonymi[sz]e|sanitiz|sanitis|encrypt|tokeni[sz]e|scrub)", re.I)
-
 
 def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str]]], bool]:
     """CODE-SEC-002 for Python via the syntax tree: logging or print calls whose arguments reference personal-data
@@ -219,7 +210,6 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
         if cats:
             out.append((node.lineno, cats))
     return out, True
-
 
 def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None) -> dict:
     rp = rulepack.load()
@@ -390,7 +380,6 @@ def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None,
                   "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
     }
 
-
 def scan_repo(url: str, token: str | None = None, allow_local: bool = False, progress=lambda m: None,
               max_files: int | None = None, time_budget_s: int | None = None) -> dict:
     tmp = tempfile.mkdtemp(prefix="dpdp-repo-")
@@ -402,6 +391,17 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False, pro
             clone(url, token, dest)
         check_size(Path(dest))
         progress("Reading code files")
-        return scan_path(Path(dest), progress, max_files, time_budget_s)
+        result = scan_path(Path(dest), progress, max_files, time_budget_s)
+        if not (allow_local and os.path.isdir(url)):
+            sha = subprocess.check_output(["git", "-C", dest, "rev-parse", "HEAD"], text=True, timeout=10).strip()
+            if re.fullmatch(r"[a-f0-9]{40}", sha):
+                result["stats"]["commit"] = sha
+                branch = subprocess.check_output(["git", "-C", dest, "branch", "--show-current"],
+                                                 text=True, timeout=10).strip()
+                # Do not copy arbitrary branch names (which may contain personal data) to reports.
+                if branch in {"main", "master", "develop", "development", "staging", "production"}:
+                    result["stats"]["branch"] = branch
+                result["stats"]["scope_hash"] = digest([result["stats"]["scope_hash"], branch])
+        return result
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

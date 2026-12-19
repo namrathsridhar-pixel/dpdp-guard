@@ -6,7 +6,7 @@
 .dl-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:10px 14px;border:1px solid var(--warn-line);border-left:4px solid var(--warn);border-radius:var(--r);background:var(--warn-bg);color:#78350f;font-size:13.5px}
 .dl-line b.n{font-size:18px;color:var(--warn);letter-spacing:-.02em}.dl-line .dl-chip{background:#fff}.dl-line a{color:#92400e;font-weight:600;margin-left:auto}
 .scan-card h2{font-size:17px}.ferr{color:var(--fail);font-size:12.5px;margin-top:4px}.ferr:empty{display:none}
-.sb-main{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.sb-main>.sb-in{flex:1;min-width:260px}.sb-main>.sb-go{margin-top:27px}
+.sb-main{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.sb-main>.sb-in{flex:1;min-width:min(100%,260px)}.sb-main>.sb-go{margin-top:27px}
 .sb-main .field{margin-top:0}.scan-card.compact{padding:18px 22px}.scan-card.compact .owner-q{grid-template-columns:repeat(2,minmax(0,1fr))}
 .scan-card.compact .seg{display:inline-grid;grid-template-columns:repeat(4,auto)!important;margin-bottom:12px}.scan-card.compact .seg label{height:34px;padding:0 14px}
 .sb-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
@@ -35,7 +35,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 .typetag{font-size:11px;font-weight:600;color:var(--muted);background:var(--na-bg);border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 .typetag.pub{color:var(--proc);background:var(--proc-bg)}
 .home-cols>.card{margin-top:0}
-.mode-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mode-opt[aria-disabled=true]{opacity:.5;pointer-events:none}
+.mode-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:8px}.mode-opt[aria-disabled=true]{background:var(--surface-2);pointer-events:none}
 .plan{margin-top:10px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface-2)}.plan ul{margin:4px 0 0;padding-left:18px}.plan li{margin:2px 0}
 @media (max-width:640px){.mode-opts{grid-template-columns:minmax(0,1fr)}}
 .home-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
@@ -60,16 +60,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% set returning = recent|length > 0 %}
 {% set W = D.worst %}
 
-<section class="home-h">
-<div><h1>Overview</h1>
-<p class="muted">{% if D.scored %}Where your organisation's {{ 'source stands' if D.scored == 1 else D.scored ~ ' sources stand' }} on the automated DPDP checks, and what to do next. Scores are not averaged across sources.{% elif can_scan %}Check a website{% if org_scan %}, a code repository or a database{% endif %} against the DPDP Act, 2023 and the DPDP Rules, 2025.{% else %}Reports on the sources shared with you.{% endif %}</p></div>
-</section>
-
-{% if D.deadline %}{% set DL = D.deadline %}<div class="dl-line" role="note"><b class="n">{{ DL.days }} days</b><span>until {{ DL.duties }} DPDP legal requirements apply on <b>{{ DL.label }}</b>.</span>
-{% for d in D.deadlines if d.date != DL.date %}<span class="dl-chip{{ ' past' if d.days < 0 }}">{{ d.label }} · {{ d.duties }} requirement{{ '' if d.duties == 1 else 's' }} · {{ 'in force' if d.days < 0 else d.days ~ ' days left' }}</span>{% endfor %}
-{% if W %}<a href="/scan/{{ W.id }}#obligations">See the legal requirements →</a>{% endif %}</div>{% endif %}
-
-{% if not profile_done and can('profile.edit') %}<div class="callout info" style="margin-top:12px"><div><b>Answer 12 profile questions</b> so the checks that do not apply to your organisation are left out. <a href="/setup">Set up your organisation profile</a></div></div>{% endif %}
+<h1>Scans</h1>
 
 {# ---------- Start a scan ---------- #}
 {% if can_scan %}
@@ -82,7 +73,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <label><input type="radio" name="mode" value="website"{% if not form.mode or form.mode == 'website' %} checked{% endif %}>{{ ico(GLOBE, 16) }}Website</label>
 <label><input type="radio" name="mode" value="repo"{% if form.mode == 'repo' %} checked{% endif %}>{{ ico(CODE, 16) }}GitHub repo</label>
 {% if can('scan.database') %}<label><input type="radio" name="mode" value="database"{% if form.mode == 'database' %} checked{% endif %}>{{ ico(DB, 16) }}Database</label>{% endif %}
-<label><input type="radio" name="mode" value="both"{% if form.mode == 'both' %} checked{% endif %}>{{ ico(MIX, 16) }}Website + code</label>
+
 </div></div>
 <div class="sb-main"><div class="sb-in">
 <div data-for="website both" class="field">
@@ -103,7 +94,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
 <div data-for="database" class="field" id="dbbox">
-{% if not db_hosts %}<div class="callout warn small" style="margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
+{% if not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed hosts: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
 <input type="hidden" name="db_input" id="db_input" value="{{ form.db_input or 'fields' }}">
 <div id="db_fields" {% if form.db_input == 'url' %}hidden{% endif %}>
@@ -120,17 +111,21 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div id="db_urlbox" {% if form.db_input != 'url' %}hidden{% endif %}><label for="db_url">Connection string</label>
 <input class="input" type="password" id="db_url" name="db_url" placeholder="postgresql://reader:password@db.internal:5432/shop" autocomplete="off">{{ fe('db_url') }}</div>
 <button type="button" class="btn-link small" id="db_toggle" style="margin-top:6px">{% if form.db_input == 'url' %}Use separate fields instead{% else %}Paste a connection string instead{% endif %}</button>
-<div class="hint">We open a read-only session, sample up to 100 values per column and keep only counts and masked examples. The password is used once and never stored or logged. Use a replica if you have one.</div>
+<div><button class="btn btn-sm" type="button" id="db-test">Test connection</button> <span class="small" role="status" id="db-result"></span></div>
+<p class="hint">Use a read-only account. Samples can miss personal data.</p>
 </div>{% endif %}
 </div>
-<div class="sb-go"><button class="btn btn-primary btn-lg" type="submit">Run scan
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button></div>
 </div>
-<fieldset class="field modes" style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:6px">How thorough?</legend>
-<div class="mode-opts" role="radiogroup">{% for key, m in mode_defs.items() %}<label class="owner-opt mode-opt" data-mode="{{ key }}"><input type="radio" name="scan_mode" value="{{ key }}"{% if (form.scan_mode or 'standard') == key %} checked{% endif %}><span><b>{{ m.label }}{% if key == 'standard' %} <span class="xs muted">(default)</span>{% endif %}</b><span class="xs muted">{{ m.summary }}</span></span></label>{% endfor %}</div>
-<label class="small" id="deepconfirm" style="display:flex;gap:8px;margin-top:8px" hidden><input type="checkbox" name="confirm_deep"> I confirm the expanded Deep scope (up to 250 pages, 100,000 files or 1,000 values per column)</label>
+
+{% if org_scan %}<label data-for="website" style="margin-top:12px" class="small"><input type="checkbox" name="scan_type" value="org" {% if form.scan_type == 'org' %}checked{% endif %}> This is our website. Share the report with authorised team members.</label>{% endif %}
+<fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan depth</legend>
+<div class="mode-opts">{% for key, label in [('standard','Standard'),('deep','In-depth'),('quick','Schema only')] %}
+<label class="owner-opt mode-opt" data-mode="{{ key }}" {% if key == 'quick' %}data-for="database" hidden{% endif %}>
+<input type="radio" name="scan_mode" value="{{ key }}" {% if (form.scan_mode or 'standard') == key %}checked{% endif %}>
+<span><b>{{ label }}</b><span class="xs muted" data-budget></span></span></label>{% endfor %}</div>
+<label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of our source.</label>
 </fieldset>
-<details class="plan" id="plan" open><summary class="small" style="cursor:pointer;font-weight:600">What this scan will do</summary>
+<details class="plan" id="plan"><summary class="small" style="cursor:pointer;font-weight:600">Scan details</summary>
 {% for mkey, byk in plans.items() %}{% for kkey, P in byk.items() %}<div class="plan-b" data-plan="{{ mkey }}:{{ kkey }}" hidden>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
 <div><b class="xs lbl">Reads</b><ul class="small">{% for x in P.read %}<li>{{ x }}</li>{% endfor %}</ul></div>
@@ -138,10 +133,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div><b class="xs lbl">Keeps and shows</b><ul class="small"><li>{{ P.kept }}</li><li>Visible to: {{ P.who }}</li><li>{{ P.credentials }}</li>{% if not P.gate %}<li>No rating or release decision in Quick mode</li>{% endif %}</ul></div>
 </div></div>{% endfor %}{% endfor %}</details>
 <div data-for="website both">
-{% if org_scan %}<fieldset class="field owner-q" data-for="website" style="border:0;padding:0;margin:14px 0 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Is this your organisation's website?</legend>
-<label class="owner-opt"><input type="radio" name="scan_type" value="public"{% if form.scan_type != 'org' %} checked{% endif %}><span><b>No, just check it</b><span class="xs muted">Quick or Standard. Only you see the result, and it never counts in this overview.</span></span></label>
-<label class="owner-opt"><input type="radio" name="scan_type" value="org"{% if form.scan_type == 'org' %} checked{% endif %}><span><b>Yes, it's ours</b><span class="xs muted">Any mode, including Deep. Adds the paperwork checklist and counts in this overview.</span></span></label>
-</fieldset>{% else %}<p class="xs muted" style="margin:8px 0 0">Only you see the result.</p>{% endif %}
+
 <details id="webopts" style="margin-top:10px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Website scan settings</summary>
 {% if errors.get('page_limit') %}<div class="ferr" id="page_limit_err" role="alert">{{ errors.page_limit }}</div>{% endif %}
 <p class="xs muted" style="margin:8px 0 0">We open public pages over HTTPS like a first-time visitor and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</p>
@@ -156,82 +148,26 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="accept_journey"{% if form.accept_journey %} checked{% endif %}> I approve clicking Accept in a separate session (off by default; it can register a test consent with the site)</label>
 <label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="skip_preferences"{% if form.skip_preferences %} checked{% endif %}> Skip the preferences panel test</label>
 </details></div>
-</form>
+<button class="btn btn-primary btn-lg" style="margin-top:18px" type="submit">Run scan</button></form>
 {% endmacro %}
 
-{% if returning or has_org %}
-<div class="card scan-card compact section" id="scan">
-<div class="sb-head"><h2>New scan</h2><span class="xs muted">Only the report is kept: no cookie values, form values or page copies.</span></div>
+<div class="card scan-card section" id="scan" style="max-width:900px;margin-inline:auto">
+<h2 style="margin-bottom:16px">New scan</h2>
 {{ scanform() }}
-</div>
-{% else %}
-<div class="grid g-main section">
-<div class="card scan-card" id="scan"><h2>{{ 'Run your first scan' if org_scan else 'Check a website' }}</h2>
-<p class="muted small" style="margin-bottom:14px">Paste an address. The report shows every check, what was found, where, the DPDP section it relates to and how to fix it.</p>
-{{ scanform() }}</div>
-<div class="card"><h2>What gets checked</h2>
-<div class="feature" style="margin-top:6px"><div class="ico">{{ ico(GLOBE) }}</div>
-<div><h3>Website · 24 checks</h3><p>Cookie banner and whether Reject really stops tracking, trackers before consent, privacy notice contents, grievance and privacy contact, HTTPS.</p></div></div>
-<div class="feature"><div class="ico">{{ ico(CODE) }}</div>
-<div><h3>Code and databases</h3><p>Aadhaar, PAN and other identifiers, personal data in logs, leaked secrets, tracking SDKs, retention.</p></div></div>
-<div class="feature"><div class="ico">{{ ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') }}</div>
-<div><h3>Paperwork checklist</h3><p>For your own organisation: contracts, procedures and appointments no scan can see. Ticked off separately from the score.</p></div></div>
-<p class="xs muted" style="margin-top:12px">Each check is worth points: Critical 10, Major 6, Minor 3. 100 means nothing left to fix or review. Based on automated checks. Not a legal certification.</p>
-</div></div>
-{% endif %}
-{% endif %}
-
-{# ---------- Headline figures: each one opens the list behind it ---------- #}
-{% if D.scored %}
-<div class="grid g4 kpis" aria-label="Headline figures">
-{% set L = D.levels %}{% set tot = D.scored %}
-<a class="card kpi-t" href="#sources" data-stab="sources"><div class="k">Your sources <span>by rating</span></div>
-<div class="v">{{ tot }}<small> scored</small></div>
-<div class="dist" aria-hidden="true">{% for lv, c in [('Critical attention','var(--fail)'),('High risk','#c2410c'),('Needs improvement','var(--warn)'),('Limited assessment','var(--na)'),('Good','#4ade80'),('Strong','var(--pass)'),('No score','var(--na-line)')] if L[lv] %}<i style="width:{{ 100 * L[lv] / tot }}%;background:{{ c }}"></i>{% endfor %}</div>
-<div class="s">{% for lv in ['Critical attention','High risk','Needs improvement','Limited assessment','Good','Strong','No score'] if L[lv] %}{{ L[lv] }} {{ lv|lower if lv != 'No score' else 'with no score' }}{{ ' · ' if not loop.last }}{% endfor %}</div></a>
-<a class="card kpi-t" href="#issues" data-itab="fix"><div class="k">To fix <span>across sources</span></div>
-<div class="v" style="color:{{ 'var(--fail)' if D.to_fix else 'var(--ink)' }}">{{ D.to_fix }}</div>
-<div class="s">{% if D.critical %}<b style="color:var(--fail)">{{ D.critical }} critical</b> · {% endif %}{{ D.fix|length }} distinct check{{ 's' if D.fix|length != 1 }} failing</div></a>
-<a class="card kpi-t" href="#issues" data-itab="review"><div class="k">To review <span>a person decides</span></div>
-<div class="v" style="color:{{ 'var(--warn)' if D.to_review else 'var(--ink)' }}">{{ D.to_review }}</div>
-<div class="s">{% if not D.to_review %}Nothing waiting{% elif can('finding.not_issue') %}Waiting for your decision{% else %}Waiting for a Compliance or Engineer{% endif %}</div></a>
-{% if D.paperwork %}{% set PW = D.paperwork %}<a class="card kpi-t" href="/scan/{{ W.id }}#review"><div class="k">Paperwork <span>not in the score</span></div>
-<div class="v">{{ PW.done }}<small> of {{ PW.total }} done</small></div>
-<div class="bar" aria-hidden="true"><i style="width:{{ (100 * PW.done / PW.total) if PW.total else 0 }}%;background:var(--brand)"></i></div>
-<div class="s">Contracts, procedures and records no scan can see</div></a>
-{% else %}<a class="card kpi-t" href="#sources" data-stab="sources"><div class="k">Not checked <span>left out of the score</span></div>
-<div class="v">{{ D.not_checked }}</div><div class="s">Checks that could not run on the latest scans</div></a>{% endif %}
 </div>
 {% endif %}
 
 {# ---------- What to do next ---------- #}
+{% if schedules and can("scan.schedule") %}<p class="small muted">Scheduled scans are switched off.</p>{% endif %}
 {% set atts = [] %}
 {% for s in D.running %}{% set _ = atts.append({'level':'info','href':'/scan/' ~ s.id,'text':'Scanning ' ~ s.name ~ (' — ' ~ s.pct ~ '%' if s.pct is defined else '') ~ '. Open to follow progress.'}) %}{% endfor %}
 {% for r in D.sources + D.quick if r.failed %}{% set _ = atts.append({'level':'bad','href':'/scan/' ~ r.failed.id,'text':'The latest scan of ' ~ r.name ~ ' failed' ~ (': ' ~ r.failed.error[:120] if r.failed.error else '') ~ '. Fix the problem and scan again.'}) %}{% endfor %}
-{% for a in alerts %}{% set _ = atts.append({'level':a.level,'href':('/scan/' ~ a.scan_id ~ ('#' ~ a.anchor if a.anchor else '')) if a.scan_id else (('/cases/' ~ a.case_id) if a.case_id else ''),'text':a.text}) %}{% endfor %}
-{% if D.scored or atts %}
-<div class="home-cols">
-{% if D.scored %}<div class="card" id="issues">
-<div class="card-h" style="margin-bottom:6px"><div><h2>Fix first</h2><p class="muted small">Open issues across your sources, most serious first. Open one for what was found, where, the law and the fix.</p></div></div>
-<div class="chips" role="group" aria-label="Show" style="margin-bottom:6px"><button type="button" class="chip" data-itab="fix" aria-pressed="true">To fix ({{ D.fix|length }})</button><button type="button" class="chip" data-itab="review" aria-pressed="false">To review ({{ D.review|length }})</button></div>
-{% for grp, items in [('fix', D.fix), ('review', D.review)] %}<div data-ilist="{{ grp }}"{% if grp == 'review' %} hidden{% endif %}>
-{% for a in items %}<div class="iss"{% if loop.index > 6 %} data-more hidden{% endif %}><span class="act-st {{ 'st-fail' if grp == 'fix' else 'st-warn' }}" aria-hidden="true">{{ '!' if grp == 'fix' else '?' }}</span>
-<div class="iss-b"><a class="iss-t" href="/scan/{{ a.sources[0].scan_id }}#f-{{ a.rule_id }}">{{ a.title }}</a>
-<div class="iss-m"><span class="sev sev-{{ a.severity }}">{{ a.severity|title }}</span>{% if a.ref %}<span class="law">DPDP {{ a.ref|join(', ') }}</span>{% endif %}
-<span>{{ 'On' if a.sources|length == 1 else 'On ' ~ a.sources|length ~ ' sources:' }} {% for s in a.sources %}<a href="/scan/{{ s.scan_id }}#f-{{ a.rule_id }}">{{ s.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</span></div></div></div>
-{% else %}<div class="empty" style="padding:22px 8px"><div class="big">{{ 'Nothing to fix' if grp == 'fix' else 'Nothing to review' }}</div>{{ 'Every check that ran has passed or been reviewed.' if grp == 'fix' else 'No finding is waiting for a decision.' }}</div>{% endfor %}
-{% if items|length > 6 %}<button type="button" class="btn btn-sm" data-imore style="margin-top:10px">Show all {{ items|length }}</button>{% endif %}
-</div>{% endfor %}
-</div>{% endif %}
+{% if atts %}<div class="card section" id="attention"><h2>Needs attention</h2>
 
-<div class="card" id="attention"><h2>Needs attention</h2><p class="muted small">Scans in progress, failed or partial scans, expiring evidence and privacy cases due.</p>
 {% for a in atts[:10] %}<div class="att"><i style="background:{{ {'bad':'var(--fail)','warn':'var(--warn)','info':'var(--brand)'}[a.level] }}" aria-hidden="true"></i><span>{% if a.href %}<a href="{{ a.href }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</span></div>
-{% else %}<div class="empty" style="padding:22px 8px"><div class="big">Nothing needs attention</div>No running, failed or partial scans, and no evidence or cases due.</div>{% endfor %}
+{% endfor %}
 {% if atts|length > 10 %}<p class="xs muted" style="margin-top:8px">{{ atts|length - 10 }} more not shown.</p>{% endif %}
-{% if schedules and can('scan.schedule') %}<div class="att"><i style="background:var(--warn)" aria-hidden="true"></i><span>Scheduled scans are switched off. {{ schedules|length }} earlier schedule{{ 's' if schedules|length != 1 }} will never run{% for x in schedules %} · {{ x.label }} <form method="post" action="/schedules/{{ x.id }}/delete" style="display:inline"><button class="btn-link">Remove</button></form>{% endfor %}</span></div>{% endif %}
-</div>
-</div>
-{% endif %}
+</div>{% endif %}
 
 {# ---------- Sources, quick checks and history ---------- #}
 {% set nq = D.quick|length %}
@@ -239,30 +175,29 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="card section" id="sources">
 <div class="stabs" role="tablist" aria-label="Scans">
 <button class="tab" role="tab" data-stab="sources" aria-selected="true">Your sources<span class="count">{{ D.sources|length }}</span></button>
-{% if nq %}<button class="tab" role="tab" data-stab="quick" aria-selected="false">Quick checks<span class="count">{{ nq }}</span></button>{% endif %}
+{% if nq %}<button class="tab" role="tab" data-stab="quick" aria-selected="false">Private scans<span class="count">{{ nq }}</span></button>{% endif %}
 <button class="tab" role="tab" data-stab="history" aria-selected="false">History<span class="count">{{ recent|length }}</span></button>
 </div>
 
 <div data-spanel="sources">
-{% if D.sources %}<p class="muted small" style="margin:-4px 0 12px">Latest scan of each website, repository and database you have access to, weakest first. Scores include review decisions made since each scan.</p>
-<div class="table-wrap"><table class="table"><thead><tr><th>Source</th><th>Compliance Score</th><th class="hide-sm">Coverage</th><th>Release Gate</th><th>To fix</th><th>To review</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
+{% if D.sources %}
+<div class="table-wrap"><table class="table"><thead><tr><th>Source</th><th>Compliance Score</th><th class="hide-sm">Coverage</th><th>To fix</th><th>To review</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
 {% for r in D.sources %}<tr>
 <td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{{ KIND.get(r.kind, 'Source') }}{% if r.never %} · not scanned yet{% elif r.runs %} · {{ r.runs }} scan{{ 's' if r.runs != 1 }}{% endif %}</small></span></span></td>
-<td>{% if r.scan and r.score is not none %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:{{ LC[r.level] }}"{% if r.p.capped %} title="Shown as Needs work because a Critical issue is open"{% endif %}><b>{{ r.score }}</b> · {{ r.level }}</a>{% if r.delta is not none %}<span class="delta {{ 'up' if r.delta > 0 else ('down' if r.delta < 0 else 'same') }}" title="Change since the scan {{ r.prev_when }}">{{ '▲ ' ~ r.delta if r.delta > 0 else ('▼ ' ~ (0 - r.delta) if r.delta < 0 else '±0') }}</span>{% endif %}{% if r.partial %}<span class="xs" style="display:block;color:var(--warn);margin-top:3px">Mostly complete</span>{% endif %}
+<td>{% if r.scan and r.score is not none %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:{{ LC[r.level] }}"{% if r.p.capped %} title="Rating capped by an open Critical or Blocker issue"{% endif %}><b>{{ r.score }}</b> · {{ r.level }}</a>{% if r.delta is not none %}<span class="delta {{ 'up' if r.delta > 0 else ('down' if r.delta < 0 else 'same') }}" title="Change since the scan {{ r.prev_when }}">{{ '▲ ' ~ r.delta if r.delta > 0 else ('▼ ' ~ (0 - r.delta) if r.delta < 0 else '±0') }}</span>{% endif %}{% if r.partial %}<span class="xs" style="display:block;color:var(--warn);margin-top:3px">Mostly complete</span>{% endif %}
 {% elif r.scan and r.p.limited %}<a href="/scan/{{ r.id }}#findings" class="risk MODERATE" title="{{ r.reason }}">Limited assessment</a>
 {% elif r.scan %}<a href="/scan/{{ r.id }}#findings" class="risk INCOMPLETE" title="{{ r.reason }}">No score</a>{% else %}<span class="faint">—</span>{% endif %}</td>
 <td class="small hide-sm">{% if r.scan and r.known %}{{ r.conclusive }} of {{ r.known }}<span class="muted xs" style="display:block">{{ r.mode|title }} · {{ r.coverage }}%</span>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td class="small">{% if r.scan %}<span class="gate gate-{{ r.gate.status|lower|replace(' ','-') }}" title="{{ r.gate.reason }}">{{ r.gate.status }}</span>{% else %}<span class="faint">—</span>{% endif %}</td>
 <td>{% if r.scan %}<a class="num{{ ' z' if not r.to_fix }}" href="/scan/{{ r.id }}#to-fix">{{ r.to_fix }}</a>{% if r.critical %}<span class="crit">{{ r.critical }} critical</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
 <td>{% if r.scan %}<a class="num{{ ' z' if not r.to_review }}" href="/scan/{{ r.id }}#to-review">{{ r.to_review }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
 <td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
 <td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm">Run scan</button></form>{% elif r.scan and not r.source_id and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm">Rescan</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
-{% else %}<div class="empty"><div class="big">No organisation sources yet</div>{% if org_scan %}Scan a website and choose "Yes, it's ours", or <a href="/sources">register a data source</a>.{% elif can_scan %}Your Admin or Engineer adds your organisation's websites, code and databases. Quick checks you run are listed separately.{% else %}No reports have been shared with you yet. Ask your Admin for access to a data source.{% endif %}</div>{% endif %}
+{% else %}<div class="empty"><div class="big">No organisation sources yet</div>{% if org_scan %}Share a website scan with your organisation or <a href="/sources">register a data source</a>.{% elif can_scan %}Your Admin or Engineer adds your organisation's websites, code and databases. Private scans you run are listed separately.{% else %}No reports have been shared with you yet. Ask your Admin for access to a data source.{% endif %}</div>{% endif %}
 </div>
 
 {% if nq %}<div data-spanel="quick" hidden>
-<p class="muted small" style="margin:-4px 0 12px">Websites checked with "No, just check it". Only the person who ran a check sees it, and quick checks never count in this overview.</p>
+<p class="small muted">Website scans visible only to you.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Website</th><th>Compliance Score</th><th>To fix</th><th>To review</th><th class="hide-sm">Checked</th></tr></thead><tbody>
 {% for r in D.quick %}<tr>
 <td><span class="tgt"><span class="tgt-i">{{ ico(GLOBE, 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>Quick check{% if r.runs > 1 %} · {{ r.runs }} checks{% endif %}</small></span></span></td>
@@ -293,12 +228,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     document.querySelectorAll('[data-spanel]').forEach(p => p.hidden = p.dataset.spanel !== id); };
   stabs.forEach(t => t.addEventListener('click', () => showS(t.dataset.stab)));
   document.querySelectorAll('a[data-stab]').forEach(a => a.addEventListener('click', () => showS(a.dataset.stab)));
-  // Fix first: to fix / to review
-  const showI = id => { document.querySelectorAll('#issues [data-itab]').forEach(c => c.setAttribute('aria-pressed', c.dataset.itab === id));
-    document.querySelectorAll('[data-ilist]').forEach(l => l.hidden = l.dataset.ilist !== id); };
-  document.querySelectorAll('[data-itab]').forEach(c => c.addEventListener('click', () => showI(c.dataset.itab)));
-  document.querySelectorAll('[data-imore]').forEach(b => b.addEventListener('click', () => {
-    b.parentElement.querySelectorAll('[data-more]').forEach(x => x.hidden = false); b.remove(); }));
+  if (stabs.length && !{{ 'true' if dash.sources else 'false' }}) showS(document.querySelector('[data-spanel=quick]') ? 'quick' : 'history');
 
   const f = document.getElementById('scanform');
   if (!f) return;
@@ -327,8 +257,27 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.querySelector('[aria-invalid=true]')?.focus(); }
     else { const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Starting scan…'; } });
   f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
+  const test = document.getElementById('db-test');
+  const result = document.getElementById('db-result');
+  let revision = 0;
+  const resetTest = () => { revision++; if (result) result.textContent = ''; };
+  f.addEventListener('input', resetTest);
+  test?.addEventListener('click', async () => {
+    const version = ++revision;
+    const fields = new FormData();
+    for (const [key,value] of new FormData(f)) {
+      if (key === 'db_input' || (key.startsWith('db_') && (key === 'db_url') === (f.db_input.value === 'url'))) fields.append(key,value);
+    }
+    test.disabled = true; result.textContent = 'Connecting…';
+    try {
+      const response = await fetch('/database/test', {method:'POST',body:fields});
+      const data = await response.json();
+      if (version === revision) result.textContent = data.message || data.detail || 'Could not verify connection';
+    } catch { if (version === revision) result.textContent = 'Connection test unavailable'; }
+    finally { test.disabled = false; }
+  });
   const tg = document.getElementById('db_toggle');
-  if (tg) tg.addEventListener('click', () => { const url = f.db_input.value !== 'url'; f.db_input.value = url ? 'url' : 'fields';
+  if (tg) tg.addEventListener('click', () => { resetTest(); const url = f.db_input.value !== 'url'; f.db_input.value = url ? 'url' : 'fields';
     document.getElementById('db_fields').hidden = url; document.getElementById('db_urlbox').hidden = !url;
     tg.textContent = url ? 'Use separate fields instead' : 'Paste a connection string instead'; });
   const k = document.getElementById('db_kind');
@@ -336,12 +285,22 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   const plan = () => { const m = f.querySelector('input[name=scan_mode]:checked')?.value || 'standard';
     const pub = !f.querySelector('input[name=scan_type][value=org]') || (f.querySelector('input[name=scan_type]:checked')?.value !== 'org' && f.mode.value === 'website');
     const deep = f.querySelector('[data-mode=deep]'), di = deep?.querySelector('input');
-    if (deep) { deep.setAttribute('aria-disabled', pub); deep.title = pub ? 'Deep is for your organisation\'s own sources' : '';
+    const kind = f.mode.value;
+    if (m === 'quick' && kind !== 'database') { f.querySelector('[value=standard]').checked = true; return plan(); }
+    const labels = {website:['Up to 50 pages','Up to 250 pages'], repo:['Up to 10,000 files','Up to 100,000 files'], database:['Up to 100 values per column','Up to 1,000 values per column','No row values']};
+    f.querySelectorAll('[data-budget]').forEach((el,i) => el.textContent = (labels[kind] || [])[i] || '');
+    if (deep) { di.disabled = pub; deep.querySelector('[data-budget]').textContent = pub ? 'For your organisation’s website' : labels[kind][1]; deep.setAttribute('aria-disabled', pub); deep.title = pub ? 'Deep is for your organisation\'s own sources' : '';
       if (pub && di.checked) { f.querySelector('input[name=scan_mode][value=standard]').checked = true; return plan(); } }
     document.getElementById('deepconfirm').hidden = m !== 'deep';
+    if (m !== 'deep') f.confirm_deep.checked = false;
     const k = f.mode.value === 'website' ? (pub ? 'public' : 'website') : f.mode.value;
     document.querySelectorAll('[data-plan]').forEach(p => p.hidden = p.dataset.plan !== m + ':' + k); };
   f.querySelectorAll('input[name=scan_mode],input[name=scan_type],input[name=mode]').forEach(r => r.addEventListener('change', plan));
+  f.querySelectorAll('input[name=mode]').forEach(el => el.addEventListener('change', () => {
+    f.confirm_deep.checked = false;
+    f.querySelector('[name=scan_mode][value=standard]').checked = true;
+    plan();
+  }));
   sync(); plan();
 })();
 </script>
