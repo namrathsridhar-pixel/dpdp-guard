@@ -9,7 +9,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import __version__, engine, rulepack
-from .scanners.repo import scan_repo
+from .scanners.repo import ScanError, scan_repo
 from . import points
 from .scanners.website import _launch, scan_website
 
@@ -143,13 +143,13 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             else:
                 status["repo"] = {"state": "empty", "reason": "No source files were found to scan"}
         except Exception as e:
-            msg = f"Check repository access and scan limits ({type(e).__name__})"
+            msg = e.reason if isinstance(e, ScanError) else f"Repository inspection failed ({type(e).__name__})"
             errors.append(f"Repository scan failed: {msg}")
             status["repo"] = {"state": "failed", "reason": msg}
         for st in REPO_STEPS:
             outcome(st, "done" if status["repo"]["state"] == "complete" else status["repo"]["state"])
     if site_url:
-        from .scanners.website import prepare_url, safe_url
+        from .scanners.website import BrowserUnavailable, prepare_url, safe_url
         progress("Crawling website")
         try:
             def website_event(message):
@@ -178,6 +178,9 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             status["website"] = {"state": state, "pages_scanned": w["inventory"]["scope"]["inspected"]}
             if w["reason"]:
                 status["website"]["reason"] = w["reason"]
+        except BrowserUnavailable:
+            errors.append("Chromium could not start. Check CHROMIUM_PATH or run python -m playwright install chromium in the scanner environment.")
+            status["website"] = {"state": "failed", "reason": errors[-1]}
         except ValueError:  # invalid or out-of-scope input
             site_url = None
             errors.append("Website address or scan settings could not be used")

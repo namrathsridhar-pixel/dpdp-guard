@@ -127,3 +127,8 @@ Queue only an opaque single-use handle for ad hoc connection secrets. Expire it 
 or on process loss. Saved sources retain their existing vault and permissions. A connection test
 checks read-only session settings on allowed database hosts, without starting a scan or checking
 account-wide privileges. Expose real activity and interruption without retrying automatically.
+
+### Scan failure recovery
+- Preserve the selected mode through form validation and rescans. Require confirmation before a new In-depth scan.
+- Separate Git transport, checkout, access, time and size failures using fixed messages. Never persist command output. Permit one HTTP/1.1 retry on a transient transfer failure within the original download deadline. Keep TLS validation and size limits.
+- Isolate unreadable pages, preserve inspected evidence and mark incomplete inspections partial. A failed start page or browser startup gets no score. Keep progress time visible while polling.

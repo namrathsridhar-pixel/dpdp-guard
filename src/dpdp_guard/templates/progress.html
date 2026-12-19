@@ -29,6 +29,7 @@
 </div>
 {% endblock %}
 {% block scripts %}{% if job.status != 'error' %}<script>
+const t0 = {{ ((job.created_at or 0) * 1000)|int }} || Date.now();
 const COPY={{ ui_copy.steps_by_current_label|tojson }}, NM={{ nm|tojson }};
 const fill=t=>(t||'').replace(/\{(\w+)\}/g,(_,k)=>NM[k]||'');
 const steps=[...document.querySelectorAll('#steps li')];

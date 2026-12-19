@@ -123,3 +123,22 @@ def test_database_never_samples_credential_columns(tmp_path, monkeypatch):
     selects = [q for q in seen if q.upper().startswith("SELECT") and "users" in q]
     assert selects and not any("password" in q or "api_token" in q for q in selects)
     assert "SENTINEL" not in str(r)
+
+
+def test_deep_rescan_does_not_join_standard(tmp_path, monkeypatch):
+    import importlib
+    from fastapi.testclient import TestClient
+    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "test.db"))
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+    monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)
+    c = TestClient(app_mod.app)
+    base = {"mode": "repo", "repo_url": "https://github.com/acme/demo"}
+    prior = c.post("/scan", data={**base, "scan_mode": "deep", "confirm_deep": "on"}, follow_redirects=False)
+    sid = prior.headers["location"].split("/")[-1]
+    storage.update_scan(sid, status="done")
+    active = c.post("/scan", data={**base, "scan_mode": "standard"}, follow_redirects=False)
+    again = c.post(f"/scan/{sid}/rescan", follow_redirects=False)
+    assert again.headers["location"] != active.headers["location"]
+    assert storage.get_scan(again.headers["location"].split("/")[-1])["scan_mode"] == "deep"

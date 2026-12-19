@@ -34,24 +34,76 @@ def code_only(line: str) -> str:
     return STRING.sub(lambda m: " " + " ".join(INTERP.findall(m.group(2))) + " ", line)
 
 class ScanError(Exception):
-    pass
+    """Messages are selected by code. Never pass Git output through to reports."""
+    reasons = {
+        "url": "Use an HTTPS repository URL.",
+        "host": "Private repository scans require a GitHub HTTPS URL.",
+        "git": "Git is unavailable. Install Git on the scanner and restart it.",
+        "access": "Repository not found or access denied. Check the URL. For private repositories start a new scan with read access.",
+        "size": f"The checkout exceeds the {MAX_REPO_MB} MB limit. Review DPDP_MAX_REPO_MB on the scanner.",
+        "network": "Git could not connect. Check network and proxy access from the scanner.",
+        "tls": "Git could not verify the TLS connection. Check the scanner’s trusted certificates.",
+        "timeout": "Git download exceeded 180 seconds. Check the scanner connection and retry.",
+        "transfer": "Git download was interrupted. Check the connection and retry.",
+        "disk": "Not enough temporary disk space on the scanner. Free space and retry.",
+        "checkout": "Git could not write the checkout. Check filename compatibility and temporary folder permissions.",
+        "download": "Git download failed. Check the repository URL and Git access from the scanner.",
+    }
+
+    def __init__(self, code):
+        self.reason = self.reasons.get(code, self.reasons["download"])
+        super().__init__(self.reason)
+
+
+def _git_failure(stderr):
+    message = stderr.lower()
+    for code, markers in (
+        ("disk", ("no space left", "not enough space", "disk full")),
+        ("tls", ("ssl certificate", "certificate verify", "schannel:", "ssl peer certificate")),
+        ("access", ("repository not found", "authentication failed", "could not read username", "403", "401")),
+        ("checkout", ("filename too long", "invalid path", "unable to create", "checkout failed", "permission denied")),
+        ("network", ("could not resolve", "failed to connect", "could not connect")),
+        ("transfer", ("early eof", "http/2 stream", "connection reset", "transfer closed", "unexpected disconnect")),
+    ):
+        if any(marker in message for marker in markers):
+            return code
+    return "download"
+
 
 def clone(url: str, token: str | None, dest: str) -> None:
     u = urlparse(url.strip())
     if u.scheme != "https" or not u.netloc:
-        raise ScanError("Repository URL must be an https:// URL, e.g. https://github.com/org/repo")
+        raise ScanError("url")
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     if token:
         if u.hostname != "github.com" or u.username or u.password or u.port not in (None, 443):
-            raise ScanError("Private repository scans require a GitHub HTTPS URL")
+            raise ScanError("host")
         # Keep the token out of process arguments and the checkout's remote URL.
         value = base64.b64encode(f"x-access-token:{token}".encode()).decode()
         env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraHeader",
                    GIT_CONFIG_VALUE_0="Authorization: Basic " + value)
-    p = subprocess.run(["git", "clone", "--depth", "1", "--quiet", url.strip(), dest],
-                       capture_output=True, text=True, timeout=180, env=env)
-    if p.returncode != 0:
-        raise ScanError("Could not download the repository. Check the URL and read access.")
+    env["GCM_INTERACTIVE"] = "never"
+    deadline = time.monotonic() + 180
+    for attempt in range(2):
+        cmd = ["git", "-c", "core.longpaths=true"]
+        if attempt:
+            cmd += ["-c", "http.version=HTTP/1.1"]
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ScanError("timeout")
+        try:
+            p = subprocess.run(cmd + ["clone", "--depth", "1", "--no-tags", "--quiet", url.strip(), dest],
+                               capture_output=True, text=True, errors="replace", timeout=remaining, env=env)
+        except FileNotFoundError:
+            raise ScanError("git") from None
+        except subprocess.TimeoutExpired:
+            raise ScanError("timeout") from None
+        if not p.returncode:
+            return
+        code = _git_failure(p.stderr or "")
+        # Retry only if Git cleaned up the failed checkout itself.
+        if attempt or code != "transfer" or os.path.exists(dest):
+            raise ScanError(code)
 
 
 def split_ident(tok: str) -> list[str]:
@@ -96,7 +148,7 @@ def check_size(root: Path):
             except OSError:
                 pass
             if total > MAX_REPO_MB * 1024 * 1024:
-                raise ScanError(f"Repository larger than {MAX_REPO_MB} MB (set DPDP_MAX_REPO_MB to raise the limit)")
+                raise ScanError("size")
 
 PRIORITY = ("package.json", "requirements", "pyproject", "settings", "config", ".env", "route", "urls", "api",
             "controller", "view", "handler", "model", "schema", "serializer", "log", "consent", "privacy", "user", "account")

@@ -520,7 +520,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
-        keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
+        keep = {"mode": mode, "scan_mode": scan_mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
                 **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")}}
         for key in ("site_url", "repo_url", "notice_url", "exclude_paths"):  # never echo credentials or query strings
             if key in errors or any(char in keep.get(key, "") for char in "?@#"):
@@ -1369,7 +1369,10 @@ def rerun(request: Request, scan_id: str, kind: str):
         raise HTTPException(409, "This database scan used a typed password, which is never kept. "
                                  "Register the database as a data source to rescan it.")
     dup = storage.running_scan("", row["label"])
-    if dup:
+    active = storage.get_scan(dup) if dup else None
+    if (active and auth.can_view_scan(user, active)
+            and (active.get("scan_mode") or "standard") == mode
+            and (active.get("scan_type") or "org") == ("public" if public else "org")):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     new = uuid.uuid4().hex[:10]
     storage.create_scan(new, row["repo_url"], row["site_url"], row["label"], run_kind=kind, parent_id=scan_id,

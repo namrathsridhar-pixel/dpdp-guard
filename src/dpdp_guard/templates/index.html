@@ -254,7 +254,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   let tried = false;
   [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
   document.getElementById('priv').addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });
-  f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.querySelector('[aria-invalid=true]')?.focus(); }
+  f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
     else { const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Starting scan…'; } });
   f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
   const test = document.getElementById('db-test');
@@ -292,6 +292,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     if (deep) { di.disabled = pub; deep.querySelector('[data-budget]').textContent = pub ? 'For your organisation’s website' : labels[kind][1]; deep.setAttribute('aria-disabled', pub); deep.title = pub ? 'Deep is for your organisation\'s own sources' : '';
       if (pub && di.checked) { f.querySelector('input[name=scan_mode][value=standard]').checked = true; return plan(); } }
     document.getElementById('deepconfirm').hidden = m !== 'deep';
+    f.confirm_deep.required = m === 'deep';
     if (m !== 'deep') f.confirm_deep.checked = false;
     const k = f.mode.value === 'website' ? (pub ? 'public' : 'website') : f.mode.value;
     document.querySelectorAll('[data-plan]').forEach(p => p.hidden = p.dataset.plan !== m + ':' + k); };
