@@ -1,0 +1,227 @@
+"""Labelled, deterministic accuracy corpus (iteration 2, owner brief §8). Synthetic data only.
+
+Each scenario: id, source, sector, split (dev | heldout), rule, expected outcome, severity, evidence hint, limitation,
+and a `build` that returns what the engine needs. Labels:
+  Failed                       a confirmed detection is required (positive)
+  Passed / Not Applicable      the clean answer (negative)
+  Needs Review / Not Tested    inconclusive is the correct answer (ambiguous)
+
+Development sectors tune the engine; held-out sectors are only ever evaluated.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import random
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SECTORS = {"dev": ["ecommerce", "health", "finance", "saas"], "heldout": ["education", "government", "recruitment", "children"]}
+SPLIT = {s: k for k, v in SECTORS.items() for s in v}
+WORDS = {"ecommerce": ("shopper", "order"), "health": ("patient", "appointment"), "finance": ("customer", "loan"),
+         "saas": ("account", "workspace"), "education": ("student", "course"), "government": ("citizen", "scheme"),
+         "recruitment": ("candidate", "application"), "children": ("learner", "class")}
+
+
+@dataclass
+class Scenario:
+    id: str
+    source: str
+    sector: str
+    rule: str
+    expected: str
+    severity: str = ""
+    evidence: str = ""
+    limitation: str = ""
+    build: object = field(default=None, repr=False)
+
+    @property
+    def split(self):
+        return SPLIT[self.sector]
+
+    @property
+    def label(self):
+        return "positive" if self.expected == "Failed" else (
+            "negative" if self.expected in ("Passed", "Not Applicable") else "ambiguous")
+
+
+# ---------------------------------------------------------------- synthetic identifiers
+_D = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+      [3, 4, 0, 1, 2, 8, 9, 5, 6, 7], [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+      [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3], [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]]
+_P = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+      [8, 9, 1, 6, 0, 4, 3, 5, 2, 7], [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+      [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8]]
+_INV = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9]
+
+
+def aadhaar(rng: random.Random, valid=True) -> str:
+    """A synthetic 12-digit number with a correct (or deliberately wrong) Verhoeff check digit."""
+    body = [rng.randint(2, 9)] + [rng.randint(0, 9) for _ in range(10)]
+    c = 0
+    for i, d in enumerate(reversed(body)):
+        c = _D[c][_P[(i + 1) % 8][d]]
+    check = _INV[c] if valid else (_INV[c] + 1) % 10
+    s = "".join(map(str, body)) + str(check)
+    return f"{s[:4]} {s[4:8]} {s[8:]}"
+
+
+def phone(rng):
+    return f"{rng.choice('6789')}{rng.randint(100000000, 999999999)}"
+
+
+def pan(rng):
+    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    return "".join(rng.choice(letters) for _ in range(3)) + "P" + rng.choice(letters) + f"{rng.randint(1000, 9999)}" + rng.choice(letters)
+
+
+# ---------------------------------------------------------------- website (observation level)
+def _obs():
+    return json.loads((ROOT / "tests/fixtures/website/obs_good.json").read_text())
+
+
+def _svc(name="Google Analytics", category="analytics", phase="load", host="www.google-analytics.com"):
+    return {"name": name, "host": host, "category": category, "phase": phase, "page": "https://acme.example/", "completed": True}
+
+
+def _web(mutate):
+    def build():
+        o = _obs()
+        mutate(o)
+        return o
+    return build
+
+
+WEB_POS = {  # rule -> mutation producing a directly observable, high-confidence failure
+    "WEB-SEC-001": lambda o: o["pages"][3]["forms"][0].update(action_scheme="http"),
+    "WEB-CON-001": lambda o: o["journeys"]["before_choice"].update(services=[_svc()]),
+    "WEB-CON-003": lambda o: o["pages"][3]["forms"][0].update(checkboxes=[{"label": "I agree to receive marketing messages", "checked": True}]),
+    "WEB-CON-004": lambda o: o["journeys"]["reject"].update(services=[_svc(phase="reload")]),
+    "WEB-CON-005": lambda o: (o["banner"].update(buttons=["accept all", "ok"]),  # no refusal route in any layer
+                              o["journeys"].update(reject={"state": "not_run", "reason": "Reject control not found"},
+                                                   preferences={"state": "not_run", "reason": "No preferences control"})),
+}
+WEB_AMBIG = {  # observations that must stay inconclusive
+    "WEB-CON-001": ("Needs Review", lambda o: o["journeys"]["before_choice"].update(services=[_svc("Tag Manager", "unclassified", host="tags.example.net")])),
+    "WEB-CON-004": ("Needs Review", lambda o: o["journeys"]["reject"].update(confirmed=False)),
+    "WEB-CON-003": ("Not Applicable", lambda o: o["pages"][3]["forms"][0].update(checkboxes=[{"label": "Remember me", "checked": True}])),
+}
+
+
+def website():
+    out = []
+    for sector in [*SECTORS["dev"], *SECTORS["heldout"]]:
+        for rid, m in WEB_POS.items():
+            out.append(Scenario(f"web-{sector}-{rid}-pos", "website", sector, rid, "Failed", "MAJOR",
+                                "high-confidence observation", build=_web(m)))
+            out.append(Scenario(f"web-{sector}-{rid}-clean", "website", sector, rid,
+                                "Passed" if rid != "WEB-CON-003" else "Passed", build=_web(lambda o: None)))
+        for rid, (exp, m) in WEB_AMBIG.items():
+            out.append(Scenario(f"web-{sector}-{rid}-ambig", "website", sector, rid, exp, limitation="inconclusive by design",
+                                build=_web(m)))
+    return out
+
+
+# ---------------------------------------------------------------- repository (files on disk)
+def _repo(files):
+    def build(root: Path):
+        for name, text in files.items():
+            p = root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        return root
+    return build
+
+
+def repository():
+    out = []
+    for n, sector in enumerate([*SECTORS["dev"], *SECTORS["heldout"]]):
+        who, thing = WORDS[sector]
+        rng = random.Random(1000 + n)
+        # positives: a validated identifier committed in source or configuration (CODE-SEC-001, Confirmed)
+        pos = {
+            "py": {f"app/{thing}.py": f"DEFAULT_{who.upper()}_AADHAAR = \"{aadhaar(rng)}\"\n"},
+            "js": {f"web/{thing}.js": f"const seed{who.title()} = {{ aadhaar: '{aadhaar(rng)}' }};\n"},
+            "ts": {f"src/{thing}.ts": f"export const {who}Contact = {{ mobile: '+91 {phone(rng)}' }};\n"},
+            "json": {f"config/{thing}.json": json.dumps({who: {"pan": pan(rng), "aadhaar": aadhaar(rng)}}) + "\n"},
+            "env": {".env.example": f"SUPPORT_AADHAAR={aadhaar(rng)}\n"},
+        }
+        for k, files in pos.items():
+            out.append(Scenario(f"repo-{sector}-sec001-{k}", "repo", sector, "CODE-SEC-001", "Failed", "CRITICAL",
+                                "validated identifier (masked)", build=_repo(files)))
+        # negatives: things that look like identifiers but are not confirmed ones
+        neg = {
+            "badcheck": {f"app/{thing}.py": f"REF = \"{aadhaar(rng, valid=False)}\"\n"},
+            "masked": {f"app/{thing}.py": f"MASKED_AADHAAR = \"XXXX XXXX {rng.randint(1000, 9999)}\"\n"},
+            "orderno": {f"app/{thing}.py": f"{thing.upper()}_NUMBER_PREFIX = \"ORD-{rng.randint(10 ** 9, 10 ** 10 - 1)}\"\n"},
+            "version": {f"app/{thing}.py": f"BUILD = \"{rng.randint(1, 9)}.{rng.randint(0, 99)}.{rng.randint(1000, 9999)}\"\n"},
+        }
+        for k, files in neg.items():
+            out.append(Scenario(f"repo-{sector}-sec001-{k}", "repo", sector, "CODE-SEC-001", "Passed", build=_repo(files)))
+        # heuristics that must stay reviews: personal data passed to a log call (CODE-SEC-002, Possible)
+        out.append(Scenario(f"repo-{sector}-sec002-log", "repo", sector, "CODE-SEC-002", "Needs Review", "CRITICAL",
+                            limitation="heuristic: needs human verification",
+                            build=_repo({f"svc/{thing}.py": f"import logging\nlogger = logging.getLogger(__name__)\n"
+                                                             f"def notify({who}):\n    logger.info('sent %s', {who}.email)\n"})))
+        out.append(Scenario(f"repo-{sector}-sec002-masked", "repo", sector, "CODE-SEC-002", "Passed",
+                            build=_repo({f"svc/{thing}.py": f"import logging\nlogger = logging.getLogger(__name__)\n"
+                                                             f"def notify({who}):\n    # logger.info({who}.email)\n"
+                                                             f"    logger.info('sent %s', mask_email({who}.email))\n"})))
+    return out
+
+
+# ---------------------------------------------------------------- database (SQLite files)
+def _db(sql_rows):
+    def build(path: Path):
+        import sqlite3
+        with sqlite3.connect(path) as c:
+            for stmt, rows in sql_rows:
+                c.execute(stmt)
+                if rows:
+                    ph = ",".join("?" * len(rows[0]))
+                    table = stmt.split()[2]
+                    c.executemany(f"INSERT INTO {table} VALUES ({ph})", rows)
+        return path
+    return build
+
+
+def database():
+    out = []
+    for n, sector in enumerate([*SECTORS["dev"], *SECTORS["heldout"]]):
+        who, thing = WORDS[sector]
+        rng = random.Random(5000 + n)
+        ts = "2026-01-01"
+        pos = {
+            "aadhaar": [(f"CREATE TABLE {who}s (id INTEGER, aadhaar_no TEXT, created_at TEXT)",
+                         [(i, aadhaar(rng), ts) for i in range(30)])],
+            "phone": [(f"CREATE TABLE {who}_contacts (id INTEGER, mobile TEXT, created_at TEXT)",
+                       [(i, phone(rng), ts) for i in range(30)])],
+            "logs": [(f"CREATE TABLE {thing}_audit_log (id INTEGER, message TEXT, created_at TEXT)",
+                      [(i, f"{who} updated mobile to {phone(rng)}", ts) for i in range(30)])],
+        }
+        pos["pan"] = [(f"CREATE TABLE {who}_kyc_docs (id INTEGER, pan_number TEXT, created_at TEXT)",
+                       [(i, pan(rng), ts) for i in range(30)])]
+        rules = {"aadhaar": "DB-SEC-001", "phone": "DB-SEC-001", "logs": "DB-SEC-003", "pan": "DB-SEC-001"}
+        for k, spec in pos.items():
+            out.append(Scenario(f"db-{sector}-{k}", "database", sector, rules[k], "Failed", "CRITICAL",
+                                "validated values in sample (count only)", build=_db(spec)))
+        neg = {
+            "employee": [(f"CREATE TABLE staff (id INTEGER, employee_id TEXT, created_at TEXT)",
+                          [(i, f"{rng.randint(10 ** 11, 10 ** 12 - 1)}", ts) for i in range(30)])],
+            "orders": [(f"CREATE TABLE {thing}_orders (id INTEGER, order_number TEXT, created_at TEXT)",
+                        [(i, phone(rng), ts) for i in range(30)])],
+            "masked": [(f"CREATE TABLE {who}_masked (id INTEGER, aadhaar_masked TEXT, created_at TEXT)",
+                        [(i, f"XXXX XXXX {rng.randint(1000, 9999)}", ts) for i in range(30)])],
+            "empty": [(f"CREATE TABLE {who}_kyc (id INTEGER, aadhaar_no TEXT, created_at TEXT)", [])],
+            "placeholder": [(f"CREATE TABLE {who}_seed (id INTEGER, mobile TEXT, created_at TEXT)",
+                             [(i, "9999999999", ts) for i in range(30)])],
+        }
+        for k, spec in neg.items():
+            out.append(Scenario(f"db-{sector}-{k}", "database", sector, "DB-SEC-001",
+                                "Not Tested" if k == "empty" else "Passed", build=_db(spec)))
+    return out
+
+
+def all_scenarios():
+    return website() + repository() + database()

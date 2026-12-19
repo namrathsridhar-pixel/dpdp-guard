@@ -152,6 +152,26 @@ assessment. This is not a certification.
 Command line: `dpdp-guard scan --url https://example.in --mode standard --out report` exits 1 when the gate fails,
 2 for insufficient evidence or an incomplete scan, and 0 when it passes. `dpdp-guard validate-pack` checks the rule pack.
 
+## Accuracy and performance benchmarks
+
+Synthetic data only. See [docs/scanner-accuracy.md](docs/scanner-accuracy.md), [docs/scanner-performance.md](docs/scanner-performance.md) and [docs/scanner-limitations.md](docs/scanner-limitations.md).
+
+```bash
+python -m bench.accuracy --split all --modes quick,standard,deep
+```
+
+```bash
+python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
+```
+
+For the Academy dataset, download `Academy.db` from release v1.0.0 of `dpdp-guard-test-datasets` into a folder outside this repository, then run:
+
+```bash
+python -m bench.academy <path>/Academy.db <path>/remediation.sql
+```
+
+The original is only read; remediation runs on a temporary copy.
+
 ## Sign-in and roles (SSO)
 
 Set these to require sign-in through Keycloak or any OpenID Connect provider (Entra ID, Okta, Google):

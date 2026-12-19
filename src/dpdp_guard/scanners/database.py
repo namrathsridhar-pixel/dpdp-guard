@@ -113,17 +113,39 @@ def _row_estimates(conn, backend, insp, tables):
     return est
 
 
-def _sample_sql(backend, schema, table, cols, est_rows, q):
+def _sample_sql(backend, schema, table, cols, est_rows, q, rows=None, spread=False):
+    """Bounded read: no ORDER BY RANDOM(). PostgreSQL uses TABLESAMPLE on large tables; Deep mode on SQLite spreads the
+    sample across the table by rowid stride instead of reading only the first rows."""
+    rows = rows or SAMPLE_ROWS
     sel = ", ".join(q(c) for c in cols)
     fq = f"{q(schema)}.{q(table)}" if schema else q(table)
-    if backend == "postgresql" and est_rows > SAMPLE_ROWS * 100:
+    if backend == "sqlite" and spread and est_rows > rows * 10:
+        return f"SELECT {sel} FROM {fq} WHERE rowid % {max(2, est_rows // rows)} = 0 LIMIT {rows}"
+    if backend == "postgresql" and est_rows > rows * 100:
         # SYSTEM samples whole pages: ask for ~20x the rows needed so small tables never return an empty sample
-        pct = max(0.0001, min(100.0, SAMPLE_ROWS * 20 * 100.0 / est_rows))
-        return f"SELECT {sel} FROM {fq} TABLESAMPLE SYSTEM ({pct:.4f}) LIMIT {SAMPLE_ROWS}"
-    return f"SELECT {sel} FROM {fq} LIMIT {SAMPLE_ROWS}"
+        pct = max(0.0001, min(100.0, rows * 20 * 100.0 / est_rows))
+        return f"SELECT {sel} FROM {fq} TABLESAMPLE SYSTEM ({pct:.4f}) LIMIT {rows}"
+    return f"SELECT {sel} FROM {fq} LIMIT {rows}"
 
 
 CREDENTIAL_NAME = re.compile(r"(passw|passwd|pwd|secret|token|otp|pin$|^pin|api_?key|private_?key|salt|hash)", re.I)
+
+
+BUSINESS_ID = re.compile(r"(employee|emp_|staff|order|invoice|ref|sku|txn|transaction|ticket|tracking|serial|batch|"
+                         r"voucher|coupon|booking|shipment|receipt)", re.I)
+CATEGORY_WORDS = {"AADHAAR": ("aadhaar", "aadhar", "uid"), "PHONE": ("phone", "mobile", "contact", "msisdn", "whatsapp"),
+                  "PAN": ("pan",), "CARD": ("card",), "PASSPORT": ("passport",), "VOTER_ID": ("voter", "epic")}
+
+
+def column_supports(column: str, category: str, value: str = "", match: str = "") -> bool:
+    """Column context (owner brief §5): a bare number in a business-identifier column (employee_id, order_number, ...)
+    is that business identifier, not a government ID, phone or card, unless the column name names the category.
+    Values that carry their own context ("Card 4111 ...") are still inspected."""
+    name = (column or "").lower()
+    if not BUSINESS_ID.search(name) or any(w in name for w in CATEGORY_WORDS.get(category, ())):
+        return True
+    bare = re.sub(r"[\s-]", "", value or "") == re.sub(r"[\s-]", "", match or "")
+    return not bare
 
 
 def is_credential(column: str) -> bool:
@@ -184,9 +206,11 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                 return key, {}, None
             try:
                 with eng.connect() as c2:
-                    rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, est.get(key, 0), q))).fetchall()
-                    if len(rows) < SAMPLE_ROWS // 2 and est.get(key, 0) > len(rows):  # page sample came back short
-                        rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, 0, q))).fetchall()
+                    nrows = max(SAMPLE_ROWS, max_values)  # the mode's per-column budget sets the row sample
+                    rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, est.get(key, 0), q, nrows,
+                                                       spread=max_values > SAMPLE_ROWS))).fetchall()
+                    if len(rows) < nrows // 2 and est.get(key, 0) > len(rows):  # page sample came back short
+                        rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, 0, q, nrows))).fetchall()
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
@@ -200,6 +224,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                 hits = {}
                 for v in vals:
                     for cat, raw in find_identifiers(v[:512]):  # at most 512 characters per value
+                        if not column_supports(col, cat, v, raw):
+                            continue
                         h = hits.setdefault(cat, {"count": 0, "example": mask_value(raw)})
                         h["count"] += 1
                 if hits:
@@ -293,7 +319,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         "executed": executed, "signals": signals, "errors": errors,
         "skipped": set() if max_values else {"DB-SEC-001", "DB-SEC-003"},
         "inventory": {"label": label, "backend": backend, "tables": inv_tables},
-        "stats": {"mode_values_per_column": max_values, "cells_limit": max_cells, "cells_capped": cells["capped"],
+        "stats": {"mode_values_per_column": max_values, "sampling": "metadata only" if not max_values else
+                  ("spread across the table" if max_values > SAMPLE_ROWS else "first rows (bounded)"), "cells_limit": max_cells, "cells_capped": cells["capped"],
                   "scope_hash": digest([SAMPLE_ROWS, max_values, max_cells, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
                   "values_sampled": sum(counts.values()), "tables_scanned": len(tables), "tables_with_personal_data": len(inv_tables),
                   "personal_data_columns": pii_cols, "seconds": elapsed, "complete": not errors},
