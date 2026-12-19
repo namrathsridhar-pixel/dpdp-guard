@@ -111,10 +111,12 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                        coverage=p["coverage"], conclusive=p["conclusive"], known=p["known"], gate=p["gate"],
                        provisional=p["provisional"], mode=p["mode"],
                        partial=meta.get("run_state") not in (None, "complete"), delta=None, prev_when=None)
-            if len(done) > 1 and p["score"] is not None:
-                prev = points_of(load(done[1]["id"])["report"] or {})
-                if prev["score"] is not None:
-                    row.update(delta=p["score"] - prev["score"], prev_when=done[1]["when"])
+            comparison = (cur["report"] or {}).get("comparison") or {}
+            baseline = comparison.get("previous_score")
+            if (len(done) > 1 and comparison.get("comparable") and comparison.get("previous_id") == done[1]["id"]
+                    and p["score"] is not None and baseline is not None
+                    and comparison.get("score_delta") == p["score"] - baseline):
+                row.update(delta=comparison["score_delta"], prev_when=done[1]["when"])
         if row["source_id"]:
             seen_sources.add(row["source_id"])
             row["can_run"] = row["source_id"] in runnable

@@ -3,8 +3,8 @@
 Design (docs/strategy/database-scan-performance.md):
   pass 1  metadata   - tables and columns from the catalogue (no row reads)
   pass 2  statistics - row-count estimates from the catalogue (no COUNT(*) on big tables)
-  pass 3  sample     - at most SAMPLE_ROWS rows per table, at most MAX_VALUES values per column
-  pass 4  aggregate  - counts per category; only masked examples are kept
+  pass 3  sample     - mode limits with optional lower DPDP_DB_SAMPLE_ROWS cap
+  pass 4  aggregate  - counts per category; no sample values are kept
 
 Safety: read-only session, statement and lock timeouts, a table budget and a time budget,
 low concurrency, and a stop flag. Raw values never leave this module; only masked examples do.
@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import rulepack
 from ..points import digest
-from ..masking import mask_value
+
 from ..validators import find_identifiers
 from .repo import Classifier
 
@@ -106,7 +106,7 @@ def _row_estimates(conn, backend, insp, tables):
                 est[(s, t)] = int(n or 0)
         else:
             for s, t in tables:  # SQLite files are local and small enough for a bounded count
-                q = f'SELECT COUNT(*) FROM (SELECT 1 FROM "{t}" LIMIT 1000001)'
+                q = f"SELECT COUNT(*) FROM (SELECT 1 FROM {conn.dialect.identifier_preparer.quote(t)} LIMIT 1000001)"
                 est[(s, t)] = int(conn.execute(text(q)).scalar() or 0)
     except Exception:
         pass
@@ -175,13 +175,25 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                     tables.append((s, t))
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             tables = tables[:MAX_TABLES]
-            cols = {}
+            cols, links = {}, {}
             for s, t in tables:
                 try:
                     cols[(s, t)] = [(c["name"], str(c["type"])) for c in insp.get_columns(t, schema=s)]
                 except Exception as e:
                     errors.append(f"Could not read columns of {t}: {type(e).__name__}")
-            est = _row_estimates(conn, backend, insp, tables)
+            # Foreign keys are schema evidence, never proof of identity or a violation.
+            for schema, table in cols:
+                try:
+                    keys = insp.get_foreign_keys(table, schema=schema)
+                except Exception:
+                    continue
+                for fk in keys:
+                    parent = (fk.get("referred_schema") or schema, fk.get("referred_table"))
+                    if any(clf.classify(col) in {"NAME", "EMAIL", "PHONE", "AADHAAR", "PAN"}
+                           for col, _ in cols.get(parent, [])):
+                        for col in fk["constrained_columns"]:
+                            links[(schema, table, col)] = ".".join(filter(None, parent))
+            est = _row_estimates(conn, backend, insp, tables) if max_values else {}
         q = eng.dialect.identifier_preparer.quote
 
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
@@ -190,6 +202,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         budget_s = min(TIME_BUDGET_S, time_budget_s) if time_budget_s else TIME_BUDGET_S
         cells = {"used": 0, "capped": False}
 
+        reserve = threading.Lock()
+        row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
         def sample(key):
             s, t = key
             if not max_values:
@@ -204,32 +218,46 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                          and not is_credential(c)]  # never read password, token or secret values (spec DB-02)
             if not text_cols:
                 return key, {}, None
+            # Reserve before SELECT, including NULLs. No second fetch outside the budget.
+            nrows = min(row_cap, max_values)
+            with reserve:
+                if max_cells is not None:
+                    remaining = max_cells - cells["used"]
+                    if remaining < nrows * len(text_cols):
+                        cells["capped"] = True
+                        text_cols = text_cols[:remaining]
+                        if not text_cols:
+                            return key, {}, "cells"
+                        nrows = remaining // len(text_cols)
+                cells["used"] += nrows * len(text_cols)
             try:
                 with eng.connect() as c2:
-                    nrows = max(SAMPLE_ROWS, max_values)  # the mode's per-column budget sets the row sample
                     rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, est.get(key, 0), q, nrows,
-                                                       spread=max_values > SAMPLE_ROWS))).fetchall()
-                    if len(rows) < nrows // 2 and est.get(key, 0) > len(rows):  # page sample came back short
-                        rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, 0, q, nrows))).fetchall()
+                                                       spread=max_values > MAX_VALUES))).fetchall()
+                with reserve:
+                    cells["used"] -= (nrows - len(rows)) * len(text_cols)
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
             counts[key] = 0
             for i, col in enumerate(text_cols):
                 vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
-                if max_cells is not None:
-                    vals = vals[:max(0, max_cells - cells["used"])]
-                    cells["used"] += len(vals)
                 counts[key] += len(vals)
-                hits = {}
+                hits, inventory = {}, {}
                 for v in vals:
-                    for cat, raw in find_identifiers(v[:512]):  # at most 512 characters per value
-                        if not column_supports(col, cat, v, raw):
+                    if stop.is_set() or time.monotonic() - t0 > budget_s:
+                        return key, None, "budget"
+                    seen = set()
+                    for cat, raw in find_identifiers(v[:4096], include_mask_only=True):
+                        if cat in seen or not column_supports(col, cat, v, raw):
                             continue
-                        h = hits.setdefault(cat, {"count": 0, "example": mask_value(raw)})
-                        h["count"] += 1
-                if hits:
-                    found[col] = {"sampled": len(vals), "hits": hits}
+                        seen.add(cat)
+                        if cat in {"EMAIL", "GSTIN", "VEHICLE_REG"}:
+                            inventory[cat] = inventory.get(cat, 0) + 1
+                        else:
+                            hit = hits.setdefault(cat, {"count": 0, "example": ""})
+                            hit["count"] += 1
+                found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory}
             return key, found, None
 
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
@@ -256,10 +284,12 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         for c, ty in cl:
             cat_n = by_name.get(c)
             vh = (found or {}).get(c, {}).get("hits", {})
-            if not cat_n and not vh:
+            related = links.get((s, t, c))
+            extra = (found or {}).get(c, {}).get("inventory", {})
+            if not cat_n and not vh and not related and not extra:
                 continue
             protected = any(h in c.lower().split("_") or c.lower().endswith(h) for h in ENCRYPTED_HINTS)
-            columns.append({"name": c, "type": ty, "category": cat_n, "label": meta.get(cat_n, {}).get("label") if cat_n else None,
+            columns.append({"name": c, "type": ty, "related": related, "observed": extra, "category": cat_n, "label": meta.get(cat_n, {}).get("label") if cat_n else None,
                             "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
                             "child": bool(cat_n and meta[cat_n].get("child")),
                             "values": {k: {"count": v["count"], "example": v["example"]} for k, v in vh.items()},
@@ -270,21 +300,23 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         rows = est.get(key, 0)
         inv_tables.append({"name": name, "rows_estimate": rows, "columns": columns})
         where = {"file": f"{label}/{name}", "table": name}
+        if not any(c["category"] or c["values"] for c in columns):
+            continue  # inventory-only additions never create retention or exposure findings
         # Rule: identifiers stored readable (values validated in the sample)
         for col in columns:
             for cat, v in col["values"].items():
                 if v["count"]:  # a column name cannot outweigh observed readable values
                     signals.append({"rule_id": "DB-SEC-001", "evidence": {**where, "column": col["name"],
-                                    "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())} (e.g. {v['example']})",
+                                    "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
                                     "categories": [cat]}})
         # Rule: sensitive-by-name column, no protection hint, but no readable value was confirmed
         for col in columns:
             if col["sensitive"] and not col["values"] and not col["protected"] and col["category"] != "CREDENTIAL":
                 signals.append({"rule_id": "DB-SEC-002", "evidence": {**where, "column": col["name"],
-                                "snippet": f"{col['name']} ({col['label']}) has no sign of encryption, hashing or tokenisation", "categories": [col["category"]]}})
+                                "snippet": f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection", "categories": [col["category"]]}})
             if col["category"] == "CREDENTIAL" and not col["protected"]:
                 signals.append({"rule_id": "DB-SEC-002", "evidence": {**where, "column": col["name"],
-                                "snippet": f"{col['name']} looks like a password or OTP column with no sign of hashing", "categories": ["CREDENTIAL"]}})
+                                "snippet": f"{col['name']} may contain credentials. Values were not inspected", "categories": ["CREDENTIAL"]}})
         # Rule: personal data in log-like tables
         if any(w in t.lower() for w in LOG_WORDS) and any(col["values"] for col in columns):
             signals.append({"rule_id": "DB-SEC-003", "evidence": {**where,
@@ -293,11 +325,11 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         dob_cols = {col["name"].lower() for col in columns if col["category"] == "DOB"}
         if not any(any(w in c for w in TIME_WORDS) for c in lower if c not in dob_cols and "birth" not in c):
             signals.append({"rule_id": "DB-RET-001", "evidence": {**where,
-                            "snippet": f"{name} holds personal data but has no created/updated/expiry column", "categories": sorted({col['category'] for col in columns if col['category']})}})
+                            "snippet": f"{name} has personal data indicators but no recognised retention timestamp", "categories": sorted({col['category'] for col in columns if col['category']})}})
         # Rule: child data without a consent / guardian marker in the same table
         if any(col["child"] for col in columns) and not any(any(w in c for w in CONSENT_WORDS) for c in lower):
             signals.append({"rule_id": "DB-CHD-001", "evidence": {**where,
-                            "snippet": f"{name} stores age or child data with no parental-consent column", "categories": ["CHILD"]}})
+                            "snippet": f"{name} has a child-related field but no recognised consent column here", "categories": ["CHILD"]}})
     # Inventory only
     for tb in inv_tables:
         signals.append({"rule_id": "DB-INV-001", "evidence": {"file": f"{label}/{tb['name']}", "table": tb["name"],
@@ -310,7 +342,7 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         errors.append(f"Table budget reached: {skipped_tables} tables were not scanned (limit {MAX_TABLES})")
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
-    if sum(counts.values()) and not errors:  # a bounded sample: "no matches in N inspected values", never "safe"
+    if sum(counts.values()) and not errors and not cells["capped"]:  # a bounded sample: "no matches in N inspected values", never "safe"
         executed["DB-SEC-001"] = f"No validated identifiers in {sum(counts.values())} sampled values"
         logs = sum(n for (_, t), n in counts.items() if any(w in t.lower() for w in LOG_WORDS))
         if logs:
@@ -320,8 +352,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         "skipped": set() if max_values else {"DB-SEC-001", "DB-SEC-003"},
         "inventory": {"label": label, "backend": backend, "tables": inv_tables},
         "stats": {"mode_values_per_column": max_values, "sampling": "metadata only" if not max_values else
-                  ("spread across the table" if max_values > SAMPLE_ROWS else "first rows (bounded)"), "cells_limit": max_cells, "cells_capped": cells["capped"],
-                  "scope_hash": digest([SAMPLE_ROWS, max_values, max_cells, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
+                  "bounded sample", "cells_limit": max_cells, "cells_capped": cells["capped"],
+                  "scope_hash": digest(["bounded-v2", row_cap, max_values, max_cells, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
                   "values_sampled": sum(counts.values()), "tables_scanned": len(tables), "tables_with_personal_data": len(inv_tables),
                   "personal_data_columns": pii_cols, "seconds": elapsed, "complete": not errors},
     }

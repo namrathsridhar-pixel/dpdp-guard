@@ -6,6 +6,23 @@
 <div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }} · {{ s.target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
 {% if can_run and s.enabled %}<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-primary">{{ 'Rescan' if runs else 'Run scan' }}</button></form>{% endif %}</div>
 {% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
+{% if can_run and s.enabled and s.kind == 'database' %}
+<button id="probe" type="button" class="btn btn-sm">Test connection</button>
+<span id="probe-msg" class="small" role="status"></span>
+<script>
+document.getElementById('probe').addEventListener('click', async function() {
+  const output = document.getElementById('probe-msg');
+  this.disabled = true;
+  output.textContent = 'Connecting…';
+  try {
+    const res = await fetch('/sources/{{ s.id }}/test', {method:'POST'});
+    const body = await res.json();
+    output.textContent = body.message || body.detail || 'Connection test failed';
+  } catch { output.textContent = 'Connection test unavailable'; }
+  finally { this.disabled = false; }
+});
+</script>
+{% endif %}
 <h2 style="margin-top:18px">Run history</h2>
 <div class="table-wrap" style="margin-top:8px"><table class="table compact"><thead><tr><th>When</th><th>Run</th><th>Started by</th><th>Settings</th><th>Result</th></tr></thead><tbody>
 {% for r in runs %}<tr><td class="small nowrap"><a href="/scan/{{ r.id }}">{{ r.when }}</a></td>

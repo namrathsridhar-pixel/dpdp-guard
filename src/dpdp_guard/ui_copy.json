@@ -18,15 +18,15 @@
   },
   "Reading code files": {
    "id": "repo_read",
-   "label": "Read source files",
-   "heading": "Reading source files in {repo}",
-   "description": "We’re looking for patterns such as identifiers in log statements and routes for handling data requests."
+   "label": "Analyze source code",
+   "heading": "Analyzing source code",
+   "description": "Identifying files to check for personal data, logging and API routes."
   },
-  "Checking for secrets": {
+  "Reviewing repository controls": {
    "id": "repo_credentials",
-   "label": "Check for exposed credentials",
-   "heading": "Checking {repo} for exposed credentials",
-   "description": "We’re checking whether keys or passwords may have been saved in the code."
+   "label": "Review privacy and security controls",
+   "heading": "Reviewing privacy and security controls",
+   "description": "Reviewing credential checks, third-party libraries and data handling."
   },
   "Crawling website": {
    "id": "site_visit",
@@ -238,10 +238,10 @@
   },
   "DB-SEC-001": {
    "title": "Readable personal identifiers in a database column",
-   "review_hint": "Confirm with the table owner whether the column holds real customer data and how it is protected at rest. Only masked examples are shown here."
+   "review_hint": "Confirm with the table owner whether the column holds real customer data and how it is protected at rest. The scan cannot verify encryption at rest."
   },
   "DB-SEC-002": {
-   "title": "Sensitive column may not be encrypted or hashed",
+   "title": "Verify protection of a potentially sensitive column",
    "review_hint": "Check the column's protection in the application or database. The name alone suggests sensitive data; the sample did not confirm readable values."
   },
   "DB-SEC-003": {
@@ -249,7 +249,7 @@
    "review_hint": "Check who can read this table and how long rows are kept."
   },
   "DB-RET-001": {
-   "title": "Personal data table has no date for retention",
+   "title": "No retention date identified in this table",
    "review_hint": "Check whether another table or job tracks when these records can be erased."
   },
   "DB-CHD-001": {

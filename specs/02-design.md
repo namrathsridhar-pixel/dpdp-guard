@@ -121,3 +121,17 @@ Dockerfile, render.yaml, action.yml, THIRD_PARTY_NOTICES.md
 - **Laptop + Cloudflare quick tunnel**: free public link while the laptop is on.
 - **Render** (`render.yaml`, paid Starter plan): the free 512 MB plan is too small for Chromium.
 - Environment: `DPDP_PASSWORD`, `DPDP_WORKERS`, `DPDP_RATE_PER_HOUR`, `DPDP_MAX_PAGES`, `DPDP_MAX_REPO_MB`, `DPDP_DB`, `DPDP_RULEPACK`.
+
+### Local scan credentials and status
+Queue only an opaque single-use handle for ad hoc connection secrets. Expire it after ten minutes
+or on process loss. Saved sources retain their existing vault and permissions. A connection test
+checks read-only session settings on allowed database hosts, without starting a scan or checking
+account-wide privileges. Expose real activity and interruption without retrying automatically.
+
+### Scan failure recovery
+- Preserve the selected mode through form validation and rescans. Require confirmation before a new In-depth scan.
+- Separate Git transport, checkout, access, time and size failures using fixed messages. Never persist command output. Permit one HTTP/1.1 retry on a transient transfer failure within the original download deadline. Keep TLS validation and size limits.
+- Isolate unreadable pages, preserve inspected evidence and mark incomplete inspections partial. A failed start page or browser startup gets no score. Keep progress time visible while polling.
+
+### Repository scan progress
+Show download, source analysis, privacy and security controls, then report generation. Show file counts during analysis and the actual remaining task during review. Record finished stages as they complete. Overlap the independent Gitleaks process with source analysis after checkout validation, join before cleanup and retain untested credentials when unavailable. Preserve dictionary precedence, file limits and checks.

@@ -157,12 +157,19 @@ def _site(host: str) -> str:
     return ".".join(p for p in (ext.domain, ext.suffix) if p) or (host or "").lower()
 
 
+class BrowserUnavailable(Exception):
+    pass
+
+
 def _launch(p):
     exe = os.environ.get("CHROMIUM_PATH") or ("/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None)
     kw = {"args": ["--no-sandbox", *[a for a in os.environ.get("DPDP_CHROMIUM_ARGS", "").split("||") if a]]}
     if exe:
         kw["executable_path"] = exe
-    return p.chromium.launch(**kw)
+    try:
+        return p.chromium.launch(**kw)
+    except Exception:
+        raise BrowserUnavailable() from None
 
 
 # ---------------------------------------------------------------- page scripts (read-only)
@@ -356,6 +363,8 @@ class Collector:
                                   user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.10 Chrome/130 Safari/537.36")
         rec = {"requests": [], "phase": "load", "page": "", "count": 0, "blocked": []}
 
+        pending = {}
+
         def guard(route):
             req = route.request
             try:
@@ -370,12 +379,18 @@ class Collector:
                 rec["blocked"].append({"url": safe_url(req.url), "reason": why, "journey": journey})
                 return route.abort("blockedbyclient")
             rec["requests"].append({"url": req.url, "host": (urlparse(req.url).hostname or "").lower(), "phase": rec["phase"],
-                                    "page": rec["page"], "done": False, "id": id(req)})
+                                    "page": rec["page"], "done": False})
+            pending[req] = rec["requests"][-1]
             return route.continue_()
 
         ctx.route("**/*", guard)
-        done = lambda r: [x.__setitem__("done", True) for x in rec["requests"] if x["id"] == id(r)]
+        def done(request):
+            entry = pending.pop(request, None)
+            if entry is not None:
+                entry["done"] = True
+
         ctx.on("requestfinished", done)
+        ctx.on("requestfailed", lambda request: pending.pop(request, None))
         return ctx, rec
 
     def _services(self, rec):
@@ -396,6 +411,17 @@ class Collector:
 
     def _visit(self, page, url, rec, kind, link_text=""):
         """One page attempt. Returns the observation; never raises."""
+        from playwright.sync_api import Error as PlaywrightError
+
+        try:
+            return self._inspect_page(page, url, rec, kind, link_text)
+        except (PlaywrightError, ValueError):
+            # Navigation during DOM extraction can invalidate the execution context.
+            return {"url": safe_url(url), "path": safe_path(urlparse(url).path), "kind": kind,
+                    "link_text": link_text[:80], "ok": False, "status": None, "error_kind": "inspection",
+                    "error": "The page could not be inspected after navigation. Retry with the final page address."}
+
+    def _inspect_page(self, page, url, rec, kind, link_text):
         rec["page"] = safe_url(url)
         o = {"url": safe_url(url), "path": safe_path(urlparse(url).path), "kind": kind, "link_text": link_text[:80], "ok": False,
              "status": None, "error": None, "error_kind": None}
@@ -410,7 +436,7 @@ class Collector:
                 pass
             page.wait_for_timeout(600)
         except Exception as e:
-            msg = str(e).splitlines()[0][:160]
+            msg = str(e).partition("\n")[0][:160]
             kind_ = ("tls" if "CERT" in msg or "SSL" in msg else "timeout" if "Timeout" in msg else
                      "blocked" if "ERR_BLOCKED_BY_CLIENT" in msg else "dns" if "NAME_NOT_RESOLVED" in msg else "network")
             if kind_ == "blocked":
@@ -769,7 +795,7 @@ def run_state(obs: dict) -> tuple[str, str]:
     words = rulepack.load()["website_v1"].get("notice_link", []) + list(REQUIRED_FLOWS)
     def required(p):
         text = (p.get("link_text", "") + " " + p.get("path", "")).lower()
-        attempted_failed = p.get("error_kind") in ("timeout", "budget", "network") or (
+        attempted_failed = p.get("error_kind") in ("timeout", "budget", "network", "inspection") or (
             p.get("error_kind") == "http_error" and (p.get("status") or 500) >= 500)  # 404/410 is a broken link, not a failed observation
         return p.get("kind") == "settings" or any(w in text for w in words) or attempted_failed
     failed = [p for p in obs["pages"] if not p["ok"] and required(p)]

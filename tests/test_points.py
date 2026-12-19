@@ -34,6 +34,7 @@ def test_viewer_cannot_decide(app, monkeypatch, scan):
 
 def test_local_login_role_picker(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_LOCAL_LOGIN", "1")
+    monkeypatch.setenv("DPDP_DEMO_ROLES", "1")
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     from fastapi.testclient import TestClient
     import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
@@ -219,7 +220,7 @@ def test_confirmed_review_updates_findings_and_exports(app, scan):
     assert actual["readiness"]["technical"]["total"] == 81
     assert actual["findings"][0]["rule_id"] == item["rule_id"]
     assert actual["website"]["reviews"] == []
-    assert "Fix first" in c.get("/scan/w").text
+    assert "WEB-CON-004" in c.get("/scan/w").text
 
 
 def test_scope_and_masking(scan):

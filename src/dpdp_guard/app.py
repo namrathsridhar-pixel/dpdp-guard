@@ -14,7 +14,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import assurance, auth, engine, points, rulepack, storage, vault
+from . import jobs, assurance, auth, engine, points, rulepack, storage, vault
 from .scanners.website import limits as _web_limits, safe_path
 from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
 
@@ -48,6 +48,8 @@ AUTH_MODE = auth.mode()
 # Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
 LOCAL_LOGIN = AUTH_MODE == "open" and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
+DEMO_ROLES = os.environ.get("DPDP_DEMO_ROLES") == "1"
+LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"full": "Full access"}
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
@@ -86,11 +88,13 @@ async def authenticate(request: Request, call_next):
             request.state.user = auth.local_user(name or "admin")
     elif LOCAL_LOGIN:
         persona = request.session.get("persona")
-        if persona not in auth.ROLES and path not in PUBLIC and not path.startswith("/login"):
+        if persona not in LOCAL_ROLES and path not in PUBLIC and not path.startswith("/login"):
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
                 return RedirectResponse("/login", status_code=303)
             return Response("Sign in required", status_code=401)
-        request.state.user = auth.persona_user(persona) if persona in auth.ROLES else None
+        request.state.user = ({**auth.local_user("Local demo"), "persona": True, "full_demo": True}
+                              if persona == "full" and not DEMO_ROLES else
+                              auth.persona_user(persona) if persona in LOCAL_ROLES else None)
     else:
         request.state.user = auth.local_user()
     return await call_next(request)
@@ -152,15 +156,15 @@ if LOCAL_LOGIN:
 
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request):
-        return HTMLResponse(env.get_template("login.html").render(mode="local", roles={k: auth.ROLES[k] for k in auth.ONBOARDING}, personas=auth.PERSONAS))
+        return HTMLResponse(env.get_template("login.html").render(mode="local", roles=LOCAL_ROLES, personas={**auth.PERSONAS, "full": "Website, repository and database scans"}))
 
     @app.post("/login/local")
     def login_local(request: Request, role: str = Form("")):
-        if role not in auth.ROLES:
+        if role not in LOCAL_ROLES:
             return RedirectResponse("/login", status_code=303)
         request.session.clear()
         request.session["persona"] = role
-        storage.audit(auth.ROLES[role] + " (local)", "login", "local", role)
+        storage.audit(LOCAL_ROLES[role] + " (local)", "login", "local", role)
         return RedirectResponse("/", status_code=303)
 
     @app.get("/logout")
@@ -206,15 +210,94 @@ def db_url_error(url: str) -> str | None:
         return "Not a valid connection string. Use postgresql://user:password@host:5432/dbname or mysql://..."
     if u.get_backend_name() not in ("postgresql", "mysql", "mariadb"):
         return "Only PostgreSQL and MySQL/MariaDB can be scanned from the web app"
+    if u.query or u.drivername not in ("postgresql", "mysql", "mariadb", "postgresql+pg8000", "mysql+pymysql"):
+        return "Use the database fields without connection parameters."
     if (u.host or "").lower() not in allowed:
         return (f"The host {u.host or '(none)'} is not on the allowed list. An Org admin or Security lead can allow it "
                 f"on the Databases page.")
     return None
 
 
+def _queue_ad_hoc(scan_id, repo, token, site, db_url, settings, mode):
+    if not token and not db_url:
+        return POOL.submit(_work, scan_id, repo, None, site, None, settings, mode)
+    handle = jobs.issue(scan_id, token, db_url)
+    try:
+        return POOL.submit(_consume, scan_id, handle, repo, site, settings, mode)
+    except Exception:
+        jobs.discard(handle)
+        storage.update_scan(scan_id, status="error", error="Could not queue scan. Reconnect to retry.")
+        raise
+
+
+def _consume(scan_id, handle, repo, site, settings, mode):
+    credentials = jobs.take(handle, scan_id)
+    if credentials is None:
+        storage.update_scan(scan_id, status="error", error="Connection expired. Reconnect to run a new scan.")
+        return
+    token, db_url = credentials
+    if db_url and db_url_error(db_url):
+        storage.update_scan(scan_id, status="error", error="Database host no longer allowed.")
+        return
+    _work(scan_id, repo, token, site, db_url, settings, mode)
+
+
+def _test_database(url):
+    from .scanners.database import _engine
+    from sqlalchemy import text
+    if db_url_error(url):
+        raise HTTPException(400, "Check the database host and connection settings.")
+    try:
+        engine, backend = _engine(url)
+        try:
+            with engine.connect() as conn:
+                query = "SHOW transaction_read_only" if backend == "postgresql" else "SELECT @@session.transaction_read_only"
+                if str(conn.execute(text(query)).scalar()).lower() not in ("on", "1", "true"):
+                    raise ValueError()
+        finally:
+            engine.dispose()
+    except Exception:
+        raise HTTPException(400, "Could not verify a read-only session. Check access and settings.") from None
+    return {"message": "Connected · Read-only session verified"}
+
+
+@app.post("/database/test")
+def test_database(request: Request, db_input: str = Form("fields"), db_url: str = Form(""),
+                  db_kind: str = Form(""), db_host: str = Form(""), db_port: str = Form(""),
+                  db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form("")):
+    _need(request, "scan.database")
+    _need(request, "source.manage")
+    if db_input != "url":
+        try:
+            db_url = build_db_url(db_kind, db_host.strip(), db_port.strip(), db_name.strip(), db_user.strip(), db_password)
+        except ValueError:
+            raise HTTPException(400, "Check database type and port.") from None
+    return _test_database(db_url)
+
+
+@app.post("/sources/{sid}/test")
+def test_source_connection(request: Request, sid: str):
+    user = _user(request)
+    if not auth.can_source(user, "scan.database", sid):
+        raise HTTPException(403, "Database scan access required")
+    src = _src_or_404(sid)
+    if src["kind"] != "database":
+        raise HTTPException(400, "Choose a database source")
+    try:
+        _check_run(user, src)
+        url = _source_job(src)[3]
+    except RunRefused as exc:
+        raise HTTPException(exc.code, "Check source access and connection settings.") from None
+    except Exception:
+        raise HTTPException(400, "Reconnect this source.") from None
+    storage.audit(user["name"], "source.test", sid)
+    return _test_database(url)
+
+
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
     try:
+        storage.update_scan(scan_id, step="Validating")
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
                           db_url=db_url, stop=stop, site_settings=site_settings,
                           mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
@@ -222,6 +305,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
                           progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
                           outcome=lambda st, state: storage.log_step(scan_id, st, state))
         row = storage.get_scan(scan_id)
+        storage.update_scan(scan_id, step="Generating report")
         report.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
         prev = (storage.get_scan(row["parent_id"]) if row.get("parent_id") else
                 storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"), row.get("scan_type") or "org",
@@ -419,7 +503,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         storage.create_scan(scan_id, "", "", label, db_label=label, run_kind="run", initiated_by=user.get("id") or "",
                             initiator=user["name"], idem=idem, scan_type="org", scan_mode=scan_mode)
         storage.audit(user["name"], "scan.start", label, f"mode {scan_mode}")
-        POOL.submit(_work, scan_id, None, None, None, db_url, None, scan_mode)
+        _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
         repo_url, token = "", None
@@ -436,7 +520,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
-        keep = {"mode": mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
+        keep = {"mode": mode, "scan_mode": scan_mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
                 **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")}}
         for key in ("site_url", "repo_url", "notice_url", "exclude_paths"):  # never echo credentials or query strings
             if key in errors or any(char in keep.get(key, "") for char in "?@#"):
@@ -460,7 +544,7 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
                         initiator=user["name"], idem=idem, scan_type=scan_type, scan_mode=scan_mode,
                         config_version=json.dumps(web_settings) if web_settings else "")
     storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type}, {scan_mode})")
-    POOL.submit(_work, scan_id, repo_url or None, token, site_url or None, None, web_settings or None, scan_mode)
+    _queue_ad_hoc(scan_id, repo_url or None, token, site_url or None, None, web_settings or None, scan_mode)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
 
@@ -645,7 +729,7 @@ def progress_pct(row) -> int:
 @app.get("/scan/{scan_id}/status")
 def status(request: Request, scan_id: str):
     row = _scan(request, scan_id)
-    return {"status": row["status"], "step": row["step"], "detail": row.get("detail") or "", "percent": progress_pct(row),
+    return {"phase": jobs.phase(row), "status": row["status"], "step": row["step"], "detail": row.get("detail") or "", "percent": progress_pct(row),
             "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
             "steps": row["step_log"]}
 
@@ -1285,7 +1369,10 @@ def rerun(request: Request, scan_id: str, kind: str):
         raise HTTPException(409, "This database scan used a typed password, which is never kept. "
                                  "Register the database as a data source to rescan it.")
     dup = storage.running_scan("", row["label"])
-    if dup:
+    active = storage.get_scan(dup) if dup else None
+    if (active and auth.can_view_scan(user, active)
+            and (active.get("scan_mode") or "standard") == mode
+            and (active.get("scan_type") or "org") == ("public" if public else "org")):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     new = uuid.uuid4().hex[:10]
     storage.create_scan(new, row["repo_url"], row["site_url"], row["label"], run_kind=kind, parent_id=scan_id,
