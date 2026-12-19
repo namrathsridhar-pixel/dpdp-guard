@@ -109,9 +109,9 @@
 </div>{% endfor %}
 {% if w.instances|length > 5 and not printable %}<button type="button" class="btn-link small" data-evbtn>Show all {{ w.instances|length }}</button>{% endif %}</div>
 {% elif i.section in ('code','database') %}{% set ms = r.findings|selectattr('rule_id','equalto',i.rule_id)|list %}
-{% if ms %}<div class="ev-list">{% for f in ms[:10] %}{% set e = f.evidence %}<div class="ev-i"><div class="ev-m xs"><span>Where: {% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% else %}—{% endif %}</span></div>{% if e.snippet %}<code class="code" style="margin:4px 0 0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="xs muted">{{ e.categories|join(', ') }}</div>{% endif %}</div>{% endfor %}
+{% if ms %}<div class="ev-list">{% for f in ms[:10] %}{% set e = f.evidence %}<div class="ev-i"><div class="ev-m xs"><span>Where: {% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% if e.column %} · <code>{{ e.column }}</code>{% endif %}{% else %}—{% endif %}</span></div>{% if e.snippet %}<code class="code" style="margin:4px 0 0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="xs muted">{{ e.categories|join(', ') }}</div>{% endif %}</div>{% endfor %}
 {% if ms|length > 10 %}<p class="xs muted">{{ ms|length - 10 }} more{% if live %} under <a href="#issues" data-goto="issues">All matches</a>{% endif %}.</p>{% endif %}</div>
-{% else %}<p class="small muted">{{ 'No match found in the files read.' if i.state in ('done','cleared') else 'No location recorded.' }}</p>{% endif %}
+{% else %}<p class="small muted">{{ ('No match in the sampled values.' if i.section == 'database' else 'No match found in the files read.') if i.state in ('done','cleared') else 'No location recorded.' }}</p>{% endif %}
 {% else %}<p class="small muted">No detail recorded for this check.</p>{% endif %}
 
 {% set nx = RES.get(('not_applicable', i.rule_id, '')) %}{% if nx %}{{ resline(nx) }}
