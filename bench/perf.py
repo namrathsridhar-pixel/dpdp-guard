@@ -120,7 +120,7 @@ def _child(kind, target, mode):
         os.environ["DPDP_ALLOW_PRIVATE"] = "1"
         r = report.run_scan(site_url=target, mode=mode)
         sc = (r.get("inventory", {}).get("website") or {}).get("scope") or {}
-        work = {"pages_inspected": sc.get("inspected"), "discovered": sc.get("discovered"), "omitted": len(sc.get("omitted") or [])}
+        work = {"pages_inspected": sc.get("inspected"), "discovered": sc.get("discovered"), "omitted": sc.get("omitted") if isinstance(sc.get("omitted"), int) else len(sc.get("omitted") or [])}
     snap = r.get("assessment_snapshot", {})
     print(json.dumps({"seconds": round(time.time() - t0, 2), "cpu_seconds": round(time.process_time() - c0, 2),
                       "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
