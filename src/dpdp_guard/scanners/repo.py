@@ -289,7 +289,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
     signals = defaultdict(list)
     inventory = defaultdict(lambda: {"count": 0, "files": set(), "fields": set()})
     found = defaultdict(bool)       # codebase-level pattern presence
+    found_at = {}                   # where each control indicator was first seen: "file:line" (evidence for a pass)
     route_ctx = []                  # text near route definitions
+    route_at = []                   # file:line of each route_ctx entry
     files_scanned = 0
     parsed = {"python": 0, "python_failed": 0}
     loc = 0
@@ -337,8 +339,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
                 checked_lines += 1
             code = code_only(line) if is_code else line
             for k in ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate"):
-                if not found[k] and pat[k].search(code):
+                if not found[k] and (m := pat[k].search(code)):
                     found[k] = True
+                    found_at[k] = f"{rel}:{i} (matches '{m.group(0)[:40]}')"
             cats = set()
             if is_code:
                 for tok in set(TOKEN.findall(code)):
@@ -365,6 +368,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
                 add("CODE-SEC-001", {**ev, "snippet": f"Validated {cat} pattern (masked)", "categories": [cat], "value": mask_value(val)})
             if pat["route_def"].search(line) or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I):
                 route_ctx.append(line + " " + " ".join(lines[i:i + 2]))
+                route_at.append(f"{rel}:{i}")
                 found["routes"] = True
 
     # Gitleaks (OSS) for secrets
@@ -402,6 +406,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
     child = "CHILD" in inventory
 
     truncated = bool(over_limit or timed_out)
+    passes = {}  # rule -> evidence of a found control (code location), shown as the reason a check passed
     unread = set()  # absence cannot be concluded from part of the codebase: Not Tested, never Failed
 
     def absent(rule, flag, condition=True, msg=""):
@@ -411,6 +416,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
             unread.add(rule)
         elif not found[flag]:
             add(rule, {"file": "(codebase)", "snippet": msg})
+        else:
+            passes[rule] = f"Control found in code at {found_at.get(flag, '(codebase)')}. Verify it covers every personal-data flow."
 
     absent("CODE-SEC-005", "masking_crypto", bool(sensitive),
            "Sensitive fields found (" + ", ".join(meta[c]["label"] for c in sensitive) + ") but no encryption/masking code")
@@ -435,6 +442,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
             unread.add(rule)
         elif not rx.search(ctx):
             add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
+        else:
+            at = next((route_at[n] for n, c in enumerate(route_ctx) if rx.search(c)), "(API routes)")
+            passes[rule] = f"Endpoint found in route definitions at {at}"
 
     inv_list = [{"category": c, "label": meta[c]["label"], "sensitive": bool(meta[c].get("sensitive")),
                  "child": bool(meta[c].get("child")), "occurrences": v["count"],
@@ -445,6 +455,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
         errors.append(f"Time limit of {time_budget_s} s reached: {files_scanned} of {len(selected)} selected files were read")
     if checked_lines and not truncated:
         executed["CODE-SEC-001"] = f"No validated identifier patterns in {checked_lines} non-empty lines across {files_scanned} files"
+    if not truncated and files_scanned:
+        if not signals.get("CODE-SEC-002"):
+            executed["CODE-SEC-002"] = (f"No logging call passes personal data in {files_scanned} files"
+                                        + (f" ({parsed['python']} Python files checked by syntax tree)" if parsed["python"] else ""))
+        if not signals.get("CODE-SEC-004"):
+            executed["CODE-SEC-004"] = f"No MD5 or SHA-1 hashing of passwords or personal fields in {files_scanned} files"
+    for rule, why in passes.items():
+        if not signals.get(rule):
+            executed[rule] = why
     if leaks == [] and files_scanned:
         executed["CODE-SEC-003"] = "Gitleaks completed on the working tree without a match"
     return {

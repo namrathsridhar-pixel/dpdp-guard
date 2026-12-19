@@ -46,6 +46,8 @@ PERMISSIONS = {
     "source.grant": {ADMIN},                    # give someone a role on one source
     # Compliance and remediation (3.3)
     "profile.edit": {CM},                       # determine applicability
+    "register.view": {ADMIN, CM, EM},           # the data register (what personal data, why, how long)
+    "register.edit": {CM, EM},
     "finding.not_issue": {CM, EM},              # request a false-positive exclusion
     "finding.exclude": {CM, EM},
     "evidence.submit": {CM, EM, CONTRIB},

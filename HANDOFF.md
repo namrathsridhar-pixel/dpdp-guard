@@ -38,6 +38,11 @@ Key files:
 
 ## 3. Product decisions (final; the latest decision wins)
 
+### Criteria report and data register (latest; see specs/08-criteria.md)
+- Reports open with a verdict ("Not compliant in N of M areas checked") and "X of Y areas met", then results by 10 criteria, each with passed and failed checks and their evidence.
+- The score is always shown; below 80% coverage it is labelled Provisional (this replaces "score withheld").
+- Data register at /register: declared personal data vs what organisation scans found (REG-001/002/003). It does not change the score.
+
 ### Score
 - There is one score, called **"Compliance score"**. Never call it "DPDP score".
 - The line under it reads: "Based on automated checks. Not a legal certification."

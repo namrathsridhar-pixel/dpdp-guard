@@ -16,6 +16,7 @@
 
 
 
+{% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a>{% endif %}
 {% if can and (can('audit.view') or can('users.manage')) %}<div class="side-h">Admin</div>{% endif %}
 {% if can and can('users.manage') %}<a href="/admin/users" data-nav="/admin/users">{{ ico('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>') }}Users and access</a>{% endif %}
 {% if can and can('audit.view') %}<a href="/audit" data-nav="/audit">{{ ico('<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>') }}Audit log</a>{% endif %}

@@ -1,0 +1,48 @@
+{# Results by area: each criterion with its status; open it for every check, its evidence, the law and the fix. #}
+{% set C = P.criteria %}
+{% set CST = {'Met':('pass','✓'),'Not met':('fail','!'),'Needs review':('warn','?'),'Partly checked':('warn','◐'),'Not checked':('na','–')} %}
+{% set CORD = {'Not met':0,'Needs review':1,'Partly checked':2,'Not checked':3,'Met':4} %}
+<div class="section card crit-card" id="todo-criteria">
+<div class="card-h"><div><h2>Results by area</h2><p class="muted small" style="margin-top:2px">Each area is a part of the DPDP Act and Rules. Open one to see every check, what we found and where, the law, and how to fix it.</p></div></div>
+{% if C.assessed %}
+<div class="chips noprint" id="cf" role="group" aria-label="Show areas">
+<button type="button" class="chip" aria-pressed="true" data-c="">All ({{ C.total }})</button>
+{% if C.not_met %}<button type="button" class="chip" aria-pressed="false" data-c="fail">Not met ({{ C.not_met }})</button>{% endif %}
+{% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">To review ({{ C.review }})</button>{% endif %}
+{% if C.met %}<button type="button" class="chip" aria-pressed="false" data-c="pass">Met ({{ C.met }})</button>{% endif %}
+{% if C.unchecked %}<button type="button" class="chip" aria-pressed="false" data-c="na">Not checked ({{ C.unchecked }})</button>{% endif %}
+</div>
+{% set ordered_c = [] %}{% for c in C.assessed %}{% set _ = ordered_c.append((CORD[c.status], loop.index, c)) %}{% endfor %}
+{% for _r, _i, c in ordered_c|sort %}{% set cs = CST[c.status] %}
+{% set cinfos = [] %}
+{% for x in infos if crit_of(x.rule_id) == c.key %}{% set _ = cinfos.append(x) %}{% endfor %}
+<details class="crit" id="c-{{ c.key }}" data-c="{{ cs[0] }}"{% if printable or (c.status == 'Not met' and loop.first) %} open{% endif %}>
+<summary>
+<span class="act-st st-{{ cs[0] }}" aria-hidden="true">{{ cs[1] }}</span>
+<span class="crit-t"><b>{{ c.label }}</b><span class="xs muted">{{ c.about }}</span></span>
+<span class="crit-m">
+<span class="crit-n"><b>{{ c.passed }}</b> of {{ c.scored }} passed{% if c.failed %} · <span class="t-fail">{{ c.failed }} failed</span>{% endif %}{% if c.review %} · <span class="t-warn">{{ c.review }} to review</span>{% endif %}{% if c.untested %} · {{ c.untested }} not checked{% endif %}</span>
+<span class="crit-bar" aria-hidden="true">{% if c.failed %}<i class="vb-fail" style="flex:{{ c.failed }}"></i>{% endif %}{% if c.review %}<i class="vb-warn" style="flex:{{ c.review }}"></i>{% endif %}{% if c.untested %}<i class="vb-na" style="flex:{{ c.untested }}"></i>{% endif %}{% if c.passed %}<i class="vb-pass" style="flex:{{ c.passed }}"></i>{% endif %}</span>
+</span>
+<span class="pill pill-{{ cs[0] }} crit-pill">{{ c.status }}</span>
+</summary>
+<div class="crit-b">
+<div class="crit-law xs"><span class="law">DPDP {{ c.ref }}</span>{% for o in c.requirements[:6] %}{% if live %}<a class="crit-req" href="/scan/{{ scan_id }}/obligation/{{ o.id }}" title="{{ o.summary }}">{{ o.id }} · {{ o.summary|truncate(48) }}</a>{% else %}<span class="crit-req">{{ o.id }} · {{ o.summary|truncate(48) }}</span>{% endif %}{% endfor %}</div>
+{% for i in c.checks if i.in_k %}{{ check_card(i) }}{% endfor %}
+{% if cinfos %}<p class="fh" style="margin-top:14px">For information</p>{% for i in cinfos %}{{ check_card(i) }}{% endfor %}{% endif %}
+</div>
+</details>
+{% endfor %}
+<div class="empty" id="cfnone" hidden><div class="big">Nothing here</div>No areas with this result.</div>
+{% else %}
+<div class="empty"><div class="big">No area could be checked</div>{{ P.reason or 'See the notice at the top.' }}</div>
+{% endif %}
+{% if C.documents_only and not P.public %}
+<div class="crit-docs">
+<h3 class="fh">Needs your documents</h3>
+<p class="xs muted">These areas cannot be seen by a scan. They are met with your organisation's records, never failed by a scan.</p>
+<div class="docs-grid">{% for c in C.documents_only %}<div class="doc-c"><b class="small">{{ c.label }}</b><span class="xs muted">DPDP {{ c.ref }}</span><span class="xs">{{ c.docs_done }} of {{ c.docs|length }} records proved</span></div>{% endfor %}</div>
+</div>{% endif %}
+{% set nc = C.not_covered + (C.documents_only if P.public else []) %}
+{% if nc %}<p class="xs muted" style="margin-top:12px"><b>Not covered by this scan:</b> {{ nc|map(attribute='label')|join(', ') }}. A {{ 'repository or database scan' if web else ('website or database scan' if repo else 'website or repository scan') }}, or the organisation's own records, cover{{ 's' if nc|length == 1 }} {{ 'it' if nc|length == 1 else 'them' }}.</p>{% endif %}
+</div>

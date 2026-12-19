@@ -1,0 +1,34 @@
+{# The answer first: is this source compliant in the areas we could check, and the Compliance Score beside it. #}
+{% set C = P.criteria %}
+{% set TONE = {'bad':'fail','warn':'warn','good':'pass','none':'na'} %}
+<div class="card verdict v-{{ TONE[C.verdict.tone] }}">
+<div class="v-main">
+<div class="lbl">Result</div>
+<h2 class="v-title">{{ C.verdict.text }}</h2>
+{% if C.total %}
+<p class="v-sub"><b>{{ C.met }} of {{ C.total }}</b> areas met{% if C.not_met %} · <b class="t-fail">{{ C.not_met }} not met</b>{% endif %}{% if C.review %} · <b class="t-warn">{{ C.review }} to review</b>{% endif %}{% if C.unchecked %} · {{ C.unchecked }} not checked{% endif %}</p>
+<div class="v-bar" role="img" aria-label="{{ C.met }} met, {{ C.not_met }} not met, {{ C.review }} to review, {{ C.unchecked }} not checked">
+{% if C.not_met %}<span class="vb-fail" style="flex:{{ C.not_met }}"></span>{% endif %}{% if C.review %}<span class="vb-warn" style="flex:{{ C.review }}"></span>{% endif %}{% if C.unchecked %}<span class="vb-na" style="flex:{{ C.unchecked }}"></span>{% endif %}{% if C.met %}<span class="vb-pass" style="flex:{{ C.met }}"></span>{% endif %}
+</div>
+<div class="v-chips">{% for c in C.assessed %}<a class="v-chip vc-{{ {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na'}[c.status] }}" href="#c-{{ c.key }}" data-crit="{{ c.key }}">{{ c.label }}</a>{% endfor %}</div>
+{% endif %}
+<p class="xs muted" style="margin-top:10px">{{ P.disclaimer }}</p>
+</div>
+<div class="v-score">
+{% set lvl_c = {'Strong':'var(--pass)','Good':'var(--pass)','Needs improvement':'var(--warn)','High risk':'var(--fail)','Critical attention':'var(--fail)','Limited assessment':'var(--ink-2)'} %}
+{% if P.score is none %}
+<div class="score-ring" style="--v:0;--c:var(--na)"><div><b>—</b><small>no score</small></div></div>
+<div class="lbl" style="margin-top:10px">{{ P.name }}</div>
+<p class="xs muted" style="margin-top:4px;max-width:220px">{{ P.reason }}</p>
+{% else %}
+{% set sc = 'var(--na)' if P.note else lvl_c.get(P.level, 'var(--na)') %}
+<div class="score-ring" style="--v:{{ P.score }};--c:{{ sc }}" role="img" aria-label="{{ P.name }} {{ P.score }} out of 100"><div><b>{{ P.score }}</b><small>out of 100</small></div></div>
+<div class="lbl" style="margin-top:10px">{{ P.name }}</div>
+{% if P.note %}<span class="pill pill-na" style="margin-top:6px" title="{{ P.note }}">Provisional</span>
+{% else %}<b style="color:{{ sc }};font-size:15px;margin-top:2px">{{ P.level }}</b>{% endif %}
+<p class="xs muted" style="margin-top:6px"><b>Assessment Coverage {{ P.coverage }}%</b> · {{ P.conclusive }} of {{ P.known }} checks gave a clear result</p>
+{% if P.note %}<p class="xs muted" style="max-width:230px">{{ P.note }}</p>{% endif %}
+{% if P.capped %}<p class="xs" style="color:var(--fail);max-width:230px">Rating capped at Needs improvement: a Critical or Blocker failure is open.</p>{% endif %}
+{% endif %}
+</div>
+</div>

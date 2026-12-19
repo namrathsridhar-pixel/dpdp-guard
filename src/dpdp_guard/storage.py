@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS suppressions(
 CREATE TABLE IF NOT EXISTS resolutions(
   id TEXT PRIMARY KEY, org_id TEXT, scan_id TEXT, rule_id TEXT, instance_id TEXT, kind TEXT, reason TEXT,
   evidence_ref TEXT, basis TEXT, requested_by TEXT, requested_at REAL, decided_by TEXT, decided_at REAL, state TEXT);
+CREATE TABLE IF NOT EXISTS data_register(
+  id TEXT PRIMARY KEY, org_id TEXT, category TEXT, purpose TEXT, basis TEXT, retention TEXT, shared_with TEXT,
+  collected_at TEXT, updated_by TEXT, updated_at REAL);
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -745,3 +748,27 @@ def reviews(scan_id, org="default"):
     with _lock:
         rows = db().execute("SELECT * FROM finding_reviews WHERE org_id=? AND scan_id=?", (org, scan_id)).fetchall()
     return {r["instance_id"]: {k: r[k] for k in ("decision", "reason", "at")} for r in rows}
+
+
+# ---------------------------------------------------------------- data register (specs/08-criteria.md §4)
+REGISTER_FIELDS = ("category", "purpose", "basis", "retention", "shared_with", "collected_at")
+
+
+def register_rows(org_id="default"):
+    rows = db().execute("SELECT * FROM data_register WHERE org_id=? ORDER BY category", (org_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
+    import uuid
+    rid = rid or uuid.uuid4().hex[:12]
+    vals = [str(rec.get(k) or "").strip()[:300] for k in REGISTER_FIELDS]
+    _exec("INSERT OR REPLACE INTO data_register(id, org_id, " + ", ".join(REGISTER_FIELDS) +
+          ", updated_by, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)", (rid, org_id, *vals, actor, time.time()))
+    audit(actor, "register.save", rid, vals[0])
+    return rid
+
+
+def register_delete(rid: str, actor: str, org_id="default"):
+    _exec("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
+    audit(actor, "register.delete", rid, "")

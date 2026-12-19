@@ -52,6 +52,13 @@ def test_website_rule_decision_contract(rid):
             wr.validate({**row, "outcome": conclusive, "evidence": ["uncertain"], "confidence": "Low"})
 
 
+
+def provisional(r):
+    """Below 80% coverage the score is shown but labelled Provisional (specs/08-criteria.md §4), or absent if nothing ran."""
+    snap = r.get("assessment_snapshot") or {}
+    return r["score"] is None or bool(snap.get("limited") or snap.get("note"))
+
+
 @pytest.mark.parametrize("rid", [k for k, r in RULES.items() if r["target"] != "website"])
 def test_code_and_database_rule_contract(rid):
     """Heuristics remain review-only until adjudicated. Inventory has no score path."""
@@ -69,17 +76,17 @@ def test_code_and_database_rule_contract(rid):
         return
     expected = "FAIL" if r["confidence"] == "Confirmed" else "REVIEW"
     assert match["rule_status"][rid] == expected
-    assert match["score"] is None  # one conclusive rule among untested siblings: coverage below 80%, score withheld
+    assert provisional(match)  # one conclusive rule among untested siblings: coverage below 80%, score provisional
     assert match["assessment_snapshot"]["counts"]["failed" if expected == "FAIL" else "review"] == 1
     match["meta"]["scan_date"] = "2026-12-18"
     key = match["findings"][0]["instance_id"]
-    assert engine.reviewed(match, {key: {"decision": "not_issue"}})["score"] is None
+    assert provisional(engine.reviewed(match, {key: {"decision": "not_issue"}}))
     if expected == "REVIEW":
         confirmed = engine.reviewed(match, {key: {"decision": "confirmed"}})
-        assert confirmed["score"] is None and confirmed["assessment_snapshot"]["counts"]["failed"] == 1
+        assert provisional(confirmed) and confirmed["assessment_snapshot"]["counts"]["failed"] == 1
     result["signals"] = []
     clean = check()  # one passing rule among untested siblings: Limited assessment, never 100
-    assert clean["rule_status"][rid] == "PASS" and clean["score"] is None
+    assert clean["rule_status"][rid] == "PASS" and provisional(clean) and clean["score"] != 100
     assert clean["assessment_snapshot"]["limited"] and clean["assessment_snapshot"]["counts"]["passed"] == 1
     result["skipped"] = {rid}
     assert check()["score"] is None
@@ -117,13 +124,13 @@ def test_empty_samples_and_unreadable_tools(tmp_path, monkeypatch):
     with sqlite3.connect(db) as conn:
         conn.execute("CREATE TABLE customers (id INTEGER, phone TEXT)")
     r = report.run_scan(db_url=f"sqlite:///{db}")
-    assert r["readiness"]["technical"]["score"] is None and r["readiness"]["gate"]["status"] == "Insufficient evidence"
+    assert r["readiness"]["gate"]["status"] == "Insufficient evidence"
     assert r["rule_status"]["DB-SEC-001"] == "NOT_EVALUATED"
     assert report.exit_code(r, "CRITICAL") == 2
     (tmp_path / "test.py").write_text("")
     monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: None)
     r = report.run_scan(str(tmp_path), allow_local=True)
-    assert r["score"] is None and r["rule_status"]["CODE-SEC-003"] == "NOT_EVALUATED"
+    assert provisional(r) and r["rule_status"]["CODE-SEC-003"] == "NOT_EVALUATED"
 
 
 def test_repository_comment_cannot_earn_or_lose_points(tmp_path, monkeypatch):

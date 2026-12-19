@@ -31,7 +31,7 @@ def test_clean_manifest_17_checks_worth_84_and_7_inventory():
 def test_five_passed_eight_review_four_untested_equal_weights():
     xs = items(("Passed", 6, 5), ("Needs Review", 6, 8), ("Not Tested", 6, 4), ("Informational", 0, 7))
     A = points.assess_controls(xs)
-    assert A["coverage"] == 29 and A["limited"] and A["score"] is None  # 5/17: headline score withheld
+    assert A["coverage"] == 29 and A["limited"] and A["score"] == 99 and A["note"].startswith("Provisional")  # 5/17: shown as Provisional
     assert A["counts"] == {"passed": 5, "failed": 0, "review": 8, "untested": 4}
     assert (A["conclusive"], A["known"], A["lost"]) == (5, 17, 0)  # zero confirmed failures
     assert A["gate"]["status"] == "Insufficient evidence" and A["rating"] == "Limited assessment"
@@ -42,7 +42,7 @@ def test_mixed_with_critical_failure():
     A = points.assess_controls(xs)
     assert (A["earned"], A["decided"], A["available"]) == (18, 28, 37)  # score base: decided checks only
     assert (A["conclusive"], A["known"], A["coverage"]) == (4, 6, 67)
-    assert A["score"] is None and A["rating"] == "Limited assessment"  # coverage 67% < 80%: withheld
+    assert A["score"] == 64 and A["rating"] == "Limited assessment" and A["note"]  # coverage 67% < 80%: Provisional
     assert (A["lost"], A["outstanding"]) == (10, 9)
     assert A["gate"]["status"] == "Fail" and "Critical" in A["gate"]["reason"]  # severe failures still fail
 
@@ -131,7 +131,7 @@ def test_exact_80_percent_coverage_is_enough_and_just_below_is_withheld():
     ok = points.assess_controls(items(("Passed", 6, 8), ("Not Tested", 6, 2)))
     low = points.assess_controls(items(("Passed", 6, 79), ("Not Tested", 6, 21)))
     assert ok["coverage"] == 80 and ok["score"] == 99 and not ok["limited"]
-    assert low["score"] is None and low["limited"] and low["rating"] == "Limited assessment"
+    assert low["score"] == 99 and low["limited"] and low["rating"] == "Limited assessment" and low["note"]
 
 
 def test_rounding_half_up_and_cap_below_100():

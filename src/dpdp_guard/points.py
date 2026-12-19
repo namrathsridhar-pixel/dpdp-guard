@@ -104,14 +104,22 @@ def control(rule_id, section, outcome, severity, *, title="", issue="", ref=(), 
             "dismissed": outcome == "Excluded"}
 
 
+NOTICE_DEPENDENT = ("WEB-NOT-", "WEB-DPO-", "WEB-DPR-", "WEB-GRV-")
+
+
 def _technical(report):
     rules = rulepack.load()["rules"]
-    for rid, check in (report.get("checks") or {}).items():
+    checks = report.get("checks") or {}
+    # With no privacy notice at all, what the notice should say is missing too: that is a gap, not a gap in coverage.
+    no_notice = (checks.get("WEB-NOT-001") or {}).get("outcome") == "Failed"
+    for rid, check in checks.items():
         rule = rules.get(rid)
         if not rule:
             continue
         outcome = check["outcome"]
         evidence = check.get("evidence") or []
+        if no_notice and rid != "WEB-NOT-001" and rid.startswith(NOTICE_DEPENDENT) and outcome == "Not Tested":
+            outcome, evidence = "Failed", ["No privacy notice was found, so this is not disclosed anywhere"]
         if outcome in ("Passed", "Failed") and not evidence:
             outcome = "Not Tested"  # missing evidence never passes and never fails
         item = control(rid, rule["target"], outcome, check.get("severity") or rule["severity"],
@@ -152,12 +160,13 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
     decided = sum(i["points"] for i in conclusive)
     frac = None if reason else Fraction(100 * earned, decided)
     limited = frac is not None and cov < COVERAGE_FOR_RATING
-    if limited:  # below 80% coverage the headline number is withheld
-        reason = f"Only {len(conclusive)} of {len(K)} checks were conclusive ({present(cov * 100)}%). " \
-                 "The score is withheld below 80% coverage."
+    note = None
+    if limited:  # below 80% coverage the score is shown as Provisional, never hidden (owner decision, 19 Dec 2026)
+        note = f"Provisional: only {len(conclusive)} of {len(K)} checks gave a clear result ({present(cov * 100)}%). " \
+               "The score firms up once 80% of checks can run."
     scope_pending = unknown > 0
     unresolved = scope_pending or bool(outstanding) or any(i["gate_critical"] and not i["conclusive"] for i in K)
-    score = None if limited else present(frac)
+    score = present(frac)
     if score == 100 and unresolved:
         score = 99  # never 100/100 while applicability or a required assessment is unresolved
     if frac is None:
@@ -176,7 +185,7 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
     elif new_major:
         gate = ("Fail", "A new confirmed Major failure since the comparable scan.")
     elif frac is None or limited:
-        gate = ("Insufficient evidence", reason)
+        gate = ("Insufficient evidence", reason or note)
     elif scope_pending:
         gate = ("Insufficient evidence", "Scope pending: answer the applicability questions first.")
     elif cov < COVERAGE_FOR_RATING:
@@ -190,7 +199,7 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
                 ("" if comparable_baseline else " No baseline for regression checks."))
     counts = {k: sum(i["state"] == st for i in K) for k, st in
               (("passed", "done"), ("failed", "fix"), ("review", "review"), ("untested", "untested"))}
-    return {"score": score, "exact": None if limited else frac, "rating": grade, "available": available, "earned": earned,
+    return {"score": score, "exact": frac, "note": note, "rating": grade, "available": available, "earned": earned,
             "decided": decided, "counts": counts, "limited": limited,
             "lost": sum(i["points"] for i in failed), "outstanding": sum(i["points"] for i in outstanding),
             "coverage": present(cov * 100) if K else None, "conclusive": len(conclusive), "known": len(K),
@@ -285,13 +294,15 @@ def compute(report, assessment=None, guide=None, public=None):
                              "passed": len([i for i in group if i["state"] == "done"]),
                              "fix": sum(i["state"] == "fix" for i in group), "review": sum(i["state"] == "review" for i in group),
                              "not_checked": sum(i["state"] == "untested" for i in group)})
+    from . import criteria as _criteria
+    C = _criteria.build([i for i in items], manual, extra=(report.get("register_checks") or []))
     pdone = [i for i in manual if i["state"] == "done"]
     open_items = [i for i in manual if i["state"] not in ("done", "excluded", "unknown")]
     return {
         "version": VERSION, "name": NAME, "disclaimer": DISCLAIMER, "legacy": legacy, "mode": mode, "public": public,
         "score": A["score"], "exact": A["exact"], "rating": A["rating"], "level": A["rating"], "reason": A["reason"],
         "earned": A["earned"], "possible": A["available"], "available": A["available"], "lost": A["lost"],
-        "outstanding": A["outstanding"], "coverage": A["coverage"], "conclusive": A["conclusive"], "known": A["known"],
+        "outstanding": A["outstanding"], "coverage": A["coverage"], "conclusive": A["conclusive"], "known": A["known"], "note": A["note"],
         "unknown": A["unknown"], "scope_pending": A["scope_pending"], "provisional": A["provisional"],
         "capped": A["capped"], "gate": A["gate"], "decided": A["decided"], "counts": A["counts"], "limited": A["limited"],
         "to_fix": sum(i["state"] == "fix" for i in todo), "to_review": sum(i["state"] == "review" for i in todo),
@@ -299,7 +310,7 @@ def compute(report, assessment=None, guide=None, public=None):
         "gain": sum(i["gain"] for i in todo), "todo": todo, "passed": passed, "checks": items,
         "fixes": [i for i in todo if i["state"] == "fix"], "reviews": [i for i in todo if i["state"] == "review"],
         "untested": [i for i in todo if i["state"] == "untested"], "sections": sections,
-        "evidence": E, "manual": manual,
+        "evidence": E, "manual": manual, "criteria": C,
         "paperwork": {"items": manual, "done": len(pdone), "total": len([i for i in manual if i["state"] not in ("excluded",)]),
                       "open": open_items, "finished": pdone},
         "technical": {"score": A["score"], "level": A["rating"], "earned": A["earned"], "total": A["available"],

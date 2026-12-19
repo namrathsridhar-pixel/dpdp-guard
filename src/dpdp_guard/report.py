@@ -100,7 +100,8 @@ def friendly(message: str) -> str:
             return re.sub(pat, rep, message)
     return message
 
-env.globals.update(cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
+from .criteria import criterion_of as crit_of  # noqa: E402
+env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
 DISCLAIMER = ("DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
               "and DPDP Rules, 2025. It is not legal advice and does not certify compliance. Obligations needing manual evidence "

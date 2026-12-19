@@ -600,6 +600,8 @@ def _reviewed(row):
     r = engine.reviewed(row["report"], storage.reviews(row["id"], org), storage.resolutions(row["id"], org))
     r["resolutions"] = storage.resolutions(row["id"], org)
     r["assessment"] = _assess(r)
+    from . import register
+    r["register_checks"] = register.compare(r, storage.register_rows(org))
     return points.snapshot(r, r["assessment"])
 
 
@@ -1626,3 +1628,70 @@ def audit_view(request: Request):
 @app.get("/healthz")
 def health():
     return JSONResponse({"ok": True})
+
+
+# ---------------------------------------------------------------- data register (specs/08-criteria.md §4)
+def _register_found(user):
+    """What the organisation's latest scans found that the register could declare: categories and services."""
+    from . import register
+    cats, services, seen = {}, {}, set()
+    for s in _my_scans(user):
+        if (s.get("scan_type") or "org") == "public" or s.get("status") != "done":
+            continue
+        key = s.get("site_url") or s.get("repo_url") or s.get("source_id") or s["id"]
+        if key in seen:
+            continue  # latest scan of each target only
+        seen.add(key)
+        row = storage.get_scan(s["id"])
+        if not row or not isinstance(row.get("report"), dict):
+            continue
+        c, v = register.observed(row["report"])
+        for k, where in c.items():
+            cats.setdefault(k, []).extend(w for w in where if w not in cats.get(k, []))
+        for k, where in v.items():
+            services.setdefault(k, where)
+    return cats, services
+
+
+@app.get("/register", response_class=HTMLResponse)
+def register_page(request: Request, edit: str = ""):
+    from . import register
+    u = _need(request, "register.view")
+    org = u.get("org_id", "default")
+    rows = storage.register_rows(org)
+    cats, services = _register_found(u)
+    declared = {r["category"] for r in rows}
+    shared = " ".join(r.get("shared_with") or "" for r in rows).lower()
+    labels = {k: v for k, v, _ in register.options()}
+    todo = [{"key": k, "label": labels.get(k) or ("Government ID" if "AADHAAR" in k else "Financial details"),
+             "choices": k.split("|"), "where": w} for k, w in cats.items() if not set(k.split("|")) & declared]
+    svc_todo = [{"name": n, "where": w} for n, w in services.items() if n.lower() not in shared]
+    for r in rows:
+        r["label"] = labels.get(r["category"], r["category"])
+        r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
+        r["complete"] = bool(r.get("purpose") and r.get("basis") and r.get("retention"))
+    return page(request, "register.html", rows=rows, todo=todo, svc_todo=svc_todo, options=register.options(),
+                bases=register.BASES, edit=edit, services=sorted(services))
+
+
+@app.post("/register")
+def register_save(request: Request, category: str = Form(...), purpose: str = Form(""), basis: str = Form(""),
+                  retention: str = Form(""), shared_with: str = Form(""), collected_at: str = Form(""),
+                  rid: str = Form("")):
+    from . import register
+    u = _need(request, "register.edit")
+    org = u.get("org_id", "default")
+    if category not in {k for k, _, _ in register.options()}:
+        raise HTTPException(400, "Choose a type of personal data from the list")
+    if not rid and any(r["category"] == category for r in storage.register_rows(org)):
+        rid = next(r["id"] for r in storage.register_rows(org) if r["category"] == category)
+    storage.register_save({"category": category, "purpose": purpose, "basis": basis, "retention": retention,
+                           "shared_with": shared_with, "collected_at": collected_at}, u.get("name", "user"), org, rid or None)
+    return RedirectResponse("/register#saved", status_code=303)
+
+
+@app.post("/register/{rid}/delete")
+def register_delete(request: Request, rid: str):
+    u = _need(request, "register.edit")
+    storage.register_delete(rid, u.get("name", "user"), u.get("org_id", "default"))
+    return RedirectResponse("/register", status_code=303)
