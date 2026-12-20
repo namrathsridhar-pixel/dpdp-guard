@@ -1,6 +1,97 @@
 # DPDP Guard: handoff
 
-## Handover: 2026-12-20 10:30 UTC
+## Handover: 2026-12-20 11:00 UTC
+
+Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran in the cloud container
+(`/home/user/dpdp-guard`), **not** on the owner's laptop: no computer was connected, so Phase 4 is not run.
+
+### Done this session
+| Item | Commit |
+|---|---|
+| 1. Home "Your sources" lists the source name, target underneath | `f230b6c` |
+| 2. Demo screens polished at 1280 px (home table, data register, connection page, report) | `219e1b7` |
+| 3. Connection form: PostgreSQL, MySQL; SQLite demo copy in demo mode only; SQL Server preview removed | `b708f87` |
+| 4. Connection page explains scheduled rescans need `DPDP_SCHEDULES=1` and how to set it (still opt-in) | `cb96e30` |
+| 5. CODE-SEC-004 back to Needs review; `syntax.PROMOTED` is empty until a blind test proves a signal | `9152b5d` |
+| 6. Full suite: **394 passed** (6 min) | (run on `219e1b7` + demo script) |
+| 8. `docs/demo-script.md` matches the app (scores, labels, Export menu, schedules note) | `90b65fc` |
+| 9. This handover and `docs/verification.md` | this commit |
+
+### Verified
+- Tests: 394 passed in the container (20 Dec 2026 10:55 UTC).
+- Browser (Chromium in the container, 1280 px): home, report, data register and connection page after the polish;
+  screenshots in the session scratchpad `review/v3b/` (outside the repository).
+- Laptop: nothing yet.
+
+### Not done / next (priority order)
+1. **Laptop verification (Phase 4)**: steps below. Owner. Medium.
+2. **Blind set for syntax-tree signals** (needed before any becomes Confirmed): `bench/blind.py`, then
+   `syntax.PROMOTED`. Small.
+3. **SQL Server scanner** and 4. **MongoDB sampler**: see the earlier handover below. Large each. Not touched.
+5. **BigQuery and Snowflake note**: `docs/strategy/bigquery-snowflake.md`. Small.
+6. **768 px walk** of the polished screens (1280 px done). Small.
+
+### In progress
+None.
+
+### Decisions waiting for the owner
+1. Merge `feat/product-v2` into `main`: only after Phase 4 passes.
+2. Letter grade A–E next to the score: keep?
+3. Schedules stay opt-in (`DPDP_SCHEDULES=1`): confirmed by the owner this session.
+
+### Laptop verification (Phase 4)
+Passed: none. Failed: none. **Not run: all.** Run in Windows PowerShell, in
+`C:\Users\Namrath HS\Desktop\DPDP\dpdp-guard\dpdp-guard`, one block at a time. Type passwords only into the app.
+
+```bash
+git fetch origin
+```
+```bash
+git checkout feat/product-v2
+```
+```bash
+git pull
+```
+```bash
+python -m pip install -e .
+```
+```bash
+python -m playwright install chromium
+```
+```bash
+$env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; dpdp-guard demo seed --reset
+```
+```bash
+& "C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe" -D "C:\Users\Namrath HS\pgsql\data" -o "-p 55432" start
+```
+```bash
+$env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app
+```
+In the browser at http://127.0.0.1:8000 (screenshot each):
+1. Overview, Products, Policy profile, and a source's run history.
+2. Data sources → Run on both demo websites; New scan → one public website.
+3. Run on "Learner portal API"; New scan → one public GitHub repository; open a file:line link.
+4. "Academy database (PostgreSQL)" → Settings → type the `academy_reader` password → Test connection → Run
+   (Standard), then New scan in In-depth.
+5. In a second PowerShell window (it asks for the password; do not put it in the command):
+```bash
+& "C:\Users\Namrath HS\pgsql\bin\psql.exe" -h 127.0.0.1 -p 55432 -U postgres -d academy -f remediation.sql
+```
+   then Run again and read "What changed since the last scan" and the trend.
+6. Data register: Declare an item, import the template CSV, use Declare on a REG-001 finding.
+7. Export → PDF, Findings (CSV), Evidence pack; open each.
+8. Stop the app, add `$env:DPDP_DEMO_ROLES="1"` to the start command, and sign in as each role.
+
+### Warnings
+- `src/dpdp_guard/accuracy.json` keeps the blind result as measured (rule pack 1.10.0); `--publish` preserves it.
+- The demo-site exemption (`is_demo_site`) is deliberately narrow. Do not widen it.
+- `tests/test_points.py` totals and `tests/test_classification.py` rule counts change with every new check.
+- SQL Server and MongoDB scanners: not started; the owner asked that they not be touched this session.
+- No unexplained file changes: "changed on disk" notices in this session were this session's own edits, all committed.
+
+---
+
+## Earlier handover: 2026-12-20 10:30 UTC
 
 Branch `feat/product-v2` (pushed; not merged; no PR). The commit that contains this section is listed in the
 latest `git log`; it also adds syntax-tree analysis and the speed test (item 12 below).
@@ -18,8 +109,8 @@ latest `git log`; it also adds syntax-tree analysis and the speed test (item 12 
 | 8 | Phase 0.2: blind held-out set (132 cases, 6 new sectors) committed before its single run | `041f710` |
 | 9 | How we test: blind and tuning results shown as counts with date and a 95% bound; no "100%" claims anywhere | `29bbc16` |
 | 10 | Live findings on the progress page, counters, percentage, time left; in-app notice when a watched scan finishes | `d2e69d4` |
-| 11 | Syntax trees (tree-sitter) for JS/TS, Java and Go: logs, weak hashing, routes; data flows field → log / third-party / storage (also Python); new checks CODE-TP-002 and CODE-INV-001; "Data flows in code" table; CODE-SEC-004 promoted to Confirmed only for MD5/SHA-1 applied directly to a password argument (tuning corpus 16 of 16, 0 false) | this commit |
-| 12 | Speed: report with 1,521 findings renders under 1 s (matches capped at 50 per check with "Show all", PDF lists 200), CSV has one row per match including informational findings, PDF completes | this commit |
+| 11 | Syntax trees (tree-sitter) for JS/TS, Java and Go: logs, weak hashing, routes; data flows field → log / third-party / storage (also Python); new checks CODE-TP-002 and CODE-INV-001; "Data flows in code" table; CODE-SEC-004 promoted to Confirmed only for MD5/SHA-1 applied directly to a password argument (tuning corpus 16 of 16, 0 false; **reverted to Needs review in `9152b5d`**) | `ce50239` |
+| 12 | Speed: report with 1,521 findings renders under 1 s (matches capped at 50 per check with "Show all", PDF lists 200), CSV has one row per match including informational findings, PDF completes | `ce50239` |
 
 ### Verified
 - Full test suite in the cloud container: 392 passed (20 Dec 2026 10:40 UTC), including the tuning benchmark (512 cases) and the blind set check.

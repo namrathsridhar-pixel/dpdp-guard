@@ -17,7 +17,7 @@ observed. Screenshots are kept outside the repository (owner's rule); this page 
 
 ## 2. Section 14: the owner's Windows machine
 
-**Not run.** This cloud session had no connection to the owner's computer (no Remote Control or computer-use folder
+**Not run (checked again 20 Dec 2026 11:00 UTC: this session runs in the cloud container and no laptop was connected).** This cloud session had no connection to the owner's computer (no Remote Control or computer-use folder
 was available), so none of these steps were observed on Windows. Each step below is listed with the exact command;
 each must be marked Pass only when seen on the laptop.
 
@@ -57,9 +57,10 @@ By the brief's definition of done, the build is **not done** until §14 passes o
 
 | Run | Result |
 |---|---|
-| `python -m pytest -q` | **392 passed** (5 min 55 s), including the tuning benchmark, the blind-set check, the 1,521-finding speed test, syntax-tree tests and a real Chromium scan of the demo site |
+| `python -m pytest -q` | **394 passed** (6 min, 20 Dec 2026 10:55 UTC), including the tuning benchmark, the blind-set check, the 1,521-finding speed test, syntax-tree tests and a real Chromium scan of the demo site |
 | `dpdp-guard validate-pack` | Rule pack 1.11.0 is valid: 56 rules, 52 duties |
-| `python -m bench.accuracy` | Tuning 512 cases: 0 false "Failed" in 143, 9 left to review of 152, 0 leaks. Blind 132 cases (rule pack 1.10.0, 20 Dec 2026): 0 false in 66, 0 missed |
+| `python -m bench.accuracy` | Tuning 512 cases: 0 false "Failed" in 127, 9 left to review of 136, 0 leaks. Blind 132 cases (rule pack 1.10.0, 20 Dec 2026): 0 false in 66, 0 missed. CODE-SEC-004 is Needs review again (no blind proof yet) |
+| Browser at 1280 px (container) | Home, report, data register and connection page re-checked after the polish (screenshots outside the repository) |
 | `dpdp-guard demo seed` (clean folder) | Completed in about 2 minutes; 12 back-dated real scans |
 
 ## 5. Screenshots (outside the repository)
