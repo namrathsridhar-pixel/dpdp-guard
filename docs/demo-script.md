@@ -51,15 +51,16 @@ Open http://127.0.0.1:8000 and choose **Full access**. To sign in as each role i
 
 ## 2. Expected results
 
-These are the results of the seeded history. Live rescans of the same sources give the same check results; a
-scan's score can differ when you change mode.
+These are the results of the seeded history, as the app shows them (rule pack 1.11.0). The **Overview** lists each
+source by its name, with the target underneath. Live rescans of the same sources give the same check results; a
+different mode can change the score.
 
-| Source | First scan | Latest scan | What changed |
+| Source | First scan | Latest scan | What the app shows |
 |---|---|---|---|
-| Learner portal API | 50 | 99 | Hard-coded secret and Aadhaar removed, MD5 replaced by bcrypt, consent, rights, grievance, erasure and masked logging added. 99, not 100, because checks that need review stay open |
-| Academy database (SQLite copy) | Quick: no score (metadata only) | 0 → 99 | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled; 99, not 100, because DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
-| Academy website (after fix) | 49 (before the fix) | 89 | Trackers wait for consent; Reject, withdrawal and preferences work; the notice covers purposes, rights, the Board, grievances and nomination. The one remaining failure, plain HTTP, is because the demo runs on your laptop without TLS |
-| Academy website (before fix) | 49 | 49 | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording |
+| Learner portal API | 62 | **99 · Strong** (A) | Hard-coded secret and Aadhaar removed, consent, rights, grievance, erasure and masked logging added. 99, not 100, because checks that need review stay open. MD5 on a password shows as Needs review (syntax-tree findings stay Needs review until a blind test proves them) |
+| Academy database (SQLite demo copy) | Quick: no score (metadata only) · then **0** (E) | **99 · Provisional** | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). Provisional because only 3 of 7 checks give a clear result: DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
+| Academy website (after fix) | 49 (the "before" version) | **89 · Needs improvement** | Trackers wait for consent; Reject, withdrawal and preferences work; the notice is complete. The grade is capped at C by one critical failure, plain HTTP, because the demo runs on your laptop without TLS. The report says so in red under the score |
+| Academy website (before fix) | 49 | **49 · Provisional** (D) | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording (Needs review) |
 
 **Academy PostgreSQL** (full dataset, 8.2 million rows), saved connection with the consent link confirmed:
 
@@ -80,7 +81,7 @@ After the remediation rescan, the source page shows **What changed since the las
 ### Director / CXO (Meera Iyer), 5 minutes
 1. **Products.** Readiness for the organisation and for each product, the three top risks and the days left until
    13 May 2027.
-2. Open **Learner portal**. The website went from 49 to 89; the API from 50 to 99.
+2. Open **Learner portal**. The website went from 49 to 89; the API from 62 to 99.
 3. **How we test**, then "Why a scanner, not a chat with an AI model": one page that answers "why not just ask an AI".
 
 ### Compliance head / DPO (Priya Menon), 10 minutes
@@ -92,17 +93,18 @@ After the remediation rescan, the source page shows **What changed since the las
 4. **Policy profile.** HelpDesk Cloud has no contract (POL-005 Failed); the diversity survey has no notice version
    (POL-006 Failed). Fix both, save, and see the checks turn Passed. The history keeps each earlier version.
 5. **What we check**: which requirements scans cover and which need documents.
-6. Export: **PDF** of the scan (board page first), **CSV** of findings, and the **evidence pack** (zip).
+6. **Export** (top right of a report): PDF (board summary first), Findings (CSV, one row per match), JSON, SARIF and
+   the evidence pack (zip). The legal note sits under "About these results" at the end of the report.
 
 ### CISO / security, 5 minutes
-1. **Learner portal API**, first scan: CODE-SEC-003 (committed secrets, Blocker) and CODE-SEC-001 (Aadhaar in code)
-   are Failed, and the grade is capped. The latest scan shows them fixed.
+1. **Learner portal API**, first scan: CODE-SEC-001 (Aadhaar in code) is Failed and caps the grade; CODE-SEC-003
+   (committed secrets) is Failed when Gitleaks is installed, otherwise Not tested. The latest scan shows them fixed.
 2. Database: DB-SEC-001 and DB-SEC-003 in the first standard scan, Passed after remediation.
 3. **Policy profile → Breach response**: owner and the 72-hour Board report (Rule 7).
 
 ### Engineering manager (Ravi Kumar), 10 minutes
-1. **Data sources.** The owner, team and schedule are on each source; the PostgreSQL connection rescans weekly once
-   `DPDP_SCHEDULES=1` is set.
+1. **Data sources.** The owner, team and schedule are on each source. The PostgreSQL connection is set to weekly;
+   its page explains that scheduled rescans are off until the app is started with `$env:DPDP_SCHEDULES="1"`.
 2. Open **Academy database (PostgreSQL)**: **Test connection** ("Read-only session verified"), then run Standard.
    DB-CON-001 is Failed with 857 rows because the consent link is confirmed on the connection (see **Consent links**).
 3. Apply the fix in pgAdmin or psql (`remediation.sql` from the dataset), run again, and read **What changed**.
