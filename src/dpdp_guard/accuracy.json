@@ -1,16 +1,16 @@
 {
- "rulepack_version": "1.9.0",
+ "rulepack_version": "1.10.0",
  "overall": {
-  "n": 392,
+  "n": 440,
   "TP": 127,
   "FP": 0,
   "FN": 9,
-  "TN": 256,
+  "TN": 304,
   "false_pass": 0,
   "precision": 1.0,
   "recall": 0.9338,
   "f1": 0.9658,
-  "inconclusive_rate": 0.2857,
+  "inconclusive_rate": 0.3091,
   "leaks": 0,
   "duplicates": 0
  },
@@ -44,46 +44,46 @@
    "duplicates": 0
   },
   "website": {
-   "n": 184,
+   "n": 232,
    "TP": 48,
    "FP": 0,
    "FN": 8,
-   "TN": 128,
+   "TN": 176,
    "false_pass": 0,
    "precision": 1.0,
    "recall": 0.8571,
    "f1": 0.9231,
-   "inconclusive_rate": 0.3913,
+   "inconclusive_rate": 0.4138,
    "leaks": 0,
    "duplicates": 0
   }
  },
  "split": {
   "dev": {
-   "n": 196,
+   "n": 220,
    "TP": 63,
    "FP": 0,
    "FN": 5,
-   "TN": 128,
+   "TN": 152,
    "false_pass": 0,
    "precision": 1.0,
    "recall": 0.9265,
    "f1": 0.9618,
-   "inconclusive_rate": 0.2857,
+   "inconclusive_rate": 0.3091,
    "leaks": 0,
    "duplicates": 0
   },
   "heldout": {
-   "n": 196,
+   "n": 220,
    "TP": 64,
    "FP": 0,
    "FN": 4,
-   "TN": 128,
+   "TN": 152,
    "false_pass": 0,
    "precision": 1.0,
    "recall": 0.9412,
    "f1": 0.9697,
-   "inconclusive_rate": 0.2857,
+   "inconclusive_rate": 0.3091,
    "leaks": 0,
    "duplicates": 0
   }
@@ -243,6 +243,34 @@
    "leaks": 0,
    "duplicates": 0
   },
+  "WEB-CON-007": {
+   "n": 16,
+   "TP": 0,
+   "FP": 0,
+   "FN": 0,
+   "TN": 16,
+   "false_pass": 0,
+   "precision": null,
+   "recall": null,
+   "f1": null,
+   "inconclusive_rate": 0.5,
+   "leaks": 0,
+   "duplicates": 0
+  },
+  "WEB-CON-008": {
+   "n": 16,
+   "TP": 0,
+   "FP": 0,
+   "FN": 0,
+   "TN": 16,
+   "false_pass": 0,
+   "precision": null,
+   "recall": null,
+   "f1": null,
+   "inconclusive_rate": 0.5,
+   "leaks": 0,
+   "duplicates": 0
+  },
   "WEB-DPR-004": {
    "n": 8,
    "TP": 0,
@@ -338,6 +366,20 @@
    "recall": null,
    "f1": null,
    "inconclusive_rate": 1.0,
+   "leaks": 0,
+   "duplicates": 0
+  },
+  "WEB-NOT-013": {
+   "n": 16,
+   "TP": 0,
+   "FP": 0,
+   "FN": 0,
+   "TN": 16,
+   "false_pass": 0,
+   "precision": null,
+   "recall": null,
+   "f1": null,
+   "inconclusive_rate": 0.5,
    "leaks": 0,
    "duplicates": 0
   },

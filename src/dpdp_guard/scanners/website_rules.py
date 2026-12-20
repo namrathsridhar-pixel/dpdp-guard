@@ -19,7 +19,8 @@ REQUIRED_FIELDS = ("rule_id", "rule_version", "page", "component", "journey", "a
 WEB_RULES = ["WEB-SEC-001", "WEB-SEC-002", "WEB-NOT-001", "WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-NOT-005",
              "WEB-NOT-006", "WEB-NOT-007", "WEB-NOT-008", "WEB-NOT-009", "WEB-NOT-010", "WEB-NOT-011", "WEB-NOT-012",
              "WEB-CON-001", "WEB-CON-002", "WEB-CON-003", "WEB-CON-004", "WEB-CON-005", "WEB-CON-006",
-             "WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004", "WEB-INV-001"]
+             "WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004", "WEB-INV-001",
+             "WEB-CON-007", "WEB-CON-008", "WEB-NOT-013", "WEB-NOT-014"]
 EXCERPT = 160
 
 
@@ -167,6 +168,7 @@ class _Eval:
         self.sec001(); self.sec002(); self.not001(); self.not002(); self.notices_rules(); self.not006(); self.not012()
         self.con001(); self.con002(); self.con003(); self.con_journey("WEB-CON-004", "reject"); self.con_revisit()
         self.con_withdraw(); self.con005(); self.con006()
+        self.con007(); self.con008(); self.not013(); self.not014()
         self.inv001()
         return self.out
 
@@ -650,6 +652,96 @@ class _Eval:
                             evidence=[f"control '{pref['control']}'"], confidence="Low", limitation=pref.get("reason", ""))
         self.add(rid, "Informational", "no_preferences", exp, "No preferences control in the consent interface (advisory unless policy requires it)",
                  page=self.obs["start"]["url"], component="banner", applicability="advisory")
+
+    # ---------- v2 checks (brief §7) ----------
+    def con007(self):
+        """Rule 3(c)(i): withdrawing consent is comparable in ease to giving it. Observed by the withdraw journey."""
+        rid, j = "WEB-CON-007", (self.obs.get("journeys") or {}).get("withdraw")
+        exp = "After accepting, a visible control lets the visitor withdraw in a few steps from the page"
+        page = self.obs["start"]["url"]
+        limit = int(self.c.get("withdraw_max_steps", 3))
+        if not j or j.get("state") == "not_run":
+            return self.add(rid, "Not Tested", "withdraw_not_run", exp,
+                            (j or {}).get("reason") or "Withdrawal is tested only with the approved Accept journey",
+                            page=page, journey="withdraw", component="banner", confidence="Low",
+                            limitation="Approve the Accept journey on the source to test withdrawal")
+        if j.get("state") == "completed" and j.get("confirmed") is True:
+            steps = int(j.get("steps") or 0)
+            if steps and steps <= limit:
+                return self.add(rid, "Passed", "withdraw_easy", exp,
+                                f"Consent withdrawn in {steps} step{'s' if steps != 1 else ''} with '{j.get('control')}'",
+                                page=page, journey="withdraw", component="banner",
+                                evidence=[f"control '{j.get('control')}'", f"route '{j.get('route')}'"])
+            return self.add(rid, "Needs Review", "withdraw_many_steps", exp,
+                            f"Withdrawal took {steps} steps, more than the {limit} it takes to accept and change",
+                            page=page, journey="withdraw", component="banner", confidence="Medium",
+                            evidence=[f"control '{j.get('control')}'"])
+        return self.add(rid, "Needs Review", "withdraw_control_missing", exp,
+                        j.get("reason") or "No way to withdraw was confirmed", page=page, journey="withdraw",
+                        component="banner", confidence="Low",
+                        limitation="The control may exist outside the inspected pages, for example in an account page")
+
+    def con008(self):
+        """Session-recording or keystroke-capturing services on a site that collects personal data in forms."""
+        rid = "WEB-CON-008"
+        exp = "No session-recording service runs on pages where people type personal data"
+        forms = [p for p in self.pages() if any(f.get("fields") for f in p.get("forms", []))]
+        if not forms:
+            return self.add(rid, "Not Applicable", "no_forms", exp, "No personal-data form was found", component="forms",
+                            applicability="not_applicable")
+        rec = set(self.c.get("session_recording") or [])
+        seen = {}
+        for name, j in (self.obs.get("journeys") or {}).items():
+            for x in j.get("services") or []:
+                if x.get("name") in rec:
+                    seen.setdefault(x["name"], (name, x))
+        for svc, (jname, x) in seen.items():
+            self.add(rid, "Needs Review", "session_recording", exp,
+                     f"{svc} records sessions and may capture what people type into the forms on this site",
+                     page=x.get("page") or forms[0]["url"], component=f"service:{svc}", journey=jname,
+                     evidence=[f"host {x.get('host')}", f"{len(forms)} page(s) with personal-data forms"], confidence="Medium",
+                     limitation="The scan never types into forms, so it cannot show which fields are recorded")
+        if not seen:
+            ran = [n for n, j in (self.obs.get("journeys") or {}).items() if j.get("state") == "completed"]
+            self.add(rid, "Passed" if ran else "Not Tested", "no_session_recording", exp,
+                     f"No session-recording service was requested in {len(ran)} observed journey(s)",
+                     component="network", evidence=[f"journeys: {', '.join(ran)}"] if ran else [],
+                     limitation="Only the observed journeys were watched")
+
+    def not013(self):
+        """s.5(1): the notice accompanies or precedes a request for personal data, on every form page."""
+        rid = "WEB-NOT-013"
+        exp = "Every page that collects personal data links to the privacy notice or shows it next to the form"
+        terms = [t.lower() for t in self.c.get("notice_link") or []]
+        forms = [p for p in self.pages() if any(f.get("fields") for f in p.get("forms", []))]
+        if not forms:
+            return self.add(rid, "Not Applicable", "no_forms", exp, "No personal-data form was found", component="forms",
+                            applicability="not_applicable")
+        for p in forms:
+            links = [l for l in p.get("links") or [] if any(t in (str(l.get("text") or "") + " " + str(l.get("href") or "")).lower()
+                                                            for t in terms)] if isinstance(p.get("links"), list) else []
+            inline = p.get("inline_notices") or []
+            if links or inline:
+                self.add(rid, "Passed", "notice_at_collection", exp,
+                         "Notice " + ("linked from" if links else "shown on") + " the form page",
+                         page=p["url"], component="forms", evidence=[f"link '{str(links[0].get('text') or '')[:60]}'" if links else "inline notice"])
+            else:
+                self.add(rid, "Needs Review", "no_notice_at_collection", exp,
+                         "No link to the privacy notice and no notice wording on this form page", page=p["url"],
+                         component="forms", confidence="Medium", evidence=[f"{len(p.get('forms', []))} form(s)"])
+
+    def not014(self):
+        """Consent managers (s.6(7)-(9), Rule 4): informational, the notice says whether one can be used."""
+        rid = "WEB-NOT-014"
+        exp = "Notice says whether a registered consent manager can be used"
+        docs = self.notices()
+        if not docs:
+            return self.add(rid, "Not Tested", "no_notice", exp, "No notice text could be read", applicability="inventory")
+        terms = [t.lower() for t in self.c.get("consent_manager_terms") or []]
+        hit = next((d for d in docs if any(t in (d.get("text") or "").lower() for t in terms)), None)
+        self.add(rid, "Informational", "consent_manager_mention" if hit else "no_consent_manager_mention", exp,
+                 "The notice mentions a consent manager" if hit else "The notice does not mention consent managers",
+                 page=(hit or docs[0]).get("url", ""), component="notice", applicability="inventory")
 
     def inv001(self):
         rid = "WEB-INV-001"

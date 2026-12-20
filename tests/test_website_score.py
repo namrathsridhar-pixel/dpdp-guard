@@ -34,7 +34,7 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert events[0]["step"] == "Testing consent banner"
     assert events[0]["detail"] == "Testing cookie consent: Reject"  # standard wording (friendly())
     assert row["status"] == "done" and row["score"] == 100
-    assert "website_readiness" not in row["report"] and len(row["report"]["website"]["rules"]) == 24
+    assert "website_readiness" not in row["report"] and len(row["report"]["website"]["rules"]) == 28
     html = client.get("/scan/joined").text
     assert "Findings" in html and "Compliance Score" in html and "Assessment Coverage" in html
     assert "Overview" in client.get("/").text

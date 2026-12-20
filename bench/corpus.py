@@ -121,6 +121,18 @@ def _drop(sentence_start):
 
 WEB_WORDING = {"WEB-NOT-002": "We collect your name", "WEB-NOT-003": "You can withdraw", "WEB-NOT-004": "You have the right",
                "WEB-NOT-005": "If you are not satisfied", "WEB-GRV-001": "Our Grievance Officer", "WEB-DPR-004": "You may nominate"}
+def _no_links(o):
+    for pg in o["pages"]:
+        pg["links"], pg["inline_notices"] = [], []
+
+
+WEB_V2 = {  # v2 checks: (clean expected, ambiguous mutation, ambiguous expected); none of them can fail on its own
+    "WEB-CON-007": ("Passed", lambda o: o["journeys"]["withdraw"].update(
+        state="stopped", confirmed=False, reason="No visible control to change or withdraw consent was found on the page"), "Needs Review"),
+    "WEB-CON-008": ("Passed", lambda o: o["journeys"]["before_choice"].update(
+        services=[_svc("Hotjar", "analytics", host="static.hotjar.com")]), "Needs Review"),
+    "WEB-NOT-013": ("Passed", _no_links, "Needs Review"),
+}
 WEB_AMBIG = {  # observations that must stay inconclusive
     "WEB-CON-001": ("Needs Review", lambda o: o["journeys"]["before_choice"].update(services=[_svc("Tag Manager", "unclassified", host="tags.example.net")])),
     "WEB-CON-004": ("Needs Review", lambda o: o["journeys"]["reject"].update(confirmed=False)),
@@ -139,6 +151,10 @@ def website():
         for rid, (exp, m) in WEB_AMBIG.items():
             out.append(Scenario(f"web-{sector}-{rid}-ambig", "website", sector, rid, exp, limitation="inconclusive by design",
                                 build=_web(m)))
+        for rid, (clean, m, amb) in WEB_V2.items():
+            out.append(Scenario(f"web-{sector}-{rid}-clean", "website", sector, rid, clean, build=_web(lambda o: None)))
+            out.append(Scenario(f"web-{sector}-{rid}-ambig", "website", sector, rid, amb,
+                                limitation="reviewed by a person, never failed", build=_web(m)))
         for rid, start in WEB_WORDING.items():
             out.append(Scenario(f"web-{sector}-{rid}-wording", "website", sector, rid, "Needs Review",
                                 limitation="missing wording is reviewed, never failed", build=_web(_drop(start))))

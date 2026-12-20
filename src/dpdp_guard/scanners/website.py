@@ -1026,7 +1026,7 @@ def persistable(obs: dict) -> dict:
 
 
 def scan_website(url: str, progress=lambda m: None, settings: dict | None = None) -> dict:
-    """Collect observations, evaluate the 24 rules, and return engine signals plus the V1 website section."""
+    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section."""
     from playwright.sync_api import sync_playwright
 
     col = Collector(url, settings, progress)

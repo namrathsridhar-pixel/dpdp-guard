@@ -271,6 +271,22 @@
   "DB-INV-002": {
    "title": "Identifiers you issue to people",
    "review_hint": "Declare these identifiers in the data register."
+  },
+  "WEB-CON-007": {
+   "title": "Withdrawing consent is as easy as giving it",
+   "review_hint": "Look for a cookie settings or withdraw control on every page, and count the clicks to refuse after accepting."
+  },
+  "WEB-CON-008": {
+   "title": "Session recording on pages with personal-data forms",
+   "review_hint": "Open the service's settings: are all input fields masked, and does it load only after consent?"
+  },
+  "WEB-NOT-013": {
+   "title": "Privacy notice available where personal data is collected",
+   "review_hint": "Open the form page: is the notice linked or summarised next to the form?"
+  },
+  "WEB-NOT-014": {
+   "title": "Consent manager mentioned in the notice",
+   "review_hint": "Only relevant if you accept consent through a registered consent manager."
   }
  },
  "manual_review": {

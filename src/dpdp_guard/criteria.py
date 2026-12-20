@@ -47,7 +47,8 @@ THEME = {"Notice": "notice", "Consent": "consent", "Legitimate uses": "consent",
 # Checks with no linked requirement (informational inventories) still have a home.
 RULE_HOME = {"WEB-INV-001": "inventory", "DB-INV-001": "inventory", "DB-INV-002": "inventory", "CODE-TP-001": "sharing",
              "WEB-NOT-007": "sharing", "WEB-NOT-010": "sharing", "WEB-NOT-008": "retention",
-             "WEB-NOT-009": "security", "WEB-NOT-011": "children", "WEB-NOT-012": "notice", "WEB-SEC-002": "security"}
+             "WEB-NOT-009": "security", "WEB-NOT-011": "children", "WEB-NOT-012": "notice", "WEB-SEC-002": "security",
+             "WEB-NOT-014": "consent"}
 OBLIGATION_HOME = {"G1": "sharing", "G2": "sharing"}  # processors are a sharing question for users
 STATUS_ORDER = ["Not met", "Needs review", "Partly checked", "Met", "Not checked"]
 STATE_TO_RESULT = {"done": "Passed", "fix": "Failed", "review": "Needs review", "untested": "Not checked"}
@@ -72,9 +73,10 @@ def criterion_of(rule_id: str) -> str:
 
 def _effective(key, rp):
     """The earliest date from which this criterion's legal requirements apply (brief §6.6)."""
-    dates = sorted({str(o.get("effective")) for o in rp["obligations"]
-                    if (OBLIGATION_HOME.get(o["id"]) or THEME.get(o.get("theme"))) == key and o.get("effective")})
-    return dates[0] if dates else None
+    from collections import Counter
+    dates = Counter(str(o.get("effective")) for o in rp["obligations"]
+                    if (OBLIGATION_HOME.get(o["id"]) or THEME.get(o.get("theme"))) == key and o.get("effective"))
+    return min(dates, key=lambda d: (-dates[d], d)) if dates else None  # the date most of its duties apply from
 
 
 def status(checks) -> str | None:

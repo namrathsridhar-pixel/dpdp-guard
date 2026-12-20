@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.9.0
+version: 1.10.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -407,6 +407,46 @@ rules:
     ref: [s.14, Rule 14(4)]
     rationale: Missing guidance makes nomination harder to discover. Alternative routes may exist.
     remediation: Explain how to register a nominee.
+  - id: WEB-CON-007
+    target: website
+    title: Withdrawing consent is as easy as giving it
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C3, N3]
+    ref: [s.6(4), Rule 3(c)(i)]
+    rationale: After an approved Accept, the scanner looks for a visible control and counts the steps to a confirmed refusal. A control that sits elsewhere (an account page) cannot be seen, so a missing control is reviewed, never failed.
+    remediation: Keep a visible "Cookie settings" or "Withdraw consent" control on every page (for example in the footer) that reopens the choices with a one-click refusal.
+  - id: WEB-CON-008
+    target: website
+    title: No session recording on pages where people type personal data
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C1]
+    ref: [s.6(1), s.8(2)]
+    rationale: Session-recording services can capture mouse movement and what people type, even before a form is sent. The scanner never types into forms, so it reports the service for a person to check its masking settings and consent.
+    remediation: Remove session recording from pages with personal-data forms, or load it only after consent with every input field masked in the service's settings.
+  - id: WEB-NOT-013
+    target: website
+    title: The notice is available on every page that collects personal data
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [N1]
+    ref: [s.5(1)]
+    rationale: A request for personal data must be accompanied or preceded by the notice. A form page with no link to the notice and no notice wording beside it is reviewed.
+    remediation: Link the privacy notice next to each form that asks for personal data, and state the data and purpose in one line beside it.
+  - id: WEB-NOT-014
+    target: website
+    title: Notice mentions consent managers
+    severity: INFO
+    confidence: Possible
+    mapping: supporting
+    obligations: []
+    ref: [s.6(7), Rule 4]
+    rationale: People may give, manage and withdraw consent through a registered consent manager (from 13 November 2026). Informational only.
+    remediation: If you accept consent through a registered consent manager, say so in the notice and name it.
   - id: WEB-INV-001
     target: website
     title: Form collecting personal data

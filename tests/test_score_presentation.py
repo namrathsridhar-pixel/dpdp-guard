@@ -71,5 +71,5 @@ def test_criterion_scores_and_effective_dates():
     assert by["security"]["score"] == 38 and by["security"]["status"] == "Not met"   # 6 of 16
     assert by["consent"]["score"] == 100 and by["consent"]["status"] == "Met"
     assert by["retention"]["score"] is None and by["retention"]["status"] == "Needs review"
-    assert by["consent"]["effective"] == "2026-11-13"  # consent managers apply from 13 Nov 2026
+    assert by["consent"]["effective"] == "2027-05-13"  # most consent duties; consent managers alone from 13 Nov 2026
     assert by["security"]["effective"] == "2027-05-13"

@@ -58,3 +58,30 @@ trackers:
   mc.yandex.ru: Yandex Metrica
   newrelic.com: New Relic
   posthog.com: PostHog
+  # v2 additions, from first-hand observation and vendor documentation (no third-party list is bundled)
+  fullstory.com: FullStory
+  edge.fullstory.com: FullStory
+  logrocket.com: LogRocket
+  lr-ingest.io: LogRocket
+  mouseflow.com: Mouseflow
+  smartlook.com: Smartlook
+  contentsquare.net: Contentsquare
+  luckyorange.com: Lucky Orange
+  inspectlet.com: Inspectlet
+  heapanalytics.com: Heap
+  hs-analytics.net: HubSpot Analytics
+  hs-scripts.com: HubSpot Analytics
+  intercom.io: Intercom
+  widget.intercom.io: Intercom
+  pinterest.com/ct: Pinterest Tag
+  ct.pinterest.com: Pinterest Tag
+  sc-static.net: Snap Pixel
+  tr.snapchat.com: Snap Pixel
+  adnxs.com: Xandr
+  rubiconproject.com: Magnite
+  pubmatic.com: PubMatic
+  inmobi.com: InMobi
+  appsflyer.com: AppsFlyer
+  branch.io: Branch
+  adjust.com: Adjust
+  onesignal.com: OneSignal
