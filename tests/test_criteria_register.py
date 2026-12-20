@@ -23,7 +23,7 @@ def test_status_and_verdict():
     assert by["notice"]["status"] == "Not met" and by["notice"]["failed"] == 1
     assert built["verdict"]["tone"] == "bad" and built["verdict"]["text"].startswith("Not compliant in 1 of")
     good = criteria.build([_c("WEB-NOT-001", "Passed")])
-    assert good["verdict"] == {"tone": "good", "text": "All 1 areas checked meet the requirements"}
+    assert good["verdict"] == {"tone": "good", "text": "All 1 areas checked meet the requirements", "label": "Compliant"}
     warn = criteria.build([_c("WEB-NOT-001", "Needs Review")])
     assert warn["verdict"]["tone"] == "warn" and "1 area still needs" in warn["verdict"]["text"]
     assert criteria.build([])["verdict"]["tone"] == "none"

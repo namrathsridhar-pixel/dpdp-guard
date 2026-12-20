@@ -8,7 +8,7 @@
 <div class="chips noprint" id="cf" role="group" aria-label="Show areas">
 <button type="button" class="chip" aria-pressed="true" data-c="">All ({{ C.total }})</button>
 {% if C.not_met %}<button type="button" class="chip" aria-pressed="false" data-c="fail">Not met ({{ C.not_met }})</button>{% endif %}
-{% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">To review ({{ C.review }})</button>{% endif %}
+{% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">Needs review ({{ C.review }})</button>{% endif %}
 {% if C.met %}<button type="button" class="chip" aria-pressed="false" data-c="pass">Met ({{ C.met }})</button>{% endif %}
 {% if C.unchecked %}<button type="button" class="chip" aria-pressed="false" data-c="na">Not checked ({{ C.unchecked }})</button>{% endif %}
 </div>

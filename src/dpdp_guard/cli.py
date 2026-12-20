@@ -35,7 +35,16 @@ def main():
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
     sub.add_parser("validate-pack", help="Check the rule pack (IDs, references, citations, enums, review status)")
+    dm = sub.add_parser("demo", help="Demo organisation")
+    dms = dm.add_subparsers(dest="demo_cmd", required=True)
+    sd = dms.add_parser("seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history")
+    sd.add_argument("--reset", action="store_true", help="Delete this app's own database first (never a scanned database)")
+    sd.add_argument("--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)")
     a = ap.parse_args()
+    if a.cmd == "demo":
+        from .demo import seed
+        res = seed(reset=a.reset, website=not a.no_website)
+        sys.exit(0 if res else 1)
     if a.cmd == "validate-pack":
         from . import packcheck, rulepack
         try:

@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS resolutions(
 CREATE TABLE IF NOT EXISTS data_register(
   id TEXT PRIMARY KEY, org_id TEXT, category TEXT, purpose TEXT, basis TEXT, retention TEXT, shared_with TEXT,
   collected_at TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS policy_profile(
+  org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL, PRIMARY KEY(org_id, section));
+CREATE TABLE IF NOT EXISTS policy_history(
+  org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS products(
+  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, description TEXT, owner TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -93,6 +99,10 @@ def db():
         for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
+        srccols = {r[1] for r in _db.execute("PRAGMA table_info(sources)")}
+        for c in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid"):  # v2: owners, products, schedules
+            if c not in srccols:
+                _db.execute(f"ALTER TABLE sources ADD COLUMN {c} TEXT DEFAULT ''")
         hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
         for c in ("source_id", "owner_uid"):
             if c not in hcols:
@@ -588,7 +598,8 @@ def save_source(sid, kind, name, target, settings, actor, sealed_secret=None, or
     with _lock:
         if sid is None:
             sid = uuid.uuid4().hex[:10]
-            db().execute("INSERT INTO sources VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
+            db().execute("INSERT INTO sources(id, org_id, kind, name, target, settings, secret, enabled, version, "
+                         "created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
                          (sid, org_id, kind, name, target, json.dumps(settings), sealed_secret or "", actor, now, now))
             ver = 1
         else:
@@ -651,7 +662,7 @@ def scans_since(ts, org_id="default"):
 def scans_for_source(source_id, limit=10):
     with _lock:
         return [dict(r) for r in db().execute(
-            "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version FROM scans "
+            "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version, score, scan_mode FROM scans "
             "WHERE source_id=? ORDER BY created_at DESC LIMIT ?", (source_id, limit)).fetchall()]
 
 
@@ -772,3 +783,71 @@ def register_save(rec: dict, actor: str, org_id="default", rid: str | None = Non
 def register_delete(rid: str, actor: str, org_id="default"):
     _exec("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
     audit(actor, "register.delete", rid, "")
+
+
+# ---------------------------------------------------------------- policy profile (brief §9)
+def policy_get(org_id="default") -> dict:
+    rows = db().execute("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,)).fetchall()
+    out = {}
+    for r in rows:
+        try:
+            out[r["section"]] = json.loads(r["value"])
+        except ValueError:
+            continue
+    out["_meta"] = {r["section"]: {"by": r["updated_by"], "at": r["updated_at"]} for r in rows}
+    return out
+
+
+def policy_save(section: str, value, actor: str, org_id="default"):
+    """Save one section; the previous value is kept in the history and the change is audited (no personal values)."""
+    now = time.time()
+    raw = json.dumps(value, sort_keys=True)
+    with _lock:
+        conn = db()
+        old = conn.execute("SELECT value, updated_by, updated_at FROM policy_profile WHERE org_id=? AND section=?",
+                           (org_id, section)).fetchone()
+        if old and old["value"] == raw:
+            return False
+        if old:
+            conn.execute("INSERT INTO policy_history VALUES(?,?,?,?,?)", (org_id, section, old["value"], old["updated_by"], old["updated_at"]))
+        conn.execute("INSERT OR REPLACE INTO policy_profile VALUES(?,?,?,?,?)", (org_id, section, raw, actor, now))
+        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)", (now, actor, "policy.save", section, "", org_id))
+        conn.commit()
+    return True
+
+
+def policy_history(org_id="default", limit=50):
+    rows = db().execute("SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? "
+                        "ORDER BY updated_at DESC LIMIT ?", (org_id, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- products (brief §6.5)
+def products(org_id="default"):
+    return [dict(r) for r in db().execute("SELECT * FROM products WHERE org_id=? ORDER BY name", (org_id,)).fetchall()]
+
+
+def product_save(name: str, description: str, owner: str, actor: str, org_id="default", pid: str | None = None) -> str:
+    pid = pid or uuid.uuid4().hex[:10]
+    _exec("INSERT OR REPLACE INTO products VALUES(?,?,?,?,?,?)",
+          (pid, org_id, name.strip()[:120], (description or "").strip()[:300], (owner or "").strip()[:120], time.time()))
+    audit(actor, "product.save", pid, name[:120])
+    return pid
+
+
+def source_meta(sid: str, actor: str, org_id="default", **kw):
+    """Owner, team, product and schedule of a saved source (brief §8)."""
+    allowed = {k: str(v or "")[:120] for k, v in kw.items() if k in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid")}
+    if not allowed:
+        return
+    sets = ", ".join(f"{k}=?" for k in allowed)
+    _exec(f"UPDATE sources SET {sets} WHERE id=? AND org_id=?", (*allowed.values(), sid, org_id))
+    audit(actor, "source.meta", sid, ", ".join(f"{k}={v}" for k, v in allowed.items() if k != "next_at"))
+
+
+def due_sources(now=None, org_id="default"):
+    """Saved sources whose daily or weekly rescan is due (brief §8)."""
+    now = now or time.time()
+    rows = db().execute("SELECT id FROM sources WHERE org_id=? AND enabled=1 AND every IN ('daily','weekly') "
+                        "AND CAST(COALESCE(NULLIF(next_at,''),'0') AS REAL) <= ?", (org_id, now)).fetchall()
+    return [r["id"] for r in rows]

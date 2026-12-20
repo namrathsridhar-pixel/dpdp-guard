@@ -88,8 +88,10 @@ def _declared(rows):
     return cats, shared
 
 
-def compare(report, rows):
-    """Data-register checks for one organisation scan, in the shape of points.control items."""
+def compare(report, rows, processors=()):
+    """Data-register checks for one organisation scan, in the shape of points.control items.
+
+    processors: names from the policy profile; a service named there counts as declared (REG-003)."""
     meta = report.get("meta") or {}
     if meta.get("scan_type") == "public" or rows is None:
         return []
@@ -98,6 +100,7 @@ def compare(report, rows):
                                                ("Financial details", WEB_CATEGORY["financial"]))})
     cats, services = observed(report)
     declared, shared = _declared(rows)
+    shared = (shared + " " + " ".join(processors)).lower()
     out = []
 
     def item(rid, outcome, evidence):
@@ -110,8 +113,10 @@ def compare(report, rows):
     if cats:
         missing = [k for k in cats if not set(k.split("|")) & declared]
         if missing:
-            out.append(item("REG-001", "Failed", [f"{labels.get(k, k)} found but not declared · {'; '.join(cats[k])}"
-                                                 for k in missing]))
+            it = item("REG-001", "Failed", [f"{labels.get(k, k)} found but not declared · {'; '.join(cats[k])}"
+                                           for k in missing])
+            it["declare"] = [{"key": k, "label": labels.get(k, k), "focus": k.split("|")[0]} for k in missing]
+            out.append(it)
         else:
             out.append(item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats]))
     if rows:
@@ -130,4 +135,98 @@ def compare(report, rows):
             out.append(item("REG-003", "Failed", [f"{n} receives data but is not declared · {services[n]}" for n in undeclared]))
         else:
             out.append(item("REG-003", "Passed", [f"{n} declared · seen at {services[n]}" for n in services]))
+    return out
+
+
+# ---------------------------------------------------------------- import from a record of processing (brief §9)
+COLUMNS = {"category": ("category", "type of personal data", "data category", "personal data", "data"),
+           "purpose": ("purpose", "purposes", "why"),
+           "basis": ("legal basis", "basis", "lawful basis"),
+           "retention": ("retention", "retention period", "how long", "kept for"),
+           "shared_with": ("shared with", "recipients", "processors", "third parties"),
+           "collected_at": ("where collected", "collected at", "source", "collection point")}
+SYNONYMS = {"email address": "EMAIL", "e-mail": "EMAIL", "mobile number": "PHONE", "phone": "PHONE", "mobile": "PHONE",
+            "full name": "NAME", "name": "NAME", "aadhaar": "AADHAAR", "pan": "PAN", "date of birth": "DOB", "dob": "DOB",
+            "address": "ADDRESS", "ip address": "DEVICE_ID", "device id": "DEVICE_ID", "bank account": "BANK",
+            "card number": "CARD", "employee code": "ISSUED_ID", "enrolment id": "ISSUED_ID", "location": "LOCATION",
+            "health": "HEALTH", "gender": "GENDER", "upi": "UPI", "passport": "PASSPORT"}
+
+
+def _basis(text):
+    t = (text or "").lower()
+    if not t:
+        return ""
+    for b in BASES:
+        if b.lower().split(" (")[0] in t:
+            return b
+    return "Legitimate use (s.7)" if "legitimate" in t else ("Consent (s.6)" if "consent" in t else "")
+
+
+def parse_rows(table: list[list[str]]):
+    """A record of processing as rows of cells (CSV or the first sheet of an .xlsx). Returns (rows, problems).
+
+    Categories are matched by key, label or common synonyms. Unknown categories and invalid legal bases are reported,
+    never guessed."""
+    if not table:
+        return [], ["The file is empty"]
+    head = [str(h or "").strip().lower() for h in table[0]]
+    idx = {}
+    for field, names in COLUMNS.items():
+        for i, h in enumerate(head):
+            if h in names:
+                idx[field] = i
+                break
+    if "category" not in idx:
+        return [], ["No 'Category' column found. Use the headings: Category, Purpose, Legal basis, Retention, Shared with"]
+    labels = {label.lower(): k for k, label, _ in options()}
+    keys = {k for k, _, _ in options()}
+    out, problems = [], []
+    for n, row in enumerate(table[1:], start=2):
+        cell = lambda f: str(row[idx[f]] or "").strip() if f in idx and idx[f] < len(row) else ""
+        raw = cell("category")
+        if not raw:
+            continue
+        cat = raw.upper() if raw.upper() in keys else labels.get(raw.lower()) or SYNONYMS.get(raw.lower())
+        if not cat:
+            problems.append(f"Row {n}: '{raw[:40]}' is not a known type of personal data")
+            continue
+        basis = _basis(cell("basis"))
+        if cell("basis") and not basis:
+            problems.append(f"Row {n}: legal basis '{cell('basis')[:40]}' is not one of {', '.join(BASES)}")
+        out.append({"category": cat, "purpose": cell("purpose")[:300], "basis": basis, "retention": cell("retention")[:120],
+                    "shared_with": cell("shared_with")[:300], "collected_at": cell("collected_at")[:300]})
+    return out[:200], problems[:50]
+
+
+def read_table(filename: str, data: bytes):
+    """CSV (UTF-8, with or without BOM) or Excel .xlsx: the first sheet. Formulas are read as stored values."""
+    name = (filename or "").lower()
+    if name.endswith(".xlsx"):
+        import io
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        ws = wb.worksheets[0]
+        return [[c for c in r] for r in ws.iter_rows(values_only=True, max_row=500)]
+    import csv
+    import io
+    text = data.decode("utf-8-sig", errors="replace")
+    return list(csv.reader(io.StringIO(text)))[:500]
+
+
+def suggest_purposes(report) -> dict:
+    """Purpose wording from the website's own privacy notice, per category (brief §9: 'suggest purposes').
+    Only sentences the scan already kept as evidence; a suggestion is pre-filled for a person to confirm."""
+    words = {"EMAIL": ("email",), "PHONE": ("phone", "mobile"), "NAME": ("name",), "ADDRESS": ("address",),
+             "DOB": ("date of birth", "age"), "AADHAAR": ("aadhaar",), "PAN": ("pan ",)}
+    rules = ((report or {}).get("website") or {}).get("rules") or {}
+    sentences = []
+    for inst in (rules.get("WEB-NOT-002") or {}).get("instances") or []:
+        ev = inst.get("evidence")
+        for e in ([ev] if isinstance(ev, str) else ev or []):
+            sentences += [x.strip() for x in str(e).replace("“", "").replace("”", "").split(".") if "purpose" in x.lower() or " to " in x.lower()]
+    out = {}
+    for cat, ws in words.items():
+        hit = next((x for x in sentences if any(w in x.lower() for w in ws)), None)
+        if hit:
+            out[cat] = hit[:200]
     return out

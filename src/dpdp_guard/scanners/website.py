@@ -128,13 +128,39 @@ def _is_public(host: str) -> bool:
     return _PUBLIC_CACHE[host]
 
 
-def destination_decision(url: str, approved: set[str], main_navigation: bool) -> str | None:
-    """None when allowed, otherwise the reason it is blocked."""
+# Demo mode (brief §10): the app serves its own demo website under /demo-site/ on the loopback port it runs on.
+# Only that exact origin and path prefix is exempt from the private-address guard, and only with DPDP_DEMO_SITE=1.
+# The demo pages load two well-known tracker URLs; in a demo scan Chromium resolves those hosts to the local app,
+# which answers with an inert stub, so no request leaves the machine.
+DEMO_PREFIX = "/demo-site/"
+DEMO_TRACKERS = ("www.google-analytics.com", "connect.facebook.net")
+
+
+def demo_port() -> int:
+    try:
+        return int(os.environ.get("DPDP_DEMO_PORT", "8000"))
+    except ValueError:
+        return 8000
+
+
+def is_demo_site(url: str) -> bool:
+    if os.environ.get("DPDP_DEMO_SITE") != "1":
+        return False
+    u = urlparse(url)
+    return (u.scheme == "http" and (u.hostname or "") in ("127.0.0.1", "localhost") and (u.port or 80) == demo_port()
+            and u.path.startswith(DEMO_PREFIX))
+
+
+def destination_decision(url: str, approved: set[str], main_navigation: bool, demo: bool = False) -> str | None:
+    """None when allowed, otherwise the reason it is blocked. demo: this scan targets the app's own demo site."""
     u = urlparse(url)
     if u.scheme in ("data", "blob", "about"):
         return None
     if u.scheme not in ("http", "https"):
         return "scheme not allowed"
+    if is_demo_site(url) or (demo and (u.hostname or "").lower() in DEMO_TRACKERS):
+        return None if not main_navigation or (u.hostname or "").lower() in approved else \
+            f"navigation outside approved hosts ({(u.hostname or '').lower()})"
     if not _is_public(u.hostname or ""):
         return "private, local or reserved destination"
     if main_navigation and (u.hostname or "").lower() not in approved:
@@ -145,7 +171,7 @@ def destination_decision(url: str, approved: set[str], main_navigation: bool) ->
 def normalise(url: str) -> str:
     """Compatibility wrapper: prepared URL whose host must be public."""
     url = prepare_url(url)
-    if not _is_public(urlparse(url).hostname):
+    if not _is_public(urlparse(url).hostname) and not is_demo_site(url):
         raise ValueError("Private/internal addresses are not allowed (set DPDP_ALLOW_PRIVATE=1 for local testing)")
     return url
 
@@ -161,9 +187,12 @@ class BrowserUnavailable(Exception):
     pass
 
 
-def _launch(p):
+def _launch(p, demo=False):
     exe = os.environ.get("CHROMIUM_PATH") or ("/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None)
     kw = {"args": ["--no-sandbox", *[a for a in os.environ.get("DPDP_CHROMIUM_ARGS", "").split("||") if a]]}
+    if demo:  # the demo's tracker hosts resolve to the local app (inert stubs), never to the internet
+        kw["args"] += ["--no-proxy-server",  # a system proxy would otherwise resolve the tracker hosts on the internet
+                       "--host-resolver-rules=" + ", ".join(f"MAP {h} 127.0.0.1:{demo_port()}" for h in DEMO_TRACKERS)]
     if exe:
         kw["executable_path"] = exe
     try:
@@ -331,6 +360,7 @@ class Collector:
         self.exclude = [p for p in (s.get("exclude_paths") or []) if p.startswith("/")]
         self.url = prepare_url(url)
         self.approved = approved_hosts(self.url)
+        self.demo = is_demo_site(self.url)
         self.progress = progress
         budget = s.get("time_budget_s") or self.lim["time_budget_s"]
         self.deadline = time.monotonic() + min(int(budget), 3600)
@@ -351,7 +381,7 @@ class Collector:
         cur = url
         try:
             for _ in range(6):
-                why = destination_decision(cur, self.approved, True)
+                why = destination_decision(cur, self.approved, True, self.demo)
                 if why:
                     doc["reason"] = f"Blocked: {why}"
                     return doc
@@ -397,7 +427,7 @@ class Collector:
                 nav = req.is_navigation_request() and req.frame == req.frame.page.main_frame
             except Exception:
                 nav = False
-            why = destination_decision(req.url, self.approved, nav)
+            why = destination_decision(req.url, self.approved, nav, self.demo)
             rec["count"] += 1
             if why is None and rec["count"] > self.max_requests:
                 why = "request limit reached"
@@ -549,7 +579,7 @@ class Collector:
             if not todo or len(out) >= self.lim["sitemap_urls"]:
                 break
             nxt = todo.pop(0)
-            if destination_decision(nxt, self.approved, True):
+            if destination_decision(nxt, self.approved, True, self.demo):
                 self.obs["blocked"].append({"url": safe_url(nxt), "reason": "sitemap outside scope", "journey": "discovery"})
                 continue
             try:
@@ -1001,7 +1031,7 @@ def scan_website(url: str, progress=lambda m: None, settings: dict | None = None
 
     col = Collector(url, settings, progress)
     with sync_playwright() as p:
-        browser = _launch(p)
+        browser = _launch(p, demo=col.demo)
         try:
             obs = col.run(browser)
             version = browser.version

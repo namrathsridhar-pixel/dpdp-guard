@@ -1,0 +1,33 @@
+{% extends "_base.html" %}
+{% block title %}Products and readiness · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Products</span></div>{% endblock %}
+{% set ST = {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na',None:'na'} %}
+{% macro ready(R, big=False) %}
+{% if R.readiness is none %}<span class="muted small">No completed organisation scan yet</span>
+{% else %}<div class="rd"><b style="font-size:{{ 34 if big else 24 }}px">{{ R.readiness }}%</b><span class="small muted"> ready · {{ R.met }} of {{ R.assessed }} areas met{% if R.not_met %} · <span class="t-fail">{{ R.not_met }} not met</span>{% endif %}{% if R.review %} · {{ R.review }} need review{% endif %}</span></div>
+<div class="v-bar" style="margin-top:8px" role="img" aria-label="{{ R.met }} of {{ R.assessed }} areas met">{% if R.not_met %}<span class="vb-fail" style="flex:{{ R.not_met }}"></span>{% endif %}{% if R.review %}<span class="vb-warn" style="flex:{{ R.review }}"></span>{% endif %}{% if R.met %}<span class="vb-pass" style="flex:{{ R.met }}"></span>{% endif %}</div>{% endif %}
+{% endmacro %}
+{% macro areas(R) %}<div class="v-chips" style="margin-top:10px">{% for a in R.areas if a.status %}<span class="v-chip vc-{{ ST[a.status] }}" title="{% for b in a.by_source %}{{ b.source }}: {{ b.status }}{{ '; ' if not loop.last }}{% endfor %}">{{ a.label }}</span>{% endfor %}</div>{% endmacro %}
+{% macro risks(R) %}{% if R.top %}<h3 class="fh">Top risks</h3><ol class="small" style="padding-left:18px;margin:4px 0">{% for r in R.top %}<li><span class="sev sev-{{ r.severity }}">{{ r.severity|lower }}</span> {{ r.title }} <span class="muted">· {{ r.source }}</span> <a href="/scan/{{ r.scan_id }}#f-{{ r.rule_id }}">Open</a></li>{% endfor %}</ol>{% endif %}{% endmacro %}
+{% block content %}
+<h1 class="h1">Products and readiness</h1>
+<p class="muted" style="max-width:780px">For product owners and directors. Each product brings together its website, repositories and databases. Readiness counts the areas of the DPDP Act and Rules that are met in the latest scan of every source; the worst result across sources decides each area. Most requirements apply from 13 May 2027: <b>{{ org.days_left }} days left</b>.</p>
+
+<div class="card section"><div class="card-h"><div><h2 class="h2">Whole organisation</h2><p class="small muted">{{ org.sources }} scanned source{{ 's' if org.sources != 1 }}{% if org.lowest_score is not none %} · lowest Compliance score {{ org.lowest_score }}{% endif %}</p></div></div>
+{{ ready(org, True) }}{{ areas(org) }}{{ risks(org) }}</div>
+
+{% for p in products %}<div class="card section" id="p-{{ p.id }}"><div class="card-h"><div><h2 class="h2">{{ p.name }}</h2><p class="small muted">{{ p.description }}{% if p.owner %} · Owner {{ p.owner }}{% endif %}</p></div></div>
+{{ ready(p.R) }}{{ areas(p.R) }}{{ risks(p.R) }}
+<p class="xs muted" style="margin-top:8px">Sources: {% for s in p.all_sources %}<a href="/sources/{{ s.id }}">{{ s.name }}</a> ({{ {'website':'website','repo':'repository','database':'database'}[s.kind] }}){{ ', ' if not loop.last }}{% else %}none yet. Assign sources to this product on each source page.{% endfor %}</p>
+</div>{% else %}
+<div class="card section"><h2 class="h2">Group your sources into products</h2><p class="small muted">A product is what your customers use: an app, a portal, a service. Create one, then choose it on each of its sources.</p></div>{% endfor %}
+
+{% if loose %}<p class="small muted section">Not in a product: {% for s in loose %}<a href="/sources/{{ s.id }}">{{ s.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+
+{% if can('source.manage') %}<div class="card section"><h2 class="h2">New product</h2>
+<form method="post" action="/products" style="display:grid;grid-template-columns:2fr 3fr 2fr auto;gap:10px;align-items:end;margin-top:8px">
+<div><label for="pname" class="xs">Name</label><input class="input" id="pname" name="name" maxlength="120" required placeholder="e.g. Learner portal"></div>
+<div><label for="pdesc" class="xs">What it is</label><input class="input" id="pdesc" name="description" maxlength="300"></div>
+<div><label for="powner" class="xs">Owner</label><input class="input" id="powner" name="owner" maxlength="120"></div>
+<button class="btn btn-sm btn-primary">Create</button></form></div>{% endif %}
+{% endblock %}

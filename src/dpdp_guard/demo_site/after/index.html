@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Academy Learning Platform</title>
+<link rel="stylesheet" href="site.css"></head><body>
+<header><b class="logo">Academy</b><nav><a href="courses.html">Courses</a> <a href="register.html">Register</a> <a href="contact.html">Contact and grievances</a> <a href="privacy.html">Privacy notice</a> <a href="hi/privacy.html" hreflang="hi">हिन्दी</a></nav></header>
+<main><h1>Learn at your own pace</h1><p>Short courses for public servants across India: digital governance, procurement, citizen services and leadership.</p>
+<p><a class="cta" href="register.html">Create your learner account</a></p></main>
+<footer>© Academy Learning Platform (fictional demo) · <a href="privacy.html">Privacy notice</a> · <button id="cookie-settings">Cookie settings</button></footer>
+<div id="cookie-banner" class="banner" role="dialog" aria-label="Cookie consent">
+ <p>We use analytics cookies only with your consent. Read our <a href="privacy.html">privacy notice</a>.</p>
+ <button id="reject">Reject all</button> <button id="accept">Accept all</button> <button id="prefs">Manage preferences</button>
+ <div id="panel" hidden><label><input type="checkbox" id="c-analytics"> Analytics cookies</label>
+  <label><input type="checkbox" checked disabled> Strictly necessary</label><button id="save">Save preferences</button></div>
+</div>
+<script>
+const b=document.getElementById('cookie-banner');
+function load(){const s=document.createElement('script');s.src='http://www.google-analytics.com/analytics.js';document.head.appendChild(s);}
+const c=localStorage.getItem('consent');
+if(c){b.remove(); if(c==='all') load();}
+document.getElementById('reject').onclick=()=>{localStorage.setItem('consent','none');b.remove();};
+document.getElementById('accept').onclick=()=>{localStorage.setItem('consent','all');b.remove();load();};
+document.getElementById('cookie-settings').onclick=()=>{document.body.appendChild(b);};
+document.getElementById('prefs').onclick=()=>{document.getElementById('panel').hidden=false;};
+document.getElementById('save').onclick=()=>{const a=document.getElementById('c-analytics').checked;localStorage.setItem('consent',a?'all':'none');b.remove();if(a)load();};
+</script></body></html>

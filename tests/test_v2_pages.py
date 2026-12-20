@@ -51,3 +51,15 @@ def test_reference_pages_render_for_every_role(env):
         assert "How we test" in html and "Precision" in html and "Why a scanner, not a chat" in html
         html = c.get("/glossary").text
         assert "Needs decision" in html and "Likely" in html
+
+
+def test_report_uses_one_vocabulary():
+    """No leftovers from earlier screens (brief §6.2): results read Passed / Failed / Needs review / Not tested."""
+    from pathlib import Path
+    from dpdp_guard.report import render_html, run_scan
+    root = Path(__file__).resolve().parents[1]
+    r = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
+    html = render_html(r, scan_id="x")
+    for retired in vocab.RETIRED:
+        assert retired not in html, retired
+    assert "Verdict · " in html and "How this score works" in html

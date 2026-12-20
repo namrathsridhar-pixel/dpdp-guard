@@ -458,7 +458,9 @@ class _Eval:
             self.add(rid, "Needs Review", "unclassified_service", exp,
                      f"{s['name']} was requested before any choice; its purpose is not classified", page=s.get("page") or self.obs["start"]["url"],
                      component=f"service:{s['name']}", journey="before_choice", evidence=[f"host {s['host']}"], confidence="Medium")
-        if not flagged and not unclear and (j.get("third_party_hosts") or self.obs.get("blocked")):
+        # A page-discovery fetch (sitemap, robots) that was kept out of scope is not a service the page loaded.
+        blocked = [b for b in self.obs.get("blocked") or [] if b.get("journey") != "discovery"]
+        if not flagged and not unclear and (j.get("third_party_hosts") or blocked):
             return self.add(rid, "Needs Review", "incomplete_classification", exp,
                             "Unclassified or blocked requests need review", page=self.obs["start"]["url"],
                             component="network", journey="before_choice", confidence="Medium")

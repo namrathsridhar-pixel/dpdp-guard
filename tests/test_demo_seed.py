@@ -1,0 +1,103 @@
+"""Demo organisation (brief §10, §13.1): one command gives a complete, realistic demo with no empty screens."""
+import importlib
+import socket
+
+import pytest
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+@pytest.fixture()
+def seeded(tmp_path, monkeypatch):
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "data" / "dpdp-guard.db"))
+    monkeypatch.setenv("DPDP_DEMO_SITE", "1")
+    monkeypatch.setenv("DPDP_DEMO_PORT", str(free_port()))
+    monkeypatch.setenv("DPDP_LOCAL_LOGIN", "1")
+    monkeypatch.setenv("DPDP_SESSION_HTTPS_ONLY", "0")
+    monkeypatch.setenv("DPDP_SCHEDULER", "0")
+    import dpdp_guard.storage as storage
+    importlib.reload(storage)
+    import dpdp_guard.app as app_mod
+    importlib.reload(app_mod)
+    from dpdp_guard import demo
+    lines = []
+    res = demo.seed(website=False, say=lines.append)
+    from fastapi.testclient import TestClient
+    c = TestClient(app_mod.app)
+    assert c.post("/login/local", data={"role": "full"}, follow_redirects=False).status_code == 303
+    return storage, c, res, lines
+
+
+def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded):
+    storage, c, res, lines = seeded
+    assert len(res["sources"]) == 5 and len(res["products"]) == 2
+    assert {u["name"] for u in storage.list_users()} >= {"Asha Rao", "Priya Menon", "Ravi Kumar", "Dev Singh", "Meera Iyer"}
+    roles = {r for u in storage.list_users() for r in u["roles"]}
+    assert {"admin", "compliance_manager", "engineering_manager", "contributor", "viewer"} <= roles
+    assert len(storage.register_rows()) == 12
+    prof = storage.policy_get()
+    assert len(prof["processors"]) == 6 and prof["contacts"]["response_days"] == 30
+    # three scans of history for every demo source that has one, improving
+    by_source = {}
+    for s in storage.list_scans(100):
+        by_source.setdefault(s["source_id"], []).append(s)
+    names = {s["id"]: s["name"] for s in storage.list_sources()}
+    history = {names[k]: sorted(v, key=lambda s: s["created_at"]) for k, v in by_source.items()}
+    assert {n: len(v) for n, v in history.items()} == {"Learner portal API": 3, "Academy database (SQLite demo copy)": 3}
+    db = [s["score"] for s in history["Academy database (SQLite demo copy)"]]
+    assert db[0] is None and db[1] < db[2]  # quick (no score), then the remediation raises the score
+    assert history["Learner portal API"][0]["score"] < history["Learner portal API"][-1]["score"]
+
+    pages = ["/", "/sources", "/products", "/register", "/policy", "/what-we-check", "/how-we-test", "/glossary",
+             "/audit", "/admin/users"] + [f"/sources/{sid}" for sid in res["sources"]] + \
+            [f"/scan/{s['id']}" for s in storage.list_scans(100)]
+    for p in pages:
+        r = c.get(p)
+        assert r.status_code == 200, p
+        for word in ("Traceback", "TODO", "lorem", "coming soon", "To fix", " pts"):
+            assert word not in r.text, (p, word)
+    home = c.get("/").text
+    assert "Academy" in home
+    prods = c.get("/products").text
+    assert "Learner portal" in prods and "Training records" in prods and " ready · " in prods and "Top risks" in prods
+    reg = c.get("/register").text
+    assert "Identifier you issue" in reg or "Device / online identifier" in reg  # left undeclared on purpose
+    assert "Website history" not in " ".join(lines)  # skipped here; covered by test_demo_website_scan
+    pol = c.get("/policy").text
+    assert "HelpDesk Cloud: No contract" in pol and "Diversity reporting survey: no notice version" in pol
+
+
+def test_demo_site_is_served_only_in_demo_mode(seeded, monkeypatch):
+    storage, c, res, lines = seeded
+    assert "Learn at your own pace" in c.get("/demo-site/before/").text
+    assert c.get("/demo-site/after/privacy.html").status_code == 200
+    assert c.get("/demo-site/before/../../app.py").status_code == 404
+    assert c.get("/analytics.js").status_code == 200
+    monkeypatch.setenv("DPDP_DEMO_SITE", "0")
+    assert c.get("/demo-site/before/").status_code == 404 and c.get("/analytics.js").status_code == 404
+
+
+def test_demo_website_scan_reaches_only_the_demo_site(seeded):
+    """A real browser scan of the demo site through the narrow demo exemption (website history in the seed)."""
+    import os
+    from dpdp_guard import demo
+    from dpdp_guard.report import run_scan
+    from dpdp_guard.scanners.website import destination_decision, is_demo_site
+    port = int(os.environ["DPDP_DEMO_PORT"])
+    server = demo._serve_demo_site(port)
+    try:
+        r = run_scan(site_url=f"http://127.0.0.1:{port}/demo-site/before/", mode="quick")
+    finally:
+        server.should_exit = True
+    assert r["checks"]["WEB-CON-001"]["outcome"] == "Failed"  # Google Analytics before any choice
+    assert {t["name"] for t in r["inventory"]["website"]["trackers"]} >= {"Google Analytics"}
+    assert is_demo_site(f"http://127.0.0.1:{port}/demo-site/after/")
+    assert not is_demo_site(f"http://127.0.0.1:{port}/admin/users")       # only the demo path
+    assert not is_demo_site(f"http://127.0.0.1:{port + 1}/demo-site/after/")  # only the app's own port
+    assert destination_decision("http://10.0.0.5/demo-site/x", set(), False)  # other private hosts stay blocked

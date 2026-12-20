@@ -15,7 +15,7 @@ evidence). They never count as failures of a scan.
 """
 from __future__ import annotations
 
-from . import rulepack
+from . import rulepack, vocab
 
 CRITERIA = [
     ("inventory", "Personal data inventory", "What personal data you collect, where, why, and who receives it",
@@ -59,6 +59,9 @@ def criterion_of(rule_id: str) -> str:
         return RULE_HOME[rule_id]
     if rule_id.startswith("REG-"):
         return "inventory"
+    if rule_id.startswith("POL-"):
+        from .policy import CHECKS
+        return CHECKS[rule_id]["criterion"] if rule_id in CHECKS else "governance"
     rule = rp["rules"].get(rule_id) or {}
     themes = {o["id"]: o["theme"] for o in rp["obligations"]}
     for oid in rule.get("obligations") or []:
@@ -151,4 +154,4 @@ def build(items, manual=(), extra=()):
             "review": len(review), "unchecked": len(unchecked), "total": len(assessed),
             "documents_only": [c for c in out if not c["status"] and c["docs"]],
             "not_covered": [c for c in out if not c["status"] and not c["docs"]],
-            "verdict": {"tone": verdict[0], "text": verdict[1]}}
+            "verdict": {"tone": verdict[0], "text": verdict[1], "label": vocab.VERDICT[verdict[0]]}}
