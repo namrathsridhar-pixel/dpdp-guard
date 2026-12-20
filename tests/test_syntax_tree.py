@@ -61,7 +61,8 @@ def project(tmp_path, monkeypatch):
 
 def test_repo_scan_uses_the_tree_and_shows_flows(project):
     r = run_scan(repo_url=str(project), allow_local=True)
-    assert r["checks"]["CODE-SEC-004"]["outcome"] == "Failed"         # promoted: corpus precision >= 0.97
+    assert r["checks"]["CODE-SEC-004"]["outcome"] == "Needs Review"   # not promoted until a blind test proves it
+    assert not syntax.PROMOTED
     assert r["checks"]["CODE-TP-002"]["outcome"] == "Needs Review"
     assert r["checks"]["CODE-CON-002"]["outcome"] != "Passed"           # a route in a comment proves nothing
     assert r["stats"]["repo"]["syntax_parsed"] == {"javascript": 1}

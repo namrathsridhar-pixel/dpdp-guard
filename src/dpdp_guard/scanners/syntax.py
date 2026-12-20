@@ -32,9 +32,10 @@ ROUTE_JS = re.compile(r"^(app|router|server|r|api|routes|fastify)\.(get|post|put
 ROUTE_GO = re.compile(r"(^|\.)(HandleFunc|Handle|GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)$")
 ROUTE_JAVA = re.compile(r"^(Get|Post|Put|Patch|Delete|Request)Mapping$|^(GET|POST|PUT|DELETE|PATCH|Path)$")
 
-# Signals promoted to Confirmed only after the labelled corpus showed precision of at least 0.97 for them
-# (bench: repo-*-tree-hash cases). Everything else from a syntax tree stays Needs review.
-PROMOTED = {"CODE-SEC-004": "MD5 or SHA-1 applied directly to a password-like argument"}
+# Signals promoted to Confirmed. A syntax-tree signal is promoted only after a BLIND labelled set (bench/blind.py,
+# written before it is run) shows precision of at least 0.97 for it. None has been proven blind yet, so every
+# syntax-tree signal stays Needs review (owner decision, 21 Dec 2026).
+PROMOTED: dict[str, str] = {}
 
 LANG = {".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript",
         ".tsx": "tsx", ".java": "java", ".go": "go"}

@@ -218,9 +218,9 @@ def syntax_tree():
     for sector in [*SECTORS["dev"], *SECTORS["heldout"]]:
         who, thing = WORDS[sector]
         cases = [
-            ("hash-js", "CODE-SEC-004", "Failed", {f"web/{thing}Auth.js": f"const crypto = require('crypto');\n"
+            ("hash-js", "CODE-SEC-004", "Needs Review", {f"web/{thing}Auth.js": f"const crypto = require('crypto');\n"
              f"function store{who.title()}(password) {{\n  return crypto.createHash('md5').update(password).digest('hex');\n}}\n"}),
-            ("hash-go", "CODE-SEC-004", "Failed", {f"internal/{thing}/auth.go": f"package {thing}\n\nimport \"crypto/md5\"\n\n"
+            ("hash-go", "CODE-SEC-004", "Needs Review", {f"internal/{thing}/auth.go": f"package {thing}\n\nimport \"crypto/md5\"\n\n"
              f"func digest(password string) [16]byte {{\n\treturn md5.Sum([]byte(password))\n}}\n"}),
             ("hash-etag", "CODE-SEC-004", "Passed", {f"web/{thing}Cache.js": "const crypto = require('crypto');\n"
              "function etag(fileBuffer) { return crypto.createHash('md5').update(fileBuffer).digest('hex'); }\n"}),
