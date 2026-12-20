@@ -67,7 +67,8 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     assert c.post(f"/sources/{sid}/consent-links", data={**link, "subject": "x; DROP TABLE y"}).status_code == 400
     html = c.get(f"/sources/{sid}").text
     assert "Owner and schedule" in html and "Ravi" in html and "Consent links" in html and "notification_queue" in html
-    assert "once scheduling is switched on" in html  # DPDP_SCHEDULES is off in tests, and the page says so
+    assert "once scheduling is switched on" in html and "Scheduled rescans are off" in html  # opt-in, explained
+    assert '$env:DPDP_SCHEDULES="1"' in html
     assert "Learner portal" in c.get("/products").text and "Whole organisation" in c.get("/products").text
     v = as_user(env, viewer["id"])
     assert v.post(f"/sources/{sid}/meta", data={"owner_name": "x"}).status_code == 403
@@ -89,7 +90,7 @@ def test_sources_page_has_guided_database_setup(env):
     admin = member(storage, "asha", [])
     html = as_user(env, admin["id"]).get("/sources").text
     assert "Set up a database connection safely" in html and "default_transaction_read_only" in html
-    assert "GRANT SELECT, SHOW VIEW" in html and "db_datareader" in html
+    assert "GRANT SELECT, SHOW VIEW" in html and "SQL Server" not in html and "preview" not in html.lower()
 
 
 def test_home_lists_sources_by_name(env):
@@ -104,3 +105,12 @@ def test_home_lists_sources_by_name(env):
     storage.update_scan("n1", status="done", report=r, score=r.get("score"))
     html = as_user(env, admin["id"]).get("/").text
     assert "<b>Learner portal API</b>" in html and "acme/portal</span>" in html
+
+
+def test_sqlite_sources_only_for_the_demo_copy(env):
+    _, _, storage = env
+    admin = member(storage, "asha", [])
+    c = as_user(env, admin["id"])
+    r = c.post("/sources", data={"kind": "database", "name": "Local file", "db_kind": "sqlite", "database": "../../etc/x.db"})
+    assert r.status_code == 400 and "only for the demo copy" in r.text
+    assert "SQLite (demo copy)" not in c.get("/sources").text  # the option exists only in demo mode

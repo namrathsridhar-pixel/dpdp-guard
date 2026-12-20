@@ -28,7 +28,8 @@
 <li><b>Open the network path</b>: the DPDP Guard server must reach the database port (PostgreSQL 5432, MySQL 3306) over a private network or VPN. Never expose the database to the internet for a scan.</li>
 <li><b>Add the source</b> with that user and password. The password is sealed in the vault, never shown again, and used only by the scanner.</li>
 <li><b>Test the connection</b> on the source page, then run a Standard scan.</li></ol>
-<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:8px">
+<p class="xs muted">Supported: PostgreSQL, MySQL and MariaDB. SQLite files are scanned from the command line (<code>dpdp-guard scan --db sqlite:///file.db</code>){% if demo_mode %}, and the demo copy can be added here in demo mode{% endif %}.</p>
+<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px">
 <div><b class="small">PostgreSQL</b><pre class="code xs">CREATE ROLE dpdp_reader LOGIN PASSWORD 'change-me';
 ALTER ROLE dpdp_reader SET default_transaction_read_only = on;
 ALTER ROLE dpdp_reader SET statement_timeout = '10s';
@@ -40,11 +41,6 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 <div><b class="small">MySQL / MariaDB</b><pre class="code xs">CREATE USER 'dpdp_reader'@'10.%' IDENTIFIED BY 'change-me';
 GRANT SELECT, SHOW VIEW ON app.* TO 'dpdp_reader'@'10.%';
 FLUSH PRIVILEGES;</pre></div>
-<div><b class="small">SQL Server (preview)</b><pre class="code xs">CREATE LOGIN dpdp_reader WITH PASSWORD = 'change-me';
-USE app;
-CREATE USER dpdp_reader FOR LOGIN dpdp_reader;
-ALTER ROLE db_datareader ADD MEMBER dpdp_reader;
-DENY INSERT, UPDATE, DELETE, ALTER TO dpdp_reader;</pre><p class="xs muted">SQL Server scanning is in preview and not yet available in the web app; the role is ready for it.</p></div>
 </div></details>
 <dialog id="new-source" aria-labelledby="new-title"><h2 id="new-title">Add source</h2>
 <form method="post" action="/sources" id="srcform" style="margin-top:10px" novalidate>

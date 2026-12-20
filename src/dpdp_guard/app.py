@@ -55,6 +55,8 @@ LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"f
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
+env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
+env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 
 
 @app.middleware("http")
@@ -1320,6 +1322,14 @@ def _source_from_form(form, can_secret):
     elif kind == "repo":
         target = (form.get("url") or "").strip()
         errors.update({"url": repo_url_error(target)} if target and repo_url_error(target) else {} if target else {"url": "Enter the repository link"})
+    elif kind == "database" and (form.get("db_kind") or "") == "sqlite":
+        # Demo mode only: a SQLite copy inside the app's data/demo folder (the web app never opens other files)
+        settings = {"db_kind": "sqlite", "database": os.path.basename((form.get("database") or "").strip()),
+                    "host": "", "port": "", "user": ""}
+        if not _demo_path(settings["database"]):
+            errors["db_kind"] = "SQLite is available here only for the demo copy in demo mode. Use the command line for other files."
+        else:
+            target = f"sqlite:///{settings['database']}"
     elif kind == "database":
         settings = {k: (form.get(k) or "").strip() for k in ("db_kind", "host", "port", "database", "user")}
         settings["host"] = settings["host"].lower()
