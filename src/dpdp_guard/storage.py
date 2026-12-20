@@ -169,11 +169,19 @@ def list_scans(limit=25):
     return out
 
 
-def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owner=""):
-    """The previous run of the same target and kind. A public check compares only with the same person's checks."""
+def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owner="", mode=None, source_id=None):
+    """The previous run of the same target and kind. A public check compares only with the same person's checks.
+    Another mode reads a different scope, so it is never the baseline; a saved source compares with its own runs
+    (found on the laptop: a Standard run of a source was compared with an In-depth New scan of the same address)."""
     q = ("SELECT id FROM scans WHERE repo_url=? AND site_url=? AND COALESCE(db_label,'')=? "
          "AND status='done' AND created_at<? AND COALESCE(NULLIF(scan_type,''),'org')=?")
     args = [repo_url or "", site_url or "", db_label or "", before, scan_type or "org"]
+    if mode:
+        q += " AND COALESCE(NULLIF(scan_mode,''),'standard')=?"
+        args.append(mode)
+    if source_id:
+        q += " AND source_id=?"
+        args.append(source_id)
     if scan_type == "public":
         q += " AND (COALESCE(NULLIF(initiated_by,''), initiator)=?)"
         args.append(owner)

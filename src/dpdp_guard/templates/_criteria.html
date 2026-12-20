@@ -43,6 +43,11 @@
 <p class="xs muted">These areas cannot be seen by a scan. They are met with your organisation's records, never failed by a scan.</p>
 <div class="docs-grid">{% for c in C.documents_only %}<div class="doc-c"><b class="small">{{ c.label }}</b><span class="xs muted">DPDP {{ c.ref }}</span><span class="xs">{{ c.docs_done }} of {{ c.docs|length }} records proved</span></div>{% endfor %}</div>
 </div>{% endif %}
-{% set nc = C.not_covered + (C.documents_only if P.public else []) %}
+{% set NA = (P.checks or [])|selectattr('outcome','equalto','Not Applicable')|rejectattr('section','equalto','website')|list %}
+{% if NA %}<div class="crit-docs" id="not-applicable">
+<h3 class="fh">Does not apply here ({{ NA|length }})</h3>
+{% for why, grp in NA|groupby('evidence.0') %}<p class="small" style="margin-top:6px"><b>{{ grp|map(attribute='issue')|join(' · ') }}</b></p><p class="xs muted"><b>Why:</b> {{ why or 'The rule prerequisite was absent from this scan.' }} Not counted in the score.</p>{% endfor %}
+</div>{% endif %}
+{% set nc = C.not_covered +(C.documents_only if P.public else []) %}
 {% if nc %}<p class="xs muted" style="margin-top:12px"><b>Not covered by this scan:</b> {{ nc|map(attribute='label')|join(', ') }}. A {{ 'repository or database scan' if web else ('website or database scan' if repo else 'website or repository scan') }}, or the organisation's own records, cover{{ 's' if nc|length == 1 }} {{ 'it' if nc|length == 1 else 'them' }}.</p>{% endif %}
 </div>

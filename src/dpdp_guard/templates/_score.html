@@ -63,6 +63,7 @@
 {% if i.points %}<span class="small muted" title="Points this check carries in the score">{{ i.points }} points</span>{% endif %}</summary>
 <div class="act-b">
 {% if i.state == 'untested' %}<p class="small"><b>Why it was not checked:</b> {% if w and w.instances %}{{ w.instances[0].limitation or w.instances[0].observed }}{% else %}This part of the scan did not run.{% endif %} It is left out of the score. Rescan to check it.</p>{% endif %}
+{% if i.state == 'review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(i.rule_id, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
 
 <h3 class="fh">What we found</h3>
 {% if w and w.instances %}<div class="ev-list">{% for x in w.instances|sort(attribute='outcome', reverse=false) %}{% set o = OUT.get(x.outcome, (x.outcome, 'na')) %}
@@ -105,6 +106,15 @@
 </div></details>
 {% endmacro %}
 {% include "_criteria.html" %}
+{% set SAMP = r.sample_findings or [] %}
+{% if SAMP %}<details class="acc section" id="sample-data"{% if printable %} open{% endif %}><summary><b>Test and sample data ({{ SAMP|length }})</b><span class="muted small">Needs review · not counted in the score</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
+<div class="acc-body"><p class="small why-review" style="margin-top:10px"><b>Why it needs review:</b> {{ SAMP[0].review_reason }}</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th><th>Result</th></tr></thead><tbody>
+{% for f in SAMP[:200] %}{% set e = f.evidence %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }}<div class="muted xs mono">{{ f.rule_id }}</div></td>
+<td>{% if e.file %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}</td>
+<td><span class="pill pill-warn">Needs review</span><div class="xs muted">Test or sample file: not scored</div></td></tr>{% endfor %}</tbody></table></div>
+{% if SAMP|length > 200 %}<p class="xs muted">{{ SAMP|length - 200 }} more in the findings CSV.</p>{% endif %}</div></details>{% endif %}
 <div class="section"><div id="todo">
 {% set decided = (r.review_items or [])|selectattr('decision')|list %}
 {% if decided %}<details class="acc" style="margin-top:14px"{% if printable %} open{% endif %}><summary><b>Reviewed observations ({{ decided|length }})</b><span class="muted small">Decisions on single observations of this scan. Audited.</span></summary>

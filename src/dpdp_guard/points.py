@@ -218,6 +218,7 @@ def explain(P: dict) -> dict:
     provisional score always say why. The steps rebuild the score from the stored control items exactly."""
     score = P.get("score")
     out = {"grade": None, "label": None, "number": None, "points": None, "cap": None, "provisional": None,
+           "range_only": False, "headline": None,
            "reason": P.get("reason"), "steps": [], "formula": None, "outstanding": [], "rules": []}
     items = [i for i in P.get("checks") or [] if i.get("in_k")]
     conclusive = [i for i in items if i.get("conclusive")]
@@ -230,6 +231,7 @@ def explain(P: dict) -> dict:
                     "Score = points earned by passed checks ÷ points of checks that passed or failed × 100.",
                     "Checks that need review or could not run are left out of the score and lower the coverage.",
                     "Below 80% coverage the score is Provisional and shows the range it could still move within.",
+                    "Below 50% coverage only the range is shown: one number would claim more than the scan saw.",
                     "A Critical or Blocker failure caps the grade at C (Needs improvement).",
                     "The score is never 100 while anything is unresolved."]
     if score is None:
@@ -252,6 +254,11 @@ def explain(P: dict) -> dict:
         out["provisional"] = {"low": low, "high": high, "text": (
             f"Provisional: only {P.get('conclusive')} of {P.get('known')} checks gave a clear result. "
             f"Once the rest are decided the score will land between {low} and {high}.")}
+        # Fewer than half the checks decided (owner rule, 20 Dec 2026): the headline is the range, never one big
+        # number or letter. "A 99" on 2 of 15 checks (python.org) read as a verdict it was not.
+        if 2 * (P.get("conclusive") or 0) < (P.get("known") or 0):
+            out["range_only"] = True
+            out["headline"] = f"{low}–{high}" if low != high else f"{low}"
     else:
         out["grade"], out["label"] = GRADE.get(rating_now), rating_now
     severe = sum(1 for i in conclusive if i["state"] == "fix" and i["severity"] in SEVERE)

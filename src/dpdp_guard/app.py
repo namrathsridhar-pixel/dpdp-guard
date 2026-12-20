@@ -321,7 +321,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         report.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
         prev = (storage.get_scan(row["parent_id"]) if row.get("parent_id") else
                 storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"), row.get("scan_type") or "org",
-                                      row.get("initiated_by") or row.get("initiator") or ""))
+                                      row.get("initiated_by") or row.get("initiator") or "",
+                                      mode=row.get("scan_mode") or "standard", source_id=row.get("source_id")))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         points.snapshot(report, _assess(report))
         storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
@@ -865,7 +866,8 @@ def findings_csv(request: Request, scan_id: str):
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(["Check", "Title", "Result", "Severity", "Confidence", "Source", "Where", "Evidence", "Act and Rules",
-                "How to fix", "Points", "Points earned"])
+                "How to fix", "Points", "Points earned", "Why it needs review"])
+    from .report import ui_rule
     by_rule = {}
     for f in r.get("findings", []):
         by_rule.setdefault(f["rule_id"], []).append(f)
@@ -875,7 +877,7 @@ def findings_csv(request: Request, scan_id: str):
         base = [i["rule_id"], i.get("issue") if i["state"] == "fix" else i.get("title"), vocab.state(i["state"]),
                 i["severity"].title()]
         tail = [", ".join(rule.get("ref") or i.get("ref") or []), i.get("remediation") or rule.get("remediation", ""),
-                i["points"], i["earned"]]
+                i["points"], i["earned"], ui_rule(i["rule_id"], "review_reason") if i["state"] == "review" else ""]
         if not fs:
             w.writerow(base + [rule.get("confidence", ""), i["section"].title(), "",
                                " | ".join(str(e) for e in (i.get("evidence") or [])[:3])] + tail)
@@ -895,7 +897,13 @@ def findings_csv(request: Request, scan_id: str):
                 (f" ({e['column']})" if e.get("column") else "")
             w.writerow([rid, rule.get("title", rid), "For information", "Info", f.get("confidence", ""),
                         {"repo": "Code"}.get(f.get("target"), (f.get("target") or "").title()), where,
-                        e.get("snippet") or "", ", ".join(rule.get("ref") or []), rule.get("remediation", ""), 0, 0])
+                        e.get("snippet") or "", ", ".join(rule.get("ref") or []), rule.get("remediation", ""), 0, 0, ""])
+    for f in r.get("sample_findings") or []:  # test and sample data: listed for review, never scored
+        e, rule = f["evidence"], rules.get(f["rule_id"], {})
+        where = (e.get("file") or "") + (f":{e['line']}" if e.get("line") else "")
+        w.writerow([f["rule_id"], rule.get("title", f["rule_id"]), "Needs review", f["severity"].title(),
+                    f.get("confidence", ""), "Test and sample data", where, e.get("snippet") or "",
+                    ", ".join(rule.get("ref") or []), rule.get("remediation", ""), 0, 0, f.get("review_reason", "")])
     return _download(out.getvalue().encode("utf-8-sig"), "text/csv", f"dpdp-guard-{scan_id}-findings.csv")
 
 

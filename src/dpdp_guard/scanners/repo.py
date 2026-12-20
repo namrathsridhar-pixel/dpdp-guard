@@ -30,6 +30,85 @@ TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 STRING = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(.*?)\1")
 INTERP = re.compile(r"\$?\{([^{}]*)\}")
 
+# Test and sample data (owner rule, 20 Dec 2026): matches here are never Confirmed or Failed. They are listed as Needs
+# review in their own group and never count in the score: values in tests, mocks, fixtures, examples and docs are
+# almost always invented (razorpay-python: 38 "Confirmed" identifiers, all in tests/ and tests/mocks/).
+SAMPLE_DIRS = {"test", "tests", "__tests__", "spec", "testdata", "test_data", "mocks", "mock", "__mocks__",
+               "fixtures", "fixture", "examples", "example", "samples", "sample", "docs", "doc"}
+SAMPLE_DOC_EXT = {".md", ".mdx", ".rst", ".adoc"}
+SAMPLE_NAME = re.compile(r"^(test_.+|.+_test\.[^.]+|.+\.(test|spec)\.[^.]+|conftest\.py)$", re.I)
+
+
+def is_sample(path: str) -> bool:
+    """A path inside the repository (forward slashes) that holds tests, mocks, fixtures, examples or docs."""
+    parts = [p for p in str(path or "").replace("\\", "/").split("/") if p]
+    if not parts or parts[0].startswith("("):  # "(codebase)", "(API routes)": not a file
+        return False
+    name = parts[-1]
+    return (any(p.lower() in SAMPLE_DIRS for p in parts[:-1]) or bool(SAMPLE_NAME.match(name))
+            or os.path.splitext(name)[1].lower() in SAMPLE_DOC_EXT)
+
+
+# Library or SDK versus service (owner rule, 20 Dec 2026). A library has no route framework of its own; consent
+# records, rights requests and deletion belong to the services that use it, so those checks do not apply to it.
+LIBRARY_NA = ("CODE-CON-", "CODE-DPR-", "CODE-RET-001")
+ROUTE_FRAMEWORK = re.compile(r"@frappe\.whitelist\b|@(api_view|action)\b|\bAPIRouter\(|\bBlueprint\(|\burlpatterns\s*=")
+CLIENT_NAME = re.compile(r"(^|[-_.])(sdk|client|clients|bindings|lib|api[-_]?client)([-_.]|$)|"
+                         r"[-_](python|py|node|nodejs|js|ts|go|golang|php|ruby|rb|java|kotlin|dotnet|net|rust|swift)$|"
+                         r"^(py|node|go|php|ruby|java)[-_]", re.I)
+
+
+def _manifest(root: Path) -> tuple[str | None, str | None]:
+    """(manifest file, package name) when the repository publishes a package; (None, None) otherwise."""
+    def read(name):
+        try:
+            return (root / name).read_text(encoding="utf-8", errors="ignore")[:200_000]
+        except OSError:
+            return None
+    if (t := read("setup.py")) is not None:
+        m = re.search(r"""\bname\s*=\s*['"]([\w.-]+)['"]""", t)
+        return "setup.py", m.group(1) if m else None
+    if (t := read("pyproject.toml")) and re.search(r"^\[(project|tool\.poetry)\]", t, re.M):
+        m = re.search(r"""^name\s*=\s*['"]([\w.-]+)['"]""", t, re.M)
+        return "pyproject.toml", m.group(1) if m else None
+    if (t := read("setup.cfg")) and re.search(r"^\[metadata\]", t, re.M):
+        m = re.search(r"^name\s*=\s*([\w.-]+)", t, re.M)
+        return "setup.cfg", m.group(1) if m else None
+    if t := read("package.json"):
+        try:
+            pkg = json.loads(t)
+        except ValueError:
+            pkg = {}
+        if isinstance(pkg, dict) and not pkg.get("private") and any(k in pkg for k in ("main", "exports", "module", "types")):
+            return "package.json", str(pkg.get("name") or "") or None
+    for p in sorted(root.glob("*.gemspec"))[:1] + sorted(root.glob("*.nuspec"))[:1]:
+        return p.name, p.stem
+    if (t := read("Cargo.toml")) and re.search(r"^\[lib\]", t, re.M):
+        m = re.search(r"""^name\s*=\s*['"]([\w.-]+)['"]""", t, re.M)
+        return "Cargo.toml", m.group(1) if m else None
+    if (t := read("composer.json")) and re.search(r'"type"\s*:\s*"library"', t):
+        m = re.search(r'"name"\s*:\s*"([\w./-]+)"', t)
+        return "composer.json", m.group(1) if m else None
+    return None, None
+
+
+def repo_kind(root: Path, framework_at: str | None, name_hint: str = "") -> dict:
+    """{'kind': 'service' | 'library' | 'unknown', 'reason': one line}."""
+    if framework_at:
+        return {"kind": "service", "reason": f"Web routes found at {framework_at}"}
+    manifest, pkg = _manifest(root)
+    names = [n for n in (pkg, name_hint) if n]
+    client = next((n for n in names if CLIENT_NAME.search(n.split("/")[-1])), None)
+    if not (manifest or client):
+        return {"kind": "unknown", "reason": "No route framework and no published package found"}
+    why = ["no route framework in the code"]
+    if manifest:
+        why.append(f"a package manifest ({manifest}{', ' + pkg if pkg else ''})")
+    if client:
+        why.append(f"a client or SDK name ({client})")
+    return {"kind": "library", "reason": "Library or SDK: " + ", ".join(why)}
+
+
 def code_only(line: str) -> str:
     """Drop string-literal text but keep interpolated expressions ({x}, ${x}) and comments removed."""
     line = re.sub(r"(^|\s)(#|//).*$", "", line)
@@ -302,15 +381,15 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     return out, True
 
 def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None,
-              only: set[str] | None = None) -> dict:
+              only: set[str] | None = None, name_hint: str = "") -> dict:
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
     with ThreadPoolExecutor(max_workers=1) as pool:
         secrets = pool.submit(run_gitleaks, root)
-        return _inspect(root, progress, max_files, time_budget_s, secrets, only)
+        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint)
 
 
-def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
+def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint=""):
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
@@ -332,11 +411,24 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
 
     from .. import live
 
-    def add(rule, evidence, confidence=None):
+    sample_signals = defaultdict(list)
+    # The file being read, as reported and whether it is a test or sample file. Decided on the real path: a reported
+    # path can be "[redacted]" (for example a 32-character test name), which would hide that it is a test file.
+    current = {"rel": None, "sample": False}
+
+    def add(rule, evidence, confidence=None, sample=None):
+        if sample is None:
+            sample = current["sample"] and evidence.get("file") == current["rel"]
+        if sample or is_sample(evidence.get("file")):  # never Confirmed: listed as Needs review under Test and sample data
+            if len(sample_signals[rule]) < MAX_PER_RULE:
+                sample_signals[rule].append({"rule_id": rule, "evidence": {**evidence, "sample": True}, "confidence": "Possible"})
+            return
         if len(signals[rule]) < MAX_PER_RULE:
             signals[rule].append({"rule_id": rule, "evidence": evidence, **({"confidence": confidence} if confidence else {})})
             if evidence.get("line"):  # a located signal is worth showing while the scan runs
                 live.emit(rule, f"{evidence.get('file')}:{evidence.get('line')}", "code")
+
+    framework_at = None  # first route-framework location outside test and sample files
 
     selected, over_limit = select_files(root, max_files, only)
     t0 = time.monotonic()
@@ -356,7 +448,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
         except OSError:
             continue
         paths.append(rel)
+        sample = is_sample(rel)  # tests, mocks, fixtures, examples, docs: no inventory, controls or routes from here
         rel = _location(rel)
+        current.update(rel=rel, sample=sample)
         files_scanned += 1
         loc += len(lines)
         is_code = p.suffix.lower() not in {".json", ".xml"}
@@ -374,12 +468,13 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
                     add("CODE-SEC-004", {"file": rel, "line": h["line"], "categories": h["categories"],
                                          "snippet": f"{h['callee']} on {'a password' if h['direct'] else 'data in a function handling personal fields'} (syntax tree)"},
                         confidence="Confirmed" if h["direct"] and syntax.PROMOTED.get("CODE-SEC-004") else None)
-            for r in tree["routes"]:
+            for r in tree["routes"] if not sample else ():
                 route_ctx.append(r["text"])
                 route_at.append(f"{rel}:{r['line']}")
                 found["routes"] = True
+                framework_at = framework_at or f"{rel}:{r['line']}"
             for f in tree["flows"]:
-                flows.append({**f, "file": rel})
+                flows.append({**f, "file": rel, "_sample": sample})
         if p.suffix.lower() == ".py":
             hits, py_ast = python_log_findings("\n".join(lines), clf.classify)
             parsed["python"] += int(py_ast)
@@ -387,9 +482,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
             for ln, lcats in hits:
                 add("CODE-SEC-002", {"file": rel, "line": ln, "snippet": "Logging call passes " + ", ".join(lcats) +
                                      " (syntax tree)", "categories": lcats})
-                flows.append({"line": ln, "field": lcats[0].lower(), "category": lcats[0], "sink": "log", "call": "logging", "file": rel})
+                flows.append({"line": ln, "field": lcats[0].lower(), "category": lcats[0], "sink": "log", "call": "logging", "file": rel,
+                              "_sample": sample})
             for f in syntax.python_flows("\n".join(lines), clf.classify):
-                flows.append({**f, "file": rel})
+                flows.append({**f, "file": rel, "_sample": sample})
         for i, line in enumerate(lines, 1):
             if len(line) > 1000:
                 continue
@@ -397,11 +493,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
                 checked_lines += 1
             code = code_only(line) if is_code else line
             for k in ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate"):
-                if not found[k] and (m := pat[k].search(code)):
+                if not sample and not found[k] and (m := pat[k].search(code)):
                     found[k] = True
                     found_at[k] = f"{rel}:{i} (matches '{m.group(0)[:40]}')"
             cats = set()
-            if is_code:
+            if is_code and not sample:
                 for tok in set(TOKEN.findall(code)):
                     c = clf.classify(tok)
                     if c:
@@ -424,12 +520,17 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
                 add("CODE-SEC-004", ev)
             for cat, val in find_identifiers(line):
                 add("CODE-SEC-001", {**ev, "snippet": f"Validated {cat} pattern (masked)", "categories": [cat], "value": mask_value(val)})
-            if tree is None and (pat["route_def"].search(line) or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I)):
+            framework = not sample and is_code and bool(pat["route_def"].search(line) or ROUTE_FRAMEWORK.search(line))
+            if framework and not framework_at:
+                framework_at = f"{rel}:{i}"
+            if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I)):
                 route_ctx.append(line + " " + " ".join(lines[i:i + 2]))
                 route_at.append(f"{rel}:{i}")
                 found["routes"] = True
 
     seen_flow = set()
+    # test code does not show how production data moves
+    flows = [{k: v for k, v in f.items() if k != "_sample"} for f in flows if not f["_sample"]]
     for f in flows:
         key = (f["file"], f["line"], f["field"], f["sink"])
         if key in seen_flow:
@@ -453,8 +554,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
         errors.append("Gitleaks not available or failed - secret scanning skipped")
     else:
         for l in leaks:
-            add("CODE-SEC-003", {"file": _location(_rel(root, l.get("File", ""))),
-                                 "line": l.get("StartLine"), "snippet": f"[secret redacted] ({l.get('RuleID')})"})
+            where = _rel(root, l.get("File", ""))
+            sample = is_sample(where)
+            label = "example key" if sample else "secret redacted"  # docs and mocks carry sample keys
+            add("CODE-SEC-003", {"file": _location(where), "line": l.get("StartLine"),
+                                 "snippet": f"[{label}] ({l.get('RuleID')})"}, sample=sample)
 
     progress("Reviewing third-party libraries and tracking SDKs")
     # SDKs from manifests
@@ -516,6 +620,21 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
             at = next((route_at[n] for n, c in enumerate(route_ctx) if rx.search(c)), "(API routes)")
             passes[rule] = f"Endpoint found in route definitions at {at}"
 
+    # A library or SDK: consent, rights and deletion are the services' duty, not the library's (owner rule).
+    kind = repo_kind(root, framework_at, name_hint)
+    na_reasons = {}
+    if kind["kind"] == "library" and only is None:
+        found_why = kind["reason"][len("Library or SDK: "):]
+        why = (f"Does not apply to a library or SDK. Found {found_why}. "
+               "The services that use it record consent, answer rights requests and delete data: scan those.")
+        for rule in [*endpoints, "CODE-CON-001", "CODE-RET-001"]:
+            if rule.startswith(LIBRARY_NA):
+                signals.pop(rule, None)
+                passes.pop(rule, None)
+                unread.discard(rule)
+                skipped.add(rule)
+                na_reasons[rule] = why
+
     inv_list = [{"category": c, "label": meta[c]["label"], "sensitive": bool(meta[c].get("sensitive")),
                  "child": bool(meta[c].get("child")), "occurrences": v["count"],
                  "fields": sorted(v["fields"])[:10], "files": sorted(v["files"])}
@@ -523,25 +642,36 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
     executed = {}
     if timed_out:
         errors.append(f"Time limit of {time_budget_s} s reached: {files_scanned} of {len(selected)} selected files were read")
+    def apart(rule):  # matches in test and sample files are reported separately and never scored
+        n = len(sample_signals.get(rule, ()))
+        return f"; {n} match{'es' if n != 1 else ''} in test and sample files listed separately, not scored" if n else ""
     if checked_lines and not truncated:
-        executed["CODE-SEC-001"] = f"No validated identifier patterns in {checked_lines} non-empty lines across {files_scanned} files"
+        read = f"{checked_lines} non-empty lines across {files_scanned} files"
+        executed["CODE-SEC-001"] = (f"No validated identifier patterns outside test and sample files ({read} read)"
+                                    if sample_signals.get("CODE-SEC-001") else
+                                    f"No validated identifier patterns in {read}") + apart("CODE-SEC-001")
     if not truncated and files_scanned:
         if not signals.get("CODE-SEC-002"):
             executed["CODE-SEC-002"] = (f"No logging call passes personal data in {files_scanned} files"
-                                        + (f" ({parsed['python']} Python files checked by syntax tree)" if parsed["python"] else ""))
+                                        + (f" ({parsed['python']} Python files checked by syntax tree)" if parsed["python"] else "")
+                                        + apart("CODE-SEC-002"))
         if not signals.get("CODE-SEC-004"):
-            executed["CODE-SEC-004"] = f"No MD5 or SHA-1 hashing of passwords or personal fields in {files_scanned} files"
+            executed["CODE-SEC-004"] = (f"No MD5 or SHA-1 hashing of passwords or personal fields in {files_scanned} files"
+                                        + apart("CODE-SEC-004"))
     for rule, why in passes.items():
         if not signals.get(rule):
             executed[rule] = why
     tree_files = sum(parsed.get(k, 0) for k in ("javascript", "typescript", "tsx", "java", "go")) + parsed["python"]
     if not truncated and tree_files and not signals.get("CODE-TP-002"):
-        executed["CODE-TP-002"] = f"No personal-data field reaches a third-party SDK or API call in {tree_files} files read by syntax tree"
-    if leaks == [] and files_scanned:
-        executed["CODE-SEC-003"] = "Gitleaks completed on the working tree without a match"
+        executed["CODE-TP-002"] = (f"No personal-data field reaches a third-party SDK or API call in {tree_files} files read by syntax tree"
+                                   + apart("CODE-TP-002"))
+    if leaks is not None and not signals.get("CODE-SEC-003") and files_scanned:
+        executed["CODE-SEC-003"] = ("Gitleaks completed on the working tree without a match" if not leaks else
+                                    "Gitleaks found no secret outside test, sample and documentation files" + apart("CODE-SEC-003"))
     return {
-        "executed": executed, "inapplicable": skipped - {"CODE-SEC-003"},
+        "executed": executed, "inapplicable": skipped - {"CODE-SEC-003"}, "inapplicable_reasons": na_reasons,
         "signals": [s for v in signals.values() for s in v],
+        "sample_signals": [s for v in sample_signals.values() for s in v],
         "skipped": skipped | unread,
         "errors": errors,
         "inventory": {"pii_fields": inv_list, "sdks": sdks,
@@ -550,6 +680,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
                   "timed_out": timed_out, "python_parsed": parsed["python"], "python_parse_failed": parsed["python_failed"],
                   "syntax_parsed": {k: v for k, v in parsed.items() if k not in ("python", "python_failed")},
                   "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"]),
+                  "repo_kind": kind, "sample_files": sum(map(is_sample, paths)),
                   # honest scope (brief §7): every supported file in scope, read or not
                   "files_in_scope": len(selected) + over_limit},
     }
@@ -585,7 +716,8 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False, pro
                 token_refused = True
         check_size(Path(dest))
         progress("Reading code files")
-        result = scan_path(Path(dest), progress, max_files, time_budget_s, only)
+        name = urlparse(url).path.rstrip("/").removesuffix(".git").split("/")[-1] if "://" in url else Path(url).name
+        result = scan_path(Path(dest), progress, max_files, time_budget_s, only, name)
         if only is not None:
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
             result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase

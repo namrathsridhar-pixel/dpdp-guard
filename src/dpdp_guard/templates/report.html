@@ -107,6 +107,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="idetail" id="d-{{ g.rid }}" {% if not printable %}hidden{% endif %} data-title="{{ ui_rule(g.rid, 'title', f0.title) }}">
 {% if printable %}<h3 style="margin-top:22px">{{ sev(f0.severity) }} {{ ui_rule(g.rid, 'title', f0.title) }} <span class="muted mono xs">{{ g.rid }}</span></h3>{% endif %}
 <h3>What was observed</h3><p class="small" style="color:var(--ink-2)">{{ f0.rationale }}</p>
+{% if ((r.checks or {}).get(g.rid) or {}).get('outcome') == 'Needs Review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(g.rid, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
 {% if ui_rule(g.rid, 'review_hint') %}<p class="small"><b>Review:</b> {{ ui_rule(g.rid, 'review_hint') }}</p>{% endif %}
 <h3>How to fix</h3><p class="small" style="color:var(--ink-2)">{{ f0.remediation }}</p>
 <h3>Matches ({{ items|length }})</h3>
@@ -175,6 +176,10 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono wrap">{{ c.domain }}</td><td>{{ 'Yes' if c.tracker else '—' }}</td><td>{{ 'Yes' if c.third_party else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
 {% if repo %}<div class="evsub" id="ev-code" {% if evs[0] != 'code' and not printable %}hidden{% endif %}>
+{% set RK = ((r.stats or {}).get('repo') or {}).get('repo_kind') %}{% set NS = ((r.stats or {}).get('repo') or {}).get('sample_files') %}
+{% if RK or NS %}<div class="card"><h2>Repository type</h2><p class="small" style="margin-top:6px"><b>{{ {'library':'Library or SDK','service':'Service or application','unknown':'Not determined'}.get(RK.kind, RK.kind) if RK else 'Not determined' }}</b>{% if RK and RK.reason %} · {{ RK.reason|replace('Library or SDK: ', 'Found ') }}{% endif %}</p>
+{% if RK and RK.kind == 'library' %}<p class="small muted">Consent, rights-request and deletion checks do not apply to a library: the services that use it carry those duties.</p>{% endif %}
+{% if NS %}<p class="small muted">{{ NS }} test, mock, example or documentation file{{ 's' if NS != 1 }} read. Matches in them are listed under Test and sample data and are not scored.</p>{% endif %}</div>{% endif %}
 <div class="card"><div class="card-h"><div><h2>Potential personal data in code</h2><p class="muted small">Field and variable names that look like personal data — a starting point for your data inventory.</p></div></div>
 {% if repo.pii_fields %}<div class="table-wrap"><table class="table"><thead><tr><th>Category</th><th style="width:80px">Uses</th><th>Example names</th><th>Files</th></tr></thead><tbody>
 {% for p in repo.pii_fields %}<tr><td><b>{{ p.label }}</b>{% if p.sensitive %} <span class="badge st-FAIL">Sensitive</span>{% endif %}{% if p.child %} <span class="badge" style="color:var(--major);background:#fff7ed;border-color:#fed7aa">Child</span>{% endif %}</td>
