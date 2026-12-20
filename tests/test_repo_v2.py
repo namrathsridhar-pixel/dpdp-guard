@@ -84,6 +84,32 @@ def test_rel_never_returns_an_absolute_path(tmp_path):
     assert repo_mod._rel(root, str(tmp_path / "elsewhere.py")) == "elsewhere.py"
 
 
+def test_refused_token_falls_back_to_a_public_clone(checkout, monkeypatch):
+    """Reproduced on the owner's laptop: with an expired or out-of-scope token, GitHub answers 401 even for a
+    public repository (razorpay/razorpay-python, frappe/hrms), shown as "Repository not found"."""
+    calls = []
+
+    def fake_clone(url, token, dest):
+        calls.append(bool(token))
+        if token:
+            raise repo_mod.ScanError("access")
+        shutil.copytree(checkout, dest)
+
+    monkeypatch.setattr(repo_mod, "clone", fake_clone)
+    monkeypatch.setattr(repo_mod.subprocess, "check_output", lambda *a, **k: "")
+    r = repo_mod.scan_repo("https://github.com/acme/public", token="expired")
+    assert calls == [True, False] and r["stats"]["files_scanned"] == 3
+    assert any("refused the access token" in e for e in r["errors"])
+
+    def private_clone(url, token, dest):
+        raise repo_mod.ScanError("access")
+    monkeypatch.setattr(repo_mod, "clone", private_clone)
+    with pytest.raises(repo_mod.ScanError, match="refused the access token"):
+        repo_mod.scan_repo("https://github.com/acme/private", token="expired")
+    with pytest.raises(repo_mod.ScanError, match="Repository not found"):  # no token: unchanged
+        repo_mod.scan_repo("https://github.com/acme/private")
+
+
 def test_pr_mode_rejects_odd_refs_and_remote_urls(checkout):
     with pytest.raises(ValueError):
         repo_mod.changed_files(str(checkout), "main; rm -rf /")

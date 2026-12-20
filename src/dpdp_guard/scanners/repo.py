@@ -42,6 +42,8 @@ class ScanError(Exception):
         "host": "Private repository scans require a GitHub HTTPS URL.",
         "git": "Git is unavailable. Install Git on the scanner and restart it.",
         "access": "Repository not found or access denied. Check the URL. For private repositories start a new scan with read access.",
+        "token": "GitHub refused the access token, and the repository is not public. Check that the token has not expired "
+                 "and has read access to this repository, then start a new scan.",
         "size": f"The checkout exceeds the {MAX_REPO_MB} MB limit. Review DPDP_MAX_REPO_MB on the scanner.",
         "network": "Git could not connect. Check network and proxy access from the scanner.",
         "tls": "Git could not verify the TLS connection. Check the scanner’s trusted certificates.",
@@ -565,7 +567,22 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False, pro
         if allow_local and os.path.isdir(url):  # local path (CLI / tests only, never from the web app)
             shutil.copytree(url, dest, symlinks=True, ignore=shutil.ignore_patterns(*SKIP_DIRS))
         else:
-            clone(url, token, dest)
+            token_refused = False
+            try:
+                clone(url, token, dest)
+            except ScanError as e:
+                # GitHub answers 401 to an expired, revoked or out-of-scope token even for a public repository,
+                # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
+                if not token or e.reason != ScanError.reasons["access"]:
+                    raise
+                shutil.rmtree(dest, ignore_errors=True)
+                try:
+                    clone(url, None, dest)
+                except ScanError as again:
+                    if again.reason == ScanError.reasons["access"]:
+                        raise ScanError("token") from None
+                    raise
+                token_refused = True
         check_size(Path(dest))
         progress("Reading code files")
         result = scan_path(Path(dest), progress, max_files, time_budget_s, only)
@@ -573,6 +590,9 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False, pro
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
             result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase
         if not (allow_local and os.path.isdir(url)):
+            if token_refused:
+                result["errors"].append("GitHub refused the access token (expired, revoked or without access to this "
+                                        "repository); the public repository was read without it")
             sha = subprocess.check_output(["git", "-C", dest, "rev-parse", "HEAD"], text=True, timeout=10).strip()
             if re.fullmatch(r"[a-f0-9]{40}", sha):
                 result["stats"]["commit"] = sha
