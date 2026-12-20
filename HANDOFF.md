@@ -21,6 +21,9 @@ Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran **on the o
 | Every Needs review shows "Why it needs review" (one line per rule in `ui_copy.json` `review_reason`; also a CSV column) | `_score.html`, `report.html`, `app.py` |
 | Board PDF heading no longer repeats "Not compliant: Not compliant in …" | `_board.html` |
 | Benchmark: 12 cases from public-repository patterns (split `realworld`); the old scanner got 5 false Failed and 1 false pass on them, the new one 0 | `bench/corpus.py` `realworld()`, `accuracy.json` (blind kept) |
+| Share with viewers (owner decision): Compliance manager and Admin share a finished organisation report, off by default, audited; Viewers see only shared reports, read-only; the demo seed shares the latest repository, database and after-fix website reports | `auth.is_shared`/`can_view_scan`, `POST /scan/{id}/share`, `storage.set_shared`, `report.html`, `index.html`, `products.html`, `demo.py` |
+| Public check (owner decision): register and policy checks only on an organisation scan of one of the organisation's own saved sources; any other scan is DPDP rules only and says so in the header. frappe/hrms now reads "Needs decision: no failures found" | `app.own_source`, `app._reviewed`, `points.compute` (`meta.public_check`) |
+| "Not compliant" always comes from at least one visible failed check (test over own and public websites, clean and failing, and the sample repository) | `tests/test_sharing.py` |
 
 ### Verified
 - Laptop, real Chromium: Phase 4 steps (see `docs/verification.md` §2), rescans of razorpay-python, frappe/hrms and
@@ -40,13 +43,12 @@ Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran **on the o
 
 ### Decisions waiting for the owner
 1. Merge `feat/product-v2` into `main`: not done; ask first.
-2. **Viewer sees nothing in the demo.** The demo-role Viewer has no grants, a Viewer cannot be granted a source, and
-   "release a report to Viewers" is unbuilt (`specs/04-rbac.md`). Build release-to-Viewer, or let the demo seed give
-   the Viewer persona one shared report? Access was not widened.
-3. Third-party repositories scanned inside an organisation are judged against **that organisation's** data register
-   and policy profile (frappe/hrms in the Academy demo: "Not compliant in 3 of 9 areas" with no Failed code check).
-   Keep, or skip register and policy comparisons for scans of code the organisation does not own?
-4. A saved database source can only run Standard from the UI; In-depth needs New scan with a typed connection.
+2. A saved database source can only run Standard from the UI; In-depth needs New scan with a typed connection.
+3. A New scan of the organisation's own code (typed URL, not a saved source) is now a Public check too: no register,
+   policy or documents comparison. Save it as a source to compare. Change the rule if the owner wants typed URLs of
+   known sources matched automatically.
+
+(Decided 20 Dec 2026 and built: Share with viewers; Public check for third-party code. See "Done this session".)
 
 ### Warnings
 - `repo.SAMPLE_DIRS` includes `docs` and `examples`: a real secret committed there is listed under Test and sample

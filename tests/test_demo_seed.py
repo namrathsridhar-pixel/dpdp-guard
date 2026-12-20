@@ -73,6 +73,32 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     assert "HelpDesk Cloud: No contract" in pol and "Diversity reporting survey: no notice version" in pol
 
 
+def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
+    """Viewer (docs/verification.md step 16): the demo shares the latest repository, database and, when the browser
+    is available, website-after-fix reports. A Viewer sees exactly those, read-only."""
+    import sys
+    storage, c, res, lines = seeded
+    shared = {s["id"] for s in storage.list_scans(100) if s["shared_viewers"]}
+    assert shared == set(res["shared"]) and 2 <= len(shared) <= 3
+    assert sum(a["action"] == "scan.shared" for a in storage.audit_log()) == len(shared)
+    app_mod = sys.modules["dpdp_guard.app"]
+    monkeypatch.setattr(app_mod, "DEMO_ROLES", True)
+    monkeypatch.setattr(app_mod, "LOCAL_ROLES", {"viewer": "Viewer"})
+    c.get("/logout")
+    assert c.post("/login/local", data={"role": "viewer"}, follow_redirects=False).status_code == 303
+    home = c.get("/").text
+    for s in storage.list_scans(100):
+        if s["id"] not in shared:
+            assert f"/scan/{s['id']}" not in home
+        assert c.get(f"/scan/{s['id']}").status_code == (200 if s["id"] in shared else 404)
+    assert any(f"/scan/{sid}" in home for sid in shared)
+    for sid in shared:
+        page = c.get(f"/scan/{sid}").text
+        assert "Shared with viewers (read-only)" in page and "Share with viewers" not in page.replace(
+            "Shared with viewers", "")
+        assert c.post(f"/scan/{sid}/rescan").status_code == 403
+
+
 def test_demo_site_is_served_only_in_demo_mode(seeded, monkeypatch):
     storage, c, res, lines = seeded
     assert "Learn at your own pace" in c.get("/demo-site/before/").text

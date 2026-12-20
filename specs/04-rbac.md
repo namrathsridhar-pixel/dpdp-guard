@@ -11,7 +11,7 @@ Decisions agreed 18 Dec 2026: (1) five roles replace the eight persona roles, ol
 | 1 | Five roles, one policy (`auth.can`), members, grants with scope, invitations, last-Admin and self-change guards, immediate revocation, `org_id` on every table | 01, 02, 04, 12, 14 (sessions), 18 | ☑ |
 | 2 | Data sources with settings versions, encrypted write-only DB credentials, source-scoped grants, Run / Rescan / Retry with parent run, duplicate guard, usage limits, all-or-nothing multi-target check, revalidation when a queued or scheduled scan starts | 03, 05, 07, 08, 09, 13, 14 (queued jobs), 19 | ☑ |
 | 3 | Issues and assignments, states Open → … → Resolved / Reopened, technical verification, compliance closure, exclusion vs exception with expiry, independent review for every approval | 06, 10, 11, 17 | ☐ |
-| 4 | Role dashboards (merged for multi-role), report release to Viewers, export permissions per report type | 16, 20 | ☐ |
+| 4 | Role dashboards (merged for multi-role), report release to Viewers, export permissions per report type | 16, 20 | ◐ release to Viewers built (below) |
 | 5 | Several organisations, isolation through URLs, filters and downloads | 15 | ☐ |
 
 ## Role mapping from v1.9
@@ -58,6 +58,19 @@ Contributor actions limited to *assigned* work arrive with assignments in phase 
 - **Run checks**, in order, before any job is created: every selected source authorised and enabled (all-or-nothing, AC-08), database password present, duplicate guard (a running scan for the same source is reused), organisation limit `DPDP_MAX_SCANS_PER_DAY` (0 = none). The worker checks the initiator's authority again when the job starts; scheduled runs use the schedule owner's current authority.
 - Contributors and Compliance Managers see a list of their runnable sources instead of the free-form form (BR-23). Database scans with a typed password cannot be rescanned (nothing is kept); register the database as a source instead.
 - Scheduled database scans now work, because the credential is saved.
+
+## Phase 4, part: release to Viewers (owner decision, 20 Dec 2026)
+| Permission | Admin | Compliance Mgr | Engineering Mgr | Contributor | Viewer |
+|---|---|---|---|---|---|
+| Share a finished organisation report with viewers (`scan.share`) | ✓ | ✓ | — | — | — |
+| See a report shared with viewers, read-only | ✓ | ✓ | ✓ | as before | ✓ |
+
+- Off by default on every report; `POST /scan/{id}/share` turns it on or off and writes `scan.shared` or
+  `scan.unshared` to the audit log. Only finished organisation scans: a public check stays visible only to whoever
+  ran it. `auth.is_shared` and `auth.can_view_scan` are the one check, so pages, exports and the home table agree.
+- A Viewer still has no permissions: no Rescan, Export, Share, review or resolution control, and each such request
+  answers 403. Unshared reports answer 404.
+- Tests: `tests/test_sharing.py`, `tests/test_demo_seed.py`.
 
 ## Not yet (phase 1)
 - Invitation e-mails are not sent; the Admin tells the person to sign in.

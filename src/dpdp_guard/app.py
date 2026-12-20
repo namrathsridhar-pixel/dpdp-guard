@@ -639,18 +639,47 @@ def view(request: Request, scan_id: str):
                                     expand=request.query_params.get("matches")))
 
 
+@app.post("/scan/{scan_id}/share")
+def share_scan(request: Request, scan_id: str, on: str = Form("")):
+    """Share one finished organisation report with viewers, read-only, or stop sharing it. Compliance Manager and
+    Admin only; every report starts unshared. A public check is the person's own and is never shared."""
+    user = _need(request, "scan.share")
+    row = _done(scan_id, request)
+    if row.get("org_id", "default") != user.get("org_id", "default"):
+        raise HTTPException(404, "Scan not found")
+    if (row.get("scan_type") or "org") == "public":
+        raise HTTPException(400, "A public check is visible only to whoever ran it and cannot be shared")
+    storage.set_shared(scan_id, bool(on))
+    storage.audit(user["name"], "scan.shared" if on else "scan.unshared", scan_id, row.get("label") or "")
+    return RedirectResponse(f"/scan/{scan_id}#share", status_code=303)
+
+
 def _reviewed(row):
     """The scan with this organisation's observation-level review decisions applied (engine.reviewed)."""
     org = row.get("org_id", "default")
     r = engine.reviewed(row["report"], storage.reviews(row["id"], org), storage.resolutions(row["id"], org))
     r["resolutions"] = storage.resolutions(row["id"], org)
     r["assessment"] = _assess(r)
-    from . import policy, register
-    profile = storage.policy_get(org)
-    r["register_checks"] = register.compare(r, storage.register_rows(org), policy.processor_names(profile))
-    if (r.get("meta") or {}).get("scan_type") != "public":  # a public check says nothing about this organisation
+    meta = r.setdefault("meta", {})
+    meta["shared_viewers"] = auth.is_shared(row)
+    if own_source(row):
+        from . import policy, register
+        profile = storage.policy_get(org)
+        r["register_checks"] = register.compare(r, storage.register_rows(org), policy.processor_names(profile))
         r["register_checks"] += policy.checks(profile)
+    else:  # third-party code or a site we do not own: DPDP rules only, never this organisation's register or policy
+        r["register_checks"] = []
+        meta["public_check"] = True
     return points.snapshot(r, r["assessment"])
+
+
+def own_source(row) -> bool:
+    """Register and policy checks compare a scan with this organisation's own records, so they run only on an
+    organisation scan of one of its saved sources. A New scan of any other repository or website is a public check:
+    found on the laptop, frappe/hrms said "Not compliant" because of the Academy's register."""
+    if not row or (row.get("scan_type") or "org") != "org" or not row.get("source_id"):
+        return False
+    return storage.get_source(row["source_id"], row.get("org_id", "default")) is not None
 
 
 def _points(report_or_row):

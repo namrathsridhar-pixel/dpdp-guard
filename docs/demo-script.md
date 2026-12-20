@@ -48,6 +48,7 @@ Open http://127.0.0.1:8000 and choose **Full access**. To sign in as each role i
 | Sources | Academy website (before fix), Academy website (after fix), Learner portal API (demo repository), Academy database (SQLite demo copy), Academy database (PostgreSQL, 127.0.0.1:55432) |
 | Policy | 12 register categories (DOB and Address without retention; issued identifiers and device identifiers left undeclared on purpose). 6 processors, one with no contract and one in negotiation. DPO and grievance contacts (30 days). Breach plan (72 hours) and its document. 3 consent purposes, one without a notice version. Children: No. Significant Data Fiduciary: No |
 | History | 3 scans each of the repository, the SQLite database and both website versions, over the last two months |
+| Shared with viewers | The latest Learner portal API, SQLite database and (when Chromium is installed) after-fix website reports: 2 or 3. Everything else starts unshared |
 
 ## 2. Expected results
 
@@ -78,7 +79,17 @@ After the remediation rescan, the source page shows **What changed since the las
 
 ## 3. Walk-throughs by persona
 
-### Director / CXO (Meera Iyer), 5 minutes
+### Viewer (Meera Iyer, read-only), 2 minutes
+Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
+1. **Overview** lists only the reports shared with viewers, under "Shared with you". There are no setup steps and no
+   scan buttons.
+2. Open one: it says "Shared with viewers (read-only)". There is no Rescan, Export, Share or review control.
+3. Sign in as **Compliance manager**, open another report and use **Share with viewers** (or **Stop sharing with
+   viewers**) under the title. Sign back in as Viewer to see it appear or disappear. Each change is in the Audit log.
+
+### Director / CXO, 5 minutes
+Sign in with full access, or as Compliance manager: product readiness combines every source, which a Viewer cannot
+see.
 1. **Products.** Readiness for the organisation and for each product, the three top risks and the days left until
    13 May 2027.
 2. Open **Learner portal**. The website went from a provisional 21–78 (too few checks decided for one number) to 89; the API from 62 to 100 (99 where Gitleaks is not installed).

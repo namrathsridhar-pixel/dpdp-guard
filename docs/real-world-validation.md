@@ -54,10 +54,18 @@ Needs review items left, with the reason the app now shows:
 - frappe/hrms: CODE-CON-001/002 and CODE-DPR-001..004 (no consent model or rights endpoints recognised in this app;
   Frappe provides some of these in the framework, which the scan does not read), CODE-SEC-007.
 
-Observation (not a scanner finding): frappe/hrms shows "Not compliant in 3 of 9 areas" although no code check
-failed. Those three areas come from comparing the scan with the **Academy demo organisation's** data register and
-policy profile (undeclared data types, unsigned processor contracts). For code the organisation does not own that
-comparison is misleading; it is listed as an owner decision in HANDOFF.
+Observation, then fixed: frappe/hrms showed "Not compliant in 3 of 9 areas" although no code check failed. Those
+three areas came from comparing the scan with the **Academy demo organisation's** data register and policy profile
+(undeclared data types, unsigned processor contracts), which says nothing about someone else's code.
+
+Owner decision (20 Dec 2026): register and policy checks run only on an organisation scan of one of the
+organisation's own saved sources; any other repository or website scan is a **Public check** (DPDP rules only).
+Rescan of frappe/hrms through New scan as the Engineer (scan `c7794d960e`, 28 s, 1,453 of 1,453 files): the header
+reads "Repository scan · Public check", with the line "DPDP rules only. Not compared with your data register or
+policy profile". Verdict **Needs decision: "No failures found. 3 areas still need a decision or a rescan"** (2 of 5
+areas met; Consent, Security and User rights need review). No REG or POL check appears, no area is Not met, and the
+score is unchanged (99, Provisional 67–100, 8 of 15 checks decided). That matches the hand review above: nothing in
+the code failed, and the open questions are the consent and rights checks Frappe may answer in the framework.
 
 ## 4. Websites
 

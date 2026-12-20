@@ -96,7 +96,7 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode", "live"):
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode", "live", "shared_viewers"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         srccols = {r[1] for r in _db.execute("PRAGMA table_info(sources)")}
@@ -156,7 +156,7 @@ def get_scan(scan_id):
 def list_scans(limit=25):
     with _lock:
         rows = db().execute("SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
-                            "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode "
+                            "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers "
                             "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:
@@ -167,6 +167,11 @@ def list_scans(limit=25):
             d["summary"] = {}
         out.append(d)
     return out
+
+
+def set_shared(scan_id, on):
+    """Share a finished report with viewers, read-only. Off by default; the caller checks the permission."""
+    _exec("UPDATE scans SET shared_viewers=? WHERE id=?", ("1" if on else "", scan_id))
 
 
 def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owner="", mode=None, source_id=None):

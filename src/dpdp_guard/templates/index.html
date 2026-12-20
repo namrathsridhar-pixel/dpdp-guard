@@ -67,16 +67,16 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="start-h"><div><div class="lbl">{{ S.org }}</div><h1>DPDP readiness</h1>
 <p class="muted small">For everyone: where you stand, what changed and what to do next. Most duties apply from 13 May 2027.</p></div>
 {% if S.R and S.R.readiness is not none %}<a class="start-r" href="/products"><b>{{ S.R.readiness }}%</b><span>ready · {{ S.R.met }} of {{ S.R.assessed }} areas met<br>{{ S.R.days_left }} days to 13 May 2027</span></a>{% endif %}</div>
-<div class="start-tiles">
+{% if not can_scan %}<p class="small" id="viewer-note" style="margin-top:12px">Read-only: you see the reports your Compliance manager or Admin shared with viewers.{% if not recent %} <b>None is shared yet.</b>{% endif %} Ask them to share a report.</p>{% else %}<div class="start-tiles">
 <a class="start-t" href="#scanform" data-pick="website">{{ ico(GLOBE, 20) }}<b>Scan a website</b><span>Real browser: cookie banner, trackers before and after consent, privacy notice</span></a>
 <a class="start-t" href="{{ '/sources' if can('source.manage') else '#scanform' }}" data-pick="repo">{{ ico(CODE, 20) }}<b>Connect a repository</b><span>Personal data in code, logs, secrets, consent and rights endpoints</span></a>
 <a class="start-t" href="{{ '/sources#db-setup' if can('source.manage') else '#scanform' }}" data-pick="database">{{ ico(DB, 20) }}<b>Connect a database</b><span>Read-only sampling: identifiers, retention, use after consent is withdrawn</span></a>
-</div>
+</div>{% endif %}
 <div class="start-cols">
 {% if S.changed %}<div class="card"><h2 class="h2">What changed since the last scan</h2><p class="xs muted"><a href="/sources/{{ S.changed.source.id }}#changes">{{ S.changed.source.name }}</a>{% if S.changed.score %} · score {{ S.changed.score[0] }} → <b>{{ S.changed.score[1] }}</b>{% endif %}</p>
 <ul class="small" style="margin:6px 0 0;padding-left:18px">{% for l in S.changed.lines %}<li>{{ l }}</li>{% endfor %}</ul></div>{% endif %}
 {% if S.R and S.R.top %}<div class="card"><h2 class="h2">Top risks</h2><ol class="small" style="margin:6px 0 0;padding-left:18px">{% for r in S.R.top %}<li><span class="sev sev-{{ r.severity }}">{{ r.severity|lower }}</span> <a href="/scan/{{ r.scan_id }}#f-{{ r.rule_id }}">{{ r.title }}</a> <span class="muted">· {{ r.source }}</span></li>{% endfor %}</ol></div>{% endif %}
-{% if S.done < S.steps|length %}<div class="card"><h2 class="h2">Get set up · {{ S.done }} of {{ S.steps|length }}</h2>
+{% if can_scan and S.done < S.steps|length %}<div class="card"><h2 class="h2">Get set up · {{ S.done }} of {{ S.steps|length }}</h2>
 <ul class="checklist">{% for label, ok, href in S.steps %}<li class="{{ 'ok' if ok }}"><span aria-hidden="true">{{ '✓' if ok else loop.index }}</span>{% if ok %}{{ label }}{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
 </div>
 <style>.start-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.start-h h1{font-size:26px;letter-spacing:-.02em}
@@ -207,7 +207,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if has_org or nq or recent %}
 <div class="card section" id="sources">
 <div class="stabs" role="tablist" aria-label="Scans">
-<button class="tab" role="tab" data-stab="sources" aria-selected="true">Your sources<span class="count">{{ D.sources|length }}</span></button>
+<button class="tab" role="tab" data-stab="sources" aria-selected="true">{{ 'Your sources' if can_scan else 'Shared with you' }}<span class="count">{{ D.sources|length }}</span></button>
 {% if nq %}<button class="tab" role="tab" data-stab="quick" aria-selected="false">Private scans<span class="count">{{ nq }}</span></button>{% endif %}
 <button class="tab" role="tab" data-stab="history" aria-selected="false">History<span class="count">{{ recent|length }}</span></button>
 </div>

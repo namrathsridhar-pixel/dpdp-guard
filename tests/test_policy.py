@@ -1,5 +1,6 @@
 """Policy profile and reconciliation (brief §9): policy against the law, declared against found, CSV and Excel
 import, purpose suggestions and the one-click Declare from a finding."""
+import copy
 import io
 from datetime import date
 
@@ -109,7 +110,11 @@ def test_policy_checks_join_organisation_reports_only(env, tmp_path):
     root = Path(__file__).resolve().parents[1]
     rep = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
     storage.policy_save("contacts", {"response_days": 200}, "test")
-    for kind, expect in (("organisation", True), ("public", False)):
-        rep["meta"]["scan_type"] = kind
-        out = app_mod._reviewed({"id": "x", "report": rep})
-        assert any(i["rule_id"] == "POL-001" for i in out["register_checks"]) is expect
+    sid = storage.save_source(None, "repo", "Our app", str(root / "demo/sample-app"), {}, "test")
+    # only an organisation scan of one of our own saved sources is compared with our policy profile
+    for row, expect in (({"scan_type": "org", "source_id": sid}, True), ({"scan_type": "org"}, False),
+                        ({"scan_type": "org", "source_id": "gone"}, False),
+                        ({"scan_type": "public", "source_id": sid}, False)):
+        out = app_mod._reviewed({"id": "x", "report": copy.deepcopy(rep), **row})
+        assert any(i["rule_id"] == "POL-001" for i in out["register_checks"]) is expect, row
+        assert bool(out["meta"].get("public_check")) is not expect

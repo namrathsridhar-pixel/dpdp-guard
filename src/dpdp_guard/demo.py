@@ -391,17 +391,20 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
 
     # history: three real scans per demo source, back-dated, improving over time
     repo_v = {v: write_repo(d / f"history-portal-v{v}", v) for v in (1, 2, 3)}
+    shared = []  # the latest report of each kind is shared with viewers, read-only (a Compliance Manager's choice)
     for n, (v, ago) in enumerate(((1, 60), (2, 30), (3, 7))):
-        _run(storage, app_mod, storage.get_source(repo_src), "run" if n == 0 else "rescan", when=now - ago * day,
-             repo=str(repo_v[v]), mode="standard")
+        last = _run(storage, app_mod, storage.get_source(repo_src), "run" if n == 0 else "rescan", when=now - ago * day,
+                    repo=str(repo_v[v]), mode="standard")
+    shared.append(last)
     for v in (1, 2, 3):
         shutil.rmtree(repo_v[v], ignore_errors=True)
     say("Repository history: 3 scans (60, 30 and 7 days ago)")
     fixed = write_database(d / "history-academy-fixed.db", fixed=True)
     policy_in = {"retention_days": {"EMAIL": 1095, "NAME": 1095, "PHONE": 1095}, "consent_links": [CONSENT_LINK]}
     for n, (path, mode, ago) in enumerate(((db_path, "quick", 45), (db_path, "standard", 21), (fixed, "standard", 3))):
-        _run(storage, app_mod, storage.get_source(sqlite_src), "run" if n == 0 else "rescan", when=now - ago * day,
-             db_url=f"sqlite:///{path}", mode=mode, db_policy=policy_in)
+        last = _run(storage, app_mod, storage.get_source(sqlite_src), "run" if n == 0 else "rescan", when=now - ago * day,
+                    db_url=f"sqlite:///{path}", mode=mode, db_policy=policy_in)
+    shared.append(last)
     fixed.unlink(missing_ok=True)
     say("Database history: 3 scans (quick, standard, after remediation)")
     if website:
@@ -411,14 +414,20 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
                 src = storage.get_source(sid)
                 for n, (mode, ago) in enumerate((("quick", 50), ("standard", 20), ("standard", 2))):
                     url = f"http://127.0.0.1:{port}/demo-site/{ver if n else 'before'}/"
-                    _run(storage, app_mod, src, "run" if n == 0 else "rescan", when=now - ago * day, site=url,
-                         mode=mode, site_settings={"accept_journey": True})
+                    last = _run(storage, app_mod, src, "run" if n == 0 else "rescan", when=now - ago * day, site=url,
+                                mode=mode, site_settings={"accept_journey": True})
+                if ver == "after":
+                    shared.append(last)
             server.should_exit = True
             say("Website history: 3 scans per website version")
         except Exception as e:  # Playwright or Chromium missing, or the port is busy
             say(f"Website history skipped ({type(e).__name__}). Install Chromium with `python -m playwright install "
                 f"chromium`, stop anything on port {port}, then run the seed again with --reset.")
+    for scan_id in shared:
+        storage.set_shared(scan_id, True)
+        storage.audit(actor, "scan.shared", scan_id, "Shared with viewers (demo seed)")
+    say(f"Shared with viewers: {len(shared)} reports (latest repository, database and website after the fix)")
     say("Done. Start the app with DPDP_DEMO_SITE=1 and open http://127.0.0.1:8000. See docs/demo-script.md.")
     if not secret:
         say("Add the Academy PostgreSQL password on the source 'Academy database (PostgreSQL)' (Settings → Password).")
-    return {"sources": [site_before, site_after, repo_src, sqlite_src, pg_src], "products": [portal, records]}
+    return {"sources": [site_before, site_after, repo_src, sqlite_src, pg_src], "products": [portal, records], "shared": shared}

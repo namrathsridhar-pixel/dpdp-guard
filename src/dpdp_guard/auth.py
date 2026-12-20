@@ -56,6 +56,7 @@ PERMISSIONS = {
     "risk.accept": {CM},                        # exceptions
     "case.manage": {CM},                        # privacy operations: rights, grievance, breach
     # Reports and audit (3.4)
+    "scan.share": {ADMIN, CM},                  # share a finished organisation report with viewers (off by default)
     "report.pdf": {ADMIN, CM, EM},
     "report.technical": {EM},                   # JSON and SARIF
     "pack.export": {ADMIN, CM},
@@ -130,11 +131,17 @@ def owns_scan(user: dict | None, row: dict) -> bool:
     return bool(row.get("initiator")) and row.get("initiator") == user.get("name")
 
 
+def is_shared(row: dict | None) -> bool:
+    """A finished organisation report shared with viewers. A public website check is never shared."""
+    return bool(row) and bool(row.get("shared_viewers")) and row.get("scan_type") != "public" and row.get("status") == "done"
+
+
 def can_view_scan(user: dict | None, row: dict) -> bool:
     """Who may see a scan, its report and every export of it. The one check for scan visibility.
 
     Public website checks: only the person who ran them (and an Admin). Organisation scans: Admin, Compliance
     Manager and Engineer see all; everyone else sees scans they ran and scans of sources granted to them.
+    Viewers also see finished reports a Compliance Manager or Admin shared with viewers, read-only.
     """
     if not user or user.get("status", "active") != "active" or not row:
         return False
@@ -144,6 +151,8 @@ def can_view_scan(user: dict | None, row: dict) -> bool:
     if row.get("scan_type") == "public":
         return False
     if roles & {CM, EM}:
+        return True
+    if VIEWER in roles and is_shared(row):
         return True
     sid = row.get("source_id")
     return bool(sid) and any(g.get("scope_type") == "source" and g.get("scope_id") == sid for g in user.get("grants", []))

@@ -325,7 +325,9 @@ def compute(report, assessment=None, guide=None, public=None):
     from .assurance import assess
     meta = report.get("meta", {})
     legacy = report.get("model_version") != VERSION or report.get("rulepack_version") != rulepack.load()["version"]
-    public = meta.get("scan_type") == "public" if public is None else public
+    # A public check (any scan that is not of the organisation's own saved source) reads DPDP rules only: it says
+    # nothing about this organisation's documents, register or policy.
+    public = (meta.get("scan_type") == "public" or bool(meta.get("public_check"))) if public is None else public
     mode = mode_of(report)
     tech = [] if legacy else list(_technical(report))
     unknown = sum(1 for i in tech if i["state"] == "unknown")

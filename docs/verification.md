@@ -39,11 +39,11 @@ only; the `academy_reader` password was given by the owner for this session and 
 | 13 | `remediation.sql` in psql (password given by the owner, passed through `PGPASSWORD` for that one command), Run, What changed and trend | **Pass, with one fix.** psql: 200 + 200 + 1 rows redacted, 857 queued notifications cancelled. Source page: "Compliance score 19 → 99"; DB-CON-001, DB-SEC-001 and DB-SEC-003 Failed → Passed; 2 columns no longer hold card data; trend 23, 19, 99. The report itself said "Not comparable": it had picked the In-depth New scan of the same address as its baseline. Fixed (same mode, and a saved source's own runs); the next run's report says "Same score as the previous scan (99)" |
 | 14 | Data register: Declare (Aadhaar), template CSV import, Declare from a REG-001 finding | **Pass**: 12 → 13 declared; "1 row imported"; undeclared 2 → 1 and the button leaves the report |
 | 15 | Exports: board PDF, findings CSV, evidence pack, `dpdp-guard verify` | **Pass**: PDF 26 pages (board summary first, disclaimer), CSV 22 rows, pack 8 files, VERIFIED. Board heading repeated "Not compliant: Not compliant in …": fixed |
-| 16 | Roles with `DPDP_DEMO_ROLES=1`: Admin, Compliance Manager, Engineer, Viewer | **Partial.** Admin, Compliance Manager and Engineer as expected. **Viewer sees no report** (home empty, every scan 404, Products says "Sources: none yet"): the demo Viewer has no grants, a Viewer cannot be granted a source, and "release a report to Viewers" is not built. Owner decision (HANDOFF); access was not widened |
+| 16 | Roles with `DPDP_DEMO_ROLES=1`: Admin, Compliance Manager, Engineer, Viewer | **Failed, fixed, Pass.** Admin, Compliance Manager and Engineer as expected. The Viewer first saw no report (home empty, every scan 404, Products said "Sources: none yet"). Built "Share with viewers" (§2.2). Rechecked in the browser: the Compliance manager shared the latest Learner portal API and SQLite reports; the Viewer's Overview lists exactly those two under "Shared with you", each opens read-only with "Shared with viewers (read-only)" and no Rescan, Export, Share or review controls; an unshared report answers 404; Rescan and Share requests answer 403; Products explains that readiness needs every source instead of "none yet" |
 | 17 | Repository by URL: "Repository not found" for public repositories | **Reproduced with an expired or invalid token, fixed** (retry without the token). Not reproducible without a token. Container not tested (no Docker here). See `docs/real-world-validation.md` §5 |
 | 18 | Real-world scans (2 repositories, 6 websites), every Failed result reviewed by hand | **Done**: `docs/real-world-validation.md` |
 
-Remaining before the build is done by the brief's definition: the Viewer decision (step 16).
+Every step now passes. The owner's decisions on the Viewer and on third-party code (20 Dec 2026) are built: §2.2.
 
 ### 2.1 Changes made after the real-world scans (owner rules, 20 Dec 2026)
 
@@ -55,11 +55,21 @@ Remaining before the build is done by the brief's definition: the Viewer decisio
 | "Why it needs review" on every Needs review (56 rules) | `tests/test_credibility.py`; every stored website, database and repository report re-rendered: none missing |
 | 12 benchmark cases from public-repository patterns (split `realworld`) | `python -m bench.accuracy`: 12 of 12; tuning and held-out unchanged; blind kept as measured |
 
+### 2.2 Viewer sharing and public checks (owner decisions, 20 Dec 2026)
+
+| Change | Checked by |
+|---|---|
+| "Share with viewers" on each finished organisation report: Compliance manager and Admin only (`scan.share`), off by default, audited (`scan.shared` / `scan.unshared`). A public check is never shared | `tests/test_sharing.py` (each role; off by default; stop sharing; public and unfinished scans refused) |
+| Viewers see only shared reports, read-only: no Rescan, Export, Share, review or resolution controls; every such request answers 403; unshared reports 404. Overview shows "Shared with you" and no setup steps; Products explains why readiness is not shown | `tests/test_sharing.py`; browser, step 16 |
+| The demo seed shares the latest repository, database and (when Chromium is available) after-fix website reports: 2 or 3 | `tests/test_demo_seed.py` |
+| Register and policy checks run only on an organisation scan of one of the organisation's own saved sources. Any other repository or website scan is a "Public check": DPDP rules only, no register, policy or documents comparison, labelled in the report header | `tests/test_sharing.py`, `tests/test_policy.py`; frappe/hrms rescan |
+| "Not compliant" always comes from at least one visible failed check: every Not met area renders a failed check card, and the verdict count equals the number of such areas | `tests/test_sharing.py` (own and public websites, clean and failing, and the sample repository) |
+
 ## 3. Not done or partial (honest list, 20 Dec 2026 10:30 UTC)
 
 | Brief item | Status |
 |---|---|
-| §14 Windows verification | **Run on the laptop** (§2): every step; Viewer access is an owner decision |
+| §14 Windows verification | **Run on the laptop** (§2): every step passes, Viewer included |
 | §7 Repository: syntax trees for JS/TS, Java and Go | **Done**: tree-sitter for logs, weak hashing and routes; Python uses `ast` |
 | §7 Repository: data flows | **Done**: field → log, third-party SDK or API, and storage, for Python, JS/TS, Java and Go, shown under "Data flows in code" with file:line |
 | §11 Live findings, notification on finish | **Done**: previews stream to the progress page; in-app notice on finish |
@@ -73,8 +83,9 @@ Remaining before the build is done by the brief's definition: the Viewer decisio
 
 ## 4. Test runs
 
-Owner's Windows laptop, 20 Dec 2026 (Python 3.13): `python -m pytest -q` **426 passed, 1 skipped** (10 min 31 s;
-the skipped test needs symbolic links, which this Windows account cannot create). `python -m bench.accuracy`:
+Owner's Windows laptop, 20 Dec 2026 (Python 3.13): `python -m pytest -q` **445 passed, 1 skipped** (9 min 8 s)
+after the Viewer sharing and public-check changes (§2.2); earlier the same day 426 passed, 1 skipped. The skipped
+test needs symbolic links, which this Windows account cannot create. `python -m bench.accuracy`:
 tuning and held-out unchanged, `realworld` 12 of 12, blind kept as measured.
 
 ### Earlier: cloud container, 20 Dec 2026 10:40 UTC

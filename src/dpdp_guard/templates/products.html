@@ -12,6 +12,7 @@
 {% block content %}
 <h1 class="h1">Products and readiness</h1>
 <p class="muted" style="max-width:780px">For product owners and directors. Each product brings together its website, repositories and databases. Readiness counts the areas of the DPDP Act and Rules that are met in the latest scan of every source; the worst result across sources decides each area. Most requirements apply from 13 May 2027: <b>{{ org.days_left }} days left</b>.</p>
+{% if not (can('source.view') or can('scan.run')) %}<div class="card section" id="viewer-products"><h2 class="h2">Product readiness needs every source</h2><p class="small muted">Readiness combines the latest scan of every source in a product, and your role sees only the reports shared with viewers. Open them from <a href="/">Overview</a>, or ask your Compliance manager to share a report.</p></div>{% else %}
 
 <div class="card section"><div class="card-h"><div><h2 class="h2">Whole organisation</h2><p class="small muted">{{ org.sources }} scanned source{{ 's' if org.sources != 1 }}{% if org.lowest_score is not none %} · lowest Compliance score {{ org.lowest_score }}{% endif %}</p></div></div>
 {{ ready(org, True) }}{{ areas(org) }}{{ risks(org) }}</div>
@@ -30,4 +31,5 @@
 <div><label for="pdesc" class="xs">What it is</label><input class="input" id="pdesc" name="description" maxlength="300"></div>
 <div><label for="powner" class="xs">Owner</label><input class="input" id="powner" name="owner" maxlength="120"></div>
 <button class="btn btn-sm btn-primary">Create</button></form></div>{% endif %}
+{% endif %}
 {% endblock %}
