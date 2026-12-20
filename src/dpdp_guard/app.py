@@ -1,6 +1,7 @@
 """FastAPI web app (FR-1, FR-5, FR-11, FR-14): scans in a worker pool, persisted in SQLite."""
 import base64
 import json
+from pathlib import Path
 import os
 import secrets
 import time
@@ -294,12 +295,12 @@ def test_source_connection(request: Request, sid: str):
     return _test_database(url)
 
 
-def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None):
+def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
     try:
         storage.update_scan(scan_id, step="Validating")
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id,
-                          db_url=db_url, stop=stop, site_settings=site_settings,
+                          db_url=db_url, stop=stop, site_settings=site_settings, db_policy=db_policy,
                           mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
                           detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
                           progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
@@ -1148,7 +1149,9 @@ def _work_source(scan_id, source_id, uid):
     except (RunRefused, ValueError) as e:
         storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
         return
-    _work(scan_id, repo, token, site, db_url, site_settings=src["settings"] if src["kind"] == "website" else None)
+    from . import policy
+    _work(scan_id, repo, token, site, db_url, site_settings=src["settings"] if src["kind"] == "website" else None,
+          db_policy=policy.database_policy(src) if src["kind"] == "database" else None)
 
 
 def _refused(e: RunRefused):
@@ -1623,6 +1626,31 @@ def audit_view(request: Request):
     for r in rows:
         r["when"] = datetime.fromtimestamp(r["at"]).strftime("%d %b %Y %H:%M:%S")
     return page(request, "audit.html", rows=rows)
+
+
+@app.get("/what-we-check", response_class=HTMLResponse)
+def what_we_check(request: Request):
+    _user(request)
+    from . import coverage
+    return page(request, "whatwecheck.html", M=coverage.build())
+
+
+@app.get("/how-we-test", response_class=HTMLResponse)
+def how_we_test(request: Request):
+    _user(request)
+    acc = json.loads((Path(__file__).parent / "accuracy.json").read_text(encoding="utf-8"))
+    rp = rulepack.load()
+    measured = set(acc["rule"])
+    return page(request, "howwetest.html", A=acc, rules=rp["rules"],
+                confirmed=[r for r, x in rp["rules"].items() if x["confidence"] == "Confirmed"],
+                unmeasured=sorted(r for r, x in rp["rules"].items() if r not in measured and x["severity"] != "INFO"))
+
+
+@app.get("/glossary", response_class=HTMLResponse)
+def glossary(request: Request):
+    _user(request)
+    from . import vocab
+    return page(request, "glossary.html", terms=vocab.GLOSSARY)
 
 
 @app.get("/healthz")

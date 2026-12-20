@@ -1,0 +1,11 @@
+{% extends "_base.html" %}
+{% block title %}Glossary · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Glossary</span></div>{% endblock %}
+{% block content %}
+<h1 class="h1">Glossary</h1>
+<p class="muted" style="max-width:720px">The words DPDP Guard uses, the same on every screen, in the PDF, in the API and in the docs.</p>
+<div class="card section"><dl class="gloss">
+{% for term, meaning, values in terms %}<div class="g-row" id="{{ term|lower|replace(' ','-') }}"><dt>{{ term }}</dt><dd>{{ meaning }}{% if values %}<div style="margin-top:6px">{% for v in values %}<span class="pill pill-na" style="margin:0 4px 4px 0">{{ v }}</span>{% endfor %}</div>{% endif %}</dd></div>{% endfor %}
+</dl></div>
+<style>.gloss .g-row{display:grid;grid-template-columns:200px 1fr;gap:16px;padding:12px 0;border-top:1px solid var(--line-2)}.gloss .g-row:first-child{border-top:0}.gloss dt{font-weight:700}.gloss dd{margin:0}@media (max-width:700px){.gloss .g-row{grid-template-columns:1fr;gap:4px}}</style>
+{% endblock %}

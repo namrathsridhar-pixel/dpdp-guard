@@ -34,6 +34,8 @@ SEVERE = {"BLOCKER", "CRITICAL"}
 COVERAGE_FOR_RATING = Fraction(80, 100)  # pilot policy (SCORE-03), needs customer validation
 RATINGS = [(90, "Strong"), (75, "Good"), (60, "Needs improvement"), (40, "High risk"), (0, "Critical attention")]
 CAP = "Needs improvement"  # highest rating while a Critical or Blocker failure is open
+# Letter grades (SonarQube-style, specs/10-research.md §6): the same thresholds as the ratings, one glance for a director.
+GRADE = {"Strong": "A", "Good": "B", "Needs improvement": "C", "High risk": "D", "Critical attention": "E"}
 LIMITED = "Limited assessment"
 SECTIONS = {"website": "Website", "repo": "Repository", "database": "Database"}
 SECNAME = {"website": "website", "repo": "code", "database": "database"}
@@ -209,6 +211,63 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
             "failed": failed, "severe": severe}
 
 
+def explain(P: dict) -> dict:
+    """How the score is presented and how it was built, from the same snapshot (brief §6.1, §6.3).
+
+    Never a bare 0: the grade letter leads and the number always carries its points ("0 of 50 points"). A cap and a
+    provisional score always say why. The steps rebuild the score from the stored control items exactly."""
+    score = P.get("score")
+    out = {"grade": None, "label": None, "number": None, "points": None, "cap": None, "provisional": None,
+           "reason": P.get("reason"), "steps": [], "formula": None, "outstanding": [], "rules": []}
+    items = [i for i in P.get("checks") or [] if i.get("in_k")]
+    conclusive = [i for i in items if i.get("conclusive")]
+    out["steps"] = [{"rule_id": i["rule_id"], "title": i.get("title", ""), "severity": i["severity"], "points": i["points"],
+                     "earned": i["earned"], "result": "Passed" if i["state"] == "done" else "Failed"} for i in conclusive]
+    out["outstanding"] = [{"rule_id": i["rule_id"], "title": i.get("title", ""), "points": i["points"],
+                           "result": "Needs review" if i["state"] == "review" else "Not tested"}
+                          for i in items if not i.get("conclusive")]
+    out["rules"] = ["Each check counts once: Blocker and Critical 10 points, Major 6, Minor 3.",
+                    "Score = points earned by passed checks ÷ points of checks that passed or failed × 100.",
+                    "Checks that need review or could not run are left out of the score and lower the coverage.",
+                    "Below 80% coverage the score is Provisional and shows the range it could still move within.",
+                    "A Critical or Blocker failure caps the grade at C (Needs improvement).",
+                    "The score is never 100 while anything is unresolved."]
+    if score is None:
+        return out
+    decided, earned = P.get("decided") or 0, P.get("earned") or 0
+    exact = P.get("exact")
+    out["formula"] = (f"{earned} ÷ {decided} × 100 = {float(exact):.1f}" if exact is not None else None)
+    if exact is not None and score != present(exact):
+        out["formula"] += f" → shown as {score} (never 100 while anything is unresolved)"
+    elif exact is not None:
+        out["formula"] += f" → {score}"
+    out["number"] = score
+    out["points"] = f"{earned} of {decided} points"
+    rating_now = P.get("rating") or P.get("level")
+    if P.get("limited") or rating_now == LIMITED:
+        pending = P.get("outstanding") or 0
+        total = decided + pending
+        low, high = (present(Fraction(100 * earned, total)), present(Fraction(100 * (earned + pending), total))) if total else (score, score)
+        out["grade"], out["label"] = GRADE[rating(exact)] if exact is not None else None, "Provisional"
+        out["provisional"] = {"low": low, "high": high, "text": (
+            f"Provisional: only {P.get('conclusive')} of {P.get('known')} checks gave a clear result. "
+            f"Once the rest are decided the score will land between {low} and {high}.")}
+    else:
+        out["grade"], out["label"] = GRADE.get(rating_now), rating_now
+    severe = sum(1 for i in conclusive if i["state"] == "fix" and i["severity"] in SEVERE)
+    if severe:
+        would = rating(exact) if exact is not None else None
+        n = f"{severe} critical failure{'s are' if severe != 1 else ' is'} open"
+        if would and RATINGS.index(next(r for r in RATINGS if r[1] == would)) < RATINGS.index((60, CAP)):
+            out["cap"] = f"Capped at C: {n}. Fix {'them' if severe != 1 else 'it'} to reach {GRADE[would]} ({would})."
+        else:
+            out["cap"] = f"{n.capitalize()}. Fix {'them' if severe != 1 else 'it'} first: no release can pass while it stays open."
+    if score == 0:
+        out["zero"] = (f"No check that ran has passed yet: {len(conclusive)} decided "
+                       f"check{'s' if len(conclusive) != 1 else ''}, all failed.")
+    return out
+
+
 # ---------------------------------------------------------------- evidence readiness
 def _manual(report, assessment, guide):
     for duty in report.get("obligations", []):
@@ -298,7 +357,7 @@ def compute(report, assessment=None, guide=None, public=None):
     C = _criteria.build([i for i in items], manual, extra=(report.get("register_checks") or []))
     pdone = [i for i in manual if i["state"] == "done"]
     open_items = [i for i in manual if i["state"] not in ("done", "excluded", "unknown")]
-    return {
+    out = {
         "version": VERSION, "name": NAME, "disclaimer": DISCLAIMER, "legacy": legacy, "mode": mode, "public": public,
         "score": A["score"], "exact": A["exact"], "rating": A["rating"], "level": A["rating"], "reason": A["reason"],
         "earned": A["earned"], "possible": A["available"], "available": A["available"], "lost": A["lost"],
@@ -319,6 +378,8 @@ def compute(report, assessment=None, guide=None, public=None):
                       (meta.get("run_state") or "complete") == "complete" else None},
         "site": (meta.get("site_url") or ""),
     }
+    out["explain"] = explain(out)
+    return out
 
 
 def snapshot(report, assessment=None):

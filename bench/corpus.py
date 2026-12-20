@@ -35,6 +35,7 @@ class Scenario:
     evidence: str = ""
     limitation: str = ""
     build: object = field(default=None, repr=False)
+    policy: dict | None = field(default=None, repr=False)  # database policy (retention, confirmed consent links)
 
     @property
     def split(self):
@@ -101,7 +102,25 @@ WEB_POS = {  # rule -> mutation producing a directly observable, high-confidence
     "WEB-CON-005": lambda o: (o["banner"].update(buttons=["accept all", "ok"]),  # no refusal route in any layer
                               o["journeys"].update(reject={"state": "not_run", "reason": "Reject control not found"},
                                                    preferences={"state": "not_run", "reason": "No preferences control"})),
+    "WEB-NOT-001": lambda o: o.update(notice_docs=[]),  # no privacy notice reachable
+    "WEB-CON-002": lambda o: (o["banner"].update(found=False, buttons=[]),  # optional trackers, no consent banner
+                              o["journeys"]["before_choice"].update(services=[_svc()])),
 }
+
+
+def _drop(sentence_start):
+    """Remove one paragraph of the notice: missing wording must be Needs review, never Failed (WS-07)."""
+    def m(o):
+        for d in o["notice_docs"]:
+            d["text"] = "\n\n".join(p for p in d["text"].split("\n\n") if not p.startswith(sentence_start))
+        for pg in o["pages"]:
+            if pg.get("text"):
+                pg["text"] = "\n\n".join(p for p in pg["text"].split("\n\n") if not p.startswith(sentence_start))
+    return m
+
+
+WEB_WORDING = {"WEB-NOT-002": "We collect your name", "WEB-NOT-003": "You can withdraw", "WEB-NOT-004": "You have the right",
+               "WEB-NOT-005": "If you are not satisfied", "WEB-GRV-001": "Our Grievance Officer", "WEB-DPR-004": "You may nominate"}
 WEB_AMBIG = {  # observations that must stay inconclusive
     "WEB-CON-001": ("Needs Review", lambda o: o["journeys"]["before_choice"].update(services=[_svc("Tag Manager", "unclassified", host="tags.example.net")])),
     "WEB-CON-004": ("Needs Review", lambda o: o["journeys"]["reject"].update(confirmed=False)),
@@ -120,6 +139,9 @@ def website():
         for rid, (exp, m) in WEB_AMBIG.items():
             out.append(Scenario(f"web-{sector}-{rid}-ambig", "website", sector, rid, exp, limitation="inconclusive by design",
                                 build=_web(m)))
+        for rid, start in WEB_WORDING.items():
+            out.append(Scenario(f"web-{sector}-{rid}-wording", "website", sector, rid, "Needs Review",
+                                limitation="missing wording is reviewed, never failed", build=_web(_drop(start))))
     return out
 
 
@@ -223,5 +245,50 @@ def database():
     return out
 
 
+def lifecycle():
+    """Consent withdrawal and retention (v2, DB-CON-001 / DB-RET-002). Counts only: no values are read."""
+    from datetime import date, timedelta
+    out = []
+    old = (date.today() - timedelta(days=1500)).isoformat()
+    fresh = (date.today() - timedelta(days=30)).isoformat()
+    for n, sector in enumerate([*SECTORS["dev"], *SECTORS["heldout"]]):
+        who, thing = WORDS[sector]
+        purpose = f"{thing.title()} offers"
+
+        def consent_db(status="Queued", with_purpose=True, queue=f"{thing}_notifications", who=who, purpose=purpose):
+            pc = "purpose TEXT, " if with_purpose else ""
+            pv = (purpose,) if with_purpose else ()
+            return _db([
+                (f"CREATE TABLE {who}_consents (id INTEGER, {who}_id INTEGER, {pc}decision TEXT, recorded_at TEXT, withdrawn_at TEXT)",
+                 [(i, i, *pv, "Withdrawn" if i < 7 else "Granted", "2025-01-01", "2025-02-01" if i < 7 else None) for i in range(20)]),
+                (f"CREATE TABLE {queue} (id INTEGER, {who}_id INTEGER, {pc}scheduled_at TEXT, status TEXT)",
+                 [(i, i, *pv, "2025-03-01", status) for i in range(20)]),
+            ])
+        link = [{"consent_table": f"{who}_consents", "subject": f"{who}_id", "withdrawn_at": "withdrawn_at",
+                 "processing_table": f"{thing}_notifications", "processing_time": "scheduled_at", "purpose": "purpose"}]
+        out += [
+            Scenario(f"db-{sector}-con-confirmed", "database", sector, "DB-CON-001", "Failed", "MAJOR",
+                     "rows dated after withdrawal (count only)", build=consent_db(), policy={"consent_links": link}),
+            Scenario(f"db-{sector}-con-cancelled", "database", sector, "DB-CON-001", "Passed",
+                     build=consent_db(status="Cancelled"), policy={"consent_links": link}),
+            Scenario(f"db-{sector}-con-auto", "database", sector, "DB-CON-001", "Needs Review",
+                     limitation="an automatically detected link is Likely", build=consent_db()),
+            Scenario(f"db-{sector}-con-nopurpose", "database", sector, "DB-CON-001", "Not Tested",
+                     limitation="no shared purpose: no link is inferred", build=consent_db(with_purpose=False)),
+        ]
+
+        def aged(ts, who=who):
+            return _db([(f"CREATE TABLE {who}_profiles (id INTEGER, full_name TEXT, email TEXT, created_at TEXT)",
+                         [(i, f"Name {i}", f"{who}{i}@example.org", ts) for i in range(20)])])
+        out += [
+            Scenario(f"db-{sector}-ret-overdue", "database", sector, "DB-RET-002", "Needs Review",
+                     limitation="the age column may not mark the end of the purpose", build=aged(old),
+                     policy={"retention_days": {"EMAIL": 365}}),
+            Scenario(f"db-{sector}-ret-within", "database", sector, "DB-RET-002", "Passed", build=aged(fresh),
+                     policy={"retention_days": {"EMAIL": 365}}),
+        ]
+    return out
+
+
 def all_scenarios():
-    return website() + repository() + database()
+    return website() + repository() + database() + lifecycle()

@@ -45,7 +45,7 @@ THEME = {"Notice": "notice", "Consent": "consent", "Legitimate uses": "consent",
          "Cross-border transfer": "sharing", "Accountability": "governance",
          "Significant Data Fiduciary": "governance"}
 # Checks with no linked requirement (informational inventories) still have a home.
-RULE_HOME = {"WEB-INV-001": "inventory", "DB-INV-001": "inventory", "CODE-TP-001": "sharing",
+RULE_HOME = {"WEB-INV-001": "inventory", "DB-INV-001": "inventory", "DB-INV-002": "inventory", "CODE-TP-001": "sharing",
              "WEB-NOT-007": "sharing", "WEB-NOT-010": "sharing", "WEB-NOT-008": "retention",
              "WEB-NOT-009": "security", "WEB-NOT-011": "children", "WEB-NOT-012": "notice", "WEB-SEC-002": "security"}
 OBLIGATION_HOME = {"G1": "sharing", "G2": "sharing"}  # processors are a sharing question for users
@@ -65,6 +65,13 @@ def criterion_of(rule_id: str) -> str:
         if themes.get(oid) in THEME:
             return THEME[themes[oid]]
     return "governance"
+
+
+def _effective(key, rp):
+    """The earliest date from which this criterion's legal requirements apply (brief §6.6)."""
+    dates = sorted({str(o.get("effective")) for o in rp["obligations"]
+                    if (OBLIGATION_HOME.get(o["id"]) or THEME.get(o.get("theme"))) == key and o.get("effective")})
+    return dates[0] if dates else None
 
 
 def status(checks) -> str | None:
@@ -100,6 +107,16 @@ def build(items, manual=(), extra=()):
             checks.append({**i, "result": STATE_TO_RESULT.get(i["state"], "For information")})
         scored = [c for c in checks if c.get("in_k")]
         st = status(scored)
+        decided = [c for c in scored if c["state"] in ("done", "fix")]
+        d_pts = sum(c.get("points", 0) for c in decided)
+        e_pts = sum(c.get("points", 0) for c in decided if c["state"] == "done")
+        cscore = None
+        if d_pts:  # the same arithmetic as the Compliance score, restricted to this criterion's checks
+            from fractions import Fraction
+            from .points import present
+            cscore = present(Fraction(100 * e_pts, d_pts))
+            if cscore == 100 and any(c["state"] in ("review", "untested") for c in scored):
+                cscore = 99
         docs = [m for m in manual if OBLIGATION_HOME.get(m.get("obligation_id"), THEME.get(m.get("area"))) == key
                 and m["state"] not in ("excluded",)]
         rank = {"fix": 0, "review": 1, "untested": 2, "done": 3, "excluded": 4}
@@ -107,6 +124,7 @@ def build(items, manual=(), extra=()):
         reqs = sorted({oid for c in checks for oid in (rp["rules"].get(c["rule_id"], {}).get("obligations") or [])})
         out.append({
             "key": key, "label": label, "about": about, "ref": ref, "status": st,
+            "score": cscore, "earned": e_pts, "decided": d_pts, "effective": _effective(key, rp),
             "checks": checks, "scored": len(scored),
             "passed": sum(c["state"] == "done" for c in scored), "failed": sum(c["state"] == "fix" for c in scored),
             "review": sum(c["state"] == "review" for c in scored), "untested": sum(c["state"] == "untested" for c in scored),

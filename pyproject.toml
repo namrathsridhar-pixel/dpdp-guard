@@ -27,7 +27,7 @@ packages = ["dpdp_guard", "dpdp_guard.scanners", "dpdp_guard._rulepack"]
 "dpdp_guard._rulepack" = "rulepack"
 
 [tool.setuptools.package-data]
-dpdp_guard = ["templates/*.html", "ui_copy.json"]
+dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json"]
 "dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
 [tool.pytest.ini_options]

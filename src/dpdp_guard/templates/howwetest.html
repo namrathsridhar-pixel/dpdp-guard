@@ -1,0 +1,41 @@
+{% extends "_base.html" %}
+{% block title %}How we test · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>How we test</span></div>{% endblock %}
+{% set o = A.overall %}
+{% macro pct(v) %}{{ '—' if v is none else ('%.1f'|format(v * 100)) ~ '%' }}{% endmacro %}
+{% block content %}
+<h1 class="h1">How we test</h1>
+<p class="muted" style="max-width:780px">For anyone deciding whether to trust a result. Every release of the rule pack is run against a labelled corpus of synthetic websites, repositories and databases across eight sectors. Four sectors tune the engine; four are held out and only ever measured. The figures below are from rule pack {{ A.rulepack_version }}, the one this installation runs.</p>
+<div class="kpis section" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<div class="card"><div class="lbl">Labelled cases</div><b style="font-size:28px">{{ o.n }}</b><div class="xs muted">{{ o.TP + o.FN }} real problems · {{ o.TN }} clean or inconclusive by design</div></div>
+<div class="card"><div class="lbl">Precision of "Failed"</div><b style="font-size:28px">{{ pct(o.precision) }}</b><div class="xs muted">{{ o.FP }} false alarm{{ 's' if o.FP != 1 }} · target 97% or more</div></div>
+<div class="card"><div class="lbl">Recall</div><b style="font-size:28px">{{ pct(o.recall) }}</b><div class="xs muted">{{ o.FN }} problem{{ 's' if o.FN != 1 }} reported as Needs review instead · target 90%</div></div>
+<div class="card"><div class="lbl">Privacy</div><b style="font-size:28px">{{ o.leaks }}</b><div class="xs muted">planted values found in any report · {{ o.false_pass }} false passes</div></div>
+</div>
+<div class="card section">
+<h2 class="h2">Why a scanner, not a chat with an AI model</h2>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>What you need</th><th>Asking an AI model</th><th>DPDP Guard</th></tr></thead><tbody>
+<tr><td>See which trackers fire after "Reject"</td><td>Cannot run a browser; reads pasted HTML</td><td>Real Chromium journeys with network observation</td></tr>
+<tr><td>Cover every file and table, the same each run</td><td>Reads what fits; answers vary</td><td>Deterministic scans; each finding has a fingerprint</td></tr>
+<tr><td>Tell a real Aadhaar number from any 12 digits</td><td>Guesses</td><td>Verhoeff checksum, PAN structure, Luhn, Indian mobile rules</td></tr>
+<tr><td>Keep personal data private</td><td>Values go into a prompt</td><td>Values stay on your network; only masked evidence is stored</td></tr>
+<tr><td>Cite the law exactly</td><td>Paraphrases</td><td>Act section, Rules 2025 clause, verbatim quote and Gazette page</td></tr>
+<tr><td>Compare what you declare with what you hold</td><td>Sees one side</td><td>Data register and policy against scan results</td></tr>
+<tr><td>Prove accuracy</td><td>Unknown</td><td>This page: measured on every release</td></tr>
+</tbody></table></div>
+<p class="xs muted">An AI model may later help draft explanations. It will never decide a result or receive personal data.</p></div>
+<div class="card section"><h2 class="h2">By source and by sector split</h2>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th></th><th>Cases</th><th>Precision</th><th>Recall</th><th>Needs review or not tested</th></tr></thead><tbody>
+{% for k, m in A.source.items() %}<tr><td><b>{{ {'website':'Website','repo':'Repository','database':'Database'}[k] }}</b></td><td>{{ m.n }}</td><td>{{ pct(m.precision) }}</td><td>{{ pct(m.recall) }}</td><td>{{ pct(m.inconclusive_rate) }}</td></tr>{% endfor %}
+{% for k, m in A.split.items() %}<tr><td>{{ 'Tuning sectors' if k == 'dev' else 'Held-out sectors' }}</td><td>{{ m.n }}</td><td>{{ pct(m.precision) }}</td><td>{{ pct(m.recall) }}</td><td>{{ pct(m.inconclusive_rate) }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card section"><h2 class="h2">By check</h2>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Check</th><th>Cases</th><th>Precision</th><th>Recall</th><th>Can fail on its own</th></tr></thead><tbody>
+{% for rid, m in A.rule.items() %}<tr><td><code>{{ rid }}</code> {{ rules[rid].title if rules.get(rid) else '' }}</td><td>{{ m.n }}</td><td>{{ pct(m.precision) }}</td><td>{{ pct(m.recall) }}</td><td>{{ 'Yes (Confirmed evidence)' if rules.get(rid, {}).get('confidence') == 'Confirmed' else 'Only with confirmed input; otherwise Needs review' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if A.misses %}<p class="small" style="margin-top:10px"><b>Known misses ({{ A.misses|length }})</b>: all reported as Needs review, never as Passed. {% for m in A.misses %}<code>{{ m.rule }}</code> {{ m.id.split('-')[1] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+{% set conf = unmeasured|select('in', confirmed)|list %}{% set rev = unmeasured|reject('in', confirmed)|list %}
+{% if conf %}<p class="xs muted">Not yet in the labelled corpus but able to fail: {{ conf|join(', ') }}. Each is tested against fixtures in the test suite; corpus cases are being added.</p>{% endif %}
+{% if rev %}<p class="xs muted">Not yet in the labelled corpus, and able to produce only Needs review (never a false "Failed"): {{ rev|join(', ') }}.</p>{% endif %}
+</div>
+{% endblock %}
