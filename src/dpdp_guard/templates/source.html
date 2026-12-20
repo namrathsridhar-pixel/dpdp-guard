@@ -29,7 +29,7 @@ document.getElementById('probe').addEventListener('click', async function() {
 <td class="small">{{ {'run':'First run','rescan':'Rescan','retry':'Retry','scheduled':'Scheduled'}.get(r.run_kind, r.run_kind or 'Run') }}{% if r.parent_id %} <span class="faint">of <a href="/scan/{{ r.parent_id }}">{{ r.parent_id }}</a></span>{% endif %}</td>
 <td class="small">{{ r.initiator or '—' }}</td><td class="small">v{{ r.config_version }}</td>
 <td class="small">{% if r.status == 'done' %}{{ 'Incomplete' if r.risk == 'INCOMPLETE' else 'Complete' }}{% elif r.status == 'error' %}<span style="color:var(--fail)">Failed</span>{% else %}Running{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">Not scanned yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}<tr><td colspan="5" class="muted">Not scanned yet. {% if s.kind == 'database' and not s.has_secret %}Add the read-only password under Settings, then Test connection and Run scan.{% elif s.kind == 'database' %}Select Test connection, then Run scan.{% else %}Select Run scan to start the first scan.{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
 
 {% if change and not change.first %}<div class="card section" id="changes"><h2>What changed since the last scan</h2>
 {% if change.score %}<p class="small">Compliance score {{ change.score[0] }} → <b>{{ change.score[1] }}</b> ({{ '%+d'|format(change.score[1] - change.score[0]) }})</p>{% endif %}

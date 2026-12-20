@@ -14,10 +14,10 @@
 {% set prev = r.comparison or {} %}
 {% if prev.previous_at %}<div class="small section" style="margin-top:12px">
 {% if prev.comparable and prev.score_delta is number and P.score is number and prev.previous_score is number and prev.score_delta == P.score - prev.previous_score %}
-<b>{{ '%+d'|format(prev.score_delta) }} points</b> from {{ prev.previous_score }}/100 · {{ prev.previous_at }}
+{% if prev.score_delta == 0 %}Same score as the previous scan ({{ prev.previous_score }}, {{ prev.previous_at }}){% else %}<b>{{ '%+d'|format(prev.score_delta) }}</b> since the previous scan ({{ prev.previous_score }}, {{ prev.previous_at }}){% endif %}
 {% elif not prev.comparable %}Not comparable · scan scope, version or completion changed.
 {% else %}No score comparison available.{% endif %}
-{% if prev.comparable %} · {{ prev.new|length }} new observations · {{ prev.fixed|length }} fixed{% if prev.not_rechecked %} · {{ prev.not_rechecked|length }} unverified{% endif %}{% endif %}</div>{% endif %}
+{% if prev.comparable and (prev.new or prev.fixed) %} · {{ prev.new|length }} new · {{ prev.fixed|length }} fixed{% elif prev.comparable %} · no new or fixed observations{% endif %}{% if prev.comparable and prev.not_rechecked %} · {{ prev.not_rechecked|length }} unverified{% endif %}</div>{% endif %}
 
 
 {# ---------- Findings: every check, one list, filtered by result. Each one shows what was found, where, the law and the fix. ---------- #}

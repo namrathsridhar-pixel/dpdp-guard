@@ -1938,7 +1938,9 @@ def register_page(request: Request, edit: str = ""):
     rows = storage.register_rows(org)
     cats, services = _register_found(u)
     declared = {r["category"] for r in rows}
-    shared = " ".join(r.get("shared_with") or "" for r in rows).lower()
+    from . import policy
+    shared = (" ".join(r.get("shared_with") or "" for r in rows) + " " +
+              " ".join(policy.processor_names(storage.policy_get(org)))).lower()  # processors count as declared (REG-003)
     labels = {k: v for k, v, _ in register.options()}
     todo = [{"key": k, "label": labels.get(k) or ("Government ID" if "AADHAAR" in k else "Financial details"),
              "choices": k.split("|"), "where": w} for k, w in cats.items() if not set(k.split("|")) & declared]

@@ -212,8 +212,9 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="drawer-b" id="dbody"></div>
 <div class="drawer-f"><button type="button" class="btn btn-sm" id="dprev">← Previous</button><span class="muted small" id="dpos"></span><button type="button" class="btn btn-sm" id="dnext">Next →</button></div></dialog>{% endif %}
 
-<div class="callout warn section"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-<div class="small">{{ r.disclaimer }}{% if r.legal_review.note %} {{ r.legal_review.note }}{% endif %} {{ r.effective.note }}</div></div>
+<details class="small section about-results"{% if printable %} open{% endif %}><summary>About these results: automated indicators, not legal advice or a certification</summary>
+<p style="margin-top:6px">{{ r.disclaimer }}{% if r.legal_review.note %} {{ r.legal_review.note }}{% endif %} {{ r.effective.note }}</p></details>
+<style>.about-results summary{cursor:pointer;color:var(--ink-2);font-weight:600}.about-results p{color:var(--muted);max-width:900px}</style>
 {% endblock %}
 
 {% block scripts %}{% if not printable %}<script>
