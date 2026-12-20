@@ -1,0 +1,52 @@
+{% extends "_base.html" %}
+{% block title %}How we test · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>How we test</span></div>{% endblock %}
+{% set o = A.overall %}{% set B = A.blind %}
+{% macro pct(v) %}{{ '—' if v is none else ('%.1f'|format(v * 100)) ~ '%' }}{% endmacro %}
+{# A count with its honest bound. Zero errors in n cases is not "100%": at 95% confidence the true rate is below 3/n. #}
+{% macro rate(err, n, what) %}{% if not n %}—{% elif err == 0 %}0 {{ what }} in {{ n }} <span class="muted">(95% confidence: below {{ '%.1f'|format(300 / n) }}%)</span>{% else %}{{ err }} {{ what }} in {{ n }} <span class="muted">({{ '%.1f'|format(100 * err / n) }}%)</span>{% endif %}{% endmacro %}
+{% block content %}
+<h1 class="h1">How we test</h1>
+<p class="muted" style="max-width:800px">For anyone deciding whether to trust a result. Each rule pack release runs against labelled synthetic websites, repositories and databases. Two sets are reported separately: the <b>tuning set</b>, which the team looked at while building the checks, and a <b>blind set</b> in new sectors and new wording, written before it was ever run and never used for tuning. Figures are counts, with the date and rule pack they were measured on.</p>
+
+<div class="card section"><h2 class="h2">Blind set{% if B %} · measured {{ B.measured_on }} on rule pack {{ B.rulepack_version }}{% endif %}</h2>
+{% if B %}<p class="small muted">{{ B.note }}</p>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th></th><th>Cases</th><th>False "Failed" results</th><th>Real problems missed</th></tr></thead><tbody>
+<tr><td><b>All blind cases</b></td><td>{{ B.overall.n }}</td><td>{{ rate(B.overall.FP, B.overall.TP + B.overall.FP, 'false alarms') }}</td><td>{{ rate(B.overall.FN, B.overall.TP + B.overall.FN, 'missed') }}</td></tr>
+{% for k, m in B.source.items() %}<tr><td>{{ {'website':'Website','repo':'Repository','database':'Database'}[k] }}</td><td>{{ m.n }}</td><td>{{ rate(m.FP, m.TP + m.FP, 'false alarms') }}</td><td>{{ rate(m.FN, m.TP + m.FN, 'missed') }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="xs muted">Values planted in the inputs and found in any report: {{ B.overall.leaks }}. Passed where a person should have decided: {{ B.overall.false_pass }}. The blind set is small, so its bound is wide; it grows with each release.</p>
+{% else %}<p class="small">No blind run has been published for this rule pack yet.</p>{% endif %}
+</div>
+
+<div class="card section"><h2 class="h2">Tuning set · rule pack {{ A.rulepack_version }}</h2>
+<p class="small muted">Eight sectors. These results were visible while the checks were developed, so they show consistency, not independent accuracy.</p>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th></th><th>Cases</th><th>False "Failed" results</th><th>Real problems missed</th><th>Left to a person</th></tr></thead><tbody>
+<tr><td><b>All tuning cases</b></td><td>{{ o.n }}</td><td>{{ rate(o.FP, o.TP + o.FP, 'false alarms') }}</td><td>{{ rate(o.FN, o.TP + o.FN, 'missed') }}</td><td>{{ pct(o.inconclusive_rate) }}</td></tr>
+{% for k, m in A.source.items() %}<tr><td>{{ {'website':'Website','repo':'Repository','database':'Database'}[k] }}</td><td>{{ m.n }}</td><td>{{ rate(m.FP, m.TP + m.FP, 'false alarms') }}</td><td>{{ rate(m.FN, m.TP + m.FN, 'missed') }}</td><td>{{ pct(m.inconclusive_rate) }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if A.misses %}<p class="small" style="margin-top:10px"><b>Known misses in the tuning set ({{ A.misses|length }})</b>: each was reported as Needs review, never as Passed. {% for m in A.misses %}<code>{{ m.rule }}</code> {{ m.id.split('-')[1] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</div>
+
+<div class="card section"><h2 class="h2">By check (tuning set)</h2>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Check</th><th>Cases</th><th>False "Failed" results</th><th>Missed</th><th>Can fail on its own</th></tr></thead><tbody>
+{% for rid, m in A.rule.items() %}<tr><td><code>{{ rid }}</code> {{ rules[rid].title if rules.get(rid) else '' }}</td><td>{{ m.n }}</td><td>{{ m.FP }} of {{ m.TP + m.FP }}</td><td>{{ m.FN }} of {{ m.TP + m.FN }}</td><td>{{ 'Yes (Confirmed evidence)' if rules.get(rid, {}).get('confidence') == 'Confirmed' else 'Only with confirmed input; otherwise Needs review' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% set conf = unmeasured|select('in', confirmed)|list %}{% set rev = unmeasured|reject('in', confirmed)|list %}
+{% if conf %}<p class="xs muted">Not yet in the labelled corpus but able to fail: {{ conf|join(', ') }}. Each is covered by fixture tests; corpus cases are being added.</p>{% endif %}
+{% if rev %}<p class="xs muted">Not yet in the labelled corpus and able to produce only Needs review (never a "Failed"): {{ rev|join(', ') }}.</p>{% endif %}
+</div>
+
+<div class="card section">
+<h2 class="h2">Why a scanner, not a chat with an AI model</h2>
+<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>What you need</th><th>Asking an AI model</th><th>DPDP Guard</th></tr></thead><tbody>
+<tr><td>See which trackers fire after "Reject"</td><td>Cannot run a browser; reads pasted HTML</td><td>Real Chromium journeys with network observation</td></tr>
+<tr><td>Cover every file and table, the same each run</td><td>Reads what fits; answers vary</td><td>Deterministic scans; each finding has a fingerprint</td></tr>
+<tr><td>Tell a real Aadhaar number from any 12 digits</td><td>Guesses</td><td>Verhoeff checksum, PAN structure, Luhn, Indian mobile rules</td></tr>
+<tr><td>Keep personal data private</td><td>Values go into a prompt</td><td>Values stay on your network; only masked evidence is stored</td></tr>
+<tr><td>Cite the law exactly</td><td>Paraphrases</td><td>Act section, Rules 2025 clause, verbatim quote and Gazette page</td></tr>
+<tr><td>Compare what you declare with what you hold</td><td>Sees one side</td><td>Data register and policy against scan results</td></tr>
+<tr><td>Prove accuracy</td><td>Unknown</td><td>This page: counts on a blind set, every release</td></tr>
+</tbody></table></div>
+<p class="xs muted">An AI model may later help draft explanations. It will never decide a result or receive personal data.</p></div>
+{% endblock %}

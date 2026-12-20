@@ -118,7 +118,17 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
-             detail=lambda m: None, site_settings=None, activity=None, mode=None) -> dict:
+             detail=lambda m: None, site_settings=None, activity=None, mode=None, db_policy=None,
+             changed_since=None, found=None) -> dict:
+    """found: optional callback receiving masked previews as scanners find them (live progress)."""
+    from . import live
+    with live.capture(found):
+        return _run_scan(repo_url, token, site_url, progress, allow_local, suppressed, scan_id, outcome, db_url, stop,
+                         detail, site_settings, activity, mode, db_policy, changed_since)
+
+
+def _run_scan(repo_url, token, site_url, progress, allow_local, suppressed, scan_id, outcome, db_url, stop,
+              detail, site_settings, activity, mode, db_policy, changed_since) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     from . import modes
@@ -146,7 +156,8 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             if u.username or u.password or u.query or u.fragment:
                 repo_url = None
                 raise ValueError("Remove credentials and query strings from repository URLs")
-            r = scan_repo(repo_url, token, allow_local, repo_event, max_files=M["repo_files"], time_budget_s=M["repo_seconds"])
+            r = scan_repo(repo_url, token, allow_local, repo_event, max_files=M["repo_files"], time_budget_s=M["repo_seconds"],
+                          changed_since=changed_since)
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
             errors += r["errors"]
@@ -224,7 +235,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             db_label = "database"
         try:
             d = scan_database(db_url, progress, stop, max_values=M["db_values"], max_cells=M["db_cells"],
-                              time_budget_s=M["db_seconds"])
+                              time_budget_s=M["db_seconds"], policy=db_policy)
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             errors += d["errors"]
             n = d["stats"]["tables_scanned"]
@@ -267,8 +278,15 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
 
     return points.snapshot(report)
 
+def fix_examples() -> dict:
+    """Fix snippets per rule and language (rulepack/fixes.yaml)."""
+    import yaml
+    path = rulepack.ROOT / "fixes.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 def render_html(report: dict, scan_id: str | None = None, printable=False, auth=False, assessment=None,
-                user=None, can=None, auth_mode=None) -> str:
+                user=None, can=None, auth_mode=None, expand=None) -> str:
     from . import assurance, points
     from .auth import ROLES
     rules = rulepack.load()["rules"]
@@ -285,7 +303,8 @@ def render_html(report: dict, scan_id: str | None = None, printable=False, auth=
     return env.get_template("report.html").render(r=report, scan_id=scan_id, printable=printable, rules=rules, a=a,
                                                   user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES,
                                                   deadlines=deadlines, obls={o["id"]: o for o in rulepack.load()["obligations"]},
-                                                  auth_mode=auth_mode, dismiss_reasons=points.DISMISS_REASONS)
+                                                  auth_mode=auth_mode, dismiss_reasons=points.DISMISS_REASONS,
+                                                  fix_snippets=fix_examples(), expand=expand)
 
 def render_pdf(report: dict) -> bytes:
     from playwright.sync_api import sync_playwright
@@ -391,3 +410,27 @@ def scan_summary(report: dict) -> dict:
         out["website"] = {"state": w.get("run_state"), "pages": scope.get("inspected", 0),
                           "failed": w.get("rule_counts", {}).get("Failed", 0), "review": w.get("rule_counts", {}).get("Needs Review", 0)}
     return out
+
+
+def pr_summary(report: dict) -> str:
+    """Markdown for a pull-request comment: gate, score, failed checks with file and line, and the law. Masked only."""
+    p = points.compute(report, report.get("assessment"))
+    st = (report.get("stats") or {}).get("repo") or {}
+    scope = (f"{st.get('files_scanned', 0)} changed file(s) since `{st.get('changed_since')}`" if st.get("pr_mode")
+             else f"{st.get('files_scanned', 0)} of {st.get('files_in_scope', st.get('files_scanned', 0))} files")
+    lines = [f"### DPDP Guard · Release gate: **{p['gate']['status']}**", "",
+             f"{p['gate']['reason']}  ", f"Scope: {scope} · Compliance score: "
+             + (f"{p['score']}/100 ({p['explain'].get('grade')})" if p["score"] is not None else f"none ({p['reason']})"), ""]
+    rules = rulepack.load()["rules"]
+    fails = [f for f in report.get("findings", []) if f.get("confidence") == "Confirmed" and f["severity"] != "INFO"]
+    if fails:
+        lines += ["| Severity | Check | Where | Law |", "|---|---|---|---|"]
+        for f in fails[:25]:
+            e = f["evidence"]
+            where = (e.get("file") or e.get("url") or "") + (f":{e['line']}" if e.get("line") else "")
+            lines.append(f"| {f['severity'].title()} | {f['rule_id']} {rules.get(f['rule_id'], {}).get('title', '')} | "
+                         f"`{where}` | {', '.join(f.get('ref') or [])} |")
+    else:
+        lines.append("No confirmed failure in the scanned code.")
+    lines += ["", f"_{points.DISCLAIMER}_"]
+    return "\n".join(lines) + "\n"

@@ -1,5 +1,5 @@
 # DPDP obligation register (Data Fiduciary). Quotes from official gazette texts; decomposition is DPDP Guard's own.
-version: 1.3.0
+version: 1.4.0
 obligations:
 - id: N1
   theme: Notice
@@ -50,10 +50,13 @@ obligations:
   quote: The Data Fiduciary shall give the Data Principal the option to access the contents of the notice referred to in sub-sections (1) and (2) in English or any language specified in the Eighth Schedule to the Constitution.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.5(3)
 - id: N7
+  evidence_weight: 4
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: Whether a notice stands on its own and reads clearly is a judgement a person makes on the published text.
   theme: Notice
   ref: Rule 3(a)
   summary: Notice is standalone, clear and understandable independently
-  check: website
+  check: manual
   effective: '2027-05-13'
   quote: be presented and be understandable independently of any other information that has been, is or may be made available by such Data Fiduciary
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(a)
@@ -107,10 +110,13 @@ obligations:
   quote: the Data Fiduciary shall, within a reasonable time, cease and cause its Data Processors to cease processing the personal data of such Data Principal
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(6)
 - id: C5
+  evidence_weight: 6
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: Plain language and the language options of each consent request are reviewed on the live request, channel by channel.
   theme: Consent
   ref: s.6(3)
   summary: Consent request in clear and plain language, in English or an Eighth Schedule language, with contact details
-  check: website
+  check: manual
   effective: '2027-05-13'
   quote: Every request for consent ... shall be presented to the Data Principal in a clear and plain language, giving her the option to access such request in English or any language specified in the Eighth Schedule to the Constitution and providing the contact details of a Data Protection Officer, where applicable, or of any other person authorised by the Data Fiduciary
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(3)
@@ -192,7 +198,7 @@ obligations:
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(a)
   summary: Encryption, obfuscation, masking or virtual tokens for personal data
-  check: code
+  check: code+database+website
   effective: '2027-05-13'
   quote: appropriate data security measures, such as securing of personal data through encryption, obfuscation, masking or the use of virtual tokens mapped to that personal data
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(a)
@@ -200,7 +206,7 @@ obligations:
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(b)
   summary: Access control over computer resources
-  check: code+website
+  check: code
   effective: '2027-05-13'
   quote: appropriate measures to control access to the computer resources used by such Data Fiduciary or such a Data Processor, wherever applicable
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(b)
@@ -208,7 +214,7 @@ obligations:
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(c)
   summary: Logs, monitoring and review to detect unauthorised access
-  check: code
+  check: code+database
   effective: '2027-05-13'
   quote: visibility on the accessing of such personal data, through appropriate logs, monitoring and review, for enabling detection of unauthorised access, its investigation and remediation to prevent recurrence
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(c)
@@ -290,7 +296,7 @@ obligations:
   theme: Retention & erasure
   ref: s.8(7)
   summary: Erase personal data on withdrawal / when purpose served, and cause processors to erase
-  check: code
+  check: code+database
   effective: '2027-05-13'
   quote: erase personal data, upon the Data Principal withdrawing her consent or as soon as it is reasonable to assume that the specified purpose is no longer being served, whichever is earlier; and (b) cause its Data Processor to erase any personal data
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(7)
@@ -344,7 +350,7 @@ obligations:
   theme: Children & guardians
   ref: s.9(1), Rule 10
   summary: Verifiable parental consent before processing a child's data
-  check: code
+  check: code+database
   effective: '2027-05-13'
   quote: A Data Fiduciary shall adopt appropriate technical and organisational measures to ensure that verifiable consent of the parent is obtained before the processing of any personal data of a child
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 10(1)
@@ -382,7 +388,7 @@ obligations:
   theme: Data principal rights
   ref: s.11
   summary: Right to access summary of personal data and processing
-  check: code+website
+  check: code
   effective: '2027-05-13'
   quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities ...; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.11(1)
@@ -390,7 +396,7 @@ obligations:
   theme: Data principal rights
   ref: s.12
   summary: Right to correction, completion, updating and erasure
-  check: code+website
+  check: code
   effective: '2027-05-13'
   quote: A Data Principal shall have the right to correction, completion, updating and erasure of her personal data
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.12(1)
@@ -409,7 +415,7 @@ obligations:
   theme: Data principal rights
   ref: s.14
   summary: Right to nominate
-  check: code+website
+  check: code
   effective: '2027-05-13'
   quote: A Data Principal shall have the right to nominate ... any other individual, who shall, in the event of death or incapacity of the Data Principal, exercise the rights of the Data Principal
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.14(1)

@@ -1,0 +1,120 @@
+"""Policy profile and reconciliation (brief §9): policy against the law, declared against found, CSV and Excel
+import, purpose suggestions and the one-click Declare from a finding."""
+import copy
+import io
+from datetime import date
+
+from dpdp_guard import policy, register
+from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
+
+
+def states(items):
+    return {i["rule_id"]: i["state"] for i in items}
+
+
+def test_policy_against_the_law():
+    empty = states(policy.checks({}))
+    assert empty == {"POL-001": "review", "POL-002": "review", "POL-003": "review", "POL-004": "review",
+                     "POL-007": "review"}  # nothing declared: nothing passes, nothing fails
+    good = {"contacts": {"dpo_name": "A", "dpo_email": "dpo@x.in", "grievance_email": "g@x.in", "response_days": 30},
+            "breach": {"owner": "CISO", "board_report_hours": 72},
+            "children": {"processes_children": "Yes", "method": "DigiLocker token"},
+            "processors": [{"name": "AWS", "contract": "Signed", "expires": "2099-01-01", "country": "India"}],
+            "purposes": [{"purpose": "Updates", "notice_version": "v2"}], "sdf": {"status": "No"}}
+    assert set(states(policy.checks(good)).values()) == {"done"}
+    bad = {**good, "contacts": {**good["contacts"], "response_days": 120},
+           "breach": {"owner": "", "board_report_hours": 96},
+           "children": {"processes_children": "Yes", "method": ""},
+           "processors": [{"name": "Mailer", "contract": "Signed", "expires": "2020-01-01"},
+                          {"name": "CRM", "contract": "No contract"}],
+           "purposes": [{"purpose": "Offers", "notice_version": ""}]}
+    got = policy.checks(bad, today=date(2026, 12, 20))
+    assert {k: v for k, v in states(got).items() if v == "fix"}.keys() == {"POL-001", "POL-003", "POL-004", "POL-005", "POL-006"}
+    pol5 = next(i for i in got if i["rule_id"] == "POL-005")
+    assert "Mailer: contract expired 2020-01-01" in pol5["evidence"] and "CRM: No contract" in pol5["evidence"]
+    assert states(policy.checks({"children": {"processes_children": "No"}}))["POL-004"] == "excluded"
+
+
+def test_processors_count_as_declared_services():
+    rep = {"meta": {"scan_type": "organisation"},
+           "inventory": {"website": {"trackers": [{"name": "Google Analytics", "host": "google-analytics.com"}]}}}
+    rows = [{"category": "EMAIL", "purpose": "x", "basis": "Consent (s.6)", "retention": "1 year", "shared_with": ""}]
+    assert states(register.compare(rep, rows))["REG-003"] == "fix"
+    assert states(register.compare(rep, rows, ["Google Analytics"]))["REG-003"] == "done"
+
+
+def test_parse_record_of_processing():
+    table = [["Category", "Purpose", "Legal basis", "Retention", "Shared with"],
+             ["Email address", "Order updates", "Consent", "3 years", "AWS SES"],
+             ["PHONE", "Delivery", "Legitimate use", "1 year", ""],
+             ["Favourite colour", "x", "", "", ""],
+             ["Name", "Account", "Because we want to", "", ""]]
+    rows, problems = register.parse_rows(table)
+    assert [r["category"] for r in rows] == ["EMAIL", "PHONE", "NAME"]
+    assert rows[0]["basis"] == "Consent (s.6)" and rows[1]["basis"] == "Legitimate use (s.7)" and rows[2]["basis"] == ""
+    assert any("Favourite colour" in p for p in problems) and any("Because we want to" in p for p in problems)
+    assert register.parse_rows([["Purpose"], ["x"]])[1][0].startswith("No 'Category' column")
+
+
+def test_import_csv_and_excel_and_policy_page(env):
+    from openpyxl import Workbook
+    _, _, storage = env
+    admin = member(storage, "asha", [])
+    cm = member(storage, "cara", ["compliance_manager"])
+    viewer = member(storage, "vik", ["viewer"])
+    c = as_user(env, cm["id"])
+    csv = b"Category,Purpose,Legal basis,Retention,Shared with\nEmail,Order updates,Consent (s.6),3 years,AWS SES\n"
+    r = c.post("/register/import", files={"file": ("rop.csv", csv, "text/csv")}, follow_redirects=False)
+    assert r.status_code == 303 and "imported=1" in r.headers["location"]
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Category", "Purpose", "Legal basis", "Retention"])
+    ws.append(["Email", "Order updates and receipts", "Consent (s.6)", "2 years"])  # updates the same category
+    ws.append(["Mobile number", "Delivery calls", "Legitimate use (s.7)", "1 year"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    r = c.post("/register/import", files={"file": ("rop.xlsx", buf.getvalue(), "application/octet-stream")},
+               follow_redirects=False)
+    assert "imported=2" in r.headers["location"]
+    rows = {x["category"]: x for x in storage.register_rows()}
+    assert set(rows) == {"EMAIL", "PHONE"} and rows["EMAIL"]["retention"] == "2 years"
+    assert "2 rows imported" in c.get(r.headers["location"]).text
+
+    assert c.post("/policy/contacts", data={"dpo_name": "Priya", "dpo_email": "dpo@acad.example",
+                                            "grievance_email": "grievance@acad.example", "response_days": "120"},
+                  follow_redirects=False).status_code == 303
+    c.post("/policy/contacts", data={"dpo_name": "Priya", "dpo_email": "dpo@acad.example",
+                                     "grievance_email": "grievance@acad.example", "response_days": "30"})
+    c.post("/policy/processors", data={"name": ["AWS", "Mailer", ""], "service": ["Hosting", "Email", ""],
+                                       "country": ["India", "Ireland", ""], "contract": ["Signed", "No contract", "No contract"],
+                                       "expires": ["2099-01-01", "", ""], "categories": ["All", "Email", ""]})
+    prof = storage.policy_get()
+    assert prof["contacts"]["response_days"] == 30 and [p["name"] for p in prof["processors"]] == ["AWS", "Mailer"]
+    assert storage.policy_history()[0]["section"] == "contacts"  # the earlier version is kept
+    assert any(a["action"] == "policy.save" for a in storage.audit_log())
+    html = c.get("/policy").text
+    assert "Your policy against the law" in html and "Mailer: No contract" in html and "Outside India" in html
+    assert "2 years" in html and "730 days" in html  # retention schedule from the register
+
+    v = as_user(env, viewer["id"])
+    assert v.post("/policy/contacts", data={"dpo_name": "x"}, follow_redirects=False).status_code in (403, 303)
+    assert storage.policy_get()["contacts"]["dpo_name"] == "Priya"
+    assert as_user(env, admin["id"]).post("/register/import", files={"file": ("a.csv", csv)}).status_code == 403
+
+
+def test_policy_checks_join_organisation_reports_only(env, tmp_path):
+    _, _, storage = env
+    import dpdp_guard.app as app_mod
+    from dpdp_guard.report import run_scan
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    rep = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
+    storage.policy_save("contacts", {"response_days": 200}, "test")
+    sid = storage.save_source(None, "repo", "Our app", str(root / "demo/sample-app"), {}, "test")
+    # only an organisation scan of one of our own saved sources is compared with our policy profile
+    for row, expect in (({"scan_type": "org", "source_id": sid}, True), ({"scan_type": "org"}, False),
+                        ({"scan_type": "org", "source_id": "gone"}, False),
+                        ({"scan_type": "public", "source_id": sid}, False)):
+        out = app_mod._reviewed({"id": "x", "report": copy.deepcopy(rep), **row})
+        assert any(i["rule_id"] == "POL-001" for i in out["register_checks"]) is expect, row
+        assert bool(out["meta"].get("public_check")) is not expect

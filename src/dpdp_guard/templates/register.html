@@ -12,11 +12,11 @@
 .reg-dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;background:var(--fail-bg);color:var(--fail)}
 .reg-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .reg-form .full{grid-column:1/-1}.reg-form label{font-size:12.5px;font-weight:600;display:block;margin-bottom:4px}
-.reg-table td{vertical-align:top}.reg-where{font-size:12px;color:var(--muted)}
+.reg-table td{vertical-align:top}.reg-table .pill{white-space:nowrap}.reg-table td:nth-child(3){min-width:110px}.reg-table th{white-space:nowrap}.reg-where{font-size:12px;color:var(--muted)}
 details.reg-d>summary{list-style:none;cursor:pointer;display:inline-flex}details.reg-d>summary::-webkit-details-marker{display:none}
 @media (max-width:820px){.reg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reg-form{grid-template-columns:1fr}}
 </style>{% endblock %}
-{% macro reg_form(r=None, cat=None, choices=None, where=None) %}
+{% macro reg_form(r=None, cat=None, choices=None, where=None, purpose=None) %}
 <form method="post" action="/register" class="reg-form">
 {% if r %}<input type="hidden" name="rid" value="{{ r.id }}">{% endif %}
 <div{% if not choices or choices|length < 2 %} class="full"{% endif %}><label>Type of personal data</label>
@@ -24,7 +24,7 @@ details.reg-d>summary{list-style:none;cursor:pointer;display:inline-flex}details
 {% elif choices and choices|length > 1 %}<select class="input" name="category" required>{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
 {% elif cat %}<input type="hidden" name="category" value="{{ cat }}"><div class="small"><b>{% for k, label, s in options if k == cat %}{{ label }}{% endfor %}</b></div>
 {% else %}<select class="input" name="category" required><option value="">Choose…</option>{% for k, label, s in options %}<option value="{{ k }}">{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>{% endif %}</div>
-<div class="full"><label>Why you collect it (purpose)</label><input class="input" name="purpose" maxlength="300" required value="{{ r.purpose if r else '' }}" placeholder="e.g. Account sign-in and order updates"></div>
+<div class="full"><label>Why you collect it (purpose)</label><input class="input" name="purpose" maxlength="300" required value="{{ r.purpose if r else (purpose or '') }}" placeholder="e.g. Account sign-in and order updates"></div>
 <div><label>Legal basis</label><select class="input" name="basis" required><option value="">Choose…</option>{% for b in bases %}<option{% if r and r.basis == b %} selected{% endif %}>{{ b }}</option>{% endfor %}</select></div>
 <div><label>How long you keep it</label><input class="input" name="retention" maxlength="120" required value="{{ r.retention if r else '' }}" placeholder="e.g. Until the account is closed + 1 year"></div>
 <div class="full"><label>Shared with <span class="faint">(processors and third-party services, comma-separated)</span></label><input class="input" name="shared_with" maxlength="300" value="{{ r.shared_with if r else '' }}" placeholder="e.g. AWS SES, Razorpay{% if services %}, {{ services[0] }}{% endif %}"></div>
@@ -48,12 +48,19 @@ details.reg-d>summary{list-style:none;cursor:pointer;display:inline-flex}details
 </div>
 </div>
 
+{% if imported is not none %}<div class="card section" role="status"><b>{{ imported }} row{{ 's' if imported != 1 }} imported.</b>{% if problems %}<ul class="small" style="margin:6px 0 0">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
+{% if can('register.edit') %}<div class="card section"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+<div><h2>Import a record of processing</h2><p class="muted small" style="margin-top:2px">A CSV or Excel file with the headings Category, Purpose, Legal basis, Retention, Shared with. Rows update the same category. <a href="/register/template.csv">Download a template</a>.</p></div>
+<form method="post" action="/register/import" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center"><label class="sr" for="regfile">File</label><input class="input" id="regfile" type="file" name="file" accept=".csv,.xlsx" required><button class="btn btn-sm">Import</button></form>
+</div></div>{% endif %}
+
 {% if todo %}<div class="card section">
 <h2>Found by your scans, not declared yet</h2>
 <p class="muted small" style="margin-top:2px">Each one is a gap in the next report until it is declared with its purpose, or no longer collected.</p>
-{% for t in todo %}<div class="reg-todo"><span class="reg-dot" aria-hidden="true">!</span>
+{% for t in todo %}<div class="reg-todo" id="declare-{{ t.key|replace('|','-') }}"><span class="reg-dot" aria-hidden="true">!</span>
 <div style="flex:1;min-width:0"><b>{{ t.label }}</b><div class="reg-where">{% for w in t.where[:4] %}{{ w }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
-{% if can('register.edit') %}<details class="reg-d" style="margin-top:6px"><summary class="btn btn-sm">Declare</summary>{{ reg_form(cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3]) }}</details>{% endif %}</div></div>{% endfor %}
+{% if t.suggestion %}<div class="xs muted" style="margin-top:4px">Your privacy notice says: “{{ t.suggestion }}”</div>{% endif %}
+{% if can('register.edit') %}<details class="reg-d" style="margin-top:6px"{% if focus and focus in t.choices %} open{% endif %}><summary class="btn btn-sm">Declare</summary>{{ reg_form(cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}</details>{% endif %}</div></div>{% endfor %}
 </div>{% endif %}
 
 {% if svc_todo %}<div class="card section">

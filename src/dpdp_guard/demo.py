@@ -1,0 +1,434 @@
+"""Demo organisation (brief §10): `dpdp-guard demo seed`.
+
+Creates one complete, fictional organisation, "Academy Learning Platform", for a public-sector training provider. It
+matches the Academy test dataset. Everything is synthetic: fictional people (example.org-style addresses), no real
+company's branding, no real personal data.
+
+What it creates:
+- the organisation name and users in each role;
+- two products and their sources: the demo website (served by the app itself under /demo-site/ when
+  DPDP_DEMO_SITE=1), the demo learner-portal repository (a local folder, demo mode only), a small Academy-like
+  SQLite database (generated here: the "SQLite fallback"), and the saved PostgreSQL connection to the full Academy
+  database on 127.0.0.1:55432 (its password is added by the owner in the app, or passed through an environment
+  variable; it is never printed);
+- a data register of 12 categories (some without retention, one undeclared on purpose), 6 processors, contacts, a
+  breach plan and its document, consent purposes with notice versions, children's data and SDF status;
+- three historical scans per demo source, run through the real engine and back-dated, showing improvement.
+
+Re-running the seed is safe: it skips what exists, unless --reset is given (which only deletes the demo's own app
+database file, never a scanned database).
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import date, timedelta
+from pathlib import Path
+
+ORG = "Academy Learning Platform"
+ROOT = Path(__file__).resolve().parents[2]  # repository root for an editable install
+PEOPLE = [  # fictional people, one per role
+    ("demo-admin", "Asha Rao", "asha.rao@academy.example", ["admin"]),
+    ("demo-dpo", "Priya Menon", "priya.menon@academy.example", ["compliance_manager"]),
+    ("demo-eng", "Ravi Kumar", "ravi.kumar@academy.example", ["engineering_manager"]),
+    ("demo-dev", "Dev Singh", "dev.singh@academy.example", ["contributor"]),
+    ("demo-cxo", "Meera Iyer", "meera.iyer@academy.example", ["viewer"]),
+]
+REGISTER = [  # 12 categories; ISSUED_ID and DEVICE_ID are left out on purpose (undeclared: shown by REG-001)
+    ("NAME", "Learner account and certificates", "Consent (s.6)", "3 years after the last course", "CloudHost India", "Registration form"),
+    ("EMAIL", "Course updates, certificates and sign-in", "Consent (s.6)", "3 years after the last course", "CloudHost India, MailRelay", "Registration form"),
+    ("PHONE", "Sign-in codes and course reminders", "Consent (s.6)", "3 years after the last course", "SMS Gateway Co", "Registration form"),
+    ("ADDRESS", "Posting and office records", "Employment (s.7(i))", "", "CloudHost India", "HR import"),
+    ("DOB", "Eligibility for leadership courses", "Employment (s.7(i))", "", "", "HR import"),
+    ("GENDER", "Anonymous diversity reporting", "Consent (s.6)", "1 year", "", "Optional survey"),
+    ("BANK", "Training-claim reimbursements", "Employment (s.7(i))", "7 years", "Payments Partner", "Claims form"),
+    ("CARD", "Course fee payments (legacy)", "Consent (s.6)", "", "Payments Partner", "Legacy payments page"),
+    ("LOCATION", "Nearest training centre", "Consent (s.6)", "90 days", "", "Mobile app"),
+    ("HEALTH", "Reasonable adjustments for assessments", "Consent (s.6)", "1 year after the course", "", "Support request"),
+    ("CREDENTIAL_FREE", "", "", "", "", ""),  # placeholder removed below; keeps the list readable
+    ("CHILD", "Not collected (adult learners only)", "Consent (s.6)", "", "", ""),
+    ("UPI", "Training-claim reimbursements", "Employment (s.7(i))", "7 years", "Payments Partner", "Claims form"),
+]
+PROCESSORS = [
+    {"name": "CloudHost India", "service": "Hosting and backups", "country": "India", "contract": "Signed", "expires": "2028-03-31", "categories": "All learner data"},
+    {"name": "MailRelay", "service": "Email delivery", "country": "Ireland", "contract": "Signed", "expires": "2027-09-30", "categories": "Email, Name"},
+    {"name": "SMS Gateway Co", "service": "Sign-in codes", "country": "India", "contract": "Signed", "expires": "2026-06-30", "categories": "Phone"},
+    {"name": "Payments Partner", "service": "Reimbursements", "country": "India", "contract": "Signed", "expires": "2029-01-31", "categories": "Bank, UPI, Card"},
+    {"name": "Google Analytics", "service": "Website analytics", "country": "United States", "contract": "In negotiation", "expires": "", "categories": "Device identifiers"},
+    {"name": "HelpDesk Cloud", "service": "Support tickets", "country": "India", "contract": "No contract", "expires": "", "categories": "Name, Email"},
+]
+CONSENT_LINK = {"consent_table": "consent_records", "subject": "official_id", "withdrawn_at": "withdrawn_at",
+                "processing_table": "notification_queue", "processing_time": "scheduled_at", "purpose": "purpose"}
+
+
+def data_dir() -> Path:
+    base = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db")).resolve().parent
+    d = base / "demo"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ---------------------------------------------------------------- the demo repository: three versions
+APP_V1 = '''# Academy learner portal API (fictional demo). Version 1: before the privacy work.
+import hashlib
+import logging
+
+from fastapi import FastAPI
+
+app = FastAPI()
+log = logging.getLogger("portal")
+
+DB_PASSWORD = "Pr0d-Xq9!vT7#kLm2@wZ4"
+api_key = "a8f3k29dk3mf92kd83jf0slq83jfn2ks"
+
+TEST_AADHAAR = "4987 5632 1010"
+
+
+@app.post("/learners")
+def register(full_name: str, employee_code: str, email: str, mobile_no: str, aadhaar_number: str):
+    log.info(f"Registering {full_name} aadhaar={aadhaar_number} mobile={mobile_no}")
+    token = hashlib.md5(employee_code.encode()).hexdigest()
+    return {"ok": True, "token": token}
+
+
+@app.get("/learners/{learner_id}")
+def get_learner(learner_id: int):
+    return {"id": learner_id}
+'''
+APP_V2 = '''# Academy learner portal API (fictional demo). Version 2: secrets moved out, consent recorded.
+import logging
+import os
+
+import bcrypt
+from fastapi import FastAPI
+
+app = FastAPI()
+log = logging.getLogger("portal")
+DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
+
+
+class ConsentRecord:
+    """Consent per learner and purpose, with the notice version shown and the time of each decision."""
+    fields = ("official_id", "purpose", "notice_version", "decision", "recorded_at", "withdrawn_at")
+
+
+@app.post("/learners")
+def register(full_name: str, employee_code: str, email: str, mobile_no: str):
+    log.info(f"Registering learner mobile={mobile_no}")
+    token = bcrypt.hashpw(employee_code.encode(), bcrypt.gensalt())
+    return {"ok": True}
+
+
+@app.post("/consent/withdraw")
+def withdraw_consent(official_id: int, purpose: str):
+    return {"withdrawn": purpose}
+'''
+APP_V3 = '''# Academy learner portal API (fictional demo). Version 3: masked logs, rights, grievances, erasure.
+import logging
+import os
+
+import bcrypt
+from fastapi import FastAPI
+
+app = FastAPI()
+log = logging.getLogger("portal")
+audit_log = logging.getLogger("audit_log")
+DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
+LOG_RETENTION_DAYS = 365  # log_retention: Rule 6(1)(e), one year
+
+
+def mask(value: str) -> str:
+    return "*" * max(0, len(value) - 4) + value[-4:]
+
+
+class ConsentRecord:
+    """Consent per learner and purpose, with the notice version shown and the time of each decision."""
+    fields = ("official_id", "purpose", "notice_version", "decision", "recorded_at", "withdrawn_at")
+
+
+@app.post("/learners")
+def register(full_name: str, employee_code: str, email: str, mobile_no: str):
+    log.info("Registering learner %s", mask(employee_code))
+    audit_log.info("learner.registered")
+    bcrypt.hashpw(employee_code.encode(), bcrypt.gensalt())
+    return {"ok": True}
+
+
+@app.post("/consent/withdraw")
+def withdraw_consent(official_id: int, purpose: str):
+    return {"withdrawn": purpose}
+
+
+@app.get("/me/data")
+def data_summary(official_id: int):
+    return {"summary": "the personal data we hold and how it is used"}
+
+
+@app.patch("/me")
+def update_profile(official_id: int):
+    return {"updated": True}
+
+
+@app.delete("/me")
+def delete_account(official_id: int):
+    purge_learner(official_id)
+    return {"erased": True}
+
+
+@app.post("/grievance")
+def grievance(official_id: int, text: str):
+    return {"ticket": "received"}
+
+
+@app.post("/me/nominee")
+def nomination(official_id: int, nominee_name: str):
+    return {"nominated": True}
+
+
+def purge_learner(official_id: int):
+    """Erase a learner's data when the purpose is served (s.8(7))."""
+    return f"DELETE FROM learners WHERE id = {int(official_id)}"
+'''
+PKG = {1: '{"name": "academy-portal", "dependencies": {"react": "18.3.1", "react-ga": "3.3.1", "@segment/analytics-next": "1.70.0"}}',
+       2: '{"name": "academy-portal", "dependencies": {"react": "18.3.1", "react-ga": "3.3.1"}}',
+       3: '{"name": "academy-portal", "dependencies": {"react": "18.3.1"}}'}
+
+
+def write_repo(path: Path, version: int) -> Path:
+    if path.exists():
+        shutil.rmtree(path)
+    (path / "app").mkdir(parents=True)
+    (path / "app" / "main.py").write_text({1: APP_V1, 2: APP_V2, 3: APP_V3}[version], encoding="utf-8")
+    (path / "package.json").write_text(PKG[version] + "\n", encoding="utf-8")
+    (path / "requirements.txt").write_text("fastapi==0.115.0\n" + ("" if version == 1 else "bcrypt==4.2.0\n"), encoding="utf-8")
+    (path / "README.md").write_text(f"# Academy learner portal (fictional demo, version {version})\n", encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------- a small Academy-like database (SQLite fallback)
+def _luhn_card(seed: int) -> str:
+    digits = [4, 1, 1, 1] + [(seed * 7 + i * 3) % 10 for i in range(11)]
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        d = d * 2 if i % 2 == 0 else d
+        total += d - 9 if d > 9 else d
+    digits.append((10 - total % 10) % 10)
+    s = "".join(map(str, digits))
+    return f"{s[:4]} {s[4:8]} {s[8:12]} {s[12:]}"
+
+
+def write_database(path: Path, fixed: bool = False, n: int = 2000) -> Path:
+    """The Academy schema in miniature with the same planted cases (card patterns in claims and logs, queued messages
+    after withdrawal, legacy contacts without dates, an 'otp' column holding a disabled marker). fixed applies the
+    dataset's remediation. Fictional values only."""
+    if path.exists():
+        path.unlink()
+    c = sqlite3.connect(path)
+    c.executescript("""
+    CREATE TABLE officials (id INTEGER PRIMARY KEY, employee_code TEXT UNIQUE, full_name TEXT, email TEXT, mobile TEXT,
+                            created_at DATE, account_status TEXT);
+    CREATE TABLE consent_records (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), purpose TEXT,
+                                  decision TEXT, recorded_at DATE, withdrawn_at DATE);
+    CREATE TABLE notification_queue (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), channel TEXT,
+                                     purpose TEXT, scheduled_at DATE, status TEXT);
+    CREATE TABLE training_claims (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), amount_paise INTEGER,
+                                  payment_reference TEXT, created_at DATE);
+    CREATE TABLE claim_audit_logs (id INTEGER PRIMARY KEY, claim_id INTEGER, event_detail TEXT, created_at DATE);
+    CREATE TABLE legacy_contacts (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), email TEXT, channel TEXT);
+    CREATE TABLE legacy_verification (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), otp TEXT, updated_at DATE);
+    CREATE TABLE login_events (id INTEGER PRIMARY KEY, official_id INTEGER REFERENCES officials(id), ip_address TEXT, logged_at DATE);
+    """)
+    today = date(2026, 12, 1)
+    purpose = "Optional course recommendations"
+    for i in range(1, n + 1):
+        created = (today - timedelta(days=30 + (i * 37) % 1400)).isoformat()
+        c.execute("INSERT INTO officials VALUES (?,?,?,?,?,?,?)",
+                  (i, f"EMP{100000 + i}", f"Learner {i}", f"learner{i}@academy.example", f"98XXXXXX{i % 100:02d}",
+                   created, "Active"))
+        withdrawn = i % 7 == 0
+        c.execute("INSERT INTO consent_records VALUES (?,?,?,?,?,?)",
+                  (i, i, purpose, "Withdrawn" if withdrawn else "Granted", "2025-01-10", "2025-03-01" if withdrawn else None))
+        if i % 5 == 0:
+            status = "Cancelled" if (fixed and withdrawn) else "Queued"
+            c.execute("INSERT INTO notification_queue VALUES (?,?,?,?,?,?)", (i, i, "Email", purpose, "2025-06-01", status))
+        if i % 10 == 0:
+            ref = "DEMO_REFERENCE_ONLY" if fixed or i % 40 else f"Card {_luhn_card(i)}"
+            c.execute("INSERT INTO training_claims VALUES (?,?,?,?,?)", (i, i, 250000, ref, created))
+            detail = "Claim received" if fixed or i % 40 else f"Test payment card {_luhn_card(i)} accepted"
+            c.execute("INSERT INTO claim_audit_logs VALUES (?,?,?,?)", (i, i, detail, created))
+        if i % 25 == 0:
+            c.execute("INSERT INTO legacy_contacts VALUES (?,?,?,?)", (i, i, f"old{i}@academy.example", "Newsletter"))
+            c.execute("INSERT INTO legacy_verification VALUES (?,?,?,?)", (i, i, "DISABLED", created))
+        c.execute("INSERT INTO login_events VALUES (?,?,?,?)", (i, i, f"192.0.2.{i % 250}", "2026-11-20"))
+    c.commit()
+    c.close()
+    return path
+
+
+# ---------------------------------------------------------------- seeding
+def _run(storage, app_mod, src, label_kind, *, when: float, mode="standard", repo=None, db_url=None, site=None,
+         site_settings=None, db_policy=None, initiator="Ravi Kumar"):
+    """One real scan through the engine, stored as an organisation scan of the source and back-dated."""
+    from . import engine, points
+    from .report import run_scan, scan_summary
+    scan_id = uuid.uuid4().hex[:10]
+    storage.create_scan(scan_id, src["target"] if src["kind"] == "repo" else "", src["target"] if src["kind"] == "website" else "",
+                        src["name"], db_label=src["target"] if src["kind"] == "database" else "", source_id=src["id"],
+                        run_kind=label_kind, initiator=initiator, config_version=src["version"], scan_type="org", scan_mode=mode)
+    report = run_scan(repo, None, site, allow_local=True, db_url=db_url, mode=mode, site_settings=site_settings,
+                      db_policy=db_policy, scan_id=scan_id)
+    report.setdefault("meta", {})["scan_type"] = "org"
+    prev = storage.previous_scan(src["target"] if src["kind"] == "repo" else "", src["target"] if src["kind"] == "website" else "",
+                                 when + 1, src["target"] if src["kind"] == "database" else "", "org", "")
+    report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+    app_mod.org_checks(storage.get_scan(scan_id), report)
+    points.snapshot(report, app_mod._assess(report))
+    storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
+                        summary=__import__("json").dumps(scan_summary(report)))
+    storage._exec("UPDATE scans SET created_at=? WHERE id=?", (when, scan_id))
+    return scan_id
+
+
+def _serve_demo_site(port: int):
+    """Serve the app (and so /demo-site/) on the loopback for the website history scans. Daemon thread."""
+    import uvicorn
+    from .app import app
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    for _ in range(50):
+        if server.started:
+            return server
+        time.sleep(0.1)
+    return server
+
+
+def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print) -> dict:
+    os.environ.setdefault("DPDP_DEMO_SITE", "1")
+    if reset:
+        db_file = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
+        if db_file.exists():
+            db_file.unlink()
+    from . import storage, vault
+    import importlib
+    from . import app as app_mod
+    storage = importlib.reload(storage)
+    if storage.list_sources():
+        say("The demo organisation already exists. Use --reset to start again.")
+        return {"skipped": True}
+    d = data_dir()
+    now = time.time()
+    day = 86400
+    storage._exec("UPDATE orgs SET name=? WHERE id='default'", (ORG,))
+    users = {}
+    for sub, name, email, roles in PEOPLE:
+        u, _ = storage.sign_in(sub, email, name, roles)
+        if u["roles"] != roles and sub != "demo-admin":
+            storage.set_user_roles(u["id"], roles, users.get("demo-admin") or u)
+        users[sub] = storage.get_user(u["id"])
+    actor = "Priya Menon"
+    say(f"Organisation: {ORG} · {len(users)} people, one per role")
+
+    portal = storage.product_save("Learner portal", "Website and API where public servants register and learn",
+                                  "Ravi Kumar (Engineering)", actor)
+    records = storage.product_save("Training records", "Learner, consent, claims and notification databases",
+                                   "Priya Menon (DPO)", actor)
+    port = int(os.environ.get("DPDP_DEMO_PORT", "8000"))
+    site_before = storage.save_source(None, "website", "Academy website (before fix)",
+                                      f"http://127.0.0.1:{port}/demo-site/before/", {"accept_journey": True}, actor)
+    site_after = storage.save_source(None, "website", "Academy website (after fix)",
+                                     f"http://127.0.0.1:{port}/demo-site/after/", {"accept_journey": True}, actor)
+    repo_path = write_repo(d / "academy-portal", 3)
+    repo_src = storage.save_source(None, "repo", "Learner portal API", "demo:academy-portal", {}, actor)
+    db_path = write_database(d / "academy-demo.db")
+    sqlite_src = storage.save_source(None, "database", "Academy database (SQLite demo copy)", f"sqlite:///{db_path.name}",
+                                     {"db_kind": "sqlite", "database": db_path.name, "host": "", "port": "", "user": "",
+                                      "consent_links": [CONSENT_LINK]}, actor)
+    storage.add_db_host("127.0.0.1", "Academy PostgreSQL for the demo (portable server, port 55432)", actor)
+    secret = os.environ.get(pg_password_env) or None
+    pg_src = storage.save_source(None, "database", "Academy database (PostgreSQL)", "postgresql://127.0.0.1:55432/academy",
+                                 {"db_kind": "postgresql", "host": "127.0.0.1", "port": "55432", "database": "academy",
+                                  "user": "academy_reader", "consent_links": [CONSENT_LINK]}, actor,
+                                 vault.seal(secret) if secret else None)
+    for sid, prod, owner, team, every in ((site_before, portal, "Ravi Kumar", "Web team", ""),
+                                          (site_after, portal, "Ravi Kumar", "Web team", "weekly"),
+                                          (repo_src, portal, "Dev Singh", "Platform engineering", ""),
+                                          (sqlite_src, records, "Ravi Kumar", "Data platform", ""),
+                                          (pg_src, records, "Ravi Kumar", "Data platform", "weekly")):
+        storage.source_meta(sid, actor, product_id=prod, owner_name=owner, owner_team=team, every=every,
+                            next_at=str(int(now + 7 * day)) if every else "", schedule_uid=users["demo-eng"]["id"] if every else "")
+    say("Products: Learner portal, Training records · 5 sources")
+
+    for cat, purpose, basis, retention, shared, where in REGISTER:
+        if cat in ("CREDENTIAL_FREE",):
+            continue
+        storage.register_save({"category": cat, "purpose": purpose, "basis": basis, "retention": retention,
+                               "shared_with": shared, "collected_at": where}, actor)
+    storage.policy_save("processors", PROCESSORS, actor)
+    storage.policy_save("contacts", {"dpo_name": "Priya Menon", "dpo_email": "dpo@academy.example",
+                                     "grievance_email": "grievance@academy.example",
+                                     "grievance_url": "https://academy.example/grievance", "response_days": 30}, actor)
+    storage.policy_save("breach", {"owner": "Head of Security", "board_report_hours": 72,
+                                   "plan": "Breach response plan v2 (BR-PLAN-2026)", "tested": "2026-09-15"}, actor)
+    storage.policy_save("purposes", [{"purpose": "Course updates and certificates", "notice_version": "v3 (2026-11)", "optional": False},
+                                     {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},
+                                     {"purpose": "Diversity reporting survey", "notice_version": "", "optional": True}], actor)
+    storage.policy_save("children", {"processes_children": "No", "method": ""}, actor)
+    storage.policy_save("sdf", {"status": "No", "notified_on": ""}, actor)
+    plan = ("Breach response plan v2 (fictional demo)\n1. The Head of Security decides that a breach happened.\n"
+            "2. Each affected learner is told without delay (nature, extent, timing, impact, mitigation, contact).\n"
+            "3. The Board is intimated without delay; the detailed report follows within 72 hours (Rule 7(2)(b)).\n"
+            "4. CERT-In is informed within 6 hours where that applies.\n5. Tested in a tabletop exercise on 15 Sep 2026.\n")
+    import hashlib
+    storage.add_evidence({"obligation_id": "B3", "kind": "document", "status": "pending", "title": "Breach response plan v2",
+                          "note": "Owner: Head of Security. Reviewed yearly.", "checklist": [], "filename": "breach-plan-v2.txt",
+                          "media_type": "text/plain", "sha256": hashlib.sha256(plan.encode()).hexdigest(),
+                          "content": plan.encode(), "owner": "Head of Security", "expires_at": time.time() + 365 * day}, actor)
+    say("Data register: 12 categories · 6 processors · contacts · breach plan · consent purposes")
+
+    # history: three real scans per demo source, back-dated, improving over time
+    repo_v = {v: write_repo(d / f"history-portal-v{v}", v) for v in (1, 2, 3)}
+    shared = []  # the latest report of each kind is shared with viewers, read-only (a Compliance Manager's choice)
+    for n, (v, ago) in enumerate(((1, 60), (2, 30), (3, 7))):
+        last = _run(storage, app_mod, storage.get_source(repo_src), "run" if n == 0 else "rescan", when=now - ago * day,
+                    repo=str(repo_v[v]), mode="standard")
+    shared.append(last)
+    for v in (1, 2, 3):
+        shutil.rmtree(repo_v[v], ignore_errors=True)
+    say("Repository history: 3 scans (60, 30 and 7 days ago)")
+    fixed = write_database(d / "history-academy-fixed.db", fixed=True)
+    policy_in = {"retention_days": {"EMAIL": 1095, "NAME": 1095, "PHONE": 1095}, "consent_links": [CONSENT_LINK]}
+    for n, (path, mode, ago) in enumerate(((db_path, "quick", 45), (db_path, "standard", 21), (fixed, "standard", 3))):
+        last = _run(storage, app_mod, storage.get_source(sqlite_src), "run" if n == 0 else "rescan", when=now - ago * day,
+                    db_url=f"sqlite:///{path}", mode=mode, db_policy=policy_in)
+    shared.append(last)
+    fixed.unlink(missing_ok=True)
+    say("Database history: 3 scans (quick, standard, after remediation)")
+    if website:
+        try:
+            server = _serve_demo_site(port)
+            for sid, ver in ((site_before, "before"), (site_after, "after")):
+                src = storage.get_source(sid)
+                for n, (mode, ago) in enumerate((("quick", 50), ("standard", 20), ("standard", 2))):
+                    url = f"http://127.0.0.1:{port}/demo-site/{ver if n else 'before'}/"
+                    last = _run(storage, app_mod, src, "run" if n == 0 else "rescan", when=now - ago * day, site=url,
+                                mode=mode, site_settings={"accept_journey": True})
+                if ver == "after":
+                    shared.append(last)
+            server.should_exit = True
+            say("Website history: 3 scans per website version")
+        except Exception as e:  # Playwright or Chromium missing, or the port is busy
+            say(f"Website history skipped ({type(e).__name__}). Install Chromium with `python -m playwright install "
+                f"chromium`, stop anything on port {port}, then run the seed again with --reset.")
+    for scan_id in shared:
+        storage.set_shared(scan_id, True)
+        storage.audit(actor, "scan.shared", scan_id, "Shared with viewers (demo seed)")
+    say(f"Shared with viewers: {len(shared)} reports (latest repository, database and website after the fix)")
+    say("Done. Start the app with DPDP_DEMO_SITE=1 and open http://127.0.0.1:8000. See docs/demo-script.md.")
+    if not secret:
+        say("Add the Academy PostgreSQL password on the source 'Academy database (PostgreSQL)' (Settings → Password).")
+    return {"sources": [site_before, site_after, repo_src, sqlite_src, pg_src], "products": [portal, records], "shared": shared}

@@ -8,7 +8,7 @@
 <div class="chips noprint" id="cf" role="group" aria-label="Show areas">
 <button type="button" class="chip" aria-pressed="true" data-c="">All ({{ C.total }})</button>
 {% if C.not_met %}<button type="button" class="chip" aria-pressed="false" data-c="fail">Not met ({{ C.not_met }})</button>{% endif %}
-{% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">To review ({{ C.review }})</button>{% endif %}
+{% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">Needs review ({{ C.review }})</button>{% endif %}
 {% if C.met %}<button type="button" class="chip" aria-pressed="false" data-c="pass">Met ({{ C.met }})</button>{% endif %}
 {% if C.unchecked %}<button type="button" class="chip" aria-pressed="false" data-c="na">Not checked ({{ C.unchecked }})</button>{% endif %}
 </div>
@@ -19,9 +19,9 @@
 <details class="crit" id="c-{{ c.key }}" data-c="{{ cs[0] }}"{% if printable or (c.status == 'Not met' and loop.first) %} open{% endif %}>
 <summary>
 <span class="act-st st-{{ cs[0] }}" aria-hidden="true">{{ cs[1] }}</span>
-<span class="crit-t"><b>{{ c.label }}</b><span class="xs muted">{{ c.about }}</span></span>
+<span class="crit-t"><b>{{ c.label }}</b><span class="xs muted">{{ c.about }}</span>{% if c.score is not none or c.effective %}<span class="xs muted">{% if c.score is not none %}Score <b>{{ c.score }}</b>/100 ({{ c.earned }} of {{ c.decided }} points){% endif %}{% if c.score is not none and c.effective %} · {% endif %}{% if c.effective %}{% set dd = (deadlines|selectattr('date','equalto',c.effective)|list) %}Applies from {{ c.effective }}{% if dd and dd[0].days > 0 %} ({{ dd[0].days }} days left){% elif dd %} (in force){% endif %}{% endif %}</span>{% endif %}</span>
 <span class="crit-m">
-<span class="crit-n"><b>{{ c.passed }}</b> of {{ c.scored }} passed{% if c.failed %} · <span class="t-fail">{{ c.failed }} failed</span>{% endif %}{% if c.review %} · <span class="t-warn">{{ c.review }} to review</span>{% endif %}{% if c.untested %} · {{ c.untested }} not checked{% endif %}</span>
+<span class="crit-n"><b>{{ c.passed }}</b> of {{ c.scored }} passed{% if c.failed %} · <span class="t-fail">{{ c.failed }} failed</span>{% endif %}{% if c.review %} · <span class="t-warn">{{ c.review }} need review</span>{% endif %}{% if c.untested %} · {{ c.untested }} not checked{% endif %}</span>
 <span class="crit-bar" aria-hidden="true">{% if c.failed %}<i class="vb-fail" style="flex:{{ c.failed }}"></i>{% endif %}{% if c.review %}<i class="vb-warn" style="flex:{{ c.review }}"></i>{% endif %}{% if c.untested %}<i class="vb-na" style="flex:{{ c.untested }}"></i>{% endif %}{% if c.passed %}<i class="vb-pass" style="flex:{{ c.passed }}"></i>{% endif %}</span>
 </span>
 <span class="pill pill-{{ cs[0] }} crit-pill">{{ c.status }}</span>
@@ -43,6 +43,11 @@
 <p class="xs muted">These areas cannot be seen by a scan. They are met with your organisation's records, never failed by a scan.</p>
 <div class="docs-grid">{% for c in C.documents_only %}<div class="doc-c"><b class="small">{{ c.label }}</b><span class="xs muted">DPDP {{ c.ref }}</span><span class="xs">{{ c.docs_done }} of {{ c.docs|length }} records proved</span></div>{% endfor %}</div>
 </div>{% endif %}
-{% set nc = C.not_covered + (C.documents_only if P.public else []) %}
+{% set NA = (P.checks or [])|selectattr('outcome','equalto','Not Applicable')|rejectattr('section','equalto','website')|list %}
+{% if NA %}<div class="crit-docs" id="not-applicable">
+<h3 class="fh">Does not apply here ({{ NA|length }})</h3>
+{% for why, grp in NA|groupby('evidence.0') %}<p class="small" style="margin-top:6px"><b>{{ grp|map(attribute='issue')|join(' · ') }}</b></p><p class="xs muted"><b>Why:</b> {{ why or 'The rule prerequisite was absent from this scan.' }} Not counted in the score.</p>{% endfor %}
+</div>{% endif %}
+{% set nc = C.not_covered +(C.documents_only if P.public else []) %}
 {% if nc %}<p class="xs muted" style="margin-top:12px"><b>Not covered by this scan:</b> {{ nc|map(attribute='label')|join(', ') }}. A {{ 'repository or database scan' if web else ('website or database scan' if repo else 'website or repository scan') }}, or the organisation's own records, cover{{ 's' if nc|length == 1 }} {{ 'it' if nc|length == 1 else 'them' }}.</p>{% endif %}
 </div>

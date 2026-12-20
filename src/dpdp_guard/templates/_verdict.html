@@ -3,11 +3,11 @@
 {% set TONE = {'bad':'fail','warn':'warn','good':'pass','none':'na'} %}
 <div class="card verdict v-{{ TONE[C.verdict.tone] }}">
 <div class="v-main">
-<div class="lbl">Result</div>
+<div class="lbl">Verdict · {{ C.verdict.label }}</div>
 <h2 class="v-title">{{ C.verdict.text }}</h2>
 {% if C.total %}
-<p class="v-sub"><b>{{ C.met }} of {{ C.total }}</b> areas met{% if C.not_met %} · <b class="t-fail">{{ C.not_met }} not met</b>{% endif %}{% if C.review %} · <b class="t-warn">{{ C.review }} to review</b>{% endif %}{% if C.unchecked %} · {{ C.unchecked }} not checked{% endif %}</p>
-<div class="v-bar" role="img" aria-label="{{ C.met }} met, {{ C.not_met }} not met, {{ C.review }} to review, {{ C.unchecked }} not checked">
+<p class="v-sub"><b>{{ C.met }} of {{ C.total }}</b> areas met{% if C.not_met %} · <b class="t-fail">{{ C.not_met }} not met</b>{% endif %}{% if C.review %} · <b class="t-warn">{{ C.review }} need review</b>{% endif %}{% if C.unchecked %} · {{ C.unchecked }} not checked{% endif %}</p>
+<div class="v-bar" role="img" aria-label="{{ C.met }} met, {{ C.not_met }} not met, {{ C.review }} need review, {{ C.unchecked }} not checked">
 {% if C.not_met %}<span class="vb-fail" style="flex:{{ C.not_met }}"></span>{% endif %}{% if C.review %}<span class="vb-warn" style="flex:{{ C.review }}"></span>{% endif %}{% if C.unchecked %}<span class="vb-na" style="flex:{{ C.unchecked }}"></span>{% endif %}{% if C.met %}<span class="vb-pass" style="flex:{{ C.met }}"></span>{% endif %}
 </div>
 <div class="v-chips">{% for c in C.assessed %}<a class="v-chip vc-{{ {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na'}[c.status] }}" href="#c-{{ c.key }}" data-crit="{{ c.key }}">{{ c.label }}</a>{% endfor %}</div>
@@ -15,20 +15,39 @@
 <p class="xs muted" style="margin-top:10px">{{ P.disclaimer }}</p>
 </div>
 <div class="v-score">
-{% set lvl_c = {'Strong':'var(--pass)','Good':'var(--pass)','Needs improvement':'var(--warn)','High risk':'var(--fail)','Critical attention':'var(--fail)','Limited assessment':'var(--ink-2)'} %}
+{% set X = P.explain %}
+{% set GC = {'A':'var(--pass)','B':'var(--pass)','C':'var(--warn)','D':'var(--fail)','E':'var(--fail)'} %}
 {% if P.score is none %}
-<div class="score-ring" style="--v:0;--c:var(--na)"><div><b>—</b><small>no score</small></div></div>
+<div class="grade grade-na" role="img" aria-label="No score"><b>—</b></div>
 <div class="lbl" style="margin-top:10px">{{ P.name }}</div>
-<p class="xs muted" style="margin-top:4px;max-width:220px">{{ P.reason }}</p>
+<p class="xs muted" style="margin-top:4px;max-width:230px">{{ P.reason }}</p>
+{% elif X.range_only %}{# fewer than half the checks decided: the range is the headline, never one number #}
+<div class="grade grade-range" role="img" aria-label="{{ P.name }}: provisional, could land between {{ X.provisional.low }} and {{ X.provisional.high }} out of 100">
+<span class="g-prov">Provisional</span><span><em>{{ X.headline }}</em>/100</span></div>
+<div class="lbl" style="margin-top:10px">{{ P.name }} · range</div>
+<p class="xs muted" style="margin-top:6px;max-width:240px">{{ X.provisional.text }}</p>
+<p class="xs muted" style="margin-top:6px">{{ X.points }} · <b>Assessment Coverage {{ P.coverage }}%</b> · {{ P.conclusive }} of {{ P.known }} checks gave a clear result</p>
+{% if X.cap %}<p class="xs" style="color:var(--fail);max-width:240px;margin-top:4px"><b>{{ X.cap }}</b></p>{% endif %}
 {% else %}
-{% set sc = 'var(--na)' if P.note else lvl_c.get(P.level, 'var(--na)') %}
-<div class="score-ring" style="--v:{{ P.score }};--c:{{ sc }}" role="img" aria-label="{{ P.name }} {{ P.score }} out of 100"><div><b>{{ P.score }}</b><small>out of 100</small></div></div>
+{% set gc = 'var(--ink-2)' if X.provisional else GC.get(X.grade, 'var(--na)') %}
+<div class="grade" style="--c:{{ gc }}" role="img" aria-label="{{ P.name }}: grade {{ X.grade }}, {{ P.score }} out of 100{% if X.provisional %}, provisional{% endif %}">
+<b>{{ X.grade }}</b><span><em>{{ P.score }}</em>/100</span></div>
 <div class="lbl" style="margin-top:10px">{{ P.name }}</div>
-{% if P.note %}<span class="pill pill-na" style="margin-top:6px" title="{{ P.note }}">Provisional</span>
-{% else %}<b style="color:{{ sc }};font-size:15px;margin-top:2px">{{ P.level }}</b>{% endif %}
-<p class="xs muted" style="margin-top:6px"><b>Assessment Coverage {{ P.coverage }}%</b> · {{ P.conclusive }} of {{ P.known }} checks gave a clear result</p>
-{% if P.note %}<p class="xs muted" style="max-width:230px">{{ P.note }}</p>{% endif %}
-{% if P.capped %}<p class="xs" style="color:var(--fail);max-width:230px">Rating capped at Needs improvement: a Critical or Blocker failure is open.</p>{% endif %}
+{% if X.provisional %}<span class="pill pill-na" style="margin-top:6px">Provisional · could end {{ X.provisional.low }}–{{ X.provisional.high }}</span>
+{% else %}<b style="color:{{ gc }};font-size:15px;margin-top:2px">{{ X.label }}</b>{% endif %}
+<p class="xs muted" style="margin-top:6px">{{ X.points }} · <b>Assessment Coverage {{ P.coverage }}%</b> · {{ P.conclusive }} of {{ P.known }} checks gave a clear result</p>
+{% if X.cap %}<p class="xs" style="color:var(--fail);max-width:240px;margin-top:4px"><b>{{ X.cap }}</b></p>{% endif %}
+{% if X.zero %}<p class="xs muted" style="max-width:240px">{{ X.zero }}</p>{% endif %}
+{% if X.provisional %}<p class="xs muted" style="max-width:240px">{{ X.provisional.text }}</p>{% endif %}
 {% endif %}
+<details class="xs howscore"{% if printable %} open{% endif %}><summary>How this score works</summary>
+<ul>{% for line in X.rules %}<li>{{ line }}</li>{% endfor %}</ul>
+{% if X.formula %}<p><b>This scan:</b> {{ X.formula }}</p>{% endif %}
+{% if X.steps %}<table class="tbl xs"><thead><tr><th>Check</th><th>Result</th><th>Points</th></tr></thead><tbody>
+{% for st in X.steps %}<tr><td><code>{{ st.rule_id }}</code> {{ st.title }}</td><td>{{ st.result }}</td><td>{{ st.earned }} / {{ st.points }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% if X.outstanding %}<p class="muted">Left out until decided: {% for o in X.outstanding %}<code>{{ o.rule_id }}</code> ({{ o.result|lower }}, {{ o.points }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+<p class="muted">Release gate: <b>{{ P.gate.status }}</b> · {{ P.gate.reason }} Model {{ P.version }}, rebuilt from the stored scan.</p>
+</details>
 </div>
 </div>

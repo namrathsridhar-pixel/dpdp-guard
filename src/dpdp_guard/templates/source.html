@@ -29,7 +29,47 @@ document.getElementById('probe').addEventListener('click', async function() {
 <td class="small">{{ {'run':'First run','rescan':'Rescan','retry':'Retry','scheduled':'Scheduled'}.get(r.run_kind, r.run_kind or 'Run') }}{% if r.parent_id %} <span class="faint">of <a href="/scan/{{ r.parent_id }}">{{ r.parent_id }}</a></span>{% endif %}</td>
 <td class="small">{{ r.initiator or '—' }}</td><td class="small">v{{ r.config_version }}</td>
 <td class="small">{% if r.status == 'done' %}{{ 'Incomplete' if r.risk == 'INCOMPLETE' else 'Complete' }}{% elif r.status == 'error' %}<span style="color:var(--fail)">Failed</span>{% else %}Running{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">Not scanned yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}<tr><td colspan="5" class="muted">Not scanned yet. {% if s.kind == 'database' and not s.has_secret %}Add the read-only password under Settings, then Test connection and Run scan.{% elif s.kind == 'database' %}Select Test connection, then Run scan.{% else %}Select Run scan to start the first scan.{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% if change and not change.first %}<div class="card section" id="changes"><h2>What changed since the last scan</h2>
+{% if change.score %}<p class="small">Compliance score {{ change.score[0] }} → <b>{{ change.score[1] }}</b> ({{ '%+d'|format(change.score[1] - change.score[0]) }})</p>{% endif %}
+{% if change.worse %}<h3 class="fh" style="color:var(--fail)">Worse</h3><ul class="small">{% for l in change.worse %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+{% if change.better %}<h3 class="fh" style="color:var(--pass)">Better</h3><ul class="small">{% for l in change.better %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+{% if change.lines %}<h3 class="fh">Other changes</h3><ul class="small">{% for l in change.lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+{% if not (change.worse or change.better or change.lines) %}<p class="small muted">No change in the data found or in any check result.</p>{% endif %}
+</div>{% elif change and change.first %}<div class="card section"><h2>What changed since the last scan</h2><p class="small muted">This is the first completed scan of this source. The next scan will show what changed.</p></div>{% endif %}
+
+{% set scored = trend|selectattr('score', 'number')|list %}
+{% if scored|length > 1 %}<div class="card section"><h2>Trend</h2>
+<div class="trend" role="img" aria-label="Compliance score over the last {{ scored|length }} scans">{% for t in scored %}<a href="/scan/{{ t.id }}" title="{{ t.when }}: {{ t.score }}"><span style="height:{{ [t.score, 4]|max }}%"></span><small>{{ t.score }}</small></a>{% endfor %}</div>
+<style>.trend{display:flex;gap:10px;align-items:flex-end;height:120px;margin-top:10px}.trend a{flex:1;max-width:56px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-decoration:none}.trend span{width:100%;background:var(--brand);border-radius:6px 6px 0 0;display:block}.trend small{font-size:11px;color:var(--muted);margin-top:4px}</style></div>{% endif %}
+
+<div class="card section" id="owner"><h2>Owner and schedule</h2>
+<p class="small muted">Findings for this source go to its owner. {% if s.owner_name %}Owner: <b>{{ s.owner_name }}</b>{% if s.owner_team %} · {{ s.owner_team }}{% endif %}.{% else %}No owner yet.{% endif %}
+{% if s.every %} Rescans {{ s.every }}{% if not schedules_on %} once scheduling is switched on (see below){% endif %}.{% endif %}</p>
+{% if can('source.manage') %}<form method="post" action="/sources/{{ s.id }}/meta" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:8px;align-items:end">
+<div><label for="owner_name" class="xs">Owner (person)</label><input class="input" id="owner_name" name="owner_name" maxlength="120" value="{{ s.owner_name or '' }}"></div>
+<div><label for="owner_team" class="xs">Team</label><input class="input" id="owner_team" name="owner_team" maxlength="120" value="{{ s.owner_team or '' }}"></div>
+<div><label for="product_id" class="xs">Product</label><select class="input" id="product_id" name="product_id"><option value="">No product</option>{% for p in products %}<option value="{{ p.id }}"{% if s.product_id == p.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+<div><label for="every" class="xs">Rescan</label><select class="input" id="every" name="every"><option value="">Only when someone runs it</option><option value="daily"{% if s.every == 'daily' %} selected{% endif %}>Daily</option><option value="weekly"{% if s.every == 'weekly' %} selected{% endif %}>Weekly</option></select></div>
+<div><button class="btn btn-sm">Save</button></div></form>
+<div class="callout {{ 'warn' if s.every and not schedules_on else '' }} small" style="margin-top:10px;display:block">
+{% if schedules_on %}<b>Scheduled rescans are on</b> for this installation. A daily or weekly source is rescanned automatically, as the person who chose the schedule.
+{% else %}<b>Scheduled rescans are off</b> for this installation, so a daily or weekly choice is saved but does not run yet. Scans run only when someone selects Run scan.
+To switch scheduling on, stop the app and start it again with <code>DPDP_SCHEDULES=1</code>.
+Windows PowerShell: <code>$env:DPDP_SCHEDULES="1"; python -m uvicorn dpdp_guard.app:app</code> ·
+macOS or Linux: <code>DPDP_SCHEDULES=1 python -m uvicorn dpdp_guard.app:app</code>.{% endif %}</div>
+{% if not products %}<p class="xs muted" style="margin-top:6px"><a href="/products">Create a product</a> to group this source with its website, repository and databases.</p>{% endif %}{% endif %}
+</div>
+
+{% if s.kind == 'database' %}<div class="card section" id="consent"><h2>Consent links</h2>
+<p class="small muted">Tell DPDP Guard which table records consent withdrawals and which table holds later processing (queues, campaigns, jobs). With a confirmed link, data used after withdrawal is reported as Failed; without one, an automatically detected link is only Needs review. Only table and column names are stored.</p>
+{% set links = s.settings.consent_links or [] %}
+{% if can('source.manage') %}<form method="post" action="/sources/{{ s.id }}/consent-links"><div class="table-wrap"><table class="table compact"><thead><tr><th>Consent table</th><th>Person key</th><th>Withdrawn at</th><th>Processing table</th><th>Processing time</th><th>Purpose column</th></tr></thead><tbody>
+{% for l in links + [{}] %}<tr>{% for k, ph in [('consent_table','consent_records'),('subject','official_id'),('withdrawn_at','withdrawn_at'),('processing_table','notification_queue'),('processing_time','scheduled_at'),('purpose','purpose')] %}<td><input class="input" name="{{ k }}" aria-label="{{ k|replace('_',' ') }}" maxlength="63" value="{{ l[k] or '' }}" placeholder="{{ ph }}"></td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div><button class="btn btn-sm" style="margin-top:8px">Save consent links</button></form>
+{% else %}<ul class="small">{% for l in links %}<li><code>{{ l.consent_table }}.{{ l.withdrawn_at }}</code> → <code>{{ l.processing_table }}.{{ l.processing_time }}</code></li>{% else %}<li class="muted">No confirmed links.</li>{% endfor %}</ul>{% endif %}
+</div>{% endif %}
 
 {% if can('source.manage') %}<details class="card section disclosure" {% if error %}open{% endif %}><summary>Settings</summary>
 <form method="post" action="/sources/{{ s.id }}/edit" style="margin-top:10px">

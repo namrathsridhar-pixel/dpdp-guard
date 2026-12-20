@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from .report import exit_code, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
 
 
 def main():
@@ -26,6 +26,10 @@ def main():
     s.add_argument("--include-possible", action="store_true",
                    help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
     s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
+    s.add_argument("--changed-since", help="PR mode: scan only files changed since this git ref (e.g. origin/main). "
+                                           "Checks that need the whole codebase become Not tested; the gate judges new code")
+    s.add_argument("--policy", help="YAML or JSON with database policy: retention_days {CATEGORY: days} and "
+                                    "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]")
     v = sub.add_parser("verify", help="Verify a signed evidence pack offline")
     v.add_argument("pack")
     v.add_argument("--public-key", help="Signer's public key obtained separately (PEM). Without it only integrity is checked")
@@ -33,7 +37,16 @@ def main():
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
     sub.add_parser("validate-pack", help="Check the rule pack (IDs, references, citations, enums, review status)")
+    dm = sub.add_parser("demo", help="Demo organisation")
+    dms = dm.add_subparsers(dest="demo_cmd", required=True)
+    sd = dms.add_parser("seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history")
+    sd.add_argument("--reset", action="store_true", help="Delete this app's own database first (never a scanned database)")
+    sd.add_argument("--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)")
     a = ap.parse_args()
+    if a.cmd == "demo":
+        from .demo import seed
+        res = seed(reset=a.reset, website=not a.no_website)
+        sys.exit(0 if res else 1)
     if a.cmd == "validate-pack":
         from . import packcheck, rulepack
         try:
@@ -61,7 +74,12 @@ def main():
         return
     if not a.repo and not a.url and not a.db:
         ap.error("give --repo, --url and/or --db")
-    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode)
+    db_policy = None
+    if a.policy:
+        import yaml
+        db_policy = yaml.safe_load(Path(a.policy).read_text(encoding="utf-8")) or {}
+    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode,
+                 db_policy=db_policy, changed_since=a.changed_since)
     answers = {}
     if a.profile:
         import yaml
@@ -75,6 +93,7 @@ def main():
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
     (out / "report.sarif").write_text(json.dumps(to_sarif(r), indent=2), encoding="utf-8")
     (out / "report.html").write_text(render_html(r, printable=True), encoding="utf-8")
+    (out / "summary.md").write_text(pr_summary(r), encoding="utf-8")  # for a pull-request comment
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
     if r["meta"]["run_state"] != "complete":

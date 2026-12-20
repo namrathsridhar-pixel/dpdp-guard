@@ -11,7 +11,8 @@ Status: implemented. It supersedes 06-points.md where the two disagree (owner de
 | Legal requirement | One obligation in the rule pack (S1, N1 …), linked from checks |
 | Finding | Evidence that a check failed or needs review |
 | Data register | The organisation's own list of the personal data it holds and why |
-| Compliance score | 0–100 from automated checks (06-points.md). Register checks do not change it |
+| Compliance score | 0–100 from automated checks (06-points.md). On the organisation's own saved sources it includes the data-register and policy checks (§4) |
+| Public check | Any scan that is not of one of the organisation's own saved sources: DPDP rules only, no register, policy or documents comparison |
 
 ## 2. The 10 criteria (`criteria.py`)
 
@@ -40,6 +41,18 @@ It never says "certified" or "compliant" without qualification, and never shows 
 The Compliance score is always shown. When fewer than 80% of checks gave a clear result it carries a
 **Provisional** label and the note "only X of Y checks gave a clear result". The rating stays "Limited assessment".
 
+The score and the verdict never contradict each other (owner rule, 20 Dec 2026):
+
+- On an **Our organisation** scan of one of the organisation's own saved sources, the data-register checks
+  (REG-001..003) and policy checks (POL-001..007) are scored checks like any rule: their normal severity weights
+  (Blocker and Critical 10, Major 6, Minor 3), the same score formula and the same coverage. They update live when
+  the register or the policy profile changes, and the stored score at scan time includes them.
+- A **Public check** (any other repository or website scan) has DPDP rules only; its score is unchanged.
+- Every criterion status comes from scored checks, so a **Not met** area always has at least one failed scored
+  check. A failed check means the score is below 100 (a fraction below 100 is never shown as 100), and the grade
+  is never A: a failure keeps the grade at B or lower (a Critical or Blocker failure at C). The "How this score
+  works" drawer lists the REG and POL checks with their points. Tested in `tests/test_sharing.py`.
+
 ## 5. Evidence for passed checks
 
 Every passed check shows why it passed. Website rules show the observation. Repo rules show where the
@@ -60,4 +73,7 @@ change is audited. Organisation scans compare it with what they found (categorie
 | REG-002 | Minor | A declared row lacks a purpose, legal basis or retention |
 | REG-003 | Major | A third-party service seen by a scan is not in any "Shared with" |
 
-Public scans are never compared. Results appear under "Personal data inventory" and update when the register changes.
+Only scans of the organisation's own saved sources are compared; public checks never are. Results appear under
+"Personal data inventory", count in the Compliance score (§4) and update when the register changes. A New scan whose
+address matches a saved source (same repository URL or website host) is linked to that source and runs as an
+organisation scan ("Matched to saved source: <name>").

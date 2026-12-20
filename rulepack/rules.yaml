@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.8.0
+version: 1.11.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -95,7 +95,7 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [C3]
-    ref: [s.6(4)]
+    ref: [s.6(4), Rule 3(c)(i)]
     rationale: A missing withdrawal path could leave unwanted processing active. Other channels may exist.
     remediation: Expose a withdraw/revoke-consent API and UI control next to where consent is given.
   - id: CODE-RET-001
@@ -104,7 +104,7 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [R1]
-    ref: [s.8(7)]
+    ref: [s.8(7), Rule 8]
     rationale: Indefinite storage increases the impact of a breach. A separate service may perform deletion.
     remediation: Implement deletion/anonymisation jobs with retention periods per purpose and propagate them to processors. Do not erase before the one-year minimum - Rule 8(3) requires personal data, traffic data and processing logs to be kept for at least one year from processing (Rule 6(1)(e) likewise for security logs), unless another law requires longer.
   - id: CODE-DPR-001
@@ -113,7 +113,7 @@ rules:
     severity: MINOR
     confidence: Possible
     obligations: [P1]
-    ref: [s.11]
+    ref: [s.11, Rule 14(1)]
     rationale: People may struggle to see their records. An export endpoint is one possible channel.
     remediation: Provide an endpoint/self-service page returning the principal's data and processing summary.
   - id: CODE-DPR-002
@@ -122,7 +122,7 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [P2]
-    ref: [s.12]
+    ref: [s.12, Rule 14(1)]
     rationale: Inaccurate or unwanted records could remain in use. Check for a separate rights workflow.
     remediation: Provide update-profile and delete-account/erase-data endpoints.
   - id: CODE-DPR-003
@@ -131,7 +131,7 @@ rules:
     severity: MINOR
     confidence: Possible
     obligations: [D2]
-    ref: [s.8(10), s.13]
+    ref: [s.8(10), s.13, Rule 14(3)]
     rationale: People may lose a complaint channel. An external help desk could handle requests.
     remediation: Provide a grievance submission endpoint with tracking and response SLA (<= 90 days).
   - id: CODE-DPR-004
@@ -140,7 +140,7 @@ rules:
     severity: MINOR
     confidence: Possible
     obligations: [P4]
-    ref: [s.14]
+    ref: [s.14, Rule 14(4)]
     rationale: Nominees may struggle to act for a person. Offline arrangements are possible.
     remediation: Allow principals to register a nominee.
   - id: CODE-CHD-001
@@ -161,6 +161,24 @@ rules:
     ref: [s.9(3)]
     rationale: Profiling children could cause exceptional harm. Coexistence of an SDK and child fields requires review of actual flows.
     remediation: Remove ad/tracking SDKs or ensure they are never loaded for users under 18.
+  - id: CODE-TP-002
+    target: repo
+    title: Personal data sent to a third-party SDK or API
+    severity: MAJOR
+    confidence: Possible
+    obligations: [G2]
+    ref: [s.8(2), s.6(1)]
+    rationale: A personal-data field reaches a call to an analytics SDK, an AI API or an external HTTP endpoint (traced in the syntax tree). The receiver may be a processor under contract, so a person confirms.
+    remediation: Send only what the receiver needs, under a processor contract, and declare it in the data register's Shared with; drop or pseudonymise the field otherwise.
+  - id: CODE-INV-001
+    target: repo
+    title: Where code stores personal data
+    severity: INFO
+    confidence: Possible
+    obligations: []
+    ref: [s.8(1), s.8(7)]
+    rationale: Personal-data fields reaching storage calls (database saves, browser storage, cookies) show where retention and erasure must apply.
+    remediation: Make sure each store has a retention period and an erasure path.
   - id: CODE-TP-001
     target: repo
     title: Third-party analytics / ads / AI SDK in use (data processor)
@@ -190,7 +208,7 @@ rules:
     confidence: Confirmed
     mapping: supporting
     obligations: []
-    ref: [s.8(5)]
+    ref: [s.8(5), Rule 6(1)(a)]
     rationale: Missing response headers weaken defence in depth. Presence alone cannot establish their effectiveness.
     remediation: Add Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options/frame-ancestors.
   - id: WEB-NOT-001
@@ -354,7 +372,7 @@ rules:
     confidence: Confirmed
     mapping: supporting
     obligations: [C1]
-    ref: [s.6(1), s.6(4)]
+    ref: [s.6(1), s.6(4), Rule 3(c)(i)]
     rationale: An unavailable refusal route may pressure visitors to accept unwanted processing.
     remediation: Add a "Reject all" / "Necessary only" button with the same prominence as "Accept".
   - id: WEB-CON-006
@@ -404,9 +422,49 @@ rules:
     confidence: Confirmed
     mapping: supporting
     obligations: [P5]
-    ref: [s.14]
+    ref: [s.14, Rule 14(4)]
     rationale: Missing guidance makes nomination harder to discover. Alternative routes may exist.
     remediation: Explain how to register a nominee.
+  - id: WEB-CON-007
+    target: website
+    title: Withdrawing consent is as easy as giving it
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C3, N3]
+    ref: [s.6(4), Rule 3(c)(i)]
+    rationale: After an approved Accept, the scanner looks for a visible control and counts the steps to a confirmed refusal. A control that sits elsewhere (an account page) cannot be seen, so a missing control is reviewed, never failed.
+    remediation: Keep a visible "Cookie settings" or "Withdraw consent" control on every page (for example in the footer) that reopens the choices with a one-click refusal.
+  - id: WEB-CON-008
+    target: website
+    title: No session recording on pages where people type personal data
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C1]
+    ref: [s.6(1), s.8(2)]
+    rationale: Session-recording services can capture mouse movement and what people type, even before a form is sent. The scanner never types into forms, so it reports the service for a person to check its masking settings and consent.
+    remediation: Remove session recording from pages with personal-data forms, or load it only after consent with every input field masked in the service's settings.
+  - id: WEB-NOT-013
+    target: website
+    title: The notice is available on every page that collects personal data
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [N1]
+    ref: [s.5(1)]
+    rationale: A request for personal data must be accompanied or preceded by the notice. A form page with no link to the notice and no notice wording beside it is reviewed.
+    remediation: Link the privacy notice next to each form that asks for personal data, and state the data and purpose in one line beside it.
+  - id: WEB-NOT-014
+    target: website
+    title: Notice mentions consent managers
+    severity: INFO
+    confidence: Possible
+    mapping: supporting
+    obligations: []
+    ref: [s.6(7), Rule 4]
+    rationale: People may give, manage and withdraw consent through a registered consent manager (from 13 November 2026). Informational only.
+    remediation: If you accept consent through a registered consent manager, say so in the notice and name it.
   - id: WEB-INV-001
     target: website
     title: Form collecting personal data
@@ -464,6 +522,33 @@ rules:
     ref: [s.9(1), Rule 10]
     rationale: Without a linked guardian record it may be difficult to verify authorisation. Check related systems.
     remediation: Record parental consent (method, time, verifier) for every child account, linked to this table.
+  - id: DB-CON-001
+    target: database
+    title: Personal data used after consent was withdrawn
+    severity: MAJOR
+    confidence: Possible
+    obligations: [C4, R1]
+    ref: [s.6(6), s.8(7)(a), Rule 3(c)(i)]
+    rationale: Rows dated after a withdrawal for the same person and purpose show processing continued. A link the scanner detected itself is Likely; a link confirmed on the saved connection is Confirmed.
+    remediation: Stop queued and scheduled processing for that purpose when consent is withdrawn (cancel jobs, filter queues by consent state at send time), and have processors stop too. Then confirm the consent-to-processing link on the saved connection so the check is exact.
+  - id: DB-RET-002
+    target: database
+    title: Personal data kept longer than the declared retention period
+    severity: MAJOR
+    confidence: Possible
+    obligations: [R1]
+    ref: [s.8(7), Rule 8(1)]
+    rationale: Rows older than the period your data register declares for this category suggest erasure is not running. The age column (last activity, update or creation time) may not mark the end of the purpose, so a person confirms.
+    remediation: Run a scheduled erasure or anonymisation job for rows past the declared period, or correct the retention period in the data register if a longer one is lawful.
+  - id: DB-INV-002
+    target: database
+    title: Identifiers you issue to people (employee code, enrolment ID, application number)
+    severity: INFO
+    confidence: Possible
+    obligations: []
+    ref: [s.2(t), Rule 14(5)]
+    rationale: Rule 14(5) treats an identifier issued by the Data Fiduciary (enrolment ID, application reference, customer file number) as identifying the person. It is personal data to declare and protect like any other.
+    remediation: Declare these identifiers in the data register and use them, not names or phone numbers, as the reference in logs and rights requests.
   - id: DB-INV-001
     target: database
     title: Table holding personal data

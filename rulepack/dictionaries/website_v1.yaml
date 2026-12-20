@@ -108,7 +108,34 @@ tracker_categories:
   Yandex Metrica: analytics
   New Relic: unclassified
   PostHog: analytics
+  FullStory: analytics
+  LogRocket: analytics
+  Mouseflow: analytics
+  Smartlook: analytics
+  Contentsquare: analytics
+  Lucky Orange: analytics
+  Inspectlet: analytics
+  Heap: analytics
+  HubSpot Analytics: analytics
+  Intercom: unclassified          # support chat can be necessary; its tracking needs review
+  Pinterest Tag: advertising
+  Snap Pixel: advertising
+  Xandr: advertising
+  Magnite: advertising
+  PubMatic: advertising
+  InMobi: advertising
+  AppsFlyer: advertising
+  Branch: analytics
+  Adjust: analytics
+  OneSignal: unclassified
 optional_categories: [analytics, advertising]
+# Services that record sessions or keystrokes: on a page that collects personal data they can capture what people type
+# (The Markup's Blacklight checks the same behaviour). Names as in tracker_categories.
+session_recording: [Hotjar, Microsoft Clarity, FullStory, LogRocket, Mouseflow, Smartlook, Contentsquare, Lucky Orange,
+  Inspectlet, Yandex Metrica]
+# Rule 3(c)(i): withdrawing must be comparable in ease to giving consent. Steps from any page to a confirmed refusal.
+withdraw_max_steps: 3
+consent_manager_terms: ['consent manager', 'registered consent manager']
 
 challenge_phrases: ['just a moment', 'attention required', 'verify you are human', 'are you a robot', 'captcha', 'access denied']
 sensitive_query_keys: ['token', 'key', 'secret', 'password', 'passwd', 'pwd', 'session', 'sid', 'auth', 'email', 'phone', 'mobile', 'otp', 'code', 'sig', 'signature']

@@ -17,7 +17,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SECTORS = {"dev": ["ecommerce", "health", "finance", "saas"], "heldout": ["education", "government", "recruitment", "children"]}
+SECTORS = {"dev": ["ecommerce", "health", "finance", "saas"], "heldout": ["education", "government", "recruitment", "children"],
+           # bench/blind.py: written before it was run; never used for tuning
+           "blind": ["insurance", "travel", "telecom", "logistics", "media", "agritech"],
+           # patterns seen in public repositories (razorpay-python, frappe/hrms), added with the fix: not blind
+           "realworld": ["opensource"]}
 SPLIT = {s: k for k, v in SECTORS.items() for s in v}
 WORDS = {"ecommerce": ("shopper", "order"), "health": ("patient", "appointment"), "finance": ("customer", "loan"),
          "saas": ("account", "workspace"), "education": ("student", "course"), "government": ("citizen", "scheme"),
@@ -35,6 +39,8 @@ class Scenario:
     evidence: str = ""
     limitation: str = ""
     build: object = field(default=None, repr=False)
+    policy: dict | None = field(default=None, repr=False)  # database policy (retention, confirmed consent links)
+    gitleaks: tuple = ()  # repository: files Gitleaks reports a secret in (the stub stands in for the tool)
 
     @property
     def split(self):
@@ -101,6 +107,36 @@ WEB_POS = {  # rule -> mutation producing a directly observable, high-confidence
     "WEB-CON-005": lambda o: (o["banner"].update(buttons=["accept all", "ok"]),  # no refusal route in any layer
                               o["journeys"].update(reject={"state": "not_run", "reason": "Reject control not found"},
                                                    preferences={"state": "not_run", "reason": "No preferences control"})),
+    "WEB-NOT-001": lambda o: o.update(notice_docs=[]),  # no privacy notice reachable
+    "WEB-CON-002": lambda o: (o["banner"].update(found=False, buttons=[]),  # optional trackers, no consent banner
+                              o["journeys"]["before_choice"].update(services=[_svc()])),
+}
+
+
+def _drop(sentence_start):
+    """Remove one paragraph of the notice: missing wording must be Needs review, never Failed (WS-07)."""
+    def m(o):
+        for d in o["notice_docs"]:
+            d["text"] = "\n\n".join(p for p in d["text"].split("\n\n") if not p.startswith(sentence_start))
+        for pg in o["pages"]:
+            if pg.get("text"):
+                pg["text"] = "\n\n".join(p for p in pg["text"].split("\n\n") if not p.startswith(sentence_start))
+    return m
+
+
+WEB_WORDING = {"WEB-NOT-002": "We collect your name", "WEB-NOT-003": "You can withdraw", "WEB-NOT-004": "You have the right",
+               "WEB-NOT-005": "If you are not satisfied", "WEB-GRV-001": "Our Grievance Officer", "WEB-DPR-004": "You may nominate"}
+def _no_links(o):
+    for pg in o["pages"]:
+        pg["links"], pg["inline_notices"] = [], []
+
+
+WEB_V2 = {  # v2 checks: (clean expected, ambiguous mutation, ambiguous expected); none of them can fail on its own
+    "WEB-CON-007": ("Passed", lambda o: o["journeys"]["withdraw"].update(
+        state="stopped", confirmed=False, reason="No visible control to change or withdraw consent was found on the page"), "Needs Review"),
+    "WEB-CON-008": ("Passed", lambda o: o["journeys"]["before_choice"].update(
+        services=[_svc("Hotjar", "analytics", host="static.hotjar.com")]), "Needs Review"),
+    "WEB-NOT-013": ("Passed", _no_links, "Needs Review"),
 }
 WEB_AMBIG = {  # observations that must stay inconclusive
     "WEB-CON-001": ("Needs Review", lambda o: o["journeys"]["before_choice"].update(services=[_svc("Tag Manager", "unclassified", host="tags.example.net")])),
@@ -120,6 +156,13 @@ def website():
         for rid, (exp, m) in WEB_AMBIG.items():
             out.append(Scenario(f"web-{sector}-{rid}-ambig", "website", sector, rid, exp, limitation="inconclusive by design",
                                 build=_web(m)))
+        for rid, (clean, m, amb) in WEB_V2.items():
+            out.append(Scenario(f"web-{sector}-{rid}-clean", "website", sector, rid, clean, build=_web(lambda o: None)))
+            out.append(Scenario(f"web-{sector}-{rid}-ambig", "website", sector, rid, amb,
+                                limitation="reviewed by a person, never failed", build=_web(m)))
+        for rid, start in WEB_WORDING.items():
+            out.append(Scenario(f"web-{sector}-{rid}-wording", "website", sector, rid, "Needs Review",
+                                limitation="missing wording is reviewed, never failed", build=_web(_drop(start))))
     return out
 
 
@@ -172,6 +215,37 @@ def repository():
 
 
 # ---------------------------------------------------------------- database (SQLite files)
+def syntax_tree():
+    """JS/TS, Java and Go read through tree-sitter (v2 phase 1): logs, weak hashing, flows and endpoints."""
+    out = []
+    for sector in [*SECTORS["dev"], *SECTORS["heldout"]]:
+        who, thing = WORDS[sector]
+        cases = [
+            ("hash-js", "CODE-SEC-004", "Needs Review", {f"web/{thing}Auth.js": f"const crypto = require('crypto');\n"
+             f"function store{who.title()}(password) {{\n  return crypto.createHash('md5').update(password).digest('hex');\n}}\n"}),
+            ("hash-go", "CODE-SEC-004", "Needs Review", {f"internal/{thing}/auth.go": f"package {thing}\n\nimport \"crypto/md5\"\n\n"
+             f"func digest(password string) [16]byte {{\n\treturn md5.Sum([]byte(password))\n}}\n"}),
+            ("hash-etag", "CODE-SEC-004", "Passed", {f"web/{thing}Cache.js": "const crypto = require('crypto');\n"
+             "function etag(fileBuffer) { return crypto.createHash('md5').update(fileBuffer).digest('hex'); }\n"}),
+            ("hash-comment", "CODE-SEC-004", "Passed", {f"src/main/java/{thing.title()}Util.java":
+             f"class {thing.title()}Util {{\n  // never use MessageDigest.getInstance(\"MD5\") for a password\n  String label = \"md5\";\n}}\n"}),
+            ("log-js", "CODE-SEC-002", "Needs Review", {f"web/{thing}.js": f"function notify({who}) {{ logger.info(`sent to ${{{who}.email}}`); }}\n"}),
+            ("log-java", "CODE-SEC-002", "Needs Review", {f"src/main/java/{thing.title()}Service.java":
+             f"class {thing.title()}Service {{ void n(User u) {{ log.info(\"otp to {{}}\", u.getMobileNumber()); }} }}\n"}),
+            ("log-go-masked", "CODE-SEC-002", "Passed", {f"internal/{thing}/notify.go": f"package {thing}\n\n"
+             f"func n(phoneNumber string) {{ log.Printf(\"otp to %s\", maskPhone(phoneNumber)) }}\n"}),
+            ("tp-js", "CODE-TP-002", "Needs Review", {f"web/{thing}Track.js":
+             f"function track({who}) {{ analytics.track('signup', {{ email: {who}.email }}); }}\n"}),
+            ("tp-js-pseudo", "CODE-TP-002", "Passed", {f"web/{thing}Track.js":
+             f"function track({who}) {{ analytics.track('signup', {{ ref: pseudonymousId({who}.id) }}); }}\n"}),
+        ]
+        for k, rid, exp, files in cases:
+            out.append(Scenario(f"repo-{sector}-tree-{k}", "repo", sector, rid, exp,
+                                limitation="" if exp != "Needs Review" else "syntax-tree signal: a person confirms",
+                                build=_repo(files)))
+    return out
+
+
 def _db(sql_rows):
     def build(path: Path):
         import sqlite3
@@ -223,5 +297,81 @@ def database():
     return out
 
 
+def lifecycle():
+    """Consent withdrawal and retention (v2, DB-CON-001 / DB-RET-002). Counts only: no values are read."""
+    from datetime import date, timedelta
+    out = []
+    old = (date.today() - timedelta(days=1500)).isoformat()
+    fresh = (date.today() - timedelta(days=30)).isoformat()
+    for n, sector in enumerate([*SECTORS["dev"], *SECTORS["heldout"]]):
+        who, thing = WORDS[sector]
+        purpose = f"{thing.title()} offers"
+
+        def consent_db(status="Queued", with_purpose=True, queue=f"{thing}_notifications", who=who, purpose=purpose):
+            pc = "purpose TEXT, " if with_purpose else ""
+            pv = (purpose,) if with_purpose else ()
+            return _db([
+                (f"CREATE TABLE {who}_consents (id INTEGER, {who}_id INTEGER, {pc}decision TEXT, recorded_at TEXT, withdrawn_at TEXT)",
+                 [(i, i, *pv, "Withdrawn" if i < 7 else "Granted", "2025-01-01", "2025-02-01" if i < 7 else None) for i in range(20)]),
+                (f"CREATE TABLE {queue} (id INTEGER, {who}_id INTEGER, {pc}scheduled_at TEXT, status TEXT)",
+                 [(i, i, *pv, "2025-03-01", status) for i in range(20)]),
+            ])
+        link = [{"consent_table": f"{who}_consents", "subject": f"{who}_id", "withdrawn_at": "withdrawn_at",
+                 "processing_table": f"{thing}_notifications", "processing_time": "scheduled_at", "purpose": "purpose"}]
+        out += [
+            Scenario(f"db-{sector}-con-confirmed", "database", sector, "DB-CON-001", "Failed", "MAJOR",
+                     "rows dated after withdrawal (count only)", build=consent_db(), policy={"consent_links": link}),
+            Scenario(f"db-{sector}-con-cancelled", "database", sector, "DB-CON-001", "Passed",
+                     build=consent_db(status="Cancelled"), policy={"consent_links": link}),
+            Scenario(f"db-{sector}-con-auto", "database", sector, "DB-CON-001", "Needs Review",
+                     limitation="an automatically detected link is Likely", build=consent_db()),
+            Scenario(f"db-{sector}-con-nopurpose", "database", sector, "DB-CON-001", "Not Tested",
+                     limitation="no shared purpose: no link is inferred", build=consent_db(with_purpose=False)),
+        ]
+
+        def aged(ts, who=who):
+            return _db([(f"CREATE TABLE {who}_profiles (id INTEGER, full_name TEXT, email TEXT, created_at TEXT)",
+                         [(i, f"Name {i}", f"{who}{i}@example.org", ts) for i in range(20)])])
+        out += [
+            Scenario(f"db-{sector}-ret-overdue", "database", sector, "DB-RET-002", "Needs Review",
+                     limitation="the age column may not mark the end of the purpose", build=aged(old),
+                     policy={"retention_days": {"EMAIL": 365}}),
+            Scenario(f"db-{sector}-ret-within", "database", sector, "DB-RET-002", "Passed", build=aged(fresh),
+                     policy={"retention_days": {"EMAIL": 365}}),
+        ]
+    return out
+
+
+def realworld():
+    """Patterns seen scanning public repositories (20 Dec 2026): razorpay-python (an SDK; 38 identifiers in tests/
+    and tests/mocks/; Gitleaks keys in Markdown docs) and frappe/hrms (a Frappe service). Synthetic values only."""
+    rng = random.Random(7000)
+    sdk = {"setup.py": "from setuptools import setup\nsetup(name='acme', packages=['acme'])\n",
+           "acme/customer.py": "class Customer:\n    def create(self, name, email, contact, date_of_birth):\n"
+                               "        return self.client.post('/customers', {'email': email, 'contact': contact})\n"}
+    frappe = {"hrms/api/employee.py": "import frappe\n\n@frappe.whitelist()\ndef update_profile(employee, email, phone):\n"
+                                      "    doc = frappe.get_doc('Employee', employee)\n    doc.personal_email = email\n    doc.save()\n"}
+    cases = [  # (key, rule, expected, files, gitleaks)
+        ("tests-aadhaar", "CODE-SEC-001", "Passed", {"acme/__init__.py": "VERSION = '1.0'\n",
+         "tests/test_customer.py": f"def test_create():\n    assert create(aadhaar='{aadhaar(rng)}')\n"}, ()),
+        ("mocks-json", "CODE-SEC-001", "Passed", {"acme/__init__.py": "VERSION = '1.0'\n",
+         "tests/mocks/fake_customer.json": json.dumps({"contact": f"+91 {phone(rng)}", "pan": pan(rng)}) + "\n"}, ()),
+        ("examples-aadhaar", "CODE-SEC-001", "Passed", {"examples/checkout.py": f"AADHAAR = '{aadhaar(rng)}'\n"}, ()),
+        ("go-test-phone", "CODE-SEC-001", "Passed", {"pkg/customer_test.go": f"package pkg\n\nconst phone = \"+91 {phone(rng)}\"\n"}, ()),
+        ("source-aadhaar", "CODE-SEC-001", "Failed", {**sdk, "acme/defaults.py": f"DEFAULT_AADHAAR = '{aadhaar(rng)}'\n"}, ()),
+        ("docs-key", "CODE-SEC-003", "Passed", {"acme/__init__.py": "VERSION = '1.0'\n",
+         "documents/order.md": "client = acme.Client(auth=('key_id', 'key_secret'))\n"}, ("documents/order.md",)),
+        ("source-key", "CODE-SEC-003", "Failed", {"acme/settings.py": "API_KEY = 'redacted-in-corpus'\n"}, ("acme/settings.py",)),
+        ("sdk-consent", "CODE-CON-001", "Not Applicable", sdk, ()),
+        ("sdk-retention", "CODE-RET-001", "Not Applicable", sdk, ()),
+        ("sdk-access", "CODE-DPR-001", "Not Applicable", sdk, ()),
+        ("frappe-consent", "CODE-CON-001", "Needs Review", frappe, ()),
+        ("frappe-access", "CODE-DPR-001", "Needs Review", frappe, ()),
+    ]
+    return [Scenario(f"repo-opensource-{k}", "repo", "opensource", rid, exp,
+                     limitation="" if exp != "Needs Review" else "absence in one service: a person confirms",
+                     build=_repo(files), gitleaks=leaks) for k, rid, exp, files, leaks in cases]
+
+
 def all_scenarios():
-    return website() + repository() + database()
+    return website() + repository() + database() + lifecycle() + syntax_tree() + realworld()

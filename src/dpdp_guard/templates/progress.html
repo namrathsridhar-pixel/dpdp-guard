@@ -14,16 +14,23 @@
 {% else %}
 <div class="card">
 <div class="scan-site wrap">{{ job.label }}</div>
-<div class="small muted" id="phase"></div><div class="pct-row" hidden><b class="pct" id="pct">{{ percent or 0 }}%</b><span class="muted small" id="eta"></span></div>
-<div hidden class="pbar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent or 0 }}" id="pbar"><i style="width:{{ percent or 0 }}%"></i></div>
+{% if job.matched_source %}<p class="small" id="matched" role="status" style="margin:4px 0 0">Matched to saved source: <b>{{ job.matched_source }}</b>. This runs as an organisation scan of that source, compared with your data register and policy profile.</p>{% endif %}
+<div class="small muted" id="phase"></div><div class="pct-row"><b class="pct" id="pct">{{ percent or 0 }}%</b><span class="muted small" id="eta">Estimating time left…</span></div>
+<div class="pbar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent or 0 }}" id="pbar"><i style="width:{{ percent or 0 }}%"></i></div>
 <div class="muted small" id="count" aria-hidden="true" style="margin-top:10px"></div>
 <div class="card-h" style="margin:4px 0 6px"><h1 style="font-size:21px" id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1><span class="tag" id="el" title="Elapsed time">0s</span></div>
 <p class="muted" id="desc" style="margin-bottom:18px">{{ job.detail or job.activity or ui_step(job.step, 'description', **nm) }}</p>
 <ol class="steps" id="steps">{% for s in steps %}<li data-step="{{ s }}"><span class="ic"></span><span>{{ ui_step(s, 'label') }}</span><span class="st xs muted"></span></li>{% endfor %}</ol>
 <div id="live" class="sr" aria-live="polite"></div>
+<div class="livebox"><div class="card-h" style="margin:0"><h2 style="font-size:16px">Found so far</h2><span class="small muted" id="counters">Nothing yet</span></div>
+<ul id="finds" class="finds"><li class="muted small" id="nofinds">Findings appear here as they are found. The report adds the law, the evidence and the fix.</li></ul></div>
+<p class="small muted">You can leave this page. DPDP Guard tells you when the scan finishes.</p>
 {% if job.db_label %}<p style="margin-top:14px"><button type="button" class="btn btn-sm" id="stopbtn">Stop database scan</button> <span class="muted small" id="stopmsg"></span></p>{% endif %}
 <div class="callout warn" id="lost" hidden style="margin-top:18px"><div class="small"><b>Reconnecting…</b> We lost contact with the server. The scan keeps running; this page will catch up.</div></div>
-<p class="small muted section">The report opens automatically.</p>
+<p class="small muted section">The report opens automatically when the scan is done.</p>
+<style>.livebox{margin-top:16px;border-top:1px solid var(--line-2);padding-top:12px}.finds{list-style:none;padding:0;margin:8px 0 0;max-height:280px;overflow:auto}
+.finds li{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line-2);font-size:13px}.finds li:first-child{border-top:0}
+.finds .w{color:var(--muted);font-size:12px;overflow-wrap:anywhere}</style>
 </div>
 {% endif %}
 </div>
@@ -50,9 +57,26 @@ function paint(cur, log, activity){ log=log||{};
  if(announcement!==last){document.getElementById('live').textContent=announcement;last=announcement;}}
 paint({{ job.step|tojson }}, {{ (job.step_log or {})|tojson }}, {{ (job.detail or job.activity or "")|tojson }});
 let fails=0;
-async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status');if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
- if(j.status==='done'||j.status==='error'){location.reload();return}
- paint(j.step,j.steps,j.activity); document.getElementById('phase').textContent=j.phase || '';}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
+let seen=0;
+const SRC={code:'Code',database:'Database',website:'Website'};
+function addFinds(list){ if(!list||!list.length) return; document.getElementById('nofinds')?.remove();
+ const ul=document.getElementById('finds');
+ for(const f of list){ seen=Math.max(seen,f.n); const li=document.createElement('li');
+  const pill=document.createElement('span'); pill.className='pill pill-'+(f.result==='Failed'?'fail':'warn'); pill.textContent=f.result;
+  const b=document.createElement('b'); b.textContent=f.title;
+  const w=document.createElement('span'); w.className='w'; w.textContent=(SRC[f.source]||f.source)+' · '+f.where;
+  li.append(pill,b,w); ul.prepend(li);} }
+function eta(pct, el){ if(pct<5) return 'Estimating time left…'; const left=Math.max(0,Math.round(el*(100-pct)/pct));
+ return left<60?'Less than a minute left':'About '+Math.round(left/60)+' min left'; }
+async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status?after='+seen);if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
+ if(j.status==='done'||j.status==='error'){DPDPWatch.forget('{{ scan_id }}');location.reload();return}
+ paint(j.step,j.steps,j.activity); document.getElementById('phase').textContent=j.phase || '';
+ document.getElementById('pct').textContent=j.percent+'%'; const bar=document.getElementById('pbar'); bar.setAttribute('aria-valuenow',j.percent); bar.firstElementChild.style.width=j.percent+'%';
+ document.getElementById('eta').textContent=eta(j.percent,j.elapsed);
+ addFinds(j.findings); const c=j.counts||{};
+ if(c.found) document.getElementById('counters').textContent=`${c.found} so far · ${c.failed} failed · ${c.review} need review`;
+}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
+DPDPWatch.add('{{ scan_id }}', {{ job.label|tojson }});
 setTimeout(poll,1500);
 document.getElementById('stopbtn')?.addEventListener('click', async e => { e.target.disabled = true;
  await fetch('/scan/{{ scan_id }}/stop', {method: 'POST'}); document.getElementById('stopmsg').textContent = 'Stopping after the current table. The report will be marked incomplete.'; });

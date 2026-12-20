@@ -42,7 +42,7 @@ def test_one_clean_keyword_check_proves_nothing():
 
 
 def test_rights_keyword_not_triggered_by_unrelated_wording():
-    words = yaml.safe_load((ROOT / "rulepack/dictionaries/website.yaml").read_text())["notice_phrases"]["WEB-NOT-004"]
+    words = yaml.safe_load((ROOT / "rulepack/dictionaries/website.yaml").read_text(encoding="utf-8"))["notice_phrases"]["WEB-NOT-004"]
     assert not any(w in "use the correct browser version." for w in words)
 
 

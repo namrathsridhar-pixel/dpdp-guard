@@ -4,21 +4,21 @@
 {% set lvl_c = {'Strong':'var(--pass)','Good':'var(--pass)','Needs improvement':'var(--warn)','High risk':'var(--fail)','Critical attention':'var(--fail)','Limited assessment':'var(--ink-2)'} %}
 {% set sc_c = lvl_c.get(P.level, 'var(--na)') %}
 {% set SEC_ICON = {'website':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>','code':'<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>','database':'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>'} %}
-{% set STATE = {'fix':('To fix','fail'),'review':('To review','warn'),'untested':('Not checked','na')} %}
+{% set STATE = {'fix':('Failed','fail'),'review':('Needs review','warn'),'untested':('Not tested','na')} %}
 {% set SECNAME = {'website':'Website','code':'Code','database':'Database','register':'Data register'} %}
 {% set can_decide = live and can('finding.not_issue') %}
 
+{% if printable %}{% include "_board.html" %}{% endif %}
 {% include "_verdict.html" %}
+{% if not printable %}{% include "_board.html" %}{% endif %}
 {% set prev = r.comparison or {} %}
 {% if prev.previous_at %}<div class="small section" style="margin-top:12px">
 {% if prev.comparable and prev.score_delta is number and P.score is number and prev.previous_score is number and prev.score_delta == P.score - prev.previous_score %}
-<b>{{ '%+d'|format(prev.score_delta) }} points</b> from {{ prev.previous_score }}/100 · {{ prev.previous_at }}
+{% if prev.score_delta == 0 %}Same score as the previous scan ({{ prev.previous_score }}, {{ prev.previous_at }}){% else %}<b>{{ '%+d'|format(prev.score_delta) }}</b> since the previous scan ({{ prev.previous_score }}, {{ prev.previous_at }}){% endif %}
 {% elif not prev.comparable %}Not comparable · scan scope, version or completion changed.
 {% else %}No score comparison available.{% endif %}
-{% if prev.comparable %} · {{ prev.new|length }} new observations · {{ prev.fixed|length }} fixed{% if prev.not_rechecked %} · {{ prev.not_rechecked|length }} unverified{% endif %}{% endif %}</div>{% endif %}
-<details class="small howpts" {% if printable %}open{% endif %}><summary>Scoring and release gate</summary>
-<p>Release Gate · <b>{{ P.gate.status }}</b> — {{ P.gate.reason }}</p>
-<p>{{ P.earned }} of {{ P.decided }} decided points earned. Only passed and failed checks count. Each control counts once. Critical and Blocker weigh 10, Major 6 and Minor 3. Coverage below 80% withholds the score. Unresolved scope or checks prevent a perfect score. Model {{ P.version }}.</p></details>
+{% if prev.comparable and (prev.new or prev.fixed) %} · {{ prev.new|length }} new · {{ prev.fixed|length }} fixed{% elif prev.comparable %} · no new or fixed observations{% endif %}{% if prev.comparable and prev.not_rechecked %} · {{ prev.not_rechecked|length }} unverified{% endif %}</div>{% endif %}
+
 
 {# ---------- Findings: every check, one list, filtered by result. Each one shows what was found, where, the law and the fix. ---------- #}
 {% set WR = (r.website or {}).get('rules') or {} %}
@@ -27,10 +27,10 @@
 {% set unt = P.todo|selectattr('state','equalto','untested')|list %}
 {% set all_items = open_items + P.passed + unt + infos %}
 {% set JOURNEY = {'before_choice':'Before any cookie choice','reject':'After clicking Reject','accept':'After clicking Accept','preferences':'Preferences panel'} %}
-{% set OUT = {'Excluded':('Dismissed by a reviewer','na'),'Failed':('Problem found','fail'),'Needs Review':('Unsure: a person must look','warn'),'Passed':('Passed','pass'),'Not Tested':('Not checked','na'),'Error':('Could not check','na'),'Not Applicable':('Does not apply','na'),'Informational':('For information','na')} %}
+{% set OUT = {'Excluded':('Dismissed by a reviewer','na'),'Failed':('Failed','fail'),'Needs Review':('Needs review','warn'),'Passed':('Passed','pass'),'Not Tested':('Not tested','na'),'Error':('Could not check','na'),'Not Applicable':('Does not apply','na'),'Informational':('For information','na')} %}
 {% set SORD = {'Failed':0,'Needs Review':1,'Error':2,'Not Tested':3,'Passed':4,'Informational':5,'Not Applicable':6} %}
 {% set ICON = {'fix':('!','fail'),'review':('?','warn'),'done':('✓','pass'),'cleared':('✓','pass'),'untested':('–','na'),'info':('i','na')} %}
-{% set PILL = {'fix':('To fix','fail'),'review':('To review','warn'),'done':('Passed','pass'),'cleared':('Reviewed: not an issue','pass'),'untested':('Not checked','na'),'info':('For information','na')} %}
+{% set PILL = {'fix':('Failed','fail'),'review':('Needs review','warn'),'done':('Passed','pass'),'cleared':('Reviewed: not an issue','pass'),'untested':('Not tested','na'),'info':('For information','na')} %}
 {% set ncount = P.passed|length + open_items|length + unt|length %}
 {% set RES = {} %}{% for x in r.resolutions or [] if x.state in ('pending','approved') %}{% set _ = RES.update({(x.kind, x.rule_id, x.instance_id): x}) %}{% endfor %}
 {% macro resline(x) %}<div class="res res-{{ x.state }}"><b class="xs">{{ {'false_positive':'False positive','not_applicable':'Not applicable'}[x.kind] }} · {{ {'pending':'waiting for an independent reviewer','approved':'approved','rejected':'rejected','withdrawn':'withdrawn'}[x.state] }}</b>
@@ -60,9 +60,10 @@
 <summary><span class="act-st st-{{ ICON[i.state][1] }}" aria-hidden="true">{{ ICON[i.state][0] }}</span>
 <span class="act-t"><b>{{ i.issue if i.state == 'fix' else i.title }}</b>
 <span class="act-m"><span>{{ SECNAME.get(i.section, i.section) }}</span>{% if i.severity and i.state in ('fix','review') %}<span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>{% endif %}<span class="pill pill-{{ PILL[i.state][1] }}">{{ PILL[i.state][0] }}</span>{% if w %}{% set pages = w.instances|map(attribute='page')|select|unique|list %}{% if pages %}<span>{{ pages|length }} page{{ 's' if pages|length != 1 }}</span>{% endif %}{% elif i.count %}<span>{{ i.count }} place{{ 's' if i.count != 1 }}</span>{% endif %}{% if R.ref %}<span class="law">DPDP {{ R.ref|join(', ') }}</span>{% endif %}</span></span>
-{% if i.points %}<span class="small muted" title="Control weight">{{ i.points }} pts</span>{% endif %}</summary>
+{% if i.points %}<span class="small muted" title="Points this check carries in the score">{{ i.points }} points</span>{% endif %}</summary>
 <div class="act-b">
 {% if i.state == 'untested' %}<p class="small"><b>Why it was not checked:</b> {% if w and w.instances %}{{ w.instances[0].limitation or w.instances[0].observed }}{% else %}This part of the scan did not run.{% endif %} It is left out of the score. Rescan to check it.</p>{% endif %}
+{% if i.state == 'review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(i.rule_id, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
 
 <h3 class="fh">What we found</h3>
 {% if w and w.instances %}<div class="ev-list">{% for x in w.instances|sort(attribute='outcome', reverse=false) %}{% set o = OUT.get(x.outcome, (x.outcome, 'na')) %}
@@ -80,7 +81,7 @@
 {% if ms|length > 10 %}<p class="xs muted">{{ ms|length - 10 }} more{% if live %} under <a href="#issues" data-goto="issues">All matches</a>{% endif %}.</p>{% endif %}</div>
 {% elif i.state in ('done','cleared') and i.evidence %}<div class="ev-list">{% for e in i.evidence[:5] %}<div class="ev-i"><div class="ev-top"><span class="pill pill-pass">Passed</span><b class="small">{{ e }}</b></div></div>{% endfor %}</div>
 {% else %}<p class="small muted">{{ ('No match in the sampled values.' if i.section == 'database' else 'No match found in the files read.') if i.state in ('done','cleared') else 'No location recorded.' }}</p>{% endif %}
-{% elif i.evidence %}<div class="ev-list">{% for e in i.evidence[:8] %}<div class="ev-i"><div class="ev-top"><span class="pill pill-{{ 'pass' if i.state == 'done' else 'fail' }}">{{ 'Passed' if i.state == 'done' else 'Gap' }}</span><b class="small">{{ e }}</b></div></div>{% endfor %}</div>
+{% elif i.evidence %}<div class="ev-list">{% for e in i.evidence[:8] %}<div class="ev-i"><div class="ev-top"><span class="pill pill-{{ 'pass' if i.state == 'done' else 'fail' }}">{{ 'Passed' if i.state == 'done' else 'Failed' }}</span><b class="small">{{ e }}</b></div></div>{% endfor %}</div>
 {% else %}<p class="small muted">No detail recorded for this check.</p>{% endif %}
 
 {% set nx = RES.get(('not_applicable', i.rule_id, '')) %}{% if nx %}{{ resline(nx) }}
@@ -94,9 +95,10 @@
 <div class="xs" style="display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">{{ refs(o.ref, printable) }}<span class="muted">{{ o.summary }} · applies from {{ o.effective }}</span>{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">Open requirement {{ o.id }} →</a>{% endif %}</div></div>
 {% else %}{% if R.ref or i.ref %}<div class="xs">{{ refs(R.ref or i.ref, printable) }}</div>{% endif %}{% endfor %}
 {% if R.rationale or i.reason %}<p class="small" style="margin-top:8px"><b>Why it matters:</b> {{ R.rationale or i.reason }}</p>{% endif %}
-{% if i.section == 'register' and live %}<p class="small"><a href="/register">Open the data register →</a></p>{% endif %}
+{% if i.section == 'register' and live %}<p class="small">{% if i.rule_id == 'REG-001' and i.state == 'fix' and can('register.edit') %}{% for d in i.declare or [] %}<a class="btn btn-sm btn-primary" style="margin:0 6px 6px 0" href="/register?focus={{ d.focus }}#declare-{{ d.key|replace('|','-') }}">Declare {{ d.label }}</a>{% endfor %}{% elif i.rule_id.startswith('POL-') %}<a href="/policy">Open the policy profile →</a>{% else %}<a href="/register">Open the data register →</a>{% endif %}</p>{% endif %}
 
 {% if i.state in ('fix','review') and (i.remediation or R.remediation) %}<h3 class="fh">How to fix</h3><p class="small">{{ i.remediation or R.remediation }}</p>
+{% set fx = (fix_snippets or {}).get(i.rule_id) %}{% if fx and i.section == 'code' %}<details class="xs fixex"{% if printable %} open{% endif %}><summary>Fix example{{ 's' if fx|length > 1 }} ({{ fx.keys()|map('title')|join(', ') }})</summary>{% for lang, code in fx.items() %}<div class="xs muted" style="margin-top:6px">{{ lang|title }}</div><pre class="code">{{ code }}</pre>{% endfor %}</details>{% endif %}
 {% if ui_rule(i.rule_id, 'review_hint') and i.state == 'review' %}<p class="small"><b>What to check:</b> {{ ui_rule(i.rule_id, 'review_hint') }}</p>{% endif %}
 <p class="small muted"><b>Verify</b> · {{ {'database':'Check the affected columns directly, then repeat the same sampling mode. A missing match alone cannot prove deletion.', 'website':'Repeat the same journey on the affected page and compare the observed behaviour.', 'code':'Rescan the updated branch and check each affected location in the new commit.'}.get(i.section, 'Repeat this check in the same scope.') }}</p>{% endif %}
 
@@ -104,6 +106,15 @@
 </div></details>
 {% endmacro %}
 {% include "_criteria.html" %}
+{% set SAMP = r.sample_findings or [] %}
+{% if SAMP %}<details class="acc section" id="sample-data"{% if printable %} open{% endif %}><summary><b>Test and sample data ({{ SAMP|length }})</b><span class="muted small">Needs review · not counted in the score</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
+<div class="acc-body"><p class="small why-review" style="margin-top:10px"><b>Why it needs review:</b> {{ SAMP[0].review_reason }}</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th><th>Result</th></tr></thead><tbody>
+{% for f in SAMP[:200] %}{% set e = f.evidence %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }}<div class="muted xs mono">{{ f.rule_id }}</div></td>
+<td>{% if e.file %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}</td>
+<td><span class="pill pill-warn">Needs review</span><div class="xs muted">Test or sample file: not scored</div></td></tr>{% endfor %}</tbody></table></div>
+{% if SAMP|length > 200 %}<p class="xs muted">{{ SAMP|length - 200 }} more in the findings CSV.</p>{% endif %}</div></details>{% endif %}
 <div class="section"><div id="todo">
 {% set decided = (r.review_items or [])|selectattr('decision')|list %}
 {% if decided %}<details class="acc" style="margin-top:14px"{% if printable %} open{% endif %}><summary><b>Reviewed observations ({{ decided|length }})</b><span class="muted small">Decisions on single observations of this scan. Audited.</span></summary>

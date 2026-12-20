@@ -8,6 +8,9 @@ from . import points, rulepack
 from .scanners import website_rules
 
 SEV_ORDER = points.SEV_ORDER
+CONFIDENCE = ("Confirmed", "Likely", "Possible")  # only Confirmed can produce Failed
+SAMPLE_REASON = ("Found in a test, mock, fixture, example or documentation file, where values are usually invented: "
+                 "confirm it is not real data. Not counted in the score.")
 STATUS = {"Passed": "PASS", "Failed": "FAIL", "Needs Review": "REVIEW", "Not Applicable": "NOT_APPLICABLE",
           "Excluded": "EXCLUDED", "Not Tested": "NOT_EVALUATED", "Error": "NOT_EVALUATED", "Informational": "NOT_EVALUATED"}
 
@@ -68,6 +71,8 @@ def _checks(results, rules, findings, muted):
                 outcome, evidence = "Passed", [executed]
             else:
                 outcome = "Not Tested"
+            if outcome == "Not Applicable" and res.get("inapplicable_reasons", {}).get(rid):
+                evidence = [res["inapplicable_reasons"][rid]]  # e.g. a library: consent and rights belong to its users
             if not evidence:
                 if rid == "CODE-SEC-003":
                     evidence = ["Gitleaks did not return a usable result."]
@@ -94,6 +99,8 @@ def evaluate(results, targets=None, suppressed=None, today=None):
                 continue
             fp = fingerprint(rule["id"], tkey, ev)
             finding = {k: rule[k] for k in ("title", "target", "ref", "obligations", "rationale", "remediation", "confidence")}
+            if signal.get("confidence") in CONFIDENCE:  # e.g. an auto-detected link is Likely, a configured one Confirmed
+                finding["confidence"] = signal["confidence"]
             finding.update(rule_id=rule["id"], severity=signal.get("severity") or rule["severity"],
                            evidence=ev, fingerprint=fp, target_key=tkey)
             finding["instance_id"] = signal.get("instance_id") or points.digest([target, rule["id"], ev, len(findings)])
@@ -105,7 +112,17 @@ def evaluate(results, targets=None, suppressed=None, today=None):
             else:
                 findings.append(finding)
     checks = _checks(results, rules, findings, muted)
-    report = {"checks": checks, "findings": findings, "suppressed": muted,
+    # Test and sample data: never Confirmed, never Failed, never in the score. Listed as Needs review on their own.
+    samples = []
+    for target, res in results.items():
+        tkey = target_key(target, targets.get(target))
+        for signal in res.get("sample_signals", ()):
+            rule, ev = rules[signal["rule_id"]], signal["evidence"]
+            samples.append({**{k: rule[k] for k in ("title", "target", "ref", "obligations", "remediation")},
+                            "rule_id": rule["id"], "severity": rule["severity"], "confidence": "Possible",
+                            "outcome": "Needs Review", "evidence": ev, "fingerprint": fingerprint(rule["id"], tkey, ev),
+                            "target_key": tkey, "review_reason": SAMPLE_REASON})
+    report = {"checks": checks, "findings": findings, "suppressed": muted, "sample_findings": samples,
               "rulepack_version": rp["version"], "model_version": points.VERSION, "legal_review": rp["legal_review"]}
     _summarise(report, today or date.today())
     return points.snapshot({**report, "meta": {"run_state": "complete" if results else "failed"}})

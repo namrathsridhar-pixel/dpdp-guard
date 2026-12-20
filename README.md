@@ -11,55 +11,47 @@ short_description: DPDP Act 2023 readiness scanner for code and websites
 
 # DPDP Guard
 
-DPDP Guard scans a **GitHub repository** and/or a **live website** and maps what it finds to India's
-**Digital Personal Data Protection Act, 2023** and **DPDP Rules, 2025**. It shows the result as a dashboard and
-lets you download it as a PDF or JSON report.
+DPDP Guard scans **websites, GitHub repositories and databases** and checks what it finds against India's
+**Digital Personal Data Protection Act, 2023** and the **DPDP Rules, 2025**. It also checks your declared policy
+(data register, processors, retention, contacts, breach plan) against both the law and what the scans find.
 
-> Indicators only. Not legal advice and not a certification of compliance. The obligation mapping is a draft pending legal review.
+> Indicators only. Not legal advice and not a certification of compliance. Mappings are text-verified against the
+> bundled Gazette PDFs and still need privacy counsel's review.
 
-## What it checks
-- **Obligation register:** 52 atomic Data Fiduciary obligations (`rulepack/obligations.yaml`).
-  - 25 are checked automatically (code or website).
-  - 27 are listed as a manual attestation checklist.
-- **Code:**
-  - Personal-data inventory
-  - Real Aadhaar/PAN/card/mobile values (Verhoeff/Luhn validated)
-  - Personal data in logs
-  - Secrets (Gitleaks)
-  - Weak hashing
-  - Tracking/AI SDKs
-  - Rights and consent-withdrawal endpoints
-  - Retention, audit logging, log retention
-  - Child data without age gate
-- **Website:**
-  - Trackers and cookies before consent
-  - Consent banner and pre-ticked boxes
-  - Privacy notice contents: data and purpose, withdrawal, rights, DPO, Data Protection Board
-  - HTTPS and security headers
-  - Forms collecting personal data
+## Try the demo (about 5 minutes)
+```bash
+pip install -e .
+python -m playwright install chromium
+DPDP_DEMO_SITE=1 DPDP_LOCAL_LOGIN=1 dpdp-guard demo seed --reset
+DPDP_DEMO_SITE=1 DPDP_LOCAL_LOGIN=1 python -m uvicorn dpdp_guard.app:app   # http://127.0.0.1:8000
+```
+Windows PowerShell commands and a walk-through for each persona are in [`docs/demo-script.md`](docs/demo-script.md).
 
-## Highlights
-- **Product:**
-  - Risk band, executive summary and "Fix these first"
-  - Countdown to the 13 May 2027 deadline
-  - Scan history and re-scan comparison
-  - Review a single observation per scan. Only authorised reviewers can confirm, dismiss or withdraw it.
-  - Legal-review status shown on every report
-- **Website (V1, `specs/05-website-v1.md`):**
-  - 24 rules, each with an outcome per page, form and journey: Passed, Failed, Needs Review, Not Tested, Error, Not Applicable or Informational. Every result shows what was expected, what was observed and the evidence
-  - Inspects 10 pages by default (1 to 25, the start page included). It reports pages discovered, attempted, inspected, failed, omitted, excluded and blocked
-  - Before-choice, Reject and Preferences journeys, each in its own clean browser session. The Accept journey runs only when approved
-  - Each form's fields are compared with its notice and the linked privacy notice
-  - Website, repository and database scans use the same versioned readiness model. Only complete scans receive scores.
-  - Public HTTPS only: private, local, metadata and IPv6-internal destinations are refused, redirects stay on approved hosts, and query strings are never stored
-- **Developer workflow:**
-  - SARIF export
-  - `--fail-on` quality gate
-  - GitHub Action (`docs/examples/github-workflow.yml`)
-- **Platform:**
-  - SQLite storage (`DPDP_DB`) and worker pool (`DPDP_WORKERS`)
-  - Optional password (`DPDP_PASSWORD`) and rate limit (`DPDP_RATE_PER_HOUR`)
-  - Repo size limit (`DPDP_MAX_REPO_MB`); website page limit and timeouts (`DPDP_MAX_PAGES`, `DPDP_WEB_PAGE_CAP`, `DPDP_WEB_PAGE_TIMEOUT`, `DPDP_WEB_TIME_BUDGET`)
+## What it checks (rule pack 1.10.0: 54 checks, 52 legal requirements)
+The full map is in the app under **What we check**; accuracy per check is under **How we test**.
+
+| Source | How | Examples |
+|---|---|---|
+| Website (28 checks) | A real Chromium browser runs consent journeys in clean sessions: before any choice, Reject, return visit, Accept (approved), withdrawal and preferences. It reads the privacy notice, in HTML or PDF | Trackers before consent; no Reject; pre-ticked boxes; withdrawal as easy as giving consent (Rule 3(c)(i)); notice contents (Rule 3); session recording on form pages; HTTPS |
+| Repository (17 checks) | Reads every file in scope (shown as "N of M files"), the Python syntax tree for logging, Gitleaks for secrets. PR mode: `--changed-since origin/main` | Validated Aadhaar/PAN/card in code; personal data in logs; committed secrets; weak hashing; consent, rights, grievance and erasure endpoints; tracking SDKs; fix examples per language |
+| Database (9 checks) | Four read-only passes: catalogue, statistics, bounded sample, aggregate counts. Statement and lock timeouts | Readable identifiers; identifiers in log and error tables; **data used after consent is withdrawn**; **rows kept past the declared retention**; identifiers you issue (Rule 14(5)); child data without a parental-consent link |
+| Policy (POL-001..007, REG-001..003) | Your data register and policy profile | Undeclared data and processors; processors without contracts; grievance time over 90 days; no 72-hour breach report; children's data without verification |
+
+## How results read
+- **Verdict:** Compliant / Not compliant / Needs decision, for the areas checked.
+- **Compliance score** 0–100 with a **grade A–E**. A Critical or Blocker failure caps the grade at C, and the reason
+  is shown. Below 80% coverage the score is **Provisional**, with the range it can still move within. A 0 is never
+  shown bare, and "How this score works" rebuilds the number from the stored scan.
+- Ten **criteria** (notice, consent, security, retention, rights …), each with a status, a score and an **applies from** date.
+- **Readiness** per product and for the organisation, and the trend across scans.
+- Exports: board PDF (one page for the director, then the detail), findings CSV, JSON, SARIF, and a signed evidence pack.
+- Words are defined once in the app's **Glossary**.
+
+## Why not just ask an AI model?
+It cannot run a browser to see trackers after "Reject"; it cannot read every file and table the same way twice;
+it guesses at Aadhaar numbers instead of validating them; values would have to be pasted into a prompt; and it
+cannot compare your register with your databases. DPDP Guard does all of this deterministically and on your network,
+and publishes its own accuracy on the How we test page: a blind set of 132 cases in six new sectors (measured 20 Dec 2026: 0 false "Failed" results in 66, 0 problems missed in 66) next to the 440-case tuning set.
 
 ## Run locally
 ```bash
@@ -89,9 +81,10 @@ python -m http.server 8766 -d demo/sample-site-banner &     # banner whose Rejec
 DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8766/ --out dpdp-report-banner
 ```
 
-CI quality gate:
+CI release gate:
 ```bash
-dpdp-guard scan --repo . --fail-on CRITICAL      # exit 1 on BLOCKER/CRITICAL findings, 2 if the scan is incomplete; writes report.sarif
+dpdp-guard scan --repo . --mode standard                       # exit 1 Fail, 2 insufficient evidence, 0 Pass; writes report.sarif and summary.md
+dpdp-guard scan --repo . --changed-since origin/main           # pull requests: changed files only (docs/examples/github-pr-gate.yml)
 ```
 
 ## Scan a database
@@ -111,6 +104,10 @@ python demo/sample-db/make_db.py
 ```bash
 dpdp-guard scan --db "sqlite:///demo/sample-db/shop.sqlite" --no-pdf
 ```
+
+Database policy from the command line (retention per category and the consent-to-processing link for DB-CON-001):
+`--policy policy.yaml` with `retention_days: {EMAIL: 1095}` and `consent_links: [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]`.
+In the app, retention comes from the data register and links are confirmed on the saved connection.
 
 The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALLOWED_HOSTS` (comma-separated). Limits: `DPDP_DB_MAX_TABLES` (500), `DPDP_DB_TIME_BUDGET` seconds (600), `DPDP_DB_SAMPLE_ROWS` (100).
 

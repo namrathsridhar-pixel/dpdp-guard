@@ -11,12 +11,17 @@
 {% if user %}<nav class="side-nav">
 <div class="side-h">Scan</div>
 <a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Overview</a>
+{% if not can or can('source.view') or can('scan.run') %}<a href="/products" data-nav="/products">{{ ico('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>') }}Products</a>{% endif %}
 {% if can and can('scan.run') or (user and user.grants) or (can and can('source.view')) %}<a href="/sources" data-nav="/sources">{{ ico('<ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/>') }}Data sources</a>{% endif %}
 {% if can and (can('settings.databases') or can('scan.database')) %}<a href="/settings/databases" data-nav="/settings/databases">{{ ico('<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>') }}Database hosts</a>{% endif %}
 
 
 
-{% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a>{% endif %}
+{% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a><a href="/policy" data-nav="/policy">{{ ico('<path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6z"/><path d="M9 12h6M9 15h4"/>') }}Policy profile</a>{% endif %}
+<div class="side-h">Learn</div>
+<a href="/what-we-check" data-nav="/what-we-check">{{ ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') }}What we check</a>
+<a href="/how-we-test" data-nav="/how-we-test">{{ ico('<path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>') }}How we test</a>
+<a href="/glossary" data-nav="/glossary">{{ ico('<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h6"/>') }}Glossary</a>
 {% if can and (can('audit.view') or can('users.manage')) %}<div class="side-h">Admin</div>{% endif %}
 {% if can and can('users.manage') %}<a href="/admin/users" data-nav="/admin/users">{{ ico('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>') }}Users and access</a>{% endif %}
 {% if can and can('audit.view') %}<a href="/audit" data-nav="/audit">{{ ico('<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>') }}Audit log</a>{% endif %}
@@ -53,5 +58,23 @@
   addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
 })();
 </script>{% endif %}
+{% if not printable %}<div id="dpdp-toasts" class="toasts" aria-live="polite"></div>
+<style>.toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:grid;gap:8px}.toast{background:#0f172a;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:var(--sh-2);font-size:13.5px;max-width:340px}.toast a{color:#c7d2fe;font-weight:600}</style>
+<script>
+/* In-app notice when a scan you started finishes while you are elsewhere in DPDP Guard (brief §11). */
+const DPDPWatch=(()=>{const K='dpdp-watch';const get=()=>{try{return JSON.parse(localStorage.getItem(K)||'{}')}catch(e){return {}}};
+ const put=v=>localStorage.setItem(K,JSON.stringify(v));
+ return {add:(id,label)=>{const w=get();w[id]=label;put(w)},forget:id=>{const w=get();delete w[id];put(w)},get};})();
+(function(){const here=location.pathname;
+ async function check(){const w=DPDPWatch.get();for(const id of Object.keys(w)){if(here==='/scan/'+id)continue;
+  try{const r=await fetch('/scan/'+id+'/status');if(r.status===404){DPDPWatch.forget(id);continue}const j=await r.json();
+   if(j.status==='done'||j.status==='error'){DPDPWatch.forget(id);const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');
+    const msg=document.createElement('span');msg.textContent=(j.status==='done'?'Scan finished: ':'Scan could not finish: ')+(w[id]||'')+' ';
+    const a=document.createElement('a');a.href='/scan/'+id;a.textContent=j.status==='done'?'Open report':'See why';t.append(msg,a);
+    document.getElementById('dpdp-toasts').append(t);setTimeout(()=>t.remove(),20000);
+    if(window.Notification&&Notification.permission==='granted'&&document.hidden){new Notification('DPDP Guard',{body:msg.textContent.trim()})}}}catch(e){}}}
+ if(Object.keys(DPDPWatch.get()).length){check();setInterval(check,8000)}})();
+</script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body></html>

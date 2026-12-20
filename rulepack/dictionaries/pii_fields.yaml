@@ -21,6 +21,9 @@ categories:
   CHILD:     {sensitive: false, label: Child / guardian data, child: true, terms: [guardian, guardian_name, parent_name, parent_email, child_name, is_minor_user, student_name, school_name]}
   GENDER:    {sensitive: false, label: Gender, terms: [gender, sex]}
   DEVICE_ID: {sensitive: false, label: Device / online identifier, terms: [device_id, ip_address, imei, advertising_id, gaid, idfa]}
+  # Rule 14(5): identifiers the organisation issues (employee code, enrolment ID, application number). Matched only
+  # on database text columns (scanners/database.py ISSUED_ID); no code terms, so repository results do not change.
+  ISSUED_ID: {sensitive: false, label: "Identifier you issue (employee code, enrolment ID)", terms: []}
 # Identifiers that contain a term but are NOT personal data
 ignore: [pan_zoom, panel, pandas, company, expand, span, japan, timespan, page, pagination, paginate, usage, image, manage, message, passage, language, stage, storage, package, average, percentage, rotate, email_template, template, cities_list, mobile_layout, is_mobile, mobile_view, address_bar]
 # Identifier parts that indicate UI/config/infra rather than personal data (e.g. MOBILE_BREAKPOINT, SIDEBAR_COOKIE_MAX_AGE)

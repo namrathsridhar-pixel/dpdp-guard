@@ -1,0 +1,24 @@
+# Copy to .github/workflows/dpdp-guard-pr.yml. Scans only the files a pull request changes (like SonarQube's
+# new-code gate), comments the result on the pull request, and fails the check when the release gate fails.
+name: DPDP Guard (pull request)
+on: pull_request
+permissions: {contents: read, pull-requests: write}
+jobs:
+  dpdp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install "git+https://github.com/namrathsridhar-pixel/dpdp-guard@main"
+      - id: scan
+        env: {BASE: "origin/${{ github.base_ref }}"}
+        run: |
+          set +e
+          dpdp-guard scan --repo . --changed-since "$BASE" --out dpdp-report --no-pdf
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+      - env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}
+        run: gh pr comment "$PR" --body-file dpdp-report/summary.md --edit-last || gh pr comment "$PR" --body-file dpdp-report/summary.md
+      - if: steps.scan.outputs.exit == '1'
+        run: exit 1   # release gate failed on new code: block the merge with a required status check

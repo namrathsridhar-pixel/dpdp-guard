@@ -1,0 +1,103 @@
+# Fix examples per language, shown under "How to fix" on code findings (brief §7). Illustrative snippets written for
+# DPDP Guard; adapt to your framework. They never contain real identifiers or secrets.
+CODE-SEC-001:
+  python: |
+    # Before: TEST_AADHAAR = "4987 5632 1010"
+    # After: use synthetic data that fails the Verhoeff checksum, loaded from a fixture file
+    TEST_AADHAAR = "1234 5678 9012"  # invalid checksum by design: never a real person
+  javascript: |
+    // Keep test identifiers out of source; read them from a fixture that is not shipped
+    const testAadhaar = require("./fixtures/synthetic.json").aadhaar;
+CODE-SEC-002:
+  python: |
+    def mask(v: str) -> str:
+        return "*" * max(0, len(v) - 4) + v[-4:]
+    log.info("OTP sent to %s", mask(user.mobile))   # never the full number
+  javascript: |
+    const mask = v => "*".repeat(Math.max(0, v.length - 4)) + v.slice(-4);
+    logger.info({ mobile: mask(user.mobile) }, "OTP sent");
+  java: |
+    log.info("OTP sent to {}", Masker.lastFour(user.getMobile()));
+CODE-SEC-003:
+  python: |
+    import os
+    DB_PASSWORD = os.environ["DB_PASSWORD"]   # from a secret manager or the environment, never committed
+  javascript: |
+    const dbPassword = process.env.DB_PASSWORD; // rotate the leaked value, then purge it from git history
+CODE-SEC-004:
+  python: |
+    import bcrypt
+    hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())   # not hashlib.md5 / sha1
+  javascript: |
+    const argon2 = require("argon2");
+    const hash = await argon2.hash(password);
+  java: |
+    String hash = new BCryptPasswordEncoder().encode(password);
+CODE-SEC-005:
+  python: |
+    from cryptography.fernet import Fernet
+    f = Fernet(os.environ["FIELD_KEY"])
+    record.aadhaar_enc = f.encrypt(aadhaar.encode())   # store encrypted; show only the last 4 digits
+CODE-SEC-006:
+  python: |
+    audit_log = logging.getLogger("audit_log")
+    audit_log.info("record.viewed", extra={"actor": user_id, "record": record_id})   # who saw what, when
+CODE-SEC-007:
+  python: |
+    # logging config: keep logs for one year (Rule 6(1)(e)), then delete
+    handler = TimedRotatingFileHandler("app.log", when="D", backupCount=365)
+CODE-CON-001:
+  python: |
+    class ConsentRecord(Base):
+        official_id = Column(Integer); purpose = Column(String); notice_version = Column(String)
+        decision = Column(String); recorded_at = Column(DateTime); withdrawn_at = Column(DateTime, nullable=True)
+CODE-CON-002:
+  python: |
+    @app.post("/consent/withdraw")
+    def withdraw_consent(user_id: int, purpose: str):
+        consents.withdraw(user_id, purpose)
+        queue.cancel(user_id=user_id, purpose=purpose)   # stop processing too (s.6(6))
+  javascript: |
+    app.post("/consent/withdraw", async (req, res) => {
+      await consents.withdraw(req.user.id, req.body.purpose);
+      await queue.cancel({ userId: req.user.id, purpose: req.body.purpose });
+      res.sendStatus(204);
+    });
+CODE-RET-001:
+  python: |
+    # nightly job: erase learners whose purpose is served (s.8(7), Rule 8)
+    db.execute("DELETE FROM learners WHERE last_activity_at < now() - interval '3 years'")
+CODE-DPR-001:
+  python: |
+    @app.get("/me/data")
+    def data_summary(user=Depends(current_user)):
+        return {"data": summary_of(user), "shared_with": processors_for(user)}   # s.11
+CODE-DPR-002:
+  python: |
+    @app.patch("/me")
+    def correct(update: Profile, user=Depends(current_user)): ...
+    @app.delete("/me")
+    def erase(user=Depends(current_user)): ...   # s.12
+CODE-DPR-003:
+  python: |
+    @app.post("/grievance")
+    def grievance(text: str, user=Depends(current_user)):
+        return tickets.open(user, text, respond_within_days=90)   # Rule 14(3)
+CODE-DPR-004:
+  python: |
+    @app.post("/me/nominee")
+    def nominate(nominee: Nominee, user=Depends(current_user)): ...   # s.14
+CODE-CHD-001:
+  python: |
+    if age(user.date_of_birth) < 18:
+        require_verified_parental_consent(user)   # Rule 10: verify the parent's identity and age first
+CODE-CHD-002:
+  javascript: |
+    // Do not load analytics or ad SDKs in experiences for children (s.9(3))
+    if (!user.isChild) { analytics.load(); }
+CODE-TP-002:
+  javascript: |
+    // Before: analytics.track("signup", { email: user.email, mobile: user.mobile })
+    analytics.track("signup", { userRef: pseudonymousId(user.id) });   // no direct identifiers to third parties
+  python: |
+    requests.post(PARTNER_URL, json={"ref": pseudonymous_id(user.id)})   # send the minimum, under contract

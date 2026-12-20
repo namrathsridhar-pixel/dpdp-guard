@@ -1,0 +1,33 @@
+{% extends "_base.html" %}
+{% block title %}What we check · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>What we check</span></div>{% endblock %}
+{% block head %}<style>
+.cov-k{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:16px}
+.cov-k div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}.cov-k b{font-size:24px;display:block}
+.via{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;margin:0 4px 4px 0;background:var(--na-bg);color:var(--ink-2)}
+.via-Website{background:#e0f2fe;color:#075985}.via-Repository{background:#ede9fe;color:#5b21b6}.via-Database{background:#dcfce7;color:#166534}.via-Documents{background:#fef3c7;color:#92400e}
+.cov td{vertical-align:top}.cov .q{font-size:12px;color:var(--muted);margin-top:4px}
+@media (max-width:900px){.cov-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>{% endblock %}
+{% block content %}
+<h1 class="h1">What we check</h1>
+<p class="muted" style="max-width:760px">For compliance heads and auditors. Every legal requirement of a Data Fiduciary in the DPDP Act 2023 and the DPDP Rules 2025, and how DPDP Guard checks it: by a website, repository or database scan, by your documents, or not at all. Rule pack {{ M.version }} · {{ M.rules }} checks · {{ M.count }} requirements.</p>
+<div class="cov-k">
+<div><b>{{ M.automated }}</b><span class="small muted">of {{ M.count }} requirements have an automated check</span></div>
+<div><b>{{ M.totals['Website scan'] }}</b><span class="small muted">checked on your website</span></div>
+<div><b>{{ M.totals['Repository scan'] }}</b><span class="small muted">checked in your code</span></div>
+<div><b>{{ M.totals['Database scan'] }}</b><span class="small muted">checked in your databases</span></div>
+<div><b>{{ M.totals['Documents'] }}</b><span class="small muted">need your documents</span></div>
+</div>
+<div class="card section"><div class="tbl-wrap"><table class="tbl cov">
+<thead><tr><th>Requirement</th><th>Law</th><th>Checked by</th><th>Checks</th><th>Applies from</th></tr></thead><tbody>
+{% for r in M.rows %}<tr id="{{ r.id }}">
+<td><b>{{ r.summary }}</b><div class="q">{{ r.area_label }} · {{ r.id }}</div></td>
+<td class="small">{{ r.ref }}</td>
+<td>{% for h in r.checked_by %}<span class="via via-{{ h.split(' ')[0] }}">{{ h }}</span>{% endfor %}</td>
+<td class="small">{% for x in r.rules %}<code title="{{ x.title }}">{{ x.id }}</code>{{ ', ' if not loop.last }}{% else %}<span class="muted">—</span>{% endfor %}</td>
+<td class="small">{{ r.effective }}<div class="q">{{ 'In force' if r.in_force else r.days_left ~ ' days left' }}</div></td>
+</tr>{% endfor %}
+</tbody></table></div></div>
+<p class="xs muted section">Mappings are DPDP Guard's own reading of the Gazette texts, verified against the bundled Act and Rules. They are not legal advice. Results never certify compliance.</p>
+{% endblock %}

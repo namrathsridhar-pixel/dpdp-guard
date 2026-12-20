@@ -55,7 +55,9 @@ def test_pack_signed_and_tamper_evident(client, demo, tmp_path):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     other = Ed25519PrivateKey.generate().public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
     assert not pack.verify(data, other)["ok"]
-    assert (tmp_path / "signing-key.pem").stat().st_mode & 0o077 == 0  # private key not readable by others
+    import os
+    if os.name != "nt":  # Windows has no POSIX mode bits: there the user profile's access list protects the key
+        assert (tmp_path / "signing-key.pem").stat().st_mode & 0o077 == 0  # private key not readable by others
 
 
 def test_lost_scope_is_not_a_fix(demo):

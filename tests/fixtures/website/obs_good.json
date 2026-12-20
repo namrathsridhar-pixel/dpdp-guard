@@ -41,7 +41,17 @@
    "title": "Acme Store",
    "forms": [],
    "language_variants": [],
-   "inline_notices": []
+   "inline_notices": [],
+   "links": [
+    {
+     "text": "privacy notice",
+     "href": "https://acme.example/privacy.html"
+    },
+    {
+     "text": "contact",
+     "href": "https://acme.example/contact.html"
+    }
+   ]
   },
   {
    "url": "https://acme.example/privacy.html",
@@ -59,7 +69,17 @@
    "title": "Privacy notice",
    "forms": [],
    "language_variants": [],
-   "inline_notices": []
+   "inline_notices": [],
+   "links": [
+    {
+     "text": "privacy notice",
+     "href": "https://acme.example/privacy.html"
+    },
+    {
+     "text": "contact",
+     "href": "https://acme.example/contact.html"
+    }
+   ]
   },
   {
    "url": "https://acme.example/contact.html",
@@ -77,7 +97,17 @@
    "title": "Contact",
    "forms": [],
    "language_variants": [],
-   "inline_notices": []
+   "inline_notices": [],
+   "links": [
+    {
+     "text": "privacy notice",
+     "href": "https://acme.example/privacy.html"
+    },
+    {
+     "text": "contact",
+     "href": "https://acme.example/contact.html"
+    }
+   ]
   },
   {
    "url": "https://acme.example/signup.html",
@@ -123,7 +153,17 @@
     }
    ],
    "language_variants": [],
-   "inline_notices": []
+   "inline_notices": [],
+   "links": [
+    {
+     "text": "privacy notice",
+     "href": "https://acme.example/privacy.html"
+    },
+    {
+     "text": "contact",
+     "href": "https://acme.example/contact.html"
+    }
+   ]
   }
  ],
  "notice_docs": [
@@ -214,6 +254,18 @@
    "services": [],
    "save_control": "save preferences",
    "persisted": true
+  },
+  "withdraw": {
+   "state": "completed",
+   "reason": "",
+   "control": "cookie settings",
+   "route": "reject all",
+   "steps": 2,
+   "services": [],
+   "requests": 3,
+   "confirmed": true,
+   "third_party_hosts": [],
+   "cookies": []
   }
  },
  "banner": {

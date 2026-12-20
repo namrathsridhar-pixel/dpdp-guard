@@ -47,7 +47,7 @@ def svc(name="Google Analytics", cat="analytics", phase="before_choice"):
 # ---------------------------------------------------------------- AC-14: every rule, three fixtures
 def test_baseline_every_rule_has_a_result_and_passes_or_is_informational():
     r = wr.evaluate(obs())
-    assert set(r["rules"]) == set(wr.WEB_RULES) and len(wr.WEB_RULES) == 24
+    assert set(r["rules"]) == set(wr.WEB_RULES) and len(wr.WEB_RULES) == 28
     for rid, x in r["rules"].items():
         assert x["summary"]["outcome"] in ("Passed", "Informational"), rid
         for i in x["instances"]:
@@ -295,7 +295,7 @@ def test_rule_catalogue_is_consistent():
     ids = [r["id"] for r in rules]
     assert len(ids) == len(set(ids)), "duplicate rule IDs"
     web = {r["id"]: r for r in rules if r["target"] == "website"}
-    assert set(web) == set(wr.WEB_RULES) and len(web) == 24
+    assert set(web) == set(wr.WEB_RULES) and len(web) == 28
     for r in rules:
         assert r["severity"] in ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"), r["id"]
         assert set(r.get("obligations", [])) <= obligations, r["id"]

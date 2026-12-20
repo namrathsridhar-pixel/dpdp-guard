@@ -23,7 +23,7 @@ def test_status_and_verdict():
     assert by["notice"]["status"] == "Not met" and by["notice"]["failed"] == 1
     assert built["verdict"]["tone"] == "bad" and built["verdict"]["text"].startswith("Not compliant in 1 of")
     good = criteria.build([_c("WEB-NOT-001", "Passed")])
-    assert good["verdict"] == {"tone": "good", "text": "All 1 areas checked meet the requirements"}
+    assert good["verdict"] == {"tone": "good", "text": "All 1 areas checked meet the requirements", "label": "Compliant"}
     warn = criteria.build([_c("WEB-NOT-001", "Needs Review")])
     assert warn["verdict"]["tone"] == "warn" and "1 area still needs" in warn["verdict"]["text"]
     assert criteria.build([])["verdict"]["tone"] == "none"
@@ -79,3 +79,13 @@ def test_register_routes_and_roles(env):
                                           follow_redirects=False).status_code in (403, 303)
     c.post(f"/register/{rows[0]['id']}/delete", follow_redirects=False)
     assert st.register_rows(cm.get("org_id", "default")) == []
+
+
+def test_register_sees_identifiers_found_in_database_values():
+    rep = {"meta": {"scan_type": "organisation"}, "inventory": {"database": {"tables": [
+        {"name": "training_claims", "columns": [{"name": "payment_reference", "category": None,
+                                                 "values": {"CARD": {"count": 3, "example": "XXXX-1111"}}}]}]}}}
+    cats, _ = register.observed(rep)
+    assert cats == {"CARD": ["Database · training_claims.payment_reference"]}
+    out = {i["rule_id"]: i for i in register.compare(rep, [])}
+    assert out["REG-001"]["state"] == "fix" and "XXXX" not in " ".join(out["REG-001"]["evidence"])

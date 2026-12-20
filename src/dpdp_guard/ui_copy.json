@@ -74,191 +74,283 @@
  "rules": {
   "CODE-SEC-001": {
    "title": "Possible personal identifier in source code",
-   "review_hint": "Confirm whether the value belongs to a real person or is a test example."
+   "review_hint": "Confirm whether the value belongs to a real person or is a test example.",
+   "review_reason": "The value has a valid identifier format, but code cannot show whether it belongs to a real person or is an example."
   },
   "CODE-SEC-002": {
    "title": "Personal data may be written to logs",
-   "review_hint": "Check what the logging call records at runtime. Remove or mask personal fields before logging, then test with sample data."
+   "review_hint": "Check what the logging call records at runtime. Remove or mask personal fields before logging, then test with sample data.",
+   "review_reason": "A personal-data field name reaches a logging call; what is actually written depends on runtime values the scan cannot see."
   },
   "CODE-SEC-003": {
    "title": "Possible credential in the repository",
-   "review_hint": "Ask the credential owner to verify the match without sharing the value. Follow your incident procedure if it is active."
+   "review_hint": "Ask the credential owner to verify the match without sharing the value. Follow your incident procedure if it is active.",
+   "review_reason": "The text looks like a credential, but the scan cannot tell whether it is live without using it, which it never does."
   },
   "CODE-SEC-004": {
    "title": "MD5 or SHA-1 appears near a sensitive field",
-   "review_hint": "Check what the hash protects and whether it is used for a security decision."
+   "review_hint": "Check what the hash protects and whether it is used for a security decision.",
+   "review_reason": "A weak hash sits near a sensitive field; whether it protects that field or does something harmless needs a person to read the code."
   },
   "CODE-SEC-005": {
    "title": "No masking or encryption code found for sensitive fields",
-   "review_hint": "Check whether the application, a shared library or the storage system protects these fields."
+   "review_hint": "Check whether the application, a shared library or the storage system protects these fields.",
+   "review_reason": "No protection code was found here, but it may live in a shared library, the database or the storage layer outside this repository."
   },
   "CODE-SEC-006": {
    "title": "No access logging found in scanned code",
-   "review_hint": "Check application and infrastructure logs for a sample access event."
+   "review_hint": "Check application and infrastructure logs for a sample access event.",
+   "review_reason": "No access logging was found in the scanned code; it may be done by infrastructure, a gateway or another service."
   },
   "CODE-SEC-007": {
    "title": "No log retention settings found in scanned code",
-   "review_hint": "Check the logging service or deployment configuration for the active retention policy."
+   "review_hint": "Check the logging service or deployment configuration for the active retention policy.",
+   "review_reason": "No log retention setting was found in the code; it is usually set in the logging service or deployment configuration."
   },
   "CODE-CON-001": {
    "title": "No consent record structure found in scanned code",
-   "review_hint": "Check whether a separate service records the notice, purpose and consent choice."
+   "review_hint": "Check whether a separate service records the notice, purpose and consent choice.",
+   "review_reason": "No consent record structure was found; consent may be recorded by another service the scan did not read."
   },
   "CODE-CON-002": {
    "title": "No consent withdrawal route found",
-   "review_hint": "Try withdrawing consent in the product and identify the service that receives the request."
+   "review_hint": "Try withdrawing consent in the product and identify the service that receives the request.",
+   "review_reason": "No withdrawal route was found; withdrawal may be handled by another service, a consent manager or support."
   },
   "CODE-RET-001": {
    "title": "No data deletion logic found in scanned code",
-   "review_hint": "Check scheduled jobs, separate services and storage policies for deletion or retention controls."
+   "review_hint": "Check scheduled jobs, separate services and storage policies for deletion or retention controls.",
+   "review_reason": "No deletion logic was found; deletion may run as a scheduled job, a database policy or in another service."
   },
   "CODE-DPR-001": {
    "title": "No data access or export route found",
-   "review_hint": "Check the user portal and support process for a way to request a copy or summary."
+   "review_hint": "Check the user portal and support process for a way to request a copy or summary.",
+   "review_reason": "No access or export route was found; requests may be handled by another service or a manual support process."
   },
   "CODE-DPR-002": {
    "title": "No correction or deletion route found",
-   "review_hint": "Check how people ask for a correction or deletion, including through support."
+   "review_hint": "Check how people ask for a correction or deletion, including through support.",
+   "review_reason": "No correction or deletion route was found; it may exist in another service or as a manual process."
   },
   "CODE-DPR-003": {
    "title": "No grievance submission route found",
-   "review_hint": "Check whether a help desk or separate service accepts grievances."
+   "review_hint": "Check whether a help desk or separate service accepts grievances.",
+   "review_reason": "No grievance route was found; a help desk or separate service may accept grievances."
   },
   "CODE-DPR-004": {
    "title": "No nomination route found",
-   "review_hint": "Check the account settings and any separate nomination process."
+   "review_hint": "Check the account settings and any separate nomination process.",
+   "review_reason": "No nomination route was found; nomination may be handled elsewhere or not offered in this product."
   },
   "CODE-CHD-001": {
    "title": "Child-related fields found without a clear age or consent check",
-   "review_hint": "Check whether the feature actually handles children’s data and where any age or parent verification happens."
+   "review_hint": "Check whether the feature actually handles children’s data and where any age or parent verification happens.",
+   "review_reason": "Child-related field names were found; whether the feature serves children and checks age needs product knowledge."
   },
   "CODE-CHD-002": {
    "title": "Tracking library and child-related fields found together",
-   "review_hint": "Check whether the library runs in a child’s session and what data it receives. A dependency alone cannot establish this."
+   "review_hint": "Check whether the library runs in a child’s session and what data it receives. A dependency alone cannot establish this.",
+   "review_reason": "A tracking library and child-related fields appear together; whether the library runs in a child's session cannot be seen from code."
   },
   "CODE-TP-001": {
    "title": "Third-party library listed in a dependency file",
-   "review_hint": "Confirm where the library runs and what data it receives before adding it to the data inventory."
+   "review_hint": "Confirm where the library runs and what data it receives before adding it to the data inventory.",
+   "review_reason": "A dependency is declared; what data it receives depends on how the code calls it at runtime."
   },
   "WEB-SEC-001": {
    "title": "A page or form destination uses HTTP",
-   "review_hint": "Check the landing page and the destination of each personal data form."
+   "review_hint": "Check the landing page and the destination of each personal data form.",
+   "review_reason": "An HTTP address was seen; whether personal data actually travels over it depends on how the page is used."
   },
   "WEB-SEC-002": {
    "title": "Some security headers are missing",
-   "review_hint": "Inspect the listed response headers and confirm which protections the page uses."
+   "review_hint": "Inspect the listed response headers and confirm which protections the page uses.",
+   "review_reason": "Some headers are missing; equivalent protections may be applied elsewhere, for example by a proxy or meta tags."
   },
   "WEB-NOT-001": {
    "title": "No privacy notice found on visited pages",
-   "review_hint": "Check the collection screen and linked documents. A short, embedded or differently named notice may have been missed."
+   "review_hint": "Check the collection screen and linked documents. A short, embedded or differently named notice may have been missed.",
+   "review_reason": "No notice was found on the pages visited; it may be on a page the scan did not reach or under another name."
   },
   "WEB-NOT-002": {
    "title": "Data or purpose details unclear in the notice",
-   "review_hint": "Read the notice and check whether it explains which data is collected for each purpose."
+   "review_hint": "Read the notice and check whether it explains which data is collected for each purpose.",
+   "review_reason": "The notice was found, but the wording did not clearly link each data item to a purpose; a person must read it."
   },
   "WEB-NOT-003": {
    "title": "Withdrawal instructions not found in the notice",
-   "review_hint": "Look for wording the scanner may have missed. Test whether the steps lead to a working withdrawal option."
+   "review_hint": "Look for wording the scanner may have missed. Test whether the steps lead to a working withdrawal option.",
+   "review_reason": "The notice did not use wording the scanner recognises for withdrawal; it may be phrased differently."
   },
   "WEB-NOT-004": {
    "title": "Rights instructions not found in the notice",
-   "review_hint": "Check whether a person can find and use the procedure for exercising their rights."
+   "review_hint": "Check whether a person can find and use the procedure for exercising their rights.",
+   "review_reason": "The notice did not use wording the scanner recognises for rights; it may be phrased differently."
   },
   "WEB-NOT-005": {
    "title": "Board complaint instructions not found in the notice",
-   "review_hint": "Read the complaints section and linked procedures for instructions on approaching the Board."
+   "review_hint": "Read the complaints section and linked procedures for instructions on approaching the Board.",
+   "review_reason": "The notice did not mention the Board in words the scanner recognises; it may be phrased differently."
   },
   "WEB-NOT-006": {
    "title": "Notice language tag outside the scanner’s list",
-   "review_hint": "Check the actual text, the language tag and any alternate versions."
+   "review_hint": "Check the actual text, the language tag and any alternate versions.",
+   "review_reason": "The page's language tag is outside the scanner's list; the actual text must be read to judge it."
   },
   "WEB-NOT-007": {
    "title": "Third-party sharing details not found in the notice",
-   "review_hint": "Compare the notice with the recipients that actually receive personal data."
+   "review_hint": "Compare the notice with the recipients that actually receive personal data.",
+   "review_reason": "No sharing details were recognised; they may be phrased differently or in a linked document."
   },
   "WEB-NOT-008": {
    "title": "Retention information not found in the notice",
-   "review_hint": "Check the notice and linked policies for an explanation of how long data is kept."
+   "review_hint": "Check the notice and linked policies for an explanation of how long data is kept.",
+   "review_reason": "No retention wording was recognised; it may be phrased differently or in a linked policy."
   },
   "WEB-NOT-009": {
    "title": "Security information not found in the notice",
-   "review_hint": "Review the notice and any separate description of data safeguards."
+   "review_hint": "Review the notice and any separate description of data safeguards.",
+   "review_reason": "No security wording was recognised; it may be phrased differently or in a separate document."
   },
   "WEB-NOT-010": {
    "title": "Transfer information not found in the notice",
-   "review_hint": "Check whether the service transfers data abroad and where this is explained."
+   "review_hint": "Check whether the service transfers data abroad and where this is explained.",
+   "review_reason": "No transfer wording was recognised; whether data leaves India is not visible from the page."
   },
   "WEB-NOT-011": {
    "title": "Children’s data not mentioned in the detected notice",
-   "review_hint": "Confirm whether the service handles children’s data and check any separate notice for parents."
+   "review_hint": "Confirm whether the service handles children’s data and check any separate notice for parents.",
+   "review_reason": "Children are not mentioned; whether the service handles children's data needs product knowledge."
   },
   "WEB-NOT-012": {
    "title": "No Indian-language option detected on visited pages",
-   "review_hint": "Try the language selector and review translated pages that the scanner may have missed."
+   "review_hint": "Try the language selector and review translated pages that the scanner may have missed.",
+   "review_reason": "No Indian-language option was detected; a selector may load languages the scanner could not open."
   },
   "WEB-CON-001": {
    "title": "Trackers loaded before a consent choice",
-   "review_hint": "Inspect the listed requests in a fresh session. Check what each tracker sends and why it starts before a choice."
+   "review_hint": "Inspect the listed requests in a fresh session. Check what each tracker sends and why it starts before a choice.",
+   "review_reason": "Requests were seen before a choice, but whether each one carries personal data or is strictly necessary needs a person to judge."
   },
   "WEB-CON-002": {
    "title": "Trackers or cookies detected without a visible banner",
-   "review_hint": "Check the first visit in a fresh session, including embedded consent controls and any other choice mechanism."
+   "review_hint": "Check the first visit in a fresh session, including embedded consent controls and any other choice mechanism.",
+   "review_reason": "Trackers were seen without a banner the scanner recognised; consent may be collected another way."
   },
   "WEB-CON-003": {
    "title": "A consent option appears to be preselected",
-   "review_hint": "Open the form in a fresh session. Confirm what the checked option does."
+   "review_hint": "Open the form in a fresh session. Confirm what the checked option does.",
+   "review_reason": "A checked box was found; whether it is a consent choice or a harmless setting needs a person to read the form."
   },
   "WEB-CON-004": {
    "title": "Trackers loaded after Reject and reload",
-   "review_hint": "Repeat the choice in a fresh session, reload and inspect the listed requests."
+   "review_hint": "Repeat the choice in a fresh session, reload and inspect the listed requests.",
+   "review_reason": "Requests were seen after Reject; whether each one carries personal data or is strictly necessary needs a person to judge."
   },
   "WEB-CON-005": {
    "title": "No Reject option detected in the banner",
-   "review_hint": "Check for equivalent wording and test the path for declining optional tracking."
+   "review_hint": "Check for equivalent wording and test the path for declining optional tracking.",
+   "review_reason": "No button with Reject wording was recognised; declining may be offered in other words or in a settings panel."
   },
   "WEB-CON-006": {
    "title": "No preference controls detected in the banner",
-   "review_hint": "Check whether visitors can adjust purposes in the banner or linked settings."
+   "review_hint": "Check whether visitors can adjust purposes in the banner or linked settings.",
+   "review_reason": "No preference controls were recognised; they may be in a linked settings page the scan did not open."
   },
   "WEB-DPO-001": {
    "title": "Privacy contact details not found on visited pages",
-   "review_hint": "Check the notice and contact pages for a working contact that handles privacy questions."
+   "review_hint": "Check the notice and contact pages for a working contact that handles privacy questions.",
+   "review_reason": "No privacy contact was recognised; it may be on a page the scan did not reach or worded differently."
   },
   "WEB-GRV-001": {
    "title": "Grievance instructions not found on visited pages",
-   "review_hint": "Check the support flow and look for alternate wording or a linked grievance form."
+   "review_hint": "Check the support flow and look for alternate wording or a linked grievance form.",
+   "review_reason": "No grievance wording was recognised; it may be on a support page the scan did not reach."
   },
   "WEB-DPR-004": {
    "title": "Nomination instructions not found in the notice",
-   "review_hint": "Check account settings and rights guidance for a nomination process."
+   "review_hint": "Check account settings and rights guidance for a nomination process.",
+   "review_reason": "No nomination wording was recognised; it may be in account settings that need a login."
   },
   "WEB-INV-001": {
    "title": "A form appears to request personal data",
-   "review_hint": "Confirm what the form asks for and where submitted values go."
+   "review_hint": "Confirm what the form asks for and where submitted values go.",
+   "review_reason": "The form's fields look like personal data; what is collected and where it goes needs a person to confirm."
   },
   "DB-SEC-001": {
    "title": "Readable personal identifiers in a database column",
-   "review_hint": "Confirm with the table owner whether the column holds real customer data and how it is protected at rest. The scan cannot verify encryption at rest."
+   "review_hint": "Confirm with the table owner whether the column holds real customer data and how it is protected at rest. The scan cannot verify encryption at rest.",
+   "review_reason": "Readable identifiers were sampled; whether they are real customer data and encrypted at rest cannot be checked from a read-only sample."
   },
   "DB-SEC-002": {
    "title": "Verify protection of a potentially sensitive column",
-   "review_hint": "Check the column's protection in the application or database. The name alone suggests sensitive data; the sample did not confirm readable values."
+   "review_hint": "Check the column's protection in the application or database. The name alone suggests sensitive data; the sample did not confirm readable values.",
+   "review_reason": "The column name suggests sensitive data, but the sampled values did not confirm readable personal data."
   },
   "DB-SEC-003": {
    "title": "Personal identifiers may be stored in log tables",
-   "review_hint": "Check who can read this table and how long rows are kept."
+   "review_hint": "Check who can read this table and how long rows are kept.",
+   "review_reason": "Personal identifiers may sit in a log table; who reads it and how long rows are kept is not in the data."
   },
   "DB-RET-001": {
    "title": "No retention date identified in this table",
-   "review_hint": "Check whether another table or job tracks when these records can be erased."
+   "review_hint": "Check whether another table or job tracks when these records can be erased.",
+   "review_reason": "No retention date column was found; another table or a scheduled job may track when records can be erased."
   },
   "DB-CHD-001": {
    "title": "Child data may be stored without a parental-consent record",
-   "review_hint": "Check whether parental consent is recorded elsewhere and linked to these records."
+   "review_hint": "Check whether parental consent is recorded elsewhere and linked to these records.",
+   "review_reason": "Child data may be present; parental consent may be recorded in another table or system."
   },
   "DB-INV-001": {
    "title": "Table holding personal data",
-   "review_hint": "Confirm the purpose, owner and retention period."
+   "review_hint": "Confirm the purpose, owner and retention period.",
+   "review_reason": "This table holds personal data; its purpose, owner and retention period are not in the data."
+  },
+  "DB-CON-001": {
+   "title": "Personal data used after consent was withdrawn",
+   "review_hint": "Open the processing table with its owner: confirm the rows were sent or are still queued for the withdrawn purpose, then confirm the link on the saved connection so the next scan is exact.",
+   "review_reason": "The consent and processing tables are not linked on this connection, so the scan cannot match withdrawals to use."
+  },
+  "DB-RET-002": {
+   "title": "Personal data kept longer than your declared retention period",
+   "review_hint": "Check whether the age column marks the end of the purpose (for example last activity), and whether a longer period applies by law.",
+   "review_reason": "Rows are older than the declared period; whether the date marks the end of the purpose or a longer legal period applies needs a person."
+  },
+  "DB-INV-002": {
+   "title": "Identifiers you issue to people",
+   "review_hint": "Declare these identifiers in the data register.",
+   "review_reason": "These look like identifiers you issue; whether they are declared depends on your data register."
+  },
+  "WEB-CON-007": {
+   "title": "Withdrawing consent is as easy as giving it",
+   "review_hint": "Look for a cookie settings or withdraw control on every page, and count the clicks to refuse after accepting.",
+   "review_reason": "A withdraw or settings control was not recognised on every page; it may use other wording or a footer link."
+  },
+  "WEB-CON-008": {
+   "title": "Session recording on pages with personal-data forms",
+   "review_hint": "Open the service's settings: are all input fields masked, and does it load only after consent?",
+   "review_reason": "A session recording service loads on a form page; whether it masks inputs is set in its own configuration."
+  },
+  "WEB-NOT-013": {
+   "title": "Privacy notice available where personal data is collected",
+   "review_hint": "Open the form page: is the notice linked or summarised next to the form?",
+   "review_reason": "A notice link near the form was not recognised; it may be summarised in other words or shown on another step."
+  },
+  "WEB-NOT-014": {
+   "title": "Consent manager mentioned in the notice",
+   "review_hint": "Only relevant if you accept consent through a registered consent manager.",
+   "review_reason": "Only relevant if consent is taken through a registered consent manager, which a scan cannot see."
+  },
+  "CODE-TP-002": {
+   "title": "Personal data sent to a third-party SDK or API",
+   "review_hint": "Is the receiver a processor under contract, and does it need this field?",
+   "review_reason": "A personal-data field reaches a third-party call; whether the receiver is a contracted processor is not in the code."
+  },
+  "CODE-INV-001": {
+   "title": "Where code stores personal data",
+   "review_hint": "Each store needs a retention period and an erasure path.",
+   "review_reason": "The code stores personal data here; its purpose and retention period are not in the code."
   }
  },
  "manual_review": {
@@ -423,6 +515,18 @@
    "suggested_evidence": "Transfer inventory and reviewed restrictions",
    "when": "Your organisation or a provider transfers data abroad.",
    "check": "Have the reviewer compare actual routes and recipients with restrictions applicable to the service."
+  },
+  "N7": {
+   "question": "Does your privacy notice stand on its own and read clearly?",
+   "suggested_evidence": "The published notice and a plain-language review record (reviewer, date, readability check)",
+   "when": "You publish a privacy notice.",
+   "check": "Read the notice on its own: it should make sense without other pages and use plain words."
+  },
+  "C5": {
+   "question": "Is every consent request in plain language, with English or Eighth Schedule language options and a contact?",
+   "suggested_evidence": "Screenshots of each consent request by channel, with the language options and contact shown",
+   "when": "You ask people for consent.",
+   "check": "Open each consent request: check the language options, plain wording and the contact shown."
   }
  },
  "other_duty_labels": {
