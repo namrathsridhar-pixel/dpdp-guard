@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from .report import exit_code, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
 
 
 def main():
@@ -26,6 +26,8 @@ def main():
     s.add_argument("--include-possible", action="store_true",
                    help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
     s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
+    s.add_argument("--changed-since", help="PR mode: scan only files changed since this git ref (e.g. origin/main). "
+                                           "Checks that need the whole codebase become Not tested; the gate judges new code")
     s.add_argument("--policy", help="YAML or JSON with database policy: retention_days {CATEGORY: days} and "
                                     "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]")
     v = sub.add_parser("verify", help="Verify a signed evidence pack offline")
@@ -77,7 +79,7 @@ def main():
         import yaml
         db_policy = yaml.safe_load(Path(a.policy).read_text(encoding="utf-8")) or {}
     r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode,
-                 db_policy=db_policy)
+                 db_policy=db_policy, changed_since=a.changed_since)
     answers = {}
     if a.profile:
         import yaml
@@ -91,6 +93,7 @@ def main():
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
     (out / "report.sarif").write_text(json.dumps(to_sarif(r), indent=2), encoding="utf-8")
     (out / "report.html").write_text(render_html(r, printable=True), encoding="utf-8")
+    (out / "summary.md").write_text(pr_summary(r), encoding="utf-8")  # for a pull-request comment
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
     if r["meta"]["run_state"] != "complete":

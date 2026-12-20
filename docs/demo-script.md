@@ -57,9 +57,9 @@ scan's score can differ when you change mode.
 | Source | First scan | Latest scan | What changed |
 |---|---|---|---|
 | Learner portal API | 50 | 99 | Hard-coded secret and Aadhaar removed, MD5 replaced by bcrypt, consent, rights, grievance, erasure and masked logging added. 99, not 100, because checks that need review stay open |
-| Academy database (SQLite copy) | Quick: no score (metadata only) | 0 → 62 | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled. DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
-| Academy website (after fix) | 41 (before the fix) | 87 | Trackers wait for consent; Reject, withdrawal and preferences work; the notice covers purposes, rights, the Board, grievances and nomination. The one remaining failure, plain HTTP, is because the demo runs on your laptop without TLS |
-| Academy website (before fix) | 41 | 41 | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording |
+| Academy database (SQLite copy) | Quick: no score (metadata only) | 0 → 99 | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled; 99, not 100, because DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
+| Academy website (after fix) | 49 (before the fix) | 89 | Trackers wait for consent; Reject, withdrawal and preferences work; the notice covers purposes, rights, the Board, grievances and nomination. The one remaining failure, plain HTTP, is because the demo runs on your laptop without TLS |
+| Academy website (before fix) | 49 | 49 | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording |
 
 **Academy PostgreSQL** (full dataset, 8.2 million rows), saved connection with the consent link confirmed:
 
@@ -80,7 +80,7 @@ After the remediation rescan, the source page shows **What changed since the las
 ### Director / CXO (Meera Iyer), 5 minutes
 1. **Products.** Readiness for the organisation and for each product, the three top risks and the days left until
    13 May 2027.
-2. Open **Learner portal**. The website went from 41 to 87; the API from 50 to 99.
+2. Open **Learner portal**. The website went from 49 to 89; the API from 50 to 99.
 3. **How we test**, then "Why a scanner, not a chat with an AI model": one page that answers "why not just ask an AI".
 
 ### Compliance head / DPO (Priya Menon), 10 minutes

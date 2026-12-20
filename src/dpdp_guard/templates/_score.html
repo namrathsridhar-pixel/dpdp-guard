@@ -8,7 +8,9 @@
 {% set SECNAME = {'website':'Website','code':'Code','database':'Database','register':'Data register'} %}
 {% set can_decide = live and can('finding.not_issue') %}
 
+{% if printable %}{% include "_board.html" %}{% endif %}
 {% include "_verdict.html" %}
+{% if not printable %}{% include "_board.html" %}{% endif %}
 {% set prev = r.comparison or {} %}
 {% if prev.previous_at %}<div class="small section" style="margin-top:12px">
 {% if prev.comparable and prev.score_delta is number and P.score is number and prev.previous_score is number and prev.score_delta == P.score - prev.previous_score %}
@@ -16,9 +18,7 @@
 {% elif not prev.comparable %}Not comparable · scan scope, version or completion changed.
 {% else %}No score comparison available.{% endif %}
 {% if prev.comparable %} · {{ prev.new|length }} new observations · {{ prev.fixed|length }} fixed{% if prev.not_rechecked %} · {{ prev.not_rechecked|length }} unverified{% endif %}{% endif %}</div>{% endif %}
-<details class="small howpts" {% if printable %}open{% endif %}><summary>Scoring and release gate</summary>
-<p>Release Gate · <b>{{ P.gate.status }}</b> — {{ P.gate.reason }}</p>
-<p>{{ P.earned }} of {{ P.decided }} decided points earned. Only passed and failed checks count. Each control counts once. Critical and Blocker weigh 10, Major 6 and Minor 3. Coverage below 80% withholds the score. Unresolved scope or checks prevent a perfect score. Model {{ P.version }}.</p></details>
+
 
 {# ---------- Findings: every check, one list, filtered by result. Each one shows what was found, where, the law and the fix. ---------- #}
 {% set WR = (r.website or {}).get('rules') or {} %}
@@ -97,6 +97,7 @@
 {% if i.section == 'register' and live %}<p class="small">{% if i.rule_id == 'REG-001' and i.state == 'fix' and can('register.edit') %}{% for d in i.declare or [] %}<a class="btn btn-sm btn-primary" style="margin:0 6px 6px 0" href="/register?focus={{ d.focus }}#declare-{{ d.key|replace('|','-') }}">Declare {{ d.label }}</a>{% endfor %}{% elif i.rule_id.startswith('POL-') %}<a href="/policy">Open the policy profile →</a>{% else %}<a href="/register">Open the data register →</a>{% endif %}</p>{% endif %}
 
 {% if i.state in ('fix','review') and (i.remediation or R.remediation) %}<h3 class="fh">How to fix</h3><p class="small">{{ i.remediation or R.remediation }}</p>
+{% set fx = (fix_snippets or {}).get(i.rule_id) %}{% if fx and i.section == 'code' %}<details class="xs fixex"{% if printable %} open{% endif %}><summary>Fix example{{ 's' if fx|length > 1 }} ({{ fx.keys()|map('title')|join(', ') }})</summary>{% for lang, code in fx.items() %}<div class="xs muted" style="margin-top:6px">{{ lang|title }}</div><pre class="code">{{ code }}</pre>{% endfor %}</details>{% endif %}
 {% if ui_rule(i.rule_id, 'review_hint') and i.state == 'review' %}<p class="small"><b>What to check:</b> {{ ui_rule(i.rule_id, 'review_hint') }}</p>{% endif %}
 <p class="small muted"><b>Verify</b> · {{ {'database':'Check the affected columns directly, then repeat the same sampling mode. A missing match alone cannot prove deletion.', 'website':'Repeat the same journey on the affected page and compare the observed behaviour.', 'code':'Rescan the updated branch and check each affected location in the new commit.'}.get(i.section, 'Repeat this check in the same scope.') }}</p>{% endif %}
 

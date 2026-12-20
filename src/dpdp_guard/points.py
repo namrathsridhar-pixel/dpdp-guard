@@ -261,7 +261,8 @@ def explain(P: dict) -> dict:
         if would and RATINGS.index(next(r for r in RATINGS if r[1] == would)) < RATINGS.index((60, CAP)):
             out["cap"] = f"Capped at C: {n}. Fix {'them' if severe != 1 else 'it'} to reach {GRADE[would]} ({would})."
         else:
-            out["cap"] = f"{n.capitalize()}. Fix {'them' if severe != 1 else 'it'} first: no release can pass while it stays open."
+            out["cap"] = (f"{n.capitalize()}. Fix {'them' if severe != 1 else 'it'} first: no release can pass while "
+                          f"{'they stay' if severe != 1 else 'it stays'} open.")
     if score == 0:
         out["zero"] = (f"No check that ran has passed yet: {len(conclusive)} decided "
                        f"check{'s' if len(conclusive) != 1 else ''}, all failed.")

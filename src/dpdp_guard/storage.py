@@ -851,3 +851,8 @@ def due_sources(now=None, org_id="default"):
     rows = db().execute("SELECT id FROM sources WHERE org_id=? AND enabled=1 AND every IN ('daily','weekly') "
                         "AND CAST(COALESCE(NULLIF(next_at,''),'0') AS REAL) <= ?", (org_id, now)).fetchall()
     return [r["id"] for r in rows]
+
+
+def org_name(org_id="default") -> str:
+    r = db().execute("SELECT name FROM orgs WHERE id=?", (org_id,)).fetchone()
+    return r["name"] if r else "My organisation"

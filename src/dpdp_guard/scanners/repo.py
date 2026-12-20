@@ -167,9 +167,23 @@ def _priority(root: Path, p: Path) -> tuple:
     hit = next((i for i, w in enumerate(PRIORITY) if w in rel), len(PRIORITY))
     return (hit, rel.count("/"), rel)
 
-def select_files(root: Path, max_files: int | None):
+def changed_files(path: str, since: str) -> set[str]:
+    """PR mode: files changed between a git ref and HEAD in a local checkout (added, copied, modified, renamed).
+    The ref is passed as a single argument; it never reaches a shell."""
+    if not re.fullmatch(r"[\w./~^@{}-]{1,200}", since or ""):
+        raise ValueError("Use a branch, tag or commit for --changed-since")
+    out = subprocess.run(["git", "-C", path, "diff", "--name-only", "--diff-filter=ACMR", f"{since}...HEAD"],
+                         capture_output=True, text=True, timeout=30)
+    if out.returncode:
+        raise ValueError("Could not compare with that ref. Fetch it first (for example: git fetch origin main)")
+    return {line.strip().replace("\\", "/") for line in out.stdout.splitlines() if line.strip()}
+
+
+def select_files(root: Path, max_files: int | None, only: set[str] | None = None):
     """The files a mode reads, plus how many supported files were left out by its file limit."""
     files = list(iter_files(root))
+    if only is not None:  # PR mode: changed files only
+        files = [p for p in files if p.relative_to(root).as_posix() in only]
     if not max_files or len(files) <= max_files:
         return files, 0
     files.sort(key=lambda p: _priority(root, p))
@@ -271,15 +285,16 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
             out.append((node.lineno, cats))
     return out, True
 
-def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None) -> dict:
+def scan_path(root: Path, progress=lambda m: None, max_files: int | None = None, time_budget_s: int | None = None,
+              only: set[str] | None = None) -> dict:
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
     with ThreadPoolExecutor(max_workers=1) as pool:
         secrets = pool.submit(run_gitleaks, root)
-        return _inspect(root, progress, max_files, time_budget_s, secrets)
+        return _inspect(root, progress, max_files, time_budget_s, secrets, only)
 
 
-def _inspect(root, progress, max_files, time_budget_s, secrets):
+def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
@@ -302,7 +317,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
         if len(signals[rule]) < MAX_PER_RULE:
             signals[rule].append({"rule_id": rule, "evidence": evidence})
 
-    selected, over_limit = select_files(root, max_files)
+    selected, over_limit = select_files(root, max_files, only)
     t0 = time.monotonic()
     timed_out = False
     next_update = t0
@@ -405,7 +420,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
     sensitive = [c for c in inventory if meta[c].get("sensitive")]
     child = "CHILD" in inventory
 
-    truncated = bool(over_limit or timed_out)
+    truncated = bool(over_limit or timed_out or only is not None)  # PR mode cannot prove a control is absent
     passes = {}  # rule -> evidence of a found control (code location), shown as the reason a check passed
     unread = set()  # absence cannot be concluded from part of the codebase: Not Tested, never Failed
 
@@ -474,11 +489,18 @@ def _inspect(root, progress, max_files, time_budget_s, secrets):
         "inventory": {"pii_fields": inv_list, "sdks": sdks},
         "stats": {"scope_hash": digest([sorted(paths), max_files]), "files_limit": max_files, "files_over_limit": over_limit,
                   "timed_out": timed_out, "python_parsed": parsed["python"], "python_parse_failed": parsed["python_failed"],
-                  "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"])},
+                  "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"]),
+                  # honest scope (brief §7): every supported file in scope, read or not
+                  "files_in_scope": len(selected) + over_limit},
     }
 
 def scan_repo(url: str, token: str | None = None, allow_local: bool = False, progress=lambda m: None,
-              max_files: int | None = None, time_budget_s: int | None = None) -> dict:
+              max_files: int | None = None, time_budget_s: int | None = None, changed_since: str | None = None) -> dict:
+    only = None
+    if changed_since:
+        if not (allow_local and os.path.isdir(url)):
+            raise ValueError("--changed-since works on a local checkout (the CI working copy)")
+        only = changed_files(url, changed_since)
     tmp = tempfile.mkdtemp(prefix="dpdp-repo-")
     try:
         dest = os.path.join(tmp, "repo")
@@ -488,7 +510,10 @@ def scan_repo(url: str, token: str | None = None, allow_local: bool = False, pro
             clone(url, token, dest)
         check_size(Path(dest))
         progress("Reading code files")
-        result = scan_path(Path(dest), progress, max_files, time_budget_s)
+        result = scan_path(Path(dest), progress, max_files, time_budget_s, only)
+        if only is not None:
+            result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
+            result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase
         if not (allow_local and os.path.isdir(url)):
             sha = subprocess.check_output(["git", "-C", dest, "rev-parse", "HEAD"], text=True, timeout=10).strip()
             if re.fullmatch(r"[a-f0-9]{40}", sha):

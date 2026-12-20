@@ -357,11 +357,42 @@ def _home(request: Request, form=None, errors=None, status=200):
     plans = {m: {k: modes.plan(m, kinds, public=k == "public", cap_pages=cap)
                  for k, kinds in (("public", ["website"]), ("website", ["website"]), ("repo", ["repo"]),
                                   ("database", ["database"]), ("both", ["website", "repo"]))} for m in modes.MODES}
-    resp = page(request, "index.html", plans=plans, mode_defs=modes.MODES, recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(u), schedules=schedules,
+    start = _start_panel(u, visible)
+    resp = page(request, "index.html", start=start, plans=plans, mode_defs=modes.MODES, recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(u), schedules=schedules,
                 form=form or {}, errors=errors or {}, runnable=runnable, idem=uuid.uuid4().hex, dash=dash,
                 profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
     resp.status_code = status
     return resp
+
+
+def _start_panel(u, visible):
+    """First-run and returning view (brief §11): readiness at a glance, what changed, and an onboarding checklist."""
+    from . import diff
+    org = u.get("org_id", "default")
+    try:
+        entries, _, R = _readiness(u)
+    except Exception:  # a broken historical report must never take the home page down
+        entries, R = [], None
+    changed = None
+    for src in visible:
+        done = [r for r in storage.scans_for_source(src["id"], 5) if r["status"] == "done"]
+        if len(done) >= 2:
+            cur, prev = storage.get_scan(done[0]["id"]), storage.get_scan(done[1]["id"])
+            if cur and prev and isinstance(cur.get("report"), dict) and isinstance(prev.get("report"), dict):
+                d = diff.changes(cur["report"], prev["report"])
+                lines = d["worse"][:2] + d["better"][:2] + d["lines"][:1]
+                if lines:
+                    changed = {"source": src, "scan_id": done[0]["id"], "lines": lines[:4], "score": d["score"]}
+                    break
+    prof = storage.policy_get(org)
+    steps = [("Connect a website, repository or database", bool(visible), "/sources"),
+             ("Run a first scan", bool(entries), "/sources"),
+             ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
+             ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
+             ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
+             ("Group sources into products", bool(storage.products(org)), "/products")]
+    return {"org": storage.org_name(org), "R": R, "changed": changed, "steps": steps,
+            "done": sum(1 for _, ok, _ in steps if ok)}
 
 
 def _dashboard(scans, user=None, sources=(), runnable=()):
@@ -811,6 +842,38 @@ def report_pdf(request: Request, scan_id: str):
     r = _reviewed(row)
     pdf = render_pdf(r)
     return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
+
+
+@app.get("/scan/{scan_id}/findings.csv")
+def findings_csv(request: Request, scan_id: str):
+    """Every check and its result, one row per check, with the law and the fix. Masked evidence only (brief §11)."""
+    import csv
+    import io
+    from . import vocab
+    _need(request, "report.pdf")
+    r = _reviewed(_done(scan_id, request))
+    P = points.compute(r, r.get("assessment"))
+    rules = rulepack.load()["rules"]
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["Check", "Title", "Result", "Severity", "Confidence", "Source", "Where", "Evidence", "Act and Rules",
+                "How to fix", "Points", "Points earned"])
+    by_rule = {}
+    for f in r.get("findings", []):
+        by_rule.setdefault(f["rule_id"], []).append(f)
+    for i in P["checks"]:
+        rule = rules.get(i["rule_id"], {})
+        fs = by_rule.get(i["rule_id"], [])
+        where = "; ".join(sorted({(f["evidence"].get("file") or f["evidence"].get("url") or "") +
+                                  (f":{f['evidence']['line']}" if f["evidence"].get("line") else "") +
+                                  (f" ({f['evidence']['column']})" if f["evidence"].get("column") else "")
+                                  for f in fs})[:20])
+        w.writerow([i["rule_id"], i.get("issue") if i["state"] == "fix" else i.get("title"), vocab.state(i["state"]),
+                    i["severity"].title(), fs[0]["confidence"] if fs else rule.get("confidence", ""), i["section"].title(),
+                    where, " | ".join(str(e) for e in (i.get("evidence") or [])[:3]),
+                    ", ".join(rule.get("ref") or i.get("ref") or []), i.get("remediation") or rule.get("remediation", ""),
+                    i["points"], i["earned"]])
+    return _download(out.getvalue().encode("utf-8-sig"), "text/csv", f"dpdp-guard-{scan_id}-findings.csv")
 
 
 # ---------------- Verifiable packs (Step 19) ----------------

@@ -1,180 +1,86 @@
-# DPDP Guard: handoff for the next AI tool
+# DPDP Guard: handoff
 
 - **Repository:** https://github.com/namrathsridhar-pixel/dpdp-guard
-- **Working branch:** `feat/simple-scoring` (latest commit `41f1895`). Not merged to `main`, and no pull request is open.
-- **Status:** all 167 tests pass (`python -m pytest -q`).
-- **Owner's setup:** Windows PowerShell. Start the app with `uvicorn dpdp_guard.app:app`; set `DPDP_LOCAL_LOGIN=1` to get the role picker on `/login`.
+- **Working branch:** `feat/product-v2`, cut from `feat/criteria-report`. Not merged; nothing is pushed to `main`.
+- **Brief:** `specs/09-product-v2-brief.md`. Research: `specs/10-research.md`. Plan: `specs/11-plan.md`.
+- **Status:** see `docs/verification.md` for the pass/fail table against brief §13 and §14.
+- **Owner's setup:** Windows PowerShell, portable PostgreSQL on port 55432 holding the Academy dataset.
 
 ## 1. What the product is
 
-DPDP Guard is a SonarQube-style scanner. It checks websites, GitHub repositories and databases against India's **Digital Personal Data Protection Act 2023** and the **DPDP Rules 2025**.
+A scanner for websites, GitHub repositories and databases, checked against India's DPDP Act 2023 and DPDP Rules
+2025. It also checks the organisation's declared policy (data register and policy profile) against both the law
+and what the scans find. Every result carries evidence, the Act section and the Rules clause, and the fix. It never
+claims certification, never shows penalty amounts and always keeps the disclaimer.
 
-Its core value is **evidence-based findings, each mapped to the exact legal section, with the fix**. It is sold to everyone: companies, privacy consultants and auditors. It must never claim compliance or certification, and it must never show penalty amounts.
+## 2. Run
 
-## 2. Stack
-
-- FastAPI with Jinja2 templates in `src/dpdp_guard/templates`.
-- SQLite with an additive migration list in `storage.py`.
-- Playwright and Chromium for website scans, Presidio for spotting personal data.
-- Starlette sessions, with Authlib OIDC for login.
-- The rule pack lives in `rulepack/`. Legal requirements are in `obligations.yaml`; website settings are in `dictionaries/website_v1.yaml`.
-- Specs are in `specs/00`–`06`. `06-points.md` is the scoring spec, in plain language.
-
-Key files:
-
-| File | Role |
-|---|---|
-| `src/dpdp_guard/app.py` | Routes, `/scan`, `website_settings`, `SCAN_SIZES`, `progress_pct`, dashboard, visibility helpers |
-| `src/dpdp_guard/points.py` | The single Compliance score |
-| `src/dpdp_guard/auth.py` | Roles and permissions: `can`, `can_source`, `owns_scan`, `can_view_scan` |
-| `src/dpdp_guard/storage.py` | Scans table (`scan_type` column), `list_scans`, `previous_scan`, `latest_scans_per_target` |
-| `src/dpdp_guard/report.py` | Report rendering, `friendly()` progress wording, deadline countdown |
-| `src/dpdp_guard/scanners/website.py` | Browser scan: page discovery, consent journeys (Reject, Accept, Preferences), time budget |
-| `src/dpdp_guard/scanners/website_rules.py` | The 24 website rules (WEB-CON, NOT, SEC, DPO, DPR, GRV …) |
-| `templates/index.html` | First screen: Scan, then History, then Overview |
-| `templates/report.html` | Report tabs: Findings, Website checks, Issues, Legal requirements, Scan evidence |
-| `templates/_score.html`, `_found.html`, `_manual.html` | Score card, "What we found" and deadlines, paperwork checklist |
-| `templates/progress.html` | Progress screen: percentage, bar and time left |
-
-## 3. Product decisions (final; the latest decision wins)
-
-### Criteria report and data register (latest; see specs/08-criteria.md)
-- Reports open with a verdict ("Not compliant in N of M areas checked") and "X of Y areas met", then results by 10 criteria, each with passed and failed checks and their evidence.
-- The score is always shown; below 80% coverage it is labelled Provisional (this replaces "score withheld").
-- Data register at /register: declared personal data vs what organisation scans found (REG-001/002/003). It does not change the score.
-
-### Score
-- There is one score, called **"Compliance score"**. Never call it "DPDP score".
-- The line under it reads: "Based on automated checks. Not a legal certification."
-- Points per check: Critical or Blocker 10, Major 6, Minor 3.
-- A passed check earns its points. A failed check earns 0.
-- A check to review earns 0 until someone decides:
-  - "Not an issue" earns the points;
-  - "Yes, it's a problem" moves the check to To fix.
-- The score is 100 only when nothing is left to fix or review. If anything is open, the score is capped at 99.
-- Any open Critical issue caps the label at **Needs work**.
-- Labels: **Good** 80+, **Fair** 60–79, **Needs work** below 60.
-- **No score** is shown if more than 25% of the possible points could not be checked.
-- If the site has **no privacy notice**, the checks that depend on the notice (NOT, DPO, DPR and GRV rules) count as issues to fix, not as "not checked". Otherwise the worst sites would get "no score".
-- Paperwork (internal processes) is a **checklist** ("x of y done") and never changes the score.
-- The score card shows the score, its label, chips for to fix / to review / not checked, a line "N of M checks passed", and the disclaimer.
-- The per-area bars and the "Release check" were removed from the screen as confusing. The release check exists only in the CLI.
-
-### Scan types
-The scan form asks one question: "Is this your organisation's website?"
-- **No, just check it** (public, the default):
-  - any role except Viewer can run it;
-  - up to 50 pages, with a 900 s time budget;
-  - the result is visible only to whoever ran it and to Admin;
-  - it is excluded from the dashboard.
-- **Yes, it's ours** (org):
-  - needs the `source.manage` permission;
-  - up to 300 pages, with a 2700 s time budget;
-  - adds the paperwork checklist and counts in the dashboard.
-- There is no "How deep?" choice. An explicit `page_limit` sent to the endpoint still overrides the preset.
-
-### Roles and visibility
-- Admin, Compliance Manager, Engineering Manager and Contributor can run public checks.
-- **Viewer** cannot run scans and sees only the sources granted to them.
-- Compliance Manager and Engineering Manager see all organisation scans.
-- Contributor sees the sources granted to them plus their own scans.
-- A scan the user may not see returns 404.
-
-### Screens and wording
-- The first screen is **Scan**, then **History** (filtered by role), then the **Overview** figures.
-- The report opens on **Findings**. Each finding shows its DPDP section badge, the law text and the fix.
-- Findings to review are titled with what was observed (the evidence), not with the expectation.
-- "What we found on this website" shows:
-  - cookie banner;
-  - Reject button (shown as a problem if the banner has none);
-  - trackers before consent;
-  - trackers and cookies seen;
-  - privacy notice;
-  - forms collecting personal data;
-  - HTTPS and security headers;
-  - pages checked.
-- A **deadline countdown** shows the days left until 13 May 2027, when most requirements apply. Board provisions have applied since 13 Nov 2025 and consent-manager provisions since 13 Nov 2026.
-- The tab once called "DPDP duties" is now **"Legal requirements"**, the industry term (Drata, Vanta).
-- The progress screen shows a **percentage, a bar and the time left**. It starts near 0% and never goes backwards. It uses standard words, never "crawling":
-  - "Connecting to…"
-  - "Scanning page X of Y"
-  - "Testing cookie consent: Reject"
-  - "Analyzing privacy notice"
-  - "Generating report"
-- A partial scan that still has a score shows an amber **"Mostly complete"** note. A partial scan without a score shows a red "no score" note.
-
-## 4. Verified end to end
-
-- **Local test site `tests/fixtures/website/bad`:** 2 pages, all 24 rules ran, score 8/100, Needs work. It caught:
-  - trackers before consent;
-  - a pre-ticked consent box;
-  - no privacy notice;
-  - no HTTPS;
-  - missing security headers.
-- **Local test site `.../good`:** 4 pages. 15 passed, 7 informational, and only the HTTP and security-header failures.
-- **Real site www.tarento.com:** 48 of 50 pages scanned, all 24 rules gave a result. Score **57/100, Needs work**: 7 passed, 4 to fix, 3 to review, 1 not checked.
-  - **To fix:**
-    - the notice lacks the data principal's rights (s.5(1)(ii), s.11, s.12);
-    - it does not mention complaining to the Data Protection Board (s.5(1)(iii));
-    - it gives no grievance route (s.8(10), s.13);
-    - it does not mention the right to nominate (s.14).
-  - **To review:**
-    - a withdrawal instruction with no contact route next to it;
-    - a privacy contact with no usable contact details;
-    - no language declared on the notice.
-  - The scan was marked "partial" only because the cloud test environment blocked one CDN host.
-- **Fixes for scans above 10 pages:**
-  - the request allowance now scales with pages: `max_requests = max(limit, 120 × pages)`;
-  - time is reserved for the cookie tests: `reserve_s = min(150, budget // 3)`; page discovery stops early to keep it.
-
-## 5. Rules that must hold
-
-- Never store, log or export these:
-  - cookie values;
-  - credentials or tokens;
-  - query strings;
-  - raw network bodies;
-  - form field values;
-  - full page HTML;
-  - database connection strings or passwords.
-
-  The only exception is the encrypted, write-only data-source secrets from the access-control design.
-- GitHub tokens are used only for cloning and are never stored.
-- Tests use local fixtures only, never public customer sites.
-- The scanner blocks private and local addresses (SSRF guard). `DPDP_ALLOW_PRIVATE=1` is for tests only.
-- Never claim compliance, never show penalty amounts, and always show the disclaimer.
-- Do not push, deploy or open pull requests without the owner's approval.
-
-## 6. Honest rating and what's next
-
-Current rating: about **8/10**. The engine, the legal mapping and the report are strong. To reach SaaS grade (9.5+), it still needs:
-
-1. A guided first run and sample reports for new users.
-2. A polished PDF export for clients.
-3. Scheduled rescans with emails when results change.
-4. Separate accounts for each customer company (multi-tenant), plus billing.
-5. Proper layouts for phones.
-6. Review decisions for each page, not only for each rule.
-7. Possibly bringing in the engine improvements from the rejected branch `fix/evidence-based-scoring-v3`. The owner rejected its approach as hard to understand, so take only engine fixes from it.
-
-## 7. Run and test
-
-Set up:
 ```bash
-pip install -e .
+python -m pip install -e .
 ```
 
-Run the tests:
+```bash
+python -m playwright install chromium
+```
+
+```bash
+$env:DPDP_DEMO_SITE="1"; $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; dpdp-guard demo seed --reset
+```
+
+```bash
+$env:DPDP_DEMO_SITE="1"; $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app
+```
+
+Tests:
+
 ```bash
 python -m pytest -q
 ```
 
-Run the app on Windows PowerShell:
+Accuracy report (refresh after changing rules or the corpus; a test checks it is current):
+
 ```bash
-$env:DPDP_LOCAL_LOGIN="1"; uvicorn dpdp_guard.app:app --reload
+python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 ```
 
-Get the latest changes:
-```bash
-git pull origin feat/simple-scoring
-```
+## 3. Environment switches
+
+| Variable | Effect |
+|---|---|
+| `DPDP_LOCAL_LOGIN=1` | Local sign-in; one "Full access" persona. `DPDP_DEMO_ROLES=1` offers each role instead |
+| `DPDP_DEMO_SITE=1` | Serves the before/after demo website at `/demo-site/`, allows only that path on the app's own port (`DPDP_DEMO_PORT`, default 8000) through the private-address guard, and enables the seeded demo repository and SQLite sources |
+| `DPDP_SCHEDULES=1` | Runs daily and weekly rescans of saved sources (off by default; the owner chose manual scans in iteration 1, so this is opt-in pending approval) |
+| `DPDP_DB_ALLOWED_HOSTS` | Database hosts the web app may reach |
+| `DPDP_ALLOW_PRIVATE=1` | Tests only |
+
+## 4. What v2 added (on top of `feat/criteria-report`)
+
+| Area | Change | Code |
+|---|---|---|
+| Database | DB-CON-001 use after consent withdrawn (Academy: 857 rows), DB-RET-002 retention against the register, DB-INV-002 issued identifiers (Rule 14(5)); error tables are logs; parental-consent link across tables | `scanners/database.py`, `policy.py` |
+| Website | WEB-CON-007 withdrawal as easy as giving (Rule 3(c)(i)), WEB-CON-008 session recording on form pages, WEB-NOT-013 notice at collection, WEB-NOT-014 consent manager mention; own tracker database extended (no NC-licensed lists) | `scanners/website_rules.py`, `rulepack/dictionaries/website*.yaml` |
+| Repository | Honest "N of M files scanned"; PR mode `--changed-since`; `summary.md` for a PR comment; fix examples per language | `scanners/repo.py`, `report.py`, `rulepack/fixes.yaml`, `docs/examples/github-pr-gate.yml` |
+| Score | Grade A–E from the same score; never a bare 0; cap reason; Provisional range; "How this score works" drawer; criterion scores; applies-from dates | `points.explain`, `criteria.py`, `_verdict.html` |
+| Vocabulary | One set of terms; glossary page; retired labels kept out by a test | `vocab.py`, `/glossary` |
+| Coverage | Every legal requirement mapped to website / repository / database / documents; validator rejects a rule whose duties cite a Rule when it cites none | `coverage.py`, `/what-we-check`, `packcheck.py` |
+| Accuracy | 440 labelled cases (8 sectors, dev and held-out), 100% precision on Failed, 93.4% recall, 0 leaks; per-rule page | `bench/`, `/how-we-test` |
+| Policy | Policy profile with history; POL-001..007; processors count for REG-003; CSV/Excel import; purpose suggestions; one-click Declare | `policy.py`, `register.py`, `/policy` |
+| Sources | Owner, team, product, schedule, confirmed consent links, guided read-only setup SQL, diff since the last scan, trend | `diff.py`, `schedule.py`, `source.html` |
+| Readiness | Products page: readiness per product and organisation, top risks, countdown | `products.py`, `/products` |
+| UX | Home: readiness, three starts, what changed, onboarding checklist; report: top 3 actions; board PDF page; findings CSV | `index.html`, `_board.html` |
+| Demo | `dpdp-guard demo seed`: Academy Learning Platform, people in every role, 2 products, 5 sources, policy, 3 real back-dated scans per demo source | `demo.py`, `demo_site/`, `docs/demo-script.md` |
+
+## 5. Rules that must hold
+
+- Never store or log personal values, cookie values, credentials, query strings, raw HTML or raw network bodies.
+  Database passwords and tokens are write-only.
+- Never claim certification or "100% compliant"; never show penalty amounts; keep the disclaimer.
+- Tests use local fixtures only. No model identifiers in code, commits or PRs.
+- Do not push to `main`, deploy or open PRs without the owner's approval.
+
+## 6. Open items
+
+See `docs/verification.md` (§3, "Not done"). In short: §14 verification on the owner's Windows machine has not been
+run, because this cloud session could not reach it. Also: syntax-tree analysis for JS/TS, Java and Go (Python only
+today); MongoDB and SQL Server scanning (SQL Server role SQL is provided, scanning is not); live streaming of findings
+during a scan.
