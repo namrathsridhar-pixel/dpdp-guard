@@ -57,10 +57,10 @@ different mode can change the score.
 
 | Source | First scan | Latest scan | What the app shows |
 |---|---|---|---|
-| Learner portal API | 62 | **99 · Strong** (A) | Hard-coded secret and Aadhaar removed, consent, rights, grievance, erasure and masked logging added. 99, not 100, because checks that need review stay open. MD5 on a password shows as Needs review (syntax-tree findings stay Needs review until a blind test proves them) |
-| Academy database (SQLite demo copy) | Quick: no score (metadata only) · then **0** (E) | **99 · Provisional** | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). Provisional because only 3 of 7 checks give a clear result: DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
+| Learner portal API | 62 | **100 · Strong** (A) with Gitleaks installed; **99** without it | Hard-coded secret and Aadhaar removed, consent, rights, grievance, erasure and masked logging added. Without Gitleaks the credential check cannot run, so it stays open and the score stops at 99 (seen on the owner's laptop, 20 Dec 2026: 100 with Gitleaks) |
+| Academy database (SQLite demo copy) | Quick: no score (metadata only) · then **0** (E) | **Provisional 52–100** (a range, not one number) | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). Only the range is shown because fewer than half of the checks (3 of 7) give a clear result: DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
 | Academy website (after fix) | 49 (the "before" version) | **89 · Needs improvement** | Trackers wait for consent; Reject, withdrawal and preferences work; the notice is complete. The grade is capped at C by one critical failure, plain HTTP, because the demo runs on your laptop without TLS. The report says so in red under the score |
-| Academy website (before fix) | 49 | **49 · Provisional** (D) | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording (Needs review) |
+| Academy website (before fix) | 49 | **Provisional 21–78** (7 of 18 checks decided, so a range instead of 49) | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording (Needs review) |
 
 **Academy PostgreSQL** (full dataset, 8.2 million rows), saved connection with the consent link confirmed:
 
@@ -81,7 +81,7 @@ After the remediation rescan, the source page shows **What changed since the las
 ### Director / CXO (Meera Iyer), 5 minutes
 1. **Products.** Readiness for the organisation and for each product, the three top risks and the days left until
    13 May 2027.
-2. Open **Learner portal**. The website went from 49 to 89; the API from 62 to 99.
+2. Open **Learner portal**. The website went from a provisional 21–78 (too few checks decided for one number) to 89; the API from 62 to 100 (99 where Gitleaks is not installed).
 3. **How we test**, then "Why a scanner, not a chat with an AI model": one page that answers "why not just ask an AI".
 
 ### Compliance head / DPO (Priya Menon), 10 minutes

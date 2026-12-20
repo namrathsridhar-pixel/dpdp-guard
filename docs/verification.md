@@ -17,31 +17,49 @@ observed. Screenshots are kept outside the repository (owner's rule); this page 
 
 ## 2. Section 14: the owner's Windows machine
 
-**Not run (checked again 20 Dec 2026 11:00 UTC: this session runs in the cloud container and no laptop was connected).** This cloud session had no connection to the owner's computer (no Remote Control or computer-use folder
-was available), so none of these steps were observed on Windows. Each step below is listed with the exact command;
-each must be marked Pass only when seen on the laptop.
+**Run on the owner's Windows 11 laptop, 20 Dec 2026**, in a real headed Chromium driven step by step, Python 3.13,
+PostgreSQL on port 55432, branch at `4073d41` and later. Screenshots:
+`C:\Users\Namrath HS\Desktop\DPDP\phase4-screenshots` (outside the repository). Passwords were typed into the app
+only; the `academy_reader` password was given by the owner for this session and was never written to a file.
 
-| Step | What to do | Status |
+| Step | What was done | Result |
 |---|---|---|
-| 1 | `git fetch origin` then `git checkout feat/product-v2` | Not run |
-| 2 | `python -m pip install -e .` | Not run |
-| 3 | `$env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; $env:DPDP_DEMO_SITE="1"; python -m uvicorn dpdp_guard.app:app` (`DPDP_DEMO_SITE=1` is needed for the demo website) | Not run |
-| 4 | In a second terminal with the same variables: `dpdp-guard demo seed --reset`, then open http://127.0.0.1:8000 and check Overview, Products, Policy profile and the source history | Not run |
-| 5 | Website: scan the before and after demo sources, plus one real public site; watch progress; read the report | Not run |
-| 6 | Repository: scan the demo repository and one public GitHub repository; check that file and line links open the right line | Not run |
-| 7 | Database: start PostgreSQL (`pg_ctl.exe -D ..\data -o "-p 55432" start`), add the `academy_reader` password to the saved connection, Test connection, scan in Standard and In-depth, apply `remediation.sql`, rescan, and check What changed and the trend | Not run |
-| 8 | Register and policy: declare items, import a CSV, use Declare from a finding, check the report updates | Not run |
-| 9 | Exports: board PDF, findings CSV, evidence pack; open each | Not run |
-| 10 | Roles: restart with `$env:DPDP_DEMO_ROLES="1"` and sign in as each role | Not run |
-| 11 | Screenshots and this table updated with what was seen | Not run |
+| 1 | `git pull` of `feat/product-v2` (at `4073d41`) | **Pass** |
+| 2 | `pip install -e ".[dev]"`, `playwright install chromium` | **Pass** |
+| 3 | `dpdp-guard demo seed --reset` | **Pass** (exit 0). Prints harmless Windows asyncio `ConnectionResetError` tracebacks on shutdown (not fixed) |
+| 4 | PostgreSQL started with `pg_ctl … -o "-p 55432"`; app started with the HANDOFF variables | **Pass** |
+| 5 | Overview, Products, Policy profile, a source's history | **Pass** |
+| 6 | Websites: before-fix and after-fix demo sources | **Pass**: 49 Provisional and 89 (capped at C by plain HTTP), as the demo script says. (The before-fix source now shows "Provisional 21–78": see §2.1) |
+| 7 | Website: a public site (python.org) | **Failed, fixed, Pass.** First run was "partly complete": 20 `.chm` download links counted as failed page loads. Fixed (download links are skipped; "Download is starting" is not a failure). Rescan complete: 47 pages |
+| 8 | Repository: demo "Learner portal API" | **Pass**: 100 Strong (the demo script said 99; 99 applies only without Gitleaks; script corrected) |
+| 9 | Repository: a public GitHub repository (miguelgrinberg/microblog) and a file:line link | **Failed, fixed, Pass.** On Windows the link opened `app%5Cmodels.py` (a backslash path) and Gitleaks paths kept the local folder. Fixed (forward slashes relative to the repository). The link now opens GitHub at `app/models.py#L141` |
+| 10 | Database: password on the saved PostgreSQL source, Test connection | **Pass**: "Connected · Read-only session verified" |
+| 11 | Database: Standard scan | **Failed, fixed, Pass.** Saving Settings had erased the confirmed consent links, so DB-CON-001 fell back to Needs review. Fixed (Settings keep the links). After re-entering the link: DB-CON-001 **Failed, 857 rows**; DB-SEC-001 and DB-SEC-003 Failed; DB-SEC-002 and DB-RET-001 Needs review |
+| 12 | Database: In-depth (New scan, typed connection) | **Pass**: 105,528 values read; finds the rare pattern in `import_errors.diagnostic` (1 of 1,000 rows) |
+| 13 | `remediation.sql` in psql (password given by the owner, passed through `PGPASSWORD` for that one command), Run, What changed and trend | **Pass, with one fix.** psql: 200 + 200 + 1 rows redacted, 857 queued notifications cancelled. Source page: "Compliance score 19 → 99"; DB-CON-001, DB-SEC-001 and DB-SEC-003 Failed → Passed; 2 columns no longer hold card data; trend 23, 19, 99. The report itself said "Not comparable": it had picked the In-depth New scan of the same address as its baseline. Fixed (same mode, and a saved source's own runs); the next run's report says "Same score as the previous scan (99)" |
+| 14 | Data register: Declare (Aadhaar), template CSV import, Declare from a REG-001 finding | **Pass**: 12 → 13 declared; "1 row imported"; undeclared 2 → 1 and the button leaves the report |
+| 15 | Exports: board PDF, findings CSV, evidence pack, `dpdp-guard verify` | **Pass**: PDF 26 pages (board summary first, disclaimer), CSV 22 rows, pack 8 files, VERIFIED. Board heading repeated "Not compliant: Not compliant in …": fixed |
+| 16 | Roles with `DPDP_DEMO_ROLES=1`: Admin, Compliance Manager, Engineer, Viewer | **Partial.** Admin, Compliance Manager and Engineer as expected. **Viewer sees no report** (home empty, every scan 404, Products says "Sources: none yet"): the demo Viewer has no grants, a Viewer cannot be granted a source, and "release a report to Viewers" is not built. Owner decision (HANDOFF); access was not widened |
+| 17 | Repository by URL: "Repository not found" for public repositories | **Reproduced with an expired or invalid token, fixed** (retry without the token). Not reproducible without a token. Container not tested (no Docker here). See `docs/real-world-validation.md` §5 |
+| 18 | Real-world scans (2 repositories, 6 websites), every Failed result reviewed by hand | **Done**: `docs/real-world-validation.md` |
 
-By the brief's definition of done, the build is **not done** until §14 passes on the laptop.
+Remaining before the build is done by the brief's definition: the Viewer decision (step 16).
+
+### 2.1 Changes made after the real-world scans (owner rules, 20 Dec 2026)
+
+| Change | Checked by |
+|---|---|
+| Test and sample data never Confirmed or Failed; separate "Test and sample data" group, not scored; Gitleaks there = "example key" | `tests/test_credibility.py`; razorpay-python and frappe/hrms rescans |
+| Library or SDK: consent, rights and deletion checks Not applicable with the reason | `tests/test_credibility.py`; razorpay-python rescan ("Does not apply here") |
+| Fewer than half of the checks decided: "Provisional" and the range in the report, board PDF and home table | `tests/test_credibility.py`; tarento.com, zerodha.com, razorpay.com, swiggy.com reports |
+| "Why it needs review" on every Needs review (56 rules) | `tests/test_credibility.py`; every stored website, database and repository report re-rendered: none missing |
+| 12 benchmark cases from public-repository patterns (split `realworld`) | `python -m bench.accuracy`: 12 of 12; tuning and held-out unchanged; blind kept as measured |
 
 ## 3. Not done or partial (honest list, 20 Dec 2026 10:30 UTC)
 
 | Brief item | Status |
 |---|---|
-| §14 Windows verification | Not run (see §2 and HANDOFF "Laptop verification") |
+| §14 Windows verification | **Run on the laptop** (§2): every step; Viewer access is an owner decision |
 | §7 Repository: syntax trees for JS/TS, Java and Go | **Done**: tree-sitter for logs, weak hashing and routes; Python uses `ast` |
 | §7 Repository: data flows | **Done**: field → log, third-party SDK or API, and storage, for Python, JS/TS, Java and Go, shown under "Data flows in code" with file:line |
 | §11 Live findings, notification on finish | **Done**: previews stream to the progress page; in-app notice on finish |
@@ -53,7 +71,13 @@ By the brief's definition of done, the build is **not done** until §14 passes o
 | Page walk at 1280/768 and demo script refresh | Not done after the latest changes |
 | Blind measurement of the new syntax-tree checks | Not done: the blind set predates them |
 
-## 4. Final test run (cloud container, 20 Dec 2026 10:40 UTC)
+## 4. Test runs
+
+Owner's Windows laptop, 20 Dec 2026 (Python 3.13): `python -m pytest -q` **426 passed, 1 skipped** (10 min 31 s;
+the skipped test needs symbolic links, which this Windows account cannot create). `python -m bench.accuracy`:
+tuning and held-out unchanged, `realworld` 12 of 12, blind kept as measured.
+
+### Earlier: cloud container, 20 Dec 2026 10:40 UTC
 
 | Run | Result |
 |---|---|

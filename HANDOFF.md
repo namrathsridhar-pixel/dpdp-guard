@@ -1,6 +1,62 @@
 # DPDP Guard: handoff
 
-## Handover: 2026-12-20 11:00 UTC
+## Handover: 2026-12-20, owner's Windows laptop
+
+Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran **on the owner's laptop**
+(`C:\Users\Namrath HS\Desktop\DPDP\dpdp-guard\dpdp-guard`), in a real headed Chromium. Phase 4 results are in
+`docs/verification.md` §2; the real-world scans are in `docs/real-world-validation.md`.
+
+### Done this session
+| Item | Where |
+|---|---|
+| Phase 4 laptop verification: every step run in the browser, `remediation.sql` included | `docs/verification.md` §2 |
+| Fix: a report compared itself with a scan in another mode of the same address ("Not comparable"); the baseline is now the same mode and, for a saved source, its own runs | `storage.previous_scan` |
+| Fix: links that start a file download (`.chm`, `.zip`, …) no longer count as failed page loads | `scanners/website.py` |
+| Fix: repository locations use forward slashes relative to the repo (Windows `app\models.py` broke GitHub links; Gitleaks paths kept the user's folder) | `scanners/repo.py` `_rel` |
+| Fix: saving a database source's Settings no longer erases its confirmed consent links | `app.py` `SOURCE_SETTINGS_KEPT` |
+| Fix: an expired or out-of-scope GitHub token made public repositories fail as "Repository not found": the clone is retried without the token, with a note | `scanners/repo.py` `scan_repo` |
+| Test and sample data: matches in tests, mocks, fixtures, examples and docs are never Confirmed or Failed; listed as Needs review under "Test and sample data", not scored; Gitleaks hits there say "example key" | `repo.is_sample`, `engine.evaluate` `sample_findings`, `_score.html`, findings CSV |
+| Library or SDK detection: no route framework plus a package manifest or a client name. CODE-CON-*, CODE-DPR-*, CODE-RET-001 become Not applicable with the reason shown ("Does not apply here") | `repo.repo_kind`, `_criteria.html`, report "Repository type" |
+| Fewer than half the checks decided: the headline is "Provisional" and the range (report, board PDF, home table), never one big number | `points.explain` `range_only`/`headline`, `_verdict.html`, `_board.html`, `index.html` |
+| Every Needs review shows "Why it needs review" (one line per rule in `ui_copy.json` `review_reason`; also a CSV column) | `_score.html`, `report.html`, `app.py` |
+| Board PDF heading no longer repeats "Not compliant: Not compliant in …" | `_board.html` |
+| Benchmark: 12 cases from public-repository patterns (split `realworld`); the old scanner got 5 false Failed and 1 false pass on them, the new one 0 | `bench/corpus.py` `realworld()`, `accuracy.json` (blind kept) |
+
+### Verified
+- Laptop, real Chromium: Phase 4 steps (see `docs/verification.md` §2), rescans of razorpay-python, frappe/hrms and
+  six websites; every Failed result reviewed by hand (`docs/real-world-validation.md`).
+- Tests on Windows: see `docs/verification.md` §4. Three tests were Windows-unsafe and were fixed: a file read
+  without `encoding="utf-8"`, a symlink test that now skips when the account cannot create symlinks, and a POSIX
+  file-mode check now skipped on Windows.
+- `python -m bench.accuracy --publish src/dpdp_guard/accuracy.json`: tuning and held-out unchanged, `realworld`
+  12 of 12, blind kept as measured. The harness now tolerates Windows keeping the SQLite file open.
+
+### Not done / next (priority order)
+1. **Run history labels** every run of a source "First run"; and the seed's Windows asyncio tracebacks. Small.
+2. **Bot-challenge pages**: swiggy.com served a 107-character HTTP 202 challenge that counted as a one-page scan.
+   Treat it as a failed page attempt ("blocked by bot protection"). Small.
+3. **Container check** of the "Repository not found" fix (no Docker on the laptop). Small.
+4. Earlier list below (blind set for syntax-tree signals, SQL Server, MongoDB, BigQuery/Snowflake note, 768 px walk).
+
+### Decisions waiting for the owner
+1. Merge `feat/product-v2` into `main`: not done; ask first.
+2. **Viewer sees nothing in the demo.** The demo-role Viewer has no grants, a Viewer cannot be granted a source, and
+   "release a report to Viewers" is unbuilt (`specs/04-rbac.md`). Build release-to-Viewer, or let the demo seed give
+   the Viewer persona one shared report? Access was not widened.
+3. Third-party repositories scanned inside an organisation are judged against **that organisation's** data register
+   and policy profile (frappe/hrms in the Academy demo: "Not compliant in 3 of 9 areas" with no Failed code check).
+   Keep, or skip register and policy comparisons for scans of code the organisation does not own?
+4. A saved database source can only run Standard from the UI; In-depth needs New scan with a typed connection.
+
+### Warnings
+- `repo.SAMPLE_DIRS` includes `docs` and `examples`: a real secret committed there is listed under Test and sample
+  data (Needs review), not Failed. That is the owner's rule; the reason line tells the reviewer to confirm.
+- Library detection needs no route framework **and** (a package manifest or a client-style name). A service that
+  publishes a package and has routes stays a service. Frappe `@frappe.whitelist` counts as a route.
+- The two demo sources with fewer than half their checks decided now show a range (before-fix website 21–78, SQLite
+  demo copy 52–100); `docs/demo-script.md` is updated.
+
+## Earlier handover: 2026-12-20 11:00 UTC
 
 Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran in the cloud container
 (`/home/user/dpdp-guard`), **not** on the owner's laptop: no computer was connected, so Phase 4 is not run.
