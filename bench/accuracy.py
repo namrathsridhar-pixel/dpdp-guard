@@ -94,7 +94,12 @@ def metrics(rows):
 
 def run(split="all", modes=("standard",)):
     rows = []
-    for sc in all_scenarios():
+    if split == "blind":
+        from bench.blind import scenarios
+        source = scenarios()
+    else:
+        source = all_scenarios()  # tuning and earlier held-out sectors; the blind set is never mixed in
+    for sc in source:
         if split != "all" and sc.split != split:
             continue
         for m in modes:
@@ -126,10 +131,11 @@ def published(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="all", choices=["dev", "heldout", "all"])
+    ap.add_argument("--split", default="all", choices=["dev", "heldout", "all", "blind"])
     ap.add_argument("--modes", default="standard")
     ap.add_argument("--json")
     ap.add_argument("--publish", help="write the in-app accuracy report (src/dpdp_guard/accuracy.json)")
+    ap.add_argument("--publish-blind", help="add this blind run, as measured, to the in-app report (run once per release)")
     a = ap.parse_args()
     t0 = time.time()
     rows = run(a.split, tuple(a.modes.split(",")))
@@ -146,7 +152,20 @@ def main():
     if a.json:
         Path(a.json).write_text(json.dumps(s, indent=1, default=str))
     if a.publish:
-        Path(a.publish).write_text(json.dumps(published(s), indent=1) + "\n")
+        old = json.loads(Path(a.publish).read_text()) if Path(a.publish).exists() else {}
+        out = published(s)
+        if old.get("blind"):
+            out["blind"] = old["blind"]  # a blind result is kept as measured; it is never recomputed silently
+        Path(a.publish).write_text(json.dumps(out, indent=1) + "\n")
+    if a.publish_blind:
+        import datetime
+        import subprocess
+        doc = json.loads(Path(a.publish_blind).read_text())
+        doc["blind"] = {**published(s), "measured_on": datetime.date.today().isoformat(),
+                        "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                                                 text=True).stdout.strip(),
+                        "note": "Six new sectors with new vocabulary; written and committed before this single run."}
+        Path(a.publish_blind).write_text(json.dumps(doc, indent=1) + "\n")
 
 
 if __name__ == "__main__":

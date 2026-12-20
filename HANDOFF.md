@@ -63,7 +63,7 @@ python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 | Score | Grade A–E from the same score; never a bare 0; cap reason; Provisional range; "How this score works" drawer; criterion scores; applies-from dates | `points.explain`, `criteria.py`, `_verdict.html` |
 | Vocabulary | One set of terms; glossary page; retired labels kept out by a test | `vocab.py`, `/glossary` |
 | Coverage | Every legal requirement mapped to website / repository / database / documents; validator rejects a rule whose duties cite a Rule when it cites none | `coverage.py`, `/what-we-check`, `packcheck.py` |
-| Accuracy | 440 labelled cases (8 sectors, dev and held-out), 100% precision on Failed, 93.4% recall, 0 leaks; per-rule page | `bench/`, `/how-we-test` |
+| Accuracy | Tuning set 440 cases (8 sectors, seen during development): 0 false "Failed" in 127, 9 of 136 problems left to review. Blind set 132 cases (6 new sectors, committed before its single run on 20 Dec 2026): 0 false "Failed" in 66, 0 missed. Shown as counts with a 95% bound, never as "100%" | `bench/`, `/how-we-test` |
 | Policy | Policy profile with history; POL-001..007; processors count for REG-003; CSV/Excel import; purpose suggestions; one-click Declare | `policy.py`, `register.py`, `/policy` |
 | Sources | Owner, team, product, schedule, confirmed consent links, guided read-only setup SQL, diff since the last scan, trend | `diff.py`, `schedule.py`, `source.html` |
 | Readiness | Products page: readiness per product and organisation, top risks, countdown | `products.py`, `/products` |

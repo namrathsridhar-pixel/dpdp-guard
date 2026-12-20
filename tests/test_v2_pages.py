@@ -48,7 +48,10 @@ def test_reference_pages_render_for_every_role(env):
         assert "What we check" in html and "DB-CON-001" in html and "Database scan" in html
         assert "certified" not in html.lower() and "100% compliant" not in html.lower()
         html = c.get("/how-we-test").text
-        assert "How we test" in html and "Precision" in html and "Why a scanner, not a chat" in html
+        assert "How we test" in html and "Blind set" in html and "Why a scanner, not a chat" in html
+        import re
+        visible = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
+        assert "100%" not in visible and "100.0%" not in visible  # counts with a bound, never a perfect-score claim
         html = c.get("/glossary").text
         assert "Needs decision" in html and "Likely" in html
 

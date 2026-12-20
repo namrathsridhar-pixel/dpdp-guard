@@ -17,7 +17,9 @@ def test_corpus_meets_targets_with_no_leaks_false_passes_or_duplicates():
         if m["TP"] + m["FP"]:
             assert m["precision"] >= 0.97, (rid, m)
     # the report shown in the app ("How we test") is this run, not an older one
-    assert json.loads(PUBLISHED.read_text()) == json.loads(json.dumps(published(s))), \
+    doc = json.loads(PUBLISHED.read_text())
+    blind = doc.pop("blind", None)
+    assert doc == json.loads(json.dumps(published(s))), \
         "Refresh it: python -m bench.accuracy --publish src/dpdp_guard/accuracy.json"
     assert o["leaks"] == 0 and o["false_pass"] == 0 and o["duplicates"] == 0
     for split in ("dev", "heldout"):
@@ -28,3 +30,13 @@ def test_quick_mode_never_confirms_a_database_value_finding():
     rows = [r for r in run("all", ("quick",)) if r["source"] == "database"]
     assert rows and all(r["got"] != "Failed" for r in rows if r["rule"] in ("DB-SEC-001", "DB-SEC-003"))
     assert metrics(rows)["leaks"] == 0
+
+
+def test_blind_set_is_published_as_measured():
+    """The blind set (bench/blind.py) is run once per release; its result is stored with its date and commit."""
+    from bench.blind import BLIND_SECTORS, scenarios
+    from bench.corpus import SECTORS
+    b = json.loads(PUBLISHED.read_text())["blind"]
+    assert b["overall"]["n"] == len(scenarios()) >= 100 and b["measured_on"] and b["commit"]
+    assert not set(BLIND_SECTORS) & set(SECTORS["dev"] + SECTORS["heldout"])  # new sectors only
+    assert b["overall"]["leaks"] == 0 and b["overall"]["false_pass"] == 0

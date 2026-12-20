@@ -51,7 +51,7 @@ The full map is in the app under **What we check**; accuracy per check is under 
 It cannot run a browser to see trackers after "Reject"; it cannot read every file and table the same way twice;
 it guesses at Aadhaar numbers instead of validating them; values would have to be pasted into a prompt; and it
 cannot compare your register with your databases. DPDP Guard does all of this deterministically and on your network,
-and publishes its own accuracy (440 labelled cases, 100% precision on "Failed", 93% recall).
+and publishes its own accuracy on the How we test page: a blind set of 132 cases in six new sectors (measured 20 Dec 2026: 0 false "Failed" results in 66, 0 problems missed in 66) next to the 440-case tuning set.
 
 ## Run locally
 ```bash
