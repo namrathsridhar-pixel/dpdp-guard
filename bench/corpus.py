@@ -17,7 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SECTORS = {"dev": ["ecommerce", "health", "finance", "saas"], "heldout": ["education", "government", "recruitment", "children"]}
+SECTORS = {"dev": ["ecommerce", "health", "finance", "saas"], "heldout": ["education", "government", "recruitment", "children"],
+           # bench/blind.py: written before it was run; never used for tuning
+           "blind": ["insurance", "travel", "telecom", "logistics", "media", "agritech"]}
 SPLIT = {s: k for k, v in SECTORS.items() for s in v}
 WORDS = {"ecommerce": ("shopper", "order"), "health": ("patient", "appointment"), "finance": ("customer", "loan"),
          "saas": ("account", "workspace"), "education": ("student", "course"), "government": ("citizen", "scheme"),
