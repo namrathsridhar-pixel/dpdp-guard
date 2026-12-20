@@ -331,3 +331,43 @@ Owner feedback: scanning is boring, the first page isn't intuitive, results are 
 5. Every rule cites the Act, and a Rule where one applies; the "What we check" coverage map is complete.
 6. Full test suite green; new tests for every new check, the policy profile, saved connections, schedules and the seed.
 7. `specs/10-research.md`, `specs/11-plan.md`, an updated `HANDOFF.md` and README, screenshots of every main screen.
+
+---
+
+## 14. Final verification on the owner's own Windows machine (required for "done")
+
+Passing tests in a container is not enough. The owner's laptop already has VS Code, Windows Terminal, Python, Git,
+the repository and the portable PostgreSQL holding the Academy database. Before you report "done", verify the real
+product there, the way a customer would use it.
+
+**How:** run on the owner's machine, through Claude Code in the owner's terminal or VS Code, or a connected
+computer-use or Remote Control session. If you cannot reach the machine, stop and say exactly which step the owner
+must run. Never claim a step passed that you did not see pass.
+
+**Steps (all in the real UI, in a real browser, on Windows):**
+
+1. Pull your branch.
+2. Install it: `python -m pip install -e .`
+3. Start the app:
+   `$env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app`.
+   It must start with no errors.
+4. Run `dpdp-guard demo seed`. Open http://127.0.0.1:8000. Check the home page, the demo organisation, the policy
+   profile and the scan history.
+5. **Website:** scan the local demo site (before and after the fix) **and** one real public website of your choice
+   (e.g. a large Indian e-commerce or government site). Watch the live progress. Read the full report.
+6. **Repository:** scan the demo repo **and** one real public GitHub repository with personal-data handling. Check
+   that file and line links open the correct line on GitHub.
+7. **Database:**
+   - start PostgreSQL (`C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe -D ..\data -o "-p 55432" start`);
+   - add a **saved connection** to `127.0.0.1:55432/academy` as `academy_reader`;
+   - test the connection, scan in standard and deep mode;
+   - apply `remediation.sql` and rescan; check that the diff and the trend appear.
+8. **Data register and policy:** declare items, import a CSV, use one-click "Declare" from a finding, then confirm the
+   report updates.
+9. **Exports:** download the board PDF, CSV and the evidence pack; open each one.
+10. **Roles:** sign in as each role and confirm what each can see and do.
+11. Take screenshots of every main screen. Write a pass/fail table against section 13 to `docs/verification.md`.
+    Fix every failure and re-run the affected steps until all pass.
+
+**Definition of done:** every acceptance criterion in section 13 passes **and** every step above passes on the
+owner's Windows machine, with screenshots. Anything short of that is reported as not done, listing what remains.
