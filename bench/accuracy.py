@@ -25,7 +25,8 @@ CLEAN = {"Passed", "Not Applicable"}
 def run_one(sc, mode="standard"):
     from dpdp_guard import report
     from dpdp_guard.scanners import website as web
-    with tempfile.TemporaryDirectory() as tmp:
+    # On Windows the database engine may still hold s.db open when the folder is removed: leave it to the OS then.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         if sc.source == "website":
             obs = sc.build()
@@ -41,7 +42,8 @@ def run_one(sc, mode="standard"):
             raw = "\n".join(p.read_text() for p in root.rglob("*") if p.is_file())
             from dpdp_guard.scanners import repo as repo_mod
             orig = repo_mod.run_gitleaks
-            repo_mod.run_gitleaks = lambda root: []
+            repo_mod.run_gitleaks = lambda scanned: [  # as Gitleaks reports them: paths under the folder it scanned
+                {"File": str(Path(scanned) / f), "StartLine": 1, "RuleID": "generic-api-key"} for f in sc.gitleaks]
             try:
                 r = report.run_scan(str(root), allow_local=True, mode=mode)
             finally:
@@ -131,7 +133,7 @@ def published(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="all", choices=["dev", "heldout", "all", "blind"])
+    ap.add_argument("--split", default="all", choices=["dev", "heldout", "realworld", "all", "blind"])
     ap.add_argument("--modes", default="standard")
     ap.add_argument("--json")
     ap.add_argument("--publish", help="write the in-app accuracy report (src/dpdp_guard/accuracy.json)")

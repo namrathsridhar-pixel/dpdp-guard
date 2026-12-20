@@ -19,7 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SECTORS = {"dev": ["ecommerce", "health", "finance", "saas"], "heldout": ["education", "government", "recruitment", "children"],
            # bench/blind.py: written before it was run; never used for tuning
-           "blind": ["insurance", "travel", "telecom", "logistics", "media", "agritech"]}
+           "blind": ["insurance", "travel", "telecom", "logistics", "media", "agritech"],
+           # patterns seen in public repositories (razorpay-python, frappe/hrms), added with the fix: not blind
+           "realworld": ["opensource"]}
 SPLIT = {s: k for k, v in SECTORS.items() for s in v}
 WORDS = {"ecommerce": ("shopper", "order"), "health": ("patient", "appointment"), "finance": ("customer", "loan"),
          "saas": ("account", "workspace"), "education": ("student", "course"), "government": ("citizen", "scheme"),
@@ -38,6 +40,7 @@ class Scenario:
     limitation: str = ""
     build: object = field(default=None, repr=False)
     policy: dict | None = field(default=None, repr=False)  # database policy (retention, confirmed consent links)
+    gitleaks: tuple = ()  # repository: files Gitleaks reports a secret in (the stub stands in for the tool)
 
     @property
     def split(self):
@@ -339,5 +342,36 @@ def lifecycle():
     return out
 
 
+def realworld():
+    """Patterns seen scanning public repositories (20 Dec 2026): razorpay-python (an SDK; 38 identifiers in tests/
+    and tests/mocks/; Gitleaks keys in Markdown docs) and frappe/hrms (a Frappe service). Synthetic values only."""
+    rng = random.Random(7000)
+    sdk = {"setup.py": "from setuptools import setup\nsetup(name='acme', packages=['acme'])\n",
+           "acme/customer.py": "class Customer:\n    def create(self, name, email, contact, date_of_birth):\n"
+                               "        return self.client.post('/customers', {'email': email, 'contact': contact})\n"}
+    frappe = {"hrms/api/employee.py": "import frappe\n\n@frappe.whitelist()\ndef update_profile(employee, email, phone):\n"
+                                      "    doc = frappe.get_doc('Employee', employee)\n    doc.personal_email = email\n    doc.save()\n"}
+    cases = [  # (key, rule, expected, files, gitleaks)
+        ("tests-aadhaar", "CODE-SEC-001", "Passed", {"acme/__init__.py": "VERSION = '1.0'\n",
+         "tests/test_customer.py": f"def test_create():\n    assert create(aadhaar='{aadhaar(rng)}')\n"}, ()),
+        ("mocks-json", "CODE-SEC-001", "Passed", {"acme/__init__.py": "VERSION = '1.0'\n",
+         "tests/mocks/fake_customer.json": json.dumps({"contact": f"+91 {phone(rng)}", "pan": pan(rng)}) + "\n"}, ()),
+        ("examples-aadhaar", "CODE-SEC-001", "Passed", {"examples/checkout.py": f"AADHAAR = '{aadhaar(rng)}'\n"}, ()),
+        ("go-test-phone", "CODE-SEC-001", "Passed", {"pkg/customer_test.go": f"package pkg\n\nconst phone = \"+91 {phone(rng)}\"\n"}, ()),
+        ("source-aadhaar", "CODE-SEC-001", "Failed", {**sdk, "acme/defaults.py": f"DEFAULT_AADHAAR = '{aadhaar(rng)}'\n"}, ()),
+        ("docs-key", "CODE-SEC-003", "Passed", {"acme/__init__.py": "VERSION = '1.0'\n",
+         "documents/order.md": "client = acme.Client(auth=('key_id', 'key_secret'))\n"}, ("documents/order.md",)),
+        ("source-key", "CODE-SEC-003", "Failed", {"acme/settings.py": "API_KEY = 'redacted-in-corpus'\n"}, ("acme/settings.py",)),
+        ("sdk-consent", "CODE-CON-001", "Not Applicable", sdk, ()),
+        ("sdk-retention", "CODE-RET-001", "Not Applicable", sdk, ()),
+        ("sdk-access", "CODE-DPR-001", "Not Applicable", sdk, ()),
+        ("frappe-consent", "CODE-CON-001", "Needs Review", frappe, ()),
+        ("frappe-access", "CODE-DPR-001", "Needs Review", frappe, ()),
+    ]
+    return [Scenario(f"repo-opensource-{k}", "repo", "opensource", rid, exp,
+                     limitation="" if exp != "Needs Review" else "absence in one service: a person confirms",
+                     build=_repo(files), gitleaks=leaks) for k, rid, exp, files, leaks in cases]
+
+
 def all_scenarios():
-    return website() + repository() + database() + lifecycle() + syntax_tree()
+    return website() + repository() + database() + lifecycle() + syntax_tree() + realworld()
