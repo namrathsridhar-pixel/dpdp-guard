@@ -46,13 +46,19 @@ document.getElementById('probe').addEventListener('click', async function() {
 
 <div class="card section" id="owner"><h2>Owner and schedule</h2>
 <p class="small muted">Findings for this source go to its owner. {% if s.owner_name %}Owner: <b>{{ s.owner_name }}</b>{% if s.owner_team %} · {{ s.owner_team }}{% endif %}.{% else %}No owner yet.{% endif %}
-{% if s.every %} Rescans {{ s.every }}{% if not schedules_on %} once scheduling is switched on for this installation (DPDP_SCHEDULES=1){% endif %}.{% endif %}</p>
+{% if s.every %} Rescans {{ s.every }}{% if not schedules_on %} once scheduling is switched on (see below){% endif %}.{% endif %}</p>
 {% if can('source.manage') %}<form method="post" action="/sources/{{ s.id }}/meta" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:8px;align-items:end">
 <div><label for="owner_name" class="xs">Owner (person)</label><input class="input" id="owner_name" name="owner_name" maxlength="120" value="{{ s.owner_name or '' }}"></div>
 <div><label for="owner_team" class="xs">Team</label><input class="input" id="owner_team" name="owner_team" maxlength="120" value="{{ s.owner_team or '' }}"></div>
 <div><label for="product_id" class="xs">Product</label><select class="input" id="product_id" name="product_id"><option value="">No product</option>{% for p in products %}<option value="{{ p.id }}"{% if s.product_id == p.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
 <div><label for="every" class="xs">Rescan</label><select class="input" id="every" name="every"><option value="">Only when someone runs it</option><option value="daily"{% if s.every == 'daily' %} selected{% endif %}>Daily</option><option value="weekly"{% if s.every == 'weekly' %} selected{% endif %}>Weekly</option></select></div>
 <div><button class="btn btn-sm">Save</button></div></form>
+<div class="callout {{ 'warn' if s.every and not schedules_on else '' }} small" style="margin-top:10px;display:block">
+{% if schedules_on %}<b>Scheduled rescans are on</b> for this installation. A daily or weekly source is rescanned automatically, as the person who chose the schedule.
+{% else %}<b>Scheduled rescans are off</b> for this installation, so a daily or weekly choice is saved but does not run yet. Scans run only when someone selects Run scan.
+To switch scheduling on, stop the app and start it again with <code>DPDP_SCHEDULES=1</code>.
+Windows PowerShell: <code>$env:DPDP_SCHEDULES="1"; python -m uvicorn dpdp_guard.app:app</code> ·
+macOS or Linux: <code>DPDP_SCHEDULES=1 python -m uvicorn dpdp_guard.app:app</code>.{% endif %}</div>
 {% if not products %}<p class="xs muted" style="margin-top:6px"><a href="/products">Create a product</a> to group this source with its website, repository and databases.</p>{% endif %}{% endif %}
 </div>
 
