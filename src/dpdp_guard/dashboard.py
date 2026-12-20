@@ -119,6 +119,9 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                 row.update(delta=comparison["score_delta"], prev_when=done[1]["when"])
         if row["source_id"]:
             seen_sources.add(row["source_id"])
+            src_name = next((x["name"] for x in sources if x["id"] == row["source_id"]), None)
+            if src_name:  # people know a source by the name they gave it; the target is shown underneath
+                row["target"], row["name"] = row["name"], src_name
             row["can_run"] = row["source_id"] in runnable
         (quick if key[0] else rows).append(row)
 

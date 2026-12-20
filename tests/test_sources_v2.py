@@ -90,3 +90,17 @@ def test_sources_page_has_guided_database_setup(env):
     html = as_user(env, admin["id"]).get("/sources").text
     assert "Set up a database connection safely" in html and "default_transaction_read_only" in html
     assert "GRANT SELECT, SHOW VIEW" in html and "db_datareader" in html
+
+
+def test_home_lists_sources_by_name(env):
+    _, _, storage = env
+    from pathlib import Path
+    from dpdp_guard.report import run_scan
+    admin = member(storage, "asha", [])
+    root = Path(__file__).resolve().parents[1]
+    sid = storage.save_source(None, "repo", "Learner portal API", "https://github.com/acme/portal", {}, "asha")
+    r = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
+    storage.create_scan("n1", "https://github.com/acme/portal", "", "Learner portal API", source_id=sid, scan_type="org")
+    storage.update_scan("n1", status="done", report=r, score=r.get("score"))
+    html = as_user(env, admin["id"]).get("/").text
+    assert "<b>Learner portal API</b>" in html and "acme/portal</span>" in html
