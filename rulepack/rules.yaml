@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.10.0
+version: 1.11.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -161,6 +161,24 @@ rules:
     ref: [s.9(3)]
     rationale: Profiling children could cause exceptional harm. Coexistence of an SDK and child fields requires review of actual flows.
     remediation: Remove ad/tracking SDKs or ensure they are never loaded for users under 18.
+  - id: CODE-TP-002
+    target: repo
+    title: Personal data sent to a third-party SDK or API
+    severity: MAJOR
+    confidence: Possible
+    obligations: [G2]
+    ref: [s.8(2), s.6(1)]
+    rationale: A personal-data field reaches a call to an analytics SDK, an AI API or an external HTTP endpoint (traced in the syntax tree). The receiver may be a processor under contract, so a person confirms.
+    remediation: Send only what the receiver needs, under a processor contract, and declare it in the data register's Shared with; drop or pseudonymise the field otherwise.
+  - id: CODE-INV-001
+    target: repo
+    title: Where code stores personal data
+    severity: INFO
+    confidence: Possible
+    obligations: []
+    ref: [s.8(1), s.8(7)]
+    rationale: Personal-data fields reaching storage calls (database saves, browser storage, cookies) show where retention and erasure must apply.
+    remediation: Make sure each store has a retention period and an erasure path.
   - id: CODE-TP-001
     target: repo
     title: Third-party analytics / ads / AI SDK in use (data processor)

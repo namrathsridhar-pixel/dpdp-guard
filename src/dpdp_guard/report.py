@@ -286,7 +286,7 @@ def fix_examples() -> dict:
 
 
 def render_html(report: dict, scan_id: str | None = None, printable=False, auth=False, assessment=None,
-                user=None, can=None, auth_mode=None) -> str:
+                user=None, can=None, auth_mode=None, expand=None) -> str:
     from . import assurance, points
     from .auth import ROLES
     rules = rulepack.load()["rules"]
@@ -304,7 +304,7 @@ def render_html(report: dict, scan_id: str | None = None, printable=False, auth=
                                                   user=user, can=can or (lambda p: True), pts=pts, role_names=ROLES,
                                                   deadlines=deadlines, obls={o["id"]: o for o in rulepack.load()["obligations"]},
                                                   auth_mode=auth_mode, dismiss_reasons=points.DISMISS_REASONS,
-                                                  fix_snippets=fix_examples())
+                                                  fix_snippets=fix_examples(), expand=expand)
 
 def render_pdf(report: dict) -> bytes:
     from playwright.sync_api import sync_playwright

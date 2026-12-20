@@ -632,7 +632,8 @@ def view(request: Request, scan_id: str):
                     steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))), targets=_targets(row))
     u = _user(request)
     r = _reviewed(row)
-    return HTMLResponse(render_html(r, scan_id=scan_id, user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE))
+    return HTMLResponse(render_html(r, scan_id=scan_id, user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE,
+                                    expand=request.query_params.get("matches")))
 
 
 def _reviewed(row):
@@ -866,18 +867,33 @@ def findings_csv(request: Request, scan_id: str):
     by_rule = {}
     for f in r.get("findings", []):
         by_rule.setdefault(f["rule_id"], []).append(f)
-    for i in P["checks"]:
+    for i in P["checks"]:  # one row per match, so every finding is in the file; checks without a match get one row
         rule = rules.get(i["rule_id"], {})
         fs = by_rule.get(i["rule_id"], [])
-        where = "; ".join(sorted({(f["evidence"].get("file") or f["evidence"].get("url") or "") +
-                                  (f":{f['evidence']['line']}" if f["evidence"].get("line") else "") +
-                                  (f" ({f['evidence']['column']})" if f["evidence"].get("column") else "")
-                                  for f in fs})[:20])
-        w.writerow([i["rule_id"], i.get("issue") if i["state"] == "fix" else i.get("title"), vocab.state(i["state"]),
-                    i["severity"].title(), fs[0]["confidence"] if fs else rule.get("confidence", ""), i["section"].title(),
-                    where, " | ".join(str(e) for e in (i.get("evidence") or [])[:3]),
-                    ", ".join(rule.get("ref") or i.get("ref") or []), i.get("remediation") or rule.get("remediation", ""),
-                    i["points"], i["earned"]])
+        base = [i["rule_id"], i.get("issue") if i["state"] == "fix" else i.get("title"), vocab.state(i["state"]),
+                i["severity"].title()]
+        tail = [", ".join(rule.get("ref") or i.get("ref") or []), i.get("remediation") or rule.get("remediation", ""),
+                i["points"], i["earned"]]
+        if not fs:
+            w.writerow(base + [rule.get("confidence", ""), i["section"].title(), "",
+                               " | ".join(str(e) for e in (i.get("evidence") or [])[:3])] + tail)
+        for f in fs:
+            e = f["evidence"]
+            where = (e.get("file") or e.get("url") or "") + (f":{e['line']}" if e.get("line") else "") + \
+                (f" ({e['column']})" if e.get("column") else "")
+            w.writerow(base + [f.get("confidence", ""), i["section"].title(), where, e.get("snippet") or ""] + tail)
+    scored = {i["rule_id"] for i in P["checks"]}
+    for rid, fs in sorted(by_rule.items()):  # informational inventories (trackers, SDKs, tables) are findings too
+        if rid in scored:
+            continue
+        rule = rules.get(rid, {})
+        for f in fs:
+            e = f["evidence"]
+            where = (e.get("file") or e.get("url") or "") + (f":{e['line']}" if e.get("line") else "") + \
+                (f" ({e['column']})" if e.get("column") else "")
+            w.writerow([rid, rule.get("title", rid), "For information", "Info", f.get("confidence", ""),
+                        {"repo": "Code"}.get(f.get("target"), (f.get("target") or "").title()), where,
+                        e.get("snippet") or "", ", ".join(rule.get("ref") or []), rule.get("remediation", ""), 0, 0])
     return _download(out.getvalue().encode("utf-8-sig"), "text/csv", f"dpdp-guard-{scan_id}-findings.csv")
 
 

@@ -1,5 +1,88 @@
 # DPDP Guard: handoff
 
+## Handover: 2026-12-20 10:30 UTC
+
+Branch `feat/product-v2` (pushed; not merged; no PR). The commit that contains this section is listed in the
+latest `git log`; it also adds syntax-tree analysis and the speed test (item 12 below).
+
+### Done this session
+| # | Item | Commit |
+|---|---|---|
+| 1 | Research (`specs/10-research.md`) and plan (`specs/11-plan.md`) | `c50e8b6` |
+| 2 | Database: use after consent withdrawn (DB-CON-001; Academy 857 rows), retention against the register (DB-RET-002), issued identifiers (DB-INV-002), error tables as logs | `8a27565` |
+| 3 | Score grade A–E, cap reason, Provisional range, "How this score works", criterion scores and dates; What we check, How we test, Glossary pages | `da50de2` |
+| 4 | Policy profile, register CSV/Excel import, Declare from a finding, source owners and opt-in schedules, diff and trend, Products readiness, demo seed and demo site | `cd686e7`, `28bae9d` |
+| 5 | Website checks WEB-CON-007/008, WEB-NOT-013/014; own tracker list extended | `f2b1c60` |
+| 6 | Repository PR mode (`--changed-since`), fix examples, board PDF page, findings CSV, home readiness, docs | `eb5b5b2` |
+| 7 | Phase 0.1: the three "changed on disk" files were checked: `git diff` empty, all edits were this session's own and already committed; nothing kept or discarded | — |
+| 8 | Phase 0.2: blind held-out set (132 cases, 6 new sectors) committed before its single run | `041f710` |
+| 9 | How we test: blind and tuning results shown as counts with date and a 95% bound; no "100%" claims anywhere | `29bbc16` |
+| 10 | Live findings on the progress page, counters, percentage, time left; in-app notice when a watched scan finishes | `d2e69d4` |
+| 11 | Syntax trees (tree-sitter) for JS/TS, Java and Go: logs, weak hashing, routes; data flows field → log / third-party / storage (also Python); new checks CODE-TP-002 and CODE-INV-001; "Data flows in code" table; CODE-SEC-004 promoted to Confirmed only for MD5/SHA-1 applied directly to a password argument (tuning corpus 16 of 16, 0 false) | this commit |
+| 12 | Speed: report with 1,521 findings renders under 1 s (matches capped at 50 per check with "Show all", PDF lists 200), CSV has one row per match including informational findings, PDF completes | this commit |
+
+### Verified
+- Full test suite in the cloud container: 392 passed (20 Dec 2026 10:40 UTC), including the tuning benchmark (512 cases) and the blind set check.
+- Real Chromium in the container: demo site before/after scans; live progress page (findings list, counters, 46%, time left, no script errors); screenshots of every main screen.
+- **Nothing has been verified on the owner's laptop.**
+
+### Not done / next (priority order)
+1. **Laptop verification (Phase 4)**: brief §14 steps below. Owner-run or Remote Control. Size: medium.
+2. **SQL Server scanner**: four passes via `mssql+pytds` (python-tds, MIT, pure Python); read-only enforced by refusing logins with INSERT/UPDATE/DELETE permission (`HAS_PERMS_BY_NAME`), every read in a rolled-back transaction, `SET LOCK_TIMEOUT 1000`, query timeout; remove "preview" from `sources.html`. Files: `scanners/database.py`, `app.py` (`build_db_url`, `DB_PORTS`, `_test_database`), `templates/_srcform.html`, `sources.html`, tests with `mcr.microsoft.com/mssql/server:2022-latest` (image already pulls in this container). Size: large.
+3. **MongoDB sampler**: pymongo (Apache-2.0); `$sample`-bounded reads, `readPreference=secondaryPreferred`, `maxTimeMS`, field inference from sampled documents, same identifier checks and register comparison; tests against `mongo:7` in Docker plus `mongomock` for unit tests. Files: new `scanners/mongo.py`, `report.py` (`run_scan`), `app.py`, `_srcform.html`. Size: large.
+4. **BigQuery and Snowflake design note**: `docs/strategy/bigquery-snowflake.md` (metadata via INFORMATION_SCHEMA, TABLESAMPLE / SAMPLE clauses, cost caps, service-account read roles). Size: small.
+5. **Schedules explained on the connection page**: say that rescans need `DPDP_SCHEDULES=1` and how to set it. File: `templates/source.html`. Size: small.
+6. **Page walk at 1280 and 768 px**: clutter, empty-state guidance, vocabulary; known issue: the home "Your sources" table shows the target instead of the source name. Files: `templates/index.html`, `dashboard.py`, others. Size: medium.
+7. **Demo script refresh**: `docs/demo-script.md` must match the app after items 2–6 (scores shift with the new checks: re-seed and re-read). Size: small.
+8. **Blind set for the new syntax-tree checks**: the current blind set predates them; write a new one before judging them. File: `bench/blind.py`. Size: small.
+
+### In progress
+None. No SQL Server or MongoDB code was written; nothing partial is on the branch.
+
+### Decisions waiting for the owner
+1. Scheduled rescans stay opt-in (`DPDP_SCHEDULES=1`)? You chose manual-only in iteration 1.
+2. Keep the letter grade A–E next to the score?
+3. Promotion policy: CODE-SEC-004 became Confirmed on 16 tuning cases (0 false). Accept this threshold, or require a blind measurement first?
+4. Merge `feat/product-v2` into `main` once Phase 4 passes?
+
+### Laptop verification (Phase 4)
+Passed: none. Failed: none. Not run: all. Run in Windows PowerShell from the repository folder:
+
+```bash
+git fetch origin
+```
+```bash
+git checkout feat/product-v2
+```
+```bash
+git pull
+```
+```bash
+python -m pip install -e .
+```
+```bash
+python -m playwright install chromium
+```
+```bash
+$env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; dpdp-guard demo seed --reset
+```
+```bash
+$env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app
+```
+```bash
+& "C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe" -D "C:\Users\Namrath HS\pgsql\data" -o "-p 55432" start
+```
+Then in the browser (http://127.0.0.1:8000): (1) home, Products, Policy profile and source history; (2) scan both demo websites and one public website; (3) scan the demo repository and one public GitHub repository, open a file:line link; (4) on "Academy database (PostgreSQL)" add the `academy_reader` password, Test connection, scan Standard then In-depth, run `remediation.sql` in psql, rescan, read "What changed" and the trend; (5) declare data, import the register template CSV, use Declare on a finding; (6) download and open the PDF, CSV and evidence pack; (7) restart with `$env:DPDP_DEMO_ROLES="1"` added and sign in as each role. Report each as pass or fail with a screenshot.
+
+### Warnings
+- `src/dpdp_guard/accuracy.json` holds the blind result **as measured** (rule pack 1.10.0, `041f710`). `--publish` keeps it; never recompute or edit it by hand. Write a new blind set before re-measuring.
+- The demo-site exemption in `scanners/website.py` (`is_demo_site`, `DPDP_DEMO_SITE`) is deliberately narrow: only `/demo-site/` on the app's own loopback port. Do not widen it.
+- Score totals in `tests/test_points.py` and rule counts in `tests/test_classification.py` change whenever a check is added; update them deliberately.
+- The full suite takes about 7 minutes (the PDF stress test and the benchmark are the slow parts).
+- No unexplained file changes remain.
+
+---
+
 - **Repository:** https://github.com/namrathsridhar-pixel/dpdp-guard
 - **Working branch:** `feat/product-v2`, cut from `feat/criteria-report`. Not merged; nothing is pushed to `main`.
 - **Brief:** `specs/09-product-v2-brief.md`. Research: `specs/10-research.md`. Plan: `specs/11-plan.md`.

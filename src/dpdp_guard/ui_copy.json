@@ -287,6 +287,14 @@
   "WEB-NOT-014": {
    "title": "Consent manager mentioned in the notice",
    "review_hint": "Only relevant if you accept consent through a registered consent manager."
+  },
+  "CODE-TP-002": {
+   "title": "Personal data sent to a third-party SDK or API",
+   "review_hint": "Is the receiver a processor under contract, and does it need this field?"
+  },
+  "CODE-INV-001": {
+   "title": "Where code stores personal data",
+   "review_hint": "Each store needs a retention period and an erasure path."
   }
  },
  "manual_review": {

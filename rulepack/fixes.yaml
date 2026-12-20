@@ -95,3 +95,9 @@ CODE-CHD-002:
   javascript: |
     // Do not load analytics or ad SDKs in experiences for children (s.9(3))
     if (!user.isChild) { analytics.load(); }
+CODE-TP-002:
+  javascript: |
+    // Before: analytics.track("signup", { email: user.email, mobile: user.mobile })
+    analytics.track("signup", { userRef: pseudonymousId(user.id) });   // no direct identifiers to third parties
+  python: |
+    requests.post(PARTNER_URL, json={"ref": pseudonymous_id(user.id)})   # send the minimum, under contract

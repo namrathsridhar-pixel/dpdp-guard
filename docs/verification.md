@@ -37,26 +37,29 @@ each must be marked Pass only when seen on the laptop.
 
 By the brief's definition of done, the build is **not done** until §14 passes on the laptop.
 
-## 3. Not done or partial (honest list)
+## 3. Not done or partial (honest list, 20 Dec 2026 10:30 UTC)
 
 | Brief item | Status |
 |---|---|
-| §14 Windows verification | Not run (see §2) |
-| §7 Repository: syntax trees for JS/TS, Java and Go | Partial: Python uses the syntax tree; other languages use line patterns, which can only reach Needs review |
-| §7 Repository: data flows (field → log, third-party API, storage) | Partial: field-to-log for Python (syntax tree); field-to-SDK and field-to-storage flows are not traced |
-| §7 Database: MongoDB, SQL Server; BigQuery and Snowflake research | Not built: the SQL Server read-only role snippet is in the guided setup and marked preview; MongoDB needs a non-SQL sampler |
-| §7 Website: "data sent to third parties from forms" | Partial: WEB-CON-008 flags session-recording services on sites with personal-data forms; requests made while typing are not observed because forms are never filled |
-| §11 Live scan: streaming findings as they appear, notification when you leave | Partial: stage, percentage, live counters and time left exist on the progress page; findings appear when the scan finishes |
-| §6 Schedules | Built as opt-in (`DPDP_SCHEDULES=1`) because the owner chose manual-only scans in iteration 1. Needs the owner's decision |
-| §11 Performance with 1,000+ findings | Not measured in this build |
+| §14 Windows verification | Not run (see §2 and HANDOFF "Laptop verification") |
+| §7 Repository: syntax trees for JS/TS, Java and Go | **Done**: tree-sitter for logs, weak hashing and routes; Python uses `ast` |
+| §7 Repository: data flows | **Done**: field → log, third-party SDK or API, and storage, for Python, JS/TS, Java and Go, shown under "Data flows in code" with file:line |
+| §11 Live findings, notification on finish | **Done**: previews stream to the progress page; in-app notice on finish |
+| §11 1,000+ findings | **Done**: `tests/test_scale.py` (1,521 findings: page under 1 s, CSV one row per match, PDF completes) |
+| §7 Database: SQL Server, MongoDB | Not built (next, large each). SQL Server role SQL is in the guided setup, marked preview |
+| BigQuery and Snowflake design note | Not written (small) |
+| §7 Website: data sent to third parties while typing | Partial: WEB-CON-008 flags session recorders; typing is never simulated |
+| §6 Schedules | Opt-in (`DPDP_SCHEDULES=1`); the connection page does not yet explain how to switch it on |
+| Page walk at 1280/768 and demo script refresh | Not done after the latest changes |
+| Blind measurement of the new syntax-tree checks | Not done: the blind set predates them |
 
-## 4. Final test run (cloud container, 20 Dec 2026)
+## 4. Final test run (cloud container, 20 Dec 2026 10:40 UTC)
 
 | Run | Result |
 |---|---|
-| `python -m pytest -q` | 382 passed (5 min 47 s), including the 440-case accuracy benchmark and a real Chromium scan of the demo site |
-| `dpdp-guard validate-pack` | Rule pack 1.10.0 is valid: 54 rules, 52 duties |
-| `python -m bench.accuracy` | Tuning 440 cases: 0 false "Failed" in 127, 9 missed of 136, 0 leaks. Blind 132 cases: 0 false in 66, 0 missed |
+| `python -m pytest -q` | **392 passed** (5 min 55 s), including the tuning benchmark, the blind-set check, the 1,521-finding speed test, syntax-tree tests and a real Chromium scan of the demo site |
+| `dpdp-guard validate-pack` | Rule pack 1.11.0 is valid: 56 rules, 52 duties |
+| `python -m bench.accuracy` | Tuning 512 cases: 0 false "Failed" in 143, 9 left to review of 152, 0 leaks. Blind 132 cases (rule pack 1.10.0, 20 Dec 2026): 0 false in 66, 0 missed |
 | `dpdp-guard demo seed` (clean folder) | Completed in about 2 minutes; 12 back-dated real scans |
 
 ## 5. Screenshots (outside the repository)

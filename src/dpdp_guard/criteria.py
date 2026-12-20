@@ -48,7 +48,7 @@ THEME = {"Notice": "notice", "Consent": "consent", "Legitimate uses": "consent",
 RULE_HOME = {"WEB-INV-001": "inventory", "DB-INV-001": "inventory", "DB-INV-002": "inventory", "CODE-TP-001": "sharing",
              "WEB-NOT-007": "sharing", "WEB-NOT-010": "sharing", "WEB-NOT-008": "retention",
              "WEB-NOT-009": "security", "WEB-NOT-011": "children", "WEB-NOT-012": "notice", "WEB-SEC-002": "security",
-             "WEB-NOT-014": "consent"}
+             "WEB-NOT-014": "consent", "CODE-INV-001": "inventory"}
 OBLIGATION_HOME = {"G1": "sharing", "G2": "sharing"}  # processors are a sharing question for users
 STATUS_ORDER = ["Not met", "Needs review", "Partly checked", "Met", "Not checked"]
 STATE_TO_RESULT = {"done": "Passed", "fix": "Failed", "review": "Needs review", "untested": "Not checked"}

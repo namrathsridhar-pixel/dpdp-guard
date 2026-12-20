@@ -111,7 +111,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 <h3>How to fix</h3><p class="small" style="color:var(--ink-2)">{{ f0.remediation }}</p>
 <h3>Matches ({{ items|length }})</h3>
 <div class="table-wrap"><table class="table"><thead><tr><th>Where</th><th>What was found</th>{% if live %}<th class="noprint" style="width:96px"></th>{% endif %}</tr></thead><tbody>
-{% for f in items %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+{% set cap = 200 if printable else (100000 if expand == g.rid else 50) %}
+{% for f in items[:cap] %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
 <td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="muted xs" style="margin-top:4px">{{ e.categories|join(', ') }}</div>{% endif %}</td>
 {% if live %}<td class="noprint">
 {% if can('finding.not_issue') and not pts.legacy and f.instance_id %}
@@ -122,6 +123,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <button class="btn-link" name="decision" value="not_issue">Not an issue</button></form>
 {% endif %}</td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>
+{% if items|length > cap %}<p class="small" style="margin-top:6px">Showing {{ cap }} of {{ items|length }} matches.{% if live %} <a href="?matches={{ g.rid }}#d-{{ g.rid }}">Show all {{ items|length }}</a> ·{% endif %} Every match is in the findings CSV.</p>{% endif %}
 <details {% if printable %}open{% endif %}><summary><b class="small">Related legal requirements</b></summary>
 <div style="margin-top:8px">{{ refs(f0.ref, printable) }}</div>
 {% if f0.obligations %}<div class="small muted" style="margin-top:6px">Duties: {% for o in f0.obligations %}{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o }}">{{ o }}</a>{% else %}{{ o }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</details>
@@ -178,6 +180,12 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% for p in repo.pii_fields %}<tr><td><b>{{ p.label }}</b>{% if p.sensitive %} <span class="badge st-FAIL">Sensitive</span>{% endif %}{% if p.child %} <span class="badge" style="color:var(--major);background:#fff7ed;border-color:#fed7aa">Child</span>{% endif %}</td>
 <td>{{ p.occurrences }}</td><td class="mono small wrap">{{ p.fields|join(', ') }}</td><td class="mono xs wrap muted">{{ p.files|join(', ') }}</td></tr>{% endfor %}</tbody></table></div>
 {% else %}<div class="empty"><div class="big">No personal-data fields detected</div></div>{% endif %}</div>
+{% if repo.flows %}{% set SINK = {'log':('Log','Security safeguards'),'third-party':('Third-party SDK or API','Sharing, vendors and transfers'),'storage':('Storage','Personal data inventory')} %}
+<div class="card"><h2 style="margin-bottom:4px">Data flows in code</h2><p class="muted small" style="margin-bottom:12px">Where a personal-data field reaches a log, a third party or storage, traced through the code structure. Field names and places only; no values.</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>Field → sink</th><th>Kind</th><th>Where</th><th>Area</th></tr></thead><tbody>
+{% for f in repo.flows|sort(attribute='sink')|sort(attribute='file') %}{% if loop.index <= 100 %}<tr><td class="mono small">{{ f.field }} → {{ f.call }}</td><td>{{ SINK.get(f.sink, (f.sink, ''))[0] }}</td>
+<td class="mono xs">{{ where(r.meta, {'file': f.file, 'line': f.line}, printable) }}</td><td class="xs">{{ SINK.get(f.sink, ('', ''))[1] }}</td></tr>{% endif %}{% endfor %}</tbody></table></div>
+{% if repo.flows|length > 100 %}<p class="xs muted">{{ repo.flows|length - 100 }} more in the findings CSV.</p>{% endif %}</div>{% endif %}
 {% if repo.sdks %}<div class="card"><h2 style="margin-bottom:12px">Third-party SDKs <span class="muted small" style="font-weight:400">— likely data processors</span></h2>
 <div class="table-wrap"><table class="table"><thead><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Declared in</th></tr></thead><tbody>
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}

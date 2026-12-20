@@ -212,6 +212,37 @@ def repository():
 
 
 # ---------------------------------------------------------------- database (SQLite files)
+def syntax_tree():
+    """JS/TS, Java and Go read through tree-sitter (v2 phase 1): logs, weak hashing, flows and endpoints."""
+    out = []
+    for sector in [*SECTORS["dev"], *SECTORS["heldout"]]:
+        who, thing = WORDS[sector]
+        cases = [
+            ("hash-js", "CODE-SEC-004", "Failed", {f"web/{thing}Auth.js": f"const crypto = require('crypto');\n"
+             f"function store{who.title()}(password) {{\n  return crypto.createHash('md5').update(password).digest('hex');\n}}\n"}),
+            ("hash-go", "CODE-SEC-004", "Failed", {f"internal/{thing}/auth.go": f"package {thing}\n\nimport \"crypto/md5\"\n\n"
+             f"func digest(password string) [16]byte {{\n\treturn md5.Sum([]byte(password))\n}}\n"}),
+            ("hash-etag", "CODE-SEC-004", "Passed", {f"web/{thing}Cache.js": "const crypto = require('crypto');\n"
+             "function etag(fileBuffer) { return crypto.createHash('md5').update(fileBuffer).digest('hex'); }\n"}),
+            ("hash-comment", "CODE-SEC-004", "Passed", {f"src/main/java/{thing.title()}Util.java":
+             f"class {thing.title()}Util {{\n  // never use MessageDigest.getInstance(\"MD5\") for a password\n  String label = \"md5\";\n}}\n"}),
+            ("log-js", "CODE-SEC-002", "Needs Review", {f"web/{thing}.js": f"function notify({who}) {{ logger.info(`sent to ${{{who}.email}}`); }}\n"}),
+            ("log-java", "CODE-SEC-002", "Needs Review", {f"src/main/java/{thing.title()}Service.java":
+             f"class {thing.title()}Service {{ void n(User u) {{ log.info(\"otp to {{}}\", u.getMobileNumber()); }} }}\n"}),
+            ("log-go-masked", "CODE-SEC-002", "Passed", {f"internal/{thing}/notify.go": f"package {thing}\n\n"
+             f"func n(phoneNumber string) {{ log.Printf(\"otp to %s\", maskPhone(phoneNumber)) }}\n"}),
+            ("tp-js", "CODE-TP-002", "Needs Review", {f"web/{thing}Track.js":
+             f"function track({who}) {{ analytics.track('signup', {{ email: {who}.email }}); }}\n"}),
+            ("tp-js-pseudo", "CODE-TP-002", "Passed", {f"web/{thing}Track.js":
+             f"function track({who}) {{ analytics.track('signup', {{ ref: pseudonymousId({who}.id) }}); }}\n"}),
+        ]
+        for k, rid, exp, files in cases:
+            out.append(Scenario(f"repo-{sector}-tree-{k}", "repo", sector, rid, exp,
+                                limitation="" if exp != "Needs Review" else "syntax-tree signal: a person confirms",
+                                build=_repo(files)))
+    return out
+
+
 def _db(sql_rows):
     def build(path: Path):
         import sqlite3
@@ -309,4 +340,4 @@ def lifecycle():
 
 
 def all_scenarios():
-    return website() + repository() + database() + lifecycle()
+    return website() + repository() + database() + lifecycle() + syntax_tree()

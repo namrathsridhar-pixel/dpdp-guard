@@ -40,3 +40,8 @@ Avoided for licence reasons: Bearer CLI (Elastic License 2.0), TruffleHog (AGPL-
 | httpx | BSD-3-Clause | HTTP client used by Authlib |
 
 Recommended identity provider: Keycloak (Apache-2.0), run separately. Not bundled.
+
+## Syntax-tree parsing (v2)
+- tree-sitter (py-tree-sitter), MIT licence: https://github.com/tree-sitter/py-tree-sitter
+- tree-sitter-javascript, tree-sitter-typescript, tree-sitter-java, tree-sitter-go, MIT licence: https://github.com/tree-sitter
+- openpyxl, MIT licence: reads Excel records of processing for the data register import.

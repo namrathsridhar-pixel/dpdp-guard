@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from .. import rulepack
 from ..masking import mask_text, mask_value
 from ..points import digest
+from . import syntax
 from ..validators import find_identifiers
 
 SRC_EXT = {".py", ".java", ".kt", ".js", ".jsx", ".ts", ".tsx", ".go", ".rb", ".php", ".cs", ".scala",
@@ -309,15 +310,16 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
     route_at = []                   # file:line of each route_ctx entry
     files_scanned = 0
     parsed = {"python": 0, "python_failed": 0}
+    flows = []                      # personal-data field -> sink (log, third-party, storage), file:line
     loc = 0
     checked_lines = 0
     paths = []
 
     from .. import live
 
-    def add(rule, evidence):
+    def add(rule, evidence, confidence=None):
         if len(signals[rule]) < MAX_PER_RULE:
-            signals[rule].append({"rule_id": rule, "evidence": evidence})
+            signals[rule].append({"rule_id": rule, "evidence": evidence, **({"confidence": confidence} if confidence else {})})
             if evidence.get("line"):  # a located signal is worth showing while the scan runs
                 live.emit(rule, f"{evidence.get('file')}:{evidence.get('line')}", "code")
 
@@ -344,6 +346,25 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
         loc += len(lines)
         is_code = p.suffix.lower() not in {".json", ".xml"}
         py_ast = False
+        tree = None
+        if is_code and syntax.supported(p.suffix):
+            tree = syntax.analyse(p.suffix, "\n".join(lines), clf.classify)
+            lang = tree["language"]
+            parsed[lang] = parsed.get(lang, 0) + 1
+            for h in tree["logs"]:
+                add("CODE-SEC-002", {"file": rel, "line": h["line"], "snippet": "Logging call passes " + ", ".join(h["categories"]) +
+                                     " (syntax tree)", "categories": h["categories"]})
+            for h in tree["hashes"]:
+                if h["password"] or h["categories"]:
+                    add("CODE-SEC-004", {"file": rel, "line": h["line"], "categories": h["categories"],
+                                         "snippet": f"{h['callee']} on {'a password' if h['direct'] else 'data in a function handling personal fields'} (syntax tree)"},
+                        confidence="Confirmed" if h["direct"] and syntax.PROMOTED.get("CODE-SEC-004") else None)
+            for r in tree["routes"]:
+                route_ctx.append(r["text"])
+                route_at.append(f"{rel}:{r['line']}")
+                found["routes"] = True
+            for f in tree["flows"]:
+                flows.append({**f, "file": rel})
         if p.suffix.lower() == ".py":
             hits, py_ast = python_log_findings("\n".join(lines), clf.classify)
             parsed["python"] += int(py_ast)
@@ -351,6 +372,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
             for ln, lcats in hits:
                 add("CODE-SEC-002", {"file": rel, "line": ln, "snippet": "Logging call passes " + ", ".join(lcats) +
                                      " (syntax tree)", "categories": lcats})
+                flows.append({"line": ln, "field": lcats[0].lower(), "category": lcats[0], "sink": "log", "call": "logging", "file": rel})
+            for f in syntax.python_flows("\n".join(lines), clf.classify):
+                flows.append({**f, "file": rel})
         for i, line in enumerate(lines, 1):
             if len(line) > 1000:
                 continue
@@ -373,7 +397,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
                         if len(inv["files"]) < 5:
                             inv["files"].add(rel)
             ev = {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"}
-            if is_code and not py_ast and pat["log_calls"].search(line):
+            if is_code and not py_ast and tree is None and pat["log_calls"].search(line):
                 stmt, j = line, i
                 while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
                     stmt += " " + lines[j].strip()
@@ -381,14 +405,26 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
                 lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := clf.classify(t))}
                 if lcats:
                     add("CODE-SEC-002", {"file": rel, "line": i, "snippet": "Logging call references " + ", ".join(sorted(lcats)), "categories": sorted(lcats)})
-            if pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
+            if tree is None and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
                 add("CODE-SEC-004", ev)
             for cat, val in find_identifiers(line):
                 add("CODE-SEC-001", {**ev, "snippet": f"Validated {cat} pattern (masked)", "categories": [cat], "value": mask_value(val)})
-            if pat["route_def"].search(line) or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I):
+            if tree is None and (pat["route_def"].search(line) or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I)):
                 route_ctx.append(line + " " + " ".join(lines[i:i + 2]))
                 route_at.append(f"{rel}:{i}")
                 found["routes"] = True
+
+    seen_flow = set()
+    for f in flows:
+        key = (f["file"], f["line"], f["field"], f["sink"])
+        if key in seen_flow:
+            continue
+        seen_flow.add(key)
+        where = {"file": f["file"], "line": f["line"], "categories": [f["category"]] if f.get("category") else []}
+        if f["sink"] == "third-party":
+            add("CODE-TP-002", {**where, "snippet": f"{f['field']} → {f['call']} (third-party)"})
+        elif f["sink"] == "storage":
+            add("CODE-INV-001", {**where, "snippet": f"{f['field']} → {f['call']} (storage)"})
 
     # Gitleaks (OSS) for secrets
     skipped = set()
@@ -483,6 +519,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
     for rule, why in passes.items():
         if not signals.get(rule):
             executed[rule] = why
+    tree_files = sum(parsed.get(k, 0) for k in ("javascript", "typescript", "tsx", "java", "go")) + parsed["python"]
+    if not truncated and tree_files and not signals.get("CODE-TP-002"):
+        executed["CODE-TP-002"] = f"No personal-data field reaches a third-party SDK or API call in {tree_files} files read by syntax tree"
     if leaks == [] and files_scanned:
         executed["CODE-SEC-003"] = "Gitleaks completed on the working tree without a match"
     return {
@@ -490,9 +529,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
         "signals": [s for v in signals.values() for s in v],
         "skipped": skipped | unread,
         "errors": errors,
-        "inventory": {"pii_fields": inv_list, "sdks": sdks},
+        "inventory": {"pii_fields": inv_list, "sdks": sdks,
+                      "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300]},
         "stats": {"scope_hash": digest([sorted(paths), max_files]), "files_limit": max_files, "files_over_limit": over_limit,
                   "timed_out": timed_out, "python_parsed": parsed["python"], "python_parse_failed": parsed["python_failed"],
+                  "syntax_parsed": {k: v for k, v in parsed.items() if k not in ("python", "python_failed")},
                   "checked_lines": checked_lines, "files_scanned": files_scanned, "lines": loc, "has_api_routes": bool(found["routes"]),
                   # honest scope (brief §7): every supported file in scope, read or not
                   "files_in_scope": len(selected) + over_limit},
