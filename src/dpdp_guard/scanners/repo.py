@@ -164,7 +164,7 @@ PRIORITY = ("package.json", "requirements", "pyproject", "settings", "config", "
 
 def _priority(root: Path, p: Path) -> tuple:
     """Quick mode reads priority code first: manifests and configuration, request handlers, models, logging."""
-    rel = str(p.relative_to(root)).lower()
+    rel = p.relative_to(root).as_posix().lower()
     hit = next((i for i, w in enumerate(PRIORITY) if w in rel), len(PRIORITY))
     return (hit, rel.count("/"), rel)
 
@@ -224,6 +224,19 @@ def run_gitleaks(root: Path):
         return None
     finally:
         Path(out).unlink(missing_ok=True)
+
+def _rel(root, f) -> str:
+    """A path inside the scanned tree as 'dir/file.py' on every OS: file:line links and reports need forward
+    slashes, and an absolute path (which on a laptop holds the user's folder name) must never reach a report.
+    Resolving both sides also expands Windows 8.3 short names, which Gitleaks reports for temp folders."""
+    p = Path(str(f))
+    if not p.is_absolute():
+        return str(f).replace("\\", "/")
+    try:
+        return p.resolve().relative_to(Path(root).resolve()).as_posix()
+    except (ValueError, OSError):
+        s, r = str(f).replace("\\", "/"), str(root).replace("\\", "/").rstrip("/") + "/"
+        return s[len(r):] if s.lower().startswith(r.lower()) else p.name
 
 def _location(value):
     if re.search(r"[?#@]|[A-Za-z0-9_-]{32,}|(?:token|password|secret|session)=", value, re.I):
@@ -335,7 +348,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
         if now >= next_update:
             progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
             next_update = now + 1
-        rel = str(p.relative_to(root))
+        rel = p.relative_to(root).as_posix()
         try:
             lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
@@ -438,7 +451,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
         errors.append("Gitleaks not available or failed - secret scanning skipped")
     else:
         for l in leaks:
-            add("CODE-SEC-003", {"file": _location(l.get("File", "").replace(str(root) + "/", "")),
+            add("CODE-SEC-003", {"file": _location(_rel(root, l.get("File", ""))),
                                  "line": l.get("StartLine"), "snippet": f"[secret redacted] ({l.get('RuleID')})"})
 
     progress("Reviewing third-party libraries and tracking SDKs")
@@ -451,7 +464,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
             txt = mp.read_text(encoding="utf-8", errors="ignore").lower()
             for s in rp["sdks"]["sdks"]:
                 if s["match"].lower() in txt and s["name"] not in {x["name"] for x in sdks}:
-                    sdks.append({**s, "manifest": _location(str(mp.relative_to(root)))})
+                    sdks.append({**s, "manifest": _location(mp.relative_to(root).as_posix())})
     for s in sdks:
         add("CODE-TP-001", {"file": s["manifest"], "snippet": f"{s['name']} ({s['kind']})"})
 

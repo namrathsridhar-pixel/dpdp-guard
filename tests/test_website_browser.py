@@ -139,6 +139,23 @@ def test_page_limit_counts_start_page_and_reports_omitted(local, tmp_path):
     assert res["website"]["run_state"] == "Completed"
 
 
+def test_file_downloads_are_not_failed_page_attempts(local, tmp_path):
+    """Found on the owner's laptop (python.org): links to .chm help files were opened as pages, each download
+    aborted the navigation and counted as a network failure, so the scan ended partial with no score."""
+    links = "".join(f'<a href="/ftp/help{i}.chm">Help {i}</a> ' for i in range(6)) + '<a href="/export.dat">Export</a>'
+    (tmp_path / "index.html").write_text(f"<!doctype html><html lang=en><title>Home</title><body>{links}</body></html>")
+    attachment = (200, {"Content-Type": "application/octet-stream",
+                        "Content-Disposition": 'attachment; filename="export.dat"'}, "x" * 2048)
+    s = local(tmp_path, routes={"/export.dat": attachment}, tracker=False)
+    res = scan_website(s.url)
+    w = res["website"]
+    pages = {p["path"]: p for p in w["observations"]["pages"]}
+    assert not any(p.endswith(".chm") for p in pages)  # never opened: a known download type
+    assert pages["/export.dat"]["error_kind"] == "not_html"  # opened, recognised as a download
+    assert not any(p.get("error_kind") == "network" for p in pages.values())
+    assert w["run_state"] == "Completed"
+
+
 def test_exclusions_are_reported(local, tmp_path):
     s = local(_many_pages(tmp_path, 4), tracker=False)
     res = scan_website(s.url, settings={"exclude_paths": ["/p2.html"]})

@@ -34,7 +34,13 @@ log = logging.getLogger("dpdp_guard.website")
 MAX_PAGES = int(os.environ.get("DPDP_MAX_PAGES", "10"))
 TRACKER_COOKIE_PREFIXES = ("_ga", "_gid", "_gat", "_gcl", "_fbp", "_fbc", "_hj", "_clck", "_clsk", "mp_", "ajs_",
                            "_uetsid", "_uetvid", "__utm", "_tt_", "_pin_", "li_", "bcookie", "IDE", "test_cookie")
-SKIP_EXT = (".jpg", ".jpeg", ".png", ".gif", ".svg", ".zip", ".mp4", ".mp3", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".css", ".js")
+SKIP_EXT = (".jpg", ".jpeg", ".png", ".gif", ".svg", ".zip", ".mp4", ".mp3", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".css", ".js",
+            # downloads: Chromium aborts these navigations, so they would count as failed page attempts
+            ".ico", ".bmp", ".tif", ".tiff", ".avif", ".heic", ".woff", ".woff2", ".ttf", ".otf", ".eot",
+            ".webm", ".mov", ".avi", ".mkv", ".wav", ".ogg", ".flac", ".m4a", ".m4v",
+            ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".epub", ".chm",
+            ".exe", ".msi", ".msix", ".dmg", ".pkg", ".deb", ".rpm", ".apk", ".appimage", ".iso", ".img", ".bin",
+            ".tar", ".tgz", ".gz", ".bz2", ".xz", ".zst", ".7z", ".rar", ".whl", ".jar", ".war", ".nupkg")
 UNSUPPORTED_DOC = (".pdf",)
 
 
@@ -500,6 +506,9 @@ class Collector:
             page.wait_for_timeout(600)
         except Exception as e:
             msg = str(e).partition("\n")[0][:160]
+            if "Download is starting" in msg:  # the link serves a file, not a page: not a failed observation
+                o.update(error="Not a web page (file download)", error_kind="not_html")
+                return o
             kind_ = ("tls" if "CERT" in msg or "SSL" in msg else "timeout" if "Timeout" in msg else
                      "blocked" if "ERR_BLOCKED_BY_CLIENT" in msg else "dns" if "NAME_NOT_RESOLVED" in msg else "network")
             if kind_ == "blocked":

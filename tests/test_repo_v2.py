@@ -50,6 +50,40 @@ def test_pr_mode_reads_changed_files_only_and_judges_new_code(checkout):
     assert "1 changed file(s) since `main~1`" in md
 
 
+def _files(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("file", "manifest") and isinstance(v, str):
+                yield v
+            yield from _files(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _files(v)
+
+
+def test_locations_use_forward_slashes_relative_to_the_repo(checkout, monkeypatch):
+    """Found on the owner's Windows laptop: locations were 'app\\new.py', so GitHub file:line links opened
+    'app%5Cnew.py' (no such file), and Gitleaks paths (forward slashes, 8.3 short temp names) kept the
+    absolute folder, user name included."""
+    leak = str(checkout / "app" / "new.py").replace("\\", "/")
+    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root: [{"File": leak, "StartLine": 1, "RuleID": "generic-api-key"}])
+    (checkout / "app" / "package.json").write_text('{"dependencies": {"react-ga": "3.3.1"}}')
+    r = run_scan(repo_url=str(checkout), allow_local=True)
+    files = set(_files({"findings": r["findings"], "inventory": r["inventory"]}))
+    assert {"app/new.py", "app/package.json"} <= files
+    assert not any("\\" in f or ":" in f or f.startswith("/") for f in files), files
+
+
+def test_rel_never_returns_an_absolute_path(tmp_path):
+    root = tmp_path / "repo"
+    (root / "a").mkdir(parents=True)
+    (root / "a" / "b.py").write_text("")
+    assert repo_mod._rel(root, str(root / "a" / "b.py")) == "a/b.py"
+    assert repo_mod._rel(root, str(root / "a" / "b.py").replace("\\", "/")) == "a/b.py"
+    assert repo_mod._rel(root, "a\\b.py") == "a/b.py"
+    assert repo_mod._rel(root, str(tmp_path / "elsewhere.py")) == "elsewhere.py"
+
+
 def test_pr_mode_rejects_odd_refs_and_remote_urls(checkout):
     with pytest.raises(ValueError):
         repo_mod.changed_files(str(checkout), "main; rm -rf /")

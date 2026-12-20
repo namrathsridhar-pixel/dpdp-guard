@@ -1305,6 +1305,9 @@ def sources_page(request: Request):
                 db_hosts=sorted(allowed_db_hosts()), form={}, errors={})
 
 
+SOURCE_SETTINGS_KEPT = ("consent_links",)  # set on the source page's Consent links form, not in Settings
+
+
 def _source_from_form(form, can_secret):
     kind, name = form.get("kind", ""), (form.get("name") or "").strip()[:120]
     errors, settings, target, secret = {}, {}, "", None
@@ -1416,6 +1419,9 @@ async def source_edit(request: Request, sid: str):
     if errors:
         from urllib.parse import quote
         return RedirectResponse(f"/sources/{sid}?error=" + quote("; ".join(errors.values())), status_code=303)
+    # Settings kept by their own forms survive an edit here: saving a password used to erase the confirmed
+    # consent links, which silently turned DB-CON-001 from Failed back to Needs review.
+    settings.update({k: s["settings"][k] for k in SOURCE_SETTINGS_KEPT if k in s["settings"] and k not in settings})
     storage.save_source(sid, kind, name, target, settings, user["name"], secret)
     return RedirectResponse(f"/sources/{sid}", status_code=303)
 

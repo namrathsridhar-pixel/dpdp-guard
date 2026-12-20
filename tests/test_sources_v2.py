@@ -65,6 +65,12 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     assert c.post(f"/sources/{sid}/consent-links", data=link, follow_redirects=False).status_code == 303
     assert policy.database_policy(storage.get_source(sid))["consent_links"] == [link]
     assert c.post(f"/sources/{sid}/consent-links", data={**link, "subject": "x; DROP TABLE y"}).status_code == 400
+    # Found on the owner's laptop: saving the password in Settings erased the confirmed consent links
+    edit = {"name": "Academy DB", "db_kind": "postgresql", "host": "db.internal", "port": "5432", "database": "academy",
+            "user": "academy_reader", "secret": "typed-by-owner"}
+    assert c.post(f"/sources/{sid}/edit", data=edit, follow_redirects=False).status_code == 303
+    assert storage.get_source(sid)["has_secret"]
+    assert policy.database_policy(storage.get_source(sid))["consent_links"] == [link]
     html = c.get(f"/sources/{sid}").text
     assert "Owner and schedule" in html and "Ravi" in html and "Consent links" in html and "notification_queue" in html
     assert "once scheduling is switched on" in html and "Scheduled rescans are off" in html  # opt-in, explained
