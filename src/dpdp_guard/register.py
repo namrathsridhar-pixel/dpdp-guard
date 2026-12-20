@@ -72,8 +72,9 @@ def observed(report):
     db = inv.get("database") or {}
     for t in db.get("tables") or []:
         for c in t.get("columns") or []:
-            if c.get("category"):
-                add(c["category"], f"Database · {t['name']}.{c['name']}")
+            # the column name, and identifiers found in sampled values (category names only, never the values)
+            for cat in ([c["category"]] if c.get("category") else []) + sorted(c.get("values") or {}):
+                add(cat, f"Database · {t['name']}.{c['name']}")
     return cats, services
 
 
