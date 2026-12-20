@@ -59,8 +59,12 @@ def test_symlinks_out_of_scan_root_are_skipped(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
     (root / "main.py").write_text("print('hello')\n")
-    os.symlink(outside / "secret.py", root / "linked.py")
-    os.symlink(outside, root / "linked_dir")
+    try:
+        os.symlink(outside / "secret.py", root / "linked.py")
+        os.symlink(outside, root / "linked_dir", target_is_directory=True)
+    except OSError:  # Windows without Developer Mode or admin rights cannot create symlinks at all
+        import pytest
+        pytest.skip("this account cannot create symbolic links")
     res = scan_repo(str(root), allow_local=True)
     assert res["stats"]["files_scanned"] == 1
     assert not any(s["rule_id"] == "CODE-SEC-001" for s in res["signals"])
