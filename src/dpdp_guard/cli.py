@@ -26,6 +26,8 @@ def main():
     s.add_argument("--include-possible", action="store_true",
                    help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
     s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
+    s.add_argument("--policy", help="YAML or JSON with database policy: retention_days {CATEGORY: days} and "
+                                    "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]")
     v = sub.add_parser("verify", help="Verify a signed evidence pack offline")
     v.add_argument("pack")
     v.add_argument("--public-key", help="Signer's public key obtained separately (PEM). Without it only integrity is checked")
@@ -61,7 +63,12 @@ def main():
         return
     if not a.repo and not a.url and not a.db:
         ap.error("give --repo, --url and/or --db")
-    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode)
+    db_policy = None
+    if a.policy:
+        import yaml
+        db_policy = yaml.safe_load(Path(a.policy).read_text(encoding="utf-8")) or {}
+    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode,
+                 db_policy=db_policy)
     answers = {}
     if a.profile:
         import yaml

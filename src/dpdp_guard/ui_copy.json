@@ -259,6 +259,18 @@
   "DB-INV-001": {
    "title": "Table holding personal data",
    "review_hint": "Confirm the purpose, owner and retention period."
+  },
+  "DB-CON-001": {
+   "title": "Personal data used after consent was withdrawn",
+   "review_hint": "Open the processing table with its owner: confirm the rows were sent or are still queued for the withdrawn purpose, then confirm the link on the saved connection so the next scan is exact."
+  },
+  "DB-RET-002": {
+   "title": "Personal data kept longer than your declared retention period",
+   "review_hint": "Check whether the age column marks the end of the purpose (for example last activity), and whether a longer period applies by law."
+  },
+  "DB-INV-002": {
+   "title": "Identifiers you issue to people",
+   "review_hint": "Declare these identifiers in the data register."
   }
  },
  "manual_review": {
@@ -423,6 +435,18 @@
    "suggested_evidence": "Transfer inventory and reviewed restrictions",
    "when": "Your organisation or a provider transfers data abroad.",
    "check": "Have the reviewer compare actual routes and recipients with restrictions applicable to the service."
+  },
+  "N7": {
+   "question": "Does your privacy notice stand on its own and read clearly?",
+   "suggested_evidence": "The published notice and a plain-language review record (reviewer, date, readability check)",
+   "when": "You publish a privacy notice.",
+   "check": "Read the notice on its own: it should make sense without other pages and use plain words."
+  },
+  "C5": {
+   "question": "Is every consent request in plain language, with English or Eighth Schedule language options and a contact?",
+   "suggested_evidence": "Screenshots of each consent request by channel, with the language options and contact shown",
+   "when": "You ask people for consent.",
+   "check": "Open each consent request: check the language options, plain wording and the contact shown."
   }
  },
  "other_duty_labels": {

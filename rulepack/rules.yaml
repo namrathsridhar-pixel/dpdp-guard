@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.8.1
+version: 1.9.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -464,6 +464,33 @@ rules:
     ref: [s.9(1), Rule 10]
     rationale: Without a linked guardian record it may be difficult to verify authorisation. Check related systems.
     remediation: Record parental consent (method, time, verifier) for every child account, linked to this table.
+  - id: DB-CON-001
+    target: database
+    title: Personal data used after consent was withdrawn
+    severity: MAJOR
+    confidence: Possible
+    obligations: [C4, R1]
+    ref: [s.6(6), s.8(7)(a), Rule 3(c)(i)]
+    rationale: Rows dated after a withdrawal for the same person and purpose show processing continued. A link the scanner detected itself is Likely; a link confirmed on the saved connection is Confirmed.
+    remediation: Stop queued and scheduled processing for that purpose when consent is withdrawn (cancel jobs, filter queues by consent state at send time), and have processors stop too. Then confirm the consent-to-processing link on the saved connection so the check is exact.
+  - id: DB-RET-002
+    target: database
+    title: Personal data kept longer than the declared retention period
+    severity: MAJOR
+    confidence: Possible
+    obligations: [R1]
+    ref: [s.8(7), Rule 8(1)]
+    rationale: Rows older than the period your data register declares for this category suggest erasure is not running. The age column (last activity, update or creation time) may not mark the end of the purpose, so a person confirms.
+    remediation: Run a scheduled erasure or anonymisation job for rows past the declared period, or correct the retention period in the data register if a longer one is lawful.
+  - id: DB-INV-002
+    target: database
+    title: Identifiers you issue to people (employee code, enrolment ID, application number)
+    severity: INFO
+    confidence: Possible
+    obligations: []
+    ref: [s.2(t), Rule 14(5)]
+    rationale: Rule 14(5) treats an identifier issued by the Data Fiduciary (enrolment ID, application reference, customer file number) as identifying the person. It is personal data to declare and protect like any other.
+    remediation: Declare these identifiers in the data register and use them, not names or phone numbers, as the reference in logs and rights requests.
   - id: DB-INV-001
     target: database
     title: Table holding personal data

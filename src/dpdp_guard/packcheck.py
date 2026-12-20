@@ -11,8 +11,8 @@ from datetime import date
 
 SEVERITIES = {"BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"}
 TARGETS = {"website", "repo", "database"}
-CONFIDENCE = {"Confirmed", "Possible"}
-CHECKS = {"website", "code", "code+website", "manual"}
+CONFIDENCE = {"Confirmed", "Likely", "Possible"}  # only Confirmed can produce Failed
+CHECK_PARTS = {"website", "code", "database", "manual"}  # joined with "+", e.g. code+website
 REVIEW = {"draft", "text-verified", "approved"}
 RULE_FIELDS = ("id", "target", "title", "severity", "confidence", "ref", "rationale", "remediation", "obligations")
 DUTY_FIELDS = ("id", "theme", "ref", "summary", "check", "effective")
@@ -40,7 +40,7 @@ def validate(rules: list[dict], obligations: list[dict], legal_review: dict | No
         if oid in seen:
             errors.append(f"Duty {oid}: duplicate ID")
         seen.add(oid)
-        if o.get("check") not in CHECKS:
+        if not o.get("check") or not set(str(o["check"]).split("+")) <= CHECK_PARTS:
             errors.append(f"Duty {oid}: unknown check type {o.get('check')!r}")
         try:
             date.fromisoformat(str(o.get("effective")))
@@ -55,6 +55,7 @@ def validate(rules: list[dict], obligations: list[dict], legal_review: dict | No
             if o.get("attestation_credit") not in (None, "half", "none"):
                 errors.append(f"Duty {oid}: attestation_credit must be half or none")
     duties = seen
+    by_id = {o.get("id"): o for o in obligations}
     ids = set()
     for r in rules:
         rid = r.get("id")
@@ -69,7 +70,7 @@ def validate(rules: list[dict], obligations: list[dict], legal_review: dict | No
         if r.get("target") not in TARGETS:
             errors.append(f"Rule {rid}: unknown target {r.get('target')!r}")
         if r.get("confidence") not in CONFIDENCE:
-            errors.append(f"Rule {rid}: confidence must be Confirmed or Possible")
+            errors.append(f"Rule {rid}: confidence must be Confirmed, Likely or Possible")
         if not isinstance(r.get("obligations", []), list):
             errors.append(f"Rule {rid}: obligations must be a list")
         for d in r.get("obligations") or []:
@@ -78,6 +79,10 @@ def validate(rules: list[dict], obligations: list[dict], legal_review: dict | No
         for c in _refs(r.get("ref", [])):
             if not CITE.match(c):
                 errors.append(f"Rule {rid}: citation {c!r} is not a section, rule or schedule of the bundled texts")
+        # Cite both sources: when a linked duty is grounded in a Rule, the check must cite a Rule too (brief §7).
+        duty_rules = {c for d in r.get("obligations") or [] for c in _refs(by_id.get(d, {}).get("ref", "")) if c.startswith("Rule")}
+        if duty_rules and not any(c.startswith("Rule") for c in _refs(r.get("ref", []))):
+            errors.append(f"Rule {rid}: its duties cite {', '.join(sorted(duty_rules))} but the rule cites no Rule")
         if "gate_critical" in r and not isinstance(r["gate_critical"], bool):
             errors.append(f"Rule {rid}: gate_critical must be true or false")
         if r.get("severity") == "INFO" and r.get("gate_critical"):

@@ -118,7 +118,7 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
-             detail=lambda m: None, site_settings=None, activity=None, mode=None) -> dict:
+             detail=lambda m: None, site_settings=None, activity=None, mode=None, db_policy=None) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     from . import modes
@@ -224,7 +224,7 @@ def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, 
             db_label = "database"
         try:
             d = scan_database(db_url, progress, stop, max_values=M["db_values"], max_cells=M["db_cells"],
-                              time_budget_s=M["db_seconds"])
+                              time_budget_s=M["db_seconds"], policy=db_policy)
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             errors += d["errors"]
             n = d["stats"]["tables_scanned"]

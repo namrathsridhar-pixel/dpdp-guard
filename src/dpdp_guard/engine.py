@@ -8,6 +8,7 @@ from . import points, rulepack
 from .scanners import website_rules
 
 SEV_ORDER = points.SEV_ORDER
+CONFIDENCE = ("Confirmed", "Likely", "Possible")  # only Confirmed can produce Failed
 STATUS = {"Passed": "PASS", "Failed": "FAIL", "Needs Review": "REVIEW", "Not Applicable": "NOT_APPLICABLE",
           "Excluded": "EXCLUDED", "Not Tested": "NOT_EVALUATED", "Error": "NOT_EVALUATED", "Informational": "NOT_EVALUATED"}
 
@@ -94,6 +95,8 @@ def evaluate(results, targets=None, suppressed=None, today=None):
                 continue
             fp = fingerprint(rule["id"], tkey, ev)
             finding = {k: rule[k] for k in ("title", "target", "ref", "obligations", "rationale", "remediation", "confidence")}
+            if signal.get("confidence") in CONFIDENCE:  # e.g. an auto-detected link is Likely, a configured one Confirmed
+                finding["confidence"] = signal["confidence"]
             finding.update(rule_id=rule["id"], severity=signal.get("severity") or rule["severity"],
                            evidence=ev, fingerprint=fp, target_key=tkey)
             finding["instance_id"] = signal.get("instance_id") or points.digest([target, rule["id"], ev, len(findings)])
