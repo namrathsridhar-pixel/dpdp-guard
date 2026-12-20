@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.8.0
+version: 1.8.1
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -95,7 +95,7 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [C3]
-    ref: [s.6(4)]
+    ref: [s.6(4), Rule 3(c)(i)]
     rationale: A missing withdrawal path could leave unwanted processing active. Other channels may exist.
     remediation: Expose a withdraw/revoke-consent API and UI control next to where consent is given.
   - id: CODE-RET-001
@@ -104,7 +104,7 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [R1]
-    ref: [s.8(7)]
+    ref: [s.8(7), Rule 8]
     rationale: Indefinite storage increases the impact of a breach. A separate service may perform deletion.
     remediation: Implement deletion/anonymisation jobs with retention periods per purpose and propagate them to processors. Do not erase before the one-year minimum - Rule 8(3) requires personal data, traffic data and processing logs to be kept for at least one year from processing (Rule 6(1)(e) likewise for security logs), unless another law requires longer.
   - id: CODE-DPR-001
@@ -113,7 +113,7 @@ rules:
     severity: MINOR
     confidence: Possible
     obligations: [P1]
-    ref: [s.11]
+    ref: [s.11, Rule 14(1)]
     rationale: People may struggle to see their records. An export endpoint is one possible channel.
     remediation: Provide an endpoint/self-service page returning the principal's data and processing summary.
   - id: CODE-DPR-002
@@ -122,7 +122,7 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [P2]
-    ref: [s.12]
+    ref: [s.12, Rule 14(1)]
     rationale: Inaccurate or unwanted records could remain in use. Check for a separate rights workflow.
     remediation: Provide update-profile and delete-account/erase-data endpoints.
   - id: CODE-DPR-003
@@ -131,7 +131,7 @@ rules:
     severity: MINOR
     confidence: Possible
     obligations: [D2]
-    ref: [s.8(10), s.13]
+    ref: [s.8(10), s.13, Rule 14(3)]
     rationale: People may lose a complaint channel. An external help desk could handle requests.
     remediation: Provide a grievance submission endpoint with tracking and response SLA (<= 90 days).
   - id: CODE-DPR-004
@@ -140,7 +140,7 @@ rules:
     severity: MINOR
     confidence: Possible
     obligations: [P4]
-    ref: [s.14]
+    ref: [s.14, Rule 14(4)]
     rationale: Nominees may struggle to act for a person. Offline arrangements are possible.
     remediation: Allow principals to register a nominee.
   - id: CODE-CHD-001
@@ -190,7 +190,7 @@ rules:
     confidence: Confirmed
     mapping: supporting
     obligations: []
-    ref: [s.8(5)]
+    ref: [s.8(5), Rule 6(1)(a)]
     rationale: Missing response headers weaken defence in depth. Presence alone cannot establish their effectiveness.
     remediation: Add Strict-Transport-Security, Content-Security-Policy, X-Content-Type-Options, X-Frame-Options/frame-ancestors.
   - id: WEB-NOT-001
@@ -354,7 +354,7 @@ rules:
     confidence: Confirmed
     mapping: supporting
     obligations: [C1]
-    ref: [s.6(1), s.6(4)]
+    ref: [s.6(1), s.6(4), Rule 3(c)(i)]
     rationale: An unavailable refusal route may pressure visitors to accept unwanted processing.
     remediation: Add a "Reject all" / "Necessary only" button with the same prominence as "Accept".
   - id: WEB-CON-006
@@ -404,7 +404,7 @@ rules:
     confidence: Confirmed
     mapping: supporting
     obligations: [P5]
-    ref: [s.14]
+    ref: [s.14, Rule 14(4)]
     rationale: Missing guidance makes nomination harder to discover. Alternative routes may exist.
     remediation: Explain how to register a nominee.
   - id: WEB-INV-001

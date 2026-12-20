@@ -19,13 +19,13 @@ BASES = ["Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Emp
 
 CHECKS = {
     "REG-001": {"title": "Every type of personal data found is declared in the data register", "severity": "MAJOR",
-                "issue": "Personal data collected but not declared", "ref": ["s.5(1)", "s.6(1)"],
+                "issue": "Personal data collected but not declared", "ref": ["s.5(1)", "s.6(1)", "Rule 3(b)"],
                 "remediation": "Declare each type of personal data in the data register with its purpose, legal basis "
                                "and retention period, or stop collecting it.",
                 "reason": "The Act requires a specified purpose for personal data and a notice that names it. "
                           "Data that nobody has declared usually has no stated purpose, notice or retention."},
     "REG-002": {"title": "Each declared type has a purpose, a legal basis and a retention period", "severity": "MINOR",
-                "issue": "Declared data is missing its purpose, legal basis or retention", "ref": ["s.5(1)(i)", "s.8(7)"],
+                "issue": "Declared data is missing its purpose, legal basis or retention", "ref": ["s.5(1)(i)", "s.8(7)", "Rule 3(b)", "Rule 8"],
                 "remediation": "Complete the purpose, legal basis and retention period for each row of the data register.",
                 "reason": "Purpose and legal basis decide whether processing is lawful; retention decides when data "
                           "must be erased (s.8(7), Rule 8)."},
