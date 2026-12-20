@@ -96,7 +96,7 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode"):
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode", "live"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         srccols = {r[1] for r in _db.execute("PRAGMA table_info(sources)")}
@@ -856,3 +856,25 @@ def due_sources(now=None, org_id="default"):
 def org_name(org_id="default") -> str:
     r = db().execute("SELECT name FROM orgs WHERE id=?", (org_id,)).fetchone()
     return r["name"] if r else "My organisation"
+
+
+LIVE_MAX = 200
+
+
+def live_add(scan_id: str, item: dict):
+    """Append one masked finding preview to a running scan (capped; duplicates of rule and place are dropped)."""
+    with _lock:
+        row = db().execute("SELECT live FROM scans WHERE id=?", (scan_id,)).fetchone()
+        items = json.loads(row["live"] or "[]") if row else []
+        key = (item.get("rule_id"), item.get("where"))
+        if any((i.get("rule_id"), i.get("where")) == key for i in items):
+            return
+        item = {**item, "n": len(items) + 1}
+        items = (items + [item])[-LIVE_MAX:]
+        db().execute("UPDATE scans SET live=? WHERE id=?", (json.dumps(items), scan_id))
+        db().commit()
+
+
+def live_items(scan_id: str, after: int = 0) -> list:
+    row = db().execute("SELECT live FROM scans WHERE id=?", (scan_id,)).fetchone()
+    return [i for i in json.loads((row["live"] if row else None) or "[]") if i.get("n", 0) > after]

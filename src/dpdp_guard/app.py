@@ -309,6 +309,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         local = bool(demo_repo) and demo_repo == Path(repo_url).resolve()  # the seeded demo folder only
         report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id, allow_local=local,
                           db_url=db_url, stop=stop, site_settings=site_settings, db_policy=db_policy,
+                          found=lambda item: storage.live_add(scan_id, item),
                           mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
                           detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
                           progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
@@ -772,11 +773,15 @@ def progress_pct(row) -> int:
 
 
 @app.get("/scan/{scan_id}/status")
-def status(request: Request, scan_id: str):
+def status(request: Request, scan_id: str, after: int = 0):
     row = _scan(request, scan_id)
+    items = storage.live_items(scan_id)
+    counts = {"found": len(items), "failed": sum(i["result"] == "Failed" for i in items),
+              "review": sum(i["result"] == "Needs review" for i in items)}
     return {"phase": jobs.phase(row), "status": row["status"], "step": row["step"], "detail": row.get("detail") or "", "percent": progress_pct(row),
             "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
-            "steps": row["step_log"]}
+            "steps": row["step_log"], "label": row.get("label") or "", "elapsed": max(0, time.time() - (row.get("created_at") or time.time())),
+            "findings": [i for i in items if i.get("n", 0) > after][:50], "counts": counts}
 
 
 @app.post("/scan/{scan_id}/stop")

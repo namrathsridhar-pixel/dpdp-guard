@@ -313,9 +313,13 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None):
     checked_lines = 0
     paths = []
 
+    from .. import live
+
     def add(rule, evidence):
         if len(signals[rule]) < MAX_PER_RULE:
             signals[rule].append({"rule_id": rule, "evidence": evidence})
+            if evidence.get("line"):  # a located signal is worth showing while the scan runs
+                live.emit(rule, f"{evidence.get('file')}:{evidence.get('line')}", "code")
 
     selected, over_limit = select_files(root, max_files, only)
     t0 = time.monotonic()

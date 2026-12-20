@@ -119,7 +119,16 @@ def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
 def run_scan(repo_url=None, token=None, site_url=None, progress=lambda m: None, allow_local=False,
              suppressed=None, scan_id=None, outcome=lambda step, state: None, db_url=None, stop=None,
              detail=lambda m: None, site_settings=None, activity=None, mode=None, db_policy=None,
-             changed_since=None) -> dict:
+             changed_since=None, found=None) -> dict:
+    """found: optional callback receiving masked previews as scanners find them (live progress)."""
+    from . import live
+    with live.capture(found):
+        return _run_scan(repo_url, token, site_url, progress, allow_local, suppressed, scan_id, outcome, db_url, stop,
+                         detail, site_settings, activity, mode, db_policy, changed_since)
+
+
+def _run_scan(repo_url, token, site_url, progress, allow_local, suppressed, scan_id, outcome, db_url, stop,
+              detail, site_settings, activity, mode, db_policy, changed_since) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
     from . import modes

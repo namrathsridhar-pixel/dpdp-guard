@@ -449,6 +449,13 @@ class Collector:
         ctx.on("requestfailed", lambda request: pending.pop(request, None))
         return ctx, rec
 
+    def _live(self, rule, services, journey):
+        from .. import live
+        opt = set(self.cfg1.get("optional_categories") or [])
+        for s in services:
+            if s.get("category") in opt:
+                live.emit(rule, f"{s['name']} ({s['host']}) · {journey}", "website")
+
     def _services(self, rec):
         """Known services by host (dictionary is versioned); requests attempted vs completed are kept apart."""
         trackers, cats = self.cfg["trackers"], self.cfg1["tracker_categories"]
@@ -689,6 +696,7 @@ class Collector:
             self.obs["scope"]["discovered"] = 1 + len(queue)
             self.obs["scope"]["beyond_depth"] = beyond["n"]
             services, third = self._services(rec)
+            self._live("WEB-CON-001", services, "before any choice")
             self.obs["journeys"]["before_choice"] = {
                 "state": "completed", "pages": sum(p["ok"] for p in self.obs["pages"]), "requests": len(rec["requests"]),
                 "services": services, "third_party_hosts": third[:50],
@@ -788,6 +796,7 @@ class Collector:
             page.wait_for_timeout(500)
             persisted = self._find_banner(page) is None
             services, third = self._services(rec)
+            self._live("WEB-CON-004", [x for x in services if x["phase"] in ("immediate", "reload")], "after Reject")
             j.update(state="completed", reason="", confirmed=True, persisted=persisted, requests=len(rec["requests"]),
                      services=[s for s in services if s["phase"] in ("immediate", "reload")], third_party_hosts=third[:50],
                      cookies=self._cookies(ctx, urlparse(self.url).hostname))

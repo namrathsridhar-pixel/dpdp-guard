@@ -289,6 +289,10 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
         sql, params = withdrawal_sql(link, q)
         try:
             out["withdrawal"].append({**link, "count": count(sql, params)})
+            if out["withdrawal"][-1]["count"]:
+                from .. import live
+                live.emit("DB-CON-001", f"{link['processing'][1]}: {out['withdrawal'][-1]['count']:,} rows after withdrawal",
+                          "database", confirmed=link["configured"])
         except Exception as e:
             out["errors"].append(f"Could not compare {link['consent'][1]} with {link['processing'][1]}: {type(e).__name__}")
     days = {str(k).upper(): int(v) for k, v in (policy.get("retention_days") or {}).items() if str(v).isdigit() and int(v) > 0}
@@ -322,6 +326,8 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
     register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched."""
     policy = policy or {}
+    from .. import live
+    live_cb = live.current()  # sampling runs in worker threads: pass the callback explicitly
     from sqlalchemy import inspect, text
     stop = stop or threading.Event()
     t0 = time.monotonic()
@@ -425,6 +431,10 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                             hit = hits.setdefault(cat, {"count": 0, "example": ""})
                             hit["count"] += 1
                 found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory}
+                if hits:
+                    live.emit("DB-SEC-003" if any(w in t.lower() for w in LOG_WORDS) else "DB-SEC-001",
+                              f"{t}.{col}: {sum(h['count'] for h in hits.values())} of {len(vals)} sampled values",
+                              "database", cb=live_cb)
             return key, found, None
 
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
