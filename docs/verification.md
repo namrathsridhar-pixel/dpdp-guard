@@ -65,6 +65,22 @@ Every step now passes. The owner's decisions on the Viewer and on third-party co
 | Register and policy checks run only on an organisation scan of one of the organisation's own saved sources. Any other repository or website scan is a "Public check": DPDP rules only, no register, policy or documents comparison, labelled in the report header | `tests/test_sharing.py`, `tests/test_policy.py`; frappe/hrms rescan |
 | "Not compliant" always comes from at least one visible failed check: every Not met area renders a failed check card, and the verdict count equals the number of such areas | `tests/test_sharing.py` (own and public websites, clean and failing, and the sample repository) |
 
+### 2.3 Score and verdict agree; typed addresses of saved sources (owner rules, 20 Dec 2026)
+
+| Change | Checked by |
+|---|---|
+| On the organisation's own sources the REG and POL checks count in the Compliance score with their severity weights, live and in the stored score; "How this score works" says so and lists them | `tests/test_score_match.py`; browser, below |
+| A report with any Not met area never shows 100 or grade A: any failed check keeps the grade at B or lower ("Shown as B: N checks failed") | `tests/test_score_match.py` (own and public websites, clean and failing, the sample repository, policy gaps, a 98 with one Minor failure) |
+| Public checks unchanged | `tests/test_score_match.py` |
+| A typed New scan address of a saved source runs as that source's organisation scan, with "Matched to saved source: <name>" | `tests/test_score_match.py`; browser, below |
+
+Laptop, after `dpdp-guard demo seed --reset` into a fresh database (163 s, 3 reports shared with viewers):
+the Learner portal API report shows **B · 91/100 · Good**, "Shown as B: 3 checks failed", beside "Not compliant in
+3 of 9 areas checked"; the Not met areas show REG-002, POL-006 and POL-005 as failed check cards; "How this score
+works" lists them (118 ÷ 130 × 100 = 90.8 → 91); the stored score is 91 too. Typing
+`http://127.0.0.1:8000/demo-site/after/` in Scan a website as the Compliance manager showed "Matched to saved
+source: Academy website (after fix)" on the progress page and the report, which ran as "Our organisation" (C · 82).
+
 ## 3. Not done or partial (honest list, 20 Dec 2026 10:30 UTC)
 
 | Brief item | Status |
@@ -83,7 +99,7 @@ Every step now passes. The owner's decisions on the Viewer and on third-party co
 
 ## 4. Test runs
 
-Owner's Windows laptop, 20 Dec 2026 (Python 3.13): `python -m pytest -q` **445 passed, 1 skipped** (9 min 8 s)
+Owner's Windows laptop, 20 Dec 2026 (Python 3.13): `python -m pytest -q` **456 passed, 1 skipped** (9 min 33 s, with the demo seed test rerun after its fix)
 after the Viewer sharing and public-check changes (§2.2); earlier the same day 426 passed, 1 skipped. The skipped
 test needs symbolic links, which this Windows account cannot create. `python -m bench.accuracy`:
 tuning and held-out unchanged, `realworld` 12 of 12, blind kept as measured.

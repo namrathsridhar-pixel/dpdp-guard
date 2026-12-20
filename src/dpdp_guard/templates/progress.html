@@ -14,6 +14,7 @@
 {% else %}
 <div class="card">
 <div class="scan-site wrap">{{ job.label }}</div>
+{% if job.matched_source %}<p class="small" id="matched" role="status" style="margin:4px 0 0">Matched to saved source: <b>{{ job.matched_source }}</b>. This runs as an organisation scan of that source, compared with your data register and policy profile.</p>{% endif %}
 <div class="small muted" id="phase"></div><div class="pct-row"><b class="pct" id="pct">{{ percent or 0 }}%</b><span class="muted small" id="eta">Estimating time left…</span></div>
 <div class="pbar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent or 0 }}" id="pbar"><i style="width:{{ percent or 0 }}%"></i></div>
 <div class="muted small" id="count" aria-hidden="true" style="margin-top:10px"></div>

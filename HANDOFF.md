@@ -2,7 +2,8 @@
 
 ## Handover: 2026-12-20, owner's Windows laptop
 
-Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran **on the owner's laptop**
+Branch `feat/product-v2`, pushed, then merged into `main` with a normal merge (owner approval, 20 Dec 2026; no PR).
+This session ran **on the owner's laptop**
 (`C:\Users\Namrath HS\Desktop\DPDP\dpdp-guard\dpdp-guard`), in a real headed Chromium. Phase 4 results are in
 `docs/verification.md` §2; the real-world scans are in `docs/real-world-validation.md`.
 
@@ -24,6 +25,8 @@ Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran **on the o
 | Share with viewers (owner decision): Compliance manager and Admin share a finished organisation report, off by default, audited; Viewers see only shared reports, read-only; the demo seed shares the latest repository, database and after-fix website reports | `auth.is_shared`/`can_view_scan`, `POST /scan/{id}/share`, `storage.set_shared`, `report.html`, `index.html`, `products.html`, `demo.py` |
 | Public check (owner decision): register and policy checks only on an organisation scan of one of the organisation's own saved sources; any other scan is DPDP rules only and says so in the header. frappe/hrms now reads "Needs decision: no failures found" | `app.own_source`, `app._reviewed`, `points.compute` (`meta.public_check`) |
 | "Not compliant" always comes from at least one visible failed check (test over own and public websites, clean and failing, and the sample repository) | `tests/test_sharing.py` |
+| Score and verdict never contradict each other: on the organisation's own sources the REG and POL checks count in the Compliance score with their severity weights (also in the stored score); any failed check keeps the grade below A ("Shown as B: N checks failed"). Public checks unchanged | `points.compute`, `points.assess_controls`, `points.explain`, `app.org_checks`, `specs/08-criteria.md`, `tests/test_score_match.py` |
+| A typed New scan address of a saved source (same repository URL, or same website host; longest path wins, a tie matches none) is linked to that source and runs as an organisation scan, if the person may run that source. "Matched to saved source: <name>" on the progress page and the report; audited | `app.match_source`, `start`, `progress.html`, `report.html`, `tests/test_score_match.py` |
 
 ### Verified
 - Laptop, real Chromium: Phase 4 steps (see `docs/verification.md` §2), rescans of razorpay-python, frappe/hrms and
@@ -42,21 +45,20 @@ Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran **on the o
 4. Earlier list below (blind set for syntax-tree signals, SQL Server, MongoDB, BigQuery/Snowflake note, 768 px walk).
 
 ### Decisions waiting for the owner
-1. Merge `feat/product-v2` into `main`: not done; ask first.
-2. A saved database source can only run Standard from the UI; In-depth needs New scan with a typed connection.
-3. A New scan of the organisation's own code (typed URL, not a saved source) is now a Public check too: no register,
-   policy or documents comparison. Save it as a source to compare. Change the rule if the owner wants typed URLs of
-   known sources matched automatically.
+1. A saved database source can only run Standard from the UI; In-depth needs New scan with a typed connection.
 
-(Decided 20 Dec 2026 and built: Share with viewers; Public check for third-party code. See "Done this session".)
+(Decided 20 Dec 2026 and built: Share with viewers; Public check for third-party code; register and policy checks in
+the score; typed addresses matched to saved sources. See "Done this session".)
 
 ### Warnings
 - `repo.SAMPLE_DIRS` includes `docs` and `examples`: a real secret committed there is listed under Test and sample
   data (Needs review), not Failed. That is the owner's rule; the reason line tells the reviewer to confirm.
 - Library detection needs no route framework **and** (a package manifest or a client-style name). A service that
   publishes a package and has routes stays a service. Frappe `@frappe.whitelist` counts as a route.
-- The two demo sources with fewer than half their checks decided now show a range (before-fix website 21–78, SQLite
-  demo copy 52–100); `docs/demo-script.md` is updated.
+- Register and policy checks now count in the score of the organisation's own sources, so every demo score changed
+  (Learner portal API 91 · B, after-fix website 83 · C, before-fix website Provisional 55, SQLite copy Provisional 72).
+  Every demo source is "Not compliant" until REG-002, POL-005 and POL-006 are fixed, which the DPO walk-through does;
+  `docs/demo-script.md` is updated.
 
 ## Earlier handover: 2026-12-20 11:00 UTC
 

@@ -58,10 +58,15 @@ different mode can change the score.
 
 | Source | First scan | Latest scan | What the app shows |
 |---|---|---|---|
-| Learner portal API | 62 | **100 · Strong** (A) with Gitleaks installed; **99** without it | Hard-coded secret and Aadhaar removed, consent, rights, grievance, erasure and masked logging added. Without Gitleaks the credential check cannot run, so it stays open and the score stops at 99 (seen on the owner's laptop, 20 Dec 2026: 100 with Gitleaks) |
-| Academy database (SQLite demo copy) | Quick: no score (metadata only) · then **0** (E) | **Provisional 52–100** (a range, not one number) | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). Only the range is shown because fewer than half of the checks (3 of 7) give a clear result: DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose |
-| Academy website (after fix) | 49 (the "before" version) | **89 · Needs improvement** | Trackers wait for consent; Reject, withdrawal and preferences work; the notice is complete. The grade is capped at C by one critical failure, plain HTTP, because the demo runs on your laptop without TLS. The report says so in red under the score |
-| Academy website (before fix) | 49 | **Provisional 21–78** (7 of 18 checks decided, so a range instead of 49) | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording (Needs review) |
+| Learner portal API | 46 | **91 · B (Good)** with Gitleaks installed | Hard-coded secret and Aadhaar removed, consent, rights, grievance, erasure and masked logging added: every code check passes. It stays "Not compliant in 3 of 9 areas" and B, not A, because of three failed organisation checks that count in the score: REG-002 (DOB and Address have no retention), POL-005 (HelpDesk Cloud has no contract) and POL-006 (the diversity survey has no notice version). The score says "Shown as B: 3 checks failed" |
+| Academy database (SQLite demo copy) | Quick: 54 · Provisional 24–80 · then **32** (E) | **72 · Provisional 53–80** (11 of 15 checks decided) | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose; REG-001, REG-002, POL-005 and POL-006 fail |
+| Academy website (after fix) | 55 (quick, of the "before" version) | **83 · C (Needs improvement)** | Trackers wait for consent; Reject, withdrawal and preferences work; the notice is complete. The grade is capped at C by one critical failure, plain HTTP, because the demo runs on your laptop without TLS. REG-002, POL-005 and POL-006 also fail |
+| Academy website (before fix) | 55 | **55 · Provisional 33–72** (16 of 27 checks decided) | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording (Needs review) |
+
+The organisation's own data-register and policy checks count in every source's score (since 20 Dec 2026), so fixing
+them in the Compliance head walk-through (Declare the missing categories and retention, sign the HelpDesk Cloud
+contract, add the notice version) raises every source's score live. Seen on the owner's laptop after
+`demo seed --reset`, 20 Dec 2026.
 
 **Academy PostgreSQL** (full dataset, 8.2 million rows), saved connection with the consent link confirmed:
 
@@ -92,7 +97,8 @@ Sign in with full access, or as Compliance manager: product readiness combines e
 see.
 1. **Products.** Readiness for the organisation and for each product, the three top risks and the days left until
    13 May 2027.
-2. Open **Learner portal**. The website went from a provisional 21–78 (too few checks decided for one number) to 89; the API from 62 to 100 (99 where Gitleaks is not installed).
+2. Open **Learner portal**. The website went from a provisional 55 (33–72) to 83 (C, capped by plain HTTP on the
+   laptop); the API from 46 to 91 (B: every code check passes, three register and policy checks still fail).
 3. **How we test**, then "Why a scanner, not a chat with an AI model": one page that answers "why not just ask an AI".
 
 ### Compliance head / DPO (Priya Menon), 10 minutes

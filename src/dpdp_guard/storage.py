@@ -96,7 +96,7 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode", "live", "shared_viewers"):
+        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode", "live", "shared_viewers", "matched_source"):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         srccols = {r[1] for r in _db.execute("PRAGMA table_info(sources)")}
@@ -129,7 +129,7 @@ def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
     db()
     extra = {k: str(v or "") for k, v in run.items()
              if k in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "scan_type", "idem",
-                      "scan_mode")}
+                      "scan_mode", "matched_source")}
     cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
     _exec(f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
           (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued", db_label or "", *extra.values()))

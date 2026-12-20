@@ -324,6 +324,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
                                       row.get("initiated_by") or row.get("initiator") or "",
                                       mode=row.get("scan_mode") or "standard", source_id=row.get("source_id")))
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+        org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
         storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
                            summary=json.dumps(scan_summary(report)))
@@ -418,6 +419,36 @@ def _host(url: str) -> str:
     return (u.hostname or "").lower()
 
 
+def _repo_key(url: str) -> str:
+    """A repository address without scheme, www., case, trailing slash or .git: the same repository either way."""
+    u = (url or "").strip().lower()
+    for p in ("https://", "http://", "git+https://"):
+        u = u.removeprefix(p)
+    return u.removeprefix("www.").rstrip("/").removesuffix(".git").rstrip("/")
+
+
+def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict | None:
+    """The enabled saved source a New scan address belongs to: the same repository URL, or the same website host.
+    Several websites on one host (the demo's before and after) match by the longest path prefix; a tie matches none."""
+    from urllib.parse import urlparse
+    if mode == "repo" and repo_url:
+        key = _repo_key(repo_url)
+        hits = [s for s in storage.list_sources(org) if s["kind"] == "repo" and s["enabled"] and _repo_key(s["target"]) == key]
+        return hits[0] if len(hits) == 1 else None
+    if mode == "website" and site_url:
+        host = _host(site_url).removeprefix("www.")
+        hits = [s for s in storage.list_sources(org)
+                if s["kind"] == "website" and s["enabled"] and _host(s["target"]).removeprefix("www.") == host]
+        if len(hits) > 1:
+            path = urlparse(site_url).path or "/"
+            pre = [(len(urlparse(s["target"]).path or "/"), s) for s in hits
+                   if path.startswith(urlparse(s["target"]).path or "/")]
+            best = max((n for n, _ in pre), default=None)
+            hits = [s for n, s in pre if n == best]
+        return hits[0] if len(hits) == 1 else None
+    return None
+
+
 def website_url_error(url: str) -> str | None:
     """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
     if _host(url) in CODE_HOSTS:
@@ -499,7 +530,9 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         user = _need(request, "scan.public_check")
     else:
         user = _need(request, "scan.database" if mode == "database" else "scan.run")
-        _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
+        if mode == "database":
+            _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
+        # repository and website targets: checked below, once a typed address is matched to a saved source
     if not modes.allowed(scan_mode, scan_type):
         raise HTTPException(400, "Deep mode is for your organisation's own sources. Choose Quick or Standard for a public check.")
     if scan_mode == "deep" and confirm_deep not in ("on", "1", "true"):
@@ -572,6 +605,16 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         return _home(request, keep, errors, 400)
     from .scanners.website import prepare_url
     site_url = prepare_url(site_url) if site_url else ""
+    # A typed address of one of our saved sources is that source: an organisation scan, compared with our register
+    # and policy (owner rule, 20 Dec 2026). Only when this person may run that source.
+    matched = match_source(mode, repo_url, site_url, user.get("org_id", "default"))
+    if matched and not (auth.can_source(user, "scan.run", matched["id"])
+                        and any(s["id"] == matched["id"] for s in _visible_sources(user))):
+        matched = None  # e.g. a Contributor with no grant on it: stays their own public check
+    if matched:
+        scan_type = "org"
+    elif scan_type == "org":
+        _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
     prior = storage.scan_by_idem(idem)
     if prior:  # the same submission again (double click or browser retry): one job only
         return RedirectResponse(f"/scan/{prior}", status_code=303)
@@ -586,8 +629,10 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     scan_id = uuid.uuid4().hex[:10]
     storage.create_scan(scan_id, repo_url, site_url, label, run_kind="run", initiated_by=user.get("id") or "",
                         initiator=user["name"], idem=idem, scan_type=scan_type, scan_mode=scan_mode,
-                        config_version=json.dumps(web_settings) if web_settings else "")
-    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type}, {scan_mode})")
+                        config_version=json.dumps(web_settings) if web_settings else "",
+                        source_id=matched["id"] if matched else "", matched_source=matched["name"] if matched else "")
+    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type}, {scan_mode})"
+                  + (f" matched to saved source {matched['name']}" if matched else ""))
     _queue_ad_hoc(scan_id, repo_url or None, token, site_url or None, None, web_settings or None, scan_mode)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
@@ -607,6 +652,8 @@ def _tag(row):
         meta = row["report"].setdefault("meta", {})
         meta["scan_type"] = row.get("scan_type") or "org"
         meta["owner"] = row.get("initiated_by") or row.get("initiator") or ""
+        meta["matched_source"] = row.get("matched_source") or ""
+        meta["source_id"] = row.get("source_id") or ""
     return row
 
 
@@ -660,17 +707,26 @@ def _reviewed(row):
     r = engine.reviewed(row["report"], storage.reviews(row["id"], org), storage.resolutions(row["id"], org))
     r["resolutions"] = storage.resolutions(row["id"], org)
     r["assessment"] = _assess(r)
-    meta = r.setdefault("meta", {})
-    meta["shared_viewers"] = auth.is_shared(row)
+    r.setdefault("meta", {})["shared_viewers"] = auth.is_shared(row)
+    org_checks(row, r)
+    return points.snapshot(r, r["assessment"])
+
+
+def org_checks(row, report):
+    """Attach this organisation's data-register and policy checks to a report of one of its own saved sources; they
+    count in the Compliance score (points.compute). Anything else is a public check: DPDP rules only."""
+    meta = report.setdefault("meta", {})
     if own_source(row):
         from . import policy, register
+        org = row.get("org_id", "default")
         profile = storage.policy_get(org)
-        r["register_checks"] = register.compare(r, storage.register_rows(org), policy.processor_names(profile))
-        r["register_checks"] += policy.checks(profile)
-    else:  # third-party code or a site we do not own: DPDP rules only, never this organisation's register or policy
-        r["register_checks"] = []
+        report["register_checks"] = register.compare(report, storage.register_rows(org), policy.processor_names(profile))
+        report["register_checks"] += policy.checks(profile)
+        meta.pop("public_check", None)
+    else:  # third-party code or a site we do not own: never this organisation's register or policy
+        report["register_checks"] = []
         meta["public_check"] = True
-    return points.snapshot(r, r["assessment"])
+    return report
 
 
 def own_source(row) -> bool:

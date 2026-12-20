@@ -51,7 +51,10 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     history = {names[k]: sorted(v, key=lambda s: s["created_at"]) for k, v in by_source.items()}
     assert {n: len(v) for n, v in history.items()} == {"Learner portal API": 3, "Academy database (SQLite demo copy)": 3}
     db = [s["score"] for s in history["Academy database (SQLite demo copy)"]]
-    assert db[0] is None and db[1] < db[2]  # quick (no score), then the remediation raises the score
+    # Quick reads metadata only, so its score rests on the organisation's register and policy checks (they count
+    # since 20 Dec 2026) and is never rated beyond "Limited assessment"; the remediation then raises the score.
+    quick = storage.get_scan(history["Academy database (SQLite demo copy)"][0]["id"])["report"]["assessment_snapshot"]
+    assert quick["rating"] == "Limited assessment" and db[1] < db[2]
     assert history["Learner portal API"][0]["score"] < history["Learner portal API"][-1]["score"]
 
     pages = ["/", "/sources", "/products", "/register", "/policy", "/what-we-check", "/how-we-test", "/glossary",

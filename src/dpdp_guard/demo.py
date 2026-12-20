@@ -285,6 +285,7 @@ def _run(storage, app_mod, src, label_kind, *, when: float, mode="standard", rep
     prev = storage.previous_scan(src["target"] if src["kind"] == "repo" else "", src["target"] if src["kind"] == "website" else "",
                                  when + 1, src["target"] if src["kind"] == "database" else "", "org", "")
     report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+    app_mod.org_checks(storage.get_scan(scan_id), report)
     points.snapshot(report, app_mod._assess(report))
     storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
                         summary=__import__("json").dumps(scan_summary(report)))

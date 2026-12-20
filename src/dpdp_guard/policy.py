@@ -132,7 +132,8 @@ def normalise(section: str, form) -> object:
 
 
 def checks(profile: dict, today=None) -> list[dict]:
-    """Policy against the law: POL-001..007 in the shape of points.control items. They never change the score."""
+    """Policy against the law: POL-001..007 in the shape of points.control items. On a scan of the organisation's own
+    saved source they count in the Compliance score with their severity weights (app.org_checks, points.compute)."""
     from datetime import date
     from . import points
     today = today or date.today()
