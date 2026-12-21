@@ -31,7 +31,8 @@ Every feature that is switched off keeps its code behind a setting.
   scan type, with a one-line reason. Reports and exports also show the number of issues to fix by severity, how many
   checks gave a clear result, and the release gate. JSON, SARIF and the PR summary carry no score fields.
   `DPDP_SHOW_SCORE=1` brings the old score display back. Exit codes are unchanged.
-- **Wording.** "Compliant" became "Met in the areas checked". No page claims compliance or certification, and the
+- **Wording.** "Compliant" became "Met in the areas checked", and the report heading "Compliance report"
+  became "DPDP readiness report" (web page and PDF). No page claims compliance or certification, and the
   disclaimer is still on every page and export.
 - **Database findings.** Each finding says what was found, where (database and table.column), how much (counts only)
   and why it did not pass. A new "Personal data found" table lists each type, where it was found and the count. The

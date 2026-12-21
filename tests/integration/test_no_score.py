@@ -51,6 +51,7 @@ def test_report_and_pdf_page_show_areas_and_issues_not_a_score(sample):
         assert re.search(r"\d+ issues? to fix: \d+ critical, \d+ major, \d+ minor", text)
         assert re.search(r"\d+ of \d+ checks gave a clear result", text)
         assert "Based on the checks in this assessment. This is not a certification." in text
+        assert "DPDP readiness report" in html and "Compliance report" not in html  # web page and PDF page
 
 
 def test_all_ten_areas_in_fixed_order_with_a_state_and_reason(sample):
