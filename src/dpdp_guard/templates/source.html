@@ -32,17 +32,19 @@ document.getElementById('probe').addEventListener('click', async function() {
 {% else %}<tr><td colspan="5" class="muted">Not scanned yet. {% if s.kind == 'database' and not s.has_secret %}Add the read-only password under Settings, then Test connection and Run scan.{% elif s.kind == 'database' %}Select Test connection, then Run scan.{% else %}Select Run scan to start the first scan.{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>
 
 {% if change and not change.first %}<div class="card section" id="changes"><h2>What changed since the last scan</h2>
-{% if change.score %}<p class="small">Compliance score {{ change.score[0] }} → <b>{{ change.score[1] }}</b> ({{ '%+d'|format(change.score[1] - change.score[0]) }})</p>{% endif %}
+{% if show_score and change.score %}{% include "_legacy_source_score.html" %}{% endif %}
 {% if change.worse %}<h3 class="fh" style="color:var(--fail)">Worse</h3><ul class="small">{% for l in change.worse %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
 {% if change.better %}<h3 class="fh" style="color:var(--pass)">Better</h3><ul class="small">{% for l in change.better %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
 {% if change.lines %}<h3 class="fh">Other changes</h3><ul class="small">{% for l in change.lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
 {% if not (change.worse or change.better or change.lines) %}<p class="small muted">No change in the data found or in any check result.</p>{% endif %}
 </div>{% elif change and change.first %}<div class="card section"><h2>What changed since the last scan</h2><p class="small muted">This is the first completed scan of this source. The next scan will show what changed.</p></div>{% endif %}
 
-{% set scored = trend|selectattr('score', 'number')|list %}
-{% if scored|length > 1 %}<div class="card section"><h2>Trend</h2>
-<div class="trend" role="img" aria-label="Compliance score over the last {{ scored|length }} scans">{% for t in scored %}<a href="/scan/{{ t.id }}" title="{{ t.when }}: {{ t.score }}"><span style="height:{{ [t.score, 4]|max }}%"></span><small>{{ t.score }}</small></a>{% endfor %}</div>
-<style>.trend{display:flex;gap:10px;align-items:flex-end;height:120px;margin-top:10px}.trend a{flex:1;max-width:56px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-decoration:none}.trend span{width:100%;background:var(--brand);border-radius:6px 6px 0 0;display:block}.trend small{font-size:11px;color:var(--muted);margin-top:4px}</style></div>{% endif %}
+{% set known = trend|selectattr('areas_met', 'number')|list %}
+{% if known|length > 1 %}<div class="card section" id="trend"><h2>Trend</h2>
+<p class="small muted">Areas met (of 10) and open issues to fix, over the last {{ known|length }} completed scans.</p>
+<table class="tbl" style="margin-top:8px"><thead><tr><th>Scan</th><th>Areas met</th><th>Open issues</th></tr></thead><tbody>
+{% for t in known %}<tr><td class="small"><a href="/scan/{{ t.id }}">{{ t.when }}</a></td><td class="small">{{ t.areas_met }} of {{ t.areas_total }}</td><td class="small">{{ t.issues_total }}{% if t.issues_total %} <span class="muted">({{ t.issues.critical }} critical · {{ t.issues.major }} major · {{ t.issues.minor }} minor)</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
 
 <div class="card section" id="owner"><h2>Owner and schedule</h2>
 <p class="small muted">Findings for this source go to its owner. {% if s.owner_name %}Owner: <b>{{ s.owner_name }}</b>{% if s.owner_team %} · {{ s.owner_team }}{% endif %}.{% else %}No owner yet.{% endif %}

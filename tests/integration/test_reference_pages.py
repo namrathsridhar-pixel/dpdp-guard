@@ -34,7 +34,7 @@ def test_glossary_covers_the_brief_vocabulary():
     terms = {t for t, *_ in vocab.GLOSSARY}
     assert {"Verdict", "Criterion status", "Check result", "Severity", "Confidence"} <= terms
     values = {t: v for t, _, v in vocab.GLOSSARY}
-    assert values["Verdict"] == ["Compliant", "Not compliant", "Needs decision"]
+    assert values["Verdict"] == ["Met in the areas checked", "Not met", "Needs decision"]  # v3: no "compliant"
     assert values["Criterion status"] == ["Met", "Not met", "Needs review", "Partly checked", "Not checked"]
     assert values["Check result"] == ["Passed", "Failed", "Needs review", "Not tested", "Not applicable"]
     assert values["Confidence"] == ["Confirmed", "Likely", "Possible"]
@@ -73,4 +73,4 @@ def test_report_uses_one_vocabulary():
     html = render_html(r, scan_id="x")
     for retired in vocab.RETIRED:
         assert retired not in html, retired
-    assert "Verdict · " in html and "How this score works" in html
+    assert "Verdict · " in html and "areas met" in html and "How this score works" not in html  # v3: no score

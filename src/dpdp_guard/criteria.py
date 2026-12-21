@@ -152,6 +152,77 @@ def status(checks) -> str | None:
     return "Not checked"
 
 
+KIND_OF_PREFIX = {"WEB": "website", "CODE": "code", "DB": "database"}
+NOT_COVERED = "Not covered by this scan type"
+
+
+def scan_kinds() -> dict[str, tuple[str, ...]]:
+    """For each area, the scan types that have automated checks for it, from the rule pack."""
+    found: dict[str, set[str]] = {}
+    for rid in rulepack.load()["rules"]:
+        kind = KIND_OF_PREFIX.get(rid.split("-")[0])
+        if kind:
+            found.setdefault(criterion_of(rid), set()).add(kind)
+    order = ("website", "code", "database")
+    return {k: tuple(x for x in order if x in v) for k, v in found.items()}
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def area_state(c: dict, kinds: tuple[str, ...] = ()) -> tuple[str, str]:
+    """The one state shown for an area (v3, no score) and the plain reason for it."""
+    st = c.get("status")
+    if st == "Met":
+        return st, "Every check that applies passed"
+    if st == "Not met":
+        return st, _plural(c["failed"], "check failed", "checks failed")
+    if st == "Needs review":
+        return st, _plural(c["review"], "check needs", "checks need") + " a person to decide"
+    if st == "Partly checked":
+        return st, f"{c['passed']} passed; {_plural(c['untested'], 'check', 'checks')} could not run on this scan"
+    if st == "Not checked":  # its checks exist on this scan but none could run: never shown as met
+        return st, "Its checks could not run on this scan. Rescan to check it"
+    return NOT_COVERED, not_covered_reason(kinds, bool(c.get("docs")))
+
+
+def present_kinds(meta: dict | None) -> tuple[str, ...]:
+    """The scan types a report covered, from its stored meta (website, code, database)."""
+    m = meta or {}
+    return tuple(
+        k
+        for k, on in (("website", m.get("site_url")), ("code", m.get("repo_url")), ("database", m.get("db_label")))
+        if on
+    )
+
+
+def not_covered_reason(kinds, docs: bool, public: bool = False, present=()) -> str:
+    """Why an area has no result on this scan: the other scan types that check it, or the organisation's records.
+    A public check never asks for documents (it does not read them)."""
+    other = [k for k in kinds if k not in present]
+    by = ""
+    if other:
+        by = "a " + (", ".join(other[:-1]) + " or " + other[-1] if len(other) > 1 else other[0]) + " scan"
+    docs = docs and not public
+    if by and docs:
+        return f"Checked by {by}, or needs your documents"
+    if by:
+        return f"Checked by {by}"
+    if docs:
+        return "Needs your documents"
+    if public:
+        return "Covered by your organisation's own records, not by a public check"
+    return "This scan type shows it for information only"
+
+
+def shown_reason(c: dict, public: bool = False, present=()) -> str:
+    """The reason as shown: a public check never asks for the organisation's documents (it does not read them)."""
+    if c.get("status"):
+        return c.get("reason") or ""
+    return not_covered_reason(c.get("kinds") or (), bool(c.get("docs")), public, present)
+
+
 def build(items, manual=(), extra=()):
     """Group scored check items (points.compute 'checks') and register checks into criteria.
 
@@ -216,6 +287,10 @@ def build(items, manual=(), extra=()):
                 "requirements": [themes[o] for o in reqs if o in themes],
             }
         )
+    kinds = scan_kinds()
+    for c in out:
+        c["kinds"] = kinds.get(c["key"], ())
+        c["state"], c["reason"] = area_state(c, c["kinds"])
     assessed = [c for c in out if c["status"]]
     met = [c for c in assessed if c["status"] == "Met"]
     not_met = [c for c in assessed if c["status"] == "Not met"]
@@ -224,7 +299,7 @@ def build(items, manual=(), extra=()):
     if not assessed:
         verdict = ("none", "No criteria could be checked on this scan")
     elif not_met:
-        verdict = ("bad", f"Not compliant in {len(not_met)} of {len(assessed)} areas checked")
+        verdict = ("bad", f"Not met in {len(not_met)} of {len(CRITERIA)} areas")
     elif review or unchecked:
         k = len(review) + len(unchecked)
         verdict = (

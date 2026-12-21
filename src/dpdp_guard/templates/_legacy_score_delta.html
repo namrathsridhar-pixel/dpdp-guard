@@ -1,0 +1,5 @@
+{# Switched off in v3 (DPDP_SHOW_SCORE=1 brings it back): the score change since the previous scan. #}
+{% if prev.comparable and prev.score_delta is number and P.score is number and prev.previous_score is number and prev.score_delta == P.score - prev.previous_score %}
+{% if prev.score_delta == 0 %}Same score as the previous scan ({{ prev.previous_score }}, {{ prev.previous_at }}){% else %}<b>{{ '%+d'|format(prev.score_delta) }}</b> since the previous scan ({{ prev.previous_score }}, {{ prev.previous_at }}){% endif %}
+{% elif not prev.comparable %}Not comparable · scan scope, version or completion changed.
+{% else %}No score comparison available.{% endif %}

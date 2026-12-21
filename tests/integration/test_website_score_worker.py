@@ -36,5 +36,5 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert row["status"] == "done" and row["score"] == 100
     assert "website_readiness" not in row["report"] and len(row["report"]["website"]["rules"]) == 28
     html = client.get("/scan/joined").text
-    assert "Findings" in html and "Compliance Score" in html and "Assessment Coverage" in html
+    assert "Findings" in html and "areas met" in html and "checks gave a clear result" in html  # v3: no score
     assert ">Scans</a>" in client.get("/").text  # v3: the home page is Scans

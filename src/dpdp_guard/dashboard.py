@@ -32,7 +32,16 @@ def areas_and_issues(p: dict) -> dict:
         "areas_total": len(CRITERIA),
         "issues": issues,
         "issues_total": sum(issues.values()),
+        "checks_clear": p.get("conclusive") or 0,  # checks that gave a clear Passed or Failed result
+        "checks_known": p.get("known") or 0,
+        "checks_review": sum(1 for i in p.get("todo") or [] if i.get("state") == "review"),
     }
+
+
+def issue_line(h: dict) -> str:
+    """ "N issues to fix: a critical, b major, c minor" (v3 headline)."""
+    n, i = h["issues_total"], h["issues"]
+    return f"{n} issue{'s' if n != 1 else ''} to fix: {i['critical']} critical, {i['major']} major, {i['minor']} minor"
 
 
 SEV_RANK = {"BLOCKER": 0, "CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "INFO": 3}

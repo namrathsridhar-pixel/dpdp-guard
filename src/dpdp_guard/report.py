@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import re
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -9,12 +10,20 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, engine, modes, points, rulepack
+from . import __version__, criteria, dashboard, engine, modes, points, rulepack
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
 env.globals["mode_label"] = modes.label  # v3: Quick / In-depth for website and code; a database keeps its three
+# v3: no score, grade or points on any screen or export. points.py still decides each check's state and the release
+# gate; DPDP_SHOW_SCORE=1 brings the old score display back (hidden, not deleted).
+SHOW_SCORE = os.environ.get("DPDP_SHOW_SCORE", "0") == "1"
+env.globals["show_score"] = SHOW_SCORE
+env.globals["headline"] = dashboard.areas_and_issues
+env.globals["issue_line"] = dashboard.issue_line
+env.globals["area_reason"] = criteria.shown_reason
+env.globals["present_kinds"] = criteria.present_kinds
 
 
 def _pages():
@@ -508,10 +517,49 @@ def public_json(report: dict) -> dict:
         p = points.compute(r)
         r["readiness"] = {k: p[k] for k in ("version", "technical", "evidence", "gate", "checks", "manual")}
         r["score"] = p["technical"]["score"]
+        r["areas"] = areas_json(p, r.get("meta"))
     else:
         r.pop("readiness", None)
         r["score"] = None
-    return r
+    return r if SHOW_SCORE else without_score(r)
+
+
+SCORE_KEYS = {"score", "points", "earned", "available", "possible", "rating", "grade", "provisional", "explain"}
+SCORE_KEYS |= {"evidence_score", "score_delta", "previous_score", "lowest_score", "decided", "cap", "headline"}
+
+
+def without_score(data):
+    """v3: the same data with every score, grade and points field taken out (exports and summaries)."""
+    if isinstance(data, dict):
+        return {k: without_score(v) for k, v in data.items() if k not in SCORE_KEYS}
+    if isinstance(data, list):
+        return [without_score(v) for v in data]
+    return data
+
+
+def areas_json(p: dict, meta: dict | None = None) -> dict:
+    """The 10 DPDP areas in their fixed order with one state and reason each, plus the v3 headline counts."""
+    h = dashboard.areas_and_issues(p)
+    return {
+        "met": h["areas_met"],
+        "total": h["areas_total"],
+        "issues": h["issues"],
+        "clear_results": h["checks_clear"],
+        "checks_known": h["checks_known"],
+        "need_review": h["checks_review"],
+        "release_gate": p["gate"]["status"],
+        "list": [
+            {
+                "key": c["key"],
+                "area": c["label"],
+                "state": c["state"],
+                "reason": criteria.shown_reason(c, bool(p.get("public")), criteria.present_kinds(meta)),
+                "ref": c["ref"],
+            }
+            for c in p["criteria"]["criteria"]
+        ],
+        "disclaimer": points.DISCLAIMER,
+    }
 
 
 SARIF_LEVEL = {"BLOCKER": "error", "CRITICAL": "error", "MAJOR": "warning", "MINOR": "note", "INFO": "note"}
@@ -577,9 +625,9 @@ def to_sarif(report: dict) -> dict:
                 },
                 "results": results,
                 "properties": {
-                    "score": report["score"],
+                    **({"score": report["score"]} if SHOW_SCORE else {}),
                     "risk": report["risk"],
-                    "readiness": report.get("readiness"),
+                    "readiness": report.get("readiness") if SHOW_SCORE else without_score(report.get("readiness")),
                     "run_state": report.get("meta", {}).get("run_state"),
                     "rulepack_version": report["rulepack_version"],
                 },
@@ -651,8 +699,10 @@ def scan_summary(report: dict) -> dict:
 
 
 def pr_summary(report: dict) -> str:
-    """Markdown for a pull-request comment: gate, score, failed checks with file and line, and the law. Masked only."""
+    """Markdown for a pull-request comment: gate, areas met, issues, failed checks with file and line, and the law.
+    Masked only."""
     p = points.compute(report, report.get("assessment"))
+    h = dashboard.areas_and_issues(p)
     st = (report.get("stats") or {}).get("repo") or {}
     scope = (
         f"{st.get('files_scanned', 0)} changed file(s) since `{st.get('changed_since')}`"
@@ -663,10 +713,16 @@ def pr_summary(report: dict) -> str:
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",
         f"{p['gate']['reason']}  ",
-        f"Scope: {scope} · Compliance score: "
-        + (f"{p['score']}/100 ({p['explain'].get('grade')})" if p["score"] is not None else f"none ({p['reason']})"),
+        f"Scope: {scope} · Areas met: {h['areas_met']} of {h['areas_total']} · {dashboard.issue_line(h)}",
         "",
     ]
+    if SHOW_SCORE:  # v3 switched the score off; DPDP_SHOW_SCORE=1 brings it back
+        lines.insert(
+            3,
+            "Compliance score: "
+            + (f"{p['score']}/100 ({p['explain'].get('grade')})" if p["score"] is not None else f"none ({p['reason']})")
+            + "  ",
+        )
     rules = rulepack.load()["rules"]
     fails = [f for f in report.get("findings", []) if f.get("confidence") == "Confirmed" and f["severity"] != "INFO"]
     if fails:

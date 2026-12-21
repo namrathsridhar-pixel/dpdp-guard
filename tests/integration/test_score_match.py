@@ -108,7 +108,7 @@ def test_a_report_with_a_not_met_area_never_shows_100_or_grade_a(case, app, webs
     assert not (X["headline"] or "").endswith("100")
     as_role(monkeypatch, app_mod, "compliance_manager")
     html = c.get(f"/scan/{case}").text
-    assert "Not compliant in" in html
+    assert "Not met in" in html  # v3 wording
     assert not re.search(r"<b>A</b><span><em>\d+</em>/100", html) and "<em>100</em>/100" not in html
 
 

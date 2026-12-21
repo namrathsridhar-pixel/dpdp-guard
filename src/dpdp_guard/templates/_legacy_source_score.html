@@ -1,0 +1,2 @@
+{# Switched off in v3 (DPDP_SHOW_SCORE=1 brings it back): the score change on a source page. #}
+<p class="small">Compliance score {{ change.score[0] }} → <b>{{ change.score[1] }}</b> ({{ '%+d'|format(change.score[1] - change.score[0]) }})</p>

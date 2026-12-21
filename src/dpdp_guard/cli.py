@@ -160,26 +160,32 @@ def main():
             f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
             f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}"
         )
-    from . import points
+    from . import dashboard, points
+    from .report import SHOW_SCORE
 
     p = points.compute(r, r.get("assessment"))
-    print(
-        f"{p['name']}:",
-        p["reason"]
-        if p["score"] is None
-        else f"{p['score']}/100 · {p['rating']}{' · provisional' if p['provisional'] else ''} · {p['earned']} of {p['available']} points",
-    )
+    if SHOW_SCORE:  # v3 switched the score off; DPDP_SHOW_SCORE=1 brings these lines back
+        print(
+            f"{p['name']}:",
+            p["reason"]
+            if p["score"] is None
+            else f"{p['score']}/100 · {p['rating']}{' · provisional' if p['provisional'] else ''} · {p['earned']} of {p['available']} points",
+        )
+        e = p["evidence"]
+        print(
+            "Evidence Readiness:",
+            e["message"]
+            or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"),
+        )
+    h = dashboard.areas_and_issues(p)
+    print(f"Areas met: {h['areas_met']} of {h['areas_total']}")
+    print(dashboard.issue_line(h))
     if p["known"]:
         print(
-            f"Assessment Coverage: {p['conclusive']} of {p['known']} checks conclusive ({p['coverage']}%) · mode {p['mode']}"
+            f"{h['checks_clear']} of {h['checks_known']} checks gave a clear result; {h['checks_review']} need a person to review"
+            f" · mode {p['mode']}"
         )
-    e = p["evidence"]
-    print(
-        "Evidence Readiness:",
-        e["message"]
-        or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"),
-    )
-    print("Release Gate:", p["gate"]["status"], "·", p["gate"]["reason"])
+    print("Release gate:", p["gate"]["status"], "·", p["gate"]["reason"])
     print(points.DISCLAIMER)
     w = r.get("website") or {}
     if w.get("rules"):
@@ -202,8 +208,9 @@ def main():
     if code == 2:
         print("Exit 2: insufficient evidence or an incomplete scan, so there is no pass")
     elif code == 1:
-        print(f"Quality gate FAILED: findings at or above {a.fail_on}" if a.fail_on else "Release Gate: Fail")
+        print(f"Quality gate FAILED: findings at or above {a.fail_on}" if a.fail_on else "Release gate: Fail")
     else:
+        print("Release gate: Pass")
         print(
             "Exit 0: the scan workflow finished and no finding reached the gate. This is not a statement of compliance;"
             " review items and manual duties still apply."

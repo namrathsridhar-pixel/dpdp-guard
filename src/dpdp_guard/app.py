@@ -17,7 +17,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, jobs, points, rulepack, storage, vault
-from .report import env, public_json, render_html, render_pdf, run_scan, scan_summary, steps_for, to_sarif
+from .report import SHOW_SCORE, env, public_json, render_html, render_pdf, run_scan, scan_summary, steps_for, to_sarif
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
@@ -1384,8 +1384,7 @@ def findings_csv(request: Request, scan_id: str):
             "Evidence",
             "Act and Rules",
             "How to fix",
-            "Points",
-            "Points earned",
+            *(["Points", "Points earned"] if SHOW_SCORE else []),  # v3: no points unless DPDP_SHOW_SCORE=1
             "Why it needs review",
         ]
     )
@@ -1406,8 +1405,7 @@ def findings_csv(request: Request, scan_id: str):
         tail = [
             ", ".join(rule.get("ref") or i.get("ref") or []),
             i.get("remediation") or rule.get("remediation", ""),
-            i["points"],
-            i["earned"],
+            *([i["points"], i["earned"]] if SHOW_SCORE else []),
             ui_rule(i["rule_id"], "review_reason") if i["state"] == "review" else "",
         ]
         if not fs:
@@ -2155,7 +2153,7 @@ def source_detail(request: Request, sid: str):
     for r in runs:
         r["when"] = datetime.fromtimestamp(r["created_at"]).strftime("%d %b %Y %H:%M")
     members = storage.list_users() if auth.can(u, "source.grant") else []
-    from . import diff, schedule
+    from . import dashboard, diff, schedule
 
     done = [r for r in runs if r["status"] == "done"]
     change = None
@@ -2166,7 +2164,14 @@ def source_detail(request: Request, sid: str):
             change = diff.changes(
                 cur["report"], prev["report"] if prev and isinstance(prev.get("report"), dict) else None
             )
-    trend = [{"when": r["when"], "score": r.get("score"), "id": r["id"]} for r in reversed(done[:8])]
+    trend = []  # v3: areas met and open issues over the last 8 completed scans, not a score
+    for r in reversed(done[:8]):
+        t = {"when": r["when"], "score": r.get("score"), "id": r["id"], "areas_met": None}
+        try:
+            t.update(dashboard.areas_and_issues(_points(_tag(storage.get_scan(r["id"]))["report"] or {})))
+        except Exception:  # an unreadable old report is left out of the trend, never guessed
+            pass
+        trend.append(t)
     return page(
         request,
         "source.html",
@@ -2753,7 +2758,7 @@ def glossary(request: Request):
     _user(request)
     from . import vocab
 
-    return page(request, "glossary.html", terms=vocab.GLOSSARY)
+    return page(request, "glossary.html", terms=vocab.GLOSSARY + (vocab.SCORE_TERMS if SHOW_SCORE else []))
 
 
 # ---------------------------------------------------------------- demo website (brief §10), DPDP_DEMO_SITE=1 only
