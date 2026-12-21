@@ -482,6 +482,58 @@ def index(request: Request):
     return _home(request)
 
 
+HISTORY_PAGE = 50
+
+
+@app.get("/history", response_class=HTMLResponse)
+def history(request: Request, source: str = "", kind: str = "", p: int = 1):
+    """Every scan the person may see, newest first, filterable by saved source and type. Each row opens its report.
+    Areas met and open issues are worked out only for the rows on this page."""
+    from . import dashboard
+
+    u = _user(request)
+    rows = [s for s in storage.list_scans(1_000_000) if auth.can_view_scan(u, s)]
+    sources = {s["id"]: s for s in _visible_sources(u)}
+    if source not in sources and source != "none":
+        source = ""  # only known filters are echoed back into the page
+    if kind not in ("website", "repo", "database"):
+        kind = ""
+    for s in rows:
+        s["kind"], s["name"] = dashboard.kind(s), dashboard.name(s)
+        s["source_name"] = sources.get(s.get("source_id") or "", {}).get("name")
+    if source == "none":
+        rows = [s for s in rows if not s["source_name"]]
+    elif source:
+        rows = [s for s in rows if s.get("source_id") == source]
+    if kind in ("website", "repo", "database"):
+        rows = [s for s in rows if s["kind"] == kind]
+    total = len(rows)
+    pages = max(1, -(-total // HISTORY_PAGE))
+    page_no = min(max(1, p), pages)
+    shown = rows[(page_no - 1) * HISTORY_PAGE : page_no * HISTORY_PAGE]
+    now = time.time()
+    for s in shown:
+        s["when"] = dashboard.ago(s.get("created_at"), now)
+        s["date"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M") if s.get("created_at") else ""
+        if s["status"] == "done":
+            try:
+                full = _tag(storage.get_scan(s["id"]))
+                s.update(dashboard.areas_and_issues(_points(full["report"] or {})))
+            except Exception:  # an unreadable old report still gets its row; it opens as stored
+                s["areas_met"] = None
+    return page(
+        request,
+        "history.html",
+        rows=shown,
+        total=total,
+        page_no=page_no,
+        pages=pages,
+        sources=sorted(sources.values(), key=lambda x: x["name"].lower()),
+        f_source=source,
+        f_kind=kind,
+    )
+
+
 def _home(request: Request, form=None, errors=None, status=200):
     """The home page; also re-shown with field errors when a scan cannot start."""
     u = _user(request)
@@ -513,11 +565,9 @@ def _home(request: Request, form=None, errors=None, status=200):
         }
         for m in modes.MODES
     }
-    start = _start_panel(u, visible)
     resp = page(
         request,
         "index.html",
-        start=start,
         plans=plans,
         mode_defs=modes.MODES,
         recent=scans,

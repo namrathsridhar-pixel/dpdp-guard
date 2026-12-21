@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}Overview · DPDP Guard{% endblock %}
+{% block title %}Scans · DPDP Guard{% endblock %}
 {% block head %}<style>
 .home-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:6px 0 2px}
 .home-h h1{font-size:26px;letter-spacing:-.02em}.home-h p{margin:4px 0 0;font-size:14.5px}
@@ -46,7 +46,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 @media (max-width:640px){.sb-main>.sb-go{margin-top:0;width:100%}.sb-main>.sb-go .btn{width:100%}.dl-line a{margin-left:0}.scan-card.compact .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%}
 .hide-sm{display:none}.kpis.g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi-t{padding:14px}.kpi-t .k span{display:none}.kpi-t .v{font-size:24px}}
 </style>{% endblock %}
-{% block crumbs %}<div class="crumbs"><span>Overview</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Scans</span></div>{% endblock %}
 {% block content %}
 {% from "_ico.html" import ico %}
 {% set D = dash %}
@@ -63,37 +63,12 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% set returning = recent|length > 0 %}
 {% set W = D.worst %}
 
-{% set S = start %}
-<div class="start-h"><div><div class="lbl">{{ S.org }}</div><h1>DPDP readiness</h1>
-<p class="muted small">For everyone: where you stand, what changed and what to do next. Most duties apply from 13 May 2027.</p></div>
-{% if show.products and S.R and S.R.readiness is not none %}<a class="start-r" href="/products"><b>{{ S.R.readiness }}%</b><span>ready · {{ S.R.met }} of {{ S.R.assessed }} areas met<br>{{ S.R.days_left }} days to 13 May 2027</span></a>{% endif %}</div>
-{% if not can_scan %}<p class="small" id="viewer-note" style="margin-top:12px">Read-only: you see the reports your Compliance manager or Admin shared with viewers.{% if not recent %} <b>None is shared yet.</b>{% endif %} Ask them to share a report.</p>{% else %}<div class="start-tiles">
-<a class="start-t" href="#scanform" data-pick="website">{{ ico(GLOBE, 20) }}<b>Scan a website</b><span>Real browser: cookie banner, trackers before and after consent, privacy notice</span></a>
-<a class="start-t" href="{{ '/sources' if can('source.manage') else '#scanform' }}" data-pick="repo">{{ ico(CODE, 20) }}<b>Connect a repository</b><span>Personal data in code, logs, secrets, consent and rights endpoints</span></a>
-<a class="start-t" href="{{ '/sources#db-setup' if can('source.manage') else '#scanform' }}" data-pick="database">{{ ico(DB, 20) }}<b>Connect a database</b><span>Read-only sampling: identifiers, retention, use after consent is withdrawn</span></a>
-</div>{% endif %}
-<div class="start-cols">
-{% if S.changed %}<div class="card"><h2 class="h2">What changed since the last scan</h2><p class="xs muted"><a href="/sources/{{ S.changed.source.id }}#changes">{{ S.changed.source.name }}</a>{% if S.changed.score %} · score {{ S.changed.score[0] }} → <b>{{ S.changed.score[1] }}</b>{% endif %}</p>
-<ul class="small" style="margin:6px 0 0;padding-left:18px">{% for l in S.changed.lines %}<li>{{ l }}</li>{% endfor %}</ul></div>{% endif %}
-{% if S.R and S.R.top %}<div class="card"><h2 class="h2">Top risks</h2><ol class="small" style="margin:6px 0 0;padding-left:18px">{% for r in S.R.top %}<li><span class="sev sev-{{ r.severity }}">{{ r.severity|lower }}</span> <a href="/scan/{{ r.scan_id }}#f-{{ r.rule_id }}">{{ r.title }}</a> <span class="muted">· {{ r.source }}</span></li>{% endfor %}</ol></div>{% endif %}
-{% if can_scan and S.done < S.steps|length %}<div class="card"><h2 class="h2">Get set up · {{ S.done }} of {{ S.steps|length }}</h2>
-<ul class="checklist">{% for label, ok, href in S.steps %}<li class="{{ 'ok' if ok }}"><span aria-hidden="true">{{ '✓' if ok else loop.index }}</span>{% if ok %}{{ label }}{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
-</div>
-<style>.start-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.start-h h1{font-size:26px;letter-spacing:-.02em}
-.start-r{display:flex;gap:12px;align-items:center;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;text-decoration:none}.start-r b{font-size:30px;color:var(--brand)}.start-r span{font-size:12.5px;color:var(--muted)}
-.start-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
-.start-t{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);text-decoration:none}.start-t:hover{border-color:#c7d2fe;box-shadow:var(--sh-2);text-decoration:none}
-.start-t svg{color:var(--brand)}.start-t b{font-size:15px}.start-t span{font-size:12.5px;color:var(--muted)}
-.start-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.start-cols .card{margin-top:0}
-.checklist{list-style:none;padding:0;margin:8px 0 0}.checklist li{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:13.5px}.checklist li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--na-bg);font-size:12px;font-weight:700}.checklist li.ok span{background:var(--pass-bg);color:var(--pass)}.checklist li.ok{color:var(--muted)}
-@media (max-width:820px){.start-tiles{grid-template-columns:1fr}}</style>
-<script>document.querySelectorAll('.start-t[data-pick]').forEach(a => a.addEventListener('click', () => {
-  if (a.getAttribute('href') !== '#scanform') return;
-  const r = document.querySelector('#scanform input[name=mode][value="' + a.dataset.pick + '"]');
-  if (r) { r.checked = true; r.dispatchEvent(new Event('change', {bubbles: true})); }
-}));</script>
-
-<h2 style="margin-top:22px">Scans</h2>
+<div class="scans-h"><div><h1>Scans</h1>
+<p class="muted small">Start a scan, then see the latest result of every source. Every scan you ran is in <a href="/history">History</a>.</p></div></div>
+{% if not can_scan %}<p class="small" id="viewer-note" style="margin-top:12px">Read-only: you see the reports your Compliance manager or Admin shared with viewers.{% if not recent %} <b>None is shared yet.</b>{% endif %} Ask them to share a report.</p>{% endif %}
+<style>.scans-h h1{font-size:26px;letter-spacing:-.02em}.scans-h p{margin:4px 0 0}
+.iss-c{white-space:nowrap}.iss-c .n{font-weight:700;color:var(--ink)}.iss-c .n.z{color:var(--faint);font-weight:500}
+.areas b{font-weight:700}.areas small{color:var(--muted)}</style>
 
 {# ---------- Start a scan ---------- #}
 {% if can_scan %}
@@ -190,80 +165,29 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>
 {% endif %}
 
-{# ---------- What to do next ---------- #}
 {% if schedules and can("scan.schedule") %}<p class="small muted">Scheduled scans are switched off.</p>{% endif %}
-{% set atts = [] %}
-{% for s in D.running %}{% set _ = atts.append({'level':'info','href':'/scan/' ~ s.id,'text':'Scanning ' ~ s.name ~ (' — ' ~ s.pct ~ '%' if s.pct is defined else '') ~ '. Open to follow progress.'}) %}{% endfor %}
-{% for r in D.sources + D.quick if r.failed %}{% set _ = atts.append({'level':'bad','href':'/scan/' ~ r.failed.id,'text':'The latest scan of ' ~ r.name ~ ' failed' ~ (': ' ~ r.failed.error[:120] if r.failed.error else '') ~ '. Fix the problem and scan again.'}) %}{% endfor %}
-{% if atts %}<div class="card section" id="attention"><h2>Needs attention</h2>
-
-{% for a in atts[:10] %}<div class="att"><i style="background:{{ {'bad':'var(--fail)','warn':'var(--warn)','info':'var(--brand)'}[a.level] }}" aria-hidden="true"></i><span>{% if a.href %}<a href="{{ a.href }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</span></div>
-{% endfor %}
-{% if atts|length > 10 %}<p class="xs muted" style="margin-top:8px">{{ atts|length - 10 }} more not shown.</p>{% endif %}
-</div>{% endif %}
-
-{# ---------- Sources, quick checks and history ---------- #}
-{% set nq = D.quick|length %}
-{% if has_org or nq or recent %}
+{# ---------- Latest scan of every source ---------- #}
+{% set rows = D.sources + D.quick %}
+{% if rows %}
 <div class="card section" id="sources">
-<div class="stabs" role="tablist" aria-label="Scans">
-<button class="tab" role="tab" data-stab="sources" aria-selected="true">{{ 'Your sources' if can_scan else 'Shared with you' }}<span class="count">{{ D.sources|length }}</span></button>
-{% if nq %}<button class="tab" role="tab" data-stab="quick" aria-selected="false">Private scans<span class="count">{{ nq }}</span></button>{% endif %}
-<button class="tab" role="tab" data-stab="history" aria-selected="false">History<span class="count">{{ recent|length }}</span></button>
-</div>
-
-<div data-spanel="sources">
-{% if D.sources %}
-<div class="table-wrap"><table class="table"><thead><tr><th>Source</th><th>Compliance Score</th><th class="hide-sm">Coverage</th><th>Failed</th><th>Needs review</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
-{% for r in D.sources %}<tr>
-<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{{ KIND.get(r.kind, 'Source') }}{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.never %} · not scanned yet{% elif r.runs %} · {{ r.runs }} scan{{ 's' if r.runs != 1 }}{% endif %}</small></span></span></td>
-<td>{% if r.scan and r.score is not none and r.p.explain.range_only %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:var(--ink-2)" title="Only {{ r.conclusive }} of {{ r.known }} checks gave a clear result, so only the range is shown"><b>{{ r.p.explain.headline }}</b> · Provisional</a>
-{% elif r.scan and r.score is not none %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:{{ LC[r.level] }}"{% if r.p.capped %} title="Rating capped by an open Critical or Blocker issue"{% endif %}><b>{{ r.score }}</b> · {{ 'Provisional' if r.level == 'Limited assessment' else r.level }}</a>{% if r.delta %}<span class="delta {{ 'up' if r.delta > 0 else ('down' if r.delta < 0 else 'same') }}" title="Change since the scan {{ r.prev_when }}">{{ '▲ ' ~ r.delta if r.delta > 0 else ('▼ ' ~ (0 - r.delta) if r.delta < 0 else '±0') }}</span>{% endif %}{% if r.partial %}<span class="xs" style="display:block;color:var(--warn);margin-top:3px">Mostly complete</span>{% endif %}
-{% elif r.scan and r.p.limited %}<a href="/scan/{{ r.id }}#findings" class="risk MODERATE" title="{{ r.reason }}">Provisional</a>
-{% elif r.scan %}<a href="/scan/{{ r.id }}#findings" class="risk INCOMPLETE" title="{{ r.reason }}">No score</a>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td class="small hide-sm">{% if r.scan and r.known %}<span title="{{ r.mode|title }} scan: {{ r.conclusive }} of {{ r.known }} checks gave a clear result">{{ r.coverage }}%</span>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td>{% if r.scan %}<a class="num{{ ' z' if not r.to_fix }}" href="/scan/{{ r.id }}#to-fix">{{ r.to_fix }}</a>{% if r.critical %}<span class="crit">{{ r.critical }} critical</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
-<td>{% if r.scan %}<a class="num{{ ' z' if not r.to_review }}" href="/scan/{{ r.id }}#to-review">{{ r.to_review }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
-<td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm" title="Run a new scan of {{ r.name }}" aria-label="Run a new scan of {{ r.name }}">Run</button></form>{% elif r.scan and not r.source_id and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm">Rescan</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
+<h2 style="margin-bottom:4px">{{ 'Latest scan of each source' if can_scan else 'Shared with you' }}</h2>
+<p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/history">History</a>.</p>
+<div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th>Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
+{% for r in rows %}<tr data-row>
+<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.source_id %}Saved source{% else %}Not a saved source{% endif %}</small></span></span></td>
+<td class="small">{{ KIND.get(r.kind, 'Source') }}</td>
+<td class="areas">{% if r.scan %}<a href="/scan/{{ r.id }}#findings"><b>{{ r.areas_met }} of {{ r.areas_total }}</b></a>{% if r.partial %}<small style="display:block;color:var(--warn)">Partly checked</small>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
+<td class="iss-c">{% if r.scan %}<a class="n{{ ' z' if not r.issues_total }}" href="/scan/{{ r.id }}#to-fix">{{ r.issues_total }}</a>{% if r.issues_total %} <span class="xs muted">{% for k in ('critical','major','minor') if r.issues[k] %}{{ r.issues[k] }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
+<td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% elif r.never %}<span class="faint">Not scanned yet</span>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
+<td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm" title="Run a new scan of {{ r.name }}" aria-label="Run a new scan of {{ r.name }}">Run</button></form>{% elif r.scan and not r.source_id and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm" aria-label="Run {{ r.name }} again">Run</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
-{% else %}<div class="empty"><div class="big">No organisation sources yet</div>{% if org_scan %}Share a website scan with your organisation or <a href="/sources">register a data source</a>.{% elif can_scan %}Your Admin or Engineer adds your organisation's websites, code and databases. Private scans you run are listed separately.{% else %}No reports have been shared with you yet. Ask your Admin for access to a data source.{% endif %}</div>{% endif %}
 </div>
-
-{% if nq %}<div data-spanel="quick" hidden>
-<p class="small muted">Website scans visible only to you.</p>
-<div class="table-wrap"><table class="table"><thead><tr><th>Website</th><th>Compliance Score</th><th>Failed</th><th>Needs review</th><th class="hide-sm">Checked</th></tr></thead><tbody>
-{% for r in D.quick %}<tr>
-<td><span class="tgt"><span class="tgt-i">{{ ico(GLOBE, 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>Quick check{% if r.runs > 1 %} · {{ r.runs }} checks{% endif %}</small></span></span></td>
-<td>{% if r.scan and r.score is not none and r.p.explain.range_only %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:var(--ink-2)"><b>{{ r.p.explain.headline }}</b> · Provisional</a>{% elif r.scan and r.score is not none %}<a href="/scan/{{ r.id }}#findings" class="mini-score" style="--c:{{ LC[r.level] }}"><b>{{ r.score }}</b> · {{ 'Provisional' if r.level == 'Limited assessment' else r.level }}</a>{% if r.delta is not none %}<span class="delta {{ 'up' if r.delta > 0 else ('down' if r.delta < 0 else 'same') }}">{{ '▲ ' ~ r.delta if r.delta > 0 else ('▼ ' ~ (0 - r.delta) if r.delta < 0 else '±0') }}</span>{% endif %}{% elif r.scan %}<span class="risk INCOMPLETE">No score</span>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td>{% if r.scan %}<a class="num{{ ' z' if not r.to_fix }}" href="/scan/{{ r.id }}#to-fix">{{ r.to_fix }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td>{% if r.scan %}<a class="num{{ ' z' if not r.to_review }}" href="/scan/{{ r.id }}#to-review">{{ r.to_review }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
-<td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
-</tr>{% endfor %}</tbody></table></div></div>{% endif %}
-
-<div data-spanel="history" hidden>
-<p class="muted small" style="margin:-4px 0 12px">Every scan you have access to, newest first.</p>
-{% if recent %}<div class="table-wrap"><table class="table scans"><thead><tr><th>Target</th><th>Result</th><th class="hide-sm">Started</th></tr></thead><tbody>
-{% for j in recent %}<tr><td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(j.kind, MIX), 16) }}</span><span><a href="/scan/{{ j.id }}"><b>{{ j.name }}</b></a><small>{{ KIND.get(j.kind, 'Scan') }}<span class="typetag{{ ' pub' if j.public }}">{{ 'Quick check' if j.public else 'Our source' }}</span></small></span></span></td>
-<td>{% if j.status == 'done' %}{% set sm = j.summary or {} %}{% if sm.get('score') is not none %}<span class="mini-score" style="--c:{{ LC.get(sm.level, 'var(--na)') }}"><b>{{ sm.score }}</b> · {{ sm.level }}</span> <span class="xs muted">as scanned</span>{% else %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% endif %}
-{% elif j.status == 'error' %}<span class="badge st-FAIL"><span class="dot"></span>Failed</span>{% else %}<span class="badge st-MANUAL"><span class="dot"></span>Running</span>{% endif %}</td>
-<td class="muted nowrap small hide-sm" title="{{ j.date }}">{{ j.when }}</td></tr>{% endfor %}
-</tbody></table></div>{% else %}<div class="empty"><div class="big">No scans yet</div></div>{% endif %}
-</div>
-</div>
-{% elif not can_scan %}<div class="card section"><div class="empty"><div class="big">No reports shared with you yet</div>Your role can view reports. Ask your Admin for access to a data source.</div></div>
+{% elif can_scan %}<div class="card section" id="sources"><div class="empty"><div class="big">No scans yet</div>Start one above, or <a href="/sources">save a data source</a> to scan it again later.</div></div>
+{% else %}<div class="card section"><div class="empty"><div class="big">No reports shared with you yet</div>Your role can view reports. Ask your Admin for access to a data source.</div></div>
 {% endif %}
 {% endblock %}
 {% block scripts %}<script>
 (() => {
-  // Scans card tabs and the headline figures that open them
-  const stabs = [...document.querySelectorAll('.stabs [data-stab]')];
-  const showS = id => { stabs.forEach(t => t.setAttribute('aria-selected', t.dataset.stab === id));
-    document.querySelectorAll('[data-spanel]').forEach(p => p.hidden = p.dataset.spanel !== id); };
-  stabs.forEach(t => t.addEventListener('click', () => showS(t.dataset.stab)));
-  document.querySelectorAll('a[data-stab]').forEach(a => a.addEventListener('click', () => showS(a.dataset.stab)));
-  if (stabs.length && !{{ 'true' if dash.sources else 'false' }}) showS(document.querySelector('[data-spanel=quick]') ? 'quick' : 'history');
-
   const f = document.getElementById('scanform');
   if (!f) return;
   const codeHost = /^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|gist\.github\.com|raw\.githubusercontent\.com)(\/|$)/i;

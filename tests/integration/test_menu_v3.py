@@ -1,5 +1,4 @@
-"""v3 left menu: Scans, Data sources, Database hosts, Data register, Policy profile, Audit log (History is added with
-its page). Products, What we check, How we test, Glossary and Users and access are hidden but kept: they answer 404
+"""v3 left menu: Scans, History, Data sources, Database hosts, Data register, Policy profile, Audit log. Products, What we check, How we test, Glossary and Users and access are hidden but kept: they answer 404
 until DPDP_SHOW_PRODUCTS, DPDP_SHOW_LEARN or DPDP_SHOW_USERS switches them back on."""
 
 import importlib
@@ -46,7 +45,15 @@ def menu(html: str) -> list[str]:
 def test_menu_has_the_v3_items_in_order(owner):
     c, _ = owner
     html = c.get("/").text
-    assert menu(html) == ["Scans", "Data sources", "Database hosts", "Data register", "Policy profile", "Audit log"]
+    assert menu(html) == [
+        "Scans",
+        "History",
+        "Data sources",
+        "Database hosts",
+        "Data register",
+        "Policy profile",
+        "Audit log",
+    ]
     for gone in ("/products", "/what-we-check", "/how-we-test", "/glossary", "/admin/users"):
         assert f'href="{gone}"' not in html, gone
 
