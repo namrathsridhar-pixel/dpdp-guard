@@ -436,7 +436,7 @@ def run_gitleaks(root: Path):
         )
         if res.returncode != 0:  # with --exit-code 0, any non-zero exit means the tool itself failed
             return None
-        return json.loads(Path(out).read_text() or "[]")
+        return json.loads(Path(out).read_text(encoding="utf-8") or "[]")
     except Exception:
         return None
     finally:
