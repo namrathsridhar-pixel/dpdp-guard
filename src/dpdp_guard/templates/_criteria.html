@@ -3,9 +3,10 @@
 {% set CST = {'Met':('pass','✓'),'Not met':('fail','!'),'Needs review':('warn','?'),'Partly checked':('warn','◐'),'Not checked':('na','–'),'Not covered by this scan type':('na','–')} %}
 {% set NC = C.criteria|rejectattr('status')|list %}
 <div class="section card crit-card" id="todo-criteria">
-<div class="card-h"><div><h2>Results by area</h2><p class="muted small" style="margin-top:2px">The 10 areas of the DPDP Act and Rules, always in the same order. Open one to see every check, what we found and where, the law, and how to fix it.</p></div></div>
+<div class="card-h"><div><h2>Results by area</h2><p class="muted small" style="margin-top:2px">The 10 areas of the DPDP Act and Rules. Open an area to see each check, where it was found, the law and the fix.</p></div></div>
 <div class="chips noprint" id="cf" role="group" aria-label="Show areas">
-<button type="button" class="chip" aria-pressed="true" data-c="">All ({{ C.criteria|length }})</button>
+{% if C.not_met or C.review %}<button type="button" class="chip" aria-pressed="true" data-c="attn">Needs attention ({{ C.not_met + C.review }})</button>{% endif %}
+<button type="button" class="chip" aria-pressed="{{ 'false' if C.not_met or C.review else 'true' }}" data-c="">All ({{ C.criteria|length }})</button>
 {% if C.not_met %}<button type="button" class="chip" aria-pressed="false" data-c="fail">Not met ({{ C.not_met }})</button>{% endif %}
 {% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">Needs review ({{ C.review }})</button>{% endif %}
 {% if C.met %}<button type="button" class="chip" aria-pressed="false" data-c="pass">Met ({{ C.met }})</button>{% endif %}
@@ -28,7 +29,7 @@
 <details class="crit" id="c-{{ c.key }}" data-c="{{ cs[0] }}"{% if printable or (c.status == 'Not met' and not opened.done) %} open{% endif %}>{% if c.status == 'Not met' %}{% set opened.done = true %}{% endif %}
 <summary>
 <span class="act-st st-{{ cs[0] }}" aria-hidden="true">{{ cs[1] }}</span>
-<span class="crit-t"><b>{{ c.label }}</b><span class="xs muted">{{ c.about }}</span><span class="xs" data-reason>{{ area_reason(c, P.public, present_kinds(r.meta)) }}</span>{% if (show_score and c.score is not none) or c.effective %}<span class="xs muted">{% if show_score and c.score is not none %}{% include "_legacy_area_score.html" %}{% endif %}{% if show_score and c.score is not none and c.effective %} · {% endif %}{% if c.effective %}{% set dd = (deadlines|selectattr('date','equalto',c.effective)|list) %}Applies from {{ c.effective }}{% if dd and dd[0].days > 0 %} ({{ dd[0].days }} days left){% elif dd %} (in force){% endif %}{% endif %}</span>{% endif %}</span>
+<span class="crit-t"><b>{{ c.label }}</b><span class="xs" data-reason>{{ area_reason(c, P.public, present_kinds(r.meta)) }}</span>{% if show_score and c.score is not none %}<span class="xs muted">{% include "_legacy_area_score.html" %}</span>{% endif %}</span>
 <span class="crit-m">
 <span class="crit-n"><b>{{ c.passed }}</b> of {{ c.scored }} passed{% if c.failed %} · <span class="t-fail">{{ c.failed }} failed</span>{% endif %}{% if c.review %} · <span class="t-warn">{{ c.review }} need review</span>{% endif %}{% if c.untested %} · {{ c.untested }} not checked{% endif %}</span>
 <span class="crit-bar" aria-hidden="true">{% if c.failed %}<i class="vb-fail" style="flex:{{ c.failed }}"></i>{% endif %}{% if c.review %}<i class="vb-warn" style="flex:{{ c.review }}"></i>{% endif %}{% if c.untested %}<i class="vb-na" style="flex:{{ c.untested }}"></i>{% endif %}{% if c.passed %}<i class="vb-pass" style="flex:{{ c.passed }}"></i>{% endif %}</span>
@@ -36,6 +37,7 @@
 <span class="pill pill-{{ cs[0] }} crit-pill">{{ c.state }}</span>
 </summary>
 <div class="crit-b">
+<p class="xs muted" style="margin:0 0 6px">{{ c.about }}{% if c.effective %}{% set dd = (deadlines|selectattr('date','equalto',c.effective)|list) %} · applies from {{ c.effective|dmy }}{% if dd and dd[0].days > 0 %} ({{ dd[0].days }} days left){% elif dd %} (in force){% endif %}{% endif %}</p>
 <div class="crit-law xs"><span class="law">DPDP {{ c.ref }}</span>{% for o in c.requirements[:6] %}{% if live %}<a class="crit-req" href="/scan/{{ scan_id }}/obligation/{{ o.id }}" title="{{ o.summary }}">{{ o.id }} · {{ o.summary|truncate(48) }}</a>{% else %}<span class="crit-req">{{ o.id }} · {{ o.summary|truncate(48) }}</span>{% endif %}{% endfor %}</div>
 {% for i in c.checks if i.in_k %}{{ check_card(i) }}{% endfor %}
 {% if cinfos %}<p class="fh" style="margin-top:14px">For information</p>{% for i in cinfos %}{{ check_card(i) }}{% endfor %}{% endif %}
@@ -45,15 +47,17 @@
 {% endfor %}
 <div class="empty" id="cfnone" hidden><div class="big">Nothing here</div>No areas with this result.</div>
 {% if not C.assessed %}<p class="small muted" style="margin-top:10px">No area could be checked on this scan. {{ P.reason or 'See the notice at the top.' }}</p>{% endif %}
+{% set NA = (P.checks or [])|selectattr('outcome','equalto','Not Applicable')|rejectattr('section','equalto','website')|list %}
+{% if (C.documents_only and not P.public) or NA %}<details class="crit-more"{% if printable %} open{% endif %}><summary class="small">More: {% if C.documents_only and not P.public %}{{ C.documents_only|length }} area{{ 's' if C.documents_only|length != 1 }} that need your documents{% endif %}{% if C.documents_only and not P.public and NA %} · {% endif %}{% if NA %}Does not apply here ({{ NA|length }}){% endif %}</summary>{% endif %}
 {% if C.documents_only and not P.public %}
 <div class="crit-docs">
 <h3 class="fh">Needs your documents</h3>
 <p class="xs muted">These areas cannot be seen by a scan. They are met with your organisation's records, never failed by a scan.</p>
 <div class="docs-grid">{% for c in C.documents_only %}<div class="doc-c"><b class="small">{{ c.label }}</b><span class="xs muted">DPDP {{ c.ref }}</span><span class="xs">{{ c.docs_done }} of {{ c.docs|length }} records proved</span></div>{% endfor %}</div>
 </div>{% endif %}
-{% set NA = (P.checks or [])|selectattr('outcome','equalto','Not Applicable')|rejectattr('section','equalto','website')|list %}
 {% if NA %}<div class="crit-docs" id="not-applicable">
 <h3 class="fh">Does not apply here ({{ NA|length }})</h3>
 {% for why, grp in NA|groupby('evidence.0') %}<p class="small" style="margin-top:6px"><b>{{ grp|map(attribute='issue')|join(' · ') }}</b></p><p class="xs muted"><b>Why:</b> {{ why or 'The rule prerequisite was absent from this scan.' }} Not counted in the results.</p>{% endfor %}
 </div>{% endif %}
+{% if (C.documents_only and not P.public) or NA %}</details>{% endif %}
 </div>

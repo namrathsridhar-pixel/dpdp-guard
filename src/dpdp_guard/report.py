@@ -870,3 +870,29 @@ def personal_data_view(report: dict) -> dict:
 
 
 env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
+
+
+def _dmy(value) -> str:
+    """A stored ISO date (2028-03-31) shown the Indian way: 31 Mar 2028. Anything else is returned as it is."""
+    from datetime import date as _d
+
+    try:
+        if not value:
+            return ""
+        d = _d.fromisoformat(str(value)[:10])
+        return f"{d.day} {d.strftime('%b %Y')}"  # no %-d: it does not exist on Windows
+    except ValueError:
+        return str(value)
+
+
+def _short_where(value: str) -> str:
+    """'Website form · host/path/register.html' -> 'Website form · register.html'; keeps it readable in a table."""
+    kind, _, rest = str(value or "").partition(" · ")
+    if not rest:
+        return kind
+    tail = rest.rstrip("/").rsplit("/", 1)[-1] or rest
+    return f"{kind} · {tail}"
+
+
+env.filters["dmy"] = _dmy
+env.filters["short_where"] = _short_where

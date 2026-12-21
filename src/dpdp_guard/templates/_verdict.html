@@ -17,10 +17,18 @@
 <div class="v-score">
 {% if show_score %}{% include "_legacy_verdict_score.html" %}{% else %}{% set H = headline(P) %}
 <div class="v-head" id="headline">
-<b style="font-size:30px;line-height:1.1">{{ H.areas_met }} of {{ H.areas_total }}</b><div class="lbl" style="margin-top:4px">areas met</div>
-<p class="small" id="issue-line" style="margin-top:10px"><b>{{ issue_line(H) }}</b></p>
-<p class="xs muted" id="clear-line" style="margin-top:6px">{{ H.checks_clear }} of {{ H.checks_known }} checks gave a clear result; {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} a person to review</p>
-<p class="xs muted" style="margin-top:6px">Release gate: <b>{{ P.gate.status }}</b> · {{ gate_reason(P.gate.reason) }}</p>
+<b class="v-big">{{ H.issues_total }}</b><div class="lbl" style="margin-top:2px">issue{{ 's' if H.issues_total != 1 }} to fix</div>
+<div class="v-sev">{% for k in ['critical','major','minor'] %}{% if H.issues[k] %}<span class="sev-chip sc-{{ k }}">{{ H.issues[k] }} {{ k }}</span>{% endif %}{% endfor %}{% if not H.issues_total %}<span class="sev-chip">None found in the checks that ran</span>{% endif %}</div>
+<p class="sr" id="issue-line">{{ issue_line(H) }}</p>
+<p class="xs muted" id="clear-line" style="margin-top:10px">{{ H.checks_clear }} of {{ H.checks_known }} checks gave a clear result · {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} review</p>
+<p class="xs" style="margin-top:4px">Release gate: <span class="pill pill-{{ {'Pass':'pass','Fail':'fail'}.get(P.gate.status, 'warn') }}">{{ P.gate.status }}</span></p>
+<p class="xs muted" style="margin-top:2px">{{ gate_reason(P.gate.reason) }}</p>
 </div>{% endif %}
 </div>
 </div>
+<style>
+.v-big{display:block;font-size:44px;line-height:1;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
+.v-sev{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.sev-chip{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--na-bg);color:var(--ink-2)}
+.sc-critical{background:#fee2e2;color:#991b1b}.sc-major{background:#ffedd5;color:#9a3412}.sc-minor{background:#fef9c3;color:#854d0e}
+</style>

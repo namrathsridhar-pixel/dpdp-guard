@@ -23,6 +23,9 @@
 .obl-group h3{margin-bottom:10px}
 a.rowlink{color:var(--ink);font-weight:500}
 .shot{width:100%;border:1px solid var(--line);border-radius:var(--r);display:block}
+.rep-meta{color:var(--muted);margin-top:6px}.rep-meta b{color:var(--ink-2)}
+.about-scan{margin-top:10px}.about-scan>summary{cursor:pointer;color:var(--brand-600);font-weight:600;list-style:none}.about-scan>summary::-webkit-details-marker{display:none}.about-scan>summary::after{content:" ▾"}
+.about-b{margin-top:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface-2)}
 .sched{display:inline-flex;gap:6px;align-items:center;margin-left:10px;padding-left:10px;border-left:1px solid var(--line)}
 @media(max-width:520px){.new-scan-link{display:none}.mobile-brand{white-space:nowrap}.topnav .btn{padding:0 9px}}
 @media(max-width:380px){.mobile-brand span{display:none}.topnav .menu-list{position:fixed;right:12px;top:60px}}
@@ -49,29 +52,33 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="rep-h"><div style="min-width:0;flex:1">
 {% set kind = 'Website' if r.meta.site_url and not r.meta.repo_url and not r.meta.get('db_label') else ('Repository' if r.meta.repo_url and not r.meta.site_url and not r.meta.get('db_label') else ('Database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'Combined')) %}
 {% set host = (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','')|trim('/') %}
-<div class="lbl">{{ kind }} scan · {{ 'Public check' if pts.public else 'Our organisation' }} · DPDP readiness report</div>
-{% if r.meta.get('matched_source') and not pts.public %}<p class="small" id="matched" style="margin:4px 0 0">Matched to saved source: {% if live %}<a href="/sources/{{ r.meta.source_id }}">{{ r.meta.matched_source }}</a>{% else %}<b>{{ r.meta.matched_source }}</b>{% endif %}. The address typed in New scan is this source, so it is an organisation scan.</p>{% endif %}
-{% if pts.public %}<p class="small muted" id="public-check" style="margin:4px 0 0">Public check: DPDP rules only. Not compared with your data register or policy profile, because this is not one of your organisation's saved sources.</p>{% endif %}
-{% if live and not one_owner and r.meta.get('scan_type', 'org') != 'public' and (r.meta.get('shared_viewers') or can('scan.share')) %}<div class="small" id="share" style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">{% if r.meta.get('shared_viewers') %}<span class="typetag">Shared with viewers (read-only)</span>{% endif %}{% if can('scan.share') %}<form method="post" action="/scan/{{ scan_id }}/share" style="display:inline"><input type="hidden" name="on" value="{{ '' if r.meta.get('shared_viewers') else '1' }}"><button class="btn btn-sm">{{ 'Stop sharing with viewers' if r.meta.get('shared_viewers') else 'Share with viewers' }}</button></form>{% endif %}</div>{% endif %}
+<div class="lbl">{{ kind }} scan · {{ 'Public check' if pts.public else 'Our organisation' }}</div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><h1 class="wrap" style="font-size:26px;letter-spacing:-.02em">{{ host }}</h1>
 {% if incomplete %}<span class="risk {{ 'MODERATE' if pts.score is not none else 'INCOMPLETE' }}">{{ 'Mostly complete' if pts.score is not none else 'Scan ' ~ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
 </div>
+<div class="rep-meta small"><b>{{ mode_label(r.meta.scan_mode, 'database' if dbi and not web and not repo else 'website') }}</b> mode · Scanned {{ r.meta.scanned_at }}
+{%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} of {{ '{:,}'.format(r.stats.repo.files_in_scope or r.stats.repo.files_scanned) }} files scanned{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
+{% if r.meta.repo_commit %} · {{ r.meta.repo_branch or "Default branch" }} · Commit <code>{{ r.meta.repo_commit[:10] }}</code>{% endif %}
+{% if dbi and r.stats.database.values_sampled is defined %} · {{ "{:,}".format(r.stats.database.values_sampled) }} values sampled{% endif %}
+</div>
 {% if r.meta.get('run_state') not in (None, 'complete') %}{% if pts.score is not none %}<div class="callout" role="status" style="margin-top:12px;border-color:var(--warn);background:var(--warn-bg)"><div><b>Some parts could not be checked.</b> The results use only what was checked; anything missing is listed under Not checked, never counted as a pass.{% else %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan {{ r.meta.get('run_state') }}: no overall result is given.</b> Too much could not be checked. Missing evidence is never treated as a pass.{% endif %}<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason|replace(' page attempt(s) failed (http_error)',' page(s) did not load (server error)')|replace('(http_error)','(server error)') }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% if pts.legacy %}<div class="callout warn" role="status" style="margin-top:12px"><div><b>Historical scan.</b> This report was produced by an earlier assessment model or rule pack, so it is shown as scanned and not re-assessed. Rescan to get current results.</div></div>{% endif %}
+
+<details class="about-scan small"{% if printable %} open{% endif %}><summary>About this scan</summary><div class="about-b">
+{% if r.meta.get('matched_source') and not pts.public %}<p class="small" id="matched" style="margin:4px 0 0">Matched to saved source: {% if live %}<a href="/sources/{{ r.meta.source_id }}">{{ r.meta.matched_source }}</a>{% else %}<b>{{ r.meta.matched_source }}</b>{% endif %}. The address typed in New scan is this source, so it is an organisation scan.</p>{% endif %}
+{% if pts.public %}<p class="small muted" id="public-check" style="margin:4px 0 0">Public check: DPDP rules only. Not compared with your data register or policy profile, because this is not one of your organisation's saved sources.</p>{% endif %}
 <div class="target">{% if r.meta.repo_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>{% if r.meta.repo_url.startswith('https://') and not printable %}<a class="wrap" href="{{ r.meta.repo_url }}" target="_blank" rel="noopener">{{ r.meta.repo_url }}</a>{% else %}<span class="wrap">{{ r.meta.repo_url }}</span>{% endif %}{% endif %}
 {% if r.meta.repo_url and r.meta.site_url %}<span class="muted"> · </span>{% endif %}
 {% if r.meta.get('db_label') and (r.meta.repo_url or r.meta.site_url) %}{% if r.meta.repo_url or r.meta.site_url %}<span class="muted"> · </span>{% endif %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg><span class="wrap mono">{{ r.meta.db_label }}</span>{% endif %}
 {% if r.meta.site_url %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>{% if not printable %}<a class="wrap" href="{{ r.meta.site_url }}" target="_blank" rel="noopener">{{ r.meta.site_url }}</a>{% else %}<span class="wrap">{{ r.meta.site_url }}</span>{% endif %}{% endif %}</div>
-<div class="muted small" style="margin-top:8px"><b>{{ mode_label(r.meta.scan_mode, 'database' if dbi and not web and not repo else 'website') }}</b> mode · Scanned {{ r.meta.scanned_at }}
-{%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} of {{ '{:,}'.format(r.stats.repo.files_in_scope or r.stats.repo.files_scanned) }} files scanned{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
-{% if r.meta.repo_commit %} · {{ r.meta.repo_branch or "Default branch" }} · Commit <code>{{ r.meta.repo_commit[:10] }}</code>{% endif %}
-{% if dbi and r.stats.database.values_sampled is defined %} · {{ "{:,}".format(r.stats.database.values_sampled) }} values sampled{% endif %}
-<details class="small sdet" style="margin-top:6px" {% if printable %}open{% endif %}><summary class="muted">Scan details</summary>
+
 <div class="muted xs" style="margin-top:6px">DPDP Guard {{ r.meta.tool_version }} · rule pack {{ r.rulepack_version }} ·
 {{ {'approved':'mapping approved by counsel','text-verified':'law text verified against the gazette; mapping pending legal review'}.get(r.legal_review.status, 'draft mapping, pending legal review') }}
 {% if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.lines) }} lines read{% endif %}</div>
-{% for e in r.errors %}<div class="callout warn" style="margin-top:8px"><div>{{ e }}</div></div>{% endfor %}</details></div>
-<p class="scope" style="margin:4px 0 0">Automated checks highlight potential issues. A scan cannot certify DPDP compliance.</p>
+{% for e in r.errors %}<div class="callout warn" style="margin-top:8px"><div>{{ e }}</div></div>{% endfor %}
+<p class="scope" style="margin:6px 0 0">Automated checks highlight potential issues. A scan cannot certify DPDP compliance.</p>
+</div></details>
+{% if live and not one_owner and r.meta.get('scan_type', 'org') != 'public' and (r.meta.get('shared_viewers') or can('scan.share')) %}<div class="small" id="share" style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">{% if r.meta.get('shared_viewers') %}<span class="typetag">Shared with viewers (read-only)</span>{% endif %}{% if can('scan.share') %}<form method="post" action="/scan/{{ scan_id }}/share" style="display:inline"><input type="hidden" name="on" value="{{ '' if r.meta.get('shared_viewers') else '1' }}"><button class="btn btn-sm">{{ 'Stop sharing with viewers' if r.meta.get('shared_viewers') else 'Share with viewers' }}</button></form>{% endif %}</div>{% endif %}
 
 </div></div>
 </div>
@@ -288,12 +295,13 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
   document.getElementById('find-query')?.addEventListener('input', () => filt(document.querySelector('#tf [aria-pressed=true]')?.dataset.s || ''));
   document.querySelectorAll('#tf .chip').forEach(c => c.addEventListener('click', () => filt(c.dataset.s)));
   const cfilt = v => { let n = 0; document.querySelectorAll('#cf .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === v));
-    document.querySelectorAll('.crit').forEach(d => { const ok = !v || d.dataset.c === v; d.hidden = !ok; if (ok) n++; });
+    document.querySelectorAll('.crit').forEach(d => { const ok = !v || d.dataset.c === v || (v === 'attn' && (d.dataset.c === 'fail' || d.dataset.c === 'warn')); d.hidden = !ok; if (ok) n++; });
     const e = document.getElementById('cfnone'); if (e) e.hidden = n > 0; };
   document.querySelectorAll('#cf .chip').forEach(c => c.addEventListener('click', () => cfilt(c.dataset.c)));
   const openCrit = id => { const d = document.getElementById(id); if (!d) return; cfilt(''); d.open = true;
     d.scrollIntoView({behavior: 'smooth', block: 'start'}); };
   document.querySelectorAll('.v-chip').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openCrit('c-' + a.dataset.crit); }));
+  if (document.querySelector('#cf [data-c="attn"]') && !location.hash.startsWith('#c-') && !location.hash.startsWith('#f-')) cfilt('attn');
   if (location.hash.startsWith('#c-')) openCrit(location.hash.slice(1));
   if (location.hash.startsWith('#f-')) { const f = document.getElementById(location.hash.slice(1)); const c = f?.closest('.crit'); if (c) { c.open = true; f.open = true; f.scrollIntoView({block: 'start'}); } }
   document.querySelectorAll('[data-open-f]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show('f-' + a.dataset.openF); }));

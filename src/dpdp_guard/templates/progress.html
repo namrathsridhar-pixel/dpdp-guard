@@ -2,8 +2,57 @@
 {% set nm = targets or {} %}
 {% block title %}{{ 'Scan failed' if job.status == 'error' else ui_step(job.step, 'label') }} · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ job.label }}</span></div>{% endblock %}
+{% set kind = 'database' if job.db_label and not job.site_url and not job.repo_url else ('code' if job.repo_url and not job.site_url else 'website') %}
+{% set KIND = {'website': ('Website scan', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+               'code': ('Code scan', '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>'),
+               'database': ('Database scan', '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>')} %}
+{% set ABOUT = {
+  'website': 'We open the site in a real browser as a first-time visitor, watch what loads before and after each cookie choice, follow links to find forms and the privacy notice, and read the notice. Nothing typed into forms is ever read or kept.',
+  'code': 'We download the latest version of the code, look for committed secrets, read the files most likely to handle personal data, and check that consent, rights and deletion are built in. Only file names and line numbers are kept.',
+  'database': 'We connect with your read-only user, list tables and columns, read a small sample to check what is really stored, and count rows used after consent was withdrawn or kept too long. Values are never kept: only names and counts.'
+} %}
+{% block head %}<style>
+.sp{max-width:1080px;margin:0 auto}
+.sp-head{display:flex;gap:14px;align-items:flex-start}
+.sp-ic{width:44px;height:44px;border-radius:12px;background:var(--brand-50);color:var(--brand);display:grid;place-items:center;flex:none}
+.sp-kind{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sp-target{font-size:20px;font-weight:700;overflow-wrap:anywhere;line-height:1.3}
+.sp-time{margin-left:auto;text-align:right;flex:none}.sp-time b{font-size:22px;font-variant-numeric:tabular-nums}
+.sp-now{margin-top:18px;display:flex;gap:12px;align-items:center}
+.pulse{width:12px;height:12px;border-radius:50%;background:var(--brand);flex:none;box-shadow:0 0 0 0 rgba(79,70,229,.5);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(79,70,229,0)}100%{box-shadow:0 0 0 0 rgba(79,70,229,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+.sp-now h1{font-size:22px;margin:0}
+.sp-desc{color:var(--ink-2);margin:6px 0 0 24px;min-height:22px}
+.sp-bar{height:8px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:16px}.sp-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),#7c74f0);transition:width .6s ease}
+.sp-pct{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:6px}
+.stages{display:flex;gap:0;margin-top:18px;list-style:none;padding:0}
+.stages li{flex:1;position:relative;text-align:center;font-size:12.5px;color:var(--muted);padding-top:30px}
+.stages li::before{content:"";position:absolute;top:11px;left:-50%;right:50%;height:2px;background:var(--line)}
+.stages li:first-child::before{display:none}
+.stages .dot{position:absolute;top:0;left:50%;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:800;z-index:1}
+.stages li.done{color:var(--ink-2)}.stages li.done .dot{background:var(--pass);border-color:var(--pass);color:#fff}.stages li.done::before{background:var(--pass)}
+.stages li.cur{color:var(--brand-600);font-weight:700}.stages li.cur .dot{border-color:var(--brand);background:var(--brand-50)}.stages li.cur::before{background:var(--pass)}
+.stages li.bad .dot{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.sp-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.feed{list-style:none;margin:0;padding:0;max-height:440px;overflow:auto}
+.feed li{display:grid;grid-template-columns:52px 18px minmax(0,1fr);gap:8px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line-2);font-size:13.5px;animation:fadein .35s ease}
+.feed li:first-child{border-top:0}
+@keyframes fadein{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.feed li{animation:none}}
+.feed .t{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
+.feed .k{font-size:12px;text-align:center}
+.feed .step .x{font-weight:700;color:var(--ink)}.feed .step .k{color:var(--brand)}
+.feed .fail .x{color:var(--fail)}.feed .fail .k{color:var(--fail)}.feed .warn .x{color:var(--warn)}.feed .warn .k{color:var(--warn)}
+.feed .x small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}.tile b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.tile span{font-size:12px;color:var(--muted)}
+.tile.fail b{color:var(--fail)}.tile.warn b{color:var(--warn)}
+.sp-about{font-size:13px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line-2);border-radius:12px;padding:12px 14px;margin-top:12px}
+@media (max-width:860px){.sp-grid{grid-template-columns:1fr}.stages li{font-size:11px}}
+</style>{% endblock %}
 {% block content %}
-<div class="scan-progress">
+<div class="sp">
 {% if job.status == 'error' %}
 <div class="card">
 <div class="callout bad" role="alert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
@@ -13,24 +62,36 @@
 </div>
 {% else %}
 <div class="card">
-<div class="scan-site wrap">{{ job.label }}</div>
-{% if job.matched_source %}<p class="small" id="matched" role="status" style="margin:4px 0 0">Matched to saved source: <b>{{ job.matched_source }}</b>. This runs as an organisation scan of that source, compared with your data register and policy profile.</p>{% endif %}
-<div class="small muted" id="phase"></div><div class="pct-row"><b class="pct" id="pct">{{ percent or 0 }}%</b><span class="muted small" id="eta">Estimating time left…</span></div>
-<div class="pbar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent or 0 }}" id="pbar"><i style="width:{{ percent or 0 }}%"></i></div>
-<div class="muted small" id="count" aria-hidden="true" style="margin-top:10px"></div>
-<div class="card-h" style="margin:4px 0 6px"><h1 style="font-size:21px" id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1><span class="tag" id="el" title="Elapsed time">0s</span></div>
-<p class="muted" id="desc" style="margin-bottom:18px">{{ job.detail or job.activity or ui_step(job.step, 'description', **nm) }}</p>
-<ol class="steps" id="steps">{% for s in steps %}<li data-step="{{ s }}"><span class="ic"></span><span>{{ ui_step(s, 'label') }}</span><span class="st xs muted"></span></li>{% endfor %}</ol>
+<div class="sp-head">
+<span class="sp-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">{{ KIND[kind][1]|safe }}</svg></span>
+<div style="min-width:0"><div class="sp-kind">{{ KIND[kind][0] }}{% if job.scan_mode %} · {{ mode_label(job.scan_mode, kind) }}{% endif %}</div><div class="sp-target">{{ job.label }}</div>
+{% if job.matched_source %}<p class="small muted" id="matched" role="status" style="margin:2px 0 0">Matched to saved source: <b>{{ job.matched_source }}</b>. Compared with your data register and policy profile.</p>{% endif %}</div>
+<div class="sp-time"><b id="el">0s</b><div class="xs muted">elapsed</div></div>
+</div>
+
+<div class="sp-now"><span class="pulse" aria-hidden="true"></span><h1 id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1></div>
+<p class="sp-desc" id="desc">{{ job.detail or job.activity or ui_step(job.step, 'description', **nm) }}</p>
+<div class="sp-bar" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent or 0 }}" id="pbar"><i style="width:{{ percent or 0 }}%"></i></div>
+<div class="sp-pct"><span><b id="pct">{{ percent or 0 }}%</b> <span id="phase"></span></span><span id="eta">Estimating time left…</span></div>
+<ol class="stages" id="steps">{% for s in steps %}<li data-step="{{ s }}"><span class="dot"></span>{{ ui_step(s, 'label') }}</li>{% endfor %}</ol>
 <div id="live" class="sr" aria-live="polite"></div>
-<div class="livebox"><div class="card-h" style="margin:0"><h2 style="font-size:16px">Found so far</h2><span class="small muted" id="counters">Nothing yet</span></div>
-<ul id="finds" class="finds"><li class="muted small" id="nofinds">Findings appear here as they are found. The report adds the law, the evidence and the fix.</li></ul></div>
-<p class="small muted">You can leave this page. DPDP Guard tells you when the scan finishes.</p>
-{% if job.db_label %}<p style="margin-top:14px"><button type="button" class="btn btn-sm" id="stopbtn">Stop database scan</button> <span class="muted small" id="stopmsg"></span></p>{% endif %}
-<div class="callout warn" id="lost" hidden style="margin-top:18px"><div class="small"><b>Reconnecting…</b> We lost contact with the server. The scan keeps running; this page will catch up.</div></div>
-<p class="small muted section">The report opens automatically when the scan is done.</p>
-<style>.livebox{margin-top:16px;border-top:1px solid var(--line-2);padding-top:12px}.finds{list-style:none;padding:0;margin:8px 0 0;max-height:280px;overflow:auto}
-.finds li{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line-2);font-size:13px}.finds li:first-child{border-top:0}
-.finds .w{color:var(--muted);font-size:12px;overflow-wrap:anywhere}</style>
+</div>
+
+<div class="sp-grid">
+<div class="card"><div class="card-h" style="margin-bottom:8px"><h2>What's happening</h2><span class="xs muted">Live</span></div>
+<ul class="feed" id="feed"><li class="step"><span class="t">0:00</span><span class="k">●</span><span class="x">Scan started</span></li></ul>
+</div>
+<div>
+<div class="card">
+<div class="tiles"><div class="tile fail"><b id="n-fail">0</b><span>issues found</span></div><div class="tile warn"><b id="n-rev">0</b><span>need review</span></div><div class="tile"><b id="n-steps">0</b><span>steps done</span></div></div>
+<h2 style="font-size:15px;margin-top:16px">Found so far</h2>
+<ul id="finds" class="feed" style="max-height:260px"><li class="muted small" id="nofinds" style="display:block">Problems appear here the moment they are found. The full report adds the law, the evidence and the fix.</li></ul>
+</div>
+<div class="sp-about"><b>What this scan does.</b> {{ ABOUT[kind] }}</div>
+<p class="xs muted" style="margin-top:10px">You can leave this page: the scan keeps running and DPDP Guard tells you when it finishes. The report opens here automatically.</p>
+{% if job.db_label %}<p><button type="button" class="btn btn-sm" id="stopbtn">Stop database scan</button> <span class="muted small" id="stopmsg"></span></p>{% endif %}
+<div class="callout warn" id="lost" hidden style="margin-top:12px"><div class="small"><b>Reconnecting…</b> We lost contact with the server. The scan keeps running; this page will catch up.</div></div>
+</div>
 </div>
 {% endif %}
 </div>
@@ -40,45 +101,54 @@ const t0 = {{ ((job.created_at or 0) * 1000)|int }} || Date.now();
 const COPY={{ ui_copy.steps_by_current_label|tojson }}, NM={{ nm|tojson }};
 const fill=t=>(t||'').replace(/\{(\w+)\}/g,(_,k)=>NM[k]||'');
 const steps=[...document.querySelectorAll('#steps li')];
-const LBL={done:'Done',empty:'Nothing found to scan',failed:'Failed',partial:'Partial',untested:'Not tested'};
-let last='';
+let last='', seen=0, logSeen=0, fails=0;
+const clock = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function paint(cur, log, activity){ log=log||{};
- const idx=steps.findIndex(li=>li.dataset.step===cur);
+ const idx=steps.findIndex(li=>li.dataset.step===cur); let done=0;
  steps.forEach((li,i)=>{const st=log[li.dataset.step];
-  li.className=st==='done'?'done':(st==='untested'?'untested':st?'bad':(i===idx?'cur':''));
-  li.querySelector('.ic').textContent=st==='done'?'✓':(st==='untested'?'–':st?'!':'');
-  li.querySelector('.st').textContent=st?LBL[st]||st:(i===idx?'In progress':'');
+  li.className=st==='done'?'done':(st&&st!=='untested'?'bad':(i===idx?'cur':(st==='untested'?'done':'')));
+  if(st) done++;
+  li.querySelector('.dot').textContent=st==='done'?'✓':(st==='untested'?'–':st?'!':(i===idx?'':''));
   if(i===idx) li.setAttribute('aria-current','step'); else li.removeAttribute('aria-current');});
+ document.getElementById('n-steps').textContent=done+' of '+steps.length;
  const c=COPY[cur]||{};
- document.getElementById('count').textContent=idx>=0?`Step ${idx+1} of ${steps.length}`:(cur==='Queued'?'Queued':'');
  document.getElementById('head').textContent=fill(c.heading)||cur;
  document.getElementById('desc').textContent=activity || fill(c.description);
- const announcement = activity || c.label || cur;
- if(announcement!==last){document.getElementById('live').textContent=announcement;last=announcement;}}
+ const a = activity || c.label || cur; if(a!==last){document.getElementById('live').textContent=a;last=a;} }
 paint({{ job.step|tojson }}, {{ (job.step_log or {})|tojson }}, {{ (job.detail or job.activity or "")|tojson }});
-let fails=0;
-let seen=0;
+const feed=document.getElementById('feed');
+function feedLine(cls, sec, icon, text, sub){ const li=document.createElement('li'); li.className=cls;
+ const t=document.createElement('span'); t.className='t'; t.textContent=clock(sec);
+ const k=document.createElement('span'); k.className='k'; k.textContent=icon;
+ const x=document.createElement('span'); x.className='x'; x.textContent=text;
+ if(sub){const s=document.createElement('small'); s.textContent=sub; x.append(s);}
+ li.append(t,k,x); feed.prepend(li); }
+function addLog(list){ for(const e of list||[]){ logSeen=Math.max(logSeen,e.n);
+ const c=COPY[e.text]||{}; const txt=e.kind==='step'?(fill(c.label)||e.text):e.text;
+ feedLine(e.kind==='step'?'step':'', e.t-t0/1000, e.kind==='step'?'●':'·', txt); } }
 const SRC={code:'Code',database:'Database',website:'Website'};
-function addFinds(list){ if(!list||!list.length) return; document.getElementById('nofinds')?.remove();
+function addFinds(list, now){ if(!list||!list.length) return; document.getElementById('nofinds')?.remove();
  const ul=document.getElementById('finds');
- for(const f of list){ seen=Math.max(seen,f.n); const li=document.createElement('li');
-  const pill=document.createElement('span'); pill.className='pill pill-'+(f.result==='Failed'?'fail':'warn'); pill.textContent=f.result;
-  const b=document.createElement('b'); b.textContent=f.title;
-  const w=document.createElement('span'); w.className='w'; w.textContent=(SRC[f.source]||f.source)+' · '+f.where;
-  li.append(pill,b,w); ul.prepend(li);} }
+ for(const f of list){ seen=Math.max(seen,f.n); const bad=f.result==='Failed';
+  const li=document.createElement('li'); li.className=bad?'fail':'warn';
+  const k=document.createElement('span'); k.className='k'; k.textContent=bad?'!':'?';
+  const x=document.createElement('span'); x.className='x'; x.textContent=f.title;
+  const s=document.createElement('small'); s.textContent=(SRC[f.source]||f.source)+' · '+f.where; x.append(s);
+  li.style.gridTemplateColumns='18px minmax(0,1fr)'; li.append(k,x); ul.prepend(li);
+  feedLine(bad?'fail':'warn', (now||Date.now()/1000)-t0/1000, bad?'!':'?', (bad?'Found: ':'To review: ')+f.title, f.where); } }
 function eta(pct, el){ if(pct<5) return 'Estimating time left…'; const left=Math.max(0,Math.round(el*(100-pct)/pct));
  return left<60?'Less than a minute left':'About '+Math.round(left/60)+' min left'; }
-async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status?after='+seen);if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
- if(j.status==='done'||j.status==='error'){DPDPWatch.forget('{{ scan_id }}');location.reload();return}
- paint(j.step,j.steps,j.activity); document.getElementById('phase').textContent=j.phase || '';
+async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status?after='+seen+'&log_after='+logSeen);if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
+ if(j.status==='done'||j.status==='error'){DPDPWatch.forget('{{ scan_id }}');feedLine('step',(j.now||Date.now()/1000)-t0/1000,'✓','Scan finished: opening the report');setTimeout(()=>location.reload(),600);return}
+ addLog(j.log); paint(j.step,j.steps,j.activity); document.getElementById('phase').textContent=j.phase?'· '+j.phase:'';
  document.getElementById('pct').textContent=j.percent+'%'; const bar=document.getElementById('pbar'); bar.setAttribute('aria-valuenow',j.percent); bar.firstElementChild.style.width=j.percent+'%';
  document.getElementById('eta').textContent=eta(j.percent,j.elapsed);
- addFinds(j.findings); const c=j.counts||{};
- if(c.found) document.getElementById('counters').textContent=`${c.found} so far · ${c.failed} failed · ${c.review} need review`;
-}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1500);}
+ addFinds(j.findings, j.now); const c=j.counts||{};
+ document.getElementById('n-fail').textContent=c.failed||0; document.getElementById('n-rev').textContent=c.review||0;
+}catch(e){if(++fails>=2)document.getElementById('lost').hidden=false;} setTimeout(poll,1000);}
 DPDPWatch.add('{{ scan_id }}', {{ job.label|tojson }});
-setTimeout(poll,1500);
+setTimeout(poll,600);
 document.getElementById('stopbtn')?.addEventListener('click', async e => { e.target.disabled = true;
  await fetch('/scan/{{ scan_id }}/stop', {method: 'POST'}); document.getElementById('stopmsg').textContent = 'Stopping after the current table. The report will be marked incomplete.'; });
-setInterval(()=>{const s=Math.max(0,Math.round((Date.now()-t0)/1000));document.getElementById('el').textContent=(s>=60?Math.floor(s/60)+'m ':'')+(s%60)+'s'},1000);
+setInterval(()=>{document.getElementById('el').textContent=clock((Date.now()-t0)/1000)},1000);
 </script>{% endif %}{% endblock %}

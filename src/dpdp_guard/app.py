@@ -51,6 +51,20 @@ def build_db_url(kind, host, port, database, user, password) -> str:
 
 
 STOPS: dict[str, threading.Event] = {}
+# What a running scan is doing, line by line, for the live scan page (kept in memory, newest last, at most 400 lines).
+# Only the scanner's own progress messages: names of pages, steps and tables, never a value or page content.
+ACTIVITY: dict[str, list] = {}
+
+
+def _log_activity(scan_id: str, kind: str, text: str) -> None:
+    log = ACTIVITY.setdefault(scan_id, [])
+    text = (text or "").strip()[:160]
+    if not text or (log and log[-1]["text"] == text):
+        return
+    log.append({"n": (log[-1]["n"] + 1) if log else 1, "t": time.time(), "kind": kind, "text": text})
+    del log[:-400]
+
+
 RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
@@ -99,30 +113,7 @@ from .report import personal_data_view as _pdv  # noqa: E402
 env.globals["pd_view"] = _pdv
 
 
-def _dmy(value) -> str:
-    """A stored ISO date (2028-03-31) shown the Indian way: 31 Mar 2028. Anything else is returned as it is."""
-    from datetime import date as _d
-
-    try:
-        if not value:
-            return ""
-        d = _d.fromisoformat(str(value)[:10])
-        return f"{d.day} {d.strftime('%b %Y')}"  # no %-d: it does not exist on Windows
-    except ValueError:
-        return str(value)
-
-
-def _short_where(value: str) -> str:
-    """'Website form · host/path/register.html' -> 'Website form · register.html'; keeps it readable in a table."""
-    kind, _, rest = str(value or "").partition(" · ")
-    if not rest:
-        return kind
-    tail = rest.rstrip("/").rsplit("/", 1)[-1] or rest
-    return f"{kind} · {tail}"
-
-
-env.filters["dmy"] = _dmy
-env.filters["short_where"] = _short_where
+from .report import _dmy, _short_where  # noqa: E402,F401  (filters live with the templates; kept for tests)
 
 
 @app.middleware("http")
@@ -461,8 +452,11 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             db_policy=db_policy,
             found=lambda item: storage.live_add(scan_id, item),
             mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
-            detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
-            progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
+            detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
+            progress=lambda m: (
+                storage.update_scan(scan_id, step=m, detail="", activity=""),
+                _log_activity(scan_id, "step", m),
+            ),
             outcome=lambda st, state: storage.log_step(scan_id, st, state),
         )
         row = storage.get_scan(scan_id)
@@ -1296,7 +1290,7 @@ def progress_pct(row) -> int:
 
 
 @app.get("/scan/{scan_id}/status")
-def status(request: Request, scan_id: str, after: int = 0):
+def status(request: Request, scan_id: str, after: int = 0, log_after: int = 0):
     row = _scan(request, scan_id)
     items = storage.live_items(scan_id)
     counts = {
@@ -1317,6 +1311,8 @@ def status(request: Request, scan_id: str, after: int = 0):
         "elapsed": max(0, time.time() - (row.get("created_at") or time.time())),
         "findings": [i for i in items if i.get("n", 0) > after][:50],
         "counts": counts,
+        "log": [e for e in ACTIVITY.get(scan_id, []) if e["n"] > log_after][-60:],
+        "now": time.time(),
     }
 
 
