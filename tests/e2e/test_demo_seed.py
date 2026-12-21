@@ -21,6 +21,7 @@ def seeded(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "data" / "dpdp-guard.db"))
     monkeypatch.setenv("DPDP_DEMO_SITE", "1")
     monkeypatch.setenv("DPDP_DEMO_PORT", str(free_port()))
+    monkeypatch.setenv("DPDP_SINGLE_USER", "0")  # these walk-throughs sign in as roles, so the role picker is on
     monkeypatch.setenv("DPDP_LOCAL_LOGIN", "1")
     monkeypatch.setenv("DPDP_SESSION_HTTPS_ONLY", "0")
     monkeypatch.setenv("DPDP_SCHEDULER", "0")

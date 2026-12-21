@@ -1,0 +1,58 @@
+"""v3 single-user mode (DPDP_SINGLE_USER, default on): no sign-in in local mode, one full-access "Owner".
+
+The role picker and its permissions stay available with DPDP_SINGLE_USER=0 (tests/integration/test_points.py,
+test_scanner_workspace.py, tests/e2e/test_demo_seed.py). SSO is never affected (the `env` fixture).
+"""
+
+import importlib
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def owner_app(tmp_path, monkeypatch):
+    monkeypatch.delenv("DPDP_SINGLE_USER", raising=False)  # the default
+    monkeypatch.setenv("DPDP_LOCAL_LOGIN", "1")  # ignored while single-user mode is on
+    monkeypatch.setenv("DPDP_DEMO_ROLES", "1")
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("DPDP_SCHEDULER", "0")
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+    yield TestClient(app_mod.app), storage, app_mod
+    monkeypatch.undo()
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+
+
+def test_no_sign_in_and_one_full_access_owner(owner_app):
+    c, storage, app_mod = owner_app
+    assert app_mod.SINGLE_USER and not app_mod.LOCAL_LOGIN
+    home = c.get("/", headers={"accept": "text/html"}, follow_redirects=False)
+    assert home.status_code == 200
+    assert "Owner" in home.text and "Full access" in home.text
+    assert 'id="scanform"' in home.text  # full access: the scan form is there
+    assert 'href="/logout"' not in home.text and "Switch role" not in home.text and "Choose a role" not in home.text
+    for path in ("/login", "/logout"):
+        r = c.get(path, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/"
+    assert c.post("/login/local", data={"role": "viewer"}).status_code in (404, 405)
+
+
+def test_local_mode_warning_is_shown(owner_app):
+    c, _, _ = owner_app
+    page = c.get("/").text
+    assert 'id="local-note"' in page and "Anyone who can reach this server can use DPDP Guard" in page
+
+
+def test_actions_are_audited_as_owner(owner_app):
+    c, storage, _ = owner_app
+    assert (
+        c.post("/settings/databases", data={"host": "db.internal", "note": "lab"}, follow_redirects=False).status_code
+        == 303
+    )
+    actors = {e["actor"] for e in storage.audit_log()}
+    assert "Owner" in actors

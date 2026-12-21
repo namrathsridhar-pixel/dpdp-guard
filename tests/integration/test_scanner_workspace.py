@@ -14,6 +14,7 @@ def test_single_local_persona(tmp_path, monkeypatch):
     from dpdp_guard import app, storage
 
     with monkeypatch.context() as m:
+        m.setenv("DPDP_SINGLE_USER", "0")  # the local sign-in screen exists only with single-user mode off
         m.setenv("DPDP_LOCAL_LOGIN", "1")
         m.delenv("DPDP_DEMO_ROLES", raising=False)
         m.setenv("DPDP_DB", str(tmp_path / "workspace.db"))

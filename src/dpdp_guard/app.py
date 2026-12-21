@@ -59,7 +59,10 @@ PUBLIC = {"/healthz", "/login", "/login/sso", "/login/local", "/auth/callback", 
 AUTH_MODE = auth.mode()
 # Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
-LOCAL_LOGIN = AUTH_MODE == "open" and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
+# v3 default: one full-access user ("Owner") and no sign-in screen in local mode. DPDP_SINGLE_USER=0 brings back the
+# local role picker (DPDP_LOCAL_LOGIN, DPDP_DEMO_ROLES); SSO and the shared password are never affected.
+SINGLE_USER = AUTH_MODE == "open" and os.environ.get("DPDP_SINGLE_USER", "1") != "0"
+LOCAL_LOGIN = AUTH_MODE == "open" and not SINGLE_USER and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 DEMO_ROLES = os.environ.get("DPDP_DEMO_ROLES") == "1"
 LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"full": "Full access"}
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
@@ -121,7 +124,7 @@ async def authenticate(request: Request, call_next):
             else None
         )
     else:
-        request.state.user = auth.local_user()
+        request.state.user = auth.owner_user() if SINGLE_USER else auth.local_user()
     return await call_next(request)
 
 
@@ -226,6 +229,15 @@ if LOCAL_LOGIN:
     def logout(request: Request):
         request.session.clear()
         return RedirectResponse("/login", status_code=303)
+
+
+if SINGLE_USER:
+
+    @app.get("/login")
+    @app.get("/logout")
+    def no_sign_in():
+        """Single-user mode has no sign-in: old bookmarks to the sign-in page open the app."""
+        return RedirectResponse("/", status_code=303)
 
 
 def _user(request: Request) -> dict:

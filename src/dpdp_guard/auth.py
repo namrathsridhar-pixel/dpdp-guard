@@ -213,6 +213,14 @@ def local_user(name="local") -> dict:
     }
 
 
+def owner_user() -> dict:
+    """Single-user local mode (DPDP_SINGLE_USER, the default): one full-access person named "Owner", no sign-in.
+
+    Roles and grants are untouched: with DPDP_SINGLE_USER=0 the local role picker or SSO decide who may do what.
+    """
+    return {**local_user("Owner"), "owner": True}
+
+
 # What each role is for, shown on the sign-in screen (local mode) and in the profile menu.
 PERSONAS = {
     ADMIN: "Sets up the organisation, users, data sources and credentials. Cannot approve evidence.",
