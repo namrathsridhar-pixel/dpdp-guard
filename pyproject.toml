@@ -40,7 +40,10 @@ dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "demo_site/*/
 "dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+markers = ["slow: browser, PDF, benchmark and large-report tests (skip with -m \"not slow\")"]
+addopts = "--strict-markers"
 
 [tool.ruff]
 line-length = 120
@@ -62,9 +65,11 @@ ignore = [
 # The row/field helper lambdas are called inside the loop pass that defines them, so late binding cannot bite.
 "src/dpdp_guard/{policy,register}.py" = ["B023"]
 # Section-local imports placed after earlier tests in these two modules; moving them reorders module import.
-"tests/{test_scan_access,test_v16}.py" = ["E402"]
-# Fixtures imported from test_rbac look "unused" to pyflakes; removed when they move to conftest.py.
-"tests/**" = ["F811", "B011", "B017"]  # plus deliberate assert False / pytest.raises(Exception) in negative tests
+"tests/integration/{test_scan_access,test_ui_copy_and_exclusions}.py" = ["E402"]
+# A fixture imported from a sibling test module looks "unused" to pyflakes (these three reuse one).
+"tests/integration/{test_consistency,test_resolutions}.py" = ["F811"]
+"tests/e2e/test_website_journeys.py" = ["F811"]
+"tests/**" = ["B011", "B017"]  # plus deliberate assert False / pytest.raises(Exception) in negative tests
 
 [tool.ruff.lint.isort]
 known-first-party = ["dpdp_guard", "bench"]
@@ -84,3 +89,12 @@ ignore_missing_imports = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
+
+[tool.coverage.run]
+source = ["dpdp_guard"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if __name__ == .__main__.:"]

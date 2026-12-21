@@ -24,9 +24,9 @@ This session ran **on the owner's laptop**
 | Benchmark: 12 cases from public-repository patterns (split `realworld`); the old scanner got 5 false Failed and 1 false pass on them, the new one 0 | `bench/corpus.py` `realworld()`, `accuracy.json` (blind kept) |
 | Share with viewers (owner decision): Compliance manager and Admin share a finished organisation report, off by default, audited; Viewers see only shared reports, read-only; the demo seed shares the latest repository, database and after-fix website reports | `auth.is_shared`/`can_view_scan`, `POST /scan/{id}/share`, `storage.set_shared`, `report.html`, `index.html`, `products.html`, `demo.py` |
 | Public check (owner decision): register and policy checks only on an organisation scan of one of the organisation's own saved sources; any other scan is DPDP rules only and says so in the header. frappe/hrms now reads "Needs decision: no failures found" | `app.own_source`, `app._reviewed`, `points.compute` (`meta.public_check`) |
-| "Not compliant" always comes from at least one visible failed check (test over own and public websites, clean and failing, and the sample repository) | `tests/test_sharing.py` |
-| Score and verdict never contradict each other: on the organisation's own sources the REG and POL checks count in the Compliance score with their severity weights (also in the stored score); any failed check keeps the grade below A ("Shown as B: N checks failed"). Public checks unchanged | `points.compute`, `points.assess_controls`, `points.explain`, `app.org_checks`, `specs/08-criteria.md`, `tests/test_score_match.py` |
-| A typed New scan address of a saved source (same repository URL, or same website host; longest path wins, a tie matches none) is linked to that source and runs as an organisation scan, if the person may run that source. "Matched to saved source: <name>" on the progress page and the report; audited | `app.match_source`, `start`, `progress.html`, `report.html`, `tests/test_score_match.py` |
+| "Not compliant" always comes from at least one visible failed check (test over own and public websites, clean and failing, and the sample repository) | `tests/integration/test_sharing.py` |
+| Score and verdict never contradict each other: on the organisation's own sources the REG and POL checks count in the Compliance score with their severity weights (also in the stored score); any failed check keeps the grade below A ("Shown as B: N checks failed"). Public checks unchanged | `points.compute`, `points.assess_controls`, `points.explain`, `app.org_checks`, `specs/08-criteria.md`, `tests/integration/test_score_match.py` |
+| A typed New scan address of a saved source (same repository URL, or same website host; longest path wins, a tie matches none) is linked to that source and runs as an organisation scan, if the person may run that source. "Matched to saved source: <name>" on the progress page and the report; audited | `app.match_source`, `start`, `progress.html`, `report.html`, `tests/integration/test_score_match.py` |
 
 ### Verified
 - Laptop, real Chromium: Phase 4 steps (see `docs/dev/verification.md` §2), rescans of razorpay-python, frappe/hrms and
@@ -145,7 +145,7 @@ In the browser at http://127.0.0.1:8000 (screenshot each):
 ### Warnings
 - `src/dpdp_guard/accuracy.json` keeps the blind result as measured (rule pack 1.10.0); `--publish` preserves it.
 - The demo-site exemption (`is_demo_site`) is deliberately narrow. Do not widen it.
-- `tests/test_points.py` totals and `tests/test_classification.py` rule counts change with every new check.
+- `tests/integration/test_points.py` totals and `tests/unit/test_classification.py` rule counts change with every new check.
 - SQL Server and MongoDB scanners: not started; the owner asked that they not be touched this session.
 - No unexplained file changes: "changed on disk" notices in this session were this session's own edits, all committed.
 
@@ -228,7 +228,7 @@ Then in the browser (http://127.0.0.1:8000): (1) home, Products, Policy profile 
 ### Warnings
 - `src/dpdp_guard/accuracy.json` holds the blind result **as measured** (rule pack 1.10.0, `041f710`). `--publish` keeps it; never recompute or edit it by hand. Write a new blind set before re-measuring.
 - The demo-site exemption in `scanners/website.py` (`is_demo_site`, `DPDP_DEMO_SITE`) is deliberately narrow: only `/demo-site/` on the app's own loopback port. Do not widen it.
-- Score totals in `tests/test_points.py` and rule counts in `tests/test_classification.py` change whenever a check is added; update them deliberately.
+- Score totals in `tests/integration/test_points.py` and rule counts in `tests/unit/test_classification.py` change whenever a check is added; update them deliberately.
 - The full suite takes about 7 minutes (the PDF stress test and the benchmark are the slow parts).
 - No unexplained file changes remain.
 

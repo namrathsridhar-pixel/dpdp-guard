@@ -111,7 +111,7 @@ Fix (our code): when a clone with a token is refused, the scanner retries once w
 repository is public the scan continues with a note ("GitHub refused the access token … the public repository was
 read without it"); if it is private the error now says the token was refused rather than "not found". Verified live
 on the laptop with an invalid token: razorpay-python scanned, 182 files, with the note.
-`tests/test_repo_v2.py::test_refused_token_falls_back_to_a_public_clone`.
+`tests/integration/test_repo_pr_mode.py::test_refused_token_falls_back_to_a_public_clone`.
 
 ## 6. Benchmark
 

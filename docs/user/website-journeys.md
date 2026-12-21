@@ -2,7 +2,7 @@
 
 Branch `feat/website-journeys-v2`, based on `feat/scanner-reliability-v2` at `55d08f9`. Files changed:
 - `scanners/website.py` and `scanners/website_rules.py`
-- the website fixtures and `tests/test_website_journeys.py`
+- the website fixtures and `tests/e2e/test_website_journeys.py`
 - this document
 
 ## Link depth
@@ -76,7 +76,7 @@ Wording checks on unsupported languages return Needs Review, never Failed: missi
 
 ## Tests
 
-- `tests/test_website_journeys.py` (7 browser tests on local sites):
+- `tests/e2e/test_website_journeys.py` (7 browser tests on local sites):
   - withdrawal and revisit passing on a site that honours them
   - tracking after withdrawal failing
   - a refusal remembered only for the session going to review
