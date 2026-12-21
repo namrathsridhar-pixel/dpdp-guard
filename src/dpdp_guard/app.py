@@ -65,7 +65,29 @@ SINGLE_USER = AUTH_MODE == "open" and os.environ.get("DPDP_SINGLE_USER", "1") !=
 LOCAL_LOGIN = AUTH_MODE == "open" and not SINGLE_USER and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 DEMO_ROLES = os.environ.get("DPDP_DEMO_ROLES") == "1"
 LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"full": "Full access"}
-env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
+# v3 hides these pages; their code stays and a setting brings each back. Hidden pages answer 404 (GET and POST).
+SHOW = {
+    "products": os.environ.get("DPDP_SHOW_PRODUCTS", "0") == "1",
+    "learn": os.environ.get("DPDP_SHOW_LEARN", "0") == "1",
+    # With SSO this page is where an Admin suspends someone, so it stays on there unless switched off explicitly.
+    "users": os.environ.get("DPDP_SHOW_USERS", "1" if AUTH_MODE == "oidc" else "0") == "1",
+}
+HIDDEN_PAGES = {
+    "products": ("/products",),
+    "learn": ("/what-we-check", "/how-we-test", "/glossary"),
+    "users": ("/admin/users", "/admin/invitations"),
+}
+
+
+def hidden_page(path: str) -> bool:
+    """True when path belongs to a page that is switched off (the page itself or any of its form actions)."""
+    return any(
+        not SHOW[k] and any(path == p or path.startswith(p + "/") for p in prefixes)
+        for k, prefixes in HIDDEN_PAGES.items()
+    )
+
+
+env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE, show=SHOW)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
 env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
@@ -76,6 +98,8 @@ env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 async def authenticate(request: Request, call_next):
     """Sets request.state.user. OIDC: session from the provider; Basic: one shared login; Open: local use."""
     path = request.url.path
+    if hidden_page(path):
+        return Response("Not Found", status_code=404)
     if _demo_on() and (path.startswith("/demo-site/") or path in ("/analytics.js", "/en_US/fbevents.js")):
         request.state.user = None  # the demo website is public static content, like any website being scanned
         return await call_next(request)
@@ -538,8 +562,9 @@ def _start_panel(u, visible):
         ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
         ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
         ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
-        ("Group sources into products", bool(storage.products(org)), "/products"),
     ]
+    if SHOW["products"]:
+        steps.append(("Group sources into products", bool(storage.products(org)), "/products"))
     return {
         "org": storage.org_name(org),
         "R": R,

@@ -182,6 +182,8 @@ def test_permissions_enforced(client, monkeypatch, demo):
     assert c.post("/setup", data={"sdf": "yes"}).status_code == 403
     assert c.post("/scan/s2/exclude", data={"rule_id": "CODE-SEC-001", "reason": "test data only"}).status_code == 403
     assert c.get("/audit").status_code == 403
+    assert c.get("/admin/users").status_code == 404  # hidden in local mode by default (DPDP_SHOW_USERS)
+    monkeypatch.setitem(app_mod.SHOW, "users", True)
     assert c.get("/admin/users").status_code == 403
     assert (
         c.post(

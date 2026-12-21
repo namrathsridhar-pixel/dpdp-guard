@@ -74,6 +74,9 @@ def test_readiness_takes_the_worst_status_per_area():
 
 def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     _, _, storage = env
+    import dpdp_guard.app as app_mod
+
+    monkeypatch.setitem(app_mod.SHOW, "products", True)  # hidden in v3 by default (DPDP_SHOW_PRODUCTS); kept
     admin = member(storage, "asha", [])
     viewer = member(storage, "vik", ["viewer"])
     c = as_user(env, admin["id"])

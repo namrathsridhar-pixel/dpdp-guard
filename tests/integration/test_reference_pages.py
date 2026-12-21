@@ -40,8 +40,11 @@ def test_glossary_covers_the_brief_vocabulary():
     assert values["Confidence"] == ["Confirmed", "Likely", "Possible"]
 
 
-def test_reference_pages_render_for_every_role(env):
+def test_reference_pages_render_for_every_role(env, monkeypatch):
     _, _, storage = env
+    import dpdp_guard.app as app_mod
+
+    monkeypatch.setitem(app_mod.SHOW, "learn", True)  # hidden in v3 by default (DPDP_SHOW_LEARN); the pages are kept
     admin = member(storage, "asha", [])
     viewer = member(storage, "vik", ["viewer"])
     for uid in (admin["id"], viewer["id"]):

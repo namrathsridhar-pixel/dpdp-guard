@@ -66,7 +66,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% set S = start %}
 <div class="start-h"><div><div class="lbl">{{ S.org }}</div><h1>DPDP readiness</h1>
 <p class="muted small">For everyone: where you stand, what changed and what to do next. Most duties apply from 13 May 2027.</p></div>
-{% if S.R and S.R.readiness is not none %}<a class="start-r" href="/products"><b>{{ S.R.readiness }}%</b><span>ready · {{ S.R.met }} of {{ S.R.assessed }} areas met<br>{{ S.R.days_left }} days to 13 May 2027</span></a>{% endif %}</div>
+{% if show.products and S.R and S.R.readiness is not none %}<a class="start-r" href="/products"><b>{{ S.R.readiness }}%</b><span>ready · {{ S.R.met }} of {{ S.R.assessed }} areas met<br>{{ S.R.days_left }} days to 13 May 2027</span></a>{% endif %}</div>
 {% if not can_scan %}<p class="small" id="viewer-note" style="margin-top:12px">Read-only: you see the reports your Compliance manager or Admin shared with viewers.{% if not recent %} <b>None is shared yet.</b>{% endif %} Ask them to share a report.</p>{% else %}<div class="start-tiles">
 <a class="start-t" href="#scanform" data-pick="website">{{ ico(GLOBE, 20) }}<b>Scan a website</b><span>Real browser: cookie banner, trackers before and after consent, privacy notice</span></a>
 <a class="start-t" href="{{ '/sources' if can('source.manage') else '#scanform' }}" data-pick="repo">{{ ico(CODE, 20) }}<b>Connect a repository</b><span>Personal data in code, logs, secrets, consent and rights endpoints</span></a>

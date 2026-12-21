@@ -119,6 +119,8 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     assert 'id="viewer-note"' in home  # no setup steps or Connect tiles a viewer cannot use
     assert "Get set up" not in home and "Connect a repository" not in home
     assert 'data-nav="/products"' not in home  # readiness needs every source, which a viewer cannot see
+    monkeypatch.setitem(app_mod.SHOW, "products", True)  # hidden in v3 by default (DPDP_SHOW_PRODUCTS); kept
+    assert 'data-nav="/products"' not in c.get("/").text  # still not for a viewer
     products = c.get("/products").text
     assert 'id="viewer-products"' in products and "No completed organisation scan yet" not in products
     # read-only: every action and export answers 403
