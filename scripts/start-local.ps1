@@ -34,8 +34,12 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
 }
 $py = (Resolve-Path ".venv\Scripts\python.exe").Path
 & $py -m pip install --quiet --upgrade pip
+# Hide setuptools' packaging warnings (the "!!" blocks): they are not errors. Real install errors still print.
+$env:PYTHONWARNINGS = "ignore"
 & $py -m pip install --quiet -e ".[dev]"
-if ($LASTEXITCODE -ne 0) { Fail "install failed. Close other windows running the app and try again." }
+$installed = $LASTEXITCODE
+Remove-Item Env:PYTHONWARNINGS
+if ($installed -ne 0) { Fail "install failed. Close other windows running the app and try again." }
 & $py -m playwright install chromium | Out-Null
 $loaded = & $py -c "import dpdp_guard; print(dpdp_guard.__file__)"
 if (-not $loaded.StartsWith((Get-Location).Path)) { Fail "Python loads the app from $loaded, not this folder." }
