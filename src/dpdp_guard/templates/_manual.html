@@ -1,9 +1,9 @@
-{# Paperwork checklist: records no scan can see. Own organisation only; never part of the score. #}
+{# Paperwork checklist: records no scan can see. Own organisation only; never part of the automated results. #}
 {% set W = pts.paperwork %}{% set M = W.open + W.finished %}
 {% set STATE = {'done':('Done','pass'),'todo':('To do','proc'),'pending':('Waiting for approval','warn'),'risk':('Risk accepted','na')} %}
 <div class="card">
 <div class="card-h"><div><h2>Paperwork checklist</h2>
-<p class="muted small">Contracts, procedures and appointments no scan can see. Tick each one off by confirming it is in place or uploading a document. This checklist is separate from the score.</p></div>
+<p class="muted small">Contracts, procedures and appointments no scan can see. Tick each one off by confirming it is in place or uploading a document. This checklist is separate from the automated checks.</p></div>
 {% if W.total %}<div class="mprog" style="flex:none"><b>{{ W.done }}</b><span class="muted"> of {{ W.total }} done</span><div class="bar" style="width:160px;margin-top:6px"><i style="width:{{ 100 * W.done / W.total }}%;background:var(--pass)"></i></div></div>{% endif %}
 </div>
 {% if not a.coverage.profile_complete %}<div class="callout info small" style="margin-bottom:12px"><div>Some checks may not apply to you. {% if live %}<a href="/setup">Answer the 12 profile questions</a>{% else %}Answer the organisation profile{% endif %} and items that do not apply to you are removed from this list.</div></div>{% endif %}

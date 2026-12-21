@@ -1,0 +1,15 @@
+{# "Load demo data" for the data register and the policy profile (v3 §2.8). part: "register" or "policy".
+   Fills the fictional Academy values after a confirm dialog; entries already there are kept unless the person
+   confirms a second time that they should be replaced. #}
+{% set what = 'data register' if part == 'register' else 'policy profile' %}
+{% set unit = 'entries' if part == 'register' else 'sections' %}
+{% if can('register.edit') %}<div class="card section" id="demo"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+<div><h2 class="h2">Demo data</h2><p class="muted small" style="margin-top:2px">Fill the {{ what }} with the fictional Academy Learning Platform values, to try the app. Anything you have already saved is kept.</p>
+{% if demo %}<p class="small" role="status" style="margin-top:6px"><b>{{ demo.added }} {{ unit }} loaded.</b>{% if demo.kept %} {{ demo.kept }} already existed and {{ 'were' if demo.kept != 1 else 'was' }} kept.{% endif %} The change is in the audit log{% if part == 'policy' %} and each previous version is kept in the history{% endif %}.</p>{% endif %}</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<form method="post" action="/{{ part }}/demo"><button class="btn btn-sm" data-confirm="Fill the {{ what }} with the fictional Academy demo values? Your existing {{ unit }} are kept.">Load demo data</button></form>
+{% if demo and demo.kept %}<form method="post" action="/{{ part }}/demo"><input type="hidden" name="replace" value="1"><button class="btn-link danger" data-confirm="Replace your {{ demo.kept }} existing {{ unit }} with the demo values? This cannot be undone from this page{% if part == 'policy' %}, but each previous version stays in the history{% endif %}.">Replace my {{ demo.kept }} with demo values</button></form>{% endif %}
+</div></div></div>
+<script>
+for (const b of document.querySelectorAll('#demo [data-confirm]')) b.onclick = () => confirm(b.dataset.confirm);
+</script>{% endif %}

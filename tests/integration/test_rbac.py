@@ -44,7 +44,7 @@ def test_ac04_viewer_read_only_no_side_effects(env):
     storage.update_scan("s1", status="done", report={"meta": {}, "findings": [], "obligations": []})
     c = as_user(env, v["id"])
     home = c.get("/").text
-    assert 'id="scanform"' not in home and "Overview" in home
+    assert 'id="scanform"' not in home and ">Scans</a>" in home  # v3: the home page is Scans
     n = len(storage.list_scans())
     for path, data in [
         ("/scan", {"mode": "website", "site_url": "example.in"}),

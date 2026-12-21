@@ -15,6 +15,35 @@ from urllib.parse import urlparse
 from . import rulepack
 
 CRITICAL = {"BLOCKER", "CRITICAL"}
+ISSUE_GROUPS = (("critical", CRITICAL), ("major", {"MAJOR"}), ("minor", {"MINOR"}))
+
+
+def areas_and_issues(p: dict) -> dict:
+    """v3 summary of one scan (points.compute result): areas met out of the 10 DPDP areas, and open issues by severity.
+
+    An open issue is a failed check (never a review item or an unchecked one). Counts only, never values.
+    """
+    from .criteria import CRITERIA
+
+    fixes = [i for i in p.get("todo") or [] if i.get("state") == "fix"]
+    issues = {k: sum(1 for i in fixes if (i.get("severity") or "MINOR") in sevs) for k, sevs in ISSUE_GROUPS}
+    return {
+        "areas_met": (p.get("criteria") or {}).get("met", 0),
+        "areas_total": len(CRITERIA),
+        "issues": issues,
+        "issues_total": sum(issues.values()),
+        "checks_clear": p.get("conclusive") or 0,  # checks that gave a clear Passed or Failed result
+        "checks_known": p.get("known") or 0,
+        "checks_review": sum(1 for i in p.get("todo") or [] if i.get("state") == "review"),
+    }
+
+
+def issue_line(h: dict) -> str:
+    """ "N issues to fix: a critical, b major, c minor" (v3 headline)."""
+    n, i = h["issues_total"], h["issues"]
+    return f"{n} issue{'s' if n != 1 else ''} to fix: {i['critical']} critical, {i['major']} major, {i['minor']} minor"
+
+
 SEV_RANK = {"BLOCKER": 0, "CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "INFO": 3}
 LEVELS = ("Critical attention", "High risk", "Needs improvement", "Limited assessment", "Good", "Strong")
 
@@ -141,6 +170,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                 partial=meta.get("run_state") not in (None, "complete"),
                 delta=None,
                 prev_when=None,
+                **areas_and_issues(p),
             )
             comparison = (cur["report"] or {}).get("comparison") or {}
             baseline = comparison.get("previous_score")

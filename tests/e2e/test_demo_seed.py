@@ -21,6 +21,9 @@ def seeded(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "data" / "dpdp-guard.db"))
     monkeypatch.setenv("DPDP_DEMO_SITE", "1")
     monkeypatch.setenv("DPDP_DEMO_PORT", str(free_port()))
+    monkeypatch.setenv("DPDP_SINGLE_USER", "0")  # these walk-throughs sign in as roles, so the role picker is on
+    for page in ("PRODUCTS", "LEARN", "USERS"):  # hidden in v3 by default; their code is kept and checked here
+        monkeypatch.setenv(f"DPDP_SHOW_{page}", "1")
     monkeypatch.setenv("DPDP_LOCAL_LOGIN", "1")
     monkeypatch.setenv("DPDP_SESSION_HTTPS_ONLY", "0")
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
@@ -53,6 +56,10 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     }
     roles = {r for u in storage.list_users() for r in u["roles"]}
     assert {"admin", "compliance_manager", "engineering_manager", "contributor", "viewer"} <= roles
+    # v3: the register and policy start empty; "Load demo data" on each page fills the Academy values
+    assert storage.register_rows() == [] and set(storage.policy_get()) == {"_meta"}
+    assert c.post("/register/demo", follow_redirects=False).status_code == 303
+    assert c.post("/policy/demo", follow_redirects=False).status_code == 303
     assert len(storage.register_rows()) == 12
     prof = storage.policy_get()
     assert len(prof["processors"]) == 6 and prof["contacts"]["response_days"] == 30

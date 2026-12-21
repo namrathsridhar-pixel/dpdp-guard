@@ -1,13 +1,18 @@
 # Update, install and start DPDP Guard on a Windows laptop with one command.
 #
 #   .\scripts\start-local.ps1            update main, install, start the app with the demo data you already have
-#   .\scripts\start-local.ps1 -Reset     ...and load fresh demo data first (about 2-5 minutes)
+#   .\scripts\start-local.ps1 -Reset     ...and load fresh demo sources and scans first (about 2-5 minutes).
+#                                        The Data register and Policy profile start empty: press Load demo data
+#                                        on each page to fill them.
 #   .\scripts\start-local.ps1 -Tests     ...and run the fast tests before starting
 #   .\scripts\start-local.ps1 -NoUpdate  skip "git pull" (work on whatever branch you are on)
+#   .\scripts\start-local.ps1 -Postgres  ...and start the local PostgreSQL first (port 55432) if it is not running.
+#                                        -PgHome sets its folder (default C:\Users\Namrath HS\pgsql); the log is
+#                                        log.txt next to its data folder. No password is asked for or used.
 #
 # Safe by design: it only fast-forwards main (never resets, merges or pushes), stops only a python process
 # that is using port 8000, and never asks for or stores a password. Run it from the project folder.
-param([switch]$Reset, [switch]$Tests, [switch]$NoUpdate)
+param([switch]$Reset, [switch]$Tests, [switch]$NoUpdate, [switch]$Postgres, [string]$PgHome = "C:\Users\Namrath HS\pgsql")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -62,6 +67,24 @@ if ($Reset) {
     Step "Loading fresh demo data (about 2-5 minutes)"
     & ".venv\Scripts\dpdp-guard.exe" demo seed --reset
     if ($LASTEXITCODE -ne 0) { Fail "demo seed failed. Paste the output to Claude." }
+}
+
+if ($Postgres) {
+    Step "Local PostgreSQL on port 55432"
+    $pgCtl = Join-Path $PgHome "bin\pg_ctl.exe"
+    $pgData = Join-Path $PgHome "data"
+    if (-not (Test-Path $pgCtl)) { Fail "pg_ctl.exe was not found in $PgHome\bin. Use -PgHome to point at the PostgreSQL folder." }
+    if (-not (Test-Path $pgData)) { Fail "the data folder $pgData does not exist." }
+    & $pgCtl status -D $pgData | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "Already running."
+    } elseif (Get-NetTCPConnection -LocalPort 55432 -State Listen -ErrorAction SilentlyContinue) {
+        Write-Host "Port 55432 is already in use by another server; leaving it as it is."
+    } else {
+        # -w waits until the server accepts connections. Only the port is passed: no user name or password.
+        & $pgCtl start -D $pgData -o "-p 55432" -l (Join-Path $PgHome "log.txt") -w
+        if ($LASTEXITCODE -ne 0) { Fail "PostgreSQL did not start. Read $(Join-Path $PgHome 'log.txt')." }
+    }
 }
 
 Step "6/6 Starting the app: open http://127.0.0.1:8000 and press Ctrl+F5. Press Ctrl+C here to stop."

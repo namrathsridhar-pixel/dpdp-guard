@@ -574,7 +574,7 @@ def scan_database(
                         if cat in {"EMAIL", "GSTIN", "VEHICLE_REG"}:
                             inventory[cat] = inventory.get(cat, 0) + 1
                         else:
-                            hit = hits.setdefault(cat, {"count": 0, "example": ""})
+                            hit = hits.setdefault(cat, {"count": 0})
                             hit["count"] += 1
                 found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory}
                 if hits:
@@ -631,7 +631,7 @@ def scan_database(
                     "label": meta.get(cat_n, {}).get("label") if cat_n else None,
                     "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
                     "child": bool(cat_n and meta[cat_n].get("child")),
-                    "values": {k: {"count": v["count"], "example": v["example"]} for k, v in vh.items()},
+                    "values": {k: {"count": v["count"]} for k, v in vh.items()},  # counts only, never values
                     "sampled": (found or {}).get(c, {}).get("sampled", 0),
                     "protected": protected,
                 }
@@ -834,12 +834,18 @@ def scan_database(
             )
         if not (policy.get("retention_days")):
             skipped.add("DB-RET-002")  # retention periods come from the data register (organisation scans)
+    signals = explain(signals, label, inv_tables, meta)
     return {
         "executed": executed,
         "signals": signals,
         "errors": errors,
         "skipped": skipped,
-        "inventory": {"label": label, "backend": backend, "tables": inv_tables},
+        "inventory": {
+            "label": label,
+            "backend": backend,
+            "tables": inv_tables,
+            "personal_data_found": personal_data_found(signals, inv_tables, meta),
+        },
         "stats": {
             "mode_values_per_column": max_values,
             "sampling": "metadata only" if not max_values else "bounded sample",
@@ -872,3 +878,94 @@ def scan_database(
             "aggregate_notes": (aggregates or {}).get("errors", []),
         },
     }
+
+
+WHY = {
+    "DB-SEC-001": "Values that look like a valid {what} are stored readable, so anyone who can read the table can read them.",
+    "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",
+    "DB-SEC-003": "A log-like table holds readable personal identifiers, and logs are copied and kept widely.",
+    "DB-RET-001": "The table has no recognised timestamp, so its personal data cannot be erased on time.",
+    "DB-RET-002": "These rows are older than the retention period declared for this data.",
+    "DB-CHD-001": "Child-related data has no linked parental-consent record.",
+    "DB-CON-001": "These rows were processed after the person withdrew consent.",
+    "DB-INV-001": "Listed for your data inventory; this is not a failed check.",
+    "DB-INV-002": "An identifier you issue to people is personal data; listed for your data inventory.",
+}
+
+
+def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
+    """v3 (brief 2.7): each database finding says what was found, where (database and table.column), how much
+    (counts only) and why it is not passed, in plain words. Never a value: only labels, names and counts."""
+    by_table = {t["name"]: t for t in inv_tables}
+    for t in inv_tables:  # short names too: some evidence carries the table without its schema
+        by_table.setdefault(t["name"].split(".")[-1], t)
+
+    def plain(cat):
+        return (meta.get(cat) or {}).get("label") or str(cat).replace("_", " ").lower()
+
+    for sig in signals:
+        ev = sig.get("evidence") or {}
+        rid, table, column = sig.get("rule_id", ""), ev.get("table") or "", ev.get("column") or ""
+        tb = by_table.get(table) or {}
+        cats = [c for c in ev.get("categories") or [] if c]
+        cols = [
+            c
+            for c in tb.get("columns", [])
+            if not cats or c.get("category") in cats or set(c.get("values") or {}) & set(cats)
+        ]
+        if column:
+            where = [f"{table}.{column}"]
+        elif cols:
+            where = [f"{table}.{c['name']}" for c in cols[:12]]
+        else:
+            where = [table] if table else []
+        what = ", ".join(dict.fromkeys(plain(c) for c in cats)) or "personal data"
+        rows = tb.get("rows_estimate") or 0
+        if ev.get("count") is not None:
+            how = f"{int(ev['count']):,} row{'s' if int(ev['count']) != 1 else ''}"
+        elif rid == "DB-SEC-001":
+            col = next((c for c in tb.get("columns", []) if c["name"] == column), {})
+            n = sum(v.get("count", 0) for k, v in (col.get("values") or {}).items() if not cats or k in cats)
+            how = f"{n:,} of {col.get('sampled', 0):,} sampled values matched"
+        elif rid == "DB-INV-001":
+            how = f"{len(tb.get('columns', []))} personal-data columns, about {rows:,} rows"
+        else:
+            how = f"about {rows:,} rows" if rows else "row count not known"
+        ev.update(
+            database=label,
+            what=what,
+            where=where,
+            how_much=how,
+            why=WHY.get(rid, "This check did not pass on the evidence found.").format(what=what),
+        )
+    return signals
+
+
+def personal_data_found(signals: list, inv_tables: list, meta: dict) -> list:
+    """The "Personal data found" table (v3): type, table.column, count and the checks that used it. Counts only."""
+    used: dict[str, list[str]] = {}
+    for sig in signals:
+        for w in (sig.get("evidence") or {}).get("where") or []:
+            rid = sig.get("rule_id", "")
+            if rid not in used.setdefault(w, []):
+                used[w].append(rid)
+    rows = []
+    for t in inv_tables:
+        for c in t["columns"]:
+            where = f"{t['name']}.{c['name']}"
+            types = [c["label"]] if c.get("label") else []
+            types += [(meta.get(k) or {}).get("label") or k.replace("_", " ").lower() for k in c.get("values") or {}]
+            matched = sum(v.get("count", 0) for v in (c.get("values") or {}).values())
+            if c.get("sampled"):
+                count = f"{matched:,} of {c['sampled']:,} sampled values matched"
+            else:
+                count = f"about {t.get('rows_estimate') or 0:,} rows (column name only, no values sampled)"
+            rows.append(
+                {
+                    "type": ", ".join(dict.fromkeys(x for x in types if x)) or "personal data",
+                    "where": where,
+                    "count": count,
+                    "checks": sorted(used.get(where, [])),
+                }
+            )
+    return rows

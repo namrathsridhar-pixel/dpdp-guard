@@ -6,7 +6,8 @@ snapshots stay readable; every label shown to a person goes through this module.
 
 from __future__ import annotations
 
-VERDICT = {"bad": "Not compliant", "warn": "Needs decision", "good": "Compliant", "none": "Not assessed"}
+# v3: verdicts say what was met, never "compliant": a scan cannot certify compliance.
+VERDICT = {"bad": "Not met", "warn": "Needs decision", "good": "Met in the areas checked", "none": "Not assessed"}
 CRITERION_STATUS = ["Met", "Not met", "Needs review", "Partly checked", "Not checked"]
 CHECK_RESULT = {
     "Passed": "Passed",
@@ -36,10 +37,10 @@ RETIRED = ["To fix", "Gap", " pts"]  # leftovers from earlier screens; tests kee
 GLOSSARY = [
     (
         "Verdict",
-        "The one-line answer for a scan or a product: Compliant (every area checked meets the requirements), "
-        "Not compliant (at least one area has a failed check) or Needs decision (no failures, but some checks need a "
+        "The one-line answer for a scan or a product: Met in the areas checked (every area checked meets the "
+        "requirements), Not met (at least one area has a failed check) or Needs decision (no failures, but some checks need a "
         "person or a rescan). It always covers only what was checked, and it is never a certification.",
-        ["Compliant", "Not compliant", "Needs decision"],
+        ["Met in the areas checked", "Not met", "Needs decision"],
     ),
     (
         "Criterion",
@@ -63,12 +64,13 @@ GLOSSARY = [
     (
         "Check result",
         "Passed (positive evidence), Failed (a confirmed problem), Needs review (a signal a person must judge), "
-        "Not tested (it could not run, so it is left out of the score) or Not applicable (a condition rules it out).",
+        "Not tested (it could not run, so it never counts as passed) or Not applicable (a condition rules it out).",
         ["Passed", "Failed", "Needs review", "Not tested", "Not applicable"],
     ),
     (
         "Severity",
-        "How much harm a failed check could cause: Blocker and Critical (10 points), Major (6) and Minor (3). "
+        "How much harm a failed check could cause: Blocker, Critical, Major or Minor. Issues to fix are counted as "
+        "critical (Blocker and Critical), major and minor. "
         "Penalty amounts are never used.",
         SEVERITY,
     ),
@@ -79,26 +81,19 @@ GLOSSARY = [
         CONFIDENCE,
     ),
     (
-        "Compliance score",
-        "0 to 100: points earned by passed checks out of the points of checks that passed or failed. "
-        "Shown with a grade from A to E. It is not a certification.",
+        "Areas met",
+        "How many of the 10 areas of the DPDP Act and Rules are Met on a scan. Every report lists all 10, each with "
+        "one state: Met, Not met, Needs review, Partly checked, Not checked or Not covered by this scan type.",
         [],
     ),
     (
-        "Grade",
-        "A (90 and above), B (75), C (60), D (40), E (below 40). A Critical or Blocker failure caps the grade at C.",
-        ["A", "B", "C", "D", "E"],
-    ),
-    (
-        "Coverage",
-        "The share of applicable checks that gave a clear Passed or Failed result. Below 80% the score is "
-        "Provisional and shows the range it could still move within.",
+        "Issues to fix",
+        "Failed checks, counted by severity: critical, major and minor. Items that need review are counted separately.",
         [],
     ),
     (
-        "Provisional",
-        "A score based on fewer than 80% of the checks. It shows the lowest and highest score it could reach "
-        "once the rest are decided.",
+        "Clear result",
+        "A check that gave Passed or Failed. Checks that need a person to review, or could not run, are not clear.",
         [],
     ),
     (
@@ -148,3 +143,31 @@ def result(outcome: str) -> str:
 def state(st: str) -> str:
     """Plain-language label for a finding state."""
     return STATE_RESULT.get(st, st)
+
+
+# Switched off in v3 (DPDP_SHOW_SCORE=1 brings them back to the glossary): the score's own terms.
+SCORE_TERMS = [
+    (
+        "Compliance score",
+        "0 to 100: points earned by passed checks out of the points of checks that passed or failed. "
+        "Shown with a grade from A to E. It is not a certification.",
+        [],
+    ),
+    (
+        "Grade",
+        "A (90 and above), B (75), C (60), D (40), E (below 40). A Critical or Blocker failure caps the grade at C.",
+        ["A", "B", "C", "D", "E"],
+    ),
+    (
+        "Coverage",
+        "The share of applicable checks that gave a clear Passed or Failed result. Below 80% the score is "
+        "Provisional and shows the range it could still move within.",
+        [],
+    ),
+    (
+        "Provisional",
+        "A score based on fewer than 80% of the checks. It shows the lowest and highest score it could reach "
+        "once the rest are decided.",
+        [],
+    ),
+]

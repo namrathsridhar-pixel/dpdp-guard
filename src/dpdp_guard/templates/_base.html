@@ -10,26 +10,27 @@
 <a class="brand side-brand" href="/"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--brand)" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/><path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>DPDP <b>Guard</b></span></a>
 {% if user %}<nav class="side-nav">
 <div class="side-h">Scan</div>
-<a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Overview</a>
-{% if not can or can('source.view') or can('scan.run') %}<a href="/products" data-nav="/products">{{ ico('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>') }}Products</a>{% endif %}
+<a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Scans</a>
+<a href="/history" data-nav="/history">{{ ico('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>') }}History</a>
+{% if show.products and (not can or can('source.view') or can('scan.run')) %}<a href="/products" data-nav="/products">{{ ico('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>') }}Products</a>{% endif %}
 {% if can and can('scan.run') or (user and user.grants) or (can and can('source.view')) %}<a href="/sources" data-nav="/sources">{{ ico('<ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/>') }}Data sources</a>{% endif %}
 {% if can and (can('settings.databases') or can('scan.database')) %}<a href="/settings/databases" data-nav="/settings/databases">{{ ico('<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>') }}Database hosts</a>{% endif %}
 
 
 
 {% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a><a href="/policy" data-nav="/policy">{{ ico('<path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6z"/><path d="M9 12h6M9 15h4"/>') }}Policy profile</a>{% endif %}
-<div class="side-h">Learn</div>
+{% if show.learn %}<div class="side-h">Learn</div>
 <a href="/what-we-check" data-nav="/what-we-check">{{ ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') }}What we check</a>
 <a href="/how-we-test" data-nav="/how-we-test">{{ ico('<path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>') }}How we test</a>
-<a href="/glossary" data-nav="/glossary">{{ ico('<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h6"/>') }}Glossary</a>
-{% if can and (can('audit.view') or can('users.manage')) %}<div class="side-h">Admin</div>{% endif %}
-{% if can and can('users.manage') %}<a href="/admin/users" data-nav="/admin/users">{{ ico('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>') }}Users and access</a>{% endif %}
+<a href="/glossary" data-nav="/glossary">{{ ico('<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h6"/>') }}Glossary</a>{% endif %}
+{% if can and (can('audit.view') or (show.users and can('users.manage'))) %}<div class="side-h">Admin</div>{% endif %}
+{% if show.users and can and can('users.manage') %}<a href="/admin/users" data-nav="/admin/users">{{ ico('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>') }}Users and access</a>{% endif %}
 {% if can and can('audit.view') %}<a href="/audit" data-nav="/audit">{{ ico('<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>') }}Audit log</a>{% endif %}
 </nav>
 {% set rname = (role_names or {}).get(user.roles[0], (user.roles[0] or '')|replace('_',' ')|title) if user.roles else 'No role' %}
 <div class="side-user">
 <span class="avatar" aria-hidden="true">{{ (user.name or '?')[:1]|upper }}</span>
-<div class="side-user-t"><b class="wrap">{{ user.name }}</b><span>{{ 'Full access' if user.full_demo else rname }}{% if not user.full_demo and user.roles|length > 1 %} +{{ user.roles|length - 1 }}{% endif %}</span></div>
+<div class="side-user-t"><b class="wrap">{{ user.name }}</b><span>{{ 'Full access' if user.full_demo or user.owner else rname }}{% if not user.full_demo and not user.owner and user.roles|length > 1 %} +{{ user.roles|length - 1 }}{% endif %}</span></div>
 {% if auth_mode == 'oidc' or user.persona %}<a class="side-out" href="/logout" title="{{ 'Switch role' if user.persona and not user.full_demo else 'Sign out' }}" aria-label="{{ 'Switch role' if user.persona and not user.full_demo else 'Sign out' }}">{{ ico('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/>') }}</a>{% endif %}
 </div>{% endif %}
 </aside>
@@ -43,6 +44,8 @@
 {% block crumbs %}{% endblock %}
 {% if not printable %}<nav class="topnav">{% block nav %}{% if can and can('source.manage') %}<a href="/#scan" class="btn btn-sm btn-primary">{{ ico('<path d="M12 5v14M5 12h14"/>') }}New scan</a>{% endif %}{% endblock %}</nav>{% endif %}
 </div></header>
+{% if user and user.owner and not printable %}<div class="container local-note" id="local-note" role="note">Local mode: there is no sign-in. Anyone who can reach this server can use DPDP Guard. Keep it on a trusted computer.</div>
+<style>.local-note{margin-top:10px;padding:8px 12px;border:1px solid var(--warn-line);border-left:4px solid var(--warn);border-radius:var(--r);background:var(--warn-bg);color:#78350f;font-size:12.5px}</style>{% endif %}
 <main id="main" class="{% block mainclass %}container{% endblock %}">{% block content %}{% endblock %}</main>
 <footer class="foot container">DPDP Guard reports technical indicators mapped to the DPDP Act, 2023 and DPDP Rules, 2025. Not legal advice and not a certification of compliance.</footer>
 </div>

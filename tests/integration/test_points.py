@@ -42,6 +42,7 @@ def test_viewer_cannot_decide(app, monkeypatch, scan):
 
 
 def test_local_login_role_picker(tmp_path, monkeypatch):
+    monkeypatch.setenv("DPDP_SINGLE_USER", "0")  # the role picker returns only with single-user mode off
     monkeypatch.setenv("DPDP_LOCAL_LOGIN", "1")
     monkeypatch.setenv("DPDP_DEMO_ROLES", "1")
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))

@@ -206,7 +206,7 @@ def get_scan(scan_id):
     return d
 
 
-def list_scans(limit=25):
+def list_scans(limit=25, offset=0):
     """Most recent scans, newest first."""
     with _lock:
         rows = (
@@ -214,8 +214,8 @@ def list_scans(limit=25):
             .execute(
                 "SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
                 "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers "
-                "FROM scans ORDER BY created_at DESC LIMIT ?",
-                (limit,),
+                "FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
             )
             .fetchall()
         )

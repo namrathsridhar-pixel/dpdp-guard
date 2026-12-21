@@ -1,0 +1,35 @@
+{# Switched off in v3 (DPDP_SHOW_SCORE=1 brings it back): the 0-100 score, grade and points beside the verdict. #}
+{% set X = P.explain %}
+{% set GC = {'A':'var(--pass)','B':'var(--pass)','C':'var(--warn)','D':'var(--fail)','E':'var(--fail)'} %}
+{% if P.score is none %}
+<div class="grade grade-na" role="img" aria-label="No score"><b>—</b></div>
+<div class="lbl" style="margin-top:10px">{{ P.name }}</div>
+<p class="xs muted" style="margin-top:4px;max-width:230px">{{ P.reason }}</p>
+{% elif X.range_only %}{# fewer than half the checks decided: the range is the headline, never one number #}
+<div class="grade grade-range" role="img" aria-label="{{ P.name }}: provisional, could land between {{ X.provisional.low }} and {{ X.provisional.high }} out of 100">
+<span class="g-prov">Provisional</span><span><em>{{ X.headline }}</em>/100</span></div>
+<div class="lbl" style="margin-top:10px">{{ P.name }} · range</div>
+<p class="xs muted" style="margin-top:6px;max-width:240px">{{ X.provisional.text }}</p>
+<p class="xs muted" style="margin-top:6px">{{ X.points }} · <b>Assessment Coverage {{ P.coverage }}%</b> · {{ P.conclusive }} of {{ P.known }} checks gave a clear result</p>
+{% if X.cap %}<p class="xs" style="color:var(--fail);max-width:240px;margin-top:4px"><b>{{ X.cap }}</b></p>{% endif %}
+{% else %}
+{% set gc = 'var(--ink-2)' if X.provisional else GC.get(X.grade, 'var(--na)') %}
+<div class="grade" style="--c:{{ gc }}" role="img" aria-label="{{ P.name }}: grade {{ X.grade }}, {{ P.score }} out of 100{% if X.provisional %}, provisional{% endif %}">
+<b>{{ X.grade }}</b><span><em>{{ P.score }}</em>/100</span></div>
+<div class="lbl" style="margin-top:10px">{{ P.name }}</div>
+{% if X.provisional %}<span class="pill pill-na" style="margin-top:6px">Provisional · could end {{ X.provisional.low }}–{{ X.provisional.high }}</span>
+{% else %}<b style="color:{{ gc }};font-size:15px;margin-top:2px">{{ X.label }}</b>{% endif %}
+<p class="xs muted" style="margin-top:6px">{{ X.points }} · <b>Assessment Coverage {{ P.coverage }}%</b> · {{ P.conclusive }} of {{ P.known }} checks gave a clear result</p>
+{% if X.cap %}<p class="xs" style="color:var(--fail);max-width:240px;margin-top:4px"><b>{{ X.cap }}</b></p>{% endif %}
+{% if X.zero %}<p class="xs muted" style="max-width:240px">{{ X.zero }}</p>{% endif %}
+{% if X.provisional %}<p class="xs muted" style="max-width:240px">{{ X.provisional.text }}</p>{% endif %}
+{% endif %}
+<details class="xs howscore"{% if printable %} open{% endif %}><summary>How this score works</summary>
+<ul>{% for line in X.rules %}<li>{{ line }}</li>{% endfor %}</ul>
+{% if X.formula %}<p><b>This scan:</b> {{ X.formula }}</p>{% endif %}
+{% if X.steps %}<table class="tbl xs"><thead><tr><th>Check</th><th>Result</th><th>Points</th></tr></thead><tbody>
+{% for st in X.steps %}<tr><td><code>{{ st.rule_id }}</code> {{ st.title }}</td><td>{{ st.result }}</td><td>{{ st.earned }} / {{ st.points }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% if X.outstanding %}<p class="muted">Left out until decided: {% for o in X.outstanding %}<code>{{ o.rule_id }}</code> ({{ o.result|lower }}, {{ o.points }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+<p class="muted">Release gate: <b>{{ P.gate.status }}</b> · {{ P.gate.reason }} Model {{ P.version }}, rebuilt from the stored scan.</p>
+</details>

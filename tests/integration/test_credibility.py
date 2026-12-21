@@ -67,7 +67,7 @@ def test_repo_kind_library_service_and_unknown(tmp_path):
 
 @pytest.fixture(autouse=True)
 def no_gitleaks(monkeypatch):
-    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root: [])
+    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root, **_: [])
 
 
 def test_identifiers_in_tests_and_mocks_are_never_failed_or_scored(tmp_path):
@@ -108,7 +108,7 @@ def test_gitleaks_matches_in_docs_are_labelled_example_keys(tmp_path, monkeypatc
         {"app/main.py": "x = 1\n", "docs/setup.md": "key: rzp_test_abc\n", "app/settings.py": "KEY = 'x'\n"},
     )
 
-    def leaks(scanned):  # Gitleaks reports absolute paths under the folder it scanned (a working copy)
+    def leaks(scanned, **_):  # Gitleaks reports absolute paths under the folder it scanned (a working copy)
         return [
             {"File": str(Path(scanned) / "docs" / "setup.md"), "StartLine": 1, "RuleID": "generic-api-key"},
             {"File": str(Path(scanned) / "app" / "settings.py"), "StartLine": 1, "RuleID": "generic-api-key"},

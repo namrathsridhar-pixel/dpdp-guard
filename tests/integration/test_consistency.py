@@ -37,13 +37,15 @@ def test_screen_exports_and_cli_agree(tmp_path, monkeypatch, scan):
     html = c.get("/scan/w").text
     printable = report.render_html(app_mod._reviewed(storage.get_scan("w")), printable=True)
     snap = exported["assessment_snapshot"]
-    for k in ("score", "coverage", "rating"):
-        assert snap[k] == live[k], k
+    assert snap["coverage"] == live["coverage"]
+    assert "score" not in snap and "rating" not in snap  # v3: exports carry no score
     assert snap["gate"] == live["gate"] == exported["readiness"]["gate"] == sarif["readiness"]["gate"]
-    assert exported["score"] == live["score"] == sarif["score"]
+    # v3: no score in exports; the areas met, the checks with a clear result and the gate agree everywhere.
+    assert "score" not in exported and "score" not in sarif
+    assert exported["areas"]["met"] == live["criteria"]["met"] and exported["areas"]["release_gate"] == "Fail"
     assert live["gate"]["status"] == "Fail"
     for page in (html, printable):
-        assert f">{live['score']}<" in page and live["gate"]["status"] in page and live["rating"] in page
+        assert f"{live['criteria']['met']} of 10" in page and live["gate"]["status"] in page
         assert f"{live['conclusive']} of {live['known']}" in page
     # The CLI on the same observations prints the same figures.
     path = tmp_path / "r.json"

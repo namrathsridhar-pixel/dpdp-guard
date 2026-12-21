@@ -23,6 +23,7 @@ OBS = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_go
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("DPDP_SINGLE_USER", "0")  # sharing is between roles; single-user mode hides it (v3)
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
     from fastapi.testclient import TestClient
 
@@ -119,6 +120,8 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     assert 'id="viewer-note"' in home  # no setup steps or Connect tiles a viewer cannot use
     assert "Get set up" not in home and "Connect a repository" not in home
     assert 'data-nav="/products"' not in home  # readiness needs every source, which a viewer cannot see
+    monkeypatch.setitem(app_mod.SHOW, "products", True)  # hidden in v3 by default (DPDP_SHOW_PRODUCTS); kept
+    assert 'data-nav="/products"' not in c.get("/").text  # still not for a viewer
     products = c.get("/products").text
     assert 'id="viewer-products"' in products and "No completed organisation scan yet" not in products
     # read-only: every action and export answers 403
@@ -219,7 +222,7 @@ def crit_sections(html):
 
 
 def verdict_of(html):
-    m = re.search(r"Not compliant in (\d+) of (\d+) areas checked", html)
+    m = re.search(r"Not met in (\d+) of (\d+) areas", html)  # v3 wording of the old "Not compliant in"
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 

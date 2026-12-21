@@ -16,8 +16,9 @@
 {% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Updated by {{ m.by }}</span>{% endif %}{% endmacro %}
 {% block content %}
 <h1 class="h1">Policy profile</h1>
-<p class="muted" style="max-width:780px">For the DPO and compliance head. State your organisation's policy once. Every organisation scan then checks reality against both this profile and the DPDP Act and Rules: undeclared data, undeclared processors, retention overruns and use after withdrawal. These checks appear under their area in each report; they never change the Compliance score.</p>
+<p class="muted" style="max-width:780px">For the DPO and compliance head. State your organisation's policy once. Every organisation scan then checks reality against both this profile and the DPDP Act and Rules: undeclared data, undeclared processors, retention overruns and use after withdrawal. These checks appear under their area in each report.</p>
 {% if saved %}<div class="saved small" role="status">Saved. The change is in the audit log and the previous version is kept.</div>{% endif %}
+{% with part = 'policy' %}{% include "_demo_data.html" %}{% endwith %}
 
 <div class="card section"><div class="card-h"><div><h2 class="h2">Your policy against the law</h2><p class="small muted">Checked every time you save, and on every organisation scan.</p></div></div>
 {% for c in checks %}{% set pl = PILL.get(c.state, (c.outcome, 'na')) %}<div class="law-row"><span class="pill pill-{{ pl[1] }}" style="flex:none">{{ pl[0] }}</span>

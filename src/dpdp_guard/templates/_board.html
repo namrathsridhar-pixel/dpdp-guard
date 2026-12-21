@@ -9,11 +9,11 @@
 <section class="board">
 <div class="lbl">Board summary · {{ (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','') }}</div>
 <h1 style="font-size:24px;margin:4px 0 2px">{% if (C.verdict.text or '').lower().startswith((C.verdict.label or '').lower()) %}{{ C.verdict.text }}{% else %}{{ C.verdict.label }}: {{ C.verdict.text }}{% endif %}</h1>
-<p class="small muted">Scanned {{ r.meta.get('scan_date') or r.meta.get('scanned_at') or '' }} · {{ P.mode|title }} mode · {{ P.disclaimer }}</p>
+<p class="small muted">Scanned {{ r.meta.get('scan_date') or r.meta.get('scanned_at') or '' }} · {{ mode_label(P.mode, 'database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'website') }} mode · {{ P.disclaimer }}</p>
 <div class="board-row">
-<div class="board-k"><div class="lbl">Compliance score</div>{% if P.score is none %}<b style="font-size:30px">—</b><div class="xs">{{ P.reason }}</div>{% elif X.range_only %}<div class="xs" style="font-weight:700;letter-spacing:.06em">PROVISIONAL</div><b style="font-size:24px">{{ X.headline }}</b><span class="muted">/100</span><div class="xs">Only {{ P.conclusive }} of {{ P.known }} checks gave a clear result · {{ X.points }}</div>{% else %}<b style="font-size:38px;color:{{ GC.get(X.grade, '#344158') }}">{{ X.grade }}</b> <b style="font-size:24px">{{ P.score }}</b><span class="muted">/100</span><div class="xs">{{ X.label }} · {{ X.points }}</div>{% if X.cap %}<div class="xs" style="color:#b91c1c">{{ X.cap }}</div>{% endif %}{% endif %}</div>
-<div class="board-k"><div class="lbl">Trend</div>{% if prev.comparable and prev.previous_score is number and P.score is number %}<b style="font-size:24px">{{ '%+d'|format(P.score - prev.previous_score) }}</b><div class="xs">from {{ prev.previous_score }} on {{ prev.previous_at }}</div>{% else %}<b style="font-size:18px">First comparable scan</b><div class="xs">The next scan of the same scope shows the change.</div>{% endif %}</div>
-<div class="board-k"><div class="lbl">Areas met</div><b style="font-size:24px">{{ C.met }} of {{ C.total }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review</div></div>
+{% set H = headline(P) %}{% if show_score %}{% include "_legacy_board_score.html" %}{% else %}<div class="board-k"><div class="lbl">Issues to fix</div><b style="font-size:24px">{{ H.issues_total }}</b><div class="xs">{{ H.issues.critical }} critical · {{ H.issues.major }} major · {{ H.issues.minor }} minor</div></div>
+<div class="board-k"><div class="lbl">Clear results</div><b style="font-size:24px">{{ H.checks_clear }} of {{ H.checks_known }}</b><div class="xs">checks gave a clear result; {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} a person to review</div></div>{% endif %}
+<div class="board-k"><div class="lbl">Areas met</div><b style="font-size:24px">{{ C.met }} of {{ C.criteria|length }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review</div></div>
 <div class="board-k"><div class="lbl">Deadline</div><b style="font-size:24px">{{ dl[0].days if dl else '' }} days</b><div class="xs">until 13 May 2027, when most duties apply</div></div>
 </div>
 <h2 style="font-size:16px;margin-top:16px">Top {{ top|length }} risk{{ 's' if top|length != 1 }} to act on</h2>
@@ -22,8 +22,8 @@
 <div class="xs">{{ (i.remediation or rules.get(i.rule_id, {}).get('remediation') or '')|truncate(220) }}</div></div>
 {% else %}<p class="small">No failed check in this scan. {{ P.reviews|length }} item{{ 's' if P.reviews|length != 1 }} still need{{ 's' if P.reviews|length == 1 }} a person's decision.</p>{% endfor %}
 <h2 style="font-size:16px;margin-top:14px">Areas of the Act and Rules</h2>
-<table class="board-tbl"><tbody>{% for c in C.criteria if c.status %}<tr><td>{{ c.label }}</td><td><span class="pill pill-{{ ST[c.status] }}">{{ c.status }}</span></td><td class="xs">{{ c.score ~ '/100' if c.score is not none else '' }}</td><td class="xs muted">{{ c.ref }}</td></tr>{% endfor %}</tbody></table>
-<p class="xs muted" style="margin-top:10px">Grade A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, E below 40; a Critical or Blocker failure caps the grade at C. Coverage {{ P.coverage }}%: {{ P.conclusive }} of {{ P.known }} checks gave a clear result. Release gate: {{ P.gate.status }}. Detail follows on the next pages.</p>
+<table class="board-tbl"><tbody>{% for c in C.criteria %}<tr><td>{{ c.label }}</td><td><span class="pill pill-{{ ST.get(c.status, 'na') }}">{{ c.state }}</span></td><td class="xs">{{ area_reason(c, P.public, present_kinds(r.meta)) }}{% if show_score and c.score is not none %} · {% include "_legacy_area_score.html" %}{% endif %}</td><td class="xs muted">{{ c.ref }}</td></tr>{% endfor %}</tbody></table>
+<p class="xs muted" style="margin-top:10px">{{ H.checks_clear }} of {{ H.checks_known }} checks gave a clear result. Release gate: {{ P.gate.status }}. Detail follows on the next pages.</p>
 </section>
 <style>.board{page-break-after:always;break-after:page;padding:6px 2px 0}.board-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
 .board-k{border:1px solid #dfe4ed;border-radius:10px;padding:10px 12px}.board-risk{border-left:3px solid #b91c1c;padding:4px 0 4px 10px;margin-top:8px}

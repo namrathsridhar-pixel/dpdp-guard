@@ -49,7 +49,7 @@ def test_quick_database_reads_no_values_and_cannot_pass_sample_checks(tmp_path):
 
 
 def test_repository_file_cap_turns_absence_rules_into_not_tested(tmp_path, monkeypatch):
-    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: [])
+    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root, **_: [])
     for i in range(12):
         (tmp_path / f"m{i:02}.py").write_text(f"class User{i}:\n    email = ''\n    phone = ''\n")
     from dpdp_guard.scanners.repo import scan_path
@@ -101,12 +101,12 @@ def test_web_scan_form_enforces_deep_rules(tmp_path, monkeypatch):
         "/scan", data={**base, "scan_type": "public", "scan_mode": "quick", "idem": "k2"}, follow_redirects=False
     )
     assert storage.get_scan(q.headers["location"].rsplit("/", 1)[1])["scan_mode"] == "quick"
-    assert "Scan depth" in c.get("/").text
+    assert "Scan mode" in c.get("/").text  # v3 wording; deep is still accepted from the API, with confirmation
 
 
 def test_python_logging_check_uses_the_syntax_tree(tmp_path, monkeypatch):
     """T08: comments, plain strings and masking helpers never become a logging finding."""
-    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: [])
+    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root, **_: [])
     (tmp_path / "svc.py").write_text(
         "import logging\nlogger = logging.getLogger(__name__)\n"
         "def a(user):\n"

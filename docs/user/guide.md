@@ -80,20 +80,29 @@ dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
 - **Needs attention** on the home page (and `/alerts.json`) lists expiring evidence, documents awaiting review, new issues, lost scope and cases about to be due.
 - **Cases** track grievances, rights requests, breaches and consent withdrawals with their legal clocks. Tickets go to `DPDP_TICKET_WEBHOOK_URL` only after approval.
 
-## Scan types, modes and the Compliance Score
+## Scan types, modes and results
 
 - **Is this your organisation's website?** *No, just check it* (public check: only you and Admins see it, never counted in
   the overview) or *Yes, it's ours* (counts in the overview and adds the paperwork checklist).
-- **How thorough?** Quick (screening, no rating or release decision), **Standard** (default) or Deep (expanded scope,
-  explicit confirmation, own sources only). The form shows what will be read, skipped and kept before anything runs.
+- **How thorough?** Quick (screening, within 45 seconds) or **In-depth** (the engine's standard mode, within 2
+  minutes, for websites and code). Deep (expanded scope, explicit confirmation, own sources only) stays available
+  through the API. When the time limit is reached, the report lists what was not reached and the run is Partial. The form shows what will be read, skipped and kept before anything runs.
 - Every scan is started by a person. Scheduled scanning is switched off.
 
-Each report shows the **Compliance Score** (points earned by passed checks out of those available), **Assessment
-Coverage** (checks with a conclusive pass or fail), the **Release Gate** (Fail, Insufficient evidence or Pass, with the
-reason) and, separately, **Evidence Readiness** for paperwork. Reviews and untested checks stay outstanding; a review is
-never a failure and a dismissal never earns points. Ratings appear only with at least 80% coverage. See
-[specs/06-points.md](specs/06-points.md) for the full model and worked examples. Based on the checks in this
-assessment. This is not a certification.
+Each report shows **the 10 DPDP areas** in a fixed order. Each one is Met, Not met, Needs review, Partly checked, Not
+checked, or Not covered by this scan type, with a one-line reason. Beside them: the **issues to fix** (critical, major,
+minor), how many checks **gave a clear result** and how many need a person to review, and the **Release Gate** (Fail,
+Insufficient evidence or Pass, with the reason). Reviews and untested checks stay outstanding; a review is never a
+failure. No score, grade or points are shown. `DPDP_SHOW_SCORE=1` brings back the earlier score display, described in
+[specs/06-points.md](specs/06-points.md). Based on the checks in this assessment. This is not a certification.
+
+Database findings say what was found, where (database and table.column), how much (counts only) and why it did not
+pass. The **Personal data found** table lists each type with its location and count. No value from a scanned database
+is stored or shown.
+
+**Data register and Policy profile** start empty. Fill them yourself, import a CSV or Excel file, or press **Load demo
+data** to try the app with fictional values. It asks first and never replaces what you saved without a second
+confirmation. Every save is in the audit log, and the policy keeps earlier versions.
 
 Command line: `dpdp-guard scan --url https://example.in --mode standard --out report` exits 1 when the gate fails,
 2 for insufficient evidence or an incomplete scan, and 0 when it passes. `dpdp-guard validate-pack` checks the rule pack.

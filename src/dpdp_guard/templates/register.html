@@ -53,6 +53,7 @@ details.reg-d>summary{list-style:none;cursor:pointer;display:inline-flex}details
 <div><h2>Import a record of processing</h2><p class="muted small" style="margin-top:2px">A CSV or Excel file with the headings Category, Purpose, Legal basis, Retention, Shared with. Rows update the same category. <a href="/register/template.csv">Download a template</a>.</p></div>
 <form method="post" action="/register/import" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center"><label class="sr" for="regfile">File</label><input class="input" id="regfile" type="file" name="file" accept=".csv,.xlsx" required><button class="btn btn-sm">Import</button></form>
 </div></div>{% endif %}
+{% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
 
 {% if todo %}<div class="card section">
 <h2>Found by your scans, not declared yet</h2>
@@ -79,6 +80,6 @@ details.reg-d>summary{list-style:none;cursor:pointer;display:inline-flex}details
 <td class="nowrap">{% if can('register.edit') %}<details class="reg-d"><summary class="btn-link">Edit</summary><div style="position:absolute;right:32px;z-index:5;width:min(560px,90vw);background:#fff;box-shadow:var(--sh-2);border-radius:14px">{{ reg_form(r=r) }}
 <form method="post" action="/register/{{ r.id }}/delete" style="padding:0 14px 14px"><button class="btn-link" style="color:var(--fail)">Remove from register</button></form></div></details>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
-{% else %}<div class="empty"><div class="big">Nothing declared yet</div>Start with what your scans found above, or use <b>Declare personal data</b>.</div>{% endif %}
+{% else %}<div class="empty"><div class="big">Nothing declared yet</div>Start with what your scans found above{% if can('register.edit') %}, use <b>Declare personal data</b>, or press <b>Load demo data</b> to try the app{% endif %}.</div>{% endif %}
 </div>
 {% endblock %}

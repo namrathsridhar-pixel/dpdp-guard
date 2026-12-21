@@ -17,7 +17,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, jobs, points, rulepack, storage, vault
-from .report import env, public_json, render_html, render_pdf, run_scan, scan_summary, steps_for, to_sarif
+from .report import SHOW_SCORE, env, public_json, render_html, render_pdf, run_scan, scan_summary, steps_for, to_sarif
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
@@ -59,20 +59,49 @@ PUBLIC = {"/healthz", "/login", "/login/sso", "/login/local", "/auth/callback", 
 AUTH_MODE = auth.mode()
 # Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
-LOCAL_LOGIN = AUTH_MODE == "open" and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
+# v3 default: one full-access user ("Owner") and no sign-in screen in local mode. DPDP_SINGLE_USER=0 brings back the
+# local role picker (DPDP_LOCAL_LOGIN, DPDP_DEMO_ROLES); SSO and the shared password are never affected.
+SINGLE_USER = AUTH_MODE == "open" and os.environ.get("DPDP_SINGLE_USER", "1") != "0"
+LOCAL_LOGIN = AUTH_MODE == "open" and not SINGLE_USER and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 DEMO_ROLES = os.environ.get("DPDP_DEMO_ROLES") == "1"
 LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"full": "Full access"}
-env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE)
+# v3 hides these pages; their code stays and a setting brings each back. Hidden pages answer 404 (GET and POST).
+SHOW = {
+    "products": os.environ.get("DPDP_SHOW_PRODUCTS", "0") == "1",
+    "learn": os.environ.get("DPDP_SHOW_LEARN", "0") == "1",
+    # With SSO this page is where an Admin suspends someone, so it stays on there unless switched off explicitly.
+    "users": os.environ.get("DPDP_SHOW_USERS", "1" if AUTH_MODE == "oidc" else "0") == "1",
+}
+HIDDEN_PAGES = {
+    "products": ("/products",),
+    "learn": ("/what-we-check", "/how-we-test", "/glossary"),
+    "users": ("/admin/users", "/admin/invitations"),
+}
+
+
+def hidden_page(path: str) -> bool:
+    """True when path belongs to a page that is switched off (the page itself or any of its form actions)."""
+    return any(
+        not SHOW[k] and any(path == p or path.startswith(p + "/") for p in prefixes)
+        for k, prefixes in HIDDEN_PAGES.items()
+    )
+
+
+env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE, show=SHOW)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
 env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
+# one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
+env.globals["one_owner"] = SINGLE_USER
 
 
 @app.middleware("http")
 async def authenticate(request: Request, call_next):
     """Sets request.state.user. OIDC: session from the provider; Basic: one shared login; Open: local use."""
     path = request.url.path
+    if hidden_page(path):
+        return Response("Not Found", status_code=404)
     if _demo_on() and (path.startswith("/demo-site/") or path in ("/analytics.js", "/en_US/fbevents.js")):
         request.state.user = None  # the demo website is public static content, like any website being scanned
         return await call_next(request)
@@ -121,7 +150,7 @@ async def authenticate(request: Request, call_next):
             else None
         )
     else:
-        request.state.user = auth.local_user()
+        request.state.user = auth.owner_user() if SINGLE_USER else auth.local_user()
     return await call_next(request)
 
 
@@ -226,6 +255,15 @@ if LOCAL_LOGIN:
     def logout(request: Request):
         request.session.clear()
         return RedirectResponse("/login", status_code=303)
+
+
+if SINGLE_USER:
+
+    @app.get("/login")
+    @app.get("/logout")
+    def no_sign_in():
+        """Single-user mode has no sign-in: old bookmarks to the sign-in page open the app."""
+        return RedirectResponse("/", status_code=303)
 
 
 def _user(request: Request) -> dict:
@@ -446,6 +484,58 @@ def index(request: Request):
     return _home(request)
 
 
+HISTORY_PAGE = 50
+
+
+@app.get("/history", response_class=HTMLResponse)
+def history(request: Request, source: str = "", kind: str = "", p: int = 1):
+    """Every scan the person may see, newest first, filterable by saved source and type. Each row opens its report.
+    Areas met and open issues are worked out only for the rows on this page."""
+    from . import dashboard
+
+    u = _user(request)
+    rows = [s for s in storage.list_scans(1_000_000) if auth.can_view_scan(u, s)]
+    sources = {s["id"]: s for s in _visible_sources(u)}
+    if source not in sources and source != "none":
+        source = ""  # only known filters are echoed back into the page
+    if kind not in ("website", "repo", "database"):
+        kind = ""
+    for s in rows:
+        s["kind"], s["name"] = dashboard.kind(s), dashboard.name(s)
+        s["source_name"] = sources.get(s.get("source_id") or "", {}).get("name")
+    if source == "none":
+        rows = [s for s in rows if not s["source_name"]]
+    elif source:
+        rows = [s for s in rows if s.get("source_id") == source]
+    if kind in ("website", "repo", "database"):
+        rows = [s for s in rows if s["kind"] == kind]
+    total = len(rows)
+    pages = max(1, -(-total // HISTORY_PAGE))
+    page_no = min(max(1, p), pages)
+    shown = rows[(page_no - 1) * HISTORY_PAGE : page_no * HISTORY_PAGE]
+    now = time.time()
+    for s in shown:
+        s["when"] = dashboard.ago(s.get("created_at"), now)
+        s["date"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M") if s.get("created_at") else ""
+        if s["status"] == "done":
+            try:
+                full = _tag(storage.get_scan(s["id"]))
+                s.update(dashboard.areas_and_issues(_points(full["report"] or {})))
+            except Exception:  # an unreadable old report still gets its row; it opens as stored
+                s["areas_met"] = None
+    return page(
+        request,
+        "history.html",
+        rows=shown,
+        total=total,
+        page_no=page_no,
+        pages=pages,
+        sources=sorted(sources.values(), key=lambda x: x["name"].lower()),
+        f_source=source,
+        f_kind=kind,
+    )
+
+
 def _home(request: Request, form=None, errors=None, status=200):
     """The home page; also re-shown with field errors when a scan cannot start."""
     u = _user(request)
@@ -477,11 +567,9 @@ def _home(request: Request, form=None, errors=None, status=200):
         }
         for m in modes.MODES
     }
-    start = _start_panel(u, visible)
     resp = page(
         request,
         "index.html",
-        start=start,
         plans=plans,
         mode_defs=modes.MODES,
         recent=scans,
@@ -526,8 +614,9 @@ def _start_panel(u, visible):
         ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
         ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
         ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
-        ("Group sources into products", bool(storage.products(org)), "/products"),
     ]
+    if SHOW["products"]:
+        steps.append(("Group sources into products", bool(storage.products(org)), "/products"))
     return {
         "org": storage.org_name(org),
         "R": R,
@@ -695,8 +784,20 @@ def start(
     scan_mode: str = Form(""),
     scan_depth: str = Form(""),
     confirm_deep: str = Form(""),
+    source_id: str = Form(""),
 ):
     from . import modes
+
+    if mode == "source":  # v3 "Saved source": its saved target, settings and password, exactly as Run uses them
+        src = storage.get_source(source_id) if source_id else None
+        if not src or not src.get("enabled", True):
+            raise HTTPException(400, "Choose one of your saved sources")
+        run_mode = _source_mode({"scan_mode": scan_mode or scan_depth, "confirm_deep": confirm_deep})
+        try:
+            ids = launch(_user(request), [src], mode=run_mode)
+        except RunRefused as e:
+            _refused(e)
+        return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
 
     form = {
         "page_limit": page_limit,
@@ -1285,8 +1386,7 @@ def findings_csv(request: Request, scan_id: str):
             "Evidence",
             "Act and Rules",
             "How to fix",
-            "Points",
-            "Points earned",
+            *(["Points", "Points earned"] if SHOW_SCORE else []),  # v3: no points unless DPDP_SHOW_SCORE=1
             "Why it needs review",
         ]
     )
@@ -1307,8 +1407,7 @@ def findings_csv(request: Request, scan_id: str):
         tail = [
             ", ".join(rule.get("ref") or i.get("ref") or []),
             i.get("remediation") or rule.get("remediation", ""),
-            i["points"],
-            i["earned"],
+            *([i["points"], i["earned"]] if SHOW_SCORE else []),
             ui_rule(i["rule_id"], "review_reason") if i["state"] == "review" else "",
         ]
         if not fs:
@@ -2056,7 +2155,7 @@ def source_detail(request: Request, sid: str):
     for r in runs:
         r["when"] = datetime.fromtimestamp(r["created_at"]).strftime("%d %b %Y %H:%M")
     members = storage.list_users() if auth.can(u, "source.grant") else []
-    from . import diff, schedule
+    from . import dashboard, diff, schedule
 
     done = [r for r in runs if r["status"] == "done"]
     change = None
@@ -2067,7 +2166,14 @@ def source_detail(request: Request, sid: str):
             change = diff.changes(
                 cur["report"], prev["report"] if prev and isinstance(prev.get("report"), dict) else None
             )
-    trend = [{"when": r["when"], "score": r.get("score"), "id": r["id"]} for r in reversed(done[:8])]
+    trend = []  # v3: areas met and open issues over the last 8 completed scans, not a score
+    for r in reversed(done[:8]):
+        t = {"when": r["when"], "score": r.get("score"), "id": r["id"], "areas_met": None}
+        try:
+            t.update(dashboard.areas_and_issues(_points(_tag(storage.get_scan(r["id"]))["report"] or {})))
+        except Exception:  # an unreadable old report is left out of the trend, never guessed
+            pass
+        trend.append(t)
     return page(
         request,
         "source.html",
@@ -2654,7 +2760,7 @@ def glossary(request: Request):
     _user(request)
     from . import vocab
 
-    return page(request, "glossary.html", terms=vocab.GLOSSARY)
+    return page(request, "glossary.html", terms=vocab.GLOSSARY + (vocab.SCORE_TERMS if SHOW_SCORE else []))
 
 
 # ---------------------------------------------------------------- demo website (brief §10), DPDP_DEMO_SITE=1 only
@@ -2765,6 +2871,7 @@ def register_page(request: Request, edit: str = ""):
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         problems=problems,
+        demo=_demo_loaded(request),
     )
 
 
@@ -2888,7 +2995,35 @@ def policy_page(request: Request):
         yesno=policy.YESNO,
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),
+        demo=_demo_loaded(request),
     )
+
+
+def _demo_loaded(request: Request) -> dict | None:
+    """The "Load demo data" result carried on the redirect: how many entries were filled and how many were kept."""
+    a, k = request.query_params.get("demo_added", ""), request.query_params.get("demo_kept", "")
+    return {"added": int(a), "kept": int(k)} if a.isdigit() and k.isdigit() else None
+
+
+def _load_demo(request: Request, part: str, replace: str):
+    from . import demo
+
+    u = _need(request, "register.edit")
+    res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
+    page_url = "/register" if part == "register" else "/policy"
+    return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
+
+
+@app.post("/register/demo")
+def register_demo(request: Request, replace: str = Form("")):
+    """Fill the register with the Academy demo values; existing entries are kept unless the person confirmed replace."""
+    return _load_demo(request, "register", replace)
+
+
+@app.post("/policy/demo")
+def policy_demo(request: Request, replace: str = Form("")):
+    """Fill the policy profile with the Academy demo values; saved sections are kept unless replace was confirmed."""
+    return _load_demo(request, "policy", replace)
 
 
 @app.post("/policy/{section}")

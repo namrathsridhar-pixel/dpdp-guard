@@ -14,6 +14,7 @@ def test_single_local_persona(tmp_path, monkeypatch):
     from dpdp_guard import app, storage
 
     with monkeypatch.context() as m:
+        m.setenv("DPDP_SINGLE_USER", "0")  # the local sign-in screen exists only with single-user mode off
         m.setenv("DPDP_LOCAL_LOGIN", "1")
         m.delenv("DPDP_DEMO_ROLES", raising=False)
         m.setenv("DPDP_DB", str(tmp_path / "workspace.db"))
@@ -26,7 +27,7 @@ def test_single_local_persona(tmp_path, monkeypatch):
                 client.post("/login/local", data={"role": role}, follow_redirects=False).headers["location"] == "/login"
             )
         page = client.post("/login/local", data={"role": "full"}).text
-        for label in ["Full access", "Test connection", "Schema only", "In-depth", "GitHub repo"]:
+        for label in ["Full access", "Test connection", "Schema only", "In-depth", "Code repository"]:
             assert label in page
         assert "Paperwork" not in page and "12 profile questions" not in page
         assert client.post("/database/test", data={"db_host": "invalid.example"}).status_code == 400

@@ -1,0 +1,30 @@
+"""File-reading worker for big repository scans: `python -m dpdp_guard.scanners.repo_worker`.
+
+It runs only this module, never the caller's script, so starting it is safe from any program on any OS. Input on
+stdin: one JSON object {"root": folder, "files": [path, ...]}. Output on stdout: one JSON line per file, in input
+order, holding what repo._analyse_file returns (masked evidence only: identifier values never leave the worker), or
+{"error": "<exception type>"} for a file that could not be analysed.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+
+def main() -> None:
+    from dpdp_guard.scanners.repo import _analyse_file
+
+    job = json.loads(sys.stdin.read() or "{}")
+    root = Path(job["root"])
+    out = sys.stdout
+    for f in job.get("files", []):
+        try:
+            res = _analyse_file(root, Path(f))
+        except Exception as e:  # reported to the scan, which then fails visibly
+            res = {"error": type(e).__name__}
+        out.write(json.dumps(res) + "\n")
+    out.flush()
+
+
+if __name__ == "__main__":
+    main()

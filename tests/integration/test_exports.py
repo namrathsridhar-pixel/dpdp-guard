@@ -15,9 +15,10 @@ def test_printable_report_opens_with_a_board_summary():
     r = run_scan(repo_url=str(ROOT / "demo/sample-app"), allow_local=True)
     html = render_html(r, printable=True)
     board = html.index("Board summary")
-    import re
 
-    assert board < html.index("How this score works") and re.search(r"Top \d risks? to act on", html)
+    assert board < html.index(
+        "Results by area"
+    )  # v3: the board leads, then the areas (no score panel) and re.search(r"Top \d risks? to act on", html)
     assert "until 13 May 2027" in html and "Areas of the Act and Rules" in html
     live = render_html(r, scan_id="x")
     assert "Do these first" in live and "Top 1 risk" not in live and "Areas of the Act and Rules" not in live
