@@ -25,7 +25,7 @@ python -m playwright install chromium
 DPDP_DEMO_SITE=1 DPDP_LOCAL_LOGIN=1 dpdp-guard demo seed --reset
 DPDP_DEMO_SITE=1 DPDP_LOCAL_LOGIN=1 python -m uvicorn dpdp_guard.app:app   # http://127.0.0.1:8000
 ```
-Windows PowerShell commands and a walk-through for each persona are in [`docs/demo-script.md`](docs/demo-script.md).
+Windows PowerShell commands and a walk-through for each persona are in [`docs/user/demo-script.md`](docs/user/demo-script.md).
 
 ## What it checks (rule pack 1.10.0: 54 checks, 52 legal requirements)
 The full map is in the app under **What we check**; accuracy per check is under **How we test**.
@@ -84,7 +84,7 @@ DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8766/ --out dpdp-rep
 CI release gate:
 ```bash
 dpdp-guard scan --repo . --mode standard                       # exit 1 Fail, 2 insufficient evidence, 0 Pass; writes report.sarif and summary.md
-dpdp-guard scan --repo . --changed-since origin/main           # pull requests: changed files only (docs/examples/github-pr-gate.yml)
+dpdp-guard scan --repo . --changed-since origin/main           # pull requests: changed files only (docs/user/examples/github-pr-gate.yml)
 ```
 
 ## Scan a database
@@ -151,7 +151,7 @@ Command line: `dpdp-guard scan --url https://example.in --mode standard --out re
 
 ## Accuracy and performance benchmarks
 
-Synthetic data only. See [docs/scanner-accuracy.md](docs/scanner-accuracy.md), [docs/scanner-performance.md](docs/scanner-performance.md) and [docs/scanner-limitations.md](docs/scanner-limitations.md).
+Synthetic data only. See [docs/dev/scanner-accuracy.md](docs/dev/scanner-accuracy.md), [docs/dev/scanner-performance.md](docs/dev/scanner-performance.md) and [docs/user/scanner-limitations.md](docs/user/scanner-limitations.md).
 
 ```bash
 python -m bench.accuracy --split all --modes quick,standard,deep

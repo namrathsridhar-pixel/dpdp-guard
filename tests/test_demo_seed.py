@@ -77,7 +77,7 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
 
 
 def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
-    """Viewer (docs/verification.md step 16): the demo shares the latest repository, database and, when the browser
+    """Viewer (docs/dev/verification.md step 16): the demo shares the latest repository, database and, when the browser
     is available, website-after-fix reports. A Viewer sees exactly those, read-only."""
     import sys
     storage, c, res, lines = seeded

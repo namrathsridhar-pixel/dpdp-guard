@@ -1,6 +1,6 @@
 """Sharing reports with viewers, public checks of third-party code, and where "Not compliant" comes from.
 
-Found on the laptop (docs/verification.md step 16, docs/real-world-validation.md):
+Found on the laptop (docs/dev/verification.md step 16, docs/dev/real-world-validation.md):
 - a Viewer saw nothing at all, because no report could be shared with them;
 - a New scan of frappe/hrms said "Not compliant in 3 of 9 areas" only because the Academy's data register and
   policy profile were compared with someone else's code.

@@ -428,7 +428,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         storage.set_shared(scan_id, True)
         storage.audit(actor, "scan.shared", scan_id, "Shared with viewers (demo seed)")
     say(f"Shared with viewers: {len(shared)} reports (latest repository, database and website after the fix)")
-    say("Done. Start the app with DPDP_DEMO_SITE=1 and open http://127.0.0.1:8000. See docs/demo-script.md.")
+    say("Done. Start the app with DPDP_DEMO_SITE=1 and open http://127.0.0.1:8000. See docs/user/demo-script.md.")
     if not secret:
         say("Add the Academy PostgreSQL password on the source 'Academy database (PostgreSQL)' (Settings → Password).")
     return {"sources": [site_before, site_after, repo_src, sqlite_src, pg_src], "products": [portal, records], "shared": shared}

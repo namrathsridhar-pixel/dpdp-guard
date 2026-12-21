@@ -5,12 +5,12 @@
 Branch `feat/product-v2`, pushed, then merged into `main` with a normal merge (owner approval, 20 Dec 2026; no PR).
 This session ran **on the owner's laptop**
 (`C:\Users\Namrath HS\Desktop\DPDP\dpdp-guard\dpdp-guard`), in a real headed Chromium. Phase 4 results are in
-`docs/verification.md` §2; the real-world scans are in `docs/real-world-validation.md`.
+`docs/dev/verification.md` §2; the real-world scans are in `docs/dev/real-world-validation.md`.
 
 ### Done this session
 | Item | Where |
 |---|---|
-| Phase 4 laptop verification: every step run in the browser, `remediation.sql` included | `docs/verification.md` §2 |
+| Phase 4 laptop verification: every step run in the browser, `remediation.sql` included | `docs/dev/verification.md` §2 |
 | Fix: a report compared itself with a scan in another mode of the same address ("Not comparable"); the baseline is now the same mode and, for a saved source, its own runs | `storage.previous_scan` |
 | Fix: links that start a file download (`.chm`, `.zip`, …) no longer count as failed page loads | `scanners/website.py` |
 | Fix: repository locations use forward slashes relative to the repo (Windows `app\models.py` broke GitHub links; Gitleaks paths kept the user's folder) | `scanners/repo.py` `_rel` |
@@ -29,9 +29,9 @@ This session ran **on the owner's laptop**
 | A typed New scan address of a saved source (same repository URL, or same website host; longest path wins, a tie matches none) is linked to that source and runs as an organisation scan, if the person may run that source. "Matched to saved source: <name>" on the progress page and the report; audited | `app.match_source`, `start`, `progress.html`, `report.html`, `tests/test_score_match.py` |
 
 ### Verified
-- Laptop, real Chromium: Phase 4 steps (see `docs/verification.md` §2), rescans of razorpay-python, frappe/hrms and
-  six websites; every Failed result reviewed by hand (`docs/real-world-validation.md`).
-- Tests on Windows: see `docs/verification.md` §4. Three tests were Windows-unsafe and were fixed: a file read
+- Laptop, real Chromium: Phase 4 steps (see `docs/dev/verification.md` §2), rescans of razorpay-python, frappe/hrms and
+  six websites; every Failed result reviewed by hand (`docs/dev/real-world-validation.md`).
+- Tests on Windows: see `docs/dev/verification.md` §4. Three tests were Windows-unsafe and were fixed: a file read
   without `encoding="utf-8"`, a symlink test that now skips when the account cannot create symlinks, and a POSIX
   file-mode check now skipped on Windows.
 - `python -m bench.accuracy --publish src/dpdp_guard/accuracy.json`: tuning and held-out unchanged, `realworld`
@@ -58,7 +58,7 @@ the score; typed addresses matched to saved sources. See "Done this session".)
 - Register and policy checks now count in the score of the organisation's own sources, so every demo score changed
   (Learner portal API 91 · B, after-fix website 83 · C, before-fix website Provisional 55, SQLite copy Provisional 72).
   Every demo source is "Not compliant" until REG-002, POL-005 and POL-006 are fixed, which the DPO walk-through does;
-  `docs/demo-script.md` is updated.
+  `docs/user/demo-script.md` is updated.
 
 ## Earlier handover: 2026-12-20 11:00 UTC
 
@@ -74,8 +74,8 @@ Branch `feat/product-v2`, pushed. Not merged; no PR. This session ran in the clo
 | 4. Connection page explains scheduled rescans need `DPDP_SCHEDULES=1` and how to set it (still opt-in) | `cb96e30` |
 | 5. CODE-SEC-004 back to Needs review; `syntax.PROMOTED` is empty until a blind test proves a signal | `9152b5d` |
 | 6. Full suite: **394 passed** (6 min) | (run on `219e1b7` + demo script) |
-| 8. `docs/demo-script.md` matches the app (scores, labels, Export menu, schedules note) | `90b65fc` |
-| 9. This handover and `docs/verification.md` | this commit |
+| 8. `docs/user/demo-script.md` matches the app (scores, labels, Export menu, schedules note) | `90b65fc` |
+| 9. This handover and `docs/dev/verification.md` | this commit |
 
 ### Verified
 - Tests: 394 passed in the container (20 Dec 2026 10:55 UTC).
@@ -184,7 +184,7 @@ latest `git log`; it also adds syntax-tree analysis and the speed test (item 12 
 4. **BigQuery and Snowflake design note**: `docs/strategy/bigquery-snowflake.md` (metadata via INFORMATION_SCHEMA, TABLESAMPLE / SAMPLE clauses, cost caps, service-account read roles). Size: small.
 5. **Schedules explained on the connection page**: say that rescans need `DPDP_SCHEDULES=1` and how to set it. File: `templates/source.html`. Size: small.
 6. **Page walk at 1280 and 768 px**: clutter, empty-state guidance, vocabulary; known issue: the home "Your sources" table shows the target instead of the source name. Files: `templates/index.html`, `dashboard.py`, others. Size: medium.
-7. **Demo script refresh**: `docs/demo-script.md` must match the app after items 2–6 (scores shift with the new checks: re-seed and re-read). Size: small.
+7. **Demo script refresh**: `docs/user/demo-script.md` must match the app after items 2–6 (scores shift with the new checks: re-seed and re-read). Size: small.
 8. **Blind set for the new syntax-tree checks**: the current blind set predates them; write a new one before judging them. File: `bench/blind.py`. Size: small.
 
 ### In progress
@@ -237,7 +237,7 @@ Then in the browser (http://127.0.0.1:8000): (1) home, Products, Policy profile 
 - **Repository:** https://github.com/namrathsridhar-pixel/dpdp-guard
 - **Working branch:** `feat/product-v2`, cut from `feat/criteria-report`. Not merged; nothing is pushed to `main`.
 - **Brief:** `specs/09-product-v2-brief.md`. Research: `specs/10-research.md`. Plan: `specs/11-plan.md`.
-- **Status:** see `docs/verification.md` for the pass/fail table against brief §13 and §14.
+- **Status:** see `docs/dev/verification.md` for the pass/fail table against brief §13 and §14.
 - **Owner's setup:** Windows PowerShell, portable PostgreSQL on port 55432 holding the Academy dataset.
 
 ## 1. What the product is
@@ -293,7 +293,7 @@ python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 |---|---|---|
 | Database | DB-CON-001 use after consent withdrawn (Academy: 857 rows), DB-RET-002 retention against the register, DB-INV-002 issued identifiers (Rule 14(5)); error tables are logs; parental-consent link across tables | `scanners/database.py`, `policy.py` |
 | Website | WEB-CON-007 withdrawal as easy as giving (Rule 3(c)(i)), WEB-CON-008 session recording on form pages, WEB-NOT-013 notice at collection, WEB-NOT-014 consent manager mention; own tracker database extended (no NC-licensed lists) | `scanners/website_rules.py`, `rulepack/dictionaries/website*.yaml` |
-| Repository | Honest "N of M files scanned"; PR mode `--changed-since`; `summary.md` for a PR comment; fix examples per language | `scanners/repo.py`, `report.py`, `rulepack/fixes.yaml`, `docs/examples/github-pr-gate.yml` |
+| Repository | Honest "N of M files scanned"; PR mode `--changed-since`; `summary.md` for a PR comment; fix examples per language | `scanners/repo.py`, `report.py`, `rulepack/fixes.yaml`, `docs/user/examples/github-pr-gate.yml` |
 | Score | Grade A–E from the same score; never a bare 0; cap reason; Provisional range; "How this score works" drawer; criterion scores; applies-from dates | `points.explain`, `criteria.py`, `_verdict.html` |
 | Vocabulary | One set of terms; glossary page; retired labels kept out by a test | `vocab.py`, `/glossary` |
 | Coverage | Every legal requirement mapped to website / repository / database / documents; validator rejects a rule whose duties cite a Rule when it cites none | `coverage.py`, `/what-we-check`, `packcheck.py` |
@@ -302,7 +302,7 @@ python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 | Sources | Owner, team, product, schedule, confirmed consent links, guided read-only setup SQL, diff since the last scan, trend | `diff.py`, `schedule.py`, `source.html` |
 | Readiness | Products page: readiness per product and organisation, top risks, countdown | `products.py`, `/products` |
 | UX | Home: readiness, three starts, what changed, onboarding checklist; report: top 3 actions; board PDF page; findings CSV | `index.html`, `_board.html` |
-| Demo | `dpdp-guard demo seed`: Academy Learning Platform, people in every role, 2 products, 5 sources, policy, 3 real back-dated scans per demo source | `demo.py`, `demo_site/`, `docs/demo-script.md` |
+| Demo | `dpdp-guard demo seed`: Academy Learning Platform, people in every role, 2 products, 5 sources, policy, 3 real back-dated scans per demo source | `demo.py`, `demo_site/`, `docs/user/demo-script.md` |
 
 ## 5. Rules that must hold
 
@@ -314,7 +314,7 @@ python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 
 ## 6. Open items
 
-See `docs/verification.md` (§3, "Not done"). In short: §14 verification on the owner's Windows machine has not been
+See `docs/dev/verification.md` (§3, "Not done"). In short: §14 verification on the owner's Windows machine has not been
 run, because this cloud session could not reach it. Also: syntax-tree analysis for JS/TS, Java and Go (Python only
 today); MongoDB and SQL Server scanning (SQL Server role SQL is provided, scanning is not); live streaming of findings
 during a scan.

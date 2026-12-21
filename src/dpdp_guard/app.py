@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from . import jobs, assurance, auth, engine, points, rulepack, storage, vault
 from .scanners.website import limits as _web_limits, safe_path
-from .report import STEPS, steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
+from .report import steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
 
 app = FastAPI(title="DPDP Guard")
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))

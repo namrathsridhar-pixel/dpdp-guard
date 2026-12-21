@@ -306,13 +306,8 @@ def delete_schedule(sid, actor):
     audit(actor, "schedule.delete", sid)
 
 
-def due_schedules(now=None):
-    with _lock:
-        return [dict(r) for r in db().execute("SELECT * FROM schedules WHERE next_at<=?", (now or time.time(),)).fetchall()]
 
 
-def mark_schedule_run(sid, scan_id, every_days):
-    _exec("UPDATE schedules SET next_at=?, last_scan_id=? WHERE id=?", (time.time() + every_days * 86400, scan_id, sid))
 
 
 def latest_scans_per_target():
@@ -679,14 +674,6 @@ def scans_for_source(source_id, limit=10):
             "WHERE source_id=? ORDER BY created_at DESC LIMIT ?", (source_id, limit)).fetchall()]
 
 
-def add_source_schedule(source_id, label, every_days, owner, org_id="default"):
-    sid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO schedules(id, repo_url, site_url, label, every_days, next_at, last_scan_id, created_by, created_at, "
-          "org_id, source_id, owner_uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-          (sid, "", "", label, every_days, time.time() + every_days * 86400, None, owner["name"], time.time(), org_id,
-           source_id, owner.get("id") or ""))
-    audit(owner["name"], "schedule.add", label, f"every {every_days} days")
-    return sid
 
 
 def scan_by_idem(key):

@@ -31,7 +31,7 @@ These were not edited: rule packs, the legal PDFs, test fixtures, demo sites, `b
 
 | File | Observation | Suggested action |
 |---|---|---|
-| `HANDOFF.md` | It describes the `feat/simple-scoring` era: 167 tests, a single score with the Good/Fair/Needs work labels, and scheduled scans. All of that has since changed. | Replace it with a pointer to `docs/implementation-status.md`, or archive it under `docs/`. |
+| `HANDOFF.md` | It describes the `feat/simple-scoring` era: 167 tests, a single score with the Good/Fair/Needs work labels, and scheduled scans. All of that has since changed. | Replace it with a pointer to `docs/dev/implementation-status.md`, or archive it under `docs/`. |
 | `action.yml` | The `fail-on` input defaults to `CRITICAL` and says "empty = never". Since model 4.0, an empty `fail-on` means the Release Gate decides (1 Fail, 2 insufficient evidence, 0 Pass). | Update the description, and consider defaulting to empty so the action follows the Release Gate. Add a `mode` input (`quick`, `standard`, `deep`). |
 | `tests/*.py` | Several tests still set `DPDP_SCHEDULER=0`, which the code no longer reads (scheduling was retired). | Remove it in a test clean-up. It is harmless. |
 | `pyproject.toml` | `pythonpath = ["src"]` makes pytest test the source tree even when a wheel is installed. | Keep it for development. CI that validates the built wheel should run with `-o pythonpath=`. |
