@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in DPDP Guard does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not paste personal data, secrets, connection strings or private URLs.**
+        Use synthetic examples. For a wrong finding on a rule, use the *False positive* template instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start with `scripts/demo.sh --reset`
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "e.g. 1.9.0 or a commit hash"
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, Linux, macOS, Docker, Hugging Face / Render]
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "e.g. 3.12"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output
+      description: Paste the traceback or error message, with any secrets removed.
+      render: text
