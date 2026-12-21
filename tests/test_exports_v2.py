@@ -1,10 +1,12 @@
 """Exports (brief §11): a board summary first in the printed report, findings as CSV, top actions in the live report."""
+
 import csv
 import io
 from pathlib import Path
 
-from dpdp_guard.report import render_html, run_scan
 from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
+
+from dpdp_guard.report import render_html, run_scan
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -14,6 +16,7 @@ def test_printable_report_opens_with_a_board_summary():
     html = render_html(r, printable=True)
     board = html.index("Board summary")
     import re
+
     assert board < html.index("How this score works") and re.search(r"Top \d risks? to act on", html)
     assert "until 13 May 2027" in html and "Areas of the Act and Rules" in html
     live = render_html(r, scan_id="x")
@@ -34,7 +37,14 @@ def test_findings_csv(env):
     assert rows[0][:4] == ["Check", "Title", "Result", "Severity"]
     by = {x[0]: x for x in rows[1:]}
     assert by["CODE-SEC-001"][2] == "Failed" and "app/main.py" in by["CODE-SEC-001"][6]
-    assert {x[2] for x in rows[1:]} <= {"Passed", "Failed", "Needs review", "Not tested", "Not applicable", "For information"}
+    assert {x[2] for x in rows[1:]} <= {
+        "Passed",
+        "Failed",
+        "Needs review",
+        "Not tested",
+        "Not applicable",
+        "For information",
+    }
     blob = res.content.decode("utf-8-sig")
     assert "4987 5632 1010" not in blob and "Pr0d-Xq9" not in blob  # seeded values never leave masked
     viewer = member(storage, "vik", ["viewer"])

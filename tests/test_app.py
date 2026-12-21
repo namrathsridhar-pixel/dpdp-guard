@@ -1,12 +1,14 @@
 import importlib
-import os
 
 
 def test_basic_auth(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_PASSWORD", "s3cret")
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     from fastapi.testclient import TestClient
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     c = TestClient(app_mod.app)

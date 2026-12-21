@@ -22,8 +22,9 @@ def test_file_progress_and_concurrent_credential_check(tmp_path, monkeypatch):
             analyzed.set()
 
     monkeypatch.setattr(repo, "run_gitleaks", check)
-    result = report.run_scan(str(tmp_path), allow_local=True, progress=stages.append,
-                             detail=detail, outcome=outcomes.__setitem__)
+    result = report.run_scan(
+        str(tmp_path), allow_local=True, progress=stages.append, detail=detail, outcome=outcomes.__setitem__
+    )
     assert result["meta"]["run_state"] == "complete"
     assert stages[:3] == report.REPO_STEPS
     assert all(outcomes[s] == "done" for s in stages[:3])
@@ -48,8 +49,17 @@ def test_term_index_preserves_dictionary_order():
         for token in ("_".join(term), "user_" + "_".join(term) + "_email", "phone_" + "_".join(term)):
             parts = repo.split_ident(token)
             expected = None
-            if (len(parts) <= 6 and "_".join(parts) not in classifier.ignore
-                    and not classifier.ignore_parts.intersection(parts)):
-                expected = next((cat for key, cat in classifier.terms
-                                 if any(parts[i:i+len(key)] == key for i in range(len(parts)))), None)
+            if (
+                len(parts) <= 6
+                and "_".join(parts) not in classifier.ignore
+                and not classifier.ignore_parts.intersection(parts)
+            ):
+                expected = next(
+                    (
+                        cat
+                        for key, cat in classifier.terms
+                        if any(parts[i : i + len(key)] == key for i in range(len(parts)))
+                    ),
+                    None,
+                )
             assert classifier.classify(token) == expected

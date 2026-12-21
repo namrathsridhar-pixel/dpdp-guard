@@ -1,4 +1,5 @@
 """Model 4.0 arithmetic: every acceptance example in spec §10 (T14), plus rounding, order and determinism."""
+
 import random
 from fractions import Fraction
 
@@ -31,7 +32,9 @@ def test_clean_manifest_17_checks_worth_84_and_7_inventory():
 def test_five_passed_eight_review_four_untested_equal_weights():
     xs = items(("Passed", 6, 5), ("Needs Review", 6, 8), ("Not Tested", 6, 4), ("Informational", 0, 7))
     A = points.assess_controls(xs)
-    assert A["coverage"] == 29 and A["limited"] and A["score"] == 99 and A["note"].startswith("Provisional")  # 5/17: shown as Provisional
+    assert (
+        A["coverage"] == 29 and A["limited"] and A["score"] == 99 and A["note"].startswith("Provisional")
+    )  # 5/17: shown as Provisional
     assert A["counts"] == {"passed": 5, "failed": 0, "review": 8, "untested": 4}
     assert (A["conclusive"], A["known"], A["lost"]) == (5, 17, 0)  # zero confirmed failures
     assert A["gate"]["status"] == "Insufficient evidence" and A["rating"] == "Limited assessment"
@@ -64,23 +67,45 @@ def test_six_known_passed_two_scope_facts_unresolved():
 
 def test_evidence_readiness_attestation_tracked_without_credit():
     """Owner decision 8: self-attestation is tracked separately and earns nothing until a policy is validated."""
-    report = {"obligations": [{"id": "X1", "check": "manual", "summary": "a", "evidence_weight": 10},
-                              {"id": "X2", "check": "manual", "summary": "b", "evidence_weight": 6}]}
-    items = list(points._manual(report, {"duties": {"X1": {"status": "Attested"}, "X2": {"status": "Needs evidence"}}}, {}))
+    report = {
+        "obligations": [
+            {"id": "X1", "check": "manual", "summary": "a", "evidence_weight": 10},
+            {"id": "X2", "check": "manual", "summary": "b", "evidence_weight": 6},
+        ]
+    }
+    items = list(
+        points._manual(report, {"duties": {"X1": {"status": "Attested"}, "X2": {"status": "Needs evidence"}}}, {})
+    )
     E = points.readiness(items)
     assert (E["earned"], E["total"], E["score"], E["attested"]) == (0, 16, 0, 1)
 
 
 def test_one_check_failing_on_five_forms_loses_its_weight_once(monkeypatch):
     from dpdp_guard import engine
-    rows = [{"page": f"https://acme.example/f{i}", "outcome": "Failed", "evidence": ["checked=true"],
-             "confidence": "High", "severity": "MAJOR", "observed": "Marketing box preselected", "expected": "Unticked"}
-            for i in range(5)]
+
+    rows = [
+        {
+            "page": f"https://acme.example/f{i}",
+            "outcome": "Failed",
+            "evidence": ["checked=true"],
+            "confidence": "High",
+            "severity": "MAJOR",
+            "observed": "Marketing box preselected",
+            "expected": "Unticked",
+        }
+        for i in range(5)
+    ]
     rules = {"WEB-CON-003": points.rulepack.load()["rules"]["WEB-CON-003"]}
     res = {"website": {"website": {"rules": {"WEB-CON-003": {"instances": rows}}}, "signals": []}}
     checks = engine._checks(res, rules, [], [])
-    p = points.compute({"model_version": points.VERSION, "rulepack_version": points.rulepack.load()["version"],
-                        "meta": {"run_state": "complete"}, "checks": checks})
+    p = points.compute(
+        {
+            "model_version": points.VERSION,
+            "rulepack_version": points.rulepack.load()["version"],
+            "meta": {"run_state": "complete"},
+            "checks": checks,
+        }
+    )
     assert (p["lost"], p["available"]) == (6, 6)  # one control, one weight
 
 
@@ -140,8 +165,17 @@ def test_rounding_half_up_and_cap_below_100():
     assert points.present(Fraction(89, 2)) == 45
 
 
-@pytest.mark.parametrize("cut,name", [(90, "Strong"), (Fraction(8999, 100), "Good"), (75, "Good"),
-                                      (60, "Needs improvement"), (40, "High risk"), (Fraction(3999, 100), "Critical attention")])
+@pytest.mark.parametrize(
+    "cut,name",
+    [
+        (90, "Strong"),
+        (Fraction(8999, 100), "Good"),
+        (75, "Good"),
+        (60, "Needs improvement"),
+        (40, "High risk"),
+        (Fraction(3999, 100), "Critical attention"),
+    ],
+)
 def test_rating_ladder_uses_exact_fractions(cut, name):
     assert points.rating(Fraction(cut)) == name
 
@@ -153,8 +187,9 @@ def test_order_independent_and_deterministic():
         ys = list(xs)
         random.Random(seed).shuffle(ys)
         again = points.assess_controls(ys)
-        assert {k: again[k] for k in ("score", "coverage", "rating", "gate", "earned", "available")} == \
-            {k: base[k] for k in ("score", "coverage", "rating", "gate", "earned", "available")}
+        assert {k: again[k] for k in ("score", "coverage", "rating", "gate", "earned", "available")} == {
+            k: base[k] for k in ("score", "coverage", "rating", "gate", "earned", "available")
+        }
         assert [i["rule_id"] for i in again["items"]] == [i["rule_id"] for i in base["items"]]
 
 
@@ -165,11 +200,21 @@ def test_escalation_is_reported_and_gain_uses_normal_weight():
 
 def test_broken_ordinary_link_keeps_run_complete_but_failed_notice_makes_it_partial():
     from dpdp_guard.scanners.website import run_state
+
     ok = {"url": "https://a.example/", "ok": True, "kind": "start", "path": "/"}
+
     def obs(*pages):
         return {"start": {"ok": True}, "pages": [ok, *pages], "journeys": {}, "scope": {"failed": len(pages)}}
-    dead = {"url": "https://a.example/hi/", "ok": False, "kind": "page", "path": "/hi/", "link_text": "Hindi",
-            "error_kind": "http_error", "status": 404}
+
+    dead = {
+        "url": "https://a.example/hi/",
+        "ok": False,
+        "kind": "page",
+        "path": "/hi/",
+        "link_text": "Hindi",
+        "error_kind": "http_error",
+        "status": 404,
+    }
     notice = {**dead, "path": "/privacy", "link_text": "Privacy policy"}
     slow = {**dead, "error_kind": "budget"}
     assert run_state(obs({**dead, "status": 500}))[0] == "Partial"  # a server error is a failed observation

@@ -1,4 +1,5 @@
 """Release tests from the external production review: a clean keyword/pattern scan is never proof."""
+
 from pathlib import Path
 
 import yaml
@@ -7,13 +8,25 @@ from dpdp_guard import assurance, engine, rulepack
 from dpdp_guard.report import run_scan
 
 ROOT = Path(__file__).resolve().parents[1]
-ALL_YES = {"in_scope": "yes", "sdf": "no", "children": "yes", "disability_guardian": "no", "sector": "ecommerce",
-           "users_in_india": "under_50_lakh", "processors": "yes", "consent_manager": "no", "transfers_abroad": "no",
-           "exemptions": "no", "research_only": "no", "state_or_notified": "no"}
+ALL_YES = {
+    "in_scope": "yes",
+    "sdf": "no",
+    "children": "yes",
+    "disability_guardian": "no",
+    "sector": "ecommerce",
+    "users_in_india": "under_50_lakh",
+    "processors": "yes",
+    "consent_manager": "no",
+    "transfers_abroad": "no",
+    "exemptions": "no",
+    "research_only": "no",
+    "state_or_notified": "no",
+}
 
 
 def test_consent_comment_does_not_prove_c7(tmp_path):
-    (tmp_path / "a").mkdir(); (tmp_path / "b").mkdir()
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
     (tmp_path / "a/mini.py").write_text("email = None\n")
     (tmp_path / "b/mini.py").write_text("email = None  # consent\n")
     a = assurance.assess(run_scan(repo_url=str(tmp_path / "a"), allow_local=True), ALL_YES)["duties"]["C7"]
@@ -42,7 +55,9 @@ def test_one_clean_keyword_check_proves_nothing():
 
 
 def test_rights_keyword_not_triggered_by_unrelated_wording():
-    words = yaml.safe_load((ROOT / "rulepack/dictionaries/website.yaml").read_text(encoding="utf-8"))["notice_phrases"]["WEB-NOT-004"]
+    words = yaml.safe_load((ROOT / "rulepack/dictionaries/website.yaml").read_text(encoding="utf-8"))["notice_phrases"][
+        "WEB-NOT-004"
+    ]
     assert not any(w in "use the correct browser version." for w in words)
 
 

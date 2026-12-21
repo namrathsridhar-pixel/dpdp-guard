@@ -1,11 +1,11 @@
 """Syntax-tree analysis beyond Python (brief §7, phase 1): JS/TS, Java and Go logs, weak hashing, routes and flows."""
-from pathlib import Path
 
 import pytest
 
 from dpdp_guard import rulepack
 from dpdp_guard.report import render_html, run_scan
-from dpdp_guard.scanners import repo as repo_mod, syntax
+from dpdp_guard.scanners import repo as repo_mod
+from dpdp_guard.scanners import syntax
 from dpdp_guard.scanners.repo import Classifier
 
 CLF = Classifier(rulepack.load()["pii"]).classify
@@ -29,7 +29,7 @@ function login(user) {
   localStorage.setItem('mobile', user.mobile);
 }"""
     r = syntax.analyse(".js", js, CLF)
-    assert [x["line"] for x in r["logs"]] == [5]          # not the comment, not masked, not plain text
+    assert [x["line"] for x in r["logs"]] == [5]  # not the comment, not masked, not plain text
     assert r["hashes"] and r["hashes"][0]["direct"]
     assert any(x["text"].startswith("POST /consent/withdraw") for x in r["routes"])
     sinks = {(f["field"], f["sink"]) for f in r["flows"]}
@@ -55,16 +55,17 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "web" / "auth.js").write_text(
         "const crypto = require('crypto');\nfunction save(password) { return crypto.createHash('md5').update(password).digest('hex'); }\n"
         "function track(user) { analytics.track('signup', { email: user.email }); }\n"
-        "// app.post('/consent/withdraw') is planned\n")
+        "// app.post('/consent/withdraw') is planned\n"
+    )
     return tmp_path
 
 
 def test_repo_scan_uses_the_tree_and_shows_flows(project):
     r = run_scan(repo_url=str(project), allow_local=True)
-    assert r["checks"]["CODE-SEC-004"]["outcome"] == "Needs Review"   # not promoted until a blind test proves it
+    assert r["checks"]["CODE-SEC-004"]["outcome"] == "Needs Review"  # not promoted until a blind test proves it
     assert not syntax.PROMOTED
     assert r["checks"]["CODE-TP-002"]["outcome"] == "Needs Review"
-    assert r["checks"]["CODE-CON-002"]["outcome"] != "Passed"           # a route in a comment proves nothing
+    assert r["checks"]["CODE-CON-002"]["outcome"] != "Passed"  # a route in a comment proves nothing
     assert r["stats"]["repo"]["syntax_parsed"] == {"javascript": 1}
     html = render_html(r, scan_id="x")
     assert "Data flows in code" in html and "email → analytics.track" in html and "web/auth.js" in html

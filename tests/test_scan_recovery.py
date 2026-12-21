@@ -1,6 +1,8 @@
 """Local failure paths for the scanner and report, with no GitHub requests."""
+
 import json
 from unittest.mock import Mock
+
 import pytest
 
 from dpdp_guard import report
@@ -8,13 +10,16 @@ from dpdp_guard.scanners import repo, website
 
 
 @pytest.mark.parametrize("mode", ["standard", "deep"])
-@pytest.mark.parametrize("stderr,expected", [
-    ("fatal: repository not found", "access denied"),
-    ("SSL certificate problem", "TLS"),
-    ("error: invalid path", "filename"),
-    ("Could not resolve host", "network"),
-    ("early EOF", "interrupted"),
-])
+@pytest.mark.parametrize(
+    "stderr,expected",
+    [
+        ("fatal: repository not found", "access denied"),
+        ("SSL certificate problem", "TLS"),
+        ("error: invalid path", "filename"),
+        ("Could not resolve host", "network"),
+        ("early EOF", "interrupted"),
+    ],
+)
 def test_clone_reason_is_actionable_and_redacted(monkeypatch, mode, stderr, expected):
     run = Mock(return_value=Mock(returncode=1, stderr=stderr + " secret-canary"))
     monkeypatch.setattr(repo.subprocess, "run", run)
@@ -43,6 +48,7 @@ def test_size_limit_report(tmp_path, monkeypatch):
 
 def test_page_changed_mid_inspection(monkeypatch):
     from playwright.sync_api import Error
+
     col = website.Collector("https://example.org")
     monkeypatch.setattr(col, "_inspect_page", Mock(side_effect=Error("secret-canary")))
     bad = col._visit(None, "https://example.org/info", {}, "link")
@@ -62,11 +68,15 @@ def test_browser_unavailable(monkeypatch):
 @pytest.mark.parametrize("mode", ["standard", "deep"])
 def test_real_git_clone_with_local_transport(monkeypatch, tmp_path, mode):
     import subprocess
+
     src = tmp_path / "fixture"
     src.mkdir()
     (src / "app.py").write_text("print('hello')")
-    for args in (["init", "-q"], ["add", "app.py"],
-                 ["-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "-qm", "fixture"]):
+    for args in (
+        ["init", "-q"],
+        ["add", "app.py"],
+        ["-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "-qm", "fixture"],
+    ):
         subprocess.run(["git", "-C", str(src), *args], check=True)
     url = "https://github.com/acme/demo"
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")

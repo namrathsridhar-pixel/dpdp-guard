@@ -3,23 +3,27 @@
 Covers AC-02, AC-03, AC-05, AC-06, AC-10, AC-11, AC-17, AC-19 and AC-20. Trackers are simulated by mapping the
 tracker host name to the local fixture server inside Chromium (DPDP_CHROMIUM_ARGS host-resolver rule).
 """
+
 import functools
 import http.server
 import importlib
+import json
 import socket
 import threading
 from pathlib import Path
 
 import pytest
 
-import json
 from dpdp_guard.scanners.website import scan_website
 
 FIX = Path(__file__).parent / "fixtures/website"
 
 
 def _port():
-    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
     return p
 
 
@@ -37,7 +41,8 @@ class Site:
 
             def do_POST(self):  # AC-12: the scanner must never submit a form
                 posts.append(self.path)
-                self.send_response(405); self.end_headers()
+                self.send_response(405)
+                self.end_headers()
 
             def do_GET(self):
                 path = self.path.split("?")[0]
@@ -52,7 +57,9 @@ class Site:
                     return
                 super().do_GET()
 
-        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), functools.partial(H, directory=str(directory)))
+        self.srv = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", self.port), functools.partial(H, directory=str(directory))
+        )
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = f"http://localhost:{self.port}/"
 
@@ -68,10 +75,13 @@ def local(monkeypatch):
     def make(directory, routes=None, tracker=True):
         s = Site(directory, routes)
         if tracker:
-            monkeypatch.setenv("DPDP_CHROMIUM_ARGS",
-                               f"--no-proxy-server||--host-resolver-rules=MAP www.google-analytics.com 127.0.0.1:{s.port}")
+            monkeypatch.setenv(
+                "DPDP_CHROMIUM_ARGS",
+                f"--no-proxy-server||--host-resolver-rules=MAP www.google-analytics.com 127.0.0.1:{s.port}",
+            )
         sites.append(s)
         return s
+
     yield make
     for s in sites:
         s.close()
@@ -89,8 +99,18 @@ def test_compliant_fixture_reject_accept_preferences(local):
     w = res["website"]
     assert w["run_state"] == "Completed" and w["schema"] == "website-v1"
     o = rules(res)
-    for rid in ("WEB-NOT-001", "WEB-NOT-003", "WEB-CON-001", "WEB-CON-002", "WEB-CON-003", "WEB-CON-004", "WEB-CON-005",
-                "WEB-CON-006", "WEB-DPO-001", "WEB-GRV-001"):
+    for rid in (
+        "WEB-NOT-001",
+        "WEB-NOT-003",
+        "WEB-CON-001",
+        "WEB-CON-002",
+        "WEB-CON-003",
+        "WEB-CON-004",
+        "WEB-CON-005",
+        "WEB-CON-006",
+        "WEB-DPO-001",
+        "WEB-GRV-001",
+    ):
         assert o[rid] == "Passed", (rid, o[rid])
     assert o["WEB-SEC-001"] == "Failed"  # the fixture is served over plain HTTP
     j = w["observations"]["journeys"]
@@ -126,7 +146,9 @@ def _many_pages(tmp_path, n):
     links = "".join(f'<a href="/p{i}.html">Page {i}</a> ' for i in range(1, n))
     (tmp_path / "index.html").write_text(f"<!doctype html><html lang=en><title>Home</title><body>{links}</body></html>")
     for i in range(1, n):
-        (tmp_path / f"p{i}.html").write_text(f"<!doctype html><html lang=en><title>P{i}</title><body>Page {i}</body></html>")
+        (tmp_path / f"p{i}.html").write_text(
+            f"<!doctype html><html lang=en><title>P{i}</title><body>Page {i}</body></html>"
+        )
     return tmp_path
 
 
@@ -144,8 +166,11 @@ def test_file_downloads_are_not_failed_page_attempts(local, tmp_path):
     aborted the navigation and counted as a network failure, so the scan ended partial with no score."""
     links = "".join(f'<a href="/ftp/help{i}.chm">Help {i}</a> ' for i in range(6)) + '<a href="/export.dat">Export</a>'
     (tmp_path / "index.html").write_text(f"<!doctype html><html lang=en><title>Home</title><body>{links}</body></html>")
-    attachment = (200, {"Content-Type": "application/octet-stream",
-                        "Content-Disposition": 'attachment; filename="export.dat"'}, "x" * 2048)
+    attachment = (
+        200,
+        {"Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="export.dat"'},
+        "x" * 2048,
+    )
     s = local(tmp_path, routes={"/export.dat": attachment}, tracker=False)
     res = scan_website(s.url)
     w = res["website"]
@@ -195,6 +220,7 @@ def test_redirect_outside_approved_hosts_is_not_the_intended_page(local, tmp_pat
 def test_repo_plus_failing_website_is_partial_ac20(monkeypatch):
     monkeypatch.setenv("DPDP_ALLOW_PRIVATE", "1")
     from dpdp_guard.report import exit_code, run_scan
+
     root = Path(__file__).resolve().parents[1]
     r = run_scan(str(root / "demo/sample-app"), site_url=f"http://localhost:{_port()}/", allow_local=True)
     assert r["meta"]["run_state"] == "partial" and r["score"] is None
@@ -204,12 +230,30 @@ def test_repo_plus_failing_website_is_partial_ac20(monkeypatch):
 
 
 def test_cli_exit_codes_ac19(local, tmp_path):
-    import subprocess, sys, os
+    import os
+    import subprocess
+    import sys
+
     s = local(FIX / "good")
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
-    run = lambda url, *extra: subprocess.run([sys.executable, "-m", "dpdp_guard.cli", "scan", "--url", url, "--out",
-                                              str(tmp_path / "o"), "--no-pdf", *extra], env=env, capture_output=True, text=True,
-                                             timeout=240)
+    run = lambda url, *extra: subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "dpdp_guard.cli",
+            "scan",
+            "--url",
+            url,
+            "--out",
+            str(tmp_path / "o"),
+            "--no-pdf",
+            *extra,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=240,
+    )
     ok = run(s.url, "--fail-on", "BLOCKER")  # this HTTP fixture has a Critical HTTP form
     assert run(s.url).returncode == 1  # default release gate
     assert ok.returncode == 0, ok.stdout + ok.stderr
@@ -222,14 +266,37 @@ def test_cli_exit_codes_ac19(local, tmp_path):
 
 def test_comparison_needs_the_page_rechecked_ac17():
     from dpdp_guard import engine
-    f = {"rule_id": "WEB-CON-004", "target": "website", "evidence": {"url": "https://acme.example/", "component": "service:X"}}
-    seen = {"website": {"inspected_paths": ["/"], "rules": {"WEB-CON-004": {"summary": {"outcome": "Passed"},
-            "instances": [{"page": "https://acme.example/", "component": "banner", "outcome": "Passed"}]}}}}
+
+    f = {
+        "rule_id": "WEB-CON-004",
+        "target": "website",
+        "evidence": {"url": "https://acme.example/", "component": "service:X"},
+    }
+    seen = {
+        "website": {
+            "inspected_paths": ["/"],
+            "rules": {
+                "WEB-CON-004": {
+                    "summary": {"outcome": "Passed"},
+                    "instances": [{"page": "https://acme.example/", "component": "banner", "outcome": "Passed"}],
+                }
+            },
+        }
+    }
     assert engine._website_rechecked(seen, f)
     lost = {"website": {"inspected_paths": ["/about"], "rules": seen["website"]["rules"]}}
     assert not engine._website_rechecked(lost, f)
-    untested = {"website": {"inspected_paths": ["/"], "rules": {"WEB-CON-004": {"summary": {"outcome": "Not Tested"},
-                "instances": [{"page": "https://acme.example/", "component": "banner", "outcome": "Not Tested"}]}}}}
+    untested = {
+        "website": {
+            "inspected_paths": ["/"],
+            "rules": {
+                "WEB-CON-004": {
+                    "summary": {"outcome": "Not Tested"},
+                    "instances": [{"page": "https://acme.example/", "component": "banner", "outcome": "Not Tested"}],
+                }
+            },
+        }
+    }
     assert not engine._website_rechecked(untested, f)
 
 
@@ -240,7 +307,10 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
     from fastapi.testclient import TestClient
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     calls = []
@@ -261,7 +331,13 @@ def test_field_errors_ac01(client):
 
 def test_idempotent_submit_and_settings_saved_ac03(client):
     c, storage, calls = client
-    data = {"mode": "website", "site_url": "example.com/shop#top", "idem": "k1", "page_limit": "5", "skip_preferences": "on"}
+    data = {
+        "mode": "website",
+        "site_url": "example.com/shop#top",
+        "idem": "k1",
+        "page_limit": "5",
+        "skip_preferences": "on",
+    }
     a = c.post("/scan", data=data, follow_redirects=False)
     b = c.post("/scan", data=data, follow_redirects=False)
     assert a.status_code == b.status_code == 303 and a.headers["location"] == b.headers["location"]
@@ -270,6 +346,7 @@ def test_idempotent_submit_and_settings_saved_ac03(client):
     row = storage.get_scan(sid)
     assert row["site_url"] == "https://example.com/shop"
     import json
+
     cfg = json.loads(row["config_version"])
     assert cfg["page_limit"] == 5 and cfg["preferences_journey"] is False and cfg["accept_journey"] is False
     assert c.get(f"/scan/{sid}/status").json().get("detail", "") == ""
@@ -277,6 +354,7 @@ def test_idempotent_submit_and_settings_saved_ac03(client):
 
 def test_viewer_cannot_start_website_scan_ac02(tmp_path, monkeypatch):
     from tests.test_rbac import SECRET, as_user, member  # noqa: F401
+
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
     monkeypatch.setenv("DPDP_OIDC_ISSUER", "https://sso.example.in/realms/dpdp")
@@ -284,10 +362,13 @@ def test_viewer_cannot_start_website_scan_ac02(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_OIDC_CLIENT_SECRET", "test-secret")
     monkeypatch.setenv("DPDP_SESSION_SECRET", SECRET)
     monkeypatch.setenv("DPDP_SESSION_HTTPS_ONLY", "0")
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     from fastapi.testclient import TestClient
+
     env = (TestClient, app_mod.app, storage)
     member(storage, "asha", [])  # first member becomes Admin
     v = member(storage, "vik", ["viewer"])
@@ -300,8 +381,11 @@ def test_ac07_inline_notice_pdf_and_unrelated_long_page(local, tmp_path):
     (tmp_path / "index.html").write_text(
         "<!doctype html><html lang=en><title>Home</title><body><a href='/notice.pdf'>Privacy policy (PDF)</a> "
         "<a href='/about.html'>About us</a><form method=post action='/join'><label>Email <input type=email name=email></label>"
-        "<p>We use your email address only to send the newsletter you ask for.</p><button>Join</button></form></body></html>")
-    (tmp_path / "about.html").write_text("<!doctype html><html lang=en><title>About</title><body>" + "We love tea. " * 400 + "</body></html>")
+        "<p>We use your email address only to send the newsletter you ask for.</p><button>Join</button></form></body></html>"
+    )
+    (tmp_path / "about.html").write_text(
+        "<!doctype html><html lang=en><title>About</title><body>" + "We love tea. " * 400 + "</body></html>"
+    )
     s = local(tmp_path, {"/notice.pdf": (404, {"Content-Type": "application/pdf"}, "")}, tracker=False)
     res = scan_website(s.url)
     docs = res["website"]["observations"]["notice_docs"]
@@ -324,29 +408,37 @@ def test_ac04_invalid_certificate_never_passes_transport(local, tmp_path):
 
 def _pdf(text: str) -> bytes:
     """A minimal valid one-page PDF with real text (no external library)."""
-    lines = [text[i:i + 90] for i in range(0, len(text), 90)]
+    lines = [text[i : i + 90] for i in range(0, len(text), 90)]
     ops = "BT /F1 9 Tf 40 800 Td 11 TL " + " ".join(f"({l.replace('(', '').replace(')', '')}) '" for l in lines) + " ET"
-    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-            f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
     out, offs = b"%PDF-1.4\n", []
     for i, o in enumerate(objs, 1):
         offs.append(len(out))
         out += f"{i} 0 obj\n{o}\nendobj\n".encode()
     xref = len(out)
-    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010} 00000 n \n".encode() for o in offs)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(
+        f"{o:010} 00000 n \n".encode() for o in offs
+    )
     out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
     return out
 
 
 def test_pdf_privacy_notice_is_read_locally_and_bounded(local, tmp_path):
     import shutil
+
     root = tmp_path / "site"
     shutil.copytree(FIX / "good", root)
     html = (root / "index.html").read_text().replace('href="/privacy.html"', 'href="/privacy.pdf"')
     (root / "index.html").write_text(html)
     notice = (root / "privacy.html").read_text()
     import re as _re
+
     words = _re.sub(r"<[^>]+>", " ", notice)
     (root / "privacy.pdf").write_bytes(_pdf(" ".join(words.split())))
     (root / "scan.pdf").write_bytes(b"%PDF-1.4\n%%EOF")
@@ -358,4 +450,5 @@ def test_pdf_privacy_notice_is_read_locally_and_bounded(local, tmp_path):
     rules = {rid: g["summary"]["outcome"] for rid, g in res["website"]["rules"].items()}
     assert rules["WEB-NOT-001"] == "Passed" and rules["WEB-NOT-003"] in ("Passed", "Needs Review")
     from dpdp_guard.scanners.website import pdf_text
+
     assert pdf_text(b"%PDF-1.4\n%%EOF")[2] and pdf_text(b"not a pdf")[2]  # unreadable: a reason, never text

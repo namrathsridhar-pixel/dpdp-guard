@@ -15,4 +15,3 @@
 <p class="small muted">DPDP Rules, 2025 (Rule 1). {% if pts.to_fix or pts.to_review %}This website has {{ pts.to_fix }} failed check{{ 's' if pts.to_fix != 1 }} and {{ pts.to_review }} that need{{ '' if pts.to_review != 1 else 's' }} review before then.{% else %}Nothing open on this website.{% endif %}</p>
 <div class="dl-all">{% for d in deadlines %}<span class="dl-chip{{ ' past' if d.days < 0 }}">{{ d.label }} · {{ d.duties }} requirement{{ '' if d.duties == 1 else 's' }} · {% if d.days < 0 %}in force{% else %}{{ d.days }} days left{% endif %}</span>{% endfor %}</div></div>
 </div>{% endif %}
-

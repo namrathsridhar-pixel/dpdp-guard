@@ -1,4 +1,5 @@
 """Regression gate on the labelled corpus (owner brief §8). Fails if accuracy or privacy regress."""
+
 import json
 from pathlib import Path
 
@@ -18,9 +19,10 @@ def test_corpus_meets_targets_with_no_leaks_false_passes_or_duplicates():
             assert m["precision"] >= 0.97, (rid, m)
     # the report shown in the app ("How we test") is this run, not an older one
     doc = json.loads(PUBLISHED.read_text())
-    blind = doc.pop("blind", None)
-    assert doc == json.loads(json.dumps(published(s))), \
+    doc.pop("blind", None)  # the blind result is measured once and kept as published
+    assert doc == json.loads(json.dumps(published(s))), (
         "Refresh it: python -m bench.accuracy --publish src/dpdp_guard/accuracy.json"
+    )
     assert o["leaks"] == 0 and o["false_pass"] == 0 and o["duplicates"] == 0
     for split in ("dev", "heldout"):
         assert s["split"][split]["precision"] >= 0.95, (split, s["split"][split])
@@ -36,6 +38,7 @@ def test_blind_set_is_published_as_measured():
     """The blind set (bench/blind.py) is run once per release; its result is stored with its date and commit."""
     from bench.blind import BLIND_SECTORS, scenarios
     from bench.corpus import SECTORS
+
     b = json.loads(PUBLISHED.read_text())["blind"]
     assert b["overall"]["n"] == len(scenarios()) >= 100 and b["measured_on"] and b["commit"]
     assert not set(BLIND_SECTORS) & set(SECTORS["dev"] + SECTORS["heldout"])  # new sectors only

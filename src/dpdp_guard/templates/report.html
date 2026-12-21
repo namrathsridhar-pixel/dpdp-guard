@@ -315,6 +315,6 @@ a.rowlink{color:var(--ink);font-weight:500}
   dlg?.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   document.getElementById('dprev')?.addEventListener('click', () => { const l = visible(); if (cur > 0) open(l[cur - 1].dataset.rid); });
   document.getElementById('dnext')?.addEventListener('click', () => { const l = visible(); if (cur < l.length - 1) open(l[cur + 1].dataset.rid); });
-  
+
 })();
 </script>{% endif %}{% endblock %}

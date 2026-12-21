@@ -1,4 +1,5 @@
 """Identifier detection (Presidio + phonenumbers) and masking."""
+
 from dpdp_guard.masking import mask_text, mask_value
 from dpdp_guard.validators import find_identifiers
 
@@ -36,12 +37,16 @@ def test_new_indian_ids_need_context():
 
 
 def test_plain_code_has_no_identifiers():
-    for line in ['const PANEL_HEIGHT = 1234', 'logger.info("user %s", user.id)', 'print(123456789012)',
-                 'version = "2026-12-17"']:
+    for line in [
+        "const PANEL_HEIGHT = 1234",
+        'logger.info("user %s", user.id)',
+        "print(123456789012)",
+        'version = "2026-12-17"',
+    ]:
         assert not cats(line, include_mask_only=True), line
 
 
 def test_masking():
     assert mask_value("4987 5632 1010") == "XXXXXXXX1010"
-    out = mask_text('send to a.b@example.com, aadhaar 4987 5632 1010, gst 27AAPFU0939F1ZV')
+    out = mask_text("send to a.b@example.com, aadhaar 4987 5632 1010, gst 27AAPFU0939F1ZV")
     assert "example.com" not in out and "4987 5632" not in out and "27AAPFU0939" not in out

@@ -1,8 +1,11 @@
 """Loads the versioned rule pack (obligations, rules, dictionaries)."""
+
+import os
 from functools import lru_cache
 from pathlib import Path
-import os
+
 import yaml
+
 
 def _root() -> Path:
     """Rule pack location: DPDP_RULEPACK, else the source checkout, else the copy bundled in the installed package."""
@@ -17,10 +20,12 @@ ROOT = _root()
 
 @lru_cache
 def load():
+    """Load and validate the bundled rule pack (cached)."""
     y = lambda p: yaml.safe_load((ROOT / p).read_text(encoding="utf-8"))
     rules = y("rules.yaml")["rules"]
     ob = y("obligations.yaml")
     from .packcheck import PackError, validate
+
     ids = [r.get("id") for r in rules]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     version = (ROOT / "VERSION").read_text().strip()

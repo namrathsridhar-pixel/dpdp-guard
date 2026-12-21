@@ -1,9 +1,10 @@
-from test_rbac import env  # noqa: F401
 import json
 from pathlib import Path
 
-from dpdp_guard.scanners.website import build_result
+from test_rbac import env  # noqa: F401
+
 from dpdp_guard import report
+from dpdp_guard.scanners.website import build_result
 
 
 def sample():
@@ -12,8 +13,9 @@ def sample():
 
 
 def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
+    from test_rbac import as_user, member
+
     from dpdp_guard import app
-    from test_rbac import member, as_user
 
     storage = env[2]
     admin = member(storage, "asha", [])

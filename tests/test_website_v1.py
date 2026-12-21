@@ -3,6 +3,7 @@
 Every rule has a positive, a negative and an indeterminate fixture. All fixtures are derived from one recorded
 observation of the local fixture site (tests/fixtures/website/good), so no public site is contacted.
 """
+
 import copy
 import json
 import re
@@ -11,8 +12,14 @@ from pathlib import Path
 import pytest
 
 from dpdp_guard.scanners import website_rules as wr
-from dpdp_guard.scanners.website import (build_result, destination_decision, ip_is_public, persistable, prepare_url,
-                                         run_state)
+from dpdp_guard.scanners.website import (
+    build_result,
+    destination_decision,
+    ip_is_public,
+    persistable,
+    prepare_url,
+    run_state,
+)
 
 BASE = json.loads((Path(__file__).parent / "fixtures/website/obs_good.json").read_text())
 NOTICE = BASE["notice_docs"][0]["text"]
@@ -40,8 +47,14 @@ def outcome(o, rid):
 
 
 def svc(name="Google Analytics", cat="analytics", phase="before_choice"):
-    return {"name": name, "host": "www.google-analytics.com", "category": cat, "phase": phase,
-            "page": "https://acme.example/", "completed": True}
+    return {
+        "name": name,
+        "host": "www.google-analytics.com",
+        "category": cat,
+        "phase": phase,
+        "page": "https://acme.example/",
+        "completed": True,
+    }
 
 
 # ---------------------------------------------------------------- AC-14: every rule, three fixtures
@@ -57,20 +70,24 @@ def test_baseline_every_rule_has_a_result_and_passes_or_is_informational():
 
 
 def test_sec001_https():
-    o = obs(); o["start"]["https"] = False
+    o = obs()
+    o["start"]["https"] = False
     r = wr.evaluate(o)["rules"]["WEB-SEC-001"]
     assert r["summary"]["outcome"] == "Failed" and r["summary"]["severity"] == "MAJOR"
-    o = obs(); o["pages"][3]["forms"][0]["action_scheme"] = "http"
+    o = obs()
+    o["pages"][3]["forms"][0]["action_scheme"] = "http"
     r = wr.evaluate(o)["rules"]["WEB-SEC-001"]
     assert r["summary"]["outcome"] == "Failed" and r["summary"]["severity"] == "CRITICAL"
     assert "configured, not submitted" in r["instances"][-1]["observed"]
 
 
 def test_sec002_headers():
-    o = obs(); o["pages"][0]["headers"] = {"strict-transport-security": ""}
+    o = obs()
+    o["pages"][0]["headers"] = {"strict-transport-security": ""}
     inst = wr.evaluate(o)["rules"]["WEB-SEC-002"]["instances"][0]
     assert inst["outcome"] == "Failed" and "content-security-policy" in inst["observed"]
-    o = obs(); o["pages"][0]["headers"]["x-frame-options"] = "DENY"
+    o = obs()
+    o["pages"][0]["headers"]["x-frame-options"] = "DENY"
     del o["pages"][0]["headers"]["content-security-policy"]
     assert "x-frame-options" not in wr.evaluate(o)["rules"]["WEB-SEC-002"]["instances"][0]["observed"]
 
@@ -80,7 +97,8 @@ def test_not001_notice_presence():
     for p in o["pages"]:
         p["kind"] = "page" if p["kind"] != "start" else "start"
     assert outcome(o, "WEB-NOT-001") in ("Failed", "Needs Review")
-    o = obs(); o["notice_docs"] = [o["notice_docs"][1]]  # only an inline form notice
+    o = obs()
+    o["notice_docs"] = [o["notice_docs"][1]]  # only an inline form notice
     assert outcome(o, "WEB-NOT-001") in ("Passed", "Needs Review")
 
 
@@ -95,13 +113,16 @@ def test_not002_reconciliation_ws07():
     assert any(i["outcome"] == "Passed" and i["component"].endswith(":email") for i in r["instances"])
 
 
-@pytest.mark.parametrize("rid, sentence, generic", [
-    ("WEB-NOT-003", r"withdraw", "You can change your choices whenever you like."),
-    ("WEB-DPO-001", r"officer|dpo", "Contact us with questions."),
-    ("WEB-GRV-001", r"grievance", "Contact us with complaints."),
-    ("WEB-NOT-005", r"board", "You may escalate a complaint."),
-    ("WEB-DPR-004", r"nominate", "Your rights are described here."),
-])
+@pytest.mark.parametrize(
+    "rid, sentence, generic",
+    [
+        ("WEB-NOT-003", r"withdraw", "You can change your choices whenever you like."),
+        ("WEB-DPO-001", r"officer|dpo", "Contact us with questions."),
+        ("WEB-GRV-001", r"grievance", "Contact us with complaints."),
+        ("WEB-NOT-005", r"board", "You may escalate a complaint."),
+        ("WEB-DPR-004", r"nominate", "Your rights are described here."),
+    ],
+)
 def test_notice_statements_positive_negative_indeterminate(rid, sentence, generic):
     assert outcome(obs(), rid) == "Passed"
     # negative: a fully read English linked notice without the statement
@@ -134,12 +155,15 @@ def test_not006_language():
 
 
 def test_con001_before_choice():
-    o = obs(); o["journeys"]["before_choice"]["services"] = [svc()]
+    o = obs()
+    o["journeys"]["before_choice"]["services"] = [svc()]
     r = wr.evaluate(o)["rules"]["WEB-CON-001"]
     assert r["summary"]["outcome"] == "Failed" and r["instances"][0]["evidence"]
-    o = obs(); o["journeys"]["before_choice"]["services"] = [svc("Google Tag Manager", "unclassified")]
+    o = obs()
+    o["journeys"]["before_choice"]["services"] = [svc("Google Tag Manager", "unclassified")]
     assert outcome(o, "WEB-CON-001") == "Needs Review"
-    o = obs(); o["journeys"]["before_choice"] = {"state": "error", "reason": "timeout"}
+    o = obs()
+    o["journeys"]["before_choice"] = {"state": "error", "reason": "timeout"}
     assert outcome(o, "WEB-CON-001") in ("Not Tested", "Error")
 
 
@@ -152,25 +176,31 @@ def test_con002_interface():
 
 
 def test_con003_preselected_consent_ac11():
-    o = obs(); o["pages"][3]["forms"][0]["checkboxes"] = [{"label": "I agree to receive marketing messages", "checked": True}]
+    o = obs()
+    o["pages"][3]["forms"][0]["checkboxes"] = [{"label": "I agree to receive marketing messages", "checked": True}]
     assert outcome(o, "WEB-CON-003") == "Failed"
-    o = obs(); o["pages"][3]["forms"][0]["checkboxes"] = [{"label": "Remember me", "checked": True}]
+    o = obs()
+    o["pages"][3]["forms"][0]["checkboxes"] = [{"label": "Remember me", "checked": True}]
     assert outcome(o, "WEB-CON-003") == "Not Applicable"  # an unrelated box is not a consent control
     assert outcome(obs(), "WEB-CON-003") == "Passed"
 
 
 def test_con004_reject_journey_ac10():
-    o = obs(); o["journeys"]["reject"]["services"] = [svc(phase="reload")]
+    o = obs()
+    o["journeys"]["reject"]["services"] = [svc(phase="reload")]
     r = wr.evaluate(o)["rules"]["WEB-CON-004"]
     assert r["summary"]["outcome"] == "Failed" and r["instances"][0]["journey"]
-    o = obs(); o["journeys"]["reject"] = {"state": "error", "reason": "Reject control not found"}
+    o = obs()
+    o["journeys"]["reject"] = {"state": "error", "reason": "Reject control not found"}
     assert outcome(o, "WEB-CON-004") in ("Not Tested", "Error")
-    o = obs(); o["journeys"]["reject"]["confirmed"] = False
+    o = obs()
+    o["journeys"]["reject"]["confirmed"] = False
     assert outcome(o, "WEB-CON-004") == "Needs Review"
 
 
 def test_con005_reject_parity():
-    o = obs(); o["banner"]["buttons"] = ["accept all", "manage preferences"]
+    o = obs()
+    o["banner"]["buttons"] = ["accept all", "manage preferences"]
     o["journeys"]["reject"] = {"state": "not_run", "reason": "Reject control not found"}
     assert outcome(o, "WEB-CON-005") == "Passed"  # refusal reachable through the saved preferences panel
     o["journeys"]["preferences"]["categories"] = [{"label": "strictly necessary", "initial": True, "necessary": True}]
@@ -180,16 +210,26 @@ def test_con005_reject_parity():
 
 
 def test_con006_preferences():
-    o = obs(); o["journeys"]["preferences"]["categories"][0]["initial"] = True
+    o = obs()
+    o["journeys"]["preferences"]["categories"][0]["initial"] = True
     assert outcome(o, "WEB-CON-006") == "Failed"
-    o = obs(); o["journeys"]["preferences"] = {"state": "not_run", "reason": "disabled"}
+    o = obs()
+    o["journeys"]["preferences"] = {"state": "not_run", "reason": "disabled"}
     assert outcome(o, "WEB-CON-006") in ("Not Tested", "Informational")
 
 
 def test_informational_rules_never_fail():
     o = with_notice("Privacy notice")
     r = wr.evaluate(o)["rules"]
-    for rid in ("WEB-NOT-007", "WEB-NOT-008", "WEB-NOT-009", "WEB-NOT-010", "WEB-NOT-011", "WEB-NOT-012", "WEB-INV-001"):
+    for rid in (
+        "WEB-NOT-007",
+        "WEB-NOT-008",
+        "WEB-NOT-009",
+        "WEB-NOT-010",
+        "WEB-NOT-011",
+        "WEB-NOT-012",
+        "WEB-INV-001",
+    ):
         assert r[rid]["summary"]["outcome"] in ("Informational", "Not Applicable", "Not Tested"), rid
 
 
@@ -211,7 +251,7 @@ def test_low_confidence_cannot_fail_ac09():
 
 
 def test_passed_requires_evidence_and_na_requires_reason():
-    base = {k: "x" for k in wr.REQUIRED_FIELDS}
+    base = dict.fromkeys(wr.REQUIRED_FIELDS, "x")
     with pytest.raises(ValueError):
         wr.validate({**base, "outcome": "Passed", "evidence": [], "confidence": "High"})
     with pytest.raises(ValueError):
@@ -219,7 +259,8 @@ def test_passed_requires_evidence_and_na_requires_reason():
 
 
 def test_only_failed_reach_engine_and_untested_are_skipped():
-    o = obs(); o["journeys"]["before_choice"]["services"] = [svc()]
+    o = obs()
+    o["journeys"]["before_choice"]["services"] = [svc()]
     o["journeys"]["reject"] = {"state": "error", "reason": "timeout"}
     res = wr.evaluate(o)
     sig, skipped = wr.to_engine(res, o)
@@ -228,22 +269,33 @@ def test_only_failed_reach_engine_and_untested_are_skipped():
 
 
 def test_start_page_error_makes_every_rule_error_and_run_failed_ac06():
-    o = obs(); o["start"] = {"url": "https://acme.example/", "ok": False, "error": "timeout", "error_kind": "timeout", "https": True}
-    o["pages"][0]["ok"] = False; o["pages"][0]["error_kind"] = "timeout"
+    o = obs()
+    o["start"] = {
+        "url": "https://acme.example/",
+        "ok": False,
+        "error": "timeout",
+        "error_kind": "timeout",
+        "https": True,
+    }
+    o["pages"][0]["ok"] = False
+    o["pages"][0]["error_kind"] = "timeout"
     r = wr.evaluate(o)
     assert {x["summary"]["outcome"] for x in r["rules"].values()} == {"Error"}
     assert run_state(o)[0] == "Failed"
 
 
 def test_secondary_failure_is_partial_ac06():
-    o = obs(); o["pages"][2].update(ok=False, error="HTTP 500", error_kind="http_error")
-    o["scope"]["failed"] = 1; o["scope"]["inspected"] = 3
+    o = obs()
+    o["pages"][2].update(ok=False, error="HTTP 500", error_kind="http_error")
+    o["scope"]["failed"] = 1
+    o["scope"]["inspected"] = 3
     assert run_state(o)[0] == "Partial"
 
 
 # ---------------------------------------------------------------- AC-18: minimum evidence only
 def test_persisted_section_has_no_page_text_or_query_strings():
-    o = obs(); o["pages"][1]["text"] = "Call 9876543210 or mail a.b@example.com"
+    o = obs()
+    o["pages"][1]["text"] = "Call 9876543210 or mail a.b@example.com"
     res = build_result(o, "test")
     blob = json.dumps(res["website"])
     assert NOTICE[40:120] not in blob and "9876543210" not in blob and "a.b@example.com" not in blob
@@ -260,16 +312,38 @@ def test_excerpt_masks_personal_values():
 # ---------------------------------------------------------------- AC-01 / AC-04: URL and destination checks
 def test_prepare_url_ac01():
     assert prepare_url("example.com/about#team") == "https://example.com/about"
-    assert prepare_url("http://example.com") .startswith("http://example.com")
-    for bad in ("ftp://example.com", "https://user:pw@example.com", "exa mple.com", "https://example.com/?token=abc",
-                "https://example.com/?password=x", "javascript:alert(1)", "nodot"):
+    assert prepare_url("http://example.com").startswith("http://example.com")
+    for bad in (
+        "ftp://example.com",
+        "https://user:pw@example.com",
+        "exa mple.com",
+        "https://example.com/?token=abc",
+        "https://example.com/?password=x",
+        "javascript:alert(1)",
+        "nodot",
+    ):
         with pytest.raises(ValueError):
             prepare_url(bad)
     assert prepare_url("https://example.com/?page=2")  # harmless query accepted for navigation
 
 
-@pytest.mark.parametrize("ip", ["127.0.0.1", "10.0.0.5", "172.16.1.1", "192.168.1.1", "169.254.169.254", "0.0.0.0",
-                                "100.64.0.1", "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254"])
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "127.0.0.1",
+        "10.0.0.5",
+        "172.16.1.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "0.0.0.0",
+        "100.64.0.1",
+        "::1",
+        "fe80::1",
+        "fc00::1",
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.169.254",
+    ],
+)
 def test_private_and_metadata_addresses_blocked_ac04(ip):
     assert not ip_is_public(ip)
 
@@ -289,6 +363,7 @@ def test_destination_decision_ac04(monkeypatch):
 # ---------------------------------------------------------------- catalogue validation (CI)
 def test_rule_catalogue_is_consistent():
     import yaml
+
     root = Path(__file__).resolve().parents[1] / "rulepack"
     rules = yaml.safe_load((root / "rules.yaml").read_text())["rules"]
     obligations = {o["id"] for o in yaml.safe_load((root / "obligations.yaml").read_text())["obligations"]}
@@ -307,6 +382,7 @@ def test_rule_catalogue_is_consistent():
 
 def test_exports_carry_website_section_without_page_text():
     from dpdp_guard.report import public_json
+
     res = build_result(obs(), "test")
     rep = {"findings": [], "website": res["website"], "inventory": {"website": res["inventory"]}}
     out = json.dumps(public_json(rep))
@@ -319,16 +395,22 @@ def test_ac08_word_traps_do_not_change_outcomes():
     correct = wr.evaluate(with_notice("Privacy notice\nUse the correct browser version."))["rules"]["WEB-NOT-004"]
     assert [i["outcome"] for i in latest["instances"]] == [i["outcome"] for i in correct["instances"]]
     assert correct["summary"]["outcome"] != "Passed"
-    o = with_notice("Privacy notice\nWe collect data for a purpose."); o["notice_docs"][1]["text"] = ""
+    o = with_notice("Privacy notice\nWe collect data for a purpose.")
+    o["notice_docs"][1]["text"] = ""
     r = wr.evaluate(o)["rules"]["WEB-NOT-002"]
     assert r["summary"]["outcome"] != "Passed" and not any(i["outcome"] == "Passed" for i in r["instances"])
 
 
 def test_ac09_category_specific_matching():
-    o = with_notice("Privacy notice\nWe use your email address to deliver your orders. We use your contact information to reach you.")
+    o = with_notice(
+        "Privacy notice\nWe use your email address to deliver your orders. We use your contact information to reach you."
+    )
     o["notice_docs"][1]["text"] = ""
-    got = {i["component"].split(":")[-1]: i["outcome"] for i in wr.evaluate(o)["rules"]["WEB-NOT-002"]["instances"]
-           if i["component"].startswith("form:")}
+    got = {
+        i["component"].split(":")[-1]: i["outcome"]
+        for i in wr.evaluate(o)["rules"]["WEB-NOT-002"]["instances"]
+        if i["component"].startswith("form:")
+    }
     assert got["email"] == "Passed" and got["phone"] == "Needs Review" and got["name"] == "Needs Review"
 
 
@@ -341,7 +423,8 @@ def test_ac13_generic_contact_and_nominee_keyword_do_not_prove():
 
 
 def test_empty_notice_text_never_breaks_evaluation():
-    o = obs(); o["notice_docs"][1]["text"] = "  "
+    o = obs()
+    o["notice_docs"][1]["text"] = "  "
     assert outcome(o, "WEB-NOT-001") == "Passed"
 
 
@@ -351,10 +434,12 @@ def web_report(monkeypatch):
     import dpdp_guard.report as report
 
     def fake(url, detail, settings):
-        o = obs(); o["journeys"]["before_choice"]["services"] = [svc()]
+        o = obs()
+        o["journeys"]["before_choice"]["services"] = [svc()]
         o["banner"]["buttons"] = ["<script>alert(1)</script>", "reject all"]
         o["pages"][3]["forms"][0]["action_scheme"] = "http"  # Critical
         return build_result(o, "test")
+
     monkeypatch.setattr(report, "scan_website", fake)
     return report, report.run_scan(site_url="https://acme.example/")
 

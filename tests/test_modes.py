@@ -1,8 +1,7 @@
 """Quick, Standard and Deep (spec §5, T10, T21) on local fixtures only."""
+
 import sqlite3
 from pathlib import Path
-
-import pytest
 
 from dpdp_guard import modes, points, report
 
@@ -54,6 +53,7 @@ def test_repository_file_cap_turns_absence_rules_into_not_tested(tmp_path, monke
     for i in range(12):
         (tmp_path / f"m{i:02}.py").write_text(f"class User{i}:\n    email = ''\n    phone = ''\n")
     from dpdp_guard.scanners.repo import scan_path
+
     full = scan_path(tmp_path)
     capped = scan_path(tmp_path, max_files=3)
     assert capped["stats"]["files_scanned"] == 3 and capped["stats"]["files_over_limit"] == 9
@@ -65,26 +65,42 @@ def test_repository_file_cap_turns_absence_rules_into_not_tested(tmp_path, monke
 
 def test_web_scan_form_enforces_deep_rules(tmp_path, monkeypatch):
     from test_rbac import as_user, member  # noqa: F401
+
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     import importlib
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)
     from fastapi.testclient import TestClient
+
     c = TestClient(app_mod.app)
     base = {"mode": "website", "site_url": "example.in"}
-    assert c.post("/scan", data={**base, "scan_type": "public", "scan_mode": "deep", "confirm_deep": "on"}).status_code == 400
+    assert (
+        c.post("/scan", data={**base, "scan_type": "public", "scan_mode": "deep", "confirm_deep": "on"}).status_code
+        == 400
+    )
     assert c.post("/scan", data={**base, "scan_type": "org", "scan_mode": "deep"}).status_code == 400
-    r = c.post("/scan", data={**base, "scan_type": "org", "scan_mode": "deep", "confirm_deep": "on", "idem": "k1"},
-               follow_redirects=False)
+    r = c.post(
+        "/scan",
+        data={**base, "scan_type": "org", "scan_mode": "deep", "confirm_deep": "on", "idem": "k1"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     sid = r.headers["location"].rsplit("/", 1)[1]
     assert storage.get_scan(sid)["scan_mode"] == "deep"
-    again = c.post("/scan", data={**base, "scan_type": "org", "scan_mode": "deep", "confirm_deep": "on", "idem": "k1"},
-                   follow_redirects=False)
+    again = c.post(
+        "/scan",
+        data={**base, "scan_type": "org", "scan_mode": "deep", "confirm_deep": "on", "idem": "k1"},
+        follow_redirects=False,
+    )
     assert again.headers["location"].endswith(sid) and len(storage.list_scans()) == 1  # T04: one job per submission
-    q = c.post("/scan", data={**base, "scan_type": "public", "scan_mode": "quick", "idem": "k2"}, follow_redirects=False)
+    q = c.post(
+        "/scan", data={**base, "scan_type": "public", "scan_mode": "quick", "idem": "k2"}, follow_redirects=False
+    )
     assert storage.get_scan(q.headers["location"].rsplit("/", 1)[1])["scan_mode"] == "quick"
     assert "Scan depth" in c.get("/").text
 
@@ -98,26 +114,35 @@ def test_python_logging_check_uses_the_syntax_tree(tmp_path, monkeypatch):
         "    # logger.info(user.email)\n"
         "    logger.info('user email updated')\n"
         "    logger.info('sent to %s', mask_email(user.email))\n"
-        "    logger.info('sent to %s', user.email)\n")
+        "    logger.info('sent to %s', user.email)\n"
+    )
     (tmp_path / "broken.py").write_text("def x(:\n    logger.info(user.phone)\n")
     from dpdp_guard.scanners.repo import scan_path
+
     r = scan_path(tmp_path)
     logs = [s["evidence"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-002"]
     assert [(e["file"], e["line"]) for e in logs if e["file"] == "svc.py"] == [("svc.py", 7)]
-    assert r["stats"]["python_parsed"] == 1 and r["stats"]["python_parse_failed"] == 1  # a parse failure falls back to patterns
+    assert (
+        r["stats"]["python_parsed"] == 1 and r["stats"]["python_parse_failed"] == 1
+    )  # a parse failure falls back to patterns
 
 
 def test_database_never_samples_credential_columns(tmp_path, monkeypatch):
     db = tmp_path / "auth.db"
     with sqlite3.connect(db) as c:
         c.execute("CREATE TABLE users (id INTEGER, email TEXT, password TEXT, api_token TEXT, created_at TEXT)")
-        c.execute("INSERT INTO users VALUES (1, 'asha@example.in', 'asha@example.in', 'sk_live_SENTINEL', '2026-01-01')")
+        c.execute(
+            "INSERT INTO users VALUES (1, 'asha@example.in', 'asha@example.in', 'sk_live_SENTINEL', '2026-01-01')"
+        )
     seen = []
     import sqlalchemy
+
     real = sqlalchemy.engine.Connection.execute
+
     def spy(self, stmt, *a, **k):
         seen.append(str(stmt))
         return real(self, stmt, *a, **k)
+
     monkeypatch.setattr(sqlalchemy.engine.Connection, "execute", spy)
     r = report.run_scan(db_url=f"sqlite:///{db}", mode="standard")
     selects = [q for q in seen if q.upper().startswith("SELECT") and "users" in q]
@@ -127,8 +152,12 @@ def test_database_never_samples_credential_columns(tmp_path, monkeypatch):
 
 def test_deep_rescan_does_not_join_standard(tmp_path, monkeypatch):
     import importlib
+
     from fastapi.testclient import TestClient
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "test.db"))
     importlib.reload(storage)
     importlib.reload(app_mod)

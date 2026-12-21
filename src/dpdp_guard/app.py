@@ -1,24 +1,25 @@
 """FastAPI web app (FR-1, FR-5, FR-11, FR-14): scans in a worker pool, persisted in SQLite."""
+
 import base64
 import json
-import re
-from pathlib import Path
 import os
+import re
 import secrets
-import time
 import threading
+import time
 import uuid
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
+from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import jobs, assurance, auth, engine, points, rulepack, storage, vault
-from .scanners.website import limits as _web_limits, safe_path
-from .report import steps_for, env, public_json, render_html, render_pdf, run_scan, scan_summary, to_sarif
+from . import assurance, auth, engine, jobs, points, rulepack, storage, vault
+from .report import env, public_json, render_html, render_pdf, run_scan, scan_summary, steps_for, to_sarif
+from .scanners.website import limits as _web_limits
+from .scanners.website import safe_path
 
 app = FastAPI(title="DPDP Guard")
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
@@ -36,10 +37,19 @@ def allowed_db_hosts() -> set[str]:
 def build_db_url(kind, host, port, database, user, password) -> str:
     """Connection string from form fields; every part is URL-encoded so special characters in passwords work."""
     from sqlalchemy.engine import URL
+
     if kind not in DB_PORTS:
         raise ValueError("Choose PostgreSQL or MySQL / MariaDB")
-    return URL.create(kind, username=user or None, password=password or None, host=host,
-                      port=int(port) if port else DB_PORTS[kind], database=database or None).render_as_string(hide_password=False)
+    return URL.create(
+        kind,
+        username=user or None,
+        password=password or None,
+        host=host,
+        port=int(port) if port else DB_PORTS[kind],
+        database=database or None,
+    ).render_as_string(hide_password=False)
+
+
 STOPS: dict[str, threading.Event] = {}
 RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
@@ -73,7 +83,9 @@ async def authenticate(request: Request, call_next):
             user = storage.get_user(request.session["uid"])
             if not user or user["status"] != "active":
                 request.session.clear()
-                return Response("Your access to DPDP Guard has been suspended or removed. Ask an Admin.", status_code=403)
+                return Response(
+                    "Your access to DPDP Guard has been suspended or removed. Ask an Admin.", status_code=403
+                )
         if not user and path not in PUBLIC:
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
                 request.session["next"] = str(request.url.path)
@@ -91,7 +103,9 @@ async def authenticate(request: Request, call_next):
                 except Exception:
                     ok = False
             if not ok:
-                return Response("Authentication required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="DPDP Guard"'})
+                return Response(
+                    "Authentication required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="DPDP Guard"'}
+                )
             request.state.user = auth.local_user(name or "admin")
     elif LOCAL_LOGIN:
         persona = request.session.get("persona")
@@ -99,9 +113,13 @@ async def authenticate(request: Request, call_next):
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
                 return RedirectResponse("/login", status_code=303)
             return Response("Sign in required", status_code=401)
-        request.state.user = ({**auth.local_user("Local demo"), "persona": True, "full_demo": True}
-                              if persona == "full" and not DEMO_ROLES else
-                              auth.persona_user(persona) if persona in LOCAL_ROLES else None)
+        request.state.user = (
+            {**auth.local_user("Local demo"), "persona": True, "full_demo": True}
+            if persona == "full" and not DEMO_ROLES
+            else auth.persona_user(persona)
+            if persona in LOCAL_ROLES
+            else None
+        )
     else:
         request.state.user = auth.local_user()
     return await call_next(request)
@@ -110,17 +128,33 @@ async def authenticate(request: Request, call_next):
 if AUTH_MODE == "oidc":
     from authlib.integrations.starlette_client import OAuth
     from starlette.middleware.sessions import SessionMiddleware
-    app.add_middleware(SessionMiddleware, secret_key=os.environ["DPDP_SESSION_SECRET"], same_site="lax",
-                       https_only=os.environ.get("DPDP_SESSION_HTTPS_ONLY", "1") == "1", max_age=8 * 3600)
+
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=os.environ["DPDP_SESSION_SECRET"],
+        same_site="lax",
+        https_only=os.environ.get("DPDP_SESSION_HTTPS_ONLY", "1") == "1",
+        max_age=8 * 3600,
+    )
     OAUTH = OAuth()
-    OAUTH.register("idp", server_metadata_url=os.environ["DPDP_OIDC_ISSUER"].rstrip("/") + "/.well-known/openid-configuration",
-                   client_id=os.environ["DPDP_OIDC_CLIENT_ID"], client_secret=os.environ["DPDP_OIDC_CLIENT_SECRET"],
-                   client_kwargs={"scope": "openid email profile"})
+    OAUTH.register(
+        "idp",
+        server_metadata_url=os.environ["DPDP_OIDC_ISSUER"].rstrip("/") + "/.well-known/openid-configuration",
+        client_id=os.environ["DPDP_OIDC_CLIENT_ID"],
+        client_secret=os.environ["DPDP_OIDC_CLIENT_SECRET"],
+        client_kwargs={"scope": "openid email profile"},
+    )
 
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request):
-        return HTMLResponse(env.get_template("login.html").render(mode="oidc", roles={k: auth.ROLES[k] for k in auth.ONBOARDING}, personas=auth.PERSONAS,
-                                                                  idp=os.environ.get("DPDP_OIDC_NAME", "your organisation's SSO")))
+        return HTMLResponse(
+            env.get_template("login.html").render(
+                mode="oidc",
+                roles={k: auth.ROLES[k] for k in auth.ONBOARDING},
+                personas=auth.PERSONAS,
+                idp=os.environ.get("DPDP_OIDC_NAME", "your organisation's SSO"),
+            )
+        )
 
     @app.get("/login/sso")
     async def login_sso(request: Request):
@@ -131,7 +165,9 @@ if AUTH_MODE == "oidc":
         tok = await OAUTH.idp.authorize_access_token(request)
         claims = dict(tok.get("userinfo") or {})
         try:  # Keycloak puts realm roles in the access token; verify it against the provider's keys
-            from authlib.jose import JsonWebKey, jwt as _jwt
+            from authlib.jose import JsonWebKey
+            from authlib.jose import jwt as _jwt
+
             keys = JsonWebKey.import_key_set(await OAUTH.idp.fetch_jwk_set())
             at = _jwt.decode(tok["access_token"], keys)
             at.validate()
@@ -158,12 +194,24 @@ if AUTH_MODE == "oidc":
 
 if LOCAL_LOGIN:
     from starlette.middleware.sessions import SessionMiddleware
-    app.add_middleware(SessionMiddleware, secret_key=os.environ.get("DPDP_SESSION_SECRET") or secrets.token_hex(32),
-                       same_site="lax", https_only=False, max_age=8 * 3600)
+
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=os.environ.get("DPDP_SESSION_SECRET") or secrets.token_hex(32),
+        same_site="lax",
+        https_only=False,
+        max_age=8 * 3600,
+    )
 
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request):
-        return HTMLResponse(env.get_template("login.html").render(mode="local", roles=LOCAL_ROLES, personas={**auth.PERSONAS, "full": "Website, repository and database scans"}))
+        return HTMLResponse(
+            env.get_template("login.html").render(
+                mode="local",
+                roles=LOCAL_ROLES,
+                personas={**auth.PERSONAS, "full": "Website, repository and database scans"},
+            )
+        )
 
     @app.post("/login/local")
     def login_local(request: Request, role: str = Form("")):
@@ -187,14 +235,19 @@ def _user(request: Request) -> dict:
 def _need(request: Request, perm: str) -> dict:
     u = _user(request)
     if not auth.can(u, perm):
-        raise HTTPException(403, f"Your role does not allow this ({perm}). Roles: {', '.join(u.get('roles', [])) or 'none'}")
+        raise HTTPException(
+            403, f"Your role does not allow this ({perm}). Roles: {', '.join(u.get('roles', [])) or 'none'}"
+        )
     return u
 
 
 def page(request: Request, name: str, **ctx) -> HTMLResponse:
     u = _user(request)
-    return HTMLResponse(env.get_template(name).render(user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE,
-                                                      role_names=auth.ROLES, **ctx))
+    return HTMLResponse(
+        env.get_template(name).render(
+            user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE, role_names=auth.ROLES, **ctx
+        )
+    )
 
 
 def _rate_limited(ip: str) -> bool:
@@ -212,6 +265,7 @@ def db_url_error(url: str) -> str | None:
     allowed = allowed_db_hosts()
     try:
         from sqlalchemy.engine import make_url
+
         u = make_url(url)
     except Exception:
         return "Not a valid connection string. Use postgresql://user:password@host:5432/dbname or mysql://..."
@@ -220,8 +274,10 @@ def db_url_error(url: str) -> str | None:
     if u.query or u.drivername not in ("postgresql", "mysql", "mariadb", "postgresql+pg8000", "mysql+pymysql"):
         return "Use the database fields without connection parameters."
     if (u.host or "").lower() not in allowed:
-        return (f"The host {u.host or '(none)'} is not on the allowed list. An Org admin or Security lead can allow it "
-                f"on the Databases page.")
+        return (
+            f"The host {u.host or '(none)'} is not on the allowed list. An Org admin or Security lead can allow it "
+            f"on the Databases page."
+        )
     return None
 
 
@@ -250,8 +306,10 @@ def _consume(scan_id, handle, repo, site, settings, mode):
 
 
 def _test_database(url):
-    from .scanners.database import _engine
     from sqlalchemy import text
+
+    from .scanners.database import _engine
+
     if url.startswith("sqlite:///") and _demo_path(url):
         return {"message": "Connected · demo SQLite copy opened read-only"}
     if db_url_error(url):
@@ -260,7 +318,11 @@ def _test_database(url):
         engine, backend = _engine(url)
         try:
             with engine.connect() as conn:
-                query = "SHOW transaction_read_only" if backend == "postgresql" else "SELECT @@session.transaction_read_only"
+                query = (
+                    "SHOW transaction_read_only"
+                    if backend == "postgresql"
+                    else "SELECT @@session.transaction_read_only"
+                )
                 if str(conn.execute(text(query)).scalar()).lower() not in ("on", "1", "true"):
                     raise ValueError()
         finally:
@@ -271,14 +333,24 @@ def _test_database(url):
 
 
 @app.post("/database/test")
-def test_database(request: Request, db_input: str = Form("fields"), db_url: str = Form(""),
-                  db_kind: str = Form(""), db_host: str = Form(""), db_port: str = Form(""),
-                  db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form("")):
+def test_database(
+    request: Request,
+    db_input: str = Form("fields"),
+    db_url: str = Form(""),
+    db_kind: str = Form(""),
+    db_host: str = Form(""),
+    db_port: str = Form(""),
+    db_name: str = Form(""),
+    db_user: str = Form(""),
+    db_password: str = Form(""),
+):
     _need(request, "scan.database")
     _need(request, "source.manage")
     if db_input != "url":
         try:
-            db_url = build_db_url(db_kind, db_host.strip(), db_port.strip(), db_name.strip(), db_user.strip(), db_password)
+            db_url = build_db_url(
+                db_kind, db_host.strip(), db_port.strip(), db_name.strip(), db_user.strip(), db_password
+            )
         except ValueError:
             raise HTTPException(400, "Check database type and port.") from None
     return _test_database(db_url)
@@ -309,27 +381,56 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         storage.update_scan(scan_id, step="Validating")
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
         local = bool(demo_repo) and demo_repo == Path(repo_url).resolve()  # the seeded demo folder only
-        report = run_scan(repo_url, token, site_url, suppressed=storage.suppressions(), scan_id=scan_id, allow_local=local,
-                          db_url=db_url, stop=stop, site_settings=site_settings, db_policy=db_policy,
-                          found=lambda item: storage.live_add(scan_id, item),
-                          mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
-                          detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
-                          progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
-                          outcome=lambda st, state: storage.log_step(scan_id, st, state))
+        report = run_scan(
+            repo_url,
+            token,
+            site_url,
+            suppressed=storage.suppressions(),
+            scan_id=scan_id,
+            allow_local=local,
+            db_url=db_url,
+            stop=stop,
+            site_settings=site_settings,
+            db_policy=db_policy,
+            found=lambda item: storage.live_add(scan_id, item),
+            mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
+            detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
+            progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
+            outcome=lambda st, state: storage.log_step(scan_id, st, state),
+        )
         row = storage.get_scan(scan_id)
         storage.update_scan(scan_id, step="Generating report")
         report.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
-        prev = (storage.get_scan(row["parent_id"]) if row.get("parent_id") else
-                storage.previous_scan(repo_url, site_url, row["created_at"], row.get("db_label"), row.get("scan_type") or "org",
-                                      row.get("initiated_by") or row.get("initiator") or "",
-                                      mode=row.get("scan_mode") or "standard", source_id=row.get("source_id")))
+        prev = (
+            storage.get_scan(row["parent_id"])
+            if row.get("parent_id")
+            else storage.previous_scan(
+                repo_url,
+                site_url,
+                row["created_at"],
+                row.get("db_label"),
+                row.get("scan_type") or "org",
+                row.get("initiated_by") or row.get("initiator") or "",
+                mode=row.get("scan_mode") or "standard",
+                source_id=row.get("source_id"),
+            )
+        )
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
-        storage.update_scan(scan_id, status="done", step="Done", score=report["score"], risk=report["risk"], report=report,
-                           summary=json.dumps(scan_summary(report)))
+        storage.update_scan(
+            scan_id,
+            status="done",
+            step="Done",
+            score=report["score"],
+            risk=report["risk"],
+            report=report,
+            summary=json.dumps(scan_summary(report)),
+        )
     except Exception as e:  # never leak token or database password
-        import logging; logging.getLogger("dpdp_guard").error("scan %s failed: %s", scan_id, type(e).__name__)
+        import logging
+
+        logging.getLogger("dpdp_guard").error("scan %s failed: %s", scan_id, type(e).__name__)
         msg = f"Scan could not finish ({type(e).__name__}). Retry or check the scanner configuration."
         storage.update_scan(scan_id, status="error", error=msg)
     finally:
@@ -353,19 +454,47 @@ def _home(request: Request, form=None, errors=None, status=200):
     for x in schedules:
         x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
     visible = _visible_sources(u)
-    runnable = [x for x in visible if x["enabled"] and auth.can_source(
-        u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])]
+    runnable = [
+        x
+        for x in visible
+        if x["enabled"] and auth.can_source(u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])
+    ]
     dash = _dashboard(scans, u, visible, runnable)
     from . import modes
     from .scanners.website import limits as web_limits
+
     cap = web_limits()["page_cap"]
-    plans = {m: {k: modes.plan(m, kinds, public=k == "public", cap_pages=cap)
-                 for k, kinds in (("public", ["website"]), ("website", ["website"]), ("repo", ["repo"]),
-                                  ("database", ["database"]), ("both", ["website", "repo"]))} for m in modes.MODES}
+    plans = {
+        m: {
+            k: modes.plan(m, kinds, public=k == "public", cap_pages=cap)
+            for k, kinds in (
+                ("public", ["website"]),
+                ("website", ["website"]),
+                ("repo", ["repo"]),
+                ("database", ["database"]),
+                ("both", ["website", "repo"]),
+            )
+        }
+        for m in modes.MODES
+    }
     start = _start_panel(u, visible)
-    resp = page(request, "index.html", start=start, plans=plans, mode_defs=modes.MODES, recent=scans, db_hosts=sorted(allowed_db_hosts()), alerts=alerts(u), schedules=schedules,
-                form=form or {}, errors=errors or {}, runnable=runnable, idem=uuid.uuid4().hex, dash=dash,
-                profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"])
+    resp = page(
+        request,
+        "index.html",
+        start=start,
+        plans=plans,
+        mode_defs=modes.MODES,
+        recent=scans,
+        db_hosts=sorted(allowed_db_hosts()),
+        alerts=alerts(u),
+        schedules=schedules,
+        form=form or {},
+        errors=errors or {},
+        runnable=runnable,
+        idem=uuid.uuid4().hex,
+        dash=dash,
+        profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
+    )
     resp.status_code = status
     return resp
 
@@ -373,6 +502,7 @@ def _home(request: Request, form=None, errors=None, status=200):
 def _start_panel(u, visible):
     """First-run and returning view (brief §11): readiness at a glance, what changed, and an onboarding checklist."""
     from . import diff
+
     org = u.get("org_id", "default")
     try:
         entries, _, R = _readiness(u)
@@ -390,14 +520,21 @@ def _start_panel(u, visible):
                     changed = {"source": src, "scan_id": done[0]["id"], "lines": lines[:4], "score": d["score"]}
                     break
     prof = storage.policy_get(org)
-    steps = [("Connect a website, repository or database", bool(visible), "/sources"),
-             ("Run a first scan", bool(entries), "/sources"),
-             ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
-             ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
-             ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
-             ("Group sources into products", bool(storage.products(org)), "/products")]
-    return {"org": storage.org_name(org), "R": R, "changed": changed, "steps": steps,
-            "done": sum(1 for _, ok, _ in steps if ok)}
+    steps = [
+        ("Connect a website, repository or database", bool(visible), "/sources"),
+        ("Run a first scan", bool(entries), "/sources"),
+        ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
+        ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
+        ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
+        ("Group sources into products", bool(storage.products(org)), "/products"),
+    ]
+    return {
+        "org": storage.org_name(org),
+        "R": R,
+        "changed": changed,
+        "steps": steps,
+        "done": sum(1 for _, ok, _ in steps if ok),
+    }
 
 
 def _dashboard(scans, user=None, sources=(), runnable=()):
@@ -406,15 +543,25 @@ def _dashboard(scans, user=None, sources=(), runnable=()):
 
     def load(sid):
         return _tag(storage.get_scan(sid))
-    return dashboard.build(scans, _points, load, progress=progress_pct, sources=sources,
-                           runnable=[x["id"] for x in runnable])
+
+    return dashboard.build(
+        scans, _points, load, progress=progress_pct, sources=sources, runnable=[x["id"] for x in runnable]
+    )
 
 
-CODE_HOSTS = ("github.com", "www.github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent.com", "gist.github.com")
+CODE_HOSTS = (
+    "github.com",
+    "www.github.com",
+    "gitlab.com",
+    "bitbucket.org",
+    "raw.githubusercontent.com",
+    "gist.github.com",
+)
 
 
 def _host(url: str) -> str:
     from urllib.parse import urlparse
+
     u = urlparse(url if "://" in url else "https://" + url)
     return (u.hostname or "").lower()
 
@@ -431,18 +578,29 @@ def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict
     """The enabled saved source a New scan address belongs to: the same repository URL, or the same website host.
     Several websites on one host (the demo's before and after) match by the longest path prefix; a tie matches none."""
     from urllib.parse import urlparse
+
     if mode == "repo" and repo_url:
         key = _repo_key(repo_url)
-        hits = [s for s in storage.list_sources(org) if s["kind"] == "repo" and s["enabled"] and _repo_key(s["target"]) == key]
+        hits = [
+            s
+            for s in storage.list_sources(org)
+            if s["kind"] == "repo" and s["enabled"] and _repo_key(s["target"]) == key
+        ]
         return hits[0] if len(hits) == 1 else None
     if mode == "website" and site_url:
         host = _host(site_url).removeprefix("www.")
-        hits = [s for s in storage.list_sources(org)
-                if s["kind"] == "website" and s["enabled"] and _host(s["target"]).removeprefix("www.") == host]
+        hits = [
+            s
+            for s in storage.list_sources(org)
+            if s["kind"] == "website" and s["enabled"] and _host(s["target"]).removeprefix("www.") == host
+        ]
         if len(hits) > 1:
             path = urlparse(site_url).path or "/"
-            pre = [(len(urlparse(s["target"]).path or "/"), s) for s in hits
-                   if path.startswith(urlparse(s["target"]).path or "/")]
+            pre = [
+                (len(urlparse(s["target"]).path or "/"), s)
+                for s in hits
+                if path.startswith(urlparse(s["target"]).path or "/")
+            ]
             best = max((n for n, _ in pre), default=None)
             hits = [s for n, s in pre if n == best]
         return hits[0] if len(hits) == 1 else None
@@ -454,6 +612,7 @@ def website_url_error(url: str) -> str | None:
     if _host(url) in CODE_HOSTS:
         return "This looks like a code repository link. Choose 'GitHub repository' and paste it in the repository box, or enter the website address here."
     from .scanners.website import prepare_url
+
     try:
         prepare_url(url)
     except ValueError as e:
@@ -461,11 +620,10 @@ def website_url_error(url: str) -> str | None:
     return None
 
 
-
-
 def website_settings(form) -> tuple[dict, dict]:
     """Approved website settings from a form: page limit (capped), consent journeys, optional notice URL."""
     from .scanners.website import limits, prepare_url
+
     lim, errors, out = limits(), {}, {}
     if form.get("scan_mode"):
         out["scan_mode"] = form["scan_mode"]  # page and time limits come from the mode (modes.py)
@@ -497,6 +655,7 @@ def website_settings(form) -> tuple[dict, dict]:
 def repo_url_error(url: str) -> str | None:
     """Only https://github.com/<owner>/<repo> links are accepted as repositories (US-1.3)."""
     import re
+
     if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(\.git)?/?", url):
         return "This is not a GitHub repository link. Use the form https://github.com/owner/repo, or choose 'Website' to scan a website."
     return None
@@ -511,16 +670,43 @@ def legal_pdf(name: str):
 
 
 @app.post("/scan")
-def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), token: str = Form(""),
-          site_url: str = Form(""), db_url: str = Form(""), db_kind: str = Form("postgresql"), db_host: str = Form(""),
-          db_port: str = Form(""), db_name: str = Form(""), db_user: str = Form(""), db_password: str = Form(""),
-          db_input: str = Form("fields"), idem: str = Form(""),
-          page_limit: str = Form(""), notice_url: str = Form(""), exclude_paths: str = Form(""),
-          accept_journey: str = Form(""), skip_preferences: str = Form(""), scan_type: str = Form("public"), depth: str = Form(""),
-          scan_mode: str = Form(""), scan_depth: str = Form(""), confirm_deep: str = Form("")):
+def start(
+    request: Request,
+    mode: str = Form("both"),
+    repo_url: str = Form(""),
+    token: str = Form(""),
+    site_url: str = Form(""),
+    db_url: str = Form(""),
+    db_kind: str = Form("postgresql"),
+    db_host: str = Form(""),
+    db_port: str = Form(""),
+    db_name: str = Form(""),
+    db_user: str = Form(""),
+    db_password: str = Form(""),
+    db_input: str = Form("fields"),
+    idem: str = Form(""),
+    page_limit: str = Form(""),
+    notice_url: str = Form(""),
+    exclude_paths: str = Form(""),
+    accept_journey: str = Form(""),
+    skip_preferences: str = Form(""),
+    scan_type: str = Form("public"),
+    depth: str = Form(""),
+    scan_mode: str = Form(""),
+    scan_depth: str = Form(""),
+    confirm_deep: str = Form(""),
+):
     from . import modes
-    form = {"page_limit": page_limit, "notice_url": notice_url, "exclude_paths": exclude_paths,
-            "accept_journey": accept_journey, "skip_preferences": skip_preferences, "depth": depth, "scan_type": scan_type}
+
+    form = {
+        "page_limit": page_limit,
+        "notice_url": notice_url,
+        "exclude_paths": exclude_paths,
+        "accept_journey": accept_journey,
+        "skip_preferences": skip_preferences,
+        "depth": depth,
+        "scan_type": scan_type,
+    }
     scan_mode = modes.normalise(scan_mode or scan_depth)
     form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
@@ -534,14 +720,25 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
             _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
         # repository and website targets: checked below, once a typed address is matched to a saved source
     if not modes.allowed(scan_mode, scan_type):
-        raise HTTPException(400, "Deep mode is for your organisation's own sources. Choose Quick or Standard for a public check.")
+        raise HTTPException(
+            400, "Deep mode is for your organisation's own sources. Choose Quick or Standard for a public check."
+        )
     if scan_mode == "deep" and confirm_deep not in ("on", "1", "true"):
-        raise HTTPException(400, "Deep mode reads up to 250 pages or 100,000 files. Confirm the expanded scope to run it.")
+        raise HTTPException(
+            400, "Deep mode reads up to 250 pages or 100,000 files. Confirm the expanded scope to run it."
+        )
     repo_url, token, site_url, db_url = repo_url.strip(), token.strip() or None, site_url.strip(), db_url.strip()
     if mode == "database":
         # Never echo the password or the pasted string back to the page.
-        keep = {"mode": "database", "db_kind": db_kind, "db_host": db_host.strip(), "db_port": db_port.strip(),
-                "db_name": db_name.strip(), "db_user": db_user.strip(), "db_input": db_input}
+        keep = {
+            "mode": "database",
+            "db_kind": db_kind,
+            "db_host": db_host.strip(),
+            "db_port": db_port.strip(),
+            "db_name": db_name.strip(),
+            "db_user": db_user.strip(),
+            "db_input": db_input,
+        }
         errors = {}
         if db_input == "url":
             if not db_url:
@@ -572,13 +769,25 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         if _rate_limited(request.client.host if request.client else "?"):
             raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
         from .scanners.database import safe_label
+
         scan_id = uuid.uuid4().hex[:10]
         label = safe_label(db_url)
         prior = storage.scan_by_idem(idem)
         if prior:
             return RedirectResponse(f"/scan/{prior}", status_code=303)
-        storage.create_scan(scan_id, "", "", label, db_label=label, run_kind="run", initiated_by=user.get("id") or "",
-                            initiator=user["name"], idem=idem, scan_type="org", scan_mode=scan_mode)
+        storage.create_scan(
+            scan_id,
+            "",
+            "",
+            label,
+            db_label=label,
+            run_kind="run",
+            initiated_by=user.get("id") or "",
+            initiator=user["name"],
+            idem=idem,
+            scan_type="org",
+            scan_mode=scan_mode,
+        )
         storage.audit(user["name"], "scan.start", label, f"mode {scan_mode}")
         _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
@@ -591,25 +800,39 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
         raise HTTPException(400, "Choose what to scan")
     errors = {}
     if mode in ("website", "both"):
-        errors["site_url"] = website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
+        errors["site_url"] = (
+            website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
+        )
     if mode in ("repo", "both"):
         errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the GitHub repository link"
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
-        keep = {"mode": mode, "scan_mode": scan_mode, "site_url": site_url, "repo_url": repo_url, "scan_type": scan_type,
-                **{k: form.get(k, "") for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")}}
+        keep = {
+            "mode": mode,
+            "scan_mode": scan_mode,
+            "site_url": site_url,
+            "repo_url": repo_url,
+            "scan_type": scan_type,
+            **{
+                k: form.get(k, "")
+                for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")
+            },
+        }
         for key in ("site_url", "repo_url", "notice_url", "exclude_paths"):  # never echo credentials or query strings
             if key in errors or any(char in keep.get(key, "") for char in "?@#"):
                 keep[key] = ""
         return _home(request, keep, errors, 400)
     from .scanners.website import prepare_url
+
     site_url = prepare_url(site_url) if site_url else ""
     # A typed address of one of our saved sources is that source: an organisation scan, compared with our register
     # and policy (owner rule, 20 Dec 2026). Only when this person may run that source.
     matched = match_source(mode, repo_url, site_url, user.get("org_id", "default"))
-    if matched and not (auth.can_source(user, "scan.run", matched["id"])
-                        and any(s["id"] == matched["id"] for s in _visible_sources(user))):
+    if matched and not (
+        auth.can_source(user, "scan.run", matched["id"])
+        and any(s["id"] == matched["id"] for s in _visible_sources(user))
+    ):
         matched = None  # e.g. a Contributor with no grant on it: stays their own public check
     if matched:
         scan_type = "org"
@@ -623,16 +846,36 @@ def start(request: Request, mode: str = Form("both"), repo_url: str = Form(""), 
     label = " + ".join(x for x in (repo_url, site_url) if x)
     dup = storage.running_scan("", label)
     drow = storage.get_scan(dup) if dup else None
-    if drow and auth.can_view_scan(user, drow) and (drow.get("scan_type") or "org") == scan_type \
-            and (drow.get("scan_mode") or "standard") == scan_mode:  # the same job already running: join it
+    if (
+        drow
+        and auth.can_view_scan(user, drow)
+        and (drow.get("scan_type") or "org") == scan_type
+        and (drow.get("scan_mode") or "standard") == scan_mode
+    ):  # the same job already running: join it
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     scan_id = uuid.uuid4().hex[:10]
-    storage.create_scan(scan_id, repo_url, site_url, label, run_kind="run", initiated_by=user.get("id") or "",
-                        initiator=user["name"], idem=idem, scan_type=scan_type, scan_mode=scan_mode,
-                        config_version=json.dumps(web_settings) if web_settings else "",
-                        source_id=matched["id"] if matched else "", matched_source=matched["name"] if matched else "")
-    storage.audit(user["name"], "scan.start", " + ".join(x for x in (repo_url, site_url) if x) + f" ({scan_type}, {scan_mode})"
-                  + (f" matched to saved source {matched['name']}" if matched else ""))
+    storage.create_scan(
+        scan_id,
+        repo_url,
+        site_url,
+        label,
+        run_kind="run",
+        initiated_by=user.get("id") or "",
+        initiator=user["name"],
+        idem=idem,
+        scan_type=scan_type,
+        scan_mode=scan_mode,
+        config_version=json.dumps(web_settings) if web_settings else "",
+        source_id=matched["id"] if matched else "",
+        matched_source=matched["name"] if matched else "",
+    )
+    storage.audit(
+        user["name"],
+        "scan.start",
+        " + ".join(x for x in (repo_url, site_url) if x)
+        + f" ({scan_type}, {scan_mode})"
+        + (f" matched to saved source {matched['name']}" if matched else ""),
+    )
     _queue_ad_hoc(scan_id, repo_url or None, token, site_url or None, None, web_settings or None, scan_mode)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
@@ -665,9 +908,12 @@ def _done(scan_id, request: Request):
 
 
 def _targets(row):
-    return {"repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
-            "site": _host(row["site_url"]) if row["site_url"] else "",
-            "db": row.get("db_label") or "", "targets": row["label"]}
+    return {
+        "repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
+        "site": _host(row["site_url"]) if row["site_url"] else "",
+        "db": row.get("db_label") or "",
+        "targets": row["label"],
+    }
 
 
 def _assess(report):
@@ -678,12 +924,27 @@ def _assess(report):
 def view(request: Request, scan_id: str):
     row = _scan(request, scan_id)
     if row["status"] != "done":
-        return page(request, "progress.html", job=row, scan_id=scan_id, percent=progress_pct(row),
-                    steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))), targets=_targets(row))
+        return page(
+            request,
+            "progress.html",
+            job=row,
+            scan_id=scan_id,
+            percent=progress_pct(row),
+            steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))),
+            targets=_targets(row),
+        )
     u = _user(request)
     r = _reviewed(row)
-    return HTMLResponse(render_html(r, scan_id=scan_id, user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE,
-                                    expand=request.query_params.get("matches")))
+    return HTMLResponse(
+        render_html(
+            r,
+            scan_id=scan_id,
+            user=u,
+            can=lambda p: auth.can(u, p),
+            auth_mode=AUTH_MODE,
+            expand=request.query_params.get("matches"),
+        )
+    )
 
 
 @app.post("/scan/{scan_id}/share")
@@ -718,9 +979,12 @@ def org_checks(row, report):
     meta = report.setdefault("meta", {})
     if own_source(row):
         from . import policy, register
+
         org = row.get("org_id", "default")
         profile = storage.policy_get(org)
-        report["register_checks"] = register.compare(report, storage.register_rows(org), policy.processor_names(profile))
+        report["register_checks"] = register.compare(
+            report, storage.register_rows(org), policy.processor_names(profile)
+        )
         report["register_checks"] += policy.checks(profile)
         meta.pop("public_check", None)
     else:  # third-party code or a site we do not own: never this organisation's register or policy
@@ -743,18 +1007,27 @@ def _points(report_or_row):
     row = report_or_row if "report" in report_or_row and "id" in report_or_row else None
     r = _reviewed(row) if row else points.snapshot(dict(report_or_row), _assess(report_or_row))
     from .report import UI_COPY
+
     return points.compute(r, r.get("assessment"), UI_COPY.get("manual_review", {}))
 
 
 @app.post("/scan/{scan_id}/decision")
-def review_finding(request: Request, scan_id: str, rule_id: str = Form(...), instance_id: str = Form(""),
-                   decision: str = Form(...), reason: str = Form("")):
+def review_finding(
+    request: Request,
+    scan_id: str,
+    rule_id: str = Form(...),
+    instance_id: str = Form(""),
+    decision: str = Form(...),
+    reason: str = Form(""),
+):
     user = _need(request, "finding.not_issue")
     row = _done(scan_id, request)
     org = user.get("org_id", "default")
     if row.get("org_id", "default") != org:
         raise HTTPException(404, "Scan not found")
-    item = next((i for i in engine.reviewable(row["report"]) if i["id"] == instance_id and i["rule_id"] == rule_id), None)
+    item = next(
+        (i for i in engine.reviewable(row["report"]) if i["id"] == instance_id and i["rule_id"] == rule_id), None
+    )
     if not item or decision not in ("not_issue", "confirmed", "withdraw"):
         raise HTTPException(400, "Choose one reviewable observation on this scan")
     if decision == "confirmed" and item["outcome"] != "Needs Review":
@@ -774,8 +1047,15 @@ def _actor(user):
 
 
 @app.post("/scan/{scan_id}/resolution")
-def request_resolution(request: Request, scan_id: str, kind: str = Form(...), rule_id: str = Form(...),
-                       instance_id: str = Form(""), reason: str = Form(""), evidence_ref: str = Form("")):
+def request_resolution(
+    request: Request,
+    scan_id: str,
+    kind: str = Form(...),
+    rule_id: str = Form(...),
+    instance_id: str = Form(""),
+    reason: str = Form(""),
+    evidence_ref: str = Form(""),
+):
     """Owner decision 4: request an evidence-backed false-positive resolution for one observation, or a justified
     Not Applicable decision for one control. Earns nothing until a different authorised person approves it."""
     user = _need(request, "finding.not_issue")
@@ -784,11 +1064,15 @@ def request_resolution(request: Request, scan_id: str, kind: str = Form(...), ru
     if len(reason) < 20:
         raise HTTPException(400, "Explain the decision in at least 20 characters")
     if any(c in evidence_ref + reason for c in "?@") or "://" in evidence_ref:
-        raise HTTPException(400, "Refer to evidence by its title or ID. Do not paste links, e-mail addresses or personal data")
+        raise HTTPException(
+            400, "Refer to evidence by its title or ID. Do not paste links, e-mail addresses or personal data"
+        )
     if kind == "false_positive":
         if len(evidence_ref) < 3:
             raise HTTPException(400, "Name the evidence that shows this observation is wrong")
-        item = next((i for i in engine.reviewable(row["report"]) if i["id"] == instance_id and i["rule_id"] == rule_id), None)
+        item = next(
+            (i for i in engine.reviewable(row["report"]) if i["id"] == instance_id and i["rule_id"] == rule_id), None
+        )
         if not item:
             raise HTTPException(400, "Choose one observation on this scan")
         b = engine.basis(item)
@@ -799,8 +1083,9 @@ def request_resolution(request: Request, scan_id: str, kind: str = Form(...), ru
         instance_id, b = "", points.digest([rule_id, check.get("title")])
     else:
         raise HTTPException(400, "Unknown decision type")
-    rid = storage.request_resolution(user.get("org_id", "default"), scan_id, rule_id, instance_id, kind, reason,
-                                     evidence_ref, b, _actor(user))
+    rid = storage.request_resolution(
+        user.get("org_id", "default"), scan_id, rule_id, instance_id, kind, reason, evidence_ref, b, _actor(user)
+    )
     if not rid:
         raise HTTPException(409, "A decision for this item is already pending or approved")
     return RedirectResponse(f"/scan/{scan_id}#f-{rule_id}", status_code=303)
@@ -831,11 +1116,27 @@ def obligation(request: Request, scan_id: str, oid: str):
     if not o:
         raise HTTPException(404, "Obligation not found")
     rules = rulepack.load()["rules"]
-    checks = [{"id": rid, "rule": rules[rid], "status": r.get("rule_status", {}).get(rid, "NOT_EVALUATED"),
-               "findings": [f for f in r["findings"] if f["rule_id"] == rid]} for rid in o["rules"]]
+    checks = [
+        {
+            "id": rid,
+            "rule": rules[rid],
+            "status": r.get("rule_status", {}).get(rid, "NOT_EVALUATED"),
+            "findings": [f for f in r["findings"] if f["rule_id"] == rid],
+        }
+        for rid in o["rules"]
+    ]
     a = _assess(r)
-    return page(request, "obligation.html", o=o, checks=checks, scan_id=scan_id, r=r, duty=a["duties"].get(oid),
-                guide=evidence_guide(oid), today=date.today().isoformat())
+    return page(
+        request,
+        "obligation.html",
+        o=o,
+        checks=checks,
+        scan_id=scan_id,
+        r=r,
+        duty=a["duties"].get(oid),
+        guide=evidence_guide(oid),
+        today=date.today().isoformat(),
+    )
 
 
 STEP_WEIGHT = {"Crawling website": 6, "Testing consent banner": 3, "Sampling columns": 4, "Reading code files": 3}
@@ -844,13 +1145,16 @@ STEP_WEIGHT = {"Crawling website": 6, "Testing consent banner": 3, "Sampling col
 def progress_pct(row) -> int:
     """How far the scan is, 0-100. Page crawling counts page by page; other steps count when done."""
     import re
+
     if row["status"] == "done":
         return 100
     steps = steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label")))
     log, cur = row.get("step_log") or {}, row.get("step") or ""
     total = sum(STEP_WEIGHT.get(x, 1) for x in steps)
     pos = steps.index(cur) if cur in steps else -1
-    done = sum(STEP_WEIGHT.get(x, 1) for i, x in enumerate(steps) if log.get(x) or i < pos)  # earlier steps are finished
+    done = sum(
+        STEP_WEIGHT.get(x, 1) for i, x in enumerate(steps) if log.get(x) or i < pos
+    )  # earlier steps are finished
     if cur in steps and not log.get(cur):
         m = re.search(r"page (\d+) of (\d+)", row.get("detail") or "")
         if cur == "Crawling website":  # count page by page; nothing until the first page is done
@@ -865,12 +1169,25 @@ def progress_pct(row) -> int:
 def status(request: Request, scan_id: str, after: int = 0):
     row = _scan(request, scan_id)
     items = storage.live_items(scan_id)
-    counts = {"found": len(items), "failed": sum(i["result"] == "Failed" for i in items),
-              "review": sum(i["result"] == "Needs review" for i in items)}
-    return {"phase": jobs.phase(row), "status": row["status"], "step": row["step"], "detail": row.get("detail") or "", "percent": progress_pct(row),
-            "activity": row.get("detail") or row.get("activity") or "", "error": row["error"],
-            "steps": row["step_log"], "label": row.get("label") or "", "elapsed": max(0, time.time() - (row.get("created_at") or time.time())),
-            "findings": [i for i in items if i.get("n", 0) > after][:50], "counts": counts}
+    counts = {
+        "found": len(items),
+        "failed": sum(i["result"] == "Failed" for i in items),
+        "review": sum(i["result"] == "Needs review" for i in items),
+    }
+    return {
+        "phase": jobs.phase(row),
+        "status": row["status"],
+        "step": row["step"],
+        "detail": row.get("detail") or "",
+        "percent": progress_pct(row),
+        "activity": row.get("detail") or row.get("activity") or "",
+        "error": row["error"],
+        "steps": row["step_log"],
+        "label": row.get("label") or "",
+        "elapsed": max(0, time.time() - (row.get("created_at") or time.time())),
+        "findings": [i for i in items if i.get("n", 0) > after][:50],
+        "counts": counts,
+    }
 
 
 @app.post("/scan/{scan_id}/stop")
@@ -918,15 +1235,19 @@ def report_json(request: Request, scan_id: str):
     _need(request, "report.technical")
     r = _reviewed(_done(scan_id, request))
     r["assessment"] = _assess(r)
-    return _download(json.dumps(public_json(r), indent=2, default=list),
-                     "application/json", f"dpdp-guard-{scan_id}.json")
+    return _download(
+        json.dumps(public_json(r), indent=2, default=list), "application/json", f"dpdp-guard-{scan_id}.json"
+    )
 
 
 @app.get("/scan/{scan_id}/report.sarif")
 def report_sarif(request: Request, scan_id: str):
     _need(request, "report.technical")
-    return _download(json.dumps(to_sarif(_reviewed(_done(scan_id, request))), indent=2), "application/sarif+json",
-                     f"dpdp-guard-{scan_id}.sarif")
+    return _download(
+        json.dumps(to_sarif(_reviewed(_done(scan_id, request))), indent=2),
+        "application/sarif+json",
+        f"dpdp-guard-{scan_id}.sarif",
+    )
 
 
 @app.get("/scan/{scan_id}/report.pdf")
@@ -943,33 +1264,71 @@ def findings_csv(request: Request, scan_id: str):
     """Every check and its result, one row per check, with the law and the fix. Masked evidence only (brief §11)."""
     import csv
     import io
+
     from . import vocab
+
     _need(request, "report.pdf")
     r = _reviewed(_done(scan_id, request))
     P = points.compute(r, r.get("assessment"))
     rules = rulepack.load()["rules"]
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Check", "Title", "Result", "Severity", "Confidence", "Source", "Where", "Evidence", "Act and Rules",
-                "How to fix", "Points", "Points earned", "Why it needs review"])
+    w.writerow(
+        [
+            "Check",
+            "Title",
+            "Result",
+            "Severity",
+            "Confidence",
+            "Source",
+            "Where",
+            "Evidence",
+            "Act and Rules",
+            "How to fix",
+            "Points",
+            "Points earned",
+            "Why it needs review",
+        ]
+    )
     from .report import ui_rule
+
     by_rule = {}
     for f in r.get("findings", []):
         by_rule.setdefault(f["rule_id"], []).append(f)
     for i in P["checks"]:  # one row per match, so every finding is in the file; checks without a match get one row
         rule = rules.get(i["rule_id"], {})
         fs = by_rule.get(i["rule_id"], [])
-        base = [i["rule_id"], i.get("issue") if i["state"] == "fix" else i.get("title"), vocab.state(i["state"]),
-                i["severity"].title()]
-        tail = [", ".join(rule.get("ref") or i.get("ref") or []), i.get("remediation") or rule.get("remediation", ""),
-                i["points"], i["earned"], ui_rule(i["rule_id"], "review_reason") if i["state"] == "review" else ""]
+        base = [
+            i["rule_id"],
+            i.get("issue") if i["state"] == "fix" else i.get("title"),
+            vocab.state(i["state"]),
+            i["severity"].title(),
+        ]
+        tail = [
+            ", ".join(rule.get("ref") or i.get("ref") or []),
+            i.get("remediation") or rule.get("remediation", ""),
+            i["points"],
+            i["earned"],
+            ui_rule(i["rule_id"], "review_reason") if i["state"] == "review" else "",
+        ]
         if not fs:
-            w.writerow(base + [rule.get("confidence", ""), i["section"].title(), "",
-                               " | ".join(str(e) for e in (i.get("evidence") or [])[:3])] + tail)
+            w.writerow(
+                base
+                + [
+                    rule.get("confidence", ""),
+                    i["section"].title(),
+                    "",
+                    " | ".join(str(e) for e in (i.get("evidence") or [])[:3]),
+                ]
+                + tail
+            )
         for f in fs:
             e = f["evidence"]
-            where = (e.get("file") or e.get("url") or "") + (f":{e['line']}" if e.get("line") else "") + \
-                (f" ({e['column']})" if e.get("column") else "")
+            where = (
+                (e.get("file") or e.get("url") or "")
+                + (f":{e['line']}" if e.get("line") else "")
+                + (f" ({e['column']})" if e.get("column") else "")
+            )
             w.writerow(base + [f.get("confidence", ""), i["section"].title(), where, e.get("snippet") or ""] + tail)
     scored = {i["rule_id"] for i in P["checks"]}
     for rid, fs in sorted(by_rule.items()):  # informational inventories (trackers, SDKs, tables) are findings too
@@ -978,17 +1337,48 @@ def findings_csv(request: Request, scan_id: str):
         rule = rules.get(rid, {})
         for f in fs:
             e = f["evidence"]
-            where = (e.get("file") or e.get("url") or "") + (f":{e['line']}" if e.get("line") else "") + \
-                (f" ({e['column']})" if e.get("column") else "")
-            w.writerow([rid, rule.get("title", rid), "For information", "Info", f.get("confidence", ""),
-                        {"repo": "Code"}.get(f.get("target"), (f.get("target") or "").title()), where,
-                        e.get("snippet") or "", ", ".join(rule.get("ref") or []), rule.get("remediation", ""), 0, 0, ""])
+            where = (
+                (e.get("file") or e.get("url") or "")
+                + (f":{e['line']}" if e.get("line") else "")
+                + (f" ({e['column']})" if e.get("column") else "")
+            )
+            w.writerow(
+                [
+                    rid,
+                    rule.get("title", rid),
+                    "For information",
+                    "Info",
+                    f.get("confidence", ""),
+                    {"repo": "Code"}.get(f.get("target"), (f.get("target") or "").title()),
+                    where,
+                    e.get("snippet") or "",
+                    ", ".join(rule.get("ref") or []),
+                    rule.get("remediation", ""),
+                    0,
+                    0,
+                    "",
+                ]
+            )
     for f in r.get("sample_findings") or []:  # test and sample data: listed for review, never scored
         e, rule = f["evidence"], rules.get(f["rule_id"], {})
         where = (e.get("file") or "") + (f":{e['line']}" if e.get("line") else "")
-        w.writerow([f["rule_id"], rule.get("title", f["rule_id"]), "Needs review", f["severity"].title(),
-                    f.get("confidence", ""), "Test and sample data", where, e.get("snippet") or "",
-                    ", ".join(rule.get("ref") or []), rule.get("remediation", ""), 0, 0, f.get("review_reason", "")])
+        w.writerow(
+            [
+                f["rule_id"],
+                rule.get("title", f["rule_id"]),
+                "Needs review",
+                f["severity"].title(),
+                f.get("confidence", ""),
+                "Test and sample data",
+                where,
+                e.get("snippet") or "",
+                ", ".join(rule.get("ref") or []),
+                rule.get("remediation", ""),
+                0,
+                0,
+                f.get("review_reason", ""),
+            ]
+        )
     return _download(out.getvalue().encode("utf-8-sig"), "text/csv", f"dpdp-guard-{scan_id}-findings.csv")
 
 
@@ -996,21 +1386,30 @@ def findings_csv(request: Request, scan_id: str):
 @app.get("/scan/{scan_id}/pack.zip")
 def evidence_pack(request: Request, scan_id: str):
     from . import pack
+
     user = _need(request, "pack.export")
     r = _reviewed(_done(scan_id, request))
     a = _assess(r)
     r["assessment"] = a
-    files = {"report.json": json.dumps(public_json(r), indent=2, default=list).encode(),
-             "report.html": render_html(r, printable=True, assessment=a).encode(),
-             "assessment.json": json.dumps(a, indent=2, default=list).encode(),
-             "profile.json": json.dumps(storage.get_profile(), indent=2, default=str).encode(),
-             "audit.json": json.dumps(storage.audit_log(5000), indent=2, default=str).encode()}
+    files = {
+        "report.json": json.dumps(public_json(r), indent=2, default=list).encode(),
+        "report.html": render_html(r, printable=True, assessment=a).encode(),
+        "assessment.json": json.dumps(a, indent=2, default=list).encode(),
+        "profile.json": json.dumps(storage.get_profile(), indent=2, default=str).encode(),
+        "audit.json": json.dumps(storage.audit_log(5000), indent=2, default=str).encode(),
+    }
     for e in storage.list_evidence(with_content=True):
         if e.get("content") and e["status"] == "accepted":
             files[f"evidence/{e['obligation_id']}/{e['id']}-{e['filename']}"] = e["content"]
-    data = pack.build(files, {"scan_id": scan_id, "rulepack_version": r.get("rulepack_version"),
-                              "targets": {k: v for k, v in r["meta"].items() if k in ("repo_url", "site_url", "db_label")},
-                              "exported_by": user["name"]})
+    data = pack.build(
+        files,
+        {
+            "scan_id": scan_id,
+            "rulepack_version": r.get("rulepack_version"),
+            "targets": {k: v for k, v in r["meta"].items() if k in ("repo_url", "site_url", "db_label")},
+            "exported_by": user["name"],
+        },
+    )
     storage.audit(user["name"], "pack.export", scan_id, f"{len(files)} files")
     return _download(data, "application/zip", f"dpdp-guard-pack-{scan_id}.zip")
 
@@ -1018,6 +1417,7 @@ def evidence_pack(request: Request, scan_id: str):
 @app.get("/pack/public-key")
 def pack_public_key():
     from . import pack
+
     return Response(pack.public_pem(), media_type="application/x-pem-file")
 
 
@@ -1045,29 +1445,56 @@ def alerts(user: dict | None = None) -> list[dict]:
     """Expiry and drift: what needs attention now. Also served as JSON at /alerts.json.
     With a user, only what that person may see: scans they can open, evidence and cases their role works on."""
     from . import dashboard
+
     today = date.today()
-    soon = (today.toordinal() + 30)
+    soon = today.toordinal() + 30
     out = []
     may = (lambda p: auth.can(user, p)) if user else (lambda p: True)
-    evidence = storage.list_evidence() if (may("evidence.submit") or may("evidence.review") or may("audit.view")) else []
+    evidence = (
+        storage.list_evidence() if (may("evidence.submit") or may("evidence.review") or may("audit.view")) else []
+    )
     for e in evidence:
         if e["status"] not in ("accepted", "submitted") or not e.get("expires_at"):
             continue
         d = date.fromisoformat(e["expires_at"])
         what = {"document": "Evidence", "attestation": "Attestation", "risk": "Risk acceptance"}[e["kind"]]
         if d < today:
-            out.append({"level": "bad", "kind": "expired", "duty": e["obligation_id"],
-                        "text": f"{what} for {e['obligation_id']} expired on {e['expires_at']}"})
+            out.append(
+                {
+                    "level": "bad",
+                    "kind": "expired",
+                    "duty": e["obligation_id"],
+                    "text": f"{what} for {e['obligation_id']} expired on {e['expires_at']}",
+                }
+            )
         elif d.toordinal() <= soon:
-            out.append({"level": "warn", "kind": "expiring", "duty": e["obligation_id"],
-                        "text": f"{what} for {e['obligation_id']} expires on {e['expires_at']}"})
+            out.append(
+                {
+                    "level": "warn",
+                    "kind": "expiring",
+                    "duty": e["obligation_id"],
+                    "text": f"{what} for {e['obligation_id']} expires on {e['expires_at']}",
+                }
+            )
     for e in evidence:
         if e["status"] == "submitted" and e["kind"] == "document":
-            out.append({"level": "info", "kind": "review", "duty": e["obligation_id"],
-                        "text": f"Document for {e['obligation_id']} is waiting for review: {e['title']}"})
+            out.append(
+                {
+                    "level": "info",
+                    "kind": "review",
+                    "duty": e["obligation_id"],
+                    "text": f"Document for {e['obligation_id']} is waiting for review: {e['title']}",
+                }
+            )
     prof = storage.get_profile() if may("profile.edit") or may("audit.view") else None
     if prof and max((v.get("updated_at") or 0) for v in prof.values()) < time.time() - 365 * 86400:
-        out.append({"level": "warn", "kind": "profile", "text": "The organisation profile has not been reviewed for over 12 months"})
+        out.append(
+            {
+                "level": "warn",
+                "kind": "profile",
+                "text": "The organisation profile has not been reviewed for over 12 months",
+            }
+        )
     for row in storage.latest_scans_per_target():
         if user and not auth.can_view_scan(user, row):
             continue
@@ -1075,19 +1502,46 @@ def alerts(user: dict | None = None) -> list[dict]:
         new = [f for f in c.get("new", []) if f.get("confidence") == "Confirmed" and f["severity"] != "INFO"]
         nm = dashboard.name(row)
         if c.get("comparable") and new:
-            out.append({"level": "bad", "kind": "drift", "scan_id": row["id"], "anchor": "to-fix",
-                        "text": f"{len(new)} new confirmed issue{'s' if len(new) != 1 else ''} on {nm} since the previous comparable scan"})
+            out.append(
+                {
+                    "level": "bad",
+                    "kind": "drift",
+                    "scan_id": row["id"],
+                    "anchor": "to-fix",
+                    "text": f"{len(new)} new confirmed issue{'s' if len(new) != 1 else ''} on {nm} since the previous comparable scan",
+                }
+            )
         if c.get("not_rechecked"):
             n = len(c["not_rechecked"])
-            out.append({"level": "warn", "kind": "scope", "scan_id": row["id"], "anchor": "notchecked",
-                        "text": f"{n} earlier issue{'s were' if n != 1 else ' was'} not re-checked on {nm}: rescan to confirm"})
+            out.append(
+                {
+                    "level": "warn",
+                    "kind": "scope",
+                    "scan_id": row["id"],
+                    "anchor": "notchecked",
+                    "text": f"{n} earlier issue{'s were' if n != 1 else ' was'} not re-checked on {nm}: rescan to confirm",
+                }
+            )
         if (row["report"] or {}).get("meta", {}).get("run_state") not in (None, "complete"):
-            out.append({"level": "warn", "kind": "incomplete", "scan_id": row["id"], "anchor": "evidence",
-                        "text": f"The latest scan of {nm} is only partly complete: some pages or checks could not run"})
-    for cs in (storage.list_cases(open_only=True) if may("case.manage") or may("audit.view") else []):
+            out.append(
+                {
+                    "level": "warn",
+                    "kind": "incomplete",
+                    "scan_id": row["id"],
+                    "anchor": "evidence",
+                    "text": f"The latest scan of {nm} is only partly complete: some pages or checks could not run",
+                }
+            )
+    for cs in storage.list_cases(open_only=True) if may("case.manage") or may("audit.view") else []:
         if cs.get("due_at") and cs["due_at"] - time.time() < 24 * 3600:
-            out.append({"level": "bad", "kind": "case", "case_id": cs["id"],
-                        "text": f"{cs['title']}: {'overdue' if cs['due_at'] < time.time() else 'due within 24 hours'}"})
+            out.append(
+                {
+                    "level": "bad",
+                    "kind": "case",
+                    "case_id": cs["id"],
+                    "text": f"{cs['title']}: {'overdue' if cs['due_at'] < time.time() else 'due within 24 hours'}",
+                }
+            )
     order = {"bad": 0, "warn": 1, "info": 2}
     return sorted(out, key=lambda a: order[a["level"]])
 
@@ -1106,9 +1560,14 @@ def _clock(cs: dict) -> dict:
     t = _case_types()[cs["type"]]
     now = time.time()
     left = (cs["due_at"] - now) if cs.get("due_at") else None
-    return {"label": t["clock"]["label"], "basis": t["clock"]["basis"], "due_at": cs.get("due_at"),
-            "left_hours": round(left / 3600, 1) if left is not None else None, "overdue": left is not None and left < 0,
-            "due_text": datetime.fromtimestamp(cs["due_at"]).strftime("%d %b %Y %H:%M") if cs.get("due_at") else ""}
+    return {
+        "label": t["clock"]["label"],
+        "basis": t["clock"]["basis"],
+        "due_at": cs.get("due_at"),
+        "left_hours": round(left / 3600, 1) if left is not None else None,
+        "overdue": left is not None and left < 0,
+        "due_text": datetime.fromtimestamp(cs["due_at"]).strftime("%d %b %Y %H:%M") if cs.get("due_at") else "",
+    }
 
 
 @app.get("/cases", response_class=HTMLResponse)
@@ -1143,8 +1602,17 @@ async def case_open(request: Request):
     data = {"reference": (form.get("reference") or "").strip()[:100], "milestones": {}}
     if ctype == "processor_stop":
         data["processors"] = {p.strip()[:100]: None for p in (form.get("processors") or "").split(",") if p.strip()}
-    cid = storage.add_case({"type": ctype, "title": title, "opened_at": opened, "aware_at": aware,
-                            "due_at": start + clk["hours"] * 3600, "data": data}, user["name"])
+    cid = storage.add_case(
+        {
+            "type": ctype,
+            "title": title,
+            "opened_at": opened,
+            "aware_at": aware,
+            "due_at": start + clk["hours"] * 3600,
+            "data": data,
+        },
+        user["name"],
+    )
     return RedirectResponse(f"/cases/{cid}", status_code=303)
 
 
@@ -1159,15 +1627,30 @@ def case_view(request: Request, cid: str):
     for m in t["milestones"]:
         done = cs["data"].get("milestones", {}).get(m["id"])
         due = base + m["due_hours"] * 3600 if m.get("due_hours") else None
-        ms.append({**m, "done": done, "due_text": datetime.fromtimestamp(due).strftime("%d %b %Y %H:%M") if due else "",
-                   "overdue": bool(due and not done and due < time.time()), "checklist": t.get("checklists", {}).get(m["id"])})
+        ms.append(
+            {
+                **m,
+                "done": done,
+                "due_text": datetime.fromtimestamp(due).strftime("%d %b %Y %H:%M") if due else "",
+                "overdue": bool(due and not done and due < time.time()),
+                "checklist": t.get("checklists", {}).get(m["id"]),
+            }
+        )
     for e in cs["events"]:
         e["when"] = datetime.fromtimestamp(e["at"]).strftime("%d %b %Y %H:%M")
     ob = storage.list_outbox(cid)
     for o in ob:
         o["when"] = datetime.fromtimestamp(o["requested_at"]).strftime("%d %b %Y %H:%M")
-    return page(request, "case.html", cs=cs, t=t, ms=ms, clock=_clock(cs), outbox=ob,
-                ticket_enabled=bool(os.environ.get("DPDP_TICKET_WEBHOOK_URL")))
+    return page(
+        request,
+        "case.html",
+        cs=cs,
+        t=t,
+        ms=ms,
+        clock=_clock(cs),
+        outbox=ob,
+        ticket_enabled=bool(os.environ.get("DPDP_TICKET_WEBHOOK_URL")),
+    )
 
 
 @app.post("/cases/{cid}/milestone")
@@ -1225,8 +1708,14 @@ async def case_ticket(request: Request, cid: str):
     summary = (form.get("summary") or "").strip()[:300]
     if len(summary) < 5:
         raise HTTPException(400, "Write a short summary for the ticket")
-    payload = {"summary": summary, "case_id": cid, "case_type": cs["type"], "title": cs["title"],
-               "due_at": cs.get("due_at"), "reference": cs["data"].get("reference")}
+    payload = {
+        "summary": summary,
+        "case_id": cid,
+        "case_type": cs["type"],
+        "title": cs["title"],
+        "due_at": cs.get("due_at"),
+        "reference": cs["data"].get("reference"),
+    }
     storage.add_outbox(cid, "ticket", payload, user["name"])
     return RedirectResponse(f"/cases/{cid}#outbox", status_code=303)
 
@@ -1248,6 +1737,7 @@ async def outbox_decide(request: Request, oid: str):
     if not url.startswith("https://"):
         raise HTTPException(400, "No ticketing webhook is configured (DPDP_TICKET_WEBHOOK_URL, https only)")
     import httpx
+
     try:
         res = httpx.post(url, json=ob["payload"], timeout=10, follow_redirects=False)
         result, status = f"HTTP {res.status_code}", "sent" if res.is_success else "failed"
@@ -1273,6 +1763,7 @@ def _demo_path(target_or_name: str):
     if not _demo_on():
         return None
     from .demo import data_dir
+
     name = target_or_name.removeprefix("demo:").removeprefix("sqlite:///")
     root = data_dir().resolve()
     path = (root / name).resolve()
@@ -1285,7 +1776,9 @@ def _source_job(src):
     if src["kind"] == "repo" and src["target"].startswith("demo:"):
         path = _demo_path(src["target"])
         if not path:
-            raise RunRefused("The demo repository is available only in demo mode (DPDP_DEMO_SITE=1) after the demo seed.", 409)
+            raise RunRefused(
+                "The demo repository is available only in demo mode (DPDP_DEMO_SITE=1) after the demo seed.", 409
+            )
         return str(path), None, None, None
     if src["kind"] == "database" and st.get("db_kind") == "sqlite":
         path = _demo_path(st.get("database", ""))
@@ -1335,12 +1828,27 @@ def launch(user, sources, kind="run", parent=None, mode=None):
             ids.append(dup)
             continue
         scan_id = uuid.uuid4().hex[:10]
-        storage.create_scan(scan_id, s["target"] if s["kind"] == "repo" else "", s["target"] if s["kind"] == "website" else "",
-                            s["name"], db_label=s["target"] if s["kind"] == "database" else "",
-                            source_id=s["id"], run_kind=kind, parent_id=parent or "", initiated_by=user.get("id") or "",
-                            initiator=user["name"], config_version=s["version"], scan_mode=modes_normalise(mode))
-        storage.audit(user["name"], "scan.start", s["name"], f"{kind} · source {s['id']} v{s['version']} · {modes_normalise(mode)}"
-                      + (f" · parent {parent}" if parent else ""))
+        storage.create_scan(
+            scan_id,
+            s["target"] if s["kind"] == "repo" else "",
+            s["target"] if s["kind"] == "website" else "",
+            s["name"],
+            db_label=s["target"] if s["kind"] == "database" else "",
+            source_id=s["id"],
+            run_kind=kind,
+            parent_id=parent or "",
+            initiated_by=user.get("id") or "",
+            initiator=user["name"],
+            config_version=s["version"],
+            scan_mode=modes_normalise(mode),
+        )
+        storage.audit(
+            user["name"],
+            "scan.start",
+            s["name"],
+            f"{kind} · source {s['id']} v{s['version']} · {modes_normalise(mode)}"
+            + (f" · parent {parent}" if parent else ""),
+        )
         POOL.submit(_work_source, scan_id, s["id"], user.get("id"))
         ids.append(scan_id)
     return ids
@@ -1348,6 +1856,7 @@ def launch(user, sources, kind="run", parent=None, mode=None):
 
 def modes_normalise(mode):
     from . import modes
+
     return modes.normalise(mode)
 
 
@@ -1361,8 +1870,16 @@ def _work_source(scan_id, source_id, uid):
         storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
         return
     from . import policy
-    _work(scan_id, repo, token, site, db_url, site_settings=src["settings"] if src["kind"] == "website" else None,
-          db_policy=policy.database_policy(src) if src["kind"] == "database" else None)
+
+    _work(
+        scan_id,
+        repo,
+        token,
+        site,
+        db_url,
+        site_settings=src["settings"] if src["kind"] == "website" else None,
+        db_policy=policy.database_policy(src) if src["kind"] == "database" else None,
+    )
 
 
 def _refused(e: RunRefused):
@@ -1394,8 +1911,15 @@ def sources_page(request: Request):
         last = storage.scans_for_source(s["id"], 1)
         s["last"] = last[0] if last else None
         s["can_run"] = auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", s["id"])
-    return page(request, "sources.html", sources=srcs, error=request.query_params.get("error", ""),
-                db_hosts=sorted(allowed_db_hosts()), form={}, errors={})
+    return page(
+        request,
+        "sources.html",
+        sources=srcs,
+        error=request.query_params.get("error", ""),
+        db_hosts=sorted(allowed_db_hosts()),
+        form={},
+        errors={},
+    )
 
 
 SOURCE_SETTINGS_KEPT = ("consent_links",)  # set on the source page's Consent links form, not in Settings
@@ -1410,20 +1934,40 @@ def _source_from_form(form, can_secret):
         errors["name"] = "Give the source a name people will recognise"
     if kind == "website":
         target = (form.get("url") or "").strip()
-        errors.update({"url": website_url_error(target)} if target and website_url_error(target) else {} if target else {"url": "Enter the website address"})
+        errors.update(
+            {"url": website_url_error(target)}
+            if target and website_url_error(target)
+            else {}
+            if target
+            else {"url": "Enter the website address"}
+        )
         from .scanners.website import prepare_url
+
         target = prepare_url(target) if not errors else ""
         settings, werr = website_settings(form)
         errors.update(werr)
     elif kind == "repo":
         target = (form.get("url") or "").strip()
-        errors.update({"url": repo_url_error(target)} if target and repo_url_error(target) else {} if target else {"url": "Enter the repository link"})
+        errors.update(
+            {"url": repo_url_error(target)}
+            if target and repo_url_error(target)
+            else {}
+            if target
+            else {"url": "Enter the repository link"}
+        )
     elif kind == "database" and (form.get("db_kind") or "") == "sqlite":
         # Demo mode only: a SQLite copy inside the app's data/demo folder (the web app never opens other files)
-        settings = {"db_kind": "sqlite", "database": os.path.basename((form.get("database") or "").strip()),
-                    "host": "", "port": "", "user": ""}
+        settings = {
+            "db_kind": "sqlite",
+            "database": os.path.basename((form.get("database") or "").strip()),
+            "host": "",
+            "port": "",
+            "user": "",
+        }
         if not _demo_path(settings["database"]):
-            errors["db_kind"] = "SQLite is available here only for the demo copy in demo mode. Use the command line for other files."
+            errors["db_kind"] = (
+                "SQLite is available here only for the demo copy in demo mode. Use the command line for other files."
+            )
         else:
             target = f"sqlite:///{settings['database']}"
     elif kind == "database":
@@ -1439,12 +1983,15 @@ def _source_from_form(form, can_secret):
             errors["user"] = "Enter the read-only user"
         if not errors:
             try:
-                url = build_db_url(settings["db_kind"], settings["host"], settings["port"], settings["database"], settings["user"], "x")
+                url = build_db_url(
+                    settings["db_kind"], settings["host"], settings["port"], settings["database"], settings["user"], "x"
+                )
                 err = db_url_error(url)
                 if err:
                     errors["host"] = err
                 else:
                     from .scanners.database import safe_label
+
                     target = safe_label(url)
             except ValueError as e:
                 errors["db_kind"] = str(e)
@@ -1463,13 +2010,36 @@ async def source_create(request: Request):
     form = await request.form()
     kind, name, target, settings, secret, errors = _source_from_form(form, auth.can(user, "source.credentials"))
     if errors:
-        keep = {k: form.get(k, "") for k in ("kind", "name", "url", "db_kind", "host", "port", "database", "user",
-                                              "page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences")}
+        keep = {
+            k: form.get(k, "")
+            for k in (
+                "kind",
+                "name",
+                "url",
+                "db_kind",
+                "host",
+                "port",
+                "database",
+                "user",
+                "page_limit",
+                "notice_url",
+                "exclude_paths",
+                "accept_journey",
+                "skip_preferences",
+            )
+        }
         for key in ("url", "notice_url", "exclude_paths"):
             if key in errors or any(ch in keep.get(key, "") for ch in "?@#"):
                 keep[key] = ""
-        resp = page(request, "sources.html", sources=_visible_sources(user), error="", db_hosts=sorted(allowed_db_hosts()),
-                    form=keep, errors=errors)
+        resp = page(
+            request,
+            "sources.html",
+            sources=_visible_sources(user),
+            error="",
+            db_hosts=sorted(allowed_db_hosts()),
+            form=keep,
+            errors=errors,
+        )
         resp.status_code = 400
         return resp
     sid = storage.save_source(None, kind, name, target, settings, user["name"], secret)
@@ -1487,19 +2057,32 @@ def source_detail(request: Request, sid: str):
         r["when"] = datetime.fromtimestamp(r["created_at"]).strftime("%d %b %Y %H:%M")
     members = storage.list_users() if auth.can(u, "source.grant") else []
     from . import diff, schedule
+
     done = [r for r in runs if r["status"] == "done"]
     change = None
     if done:
         cur = storage.get_scan(done[0]["id"])
         prev = storage.get_scan(done[1]["id"]) if len(done) > 1 else None
         if cur and isinstance(cur.get("report"), dict):
-            change = diff.changes(cur["report"], prev["report"] if prev and isinstance(prev.get("report"), dict) else None)
+            change = diff.changes(
+                cur["report"], prev["report"] if prev and isinstance(prev.get("report"), dict) else None
+            )
     trend = [{"when": r["when"], "score": r.get("score"), "id": r["id"]} for r in reversed(done[:8])]
-    return page(request, "source.html", s=s, runs=runs, grants=storage.source_grants(sid), members=members,
-                change=change, trend=trend, products=storage.products(u.get("org_id", "default")),
-                schedules_on=schedule.enabled(),
-                can_run=auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", sid),
-                error=request.query_params.get("error", ""), schedules=[x for x in storage.list_schedules() if x.get("source_id") == sid])
+    return page(
+        request,
+        "source.html",
+        s=s,
+        runs=runs,
+        grants=storage.source_grants(sid),
+        members=members,
+        change=change,
+        trend=trend,
+        products=storage.products(u.get("org_id", "default")),
+        schedules_on=schedule.enabled(),
+        can_run=auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", sid),
+        error=request.query_params.get("error", ""),
+        schedules=[x for x in storage.list_schedules() if x.get("source_id") == sid],
+    )
 
 
 @app.post("/sources/{sid}/edit")
@@ -1507,10 +2090,12 @@ async def source_edit(request: Request, sid: str):
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
-    kind, name, target, settings, secret, errors = _source_from_form({**dict(form), "kind": s["kind"]},
-                                                                      auth.can(user, "source.credentials"))
+    kind, name, target, settings, secret, errors = _source_from_form(
+        {**dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
+    )
     if errors:
         from urllib.parse import quote
+
         return RedirectResponse(f"/sources/{sid}?error=" + quote("; ".join(errors.values())), status_code=303)
     # Settings kept by their own forms survive an edit here: saving a password used to erase the confirmed
     # consent links, which silently turned DB-CON-001 from Failed back to Needs review.
@@ -1557,6 +2142,7 @@ def source_schedule(request: Request, sid: str):
 async def source_meta(request: Request, sid: str):
     """Owner, team, product and the daily or weekly rescan of a saved source (brief §8)."""
     from . import schedule
+
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
@@ -1566,8 +2152,12 @@ async def source_meta(request: Request, sid: str):
     product = form.get("product_id", "")
     if product and product not in {p["id"] for p in storage.products(user.get("org_id", "default"))}:
         raise HTTPException(400, "Choose a product from the list")
-    changes = {"owner_name": (form.get("owner_name") or "").strip(), "owner_team": (form.get("owner_team") or "").strip(),
-               "product_id": product, "every": every}
+    changes = {
+        "owner_name": (form.get("owner_name") or "").strip(),
+        "owner_team": (form.get("owner_team") or "").strip(),
+        "product_id": product,
+        "every": every,
+    }
     if every != (s.get("every") or ""):
         changes.update(next_at=schedule.next_at(every), schedule_uid=user.get("id") or "" if every else "")
     storage.source_meta(sid, user["name"], user.get("org_id", "default"), **changes)
@@ -1601,6 +2191,7 @@ async def source_consent_links(request: Request, sid: str):
 def _readiness(user):
     """Latest completed organisation scan per visible source, grouped by product (brief §6.5)."""
     from . import products as prod
+
     entries, by_product = [], {}
     for src in _visible_sources(user):
         last = next((r for r in storage.scans_for_source(src["id"], 10) if r["status"] == "done"), None)
@@ -1616,13 +2207,20 @@ def _readiness(user):
 @app.get("/products", response_class=HTMLResponse)
 def products_page(request: Request):
     from . import products as prod
+
     u = _user(request)
     entries, by_product, org = _readiness(u)
     items = []
     for p in storage.products(u.get("org_id", "default")):
         es = by_product.get(p["id"], [])
-        items.append({**p, "R": prod.rollup(es), "sources": [e["source"] for e in es],
-                      "all_sources": [s for s in _visible_sources(u) if s.get("product_id") == p["id"]]})
+        items.append(
+            {
+                **p,
+                "R": prod.rollup(es),
+                "sources": [e["source"] for e in es],
+                "all_sources": [s for s in _visible_sources(u) if s.get("product_id") == p["id"]],
+            }
+        )
     loose = [s for s in _visible_sources(u) if not s.get("product_id")]
     return page(request, "products.html", products=items, org=org, loose=loose)
 
@@ -1653,6 +2251,7 @@ async def sources_run(request: Request):
 
 def _source_mode(form) -> str:
     from . import modes
+
     mode = modes.normalise(form.get("scan_mode"))
     if mode == "deep" and form.get("confirm_deep") not in ("on", "1", "true"):
         raise HTTPException(400, "Deep mode reads much more. Confirm the expanded scope to run it.")
@@ -1690,21 +2289,39 @@ def rerun(request: Request, scan_id: str, kind: str):
     public = row.get("scan_type") == "public"
     _need(request, "scan.public_check" if public else "source.manage")  # a typed target: only roles that may choose it
     if row.get("db_label"):
-        raise HTTPException(409, "This database scan used a typed password, which is never kept. "
-                                 "Register the database as a data source to rescan it.")
+        raise HTTPException(
+            409,
+            "This database scan used a typed password, which is never kept. "
+            "Register the database as a data source to rescan it.",
+        )
     dup = storage.running_scan("", row["label"])
     active = storage.get_scan(dup) if dup else None
-    if (active and auth.can_view_scan(user, active)
-            and (active.get("scan_mode") or "standard") == mode
-            and (active.get("scan_type") or "org") == ("public" if public else "org")):
+    if (
+        active
+        and auth.can_view_scan(user, active)
+        and (active.get("scan_mode") or "standard") == mode
+        and (active.get("scan_type") or "org") == ("public" if public else "org")
+    ):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     new = uuid.uuid4().hex[:10]
-    storage.create_scan(new, row["repo_url"], row["site_url"], row["label"], run_kind=kind, parent_id=scan_id,
-                        initiated_by=user.get("id") or "", initiator=user["name"], config_version=row.get("config_version") or "",
-                        scan_type="public" if public else "org", scan_mode=mode)
+    storage.create_scan(
+        new,
+        row["repo_url"],
+        row["site_url"],
+        row["label"],
+        run_kind=kind,
+        parent_id=scan_id,
+        initiated_by=user.get("id") or "",
+        initiator=user["name"],
+        config_version=row.get("config_version") or "",
+        scan_type="public" if public else "org",
+        scan_mode=mode,
+    )
     storage.audit(user["name"], "scan.start", row["label"], f"{kind} · parent {scan_id}")
     try:
-        prev_settings = json.loads(row.get("config_version") or "{}") if (row.get("config_version") or "").startswith("{") else None
+        prev_settings = (
+            json.loads(row.get("config_version") or "{}") if (row.get("config_version") or "").startswith("{") else None
+        )
     except ValueError:
         prev_settings = None
     POOL.submit(_work, new, row["repo_url"] or None, None, row["site_url"] or None, None, prev_settings, mode)
@@ -1721,8 +2338,14 @@ def admin_users(request: Request):
     invs = storage.list_invitations()
     for i in invs:
         i["until"] = datetime.fromtimestamp(i["expires_at"]).strftime("%d %b %Y")
-    return page(request, "users.html", users=users, invitations=invs, error=request.query_params.get("error", ""),
-                single_user=AUTH_MODE != "oidc")
+    return page(
+        request,
+        "users.html",
+        users=users,
+        invitations=invs,
+        error=request.query_params.get("error", ""),
+        single_user=AUTH_MODE != "oidc",
+    )
 
 
 def _roles_from_form(form) -> list[str]:
@@ -1734,6 +2357,7 @@ def _admin_action(request: Request, fn):
         fn()
     except storage.AccessError as e:
         from urllib.parse import quote
+
         return RedirectResponse("/admin/users?error=" + quote(str(e)), status_code=303)
     return RedirectResponse("/admin/users", status_code=303)
 
@@ -1772,8 +2396,13 @@ def db_settings(request: Request):
     hosts = storage.list_db_hosts()
     for h in hosts:
         h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
-    return page(request, "databases.html", hosts=hosts, env_hosts=sorted(DB_ALLOWED_HOSTS),
-                error=request.query_params.get("error"))
+    return page(
+        request,
+        "databases.html",
+        hosts=hosts,
+        env_hosts=sorted(DB_ALLOWED_HOSTS),
+        error=request.query_params.get("error"),
+    )
 
 
 @app.post("/settings/databases")
@@ -1796,7 +2425,13 @@ def db_settings_remove(request: Request, host: str = Form("")):
 # ---------------- Onboarding profile (Step 16) ----------------
 @app.get("/setup", response_class=HTMLResponse)
 def setup(request: Request):
-    return page(request, "setup.html", questions=assurance.questions(), profile=storage.get_profile(), saved=request.query_params.get("saved"))
+    return page(
+        request,
+        "setup.html",
+        questions=assurance.questions(),
+        profile=storage.get_profile(),
+        saved=request.query_params.get("saved"),
+    )
 
 
 @app.post("/setup")
@@ -1823,19 +2458,31 @@ async def setup_save(request: Request):
 
 # ---------------- Guided evidence (Steps 15, 18) ----------------
 MAX_DOC = 10 * 1024 * 1024
-DOC_TYPES = {"application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg", "text/plain": ".txt",
-             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx"}
+DOC_TYPES = {
+    "application/pdf": ".pdf",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "text/plain": ".txt",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+}
 
 
 def evidence_guide(oid: str) -> dict:
     from .report import UI_COPY
+
     cl = rulepack.load()["checklists"]
     m = UI_COPY.get("manual_review", {}).get(oid, {})
     spec = next((c for c in cl["checklists"].values() if oid in c["duties"]), None)
     items = list(spec["items"]) if spec else []
     items += [g for g in cl["generic"] if g not in items]
-    return {"title": spec["title"] if spec else "Supporting document", "items": items,
-            "question": m.get("question"), "suggested": m.get("suggested_evidence"), "when": m.get("when"), "check": m.get("check")}
+    return {
+        "title": spec["title"] if spec else "Supporting document",
+        "items": items,
+        "question": m.get("question"),
+        "suggested": m.get("suggested_evidence"),
+        "when": m.get("when"),
+        "check": m.get("check"),
+    }
 
 
 def _sniff(data: bytes, declared: str) -> str | None:
@@ -1857,6 +2504,7 @@ def _sniff(data: bytes, declared: str) -> str | None:
 @app.post("/evidence/{oid}")
 async def evidence_add(request: Request, oid: str):
     import hashlib
+
     form = await request.form()
     kind = form.get("kind")
     back = form.get("back") or "/"
@@ -1882,21 +2530,45 @@ async def evidence_add(request: Request, oid: str):
         mt = _sniff(data, up.content_type or "")
         if mt not in DOC_TYPES:
             raise HTTPException(415, "Upload a PDF, Word (.docx), PNG, JPEG or text file")
-        rec = {"obligation_id": oid, "kind": "document", "status": "submitted", "title": (form.get("title") or up.filename)[:200],
-               "note": note, "filename": os.path.basename(up.filename)[:200], "media_type": mt,
-               "sha256": hashlib.sha256(data).hexdigest(), "content": data, "owner": user["name"], "expires_at": expires}
+        rec = {
+            "obligation_id": oid,
+            "kind": "document",
+            "status": "submitted",
+            "title": (form.get("title") or up.filename)[:200],
+            "note": note,
+            "filename": os.path.basename(up.filename)[:200],
+            "media_type": mt,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "content": data,
+            "owner": user["name"],
+            "expires_at": expires,
+        }
     elif kind == "attestation":
         user = _need(request, "evidence.attest")
         if len(note) < 10:
             raise HTTPException(400, "Describe what you are confirming (at least 10 characters)")
-        rec = {"obligation_id": oid, "kind": "attestation", "status": "submitted", "title": "Attestation", "note": note,
-               "owner": user["name"], "expires_at": expires or (date.today().replace(year=date.today().year + 1)).isoformat()}
+        rec = {
+            "obligation_id": oid,
+            "kind": "attestation",
+            "status": "submitted",
+            "title": "Attestation",
+            "note": note,
+            "owner": user["name"],
+            "expires_at": expires or (date.today().replace(year=date.today().year + 1)).isoformat(),
+        }
     elif kind == "risk":
         user = _need(request, "risk.accept")
         if len(note) < 10 or not expires:
             raise HTTPException(400, "A reason and an expiry date are required to accept a risk")
-        rec = {"obligation_id": oid, "kind": "risk", "status": "accepted", "title": "Risk accepted", "note": note,
-               "owner": (form.get("owner") or user["name"])[:100], "expires_at": expires}
+        rec = {
+            "obligation_id": oid,
+            "kind": "risk",
+            "status": "accepted",
+            "title": "Risk accepted",
+            "note": note,
+            "owner": (form.get("owner") or user["name"])[:100],
+            "expires_at": expires,
+        }
     else:
         raise HTTPException(400, "Unknown evidence type")
     storage.add_evidence(rec, user["name"])
@@ -1934,8 +2606,14 @@ def evidence_file(request: Request, eid: str):
     if not ev or not ev.get("content"):
         raise HTTPException(404, "No file")
     storage.audit(_user(request)["name"], "evidence.download", eid, ev["filename"] or "")
-    return Response(ev["content"], media_type=ev["media_type"],
-                    headers={"Content-Disposition": f'attachment; filename="{ev["filename"]}"', "X-Content-Type-Options": "nosniff"})
+    return Response(
+        ev["content"],
+        media_type=ev["media_type"],
+        headers={
+            "Content-Disposition": f'attachment; filename="{ev["filename"]}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.get("/audit", response_class=HTMLResponse)
@@ -1951,6 +2629,7 @@ def audit_view(request: Request):
 def what_we_check(request: Request):
     _user(request)
     from . import coverage
+
     return page(request, "whatwecheck.html", M=coverage.build())
 
 
@@ -1960,15 +2639,21 @@ def how_we_test(request: Request):
     acc = json.loads((Path(__file__).parent / "accuracy.json").read_text(encoding="utf-8"))
     rp = rulepack.load()
     measured = set(acc["rule"])
-    return page(request, "howwetest.html", A=acc, rules=rp["rules"],
-                confirmed=[r for r, x in rp["rules"].items() if x["confidence"] == "Confirmed"],
-                unmeasured=sorted(r for r, x in rp["rules"].items() if r not in measured and x["severity"] != "INFO"))
+    return page(
+        request,
+        "howwetest.html",
+        A=acc,
+        rules=rp["rules"],
+        confirmed=[r for r, x in rp["rules"].items() if x["confidence"] == "Confirmed"],
+        unmeasured=sorted(r for r, x in rp["rules"].items() if r not in measured and x["severity"] != "INFO"),
+    )
 
 
 @app.get("/glossary", response_class=HTMLResponse)
 def glossary(request: Request):
     _user(request)
     from . import vocab
+
     return page(request, "glossary.html", terms=vocab.GLOSSARY)
 
 
@@ -2010,6 +2695,7 @@ def health():
 def _register_found(user):
     """What the organisation's latest scans found that the register could declare: categories and services."""
     from . import register
+
     cats, services, seen = {}, {}, set()
     for s in _my_scans(user):
         if (s.get("scan_type") or "org") == "public" or s.get("status") != "done":
@@ -2032,17 +2718,30 @@ def _register_found(user):
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request, edit: str = ""):
     from . import register
+
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
     rows = storage.register_rows(org)
     cats, services = _register_found(u)
     declared = {r["category"] for r in rows}
     from . import policy
-    shared = (" ".join(r.get("shared_with") or "" for r in rows) + " " +
-              " ".join(policy.processor_names(storage.policy_get(org)))).lower()  # processors count as declared (REG-003)
+
+    shared = (
+        " ".join(r.get("shared_with") or "" for r in rows)
+        + " "
+        + " ".join(policy.processor_names(storage.policy_get(org)))
+    ).lower()  # processors count as declared (REG-003)
     labels = {k: v for k, v, _ in register.options()}
-    todo = [{"key": k, "label": labels.get(k) or ("Government ID" if "AADHAAR" in k else "Financial details"),
-             "choices": k.split("|"), "where": w} for k, w in cats.items() if not set(k.split("|")) & declared]
+    todo = [
+        {
+            "key": k,
+            "label": labels.get(k) or ("Government ID" if "AADHAAR" in k else "Financial details"),
+            "choices": k.split("|"),
+            "where": w,
+        }
+        for k, w in cats.items()
+        if not set(k.split("|")) & declared
+    ]
     svc_todo = [{"name": n, "where": w} for n, w in services.items() if n.lower() not in shared]
     for r in rows:
         r["label"] = labels.get(r["category"], r["category"])
@@ -2053,14 +2752,26 @@ def register_page(request: Request, edit: str = ""):
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
     imported = request.query_params.get("imported")
     problems = [p for p in (request.query_params.get("problems") or "").split(" | ") if p][:50]
-    return page(request, "register.html", rows=rows, todo=todo, svc_todo=svc_todo, options=register.options(),
-                bases=register.BASES, edit=edit, services=sorted(services), focus=request.query_params.get("focus", ""),
-                imported=int(imported) if (imported or "").isdigit() else None, problems=problems)
+    return page(
+        request,
+        "register.html",
+        rows=rows,
+        todo=todo,
+        svc_todo=svc_todo,
+        options=register.options(),
+        bases=register.BASES,
+        edit=edit,
+        services=sorted(services),
+        focus=request.query_params.get("focus", ""),
+        imported=int(imported) if (imported or "").isdigit() else None,
+        problems=problems,
+    )
 
 
 def _register_suggestions(user):
     """Purpose wording from the latest organisation website scan's privacy notice (a suggestion to confirm)."""
     from . import register
+
     for s in _my_scans(user):
         if (s.get("scan_type") or "org") == "public" or s.get("status") != "done" or not s.get("site_url"):
             continue
@@ -2071,18 +2782,37 @@ def _register_suggestions(user):
 
 
 @app.post("/register")
-def register_save(request: Request, category: str = Form(...), purpose: str = Form(""), basis: str = Form(""),
-                  retention: str = Form(""), shared_with: str = Form(""), collected_at: str = Form(""),
-                  rid: str = Form("")):
+def register_save(
+    request: Request,
+    category: str = Form(...),
+    purpose: str = Form(""),
+    basis: str = Form(""),
+    retention: str = Form(""),
+    shared_with: str = Form(""),
+    collected_at: str = Form(""),
+    rid: str = Form(""),
+):
     from . import register
+
     u = _need(request, "register.edit")
     org = u.get("org_id", "default")
     if category not in {k for k, _, _ in register.options()}:
         raise HTTPException(400, "Choose a type of personal data from the list")
     if not rid and any(r["category"] == category for r in storage.register_rows(org)):
         rid = next(r["id"] for r in storage.register_rows(org) if r["category"] == category)
-    storage.register_save({"category": category, "purpose": purpose, "basis": basis, "retention": retention,
-                           "shared_with": shared_with, "collected_at": collected_at}, u.get("name", "user"), org, rid or None)
+    storage.register_save(
+        {
+            "category": category,
+            "purpose": purpose,
+            "basis": basis,
+            "retention": retention,
+            "shared_with": shared_with,
+            "collected_at": collected_at,
+        },
+        u.get("name", "user"),
+        org,
+        rid or None,
+    )
     return RedirectResponse("/register#saved", status_code=303)
 
 
@@ -2090,6 +2820,7 @@ def register_save(request: Request, category: str = Form(...), purpose: str = Fo
 async def register_import(request: Request):
     """Import a record of processing (CSV or .xlsx). Existing rows of the same category are updated (brief §9)."""
     from . import register
+
     u = _need(request, "register.edit")
     org = u.get("org_id", "default")
     form = await request.form()
@@ -2106,38 +2837,64 @@ async def register_import(request: Request):
     existing = {r["category"]: r["id"] for r in storage.register_rows(org)}
     for rec in rows:
         storage.register_save(rec, u.get("name", "user"), org, existing.get(rec["category"]))
-    storage.audit(u.get("name", "user"), "register.import", f.filename[:80], f"{len(rows)} rows, {len(problems)} problems")
+    storage.audit(
+        u.get("name", "user"), "register.import", f.filename[:80], f"{len(rows)} rows, {len(problems)} problems"
+    )
     from urllib.parse import quote
-    return RedirectResponse(f"/register?imported={len(rows)}&problems=" + quote(" | ".join(problems)[:1500]), status_code=303)
+
+    return RedirectResponse(
+        f"/register?imported={len(rows)}&problems=" + quote(" | ".join(problems)[:1500]), status_code=303
+    )
 
 
 @app.get("/register/template.csv")
 def register_template(request: Request):
     _need(request, "register.view")
-    body = ("Category,Purpose,Legal basis,Retention,Shared with,Where collected\n"
-            "Email,Account sign-in and order updates,Consent (s.6),3 years after the last order,AWS SES,Sign-up form\n")
-    return Response(body, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="data-register.csv"'})
+    body = (
+        "Category,Purpose,Legal basis,Retention,Shared with,Where collected\n"
+        "Email,Account sign-in and order updates,Consent (s.6),3 years after the last order,AWS SES,Sign-up form\n"
+    )
+    return Response(
+        body, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="data-register.csv"'}
+    )
 
 
 # ---------------------------------------------------------------- policy profile (brief §9)
 @app.get("/policy", response_class=HTMLResponse)
 def policy_page(request: Request):
     from . import policy, register
+
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
     prof = storage.policy_get(org)
     rows = storage.register_rows(org)
     labels = {k: v for k, v, _ in register.options()}
-    schedule = [{"label": labels.get(r["category"], r["category"]), "retention": r.get("retention") or "",
-                 "days": policy.retention_days(r.get("retention"))} for r in rows]
-    return page(request, "policy.html", P=prof, checks=policy.checks(prof), schedule=schedule,
-                history=storage.policy_history(org, 20), contract=policy.CONTRACT, yesno=policy.YESNO,
-                transfers=policy.transfers(prof), saved=request.query_params.get("saved", ""))
+    schedule = [
+        {
+            "label": labels.get(r["category"], r["category"]),
+            "retention": r.get("retention") or "",
+            "days": policy.retention_days(r.get("retention")),
+        }
+        for r in rows
+    ]
+    return page(
+        request,
+        "policy.html",
+        P=prof,
+        checks=policy.checks(prof),
+        schedule=schedule,
+        history=storage.policy_history(org, 20),
+        contract=policy.CONTRACT,
+        yesno=policy.YESNO,
+        transfers=policy.transfers(prof),
+        saved=request.query_params.get("saved", ""),
+    )
 
 
 @app.post("/policy/{section}")
 async def policy_save(request: Request, section: str):
     from . import policy
+
     u = _need(request, "register.edit")
     if section not in policy.SECTIONS:
         raise HTTPException(404)
@@ -2155,4 +2912,5 @@ def register_delete(request: Request, rid: str):
 
 
 from . import schedule as _schedule  # noqa: E402  (daily and weekly rescans, opt-in: DPDP_SCHEDULES=1)
+
 _schedule.start(launch)

@@ -1,4 +1,5 @@
 """Regression checks for role-aware scan entry and live website feedback."""
+
 from test_rbac import as_user, env, member  # noqa: F401
 
 
@@ -18,10 +19,10 @@ def test_workspace_controls_follow_role(env):
         if role == "viewer":
             assert "Run scan" not in html
         if role == "compliance_manager":
-            assert f'/sources/{site}/run' in html
+            assert f"/sources/{site}/run" in html
     html = client.get("/admin/users").text
     assert 'id="invite"' in html and 'aria-label="Search members"' in html
-    assert f'/admin/users/{admin["id"]}/roles' not in html
+    assert f"/admin/users/{admin['id']}/roles" not in html
 
 
 def test_live_scan_activity_survives_refresh(env):
@@ -41,9 +42,15 @@ def test_untested_rejection_is_not_done(monkeypatch):
 
     def visit(url, detail, settings):
         detail("Opening the first page")
-        return {"inventory": {"pages": [{"url": url}], "scope": {"failed": 1, "inspected": 1}},
-                "state": "Partial", "reason": "Page unavailable", "website": {"observations": {}},
-                "errors": ["Page unavailable"], "signals": [], "skipped": set()}
+        return {
+            "inventory": {"pages": [{"url": url}], "scope": {"failed": 1, "inspected": 1}},
+            "state": "Partial",
+            "reason": "Page unavailable",
+            "website": {"observations": {}},
+            "errors": ["Page unavailable"],
+            "signals": [],
+            "skipped": set(),
+        }
 
     events, steps = [], {}
     monkeypatch.setattr(report, "scan_website", visit)

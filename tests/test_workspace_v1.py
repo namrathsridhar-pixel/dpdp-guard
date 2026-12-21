@@ -1,15 +1,18 @@
 """Scanner workspace regression tests, using only local fixtures."""
+
 import importlib
 import sqlite3
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+
 from dpdp_guard import auth, jobs, report
 from dpdp_guard.scanners import database
 
 
 def test_single_local_persona(tmp_path, monkeypatch):
     from dpdp_guard import app, storage
+
     with monkeypatch.context() as m:
         m.setenv("DPDP_LOCAL_LOGIN", "1")
         m.delenv("DPDP_DEMO_ROLES", raising=False)
@@ -19,7 +22,9 @@ def test_single_local_persona(tmp_path, monkeypatch):
         client = TestClient(app.app)
         assert client.get("/login").text.count('name="role"') == 1
         for role in auth.ROLES:
-            assert client.post("/login/local", data={"role": role}, follow_redirects=False).headers["location"] == "/login"
+            assert (
+                client.post("/login/local", data={"role": role}, follow_redirects=False).headers["location"] == "/login"
+            )
         page = client.post("/login/local", data={"role": "full"}).text
         for label in ["Full access", "Test connection", "Schema only", "In-depth", "GitHub repo"]:
             assert label in page
@@ -43,8 +48,10 @@ def test_credentials_are_bound_expiring_and_single_use(monkeypatch):
 
 
 def test_connection_probe_checks_session_and_disposes(monkeypatch):
-    from dpdp_guard import app
     import pytest
+
+    from dpdp_guard import app
+
     engine = MagicMock()
     query = engine.connect.return_value.__enter__.return_value.execute
     monkeypatch.setattr(app, "allowed_db_hosts", lambda: {"lab"})
@@ -67,7 +74,7 @@ def test_related_data_and_email_are_inventory_only(tmp_path):
         CREATE TABLE notes(payload JSON);
         INSERT INTO people VALUES (1, 'first@example.org', '2025-01-01');
         INSERT INTO marks VALUES (1, 59);""")
-        c.execute("INSERT INTO notes VALUES (?)", ('{"notes":"' + 'word ' * 120 + ' sample@example.org"}',))
+        c.execute("INSERT INTO notes VALUES (?)", ('{"notes":"' + "word " * 120 + ' sample@example.org"}',))
     url = f"sqlite:///{db}"
     result = database.scan_database(url)
     tables = {t["name"]: t["columns"] for t in result["inventory"]["tables"]}
@@ -89,6 +96,7 @@ def test_pinned_source_location():
 
 def test_private_clone_does_not_pass_secrets_in_arguments(monkeypatch):
     from dpdp_guard.scanners import repo
+
     run = MagicMock()
     run.return_value.returncode = 0
     monkeypatch.setattr(repo.subprocess, "run", run)

@@ -1,5 +1,7 @@
 """RBAC-02: four standard personas; Contributor kept for existing grants and never converted."""
+
 from test_rbac import as_user, env, member  # noqa: F401
+
 from dpdp_guard import auth
 
 
@@ -14,8 +16,8 @@ def test_contributor_hidden_from_onboarding_but_existing_members_keep_it(env):
     admin = member(storage, "asha", [])
     old = member(storage, "carl", ["contributor"])
     html = as_user(env, admin["id"]).get("/admin/users").text
-    invite = html[html.index('id="invite"'):]
-    assert 'name="role__contributor"' not in invite[:invite.index("</form>")]  # not offered to new members
+    invite = html[html.index('id="invite"') :]
+    assert 'name="role__contributor"' not in invite[: invite.index("</form>")]  # not offered to new members
     assert "Engineer" in html
     assert storage.get_user(old["id"])["roles"] == ["contributor"]  # never converted to Engineer
     assert as_user(env, old["id"]).get("/").status_code == 200

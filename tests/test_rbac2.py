@@ -1,23 +1,31 @@
 """RBAC phase 2: data sources, write-only credentials, source-scoped grants, Run / Rescan / Retry."""
+
 import pytest
+from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
 
 from dpdp_guard import auth, vault
-from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
 
 
 @pytest.fixture
 def org(env, monkeypatch):
     TestClient, app, storage = env
     import dpdp_guard.app as app_mod
+
     queued = []
     monkeypatch.setattr(app_mod.POOL, "submit", lambda fn, *a: queued.append((fn.__name__, a)))
     a = member(storage, "asha", [])
     storage.add_db_host("db.internal", "", "asha")
     site = storage.save_source(None, "website", "Shop site", "https://shop.example.in", {}, "asha")
     repo = storage.save_source(None, "repo", "Checkout repo", "https://github.com/acme/checkout", {}, "asha")
-    dbs = storage.save_source(None, "database", "Orders DB", "postgresql://db.internal:5432/orders",
-                              {"db_kind": "postgresql", "host": "db.internal", "port": "", "database": "orders", "user": "reader"},
-                              "asha", vault.seal("S3cret!pw"))
+    dbs = storage.save_source(
+        None,
+        "database",
+        "Orders DB",
+        "postgresql://db.internal:5432/orders",
+        {"db_kind": "postgresql", "host": "db.internal", "port": "", "database": "orders", "user": "reader"},
+        "asha",
+        vault.seal("S3cret!pw"),
+    )
     return {"app": app_mod, "storage": storage, "admin": a, "site": site, "repo": repo, "db": dbs, "queued": queued}
 
 
@@ -50,7 +58,10 @@ def test_ac05_contributor_cannot_change_target_or_credentials(env, org):
     c = as_user(env, c_user["id"])
     assert c.post(f"/sources/{org['repo']}/run", follow_redirects=False).status_code == 303  # zero prior runs
     assert c.post("/scan", data={"mode": "repo", "repo_url": "https://github.com/evil/x"}).status_code == 403
-    assert c.post(f"/sources/{org['repo']}/edit", data={"name": "x", "url": "https://github.com/evil/x"}).status_code == 403
+    assert (
+        c.post(f"/sources/{org['repo']}/edit", data={"name": "x", "url": "https://github.com/evil/x"}).status_code
+        == 403
+    )
     cm = as_user(env, member(st, "chitra", ["compliance_manager"])["id"])
     assert cm.post(f"/sources/{org['db']}/edit", data={"name": "x", "secret": "new"}).status_code == 403
     assert cm.post("/sources", data={"kind": "website", "name": "x", "url": "example.in"}).status_code == 403
@@ -61,10 +72,26 @@ def test_ac07_em_configures_credentials_hidden(env, org):
     em = as_user(env, member(st, "eshan", ["engineering_manager"])["id"])
     r = em.post("/sources", data={"kind": "website", "name": "Blog", "url": "blog.example.in"}, follow_redirects=False)
     assert r.status_code == 303
-    assert em.post(f"/sources/{org['db']}/edit", data={"name": "Orders DB", "db_kind": "postgresql", "host": "db.internal",
-                                                       "database": "orders", "user": "reader", "secret": "x"},
-                   follow_redirects=False).headers["location"].count("error=") == 1   # only Admin sets credentials
-    assert em.post(f"/sources/{org['site']}/schedule", data={"every_days": "7"}, follow_redirects=False).status_code == 410
+    assert (
+        em.post(
+            f"/sources/{org['db']}/edit",
+            data={
+                "name": "Orders DB",
+                "db_kind": "postgresql",
+                "host": "db.internal",
+                "database": "orders",
+                "user": "reader",
+                "secret": "x",
+            },
+            follow_redirects=False,
+        )
+        .headers["location"]
+        .count("error=")
+        == 1
+    )  # only Admin sets credentials
+    assert (
+        em.post(f"/sources/{org['site']}/schedule", data={"every_days": "7"}, follow_redirects=False).status_code == 410
+    )
     for path in (f"/sources/{org['db']}", "/sources"):
         assert "S3cret" not in em.get(path).text
     admin = as_user(env, org["admin"]["id"])
@@ -83,7 +110,7 @@ def test_ac08_multi_target_rejected_whole(env, org):
 
 
 def test_ac09_duplicates_limits_history(env, org, monkeypatch):
-    st, app_mod = org["storage"], org["app"]
+    app_mod = org["app"]
     c = as_user(env, org["admin"]["id"])
     a = c.post(f"/sources/{org['site']}/run", follow_redirects=False).headers["location"]
     b = c.post(f"/sources/{org['site']}/run", follow_redirects=False).headers["location"]

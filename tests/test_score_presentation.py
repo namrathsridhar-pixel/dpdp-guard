@@ -1,5 +1,6 @@
 """Score presentation (brief §6): never a bare 0, the cap and its reason, Provisional with its range, a drawer that
 rebuilds the score from the stored snapshot, and per-criterion scores."""
+
 from fractions import Fraction
 
 from dpdp_guard import criteria, points
@@ -7,9 +8,19 @@ from dpdp_guard import criteria, points
 
 def item(rid, state, sev="MAJOR", in_k=True):
     w = points.PTS.get(sev, 0)
-    return {"rule_id": rid, "title": rid, "state": state, "severity": sev, "points": w, "in_k": in_k,
-            "earned": w if state == "done" else 0, "conclusive": state in ("done", "fix"), "gate_critical": False,
-            "gain": 0, "section": "database"}
+    return {
+        "rule_id": rid,
+        "title": rid,
+        "state": state,
+        "severity": sev,
+        "points": w,
+        "in_k": in_k,
+        "earned": w if state == "done" else 0,
+        "conclusive": state in ("done", "fix"),
+        "gate_critical": False,
+        "gain": 0,
+        "section": "database",
+    }
 
 
 def present(items, **kw):
@@ -64,11 +75,15 @@ def test_no_score_keeps_the_reason():
 
 
 def test_criterion_scores_and_effective_dates():
-    items = [dict(item("DB-SEC-001", "fix", "CRITICAL")), dict(item("DB-SEC-002", "done")),
-             dict(item("DB-CON-001", "done")), dict(item("DB-RET-002", "review"))]
+    items = [
+        dict(item("DB-SEC-001", "fix", "CRITICAL")),
+        dict(item("DB-SEC-002", "done")),
+        dict(item("DB-CON-001", "done")),
+        dict(item("DB-RET-002", "review")),
+    ]
     C = criteria.build(items)
     by = {c["key"]: c for c in C["criteria"]}
-    assert by["security"]["score"] == 38 and by["security"]["status"] == "Not met"   # 6 of 16
+    assert by["security"]["score"] == 38 and by["security"]["status"] == "Not met"  # 6 of 16
     assert by["consent"]["score"] == 100 and by["consent"]["status"] == "Met"
     assert by["retention"]["score"] is None and by["retention"]["status"] == "Needs review"
     assert by["consent"]["effective"] == "2027-05-13"  # most consent duties; consent managers alone from 13 Nov 2026

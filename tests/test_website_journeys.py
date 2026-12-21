@@ -1,9 +1,10 @@
 """Website iteration 2: link depth, withdrawal and revisit journeys, Hindi and Kannada sites (local fixtures only)."""
+
 import json
-from pathlib import Path
+
+from test_website_browser import FIX, local, rules  # noqa: F401
 
 from dpdp_guard.scanners.website import scan_website
-from test_website_browser import FIX, local, rules  # noqa: F401
 
 BANNER = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Journey test</title></head><body>
 <nav><a href="/privacy.html">Privacy notice</a></nav><h1>Journey test</h1>
@@ -26,7 +27,7 @@ document.getElementById('settings').onclick=()=>banner();
 
 GOOD = {"key": "consent", "store": "localStorage", "on_reject": "", "on_load": "if(c==='all') load();"}
 BAD_WITHDRAW = {**GOOD, "on_load": "if(c) load();"}  # still loads analytics after consent is withdrawn
-SESSION_ONLY = {**GOOD, "store": "sessionStorage"}   # the refusal is forgotten in a new tab
+SESSION_ONLY = {**GOOD, "store": "sessionStorage"}  # the refusal is forgotten in a new tab
 
 
 def site(tmp_path, variant):
@@ -75,7 +76,9 @@ def test_withdrawal_needs_the_accept_opt_in_and_never_guesses(local, tmp_path):
     assert j["state"] == "not_run" and "approved Accept" in j["reason"] and not con004(res, "withdraw")
     plain = tmp_path / "p"
     plain.mkdir()
-    (plain / "index.html").write_text((BANNER % GOOD).replace('<footer><button id="settings">Cookie settings</button></footer>', ""))
+    (plain / "index.html").write_text(
+        (BANNER % GOOD).replace('<footer><button id="settings">Cookie settings</button></footer>', "")
+    )
     s2 = local(plain)
     res2 = scan_website(s2.url, settings={"accept_journey": True})
     w = con004(res2, "withdraw")
@@ -87,8 +90,10 @@ def test_link_depth_is_enforced_and_explained(local, tmp_path):
     root.mkdir()
     (root / "index.html").write_text('<html lang="en"><body><a href="/l1.html">Level 1</a></body></html>')
     for n in range(1, 7):
-        (root / f"l{n}.html").write_text(f'<html lang="en"><body><h1>Level {n}</h1><a href="/l{n + 1}.html">Next</a>'
-                                         f'<a href="/l{n}.html">Self</a><a href="/">Home</a></body></html>')
+        (root / f"l{n}.html").write_text(
+            f'<html lang="en"><body><h1>Level {n}</h1><a href="/l{n + 1}.html">Next</a>'
+            f'<a href="/l{n}.html">Self</a><a href="/">Home</a></body></html>'
+        )
     s = local(root, tracker=False)
     res = scan_website(s.url, settings={"max_depth": 3, "page_limit": 50})
     obs = res["website"]["observations"]
@@ -107,7 +112,10 @@ def test_hindi_site_notice_is_found_and_meaning_is_left_for_review(local):
     out = rules(res)
     assert out["WEB-NOT-001"] == "Passed"
     for rid in ("WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004"):
-        assert out[rid] in ("Needs Review", "Passed"), (rid, out[rid])  # never a confirmed failure on unsupported wording
+        assert out[rid] in ("Needs Review", "Passed"), (
+            rid,
+            out[rid],
+        )  # never a confirmed failure on unsupported wording
     assert out["WEB-NOT-006"] == "Passed"  # Hindi is an Eighth Schedule language
     assert "privacy@example.in" not in json.dumps(res["website"])
 

@@ -1,4 +1,5 @@
 """Demo organisation (brief §10, §13.1): one command gives a complete, realistic demo with no empty screens."""
+
 import importlib
 import socket
 
@@ -22,13 +23,17 @@ def seeded(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_SESSION_HTTPS_ONLY", "0")
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
     import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     import dpdp_guard.app as app_mod
+
     importlib.reload(app_mod)
     from dpdp_guard import demo
+
     lines = []
     res = demo.seed(website=False, say=lines.append)
     from fastapi.testclient import TestClient
+
     c = TestClient(app_mod.app)
     assert c.post("/login/local", data={"role": "full"}, follow_redirects=False).status_code == 303
     return storage, c, res, lines
@@ -37,7 +42,13 @@ def seeded(tmp_path, monkeypatch):
 def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded):
     storage, c, res, lines = seeded
     assert len(res["sources"]) == 5 and len(res["products"]) == 2
-    assert {u["name"] for u in storage.list_users()} >= {"Asha Rao", "Priya Menon", "Ravi Kumar", "Dev Singh", "Meera Iyer"}
+    assert {u["name"] for u in storage.list_users()} >= {
+        "Asha Rao",
+        "Priya Menon",
+        "Ravi Kumar",
+        "Dev Singh",
+        "Meera Iyer",
+    }
     roles = {r for u in storage.list_users() for r in u["roles"]}
     assert {"admin", "compliance_manager", "engineering_manager", "contributor", "viewer"} <= roles
     assert len(storage.register_rows()) == 12
@@ -49,7 +60,10 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
         by_source.setdefault(s["source_id"], []).append(s)
     names = {s["id"]: s["name"] for s in storage.list_sources()}
     history = {names[k]: sorted(v, key=lambda s: s["created_at"]) for k, v in by_source.items()}
-    assert {n: len(v) for n, v in history.items()} == {"Learner portal API": 3, "Academy database (SQLite demo copy)": 3}
+    assert {n: len(v) for n, v in history.items()} == {
+        "Learner portal API": 3,
+        "Academy database (SQLite demo copy)": 3,
+    }
     db = [s["score"] for s in history["Academy database (SQLite demo copy)"]]
     # Quick reads metadata only, so its score rests on the organisation's register and policy checks (they count
     # since 20 Dec 2026) and is never rated beyond "Limited assessment"; the remediation then raises the score.
@@ -57,9 +71,22 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     assert quick["rating"] == "Limited assessment" and db[1] < db[2]
     assert history["Learner portal API"][0]["score"] < history["Learner portal API"][-1]["score"]
 
-    pages = ["/", "/sources", "/products", "/register", "/policy", "/what-we-check", "/how-we-test", "/glossary",
-             "/audit", "/admin/users"] + [f"/sources/{sid}" for sid in res["sources"]] + \
-            [f"/scan/{s['id']}" for s in storage.list_scans(100)]
+    pages = (
+        [
+            "/",
+            "/sources",
+            "/products",
+            "/register",
+            "/policy",
+            "/what-we-check",
+            "/how-we-test",
+            "/glossary",
+            "/audit",
+            "/admin/users",
+        ]
+        + [f"/sources/{sid}" for sid in res["sources"]]
+        + [f"/scan/{s['id']}" for s in storage.list_scans(100)]
+    )
     for p in pages:
         r = c.get(p)
         assert r.status_code == 200, p
@@ -80,6 +107,7 @@ def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
     """Viewer (docs/dev/verification.md step 16): the demo shares the latest repository, database and, when the browser
     is available, website-after-fix reports. A Viewer sees exactly those, read-only."""
     import sys
+
     storage, c, res, lines = seeded
     shared = {s["id"] for s in storage.list_scans(100) if s["shared_viewers"]}
     assert shared == set(res["shared"]) and 2 <= len(shared) <= 3
@@ -98,7 +126,8 @@ def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
     for sid in shared:
         page = c.get(f"/scan/{sid}").text
         assert "Shared with viewers (read-only)" in page and "Share with viewers" not in page.replace(
-            "Shared with viewers", "")
+            "Shared with viewers", ""
+        )
         assert c.post(f"/scan/{sid}/rescan").status_code == 403
 
 
@@ -115,9 +144,11 @@ def test_demo_site_is_served_only_in_demo_mode(seeded, monkeypatch):
 def test_demo_website_scan_reaches_only_the_demo_site(seeded):
     """A real browser scan of the demo site through the narrow demo exemption (website history in the seed)."""
     import os
+
     from dpdp_guard import demo
     from dpdp_guard.report import run_scan
     from dpdp_guard.scanners.website import destination_decision, is_demo_site
+
     port = int(os.environ["DPDP_DEMO_PORT"])
     server = demo._serve_demo_site(port)
     try:
@@ -127,6 +158,6 @@ def test_demo_website_scan_reaches_only_the_demo_site(seeded):
     assert r["checks"]["WEB-CON-001"]["outcome"] == "Failed"  # Google Analytics before any choice
     assert {t["name"] for t in r["inventory"]["website"]["trackers"]} >= {"Google Analytics"}
     assert is_demo_site(f"http://127.0.0.1:{port}/demo-site/after/")
-    assert not is_demo_site(f"http://127.0.0.1:{port}/admin/users")       # only the demo path
+    assert not is_demo_site(f"http://127.0.0.1:{port}/admin/users")  # only the demo path
     assert not is_demo_site(f"http://127.0.0.1:{port + 1}/demo-site/after/")  # only the app's own port
     assert destination_decision("http://10.0.0.5/demo-site/x", set(), False)  # other private hosts stay blocked

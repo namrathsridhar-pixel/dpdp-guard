@@ -1,6 +1,8 @@
 """v2 reference pages (brief §6.2, §7, §13.4-5): What we check, How we test, Glossary, and the coverage map."""
-from dpdp_guard import coverage, rulepack, vocab
+
 from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
+
+from dpdp_guard import coverage, rulepack, vocab
 
 
 def test_coverage_map_is_complete_and_honest():
@@ -50,6 +52,7 @@ def test_reference_pages_render_for_every_role(env):
         html = c.get("/how-we-test").text
         assert "How we test" in html and "Blind set" in html and "Why a scanner, not a chat" in html
         import re
+
         visible = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
         assert "100%" not in visible and "100.0%" not in visible  # counts with a bound, never a perfect-score claim
         html = c.get("/glossary").text
@@ -59,7 +62,9 @@ def test_reference_pages_render_for_every_role(env):
 def test_report_uses_one_vocabulary():
     """No leftovers from earlier screens (brief §6.2): results read Passed / Failed / Needs review / Not tested."""
     from pathlib import Path
+
     from dpdp_guard.report import render_html, run_scan
+
     root = Path(__file__).resolve().parents[1]
     r = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
     html = render_html(r, scan_id="x")

@@ -1,4 +1,5 @@
 """Step 14: honest and safe results (empty/failed scans, exit codes, masking, page links, symlinks, site checks)."""
+
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,7 @@ def test_symlinks_out_of_scan_root_are_skipped(tmp_path):
         os.symlink(outside, root / "linked_dir", target_is_directory=True)
     except OSError:  # Windows without Developer Mode or admin rights cannot create symlinks at all
         import pytest
+
         pytest.skip("this account cannot create symbolic links")
     res = scan_repo(str(root), allow_local=True)
     assert res["stats"]["files_scanned"] == 1

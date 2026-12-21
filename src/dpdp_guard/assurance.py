@@ -15,18 +15,28 @@ Upcoming is a flag on any of these: the duty's date is in the future, so it is n
 Coverage = due, applicable duties with accepted proof / all due, applicable duties.
 The independent readiness ledgers live in points.py.
 """
+
 from __future__ import annotations
 
 from datetime import date
 
 from . import rulepack
 
-STATUSES = ["Failing", "Needs evidence", "Applicability unknown", "Risk accepted", "Attested",
-            "Proved (system)", "Proved (document)", "Not applicable"]
+STATUSES = [
+    "Failing",
+    "Needs evidence",
+    "Applicability unknown",
+    "Risk accepted",
+    "Attested",
+    "Proved (system)",
+    "Proved (document)",
+    "Not applicable",
+]
 PROOF = {"Proved (system)", "Proved (document)"}
 
 
 def questions():
+    """Applicability questions from the rule pack, in display order."""
     return rulepack.load()["applicability"]["questions"]
 
 
@@ -67,8 +77,12 @@ def applicability(oid: str, answers: dict) -> dict:
             continue
         return {"state": "not_applicable", "reason": t["reason"], "ref": t["ref"], "trigger": t["id"], "missing": []}
     if missing:
-        return {"state": "unknown", "reason": "Answer the profile questions this duty depends on.", "ref": "",
-                "missing": sorted(set(missing))}
+        return {
+            "state": "unknown",
+            "reason": "Answer the profile questions this duty depends on.",
+            "ref": "",
+            "missing": sorted(set(missing)),
+        }
     return {"state": "applies", "reason": "", "ref": "", "missing": []}
 
 
@@ -84,7 +98,7 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
     for e in evidence:
         by_ob.setdefault(e["obligation_id"], []).append(e)
     complete = report.get("meta", {}).get("run_state") == "complete"
-    duties, counts = {}, {s: 0 for s in STATUSES}
+    duties, counts = {}, dict.fromkeys(STATUSES, 0)
     due_applicable = proved = upcoming = applicable = proved_all = 0
     for o in report.get("obligations", []):
         oid = o["id"]
@@ -120,24 +134,46 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
             else:
                 due_applicable += 1
                 proved += st in PROOF
-        duties[oid] = {"status": st, "scan_clean": o["status"] == "PASS" and st == "Needs evidence", "upcoming": is_upcoming, "applicability": ap,
-                       "evidence": evs, "pending_review": len(pending)}
+        duties[oid] = {
+            "status": st,
+            "scan_clean": o["status"] == "PASS" and st == "Needs evidence",
+            "upcoming": is_upcoming,
+            "applicability": ap,
+            "evidence": evs,
+            "pending_review": len(pending),
+        }
     contradictions = []
-    if answers.get("children") == "no" and any(f["rule_id"] in ("CODE-CHD-001", "CODE-CHD-002", "DB-CHD-001")
-                                              for f in report.get("findings", [])):
-        contradictions.append("The profile says you do not process children's data, but the scan found age or child data. "
-                              "Children's duties stay in scope until this is resolved.")
+    if answers.get("children") == "no" and any(
+        f["rule_id"] in ("CODE-CHD-001", "CODE-CHD-002", "DB-CHD-001") for f in report.get("findings", [])
+    ):
+        contradictions.append(
+            "The profile says you do not process children's data, but the scan found age or child data. "
+            "Children's duties stay in scope until this is resolved."
+        )
         for oid in ("K1", "K3", "K4"):
             if oid in duties and duties[oid]["status"] == "Not applicable":
                 counts["Not applicable"] -= 1
                 duties[oid]["status"] = "Applicability unknown"
-                duties[oid]["applicability"] = {**duties[oid]["applicability"], "state": "unknown",
-                                                "reason": "Contradicted by scan evidence."}
+                duties[oid]["applicability"] = {
+                    **duties[oid]["applicability"],
+                    "state": "unknown",
+                    "reason": "Contradicted by scan evidence.",
+                }
                 counts["Applicability unknown"] += 1
     if answers.get("processors") == "no" and any(f["rule_id"] == "CODE-TP-001" for f in report.get("findings", [])):
         contradictions.append("The profile says you use no processors, but third-party SDKs were found in the code.")
     pct = round(100 * proved / due_applicable) if due_applicable else None
-    return {"duties": duties, "counts": counts, "contradictions": contradictions,
-            "coverage": {"proved": proved, "due_applicable": due_applicable, "percent": pct, "upcoming": upcoming,
-                         "applicable": applicable, "proved_all": proved_all,
-                         "profile_complete": all(answers.get(q["id"]) not in (None, "") for q in questions())}}
+    return {
+        "duties": duties,
+        "counts": counts,
+        "contradictions": contradictions,
+        "coverage": {
+            "proved": proved,
+            "due_applicable": due_applicable,
+            "percent": pct,
+            "upcoming": upcoming,
+            "applicable": applicable,
+            "proved_all": proved_all,
+            "profile_complete": all(answers.get(q["id"]) not in (None, "") for q in questions()),
+        },
+    }

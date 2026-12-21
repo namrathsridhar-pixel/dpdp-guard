@@ -5,6 +5,7 @@ Found on the laptop (docs/dev/verification.md step 16, docs/dev/real-world-valid
 - a New scan of frappe/hrms said "Not compliant in 3 of 9 areas" only because the Academy's data register and
   policy profile were compared with someone else's code.
 """
+
 import copy
 import importlib
 import json
@@ -24,7 +25,10 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
     from fastapi.testclient import TestClient
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     return TestClient(app_mod.app), storage, app_mod
@@ -37,6 +41,7 @@ def website(monkeypatch):
     def run(o=None):
         monkeypatch.setattr(report, "scan_website", lambda *a: build_result(copy.deepcopy(o or OBS), "fixture"))
         return report.run_scan(site_url="https://acme.example/")
+
     return run
 
 
@@ -46,7 +51,9 @@ def as_role(monkeypatch, app_mod, role):
 
 def done(storage, scan_id, report, **run):
     run.setdefault("scan_type", "org")
-    storage.create_scan(scan_id, report["meta"].get("repo_url") or "", report["meta"].get("site_url") or "", scan_id, **run)
+    storage.create_scan(
+        scan_id, report["meta"].get("repo_url") or "", report["meta"].get("site_url") or "", scan_id, **run
+    )
     storage.update_scan(scan_id, status="done", step="Done", report=report)
 
 
@@ -55,8 +62,16 @@ def own_source(storage, url="https://acme.example/"):
 
 
 # ---------------------------------------------------------------- share with viewers
-@pytest.mark.parametrize("role,allowed", [("admin", True), ("compliance_manager", True), ("engineering_manager", False),
-                                          ("contributor", False), ("viewer", False)])
+@pytest.mark.parametrize(
+    "role,allowed",
+    [
+        ("admin", True),
+        ("compliance_manager", True),
+        ("engineering_manager", False),
+        ("contributor", False),
+        ("viewer", False),
+    ],
+)
 def test_only_compliance_manager_and_admin_can_share(role, allowed, app, website, monkeypatch):
     c, storage, app_mod = app
     done(storage, "s1", website())
@@ -89,8 +104,14 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     as_role(monkeypatch, app_mod, "viewer")
     page = c.get("/scan/shared")
     assert page.status_code == 200 and "Shared with viewers (read-only)" in page.text
-    for control in ("Stop sharing with viewers", 'action="/scan/shared/rescan"', 'action="/scan/shared/decision"',
-                    'action="/scan/shared/resolution"', "/scan/shared/report.pdf", "/scan/shared/findings.csv"):
+    for control in (
+        "Stop sharing with viewers",
+        'action="/scan/shared/rescan"',
+        'action="/scan/shared/decision"',
+        'action="/scan/shared/resolution"',
+        "/scan/shared/report.pdf",
+        "/scan/shared/findings.csv",
+    ):
         assert control not in page.text, control
     assert c.get("/scan/private").status_code == 404
     home = c.get("/").text
@@ -104,9 +125,18 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     item = storage.get_scan("shared")["report"]["website"]["reviews"]
     assert c.post("/scan/shared/share", data={"on": ""}).status_code == 403
     assert c.post("/scan/shared/rescan").status_code == 403
-    assert c.post("/scan/shared/decision", data={"rule_id": "WEB-SEC-002", "decision": "not_issue",
-                                                 "instance_id": item[0]["instance_id"] if item else "",
-                                                 "reason": "x"}).status_code == 403
+    assert (
+        c.post(
+            "/scan/shared/decision",
+            data={
+                "rule_id": "WEB-SEC-002",
+                "decision": "not_issue",
+                "instance_id": item[0]["instance_id"] if item else "",
+                "reason": "x",
+            },
+        ).status_code
+        == 403
+    )
     assert c.get("/scan/shared/report.pdf").status_code == 403
     assert c.get("/scan/shared/findings.csv").status_code == 403
     assert storage.get_scan("shared")["shared_viewers"]
@@ -121,7 +151,9 @@ def test_stop_sharing_hides_the_report_again(app, website, monkeypatch):
     c.post("/scan/s1/share", data={"on": ""})
     assert not storage.get_scan("s1")["shared_viewers"]
     assert [a["action"] for a in storage.audit_log() if a["action"].startswith("scan.")][-2:] in (
-        ["scan.shared", "scan.unshared"], ["scan.unshared", "scan.shared"])
+        ["scan.shared", "scan.unshared"],
+        ["scan.unshared", "scan.shared"],
+    )
     as_role(monkeypatch, app_mod, "viewer")
     assert c.get("/scan/s1").status_code == 404
 
@@ -194,9 +226,16 @@ def verdict_of(html):
 def failing_site():
     """Google Analytics loads before any choice (WEB-CON-001 Failed) and a form posts over http."""
     o = copy.deepcopy(OBS)
-    o["journeys"]["before_choice"]["services"] = [{"name": "Google Analytics", "host": "www.google-analytics.com",
-                                                   "category": "analytics", "phase": "before_choice",
-                                                   "page": "https://acme.example/", "completed": True}]
+    o["journeys"]["before_choice"]["services"] = [
+        {
+            "name": "Google Analytics",
+            "host": "www.google-analytics.com",
+            "category": "analytics",
+            "phase": "before_choice",
+            "page": "https://acme.example/",
+            "completed": True,
+        }
+    ]
     o["pages"][3]["forms"][0]["action_scheme"] = "http"
     return o
 
@@ -206,6 +245,7 @@ def test_not_compliant_always_comes_from_at_least_one_visible_failed_check(case,
     c, storage, app_mod = app
     if case == "repo":
         from dpdp_guard.report import run_scan
+
         rep = run_scan(repo_url=str(ROOT / "demo/sample-app"), allow_local=True)
         done(storage, case, rep)
     else:
@@ -227,6 +267,7 @@ def test_not_compliant_always_comes_from_at_least_one_visible_failed_check(case,
     r = app_mod._reviewed(storage.get_scan(case))
     from dpdp_guard import points
     from dpdp_guard.report import UI_COPY
+
     P = points.compute(r, r.get("assessment"), UI_COPY.get("manual_review", {}))
     for crit in P["criteria"]["criteria"]:
         if crit["status"] == "Not met":

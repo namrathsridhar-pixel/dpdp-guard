@@ -1,6 +1,6 @@
 """Steps 15, 16, 18: evidence model, applicability profile, roles, guided evidence."""
+
 import importlib
-import json
 from datetime import date
 from pathlib import Path
 
@@ -11,9 +11,20 @@ from dpdp_guard.report import exit_code, run_scan
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = str(ROOT / "demo/sample-app")
-ALL_YES = {"in_scope": "yes", "sdf": "no", "children": "yes", "disability_guardian": "no", "sector": "ecommerce",
-           "users_in_india": "under_50_lakh", "processors": "yes", "consent_manager": "no", "transfers_abroad": "no",
-           "exemptions": "no", "research_only": "no", "state_or_notified": "no"}
+ALL_YES = {
+    "in_scope": "yes",
+    "sdf": "no",
+    "children": "yes",
+    "disability_guardian": "no",
+    "sector": "ecommerce",
+    "users_in_india": "under_50_lakh",
+    "processors": "yes",
+    "consent_manager": "no",
+    "transfers_abroad": "no",
+    "exemptions": "no",
+    "research_only": "no",
+    "state_or_notified": "no",
+}
 
 
 @pytest.fixture(scope="module")
@@ -47,10 +58,12 @@ def test_research_keeps_security_duties(demo):
 
 
 def test_statuses_and_coverage(demo):
-    ev = [{"obligation_id": "G2", "kind": "document", "status": "accepted"},
-          {"obligation_id": "B1", "kind": "attestation", "status": "submitted"},
-          {"obligation_id": "B2", "kind": "risk", "status": "accepted", "expires_at": "2099-01-01"},
-          {"obligation_id": "B3", "kind": "risk", "status": "accepted", "expires_at": "2000-01-01"}]
+    ev = [
+        {"obligation_id": "G2", "kind": "document", "status": "accepted"},
+        {"obligation_id": "B1", "kind": "attestation", "status": "submitted"},
+        {"obligation_id": "B2", "kind": "risk", "status": "accepted", "expires_at": "2099-01-01"},
+        {"obligation_id": "B3", "kind": "risk", "status": "accepted", "expires_at": "2000-01-01"},
+    ]
     a = assurance.assess(demo, ALL_YES, ev, today=date(2027, 6, 1))
     d = a["duties"]
     assert d["G2"]["status"] == "Proved (document)"
@@ -68,7 +81,9 @@ def test_upcoming_not_counted(demo):
 
 
 def test_contradiction_children(tmp_path):
-    import subprocess, sys
+    import subprocess
+    import sys
+
     db = tmp_path / "shop.sqlite"
     subprocess.run([sys.executable, str(ROOT / "demo/sample-db/make_db.py"), str(db)], check=True, capture_output=True)
     r = run_scan(db_url=f"sqlite:///{db}")
@@ -101,10 +116,13 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     for k in ("DPDP_PASSWORD", "DPDP_OIDC_ISSUER"):
         monkeypatch.delenv(k, raising=False)
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     from fastapi.testclient import TestClient
+
     return TestClient(app_mod.app), storage, app_mod
 
 
@@ -117,16 +135,34 @@ def test_profile_and_evidence_flow(client, demo):
     storage.create_scan("s1", DEMO, "", "demo")
     storage.update_scan("s1", status="done", report=demo)
     pdf = b"%PDF-1.4\n% synthetic test document\n"
-    r = c.post("/evidence/G2", data={"kind": "document", "title": "DPA", "back": "/scan/s1/obligation/G2"},
-               files={"file": ("dpa.pdf", pdf, "application/pdf")}, follow_redirects=False)
+    r = c.post(
+        "/evidence/G2",
+        data={"kind": "document", "title": "DPA", "back": "/scan/s1/obligation/G2"},
+        files={"file": ("dpa.pdf", pdf, "application/pdf")},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
-    assert c.post("/evidence/G2", data={"kind": "document"}, files={"file": ("x.exe", b"MZ\x90\x00\x03", "application/octet-stream")}).status_code == 415
+    assert (
+        c.post(
+            "/evidence/G2",
+            data={"kind": "document"},
+            files={"file": ("x.exe", b"MZ\x90\x00\x03", "application/octet-stream")},
+        ).status_code
+        == 415
+    )
     ev = storage.list_evidence("G2")[0]
     assert ev["status"] == "submitted" and len(ev["sha256"]) == 64
-    assert c.post(f"/evidence/{ev['id']}/review", data={"decision": "accepted"}).status_code == 400  # checklist not ticked
+    assert (
+        c.post(f"/evidence/{ev['id']}/review", data={"decision": "accepted"}).status_code == 400
+    )  # checklist not ticked
     n = len(app_mod.evidence_guide("G2")["items"])
     ticks = {f"check__{i}": "on" for i in range(1, n + 1)}
-    assert c.post(f"/evidence/{ev['id']}/review", data={"decision": "accepted", **ticks}, follow_redirects=False).status_code == 303
+    assert (
+        c.post(
+            f"/evidence/{ev['id']}/review", data={"decision": "accepted", **ticks}, follow_redirects=False
+        ).status_code
+        == 303
+    )
     page = c.get("/scan/s1/obligation/G2").text
     assert "Proved (document)" in page
     assert c.get(f"/evidence/{ev['id']}/file").content == pdf
@@ -147,7 +183,12 @@ def test_permissions_enforced(client, monkeypatch, demo):
     assert c.post("/scan/s2/exclude", data={"rule_id": "CODE-SEC-001", "reason": "test data only"}).status_code == 403
     assert c.get("/audit").status_code == 403
     assert c.get("/admin/users").status_code == 403
-    assert c.post("/evidence/B1", data={"kind": "risk", "note": "long enough reason", "expires_at": "2099-01-01"}).status_code == 403
+    assert (
+        c.post(
+            "/evidence/B1", data={"kind": "risk", "note": "long enough reason", "expires_at": "2099-01-01"}
+        ).status_code
+        == 403
+    )
 
 
 def test_oidc_mode_requires_sign_in(tmp_path, monkeypatch):
@@ -156,10 +197,13 @@ def test_oidc_mode_requires_sign_in(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_OIDC_CLIENT_ID", "dpdp-guard")
     monkeypatch.setenv("DPDP_OIDC_CLIENT_SECRET", "test-secret")
     monkeypatch.setenv("DPDP_SESSION_SECRET", "s" * 32)
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     from fastapi.testclient import TestClient
+
     c = TestClient(app_mod.app)
     assert app_mod.AUTH_MODE == "oidc"
     r = c.get("/", headers={"accept": "text/html"}, follow_redirects=False)

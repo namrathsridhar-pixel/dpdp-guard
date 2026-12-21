@@ -1,10 +1,10 @@
 import json
 from datetime import date
+from pathlib import Path
 
 from dpdp_guard import engine
 from dpdp_guard.report import gate, to_sarif
 from dpdp_guard.scanners.repo import scan_repo
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,4 +45,7 @@ def test_sarif_and_gate():
 
 def test_multiline_log():
     res = scan_repo(str(ROOT / "demo/sample-app"), allow_local=True)
-    assert any(s["rule_id"] == "CODE-SEC-002" and "PHONE" in s["evidence"]["categories"] and s["evidence"]["line"] == 32 for s in res["signals"])
+    assert any(
+        s["rule_id"] == "CODE-SEC-002" and "PHONE" in s["evidence"]["categories"] and s["evidence"]["line"] == 32
+        for s in res["signals"]
+    )

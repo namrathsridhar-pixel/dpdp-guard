@@ -1,4 +1,5 @@
 """Repository v2 (brief §7): honest "N of M files", PR mode on changed files only, and the PR summary."""
+
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,9 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def git(path, *args):
-    subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True,
-                   env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t",
-                        "GIT_COMMITTER_EMAIL": "t@example.org", "PATH": "/usr/bin:/bin:/usr/local/bin"})
+    subprocess.run(
+        ["git", "-C", str(path), *args],
+        check=True,
+        capture_output=True,
+        env={
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.org",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.org",
+            "PATH": "/usr/bin:/bin:/usr/local/bin",
+        },
+    )
 
 
 @pytest.fixture()
@@ -22,7 +32,9 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root: [])
     r = tmp_path / "app"
     (r / "app").mkdir(parents=True)
-    (r / "app" / "old.py").write_text("import logging\nlog = logging.getLogger('x')\n\ndef f(user):\n    log.info('hello')\n")
+    (r / "app" / "old.py").write_text(
+        "import logging\nlog = logging.getLogger('x')\n\ndef f(user):\n    log.info('hello')\n"
+    )
     (r / "app" / "consent.py").write_text("class ConsentRecord:\n    purpose = 'offers'\n")
     git(r, "init", "-q", "-b", "main")
     git(r, "add", ".")
@@ -43,8 +55,8 @@ def test_pr_mode_reads_changed_files_only_and_judges_new_code(checkout):
     r = run_scan(repo_url=str(checkout), allow_local=True, changed_since="main~1")
     st = r["stats"]["repo"]
     assert st["pr_mode"] and st["changed_files"] == 1 and st["files_scanned"] == 1
-    assert r["checks"]["CODE-SEC-001"]["outcome"] == "Failed"            # the new hard-coded Aadhaar
-    assert r["checks"]["CODE-CON-001"]["outcome"] == "Not Tested"         # absence cannot be judged on a diff
+    assert r["checks"]["CODE-SEC-001"]["outcome"] == "Failed"  # the new hard-coded Aadhaar
+    assert r["checks"]["CODE-CON-001"]["outcome"] == "Not Tested"  # absence cannot be judged on a diff
     md = pr_summary(r)
     assert "Release gate: **Fail**" in md and "`app/new.py:1`" in md and "4987" not in md
     assert "1 changed file(s) since `main~1`" in md
@@ -66,7 +78,9 @@ def test_locations_use_forward_slashes_relative_to_the_repo(checkout, monkeypatc
     'app%5Cnew.py' (no such file), and Gitleaks paths (forward slashes, 8.3 short temp names) kept the
     absolute folder, user name included."""
     leak = str(checkout / "app" / "new.py").replace("\\", "/")
-    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root: [{"File": leak, "StartLine": 1, "RuleID": "generic-api-key"}])
+    monkeypatch.setattr(
+        repo_mod, "run_gitleaks", lambda root: [{"File": leak, "StartLine": 1, "RuleID": "generic-api-key"}]
+    )
     (checkout / "app" / "package.json").write_text('{"dependencies": {"react-ga": "3.3.1"}}')
     r = run_scan(repo_url=str(checkout), allow_local=True)
     files = set(_files({"findings": r["findings"], "inventory": r["inventory"]}))
@@ -103,6 +117,7 @@ def test_refused_token_falls_back_to_a_public_clone(checkout, monkeypatch):
 
     def private_clone(url, token, dest):
         raise repo_mod.ScanError("access")
+
     monkeypatch.setattr(repo_mod, "clone", private_clone)
     with pytest.raises(repo_mod.ScanError, match="refused the access token"):
         repo_mod.scan_repo("https://github.com/acme/private", token="expired")
@@ -120,9 +135,10 @@ def test_pr_mode_rejects_odd_refs_and_remote_urls(checkout):
 def test_fix_examples_cover_every_code_rule_that_can_be_reported():
     from dpdp_guard import rulepack
     from dpdp_guard.report import fix_examples
+
     fx = fix_examples()
     for rid, r in rulepack.load()["rules"].items():
         if r["target"] == "repo" and r["severity"] != "INFO":
             assert fx.get(rid), rid
     blob = str(fx)
-    assert "4987 5632 1010" not in blob.replace("# Before: TEST_AADHAAR = \"4987 5632 1010\"", "")
+    assert "4987 5632 1010" not in blob.replace('# Before: TEST_AADHAAR = "4987 5632 1010"', "")

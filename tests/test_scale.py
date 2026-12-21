@@ -1,12 +1,14 @@
 """1,000+ findings (brief §11): the report page stays under a second, and the PDF and CSV exports complete."""
+
 import copy
 import csv
 import io
 import time
 from pathlib import Path
 
-from dpdp_guard.report import render_pdf, run_scan
 from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
+
+from dpdp_guard.report import render_pdf, run_scan
 
 ROOT = Path(__file__).resolve().parents[1]
 

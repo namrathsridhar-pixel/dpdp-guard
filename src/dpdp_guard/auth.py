@@ -14,6 +14,7 @@ Five roles (RBAC requirements v1.1). Each grant has a scope: organisation, sourc
 Phase 1 evaluates organisation-scope grants; source and assignment scopes are stored and are
 enforced from phase 2 (data sources) and phase 3 (assignments).
 """
+
 from __future__ import annotations
 
 import os
@@ -26,39 +27,47 @@ ROLES = {ADMIN: "Admin", CM: "Compliance Manager", EM: "Engineer", CONTRIB: "Con
 ONBOARDING = [ADMIN, CM, EM, VIEWER]
 
 # Earlier role names (v1.8-v1.9) keep working in identity-provider claims during migration.
-LEGACY = {"org_admin": ADMIN, "dpo": CM, "engineering_lead": EM, "security_lead": EM,
-          "developer": CONTRIB, "website_owner": CONTRIB, "auditor": VIEWER, "executive": VIEWER}
+LEGACY = {
+    "org_admin": ADMIN,
+    "dpo": CM,
+    "engineering_lead": EM,
+    "security_lead": EM,
+    "developer": CONTRIB,
+    "website_owner": CONTRIB,
+    "auditor": VIEWER,
+    "executive": VIEWER,
+}
 
 EXEC = {ADMIN, CM, EM, CONTRIB}  # BR-21: may run first scans, rescans and retries
-APPROVER_ROLES = {CM, EM}        # BR-07: an Admin cannot grant these to themselves
+APPROVER_ROLES = {CM, EM}  # BR-07: an Admin cannot grant these to themselves
 
 # The default policy from the permission matrix, for features that exist today.
 PERMISSIONS = {
     # Scanning (3.2)
     "scan.run": EXEC,
-    "scan.public_check": EXEC,                  # check any website; the result is visible only to whoever ran it
+    "scan.public_check": EXEC,  # check any website; the result is visible only to whoever ran it
     "scan.database": EXEC,
     "scan.schedule": {ADMIN, EM},
-    "settings.databases": {ADMIN, EM},          # allowed database hosts
-    "source.view": {ADMIN, CM, EM},             # Contributors see only sources granted to them
-    "source.manage": {ADMIN, EM},               # register, edit, test, disable; free-form scans of new targets
-    "source.credentials": {ADMIN},              # set or rotate saved credentials (write-only)
-    "source.grant": {ADMIN},                    # give someone a role on one source
+    "settings.databases": {ADMIN, EM},  # allowed database hosts
+    "source.view": {ADMIN, CM, EM},  # Contributors see only sources granted to them
+    "source.manage": {ADMIN, EM},  # register, edit, test, disable; free-form scans of new targets
+    "source.credentials": {ADMIN},  # set or rotate saved credentials (write-only)
+    "source.grant": {ADMIN},  # give someone a role on one source
     # Compliance and remediation (3.3)
-    "profile.edit": {CM},                       # determine applicability
-    "register.view": {ADMIN, CM, EM},           # the data register (what personal data, why, how long)
+    "profile.edit": {CM},  # determine applicability
+    "register.view": {ADMIN, CM, EM},  # the data register (what personal data, why, how long)
     "register.edit": {CM, EM},
-    "finding.not_issue": {CM, EM},              # request a false-positive exclusion
+    "finding.not_issue": {CM, EM},  # request a false-positive exclusion
     "finding.exclude": {CM, EM},
     "evidence.submit": {CM, EM, CONTRIB},
     "evidence.attest": {CM, EM},
-    "evidence.review": {CM},                    # approve, reject or return evidence
-    "risk.accept": {CM},                        # exceptions
-    "case.manage": {CM},                        # privacy operations: rights, grievance, breach
+    "evidence.review": {CM},  # approve, reject or return evidence
+    "risk.accept": {CM},  # exceptions
+    "case.manage": {CM},  # privacy operations: rights, grievance, breach
     # Reports and audit (3.4)
-    "scan.share": {ADMIN, CM},                  # share a finished organisation report with viewers (off by default)
+    "scan.share": {ADMIN, CM},  # share a finished organisation report with viewers (off by default)
     "report.pdf": {ADMIN, CM, EM},
-    "report.technical": {EM},                   # JSON and SARIF
+    "report.technical": {EM},  # JSON and SARIF
     "pack.export": {ADMIN, CM},
     "audit.view": {ADMIN, CM},
     # Organisation and administration (3.1)
@@ -67,7 +76,11 @@ PERMISSIONS = {
 
 
 def mode() -> str:
-    if all(os.environ.get(k) for k in ("DPDP_OIDC_ISSUER", "DPDP_OIDC_CLIENT_ID", "DPDP_OIDC_CLIENT_SECRET", "DPDP_SESSION_SECRET")):
+    """Sign-in mode from the environment: 'oidc', 'basic' (shared password) or 'open'."""
+    if all(
+        os.environ.get(k)
+        for k in ("DPDP_OIDC_ISSUER", "DPDP_OIDC_CLIENT_ID", "DPDP_OIDC_CLIENT_SECRET", "DPDP_SESSION_SECRET")
+    ):
         return "oidc"
     if os.environ.get("DPDP_PASSWORD"):
         return "basic"
@@ -84,11 +97,13 @@ def _claim(token: dict, path: str):
 
 
 def normalise_role(r: str) -> str | None:
+    """Map a role name from an identity provider to one of ROLES, or None if it is not ours."""
     r = str(r).lower().replace("-", "_").removeprefix("dpdp_")
     return r if r in ROLES else LEGACY.get(r)
 
 
 def roles_from_claims(claims: dict) -> list[str]:
+    """Roles granted by OIDC token claims (claim path from DPDP_OIDC_ROLES_CLAIM)."""
     raw = _claim(claims, os.environ.get("DPDP_OIDC_ROLES_CLAIM", "realm_access.roles")) or []
     if isinstance(raw, str):
         raw = raw.replace(",", " ").split()
@@ -101,9 +116,14 @@ def roles_from_claims(claims: dict) -> list[str]:
 
 
 def user_from_claims(claims: dict) -> dict:
-    return {"name": claims.get("name") or claims.get("preferred_username") or claims.get("email") or claims.get("sub"),
-            "email": (claims.get("email") or "").lower() or None, "sub": claims.get("sub"),
-            "roles": roles_from_claims(claims), "status": "active"}
+    """Build the session user record from OIDC token claims."""
+    return {
+        "name": claims.get("name") or claims.get("preferred_username") or claims.get("email") or claims.get("sub"),
+        "email": (claims.get("email") or "").lower() or None,
+        "sub": claims.get("sub"),
+        "roles": roles_from_claims(claims),
+        "status": "active",
+    }
 
 
 def can(user: dict | None, perm: str) -> bool:
@@ -119,11 +139,14 @@ def can_source(user: dict | None, perm: str, source_id: str) -> bool:
         return True
     if not user or user.get("status", "active") != "active":
         return False
-    roles = {g["role"] for g in user.get("grants", []) if g.get("scope_type") == "source" and g.get("scope_id") == source_id}
+    roles = {
+        g["role"] for g in user.get("grants", []) if g.get("scope_type") == "source" and g.get("scope_id") == source_id
+    }
     return bool(roles & PERMISSIONS.get(perm, set()))
 
 
 def owns_scan(user: dict | None, row: dict) -> bool:
+    """True if this user started the scan (public website checks are visible only to their owner)."""
     if not user:
         return False
     if user.get("id") and row.get("initiated_by"):
@@ -133,7 +156,12 @@ def owns_scan(user: dict | None, row: dict) -> bool:
 
 def is_shared(row: dict | None) -> bool:
     """A finished organisation report shared with viewers. A public website check is never shared."""
-    return bool(row) and bool(row.get("shared_viewers")) and row.get("scan_type") != "public" and row.get("status") == "done"
+    return (
+        bool(row)
+        and bool(row.get("shared_viewers"))
+        and row.get("scan_type") != "public"
+        and row.get("status") == "done"
+    )
 
 
 def can_view_scan(user: dict | None, row: dict) -> bool:
@@ -155,20 +183,34 @@ def can_view_scan(user: dict | None, row: dict) -> bool:
     if VIEWER in roles and is_shared(row):
         return True
     sid = row.get("source_id")
-    return bool(sid) and any(g.get("scope_type") == "source" and g.get("scope_id") == sid for g in user.get("grants", []))
+    return bool(sid) and any(
+        g.get("scope_type") == "source" and g.get("scope_id") == sid for g in user.get("grants", [])
+    )
 
 
 def source_ids(user: dict | None, perm: str) -> set[str] | None:
     """None means every source (organisation-wide permission); otherwise the source ids granted for perm."""
     if can(user, perm):
         return None
-    return {g["scope_id"] for g in (user or {}).get("grants", [])
-            if g.get("scope_type") == "source" and g["role"] in PERMISSIONS.get(perm, set())}
+    return {
+        g["scope_id"]
+        for g in (user or {}).get("grants", [])
+        if g.get("scope_type") == "source" and g["role"] in PERMISSIONS.get(perm, set())
+    }
 
 
 def local_user(name="local") -> dict:
-    return {"id": None, "name": name, "email": None, "sub": name, "roles": [ADMIN, CM, EM], "status": "active",
-            "org_id": "default", "single_user": True}
+    """The single local user used when sign-in is off (local mode)."""
+    return {
+        "id": None,
+        "name": name,
+        "email": None,
+        "sub": name,
+        "roles": [ADMIN, CM, EM],
+        "status": "active",
+        "org_id": "default",
+        "single_user": True,
+    }
 
 
 # What each role is for, shown on the sign-in screen (local mode) and in the profile menu.
@@ -183,5 +225,14 @@ PERSONAS = {
 
 def persona_user(role: str) -> dict:
     """Local mode only: one person trying the product as a single role."""
-    return {"id": None, "name": ROLES[role], "email": None, "sub": "local-" + role, "roles": [role], "status": "active",
-            "org_id": "default", "single_user": True, "persona": True}
+    return {
+        "id": None,
+        "name": ROLES[role],
+        "email": None,
+        "sub": "local-" + role,
+        "roles": [role],
+        "status": "active",
+        "org_id": "default",
+        "single_user": True,
+        "persona": True,
+    }

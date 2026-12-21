@@ -1,5 +1,6 @@
 """Database checks added in v2 (brief §7): use after withdrawal, retention breach, issued identifiers, error tables
 as logs and the parental-consent link. Local SQLite fixtures only; every check is an aggregate COUNT."""
+
 import sqlite3
 from datetime import date, timedelta
 
@@ -16,21 +17,27 @@ def make(path, *, cancelled=False, purpose=True):
     c = sqlite3.connect(path)
     c.executescript(f"""
     CREATE TABLE members (id INTEGER PRIMARY KEY, member_code TEXT, full_name TEXT, email TEXT, created_at DATE);
-    CREATE TABLE consent_records (id INTEGER PRIMARY KEY, member_id INTEGER, {'purpose TEXT,' if purpose else ''}
+    CREATE TABLE consent_records (id INTEGER PRIMARY KEY, member_id INTEGER, {"purpose TEXT," if purpose else ""}
                                   decision TEXT, recorded_at DATE, withdrawn_at DATE);
-    CREATE TABLE campaign_queue (id INTEGER PRIMARY KEY, member_id INTEGER, {'purpose TEXT,' if purpose else ''}
+    CREATE TABLE campaign_queue (id INTEGER PRIMARY KEY, member_id INTEGER, {"purpose TEXT," if purpose else ""}
                                  scheduled_at DATE, status TEXT);
     CREATE TABLE support_tickets (id INTEGER PRIMARY KEY, member_id INTEGER, created_at DATE, status TEXT);
     CREATE TABLE import_errors (id INTEGER PRIMARY KEY, diagnostic TEXT, created_at DATE);
     """)
     for i in range(1, 41):
-        c.execute("INSERT INTO members VALUES (?,?,?,?,?)", (i, f"M-{1000 + i}", f"Person {i}", f"p{i}@example.org",
-                                                              OLD if i <= 15 else NEW))
+        c.execute(
+            "INSERT INTO members VALUES (?,?,?,?,?)",
+            (i, f"M-{1000 + i}", f"Person {i}", f"p{i}@example.org", OLD if i <= 15 else NEW),
+        )
         p = ("Offers",) if purpose else ()
-        c.execute(f"INSERT INTO consent_records VALUES (?,?,{'?,' if purpose else ''}?,?,?)",
-                  (i, i, *p, "Withdrawn" if i <= 6 else "Granted", "2024-01-01", "2024-03-01" if i <= 6 else None))
-        c.execute(f"INSERT INTO campaign_queue VALUES (?,?,{'?,' if purpose else ''}?,?)",
-                  (i, i, *p, "2024-04-01", "Cancelled" if cancelled and i <= 6 else "Queued"))
+        c.execute(
+            f"INSERT INTO consent_records VALUES (?,?,{'?,' if purpose else ''}?,?,?)",
+            (i, i, *p, "Withdrawn" if i <= 6 else "Granted", "2024-01-01", "2024-03-01" if i <= 6 else None),
+        )
+        c.execute(
+            f"INSERT INTO campaign_queue VALUES (?,?,{'?,' if purpose else ''}?,?)",
+            (i, i, *p, "2024-04-01", "Cancelled" if cancelled and i <= 6 else "Queued"),
+        )
         c.execute("INSERT INTO support_tickets VALUES (?,?,?,?)", (i, i, "2024-05-01", "Open"))
     c.execute("INSERT INTO import_errors VALUES (1, 'Rejected row: mobile 9876543219 for Person 3', ?)", (NEW,))
     c.commit()
@@ -53,8 +60,16 @@ def test_use_after_withdrawal_auto_detected_is_needs_review(tmp_path):
 
 
 def test_use_after_withdrawal_confirmed_link_fails_and_cancelled_rows_pass(tmp_path):
-    link = [{"consent_table": "consent_records", "subject": "member_id", "withdrawn_at": "withdrawn_at",
-             "processing_table": "campaign_queue", "processing_time": "scheduled_at", "purpose": "purpose"}]
+    link = [
+        {
+            "consent_table": "consent_records",
+            "subject": "member_id",
+            "withdrawn_at": "withdrawn_at",
+            "processing_table": "campaign_queue",
+            "processing_time": "scheduled_at",
+            "purpose": "purpose",
+        }
+    ]
     checks, rep = outcomes(scan_database(make(tmp_path / "b.db"), policy={"consent_links": link}))
     assert checks["DB-CON-001"]["outcome"] == "Failed"
     f = next(f for f in rep["findings"] if f["rule_id"] == "DB-CON-001")
@@ -71,8 +86,15 @@ def test_no_purpose_means_no_inferred_link_and_not_tested(tmp_path):
 
 
 def test_unknown_configured_link_is_ignored(tmp_path):
-    bad = [{"consent_table": "nope", "subject": "x", "withdrawn_at": "y", "processing_table": "campaign_queue",
-            "processing_time": "scheduled_at"}]
+    bad = [
+        {
+            "consent_table": "nope",
+            "subject": "x",
+            "withdrawn_at": "y",
+            "processing_table": "campaign_queue",
+            "processing_time": "scheduled_at",
+        }
+    ]
     res = scan_database(make(tmp_path / "e.db"), policy={"consent_links": bad})
     assert res["stats"]["consent_links"] == []
 
@@ -129,13 +151,24 @@ def test_no_values_leave_the_scanner(tmp_path):
         assert raw not in blob
 
 
-@pytest.mark.parametrize("text,days", [("3 years", 1095), ("90 days after closure", 90), ("24 months", 720),
-                                       ("2 weeks", 14), ("as long as needed", None), ("", None)])
+@pytest.mark.parametrize(
+    "text,days",
+    [
+        ("3 years", 1095),
+        ("90 days after closure", 90),
+        ("24 months", 720),
+        ("2 weeks", 14),
+        ("as long as needed", None),
+        ("", None),
+    ],
+)
 def test_retention_text(text, days):
     assert policy.retention_days(text) == days
 
 
 def test_consent_links_ignore_tables_without_withdrawal_time():
-    cols = {(None, "consents"): [("member_id", "INT"), ("purpose", "TEXT"), ("recorded_at", "DATE")],
-            (None, "queue"): [("member_id", "INT"), ("purpose", "TEXT"), ("scheduled_at", "DATE")]}
+    cols = {
+        (None, "consents"): [("member_id", "INT"), ("purpose", "TEXT"), ("recorded_at", "DATE")],
+        (None, "queue"): [("member_id", "INT"), ("purpose", "TEXT"), ("scheduled_at", "DATE")],
+    }
     assert consent_links(cols) == []

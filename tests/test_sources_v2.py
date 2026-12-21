@@ -1,26 +1,49 @@
 """Saved connections v2 (brief §6.5, §8): owners, daily or weekly rescans, consent links, the diff since the last
 scan and product readiness."""
+
 import time
 
-from dpdp_guard import diff, policy, products, schedule
 from test_rbac import as_user, env, member  # noqa: F401  (fixture reuse)
+
+from dpdp_guard import diff, policy, products, schedule
 
 
 def rep(cols=(), services=(), checks=None, score=None, mode="standard"):
-    return {"inventory": {"database": {"tables": [{"name": t, "columns": [{"name": c, "category": cat, "values": {}}]}
-                                                  for t, c, cat in cols]},
-                          "website": {"trackers": [{"name": s} for s in services]}},
-            "checks": {k: {"outcome": v} for k, v in (checks or {}).items()}, "score": score,
-            "assessment_snapshot": {"mode": mode}, "rulepack_version": "1.9.0"}
+    return {
+        "inventory": {
+            "database": {
+                "tables": [{"name": t, "columns": [{"name": c, "category": cat, "values": {}}]} for t, c, cat in cols]
+            },
+            "website": {"trackers": [{"name": s} for s in services]},
+        },
+        "checks": {k: {"outcome": v} for k, v in (checks or {}).items()},
+        "score": score,
+        "assessment_snapshot": {"mode": mode},
+        "rulepack_version": "1.9.0",
+    }
 
 
 def test_diff_names_new_columns_services_and_result_changes():
-    prev = rep([("officials", "email", "EMAIL")], ["Google Analytics"], {"DB-SEC-001": "Failed", "DB-CON-001": "Passed"}, 40)
-    cur = rep([("officials", "email", "EMAIL"), ("leads", "mobile", "PHONE"), ("staff", "phone", "PHONE"),
-               ("contacts", "mobile_no", "PHONE")], ["Hotjar"], {"DB-SEC-001": "Passed", "DB-CON-001": "Failed"}, 55)
+    prev = rep(
+        [("officials", "email", "EMAIL")], ["Google Analytics"], {"DB-SEC-001": "Failed", "DB-CON-001": "Passed"}, 40
+    )
+    cur = rep(
+        [
+            ("officials", "email", "EMAIL"),
+            ("leads", "mobile", "PHONE"),
+            ("staff", "phone", "PHONE"),
+            ("contacts", "mobile_no", "PHONE"),
+        ],
+        ["Hotjar"],
+        {"DB-SEC-001": "Passed", "DB-CON-001": "Failed"},
+        55,
+    )
     d = diff.changes(cur, prev)
     assert any(w.startswith("3 new columns holding phone number") for w in d["worse"])
-    assert "New third-party services: Hotjar" in d["worse"] and "Third-party services no longer seen: Google Analytics" in d["better"]
+    assert (
+        "New third-party services: Hotjar" in d["worse"]
+        and "Third-party services no longer seen: Google Analytics" in d["better"]
+    )
     assert any("DB-SEC-001" in b and "Failed → Passed" in b for b in d["better"])
     assert any("DB-CON-001" in w and "Passed → Failed" in w for w in d["worse"])
     assert d["score"] == (40, 55)
@@ -30,10 +53,18 @@ def test_diff_names_new_columns_services_and_result_changes():
 
 def test_readiness_takes_the_worst_status_per_area():
     def P(statuses, score):
-        return {"score": score, "fixes": [], "criteria": {"criteria": [
-            {"key": k, "status": v, "score": None} for k, v in statuses.items()]}}
+        return {
+            "score": score,
+            "fixes": [],
+            "criteria": {"criteria": [{"key": k, "status": v, "score": None} for k, v in statuses.items()]},
+        }
+
     site = {"source": {"name": "Site"}, "scan": {"id": "a"}, "P": P({"notice": "Met", "consent": "Not met"}, 70)}
-    db = {"source": {"name": "DB"}, "scan": {"id": "b"}, "P": P({"security": "Met", "consent": "Met", "retention": "Needs review"}, 50)}
+    db = {
+        "source": {"name": "DB"},
+        "scan": {"id": "b"},
+        "P": P({"security": "Met", "consent": "Met", "retention": "Needs review"}, 50),
+    }
     R = products.rollup([site, db])
     by = {a["key"]: a["status"] for a in R["areas"]}
     assert by["consent"] == "Not met" and by["notice"] == "Met" and by["retention"] == "Needs review"
@@ -47,27 +78,64 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     viewer = member(storage, "vik", ["viewer"])
     c = as_user(env, admin["id"])
     storage.add_db_host("db.internal", "", "asha")
-    sid = storage.save_source(None, "database", "Academy DB", "postgresql://db.internal:5432/academy",
-                              {"db_kind": "postgresql", "host": "db.internal", "port": "5432", "database": "academy",
-                               "user": "academy_reader"}, "asha")
-    assert c.post("/products", data={"name": "Learner portal", "owner": "Product team"}, follow_redirects=False).status_code == 303
+    sid = storage.save_source(
+        None,
+        "database",
+        "Academy DB",
+        "postgresql://db.internal:5432/academy",
+        {
+            "db_kind": "postgresql",
+            "host": "db.internal",
+            "port": "5432",
+            "database": "academy",
+            "user": "academy_reader",
+        },
+        "asha",
+    )
+    assert (
+        c.post(
+            "/products", data={"name": "Learner portal", "owner": "Product team"}, follow_redirects=False
+        ).status_code
+        == 303
+    )
     pid = storage.products()[0]["id"]
-    r = c.post(f"/sources/{sid}/meta", data={"owner_name": "Ravi", "owner_team": "Data platform", "product_id": pid,
-                                             "every": "weekly"}, follow_redirects=False)
+    r = c.post(
+        f"/sources/{sid}/meta",
+        data={"owner_name": "Ravi", "owner_team": "Data platform", "product_id": pid, "every": "weekly"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     src = storage.get_source(sid)
-    assert (src["owner_name"], src["owner_team"], src["product_id"], src["every"]) == ("Ravi", "Data platform", pid, "weekly")
+    assert (src["owner_name"], src["owner_team"], src["product_id"], src["every"]) == (
+        "Ravi",
+        "Data platform",
+        pid,
+        "weekly",
+    )
     assert src["schedule_uid"] == admin["id"] and float(src["next_at"]) > time.time() + 6 * 86400
     assert c.post(f"/sources/{sid}/meta", data={"every": "hourly"}).status_code == 400
 
-    link = {"consent_table": "consent_records", "subject": "official_id", "withdrawn_at": "withdrawn_at",
-            "processing_table": "notification_queue", "processing_time": "scheduled_at", "purpose": "purpose"}
+    link = {
+        "consent_table": "consent_records",
+        "subject": "official_id",
+        "withdrawn_at": "withdrawn_at",
+        "processing_table": "notification_queue",
+        "processing_time": "scheduled_at",
+        "purpose": "purpose",
+    }
     assert c.post(f"/sources/{sid}/consent-links", data=link, follow_redirects=False).status_code == 303
     assert policy.database_policy(storage.get_source(sid))["consent_links"] == [link]
     assert c.post(f"/sources/{sid}/consent-links", data={**link, "subject": "x; DROP TABLE y"}).status_code == 400
     # Found on the owner's laptop: saving the password in Settings erased the confirmed consent links
-    edit = {"name": "Academy DB", "db_kind": "postgresql", "host": "db.internal", "port": "5432", "database": "academy",
-            "user": "academy_reader", "secret": "typed-by-owner"}
+    edit = {
+        "name": "Academy DB",
+        "db_kind": "postgresql",
+        "host": "db.internal",
+        "port": "5432",
+        "database": "academy",
+        "user": "academy_reader",
+        "secret": "typed-by-owner",
+    }
     assert c.post(f"/sources/{sid}/edit", data=edit, follow_redirects=False).status_code == 303
     assert storage.get_source(sid)["has_secret"]
     assert policy.database_policy(storage.get_source(sid))["consent_links"] == [link]
@@ -102,12 +170,16 @@ def test_sources_page_has_guided_database_setup(env):
 def test_home_lists_sources_by_name(env):
     _, _, storage = env
     from pathlib import Path
+
     from dpdp_guard.report import run_scan
+
     admin = member(storage, "asha", [])
     root = Path(__file__).resolve().parents[1]
     sid = storage.save_source(None, "repo", "Learner portal API", "https://github.com/acme/portal", {}, "asha")
     r = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
-    storage.create_scan("n1", "https://github.com/acme/portal", "", "Learner portal API", source_id=sid, scan_type="org")
+    storage.create_scan(
+        "n1", "https://github.com/acme/portal", "", "Learner portal API", source_id=sid, scan_type="org"
+    )
     storage.update_scan("n1", status="done", report=r, score=r.get("score"))
     html = as_user(env, admin["id"]).get("/").text
     assert "<b>Learner portal API</b>" in html and "acme/portal</span>" in html
@@ -117,6 +189,8 @@ def test_sqlite_sources_only_for_the_demo_copy(env):
     _, _, storage = env
     admin = member(storage, "asha", [])
     c = as_user(env, admin["id"])
-    r = c.post("/sources", data={"kind": "database", "name": "Local file", "db_kind": "sqlite", "database": "../../etc/x.db"})
+    r = c.post(
+        "/sources", data={"kind": "database", "name": "Local file", "db_kind": "sqlite", "database": "../../etc/x.db"}
+    )
     assert r.status_code == 400 and "only for the demo copy" in r.text
     assert "SQLite (demo copy)" not in c.get("/sources").text  # the option exists only in demo mode

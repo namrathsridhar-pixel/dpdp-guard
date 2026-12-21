@@ -1,4 +1,5 @@
 """Two kinds of scan and who sees them (specs/06-points.md sections 1 and 7)."""
+
 import copy
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ def real_report():
     if not _REPORT:
         import dpdp_guard.report as report
         from dpdp_guard.scanners.website import build_result
+
         orig = report.scan_website
         report.scan_website = lambda *a, **k: build_result(copy.deepcopy(OBS), "t")
         try:
@@ -21,12 +23,22 @@ def real_report():
             report.scan_website = orig
     return copy.deepcopy(_REPORT["r"])
 
+
 from test_rbac import as_user, env, member  # noqa: F401
 
 
 def scan(storage, sid, site, user, scan_type="org", source_id=""):
-    storage.create_scan(sid, "", site, site, run_kind="run", initiated_by=user["id"], initiator=user["name"],
-                        scan_type=scan_type, source_id=source_id)
+    storage.create_scan(
+        sid,
+        "",
+        site,
+        site,
+        run_kind="run",
+        initiated_by=user["id"],
+        initiator=user["name"],
+        scan_type=scan_type,
+        source_id=source_id,
+    )
     r = real_report()
     r["meta"]["site_url"] = site
     storage.update_scan(sid, status="done", report=r)
@@ -36,25 +48,31 @@ def scan(storage, sid, site, user, scan_type="org", source_id=""):
 def people(env):
     _, _, storage = env
     admin = member(storage, "asha", [])
-    return {"admin": admin, **{r: member(storage, r, [r]) for r in
-                               ("compliance_manager", "engineering_manager", "contributor", "viewer")}}
+    return {
+        "admin": admin,
+        **{r: member(storage, r, [r]) for r in ("compliance_manager", "engineering_manager", "contributor", "viewer")},
+    }
 
 
 def test_every_role_but_viewer_can_check_any_website(env, people, monkeypatch):
     import dpdp_guard.app as app_mod
+
     monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)  # do not start a browser
     for role, u in people.items():
-        r = as_user(env, u["id"]).post("/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "public"},
-                                       follow_redirects=False)
+        r = as_user(env, u["id"]).post(
+            "/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "public"}, follow_redirects=False
+        )
         assert (r.status_code == 303) == (role != "viewer"), role
 
 
 def test_only_source_managers_scan_as_the_organisation(env, people, monkeypatch):
     import dpdp_guard.app as app_mod
+
     monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)
     for role, u in people.items():
-        r = as_user(env, u["id"]).post("/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "org"},
-                                       follow_redirects=False)
+        r = as_user(env, u["id"]).post(
+            "/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "org"}, follow_redirects=False
+        )
         assert (r.status_code == 303) == (role in ("admin", "engineering_manager")), role
 
 
@@ -83,7 +101,7 @@ def test_organisation_scans_follow_roles_and_grants(env, people):
     see = lambda role, sid: as_user(env, people[role]["id"]).get(f"/scan/{sid}").status_code == 200
     assert see("compliance_manager", "o1") and see("compliance_manager", "o2")
     assert see("engineering_manager", "o1") and see("engineering_manager", "o2")
-    assert see("viewer", "o1") and not see("viewer", "o2")            # only the granted source
+    assert see("viewer", "o1") and not see("viewer", "o2")  # only the granted source
     assert see("contributor", "o2") and not see("contributor", "o1")
 
 
@@ -97,22 +115,28 @@ def test_viewer_without_grants_sees_no_scans(env, people):
 def test_public_checks_stay_out_of_the_dashboard_and_reviews(env, people):
     _, _, storage = env
     import dpdp_guard.app as app_mod
+
     scan(storage, "p1", "https://acme.example/", people["admin"], "public")
     scan(storage, "o1", "https://acme.example/", people["admin"])
-    rows = [s for s in storage.list_scans()]
+    rows = list(storage.list_scans())
     dash = app_mod._dashboard(rows)
     assert dash["scored"] == 1 and len(dash["sources"]) == 1  # only the organisation scan counts
     assert len(dash["quick"]) == 1 and dash["quick"][0]["public"]  # the public check is listed apart, never counted
     pub = app_mod._tag(storage.get_scan("p1"))["report"]
     org = app_mod._tag(storage.get_scan("o1"))["report"]
     assert pub and org
-    storage.save_review("default", "p1", "obs-1", "WEB-SEC-002", "not_issue", "Synthetic test data", people["admin"]["id"])
-    assert storage.reviews("p1") and not storage.reviews("o1")  # decisions bind to one scan: a public check never changes ours
+    storage.save_review(
+        "default", "p1", "obs-1", "WEB-SEC-002", "not_issue", "Synthetic test data", people["admin"]["id"]
+    )
+    assert storage.reviews("p1") and not storage.reviews(
+        "o1"
+    )  # decisions bind to one scan: a public check never changes ours
 
 
 def test_home_groups_one_issue_across_sources(env, people):
     _, _, storage = env
     import dpdp_guard.app as app_mod
+
     scan(storage, "o1", "https://shop.example/", people["admin"])
     scan(storage, "o2", "https://blog.example/", people["admin"])
     dash = app_mod._dashboard(storage.list_scans())
@@ -122,12 +146,15 @@ def test_home_groups_one_issue_across_sources(env, people):
     assert dash["to_fix"] == sum(r["to_fix"] for r in dash["sources"])
     html = as_user(env, people["admin"]["id"]).get("/").text
     for a in dash["issues"][:3]:
-        assert f'/scan/o1#f-{a["rule_id"]}' in html or f'/scan/o2#f-{a["rule_id"]}' in html  # every row opens its finding
+        assert (
+            f"/scan/o1#f-{a['rule_id']}" in html or f"/scan/o2#f-{a['rule_id']}" in html
+        )  # every row opens its finding
 
 
 def test_alerts_never_name_scans_a_person_cannot_see(env, people):
     _, _, storage = env
     import dpdp_guard.app as app_mod
+
     scan(storage, "o1", "https://secret.example/", people["admin"])
     r = storage.get_scan("o1")["report"]
     r["meta"]["run_state"] = "partial"
@@ -150,6 +177,6 @@ def test_report_findings_show_where_law_and_fix(env, people):
     storage.update_scan("o1", report=r)
     html = as_user(env, people["admin"]["id"]).get("/scan/o1").text
     assert 'id="f-WEB-SEC-001" data-s="fix"' in html
-    for s in ( 'data-s="done"', "What we found", "Legal reference", "How to fix", "/legal/act.pdf"):
+    for s in ('data-s="done"', "What we found", "Legal reference", "How to fix", "/legal/act.pdf"):
         assert s in html, s
     assert "Website checks" not in html  # merged into Findings

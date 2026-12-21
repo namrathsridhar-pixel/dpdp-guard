@@ -1,14 +1,15 @@
 """Contracts for all rules, plus real observation and coverage boundary cases."""
+
 import json
 import sqlite3
 
 import pytest
 import yaml
+from test_website_v1 import obs, with_notice
 
 from dpdp_guard import engine, points, report, rulepack
 from dpdp_guard.scanners import website_rules as wr
 from dpdp_guard.scanners.website import build_result
-from test_website_v1 import obs, with_notice
 
 PACK = rulepack.load()
 RULES = PACK["rules"]
@@ -32,7 +33,9 @@ def test_website_rule_decision_contract(rid):
     group = wr.evaluate(obs())["rules"][rid]
     row = group["instances"][0]
     advisory = rid == "WEB-SEC-002"  # header hygiene keeps its pass/fail evidence but is never scored (Appendix B)
-    assert group["summary"]["outcome"] == ("Informational" if RULES[rid]["severity"] == "INFO" and not advisory else "Passed")
+    assert group["summary"]["outcome"] == (
+        "Informational" if RULES[rid]["severity"] == "INFO" and not advisory else "Passed"
+    )
     for outcome in wr.OUTCOMES:
         item = {**row, "outcome": outcome, "confidence": "High", "evidence": ["Fixture observation"]}
         group = {"instances": [wr.validate(item)]}
@@ -42,15 +45,20 @@ def test_website_rule_decision_contract(rid):
             assert not checks
             continue
         assert checks[rid]["status"] == engine.STATUS[outcome]
-        ledger = points.compute({"model_version": points.VERSION, "rulepack_version": PACK["version"],
-                                 "meta": {"run_state": "complete"}, "checks": checks})["technical"]
+        ledger = points.compute(
+            {
+                "model_version": points.VERSION,
+                "rulepack_version": PACK["version"],
+                "meta": {"run_state": "complete"},
+                "checks": checks,
+            }
+        )["technical"]
         assert ledger["score"] == {"Passed": 100, "Failed": 0}.get(outcome)
     for conclusive in ("Passed", "Failed"):
         with pytest.raises(ValueError):
             wr.validate({**row, "outcome": conclusive, "evidence": [], "confidence": "High"})
         with pytest.raises(ValueError):
             wr.validate({**row, "outcome": conclusive, "evidence": ["uncertain"], "confidence": "Low"})
-
 
 
 def provisional(r):
@@ -65,8 +73,10 @@ def test_code_and_database_rule_contract(rid):
     r = RULES[rid]
     target = r["target"]
     result = {"signals": []}
+
     def check():
         return engine.evaluate({target: result})
+
     assert check()["rule_status"][rid] == "NOT_EVALUATED"
     result["signals"] = [{"rule_id": rid, "evidence": {"file": "fixture", "snippet": "Masked observation"}}]
     result["executed"] = {rid: "Execution recorded"}
@@ -92,8 +102,9 @@ def test_code_and_database_rule_contract(rid):
     assert check()["score"] is None
 
 
-@pytest.mark.parametrize("rid", ["WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-NOT-005",
-                                 "WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004"])
+@pytest.mark.parametrize(
+    "rid", ["WEB-NOT-002", "WEB-NOT-003", "WEB-NOT-004", "WEB-NOT-005", "WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004"]
+)
 def test_unmatched_wording_and_missing_notice_are_distinct(rid):
     o = with_notice("Privacy notice. Alternative wording outside this dictionary.")
     o["notice_docs"] = o["notice_docs"][:1]
@@ -102,17 +113,24 @@ def test_unmatched_wording_and_missing_notice_are_distinct(rid):
     assert wr.evaluate(o)["rules"][rid]["summary"]["outcome"] == "Not Tested"
 
 
-@pytest.mark.parametrize("rid,mutation,expected", [
-    ("WEB-SEC-001", lambda o: o["start"].pop("https"), "Not Tested"),
-    ("WEB-SEC-002", lambda o: o["pages"][0].pop("headers"), "Not Tested"),
-    ("WEB-CON-001", lambda o: o["journeys"]["before_choice"].pop("requests"), "Not Tested"),
-    ("WEB-CON-001", lambda o: o["journeys"]["before_choice"].update(third_party_hosts=["other.invalid"]), "Needs Review"),
-    ("WEB-CON-003", lambda o: o["pages"][3]["forms"][0]["checkboxes"][0].pop("checked"), "Not Tested"),
-    ("WEB-CON-004", lambda o: o["journeys"]["reject"].pop("confirmed"), "Needs Review"),
-    ("WEB-CON-004", lambda o: o["journeys"]["reject"].pop("services"), "Not Tested"),
-    ("WEB-CON-004", lambda o: o["journeys"]["reject"].update(persisted=False), "Needs Review"),
-    ("WEB-CON-006", lambda o: o["journeys"]["preferences"].update(persisted=False), "Needs Review"),
-])
+@pytest.mark.parametrize(
+    "rid,mutation,expected",
+    [
+        ("WEB-SEC-001", lambda o: o["start"].pop("https"), "Not Tested"),
+        ("WEB-SEC-002", lambda o: o["pages"][0].pop("headers"), "Not Tested"),
+        ("WEB-CON-001", lambda o: o["journeys"]["before_choice"].pop("requests"), "Not Tested"),
+        (
+            "WEB-CON-001",
+            lambda o: o["journeys"]["before_choice"].update(third_party_hosts=["other.invalid"]),
+            "Needs Review",
+        ),
+        ("WEB-CON-003", lambda o: o["pages"][3]["forms"][0]["checkboxes"][0].pop("checked"), "Not Tested"),
+        ("WEB-CON-004", lambda o: o["journeys"]["reject"].pop("confirmed"), "Needs Review"),
+        ("WEB-CON-004", lambda o: o["journeys"]["reject"].pop("services"), "Not Tested"),
+        ("WEB-CON-004", lambda o: o["journeys"]["reject"].update(persisted=False), "Needs Review"),
+        ("WEB-CON-006", lambda o: o["journeys"]["preferences"].update(persisted=False), "Needs Review"),
+    ],
+)
 def test_missing_proof_never_passes(rid, mutation, expected):
     o = obs()
     mutation(o)
@@ -137,7 +155,7 @@ def test_repository_comment_cannot_earn_or_lose_points(tmp_path, monkeypatch):
     monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: [])
     scores = []
     for comment in ("", " # consent"):
-        (tmp_path / "checkout.py").write_text('email = None' + comment + '\nlogger.info("privateMarker", email)')
+        (tmp_path / "checkout.py").write_text("email = None" + comment + '\nlogger.info("privateMarker", email)')
         r = report.run_scan(str(tmp_path), allow_local=True)
         scores.append(r["score"])
         assert r["rule_status"]["CODE-CON-001"] == r["rule_status"]["CODE-SEC-002"] == "REVIEW"

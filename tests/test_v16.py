@@ -1,10 +1,11 @@
 """v1.6 UI redesign: copy layer, confirmed steps, rule exclusion, issue counts."""
+
 import importlib
 import json
 from pathlib import Path
 
-from dpdp_guard import engine, rulepack
-from dpdp_guard.report import UI_COPY, render_html, run_scan, ui_rule, ui_step, to_sarif
+from dpdp_guard import rulepack
+from dpdp_guard.report import UI_COPY, render_html, run_scan, to_sarif, ui_rule, ui_step
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = str(ROOT / "demo/sample-app")
@@ -41,7 +42,9 @@ def test_outcomes_only_for_confirmed_steps(tmp_path):
 def test_issue_badge_matches_severity_counts():
     r = run_scan(repo_url=DEMO, allow_local=True)
     html = render_html(r, scan_id="x")
-    groups = {f["rule_id"] for f in r["findings"] if f["severity"] != "INFO" and f["target"] != "website"}  # every code/DB match, confirmed or to review
+    groups = {
+        f["rule_id"] for f in r["findings"] if f["severity"] != "INFO" and f["target"] != "website"
+    }  # every code/DB match, confirmed or to review
     assert all(f'id="f-{rid}"' in html for rid in groups) and "p-review" not in html.split("<script>")[0]
     assert 'type="checkbox"' not in html  # manual review is read-only
     for h in ("#findings", "#process"):  # old anchors still mapped
@@ -51,18 +54,28 @@ def test_issue_badge_matches_severity_counts():
 def test_rule_exclusion_requires_reason_and_persists(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.delenv("DPDP_PASSWORD", raising=False)
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     r = run_scan(repo_url=DEMO, allow_local=True)
     storage.create_scan("s1", DEMO, "", "demo")
     storage.update_scan("s1", status="done", report=r)
     from fastapi.testclient import TestClient
+
     c = TestClient(app_mod.app)
     f = next(f for f in r["findings"] if f["severity"] != "INFO")
-    assert c.post("/scan/s1/exclude", data={"rule_id": f["rule_id"], "reason": ""}, follow_redirects=False).status_code == 400
-    assert c.post("/scan/s1/exclude", data={"rule_id": f["rule_id"], "reason": "Test fixtures only"},
-                  follow_redirects=False).status_code == 303
+    assert (
+        c.post("/scan/s1/exclude", data={"rule_id": f["rule_id"], "reason": ""}, follow_redirects=False).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/scan/s1/exclude", data={"rule_id": f["rule_id"], "reason": "Test fixtures only"}, follow_redirects=False
+        ).status_code
+        == 303
+    )
     again = run_scan(repo_url=DEMO, allow_local=True, suppressed=storage.suppressions())
     assert f["rule_id"] not in {x["rule_id"] for x in again["findings"]}
     assert any(x["suppression_scope"] == "rule" for x in again["suppressed"])
@@ -97,7 +110,9 @@ def test_database_findings_and_masking(tmp_path):
 
 def test_database_is_read_only(tmp_path):
     from sqlalchemy import text
+
     from dpdp_guard.scanners.database import _engine
+
     eng, _ = _engine(_shop(tmp_path))
     with eng.connect() as c:
         try:
@@ -121,13 +136,26 @@ def test_database_stop_and_errors_hide_password(tmp_path):
 def test_web_refuses_db_unless_allowed(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.delenv("DPDP_PASSWORD", raising=False)
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     from fastapi.testclient import TestClient
+
     c = TestClient(app_mod.app)
     r = c.post("/scan", data={"mode": "database", "db_url": "postgresql://u:p@db.internal/x"}, follow_redirects=False)
     assert r.status_code == 400
     monkeypatch.setattr(app_mod, "DB_ALLOWED_HOSTS", {"db.internal"})
-    assert c.post("/scan", data={"mode": "database", "db_url": "sqlite:////etc/passwd"}, follow_redirects=False).status_code == 400
-    assert c.post("/scan", data={"mode": "database", "db_url": "postgresql://u:p@evil.example/x"}, follow_redirects=False).status_code == 400
+    assert (
+        c.post(
+            "/scan", data={"mode": "database", "db_url": "sqlite:////etc/passwd"}, follow_redirects=False
+        ).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/scan", data={"mode": "database", "db_url": "postgresql://u:p@evil.example/x"}, follow_redirects=False
+        ).status_code
+        == 400
+    )

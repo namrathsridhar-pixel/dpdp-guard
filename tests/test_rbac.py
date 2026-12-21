@@ -1,4 +1,5 @@
 """RBAC phase 1: five roles, members, grants, invitations, immediate revocation. Maps to AC IDs in the RBAC spec."""
+
 import base64
 import importlib
 import json
@@ -20,10 +21,13 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_OIDC_CLIENT_SECRET", "test-secret")
     monkeypatch.setenv("DPDP_SESSION_SECRET", SECRET)
     monkeypatch.setenv("DPDP_SESSION_HTTPS_ONLY", "0")
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     from fastapi.testclient import TestClient
+
     return TestClient, app_mod.app, storage
 
 
@@ -43,13 +47,13 @@ def member(storage, sub, roles, email=None):
 def test_ac01_first_user_admin_and_last_admin_guard(env):
     _, _, storage = env
     a = member(storage, "asha", [])
-    assert a["roles"] == ["admin"]                                     # BR-01
+    assert a["roles"] == ["admin"]  # BR-01
     b = member(storage, "ben", ["contributor"])
     with pytest.raises(storage.AccessError, match="last active Admin"):
-        storage.set_user_status(a["id"], "suspended", b)               # BR-03, actor irrelevant
+        storage.set_user_status(a["id"], "suspended", b)  # BR-03, actor irrelevant
     with pytest.raises(storage.AccessError, match="own roles"):
-        storage.set_user_roles(a["id"], ["viewer"], a)                 # BR-07
-    storage.set_user_roles(b["id"], ["admin"], a)                      # BR-02 second Admin
+        storage.set_user_roles(a["id"], ["viewer"], a)  # BR-07
+    storage.set_user_roles(b["id"], ["admin"], a)  # BR-02 second Admin
     storage.set_user_roles(a["id"], ["compliance_manager"], storage.get_user(b["id"]))
     with pytest.raises(storage.AccessError, match="last active Admin"):
         storage.set_user_roles(b["id"], ["viewer"], storage.get_user(a["id"]))
@@ -65,7 +69,7 @@ def test_ac02_invitations(env):
     iid2 = storage.invite("late@x.in", ["contributor"], a)
     storage.update_invitation(iid2, "revoke", a)
     with pytest.raises(storage.AccessError, match="no access"):
-        storage.sign_in("late", "late@x.in", "Late", [])               # revoked invitation cannot be used
+        storage.sign_in("late", "late@x.in", "Late", [])  # revoked invitation cannot be used
     with pytest.raises(storage.AccessError):
         storage.update_invitation(iid2, "resend", a)
 
@@ -80,11 +84,22 @@ def test_ac04_viewer_read_only_no_side_effects(env):
     home = c.get("/").text
     assert 'id="scanform"' not in home and "Overview" in home
     n = len(storage.list_scans())
-    for path, data in [("/scan", {"mode": "website", "site_url": "example.in"}), ("/scan/s1/schedule", {"every_days": "7"}),
-                       ("/setup", {"sdf": "yes"}), ("/scan/s1/exclude", {"rule_id": "X", "reason": "because"}),
-                       ("/admin/users/invite", {"email": "a@b.in", "role__admin": "on"})]:
+    for path, data in [
+        ("/scan", {"mode": "website", "site_url": "example.in"}),
+        ("/scan/s1/schedule", {"every_days": "7"}),
+        ("/setup", {"sdf": "yes"}),
+        ("/scan/s1/exclude", {"rule_id": "X", "reason": "because"}),
+        ("/admin/users/invite", {"email": "a@b.in", "role__admin": "on"}),
+    ]:
         assert c.post(path, data=data).status_code == 403, path
-    for path in ("/scan/s1/report.pdf", "/scan/s1/report.json", "/scan/s1/report.sarif", "/scan/s1/pack.zip", "/audit", "/admin/users"):
+    for path in (
+        "/scan/s1/report.pdf",
+        "/scan/s1/report.json",
+        "/scan/s1/report.sarif",
+        "/scan/s1/pack.zip",
+        "/audit",
+        "/admin/users",
+    ):
         assert c.get(path).status_code == 403, path
     assert len(storage.list_scans()) == n and storage.list_invitations() == [] and storage.list_schedules() == []
 

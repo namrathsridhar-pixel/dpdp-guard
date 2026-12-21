@@ -12,7 +12,14 @@ dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "pyyaml>=6", "
                 "tree-sitter-java>=0.23,<0.24", "tree-sitter-go>=0.23,<0.26"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = [
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "ruff==0.16.9",
+    "mypy==2.3.1",
+    "pre-commit==4.7.0",
+    "types-PyYAML==6.0.12.20250915",
+]
 
 [project.scripts]
 dpdp-guard = "dpdp_guard.cli:main"
@@ -34,3 +41,46 @@ dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "demo_site/*/
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["demo", "src/dpdp_guard/demo_site"]
+
+[tool.ruff.lint]
+# pycodestyle, Pyflakes, import order, bugbear, pyupgrade and comprehensions: the set FastAPI and Pydantic use.
+select = ["E", "W", "F", "I", "B", "UP", "C4"]
+ignore = [
+    "E741",   # `l` for "line" in short comprehensions; renaming 13 sites is churn with no reader benefit
+    "E501",   # long lines: the formatter wraps code; the rest are URLs, law quotes and SQL kept whole for grep
+    "E731",   # small lambdas in loops are read in place (policy.py, register.py)
+    "B008",   # FastAPI's Depends()/Form() defaults are the documented pattern
+    "B904",   # 'raise ... from' would change the chained traceback users see; review case by case later
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The row/field helper lambdas are called inside the loop pass that defines them, so late binding cannot bite.
+"src/dpdp_guard/{policy,register}.py" = ["B023"]
+# Section-local imports placed after earlier tests in these two modules; moving them reorders module import.
+"tests/{test_scan_access,test_v16}.py" = ["E402"]
+# Fixtures imported from test_rbac look "unused" to pyflakes; removed when they move to conftest.py.
+"tests/**" = ["F811", "B011", "B017"]  # plus deliberate assert False / pytest.raises(Exception) in negative tests
+
+[tool.ruff.lint.isort]
+known-first-party = ["dpdp_guard", "bench"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+# Gradual typing: start with the scoring core and the data layer, then widen file by file.
+files = [
+    "src/dpdp_guard/points.py",
+    "src/dpdp_guard/criteria.py",
+    "src/dpdp_guard/register.py",
+    "src/dpdp_guard/storage.py",
+]
+follow_imports = "silent"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true

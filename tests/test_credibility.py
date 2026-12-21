@@ -3,6 +3,7 @@
 razorpay-python showed 38 "Confirmed" identifiers, all in tests/ and tests/mocks/, and 9 Gitleaks keys in Markdown
 docs; an SDK was failed for having no consent or deletion routes; a scan with 13% coverage showed one big number.
 """
+
 import json
 import re
 from pathlib import Path
@@ -16,14 +17,30 @@ from dpdp_guard.scanners import repo as repo_mod
 AADHAAR = "4987 5632 1010"  # passes Verhoeff: a valid format, invented value
 
 
-@pytest.mark.parametrize("path, sample", [
-    ("tests/test_client.py", True), ("tests/mocks/payment.json", True), ("app/__mocks__/api.js", True),
-    ("src/fixtures/users.yml", True), ("examples/checkout.py", True), ("docs/guide.txt", True),
-    ("README.md", True), ("documents/order.md", True), ("pkg/client_test.go", True), ("web/login.spec.ts", True),
-    ("conftest.py", True), ("test_utils.py", True),
-    ("razorpay/client.py", False), ("app/models.py", False), ("contest/views.py", False), ("latest.py", False),
-    ("(codebase)", False), ("(API routes)", False), ("", False),
-])
+@pytest.mark.parametrize(
+    "path, sample",
+    [
+        ("tests/test_client.py", True),
+        ("tests/mocks/payment.json", True),
+        ("app/__mocks__/api.js", True),
+        ("src/fixtures/users.yml", True),
+        ("examples/checkout.py", True),
+        ("docs/guide.txt", True),
+        ("README.md", True),
+        ("documents/order.md", True),
+        ("pkg/client_test.go", True),
+        ("web/login.spec.ts", True),
+        ("conftest.py", True),
+        ("test_utils.py", True),
+        ("razorpay/client.py", False),
+        ("app/models.py", False),
+        ("contest/views.py", False),
+        ("latest.py", False),
+        ("(codebase)", False),
+        ("(API routes)", False),
+        ("", False),
+    ],
+)
 def test_test_and_sample_paths(path, sample):
     assert repo_mod.is_sample(path) is sample
 
@@ -45,7 +62,7 @@ def test_repo_kind_library_service_and_unknown(tmp_path):
     assert repo_mod.repo_kind(bare, None, "bare")["kind"] == "unknown"
     assert repo_mod.repo_kind(bare, None, "bare-sdk")["kind"] == "library"  # the name alone says client or SDK
     private = _write(tmp_path / "web", {"package.json": json.dumps({"name": "shop", "private": True, "main": "x.js"})})
-    assert repo_mod.repo_kind(private, None, "shop")["kind"] == "unknown"   # a private app is not a published package
+    assert repo_mod.repo_kind(private, None, "shop")["kind"] == "unknown"  # a private app is not a published package
 
 
 @pytest.fixture(autouse=True)
@@ -54,11 +71,14 @@ def no_gitleaks(monkeypatch):
 
 
 def test_identifiers_in_tests_and_mocks_are_never_failed_or_scored(tmp_path):
-    root = _write(tmp_path / "shop", {
-        "app/routes.py": "from flask import Blueprint\nbp = Blueprint('x', __name__)\n@bp.route('/users')\ndef users(email):\n    return email\n",
-        "tests/test_users.py": f'AADHAAR = "{AADHAAR}"\n',
-        "tests/mocks/user.json": '{"phone": "+91 98450 67812", "pan": "ABCPE1234F"}\n',
-    })
+    root = _write(
+        tmp_path / "shop",
+        {
+            "app/routes.py": "from flask import Blueprint\nbp = Blueprint('x', __name__)\n@bp.route('/users')\ndef users(email):\n    return email\n",
+            "tests/test_users.py": f'AADHAAR = "{AADHAAR}"\n',
+            "tests/mocks/user.json": '{"phone": "+91 98450 67812", "pan": "ABCPE1234F"}\n',
+        },
+    )
     r = run_scan(repo_url=str(root), allow_local=True)
     assert r["checks"]["CODE-SEC-001"]["outcome"] == "Passed"
     assert not [f for f in r["findings"] if repo_mod.is_sample(f["evidence"].get("file"))]
@@ -83,11 +103,17 @@ def test_a_long_test_file_name_stays_test_data_when_its_path_is_redacted(tmp_pat
 
 
 def test_gitleaks_matches_in_docs_are_labelled_example_keys(tmp_path, monkeypatch):
-    root = _write(tmp_path / "svc", {"app/main.py": "x = 1\n", "docs/setup.md": "key: rzp_test_abc\n",
-                                      "app/settings.py": "KEY = 'x'\n"})
+    root = _write(
+        tmp_path / "svc",
+        {"app/main.py": "x = 1\n", "docs/setup.md": "key: rzp_test_abc\n", "app/settings.py": "KEY = 'x'\n"},
+    )
+
     def leaks(scanned):  # Gitleaks reports absolute paths under the folder it scanned (a working copy)
-        return [{"File": str(Path(scanned) / "docs" / "setup.md"), "StartLine": 1, "RuleID": "generic-api-key"},
-                {"File": str(Path(scanned) / "app" / "settings.py"), "StartLine": 1, "RuleID": "generic-api-key"}]
+        return [
+            {"File": str(Path(scanned) / "docs" / "setup.md"), "StartLine": 1, "RuleID": "generic-api-key"},
+            {"File": str(Path(scanned) / "app" / "settings.py"), "StartLine": 1, "RuleID": "generic-api-key"},
+        ]
+
     monkeypatch.setattr(repo_mod, "run_gitleaks", leaks)
     r = run_scan(repo_url=str(root), allow_local=True)
     real = [f for f in r["findings"] if f["rule_id"] == "CODE-SEC-003"]
@@ -98,10 +124,13 @@ def test_gitleaks_matches_in_docs_are_labelled_example_keys(tmp_path, monkeypatc
 
 
 def test_library_endpoint_and_consent_checks_do_not_apply_with_the_reason(tmp_path):
-    root = _write(tmp_path / "acme-python", {
-        "setup.py": "from setuptools import setup\nsetup(name='acme')\n",
-        "acme/customer.py": "class Customer:\n    def create(self, email, phone, date_of_birth):\n        return self.post('/customers', email=email)\n",
-    })
+    root = _write(
+        tmp_path / "acme-python",
+        {
+            "setup.py": "from setuptools import setup\nsetup(name='acme')\n",
+            "acme/customer.py": "class Customer:\n    def create(self, email, phone, date_of_birth):\n        return self.post('/customers', email=email)\n",
+        },
+    )
     r = run_scan(repo_url=str(root), allow_local=True)
     kind = r["stats"]["repo"]["repo_kind"]
     assert kind["kind"] == "library"
@@ -114,21 +143,26 @@ def test_library_endpoint_and_consent_checks_do_not_apply_with_the_reason(tmp_pa
 
 
 def test_service_repository_still_gets_endpoint_checks(tmp_path):
-    root = _write(tmp_path / "hrms", {
-        "setup.py": "setup(name='hrms')\n",  # a Frappe app has a setup.py too: its whitelisted APIs make it a service
-        "hrms/api.py": "import frappe\n@frappe.whitelist()\ndef get_employee(email, phone):\n    return frappe.get_doc('Employee', email)\n",
-    })
+    root = _write(
+        tmp_path / "hrms",
+        {
+            "setup.py": "setup(name='hrms')\n",  # a Frappe app has a setup.py too: its whitelisted APIs make it a service
+            "hrms/api.py": "import frappe\n@frappe.whitelist()\ndef get_employee(email, phone):\n    return frappe.get_doc('Employee', email)\n",
+        },
+    )
     r = run_scan(repo_url=str(root), allow_local=True)
     assert r["stats"]["repo"]["repo_kind"]["kind"] == "service"
     assert "hrms/api.py" in r["stats"]["repo"]["repo_kind"]["reason"]
-    assert not any(c["outcome"] == "Not Applicable" and "library" in " ".join(c["evidence"])
-                   for c in r["checks"].values())
+    assert not any(
+        c["outcome"] == "Not Applicable" and "library" in " ".join(c["evidence"]) for c in r["checks"].values()
+    )
 
 
 def test_low_evidence_headline_is_a_range_not_one_number():
     def item(rid, state):
         outcome = {"done": "Passed", "fix": "Failed", "review": "Needs Review"}[state]
         return points.control(rid, "code", outcome, "MAJOR", evidence=["x"])
+
     few = points.assess_controls([item("A", "done")] + [item(f"R{i}", "review") for i in range(4)])
     x = points.explain(few)
     assert x["range_only"] and re.fullmatch(r"\d+–\d+", x["headline"]), x
@@ -141,8 +175,10 @@ def test_a_saved_source_compares_with_its_own_run_in_the_same_mode(tmp_path, mon
     the same address, so the report said "Not comparable" while the source's own previous run was comparable."""
     import importlib
     import time
+
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     from dpdp_guard import storage
+
     importlib.reload(storage)
     url = "postgresql://127.0.0.1:55432/academy"
     for sid, mode, src in (("own", "standard", "S1"), ("adhoc", "deep", ""), ("other", "standard", "S2")):
@@ -157,6 +193,7 @@ def test_a_saved_source_compares_with_its_own_run_in_the_same_mode(tmp_path, mon
 
 def test_every_rule_has_a_one_line_review_reason():
     from dpdp_guard import rulepack
+
     copy = json.loads((Path(repo_mod.__file__).parents[1] / "ui_copy.json").read_text(encoding="utf-8"))["rules"]
     for rid in rulepack.load()["rules"]:
         reason = copy.get(rid, {}).get("review_reason", "")

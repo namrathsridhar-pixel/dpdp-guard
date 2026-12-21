@@ -1,4 +1,5 @@
 """One assessment everywhere: the screen, PDF source, JSON, SARIF and CLI agree (owner check 5, spec §13)."""
+
 import copy
 import importlib
 import json
@@ -6,20 +7,26 @@ import subprocess
 import sys
 from pathlib import Path
 
-from dpdp_guard import points, report
 from test_points import OBS, scan  # noqa: F401
+
+from dpdp_guard import points, report
 
 
 def test_screen_exports_and_cli_agree(tmp_path, monkeypatch, scan):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     from fastapi.testclient import TestClient
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
-    monkeypatch.setattr(app_mod.auth, "local_user", lambda name="local": app_mod.auth.persona_user("engineering_manager"))
+    monkeypatch.setattr(
+        app_mod.auth, "local_user", lambda name="local": app_mod.auth.persona_user("engineering_manager")
+    )
     o = copy.deepcopy(OBS)
     o["pages"][-1]["forms"][0]["action_scheme"] = "http"  # one confirmed Critical failure
-    o["journeys"]["reject"]["confirmed"] = False          # one review item
+    o["journeys"]["reject"]["confirmed"] = False  # one review item
     r = scan(o)
     storage.create_scan("w", "", r["meta"]["site_url"], "acme")
     storage.update_scan("w", status="done", report=r)
@@ -48,8 +55,18 @@ r = json.load(open({str(path)!r}))
 p = points.compute(r)
 print(p['score'], p['coverage'], p['gate']['status'], p['rating'])
 """
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
-                         env={"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"})
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"},
+    )
     base = points.compute(r)
-    assert out.stdout.split() == [str(base["score"]), str(base["coverage"]), base["gate"]["status"], *base["rating"].split()]
+    assert out.stdout.split() == [
+        str(base["score"]),
+        str(base["coverage"]),
+        base["gate"]["status"],
+        *base["rating"].split(),
+    ]
     assert report.exit_code(r, None) == 1  # the CLI exit code follows the same gate

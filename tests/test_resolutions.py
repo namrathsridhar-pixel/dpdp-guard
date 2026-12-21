@@ -1,18 +1,22 @@
 """Owner decision 4: evidence-backed, independently reviewed false positives and justified Not Applicable decisions."""
+
 import copy
 import importlib
 
 import pytest
+from test_points import OBS, scan  # noqa: F401
 
 from dpdp_guard import engine, points
-from test_points import OBS, scan  # noqa: F401
 
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     from fastapi.testclient import TestClient
-    import dpdp_guard.storage as storage, dpdp_guard.app as app_mod
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
     importlib.reload(storage)
     importlib.reload(app_mod)
     role = {"r": "compliance_manager"}
@@ -38,8 +42,13 @@ def test_false_positive_needs_evidence_and_an_independent_approver(app, scan):
     item = next(i for i in engine.reviewable(r) if i["rule_id"] == "WEB-CON-003")
     before = live(mod, storage)
     assert any(i["rule_id"] == "WEB-CON-003" for i in before["fixes"])
-    body = {"kind": "false_positive", "rule_id": "WEB-CON-003", "instance_id": item["id"],
-            "reason": "This checkbox is the terms acceptance, not a consent choice", "evidence_ref": "EV-14 form spec"}
+    body = {
+        "kind": "false_positive",
+        "rule_id": "WEB-CON-003",
+        "instance_id": item["id"],
+        "reason": "This checkbox is the terms acceptance, not a consent choice",
+        "evidence_ref": "EV-14 form spec",
+    }
     assert c.post("/scan/w/resolution", data={**body, "evidence_ref": ""}).status_code == 400  # evidence required
     assert c.post("/scan/w/resolution", data={**body, "evidence_ref": "https://x.example/?a=1"}).status_code == 400
     assert c.post("/scan/w/resolution", data={**body, "reason": "short"}).status_code == 400
@@ -71,8 +80,15 @@ def test_simple_dismissal_never_earns_points(app, scan):
     storage.update_scan("w", status="done", report=r)
     item = next(i for i in engine.reviewable(r) if i["rule_id"] == "WEB-CON-003")
     before = live(mod, storage)
-    c.post("/scan/w/decision", data={"rule_id": "WEB-CON-003", "instance_id": item["id"], "decision": "not_issue",
-                                     "reason": points.DISMISS_REASONS[1]})
+    c.post(
+        "/scan/w/decision",
+        data={
+            "rule_id": "WEB-CON-003",
+            "instance_id": item["id"],
+            "decision": "not_issue",
+            "reason": points.DISMISS_REASONS[1],
+        },
+    )
     after = live(mod, storage)
     assert after["earned"] == before["earned"] and any(i["rule_id"] == "WEB-CON-003" for i in after["untested"])
 
@@ -83,8 +99,11 @@ def test_not_applicable_leaves_the_denominator_only_after_approval(app, scan):
     storage.create_scan("w", "", r["meta"]["site_url"], "acme")
     storage.update_scan("w", status="done", report=r)
     before = live(mod, storage)
-    body = {"kind": "not_applicable", "rule_id": "WEB-CON-003",
-            "reason": "No optional consent is collected on this site; the box is a statutory terms acceptance"}
+    body = {
+        "kind": "not_applicable",
+        "rule_id": "WEB-CON-003",
+        "reason": "No optional consent is collected on this site; the box is a statutory terms acceptance",
+    }
     assert c.post("/scan/w/resolution", data=body, follow_redirects=False).status_code == 303
     assert live(mod, storage)["available"] == before["available"]
     role["r"] = "engineering_manager"
@@ -97,7 +116,9 @@ def test_not_applicable_leaves_the_denominator_only_after_approval(app, scan):
     rid = [x for x in storage.resolutions("w") if x["state"] == "pending"][0]["id"]
     c.post(f"/scan/w/resolution/{rid}/approve")
     after = live(mod, storage)
-    assert after["available"] == before["available"] - 6 and not any(i["rule_id"] == "WEB-CON-003" for i in after["todo"])
+    assert after["available"] == before["available"] - 6 and not any(
+        i["rule_id"] == "WEB-CON-003" for i in after["todo"]
+    )
 
 
 def test_approved_decision_is_revalidated_when_the_observation_changes(app, scan):
@@ -106,8 +127,17 @@ def test_approved_decision_is_revalidated_when_the_observation_changes(app, scan
     storage.create_scan("w", "", r["meta"]["site_url"], "acme")
     storage.update_scan("w", status="done", report=r)
     item = next(i for i in engine.reviewable(r) if i["rule_id"] == "WEB-CON-003")
-    rid = storage.request_resolution("default", "w", "WEB-CON-003", item["id"], "false_positive",
-                                     "This box is not an optional consent choice", "EV-14", "a-different-basis", "cm")
+    rid = storage.request_resolution(
+        "default",
+        "w",
+        "WEB-CON-003",
+        item["id"],
+        "false_positive",
+        "This box is not an optional consent choice",
+        "EV-14",
+        "a-different-basis",
+        "cm",
+    )
     storage.decide_resolution("default", rid, "approve", "em")
     view = mod._reviewed(storage.get_scan("w"))
     assert rid in view["stale_resolutions"]  # observation fingerprint differs: not applied
