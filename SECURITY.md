@@ -1,0 +1,27 @@
+# Security policy
+
+DPDP Guard handles sensitive material: database credentials, repository tokens and evidence about personal data.
+We take reports seriously.
+
+## Reporting a vulnerability
+
+Please **do not open a public issue**. Use GitHub's private vulnerability reporting:
+**Security → Report a vulnerability** on this repository
+(https://github.com/namrathsridhar-pixel/dpdp-guard/security/advisories/new).
+
+Include what you found, how to reproduce it, and the impact you expect. Do not include real personal data or
+real credentials; synthetic examples are enough. We aim to acknowledge within 5 working days and to agree a fix and
+disclosure date with you.
+
+## Supported versions
+
+Only the latest release and the default branch receive security fixes.
+
+## Design rules we hold ourselves to
+
+- Never store or log personal values, cookie values, credentials, query strings, raw HTML or raw network bodies.
+- Saved database passwords and tokens are sealed and write-only; they are never shown again.
+- The website scanner refuses private, local and metadata addresses (the narrow demo-mode exemption is documented in
+  `src/dpdp_guard/scanners/website.py`). `DPDP_ALLOW_PRIVATE=1` exists for tests only.
+- Database scans use a read-only session with statement and lock timeouts.
+- Scanned code is never executed.
