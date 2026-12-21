@@ -1,5 +1,22 @@
 # DPDP Guard: handoff
 
+## Handover: v3, branch `feat/simplify-v3` (not pushed)
+
+A simpler app for one person on a laptop. The full list is in `CHANGELOG.md` under Product v3. In short:
+
+| Item | Where | Setting to switch back |
+|---|---|---|
+| One full-access Owner and no sign-in screen in local mode | `app.SINGLE_USER` | `DPDP_SINGLE_USER=0` |
+| Menu without Products, Learn pages (Glossary, How we test, What we check) and Users; hidden pages return 404 | `app.SHOW` | `DPDP_SHOW_PRODUCTS`, `DPDP_SHOW_LEARN`, `DPDP_SHOW_USERS` = `1` |
+| Scans home and History list | `dashboard.py`, `history.html` | none |
+| Quick 45 s and In-depth 2 minutes for websites and code; Partial with the reason when the limit is reached | `modes.py`, `scanners/website.py`, `scanners/repo.py`, `scanners/repo_worker.py` | none |
+| No score: 10 areas with a state and reason, issues to fix, clear results, release gate; no score fields in JSON, SARIF or PR summary | `criteria.area_state`, `report.without_score`, `_verdict.html`, `_criteria.html` | `DPDP_SHOW_SCORE=1` |
+| Database findings: what, where (database, table.column), how much (counts), why; "Personal data found" table; no example value stored | `scanners/database.py` `explain`, `personal_data_found` | none |
+| Data register and Policy profile start empty; "Load demo data" asks first and never overwrites without a second confirmation | `demo.load_demo_data`, `_demo_data.html` | `demo seed --demo-data` |
+
+`points.py` still decides each check's state and the release gate; only the score display is hidden. The scanner
+detection rules and the rule pack are unchanged.
+
 ## Handover: 2026-12-20, owner's Windows laptop
 
 Branch `feat/product-v2`, pushed, then merged into `main` with a normal merge (owner approval, 20 Dec 2026; no PR).

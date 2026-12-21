@@ -1,7 +1,9 @@
 # Update, install and start DPDP Guard on a Windows laptop with one command.
 #
 #   .\scripts\start-local.ps1            update main, install, start the app with the demo data you already have
-#   .\scripts\start-local.ps1 -Reset     ...and load fresh demo data first (about 2-5 minutes)
+#   .\scripts\start-local.ps1 -Reset     ...and load fresh demo sources and scans first (about 2-5 minutes).
+#                                        The Data register and Policy profile start empty: press Load demo data
+#                                        on each page to fill them.
 #   .\scripts\start-local.ps1 -Tests     ...and run the fast tests before starting
 #   .\scripts\start-local.ps1 -NoUpdate  skip "git pull" (work on whatever branch you are on)
 #

@@ -35,8 +35,11 @@ the Act section and Rules clause with the Gazette text, and a fix. It also compa
   Python, JavaScript/TypeScript, Java and Go; PR mode for changed files only.
 - **Database:** four read-only passes (catalogue, statistics, bounded sample, aggregate counts) on PostgreSQL and
   MySQL/MariaDB; data used after consent is withdrawn; rows kept past the declared retention period.
-- **Results:** verdict, Compliance score with a grade A–E and coverage, ten criteria with dates, readiness per product,
-  trend and "what changed", board PDF, findings CSV, JSON, SARIF and a signed evidence pack; a CI release gate.
+- **Results:** the 10 DPDP areas in a fixed order, each Met, Not met, Needs review, Partly checked, Not checked or Not
+  covered by this scan type, with a reason; the issues to fix by severity; how many checks gave a clear result; trend
+  and "what changed"; board PDF, findings CSV, JSON, SARIF and a signed evidence pack; a CI release gate. No score is
+  shown (`DPDP_SHOW_SCORE=1` brings the old score display back). Database findings carry counts only, never values.
+- **Time limits:** Quick finishes within 45 seconds and In-depth within 2 minutes, for websites and code.
 - **Your sources or anyone's:** scans of your saved sources are compared with your data register and policy profile;
   any other site or repository is a Public check on DPDP rules only. Finished reports can be shared with Viewers.
 - **Accuracy you can check:** per-rule results on a labelled tuning set and a blind set, on the **How we test** page.
@@ -69,7 +72,8 @@ python -m playwright install chromium
 scripts/demo.sh --reset
 ```
 
-Then open http://127.0.0.1:8000. The demo seeds a fictional organisation with scan history; the walk-through per
+Then open http://127.0.0.1:8000. The demo seeds a fictional organisation with sources and scan history. The Data
+register and Policy profile start empty: press **Load demo data** on each page to fill them. The walk-through per
 persona is in [docs/user/demo-script.md](docs/user/demo-script.md). Command-line scans:
 
 ```bash
@@ -121,7 +125,7 @@ flowchart LR
   RS --> E
   DS --> E
   P[(Data register<br/>policy profile)] --> E
-  E --> S[Score, criteria, release gate]
+  E --> S[10 areas, issues, release gate]
   S --> R[Reports: web, PDF, CSV, JSON, SARIF, evidence pack]
   S --> DB[(App store: SQLite)]
 ```

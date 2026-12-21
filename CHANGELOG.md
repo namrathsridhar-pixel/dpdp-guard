@@ -7,9 +7,45 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20. No release has been tagged yet, so the dates below are the
 dates the work landed, not release dates.
 
-## [Unreleased]
+## [Unreleased] — Product v3 (branch `feat/simplify-v3`, rule pack unchanged)
+
+A simpler app for one person running scans on their own laptop. The scanner's detection rules and the rule pack are
+unchanged. What changed is how results are shown, the two-minute time limit, and the extra fields in database findings.
+Every feature that is switched off keeps its code behind a setting.
 
 ### Changed
+- **Sign-in.** In local mode there is one full-access Owner and no sign-in screen (`DPDP_SINGLE_USER`, on by default;
+  `0` brings back the role picker). Roles still apply under SSO.
+- **Menu.** Scans, History, Data sources, Database hosts, Data register, Policy profile and Audit log. Products, the
+  Learn pages (Glossary, How we test, What we check) and Users are hidden. They return with `DPDP_SHOW_PRODUCTS`,
+  `DPDP_SHOW_LEARN` and `DPDP_SHOW_USERS` set to `1`; Users is shown by default under SSO.
+- **Scans and History.** The home page shows the New scan form and the latest scan of each source. History lists
+  every scan.
+- **New scan.** Choose Website, Code repository, Database or Saved source. Websites and code offer Quick and In-depth
+  (In-depth is the engine's standard mode); Deep stays available through the API.
+- **Time limits.** Quick finishes within 45 seconds and In-depth within 2 minutes, for websites and code, with the
+  same check results on the demo scans. When the limit is reached, pages or journeys not reached are listed and the
+  run is marked Partial. Database time limits are unchanged.
+- **Results.** No score, grade or points are shown. Every report, export and the command line show the 10 DPDP
+  areas in a fixed order. Each area is Met, Not met, Needs review, Partly checked, Not checked or Not covered by this
+  scan type, with a one-line reason. Reports and exports also show the number of issues to fix by severity, how many
+  checks gave a clear result, and the release gate. JSON, SARIF and the PR summary carry no score fields.
+  `DPDP_SHOW_SCORE=1` brings the old score display back. Exit codes are unchanged.
+- **Wording.** "Compliant" became "Met in the areas checked". No page claims compliance or certification, and the
+  disclaimer is still on every page and export.
+- **Database findings.** Each finding says what was found, where (database and table.column), how much (counts only)
+  and why it did not pass. A new "Personal data found" table lists each type, where it was found and the count. The
+  stored example value is gone: no value from a scanned database is stored or shown.
+- **Data register and Policy profile.** Both start empty, on a new install and after `demo seed --reset`. Each page
+  has a **Load demo data** button that fills the fictional Academy values. It asks first, keeps anything already
+  saved unless a second confirmation replaces it, and records the change in the audit log and the policy history.
+  `demo seed --demo-data` fills both pages before the demo scans run.
+
+### Added
+- Parallel file analysis for large code checkouts (worker processes, same results as a serial run), a Git clone that
+  skips files over 1 MB and is time-limited, and a Gitleaks time limit (on timeout, secret scanning shows Not checked).
+
+### Repository
 - Repository layout: user and developer documentation moved into `docs/user/` and `docs/dev/`; helper scripts in
   `scripts/`; standard project files (contributing guide, code of conduct, security policy, third-party notices,
   editor and Git attribute settings) added. No behaviour change.
