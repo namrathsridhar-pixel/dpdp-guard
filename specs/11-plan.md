@@ -1,5 +1,8 @@
 # 11 · Build plan for DPDP Guard v2
 
+> **Status:** Implemented · **Created:** 2026-12-20 · **Last updated:** 2026-12-20  
+> All phases, including Phase 4 (verification on the owner's Windows laptop).
+
 This plan answers `09-product-v2-brief.md`, using `10-research.md`. It starts from branch `feat/product-v2`,
 which is cut from `feat/criteria-report`. Each slice is a small commit, or a few, and the full suite must pass
 before each commit. Section 4 of the brief stays as it is; section 12 is unchanged.

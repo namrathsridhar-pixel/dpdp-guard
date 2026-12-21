@@ -9,6 +9,7 @@ Design (docs/strategy/database-scan-performance.md):
 Safety: read-only session, statement and lock timeouts, a table budget and a time budget,
 low concurrency, and a stop flag. Raw values never leave this module; only masked examples do.
 """
+
 from __future__ import annotations
 
 import os
@@ -19,7 +20,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import rulepack
 from ..points import digest
-
 from ..validators import find_identifiers
 from .repo import Classifier
 
@@ -31,30 +31,84 @@ STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_MS = 1000
 CONCURRENCY = 2
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
-LOG_WORDS = ("log", "audit", "event", "history", "trace", "error", "diagnostic", "debug", "exception")  # errors are logs too
+LOG_WORDS = (
+    "log",
+    "audit",
+    "event",
+    "history",
+    "trace",
+    "error",
+    "diagnostic",
+    "debug",
+    "exception",
+)  # errors are logs too
 TIME_WORDS = ("created", "updated", "modified", "timestamp", "_at", "date", "time", "expires", "retention", "deleted")
 CONSENT_WORDS = ("consent",)  # a guardian's name is not a consent record
 ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "masked", "digest")
 # Rule 14(5): an "identifier" is a sequence issued by the Data Fiduciary to identify the person (enrolment ID,
 # application reference, customer identification file number, licence number ...). Text columns only: an integer
 # foreign key named enrolment_id points at a row, it is not issued to a person.
-ISSUED_ID = re.compile(r"^(employee|emp|staff|enrol?ment|enrollment|application|applicant|customer_file|cif|member|membership|"
-                       r"roll|registration|licen[cs]e|learner|student|candidate|beneficiary)_?(code|no|num|number|ref|reference|id)$", re.I)
+ISSUED_ID = re.compile(
+    r"^(employee|emp|staff|enrol?ment|enrollment|application|applicant|customer_file|cif|member|membership|"
+    r"roll|registration|licen[cs]e|learner|student|candidate|beneficiary)_?(code|no|num|number|ref|reference|id)$",
+    re.I,
+)
 TEXT_TYPES = ("CHAR", "TEXT", "CLOB", "STRING")
-WITHDRAW_COLS = ("withdrawn_at", "withdrawn_on", "withdrawal_date", "withdrawal_at", "revoked_at", "revoked_on",
-                 "opted_out_at", "unsubscribed_at", "consent_withdrawn_at")
-PROCESS_TIME_COLS = ("scheduled_at", "sent_at", "queued_at", "processed_at", "run_at", "delivered_at", "executed_at",
-                     "dispatched_at", "send_at", "created_at")
-AGE_COLS = ("last_activity_at", "last_active_at", "last_login_at", "updated_at", "modified_at", "created_at", "created_on")
+WITHDRAW_COLS = (
+    "withdrawn_at",
+    "withdrawn_on",
+    "withdrawal_date",
+    "withdrawal_at",
+    "revoked_at",
+    "revoked_on",
+    "opted_out_at",
+    "unsubscribed_at",
+    "consent_withdrawn_at",
+)
+PROCESS_TIME_COLS = (
+    "scheduled_at",
+    "sent_at",
+    "queued_at",
+    "processed_at",
+    "run_at",
+    "delivered_at",
+    "executed_at",
+    "dispatched_at",
+    "send_at",
+    "created_at",
+)
+AGE_COLS = (
+    "last_activity_at",
+    "last_active_at",
+    "last_login_at",
+    "updated_at",
+    "modified_at",
+    "created_at",
+    "created_on",
+)
 PARENT_WORDS = ("guardian", "parent", "parental")
 STATUS_COLS = ("status", "state", "delivery_status", "queue_status")
-STOPPED = ("cancelled", "canceled", "suppressed", "skipped", "blocked", "withdrawn", "deleted", "void", "expired",
-           "revoked", "opted_out", "stopped", "discarded")
+STOPPED = (
+    "cancelled",
+    "canceled",
+    "suppressed",
+    "skipped",
+    "blocked",
+    "withdrawn",
+    "deleted",
+    "void",
+    "expired",
+    "revoked",
+    "opted_out",
+    "stopped",
+    "discarded",
+)
 
 
 def safe_label(url: str) -> str:
     """Connection label with no user name or password, e.g. 'postgresql://db.internal:5432/shop'."""
     from sqlalchemy.engine import make_url
+
     u = make_url(url)
     host = f"{u.host}:{u.port}" if u.host and u.port else (u.host or "")
     drv = u.get_backend_name()
@@ -66,6 +120,7 @@ def safe_label(url: str) -> str:
 def _engine(url: str):
     from sqlalchemy import create_engine, event
     from sqlalchemy.engine import make_url
+
     u = make_url(url)
     backend = u.get_backend_name()
     if backend == "sqlite":
@@ -107,17 +162,24 @@ def _engine(url: str):
 def _row_estimates(conn, backend, insp, tables):
     """Pass 2: row counts from catalogue statistics, never COUNT(*) on large tables."""
     from sqlalchemy import text
+
     est = {}
     try:
         if backend == "postgresql":
-            for s, t, n in conn.execute(text(
+            for s, t, n in conn.execute(
+                text(
                     "SELECT n.nspname, c.relname, c.reltuples::bigint FROM pg_class c "
-                    "JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p')")):
+                    "JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p')"
+                )
+            ):
                 est[(s, t)] = max(int(n), 0)
         elif backend in ("mysql", "mariadb"):
-            for s, t, n in conn.execute(text(
+            for s, t, n in conn.execute(
+                text(
                     "SELECT table_schema, table_name, table_rows FROM information_schema.tables "
-                    "WHERE table_type='BASE TABLE'")):
+                    "WHERE table_type='BASE TABLE'"
+                )
+            ):
                 est[(s, t)] = int(n or 0)
         else:
             for s, t in tables:  # SQLite files are local and small enough for a bounded count
@@ -146,10 +208,19 @@ def _sample_sql(backend, schema, table, cols, est_rows, q, rows=None, spread=Fal
 CREDENTIAL_NAME = re.compile(r"(passw|passwd|pwd|secret|token|otp|pin$|^pin|api_?key|private_?key|salt|hash)", re.I)
 
 
-BUSINESS_ID = re.compile(r"(employee|emp_|staff|order|invoice|ref|sku|txn|transaction|ticket|tracking|serial|batch|"
-                         r"voucher|coupon|booking|shipment|receipt)", re.I)
-CATEGORY_WORDS = {"AADHAAR": ("aadhaar", "aadhar", "uid"), "PHONE": ("phone", "mobile", "contact", "msisdn", "whatsapp"),
-                  "PAN": ("pan",), "CARD": ("card",), "PASSPORT": ("passport",), "VOTER_ID": ("voter", "epic")}
+BUSINESS_ID = re.compile(
+    r"(employee|emp_|staff|order|invoice|ref|sku|txn|transaction|ticket|tracking|serial|batch|"
+    r"voucher|coupon|booking|shipment|receipt)",
+    re.I,
+)
+CATEGORY_WORDS = {
+    "AADHAAR": ("aadhaar", "aadhar", "uid"),
+    "PHONE": ("phone", "mobile", "contact", "msisdn", "whatsapp"),
+    "PAN": ("pan",),
+    "CARD": ("card",),
+    "PASSPORT": ("passport",),
+    "VOTER_ID": ("voter", "epic"),
+}
 
 
 def column_supports(column: str, category: str, value: str = "", match: str = "") -> bool:
@@ -164,10 +235,12 @@ def column_supports(column: str, category: str, value: str = "", match: str = ""
 
 
 def is_credential(column: str) -> bool:
+    """True for columns that look like passwords, tokens or keys; these are never sampled."""
     return bool(CREDENTIAL_NAME.search(column or ""))
 
 
 def issued_identifier(column: str, coltype: str) -> bool:
+    """True for text columns named like issued identifiers (Aadhaar, PAN, passport...)."""
     return bool(ISSUED_ID.match(column or "")) and any(w in (coltype or "").upper() for w in TEXT_TYPES)
 
 
@@ -184,24 +257,45 @@ def consent_links(cols: dict, configured=None) -> list[dict]:
     colset = {k: {c.lower(): c for c, _ in v} for k, v in cols.items()}
     out = []
     for link in configured or []:
-        ck, pk = names.get(str(link.get("consent_table", "")).lower()), names.get(str(link.get("processing_table", "")).lower())
+        ck, pk = (
+            names.get(str(link.get("consent_table", "")).lower()),
+            names.get(str(link.get("processing_table", "")).lower()),
+        )
         if not ck or not pk:
             continue
         cc, pc = colset[ck], colset[pk]
-        need = [(cc, link.get("subject")), (cc, link.get("withdrawn_at")), (pc, link.get("processing_subject") or link.get("subject")),
-                (pc, link.get("processing_time"))]
+        need = [
+            (cc, link.get("subject")),
+            (cc, link.get("withdrawn_at")),
+            (pc, link.get("processing_subject") or link.get("subject")),
+            (pc, link.get("processing_time")),
+        ]
         if any(not n or str(n).lower() not in d for d, n in need):
             continue
         purpose = link.get("purpose")
         ok_purpose = purpose and purpose.lower() in cc and purpose.lower() in pc
-        out.append({"consent": ck, "processing": pk, "subject": cc[link["subject"].lower()],
-                    "processing_subject": pc[(link.get("processing_subject") or link["subject"]).lower()],
-                    "withdrawn_at": cc[link["withdrawn_at"].lower()], "time": pc[link["processing_time"].lower()],
-                    "purpose": (cc[purpose.lower()], pc[purpose.lower()]) if ok_purpose else None,
-                    "statuses": [str(x)[:60] for x in (link.get("statuses") or [])][:10],
-                    "status": pc.get(str(link.get("status_column", "status")).lower()) if link.get("statuses") else None,
-                    "stopped_status": next((pc[c] for c in ((str(link["status_column"]).lower(),) if link.get("status_column") else STATUS_COLS) if c in pc), None),
-                    "configured": True})
+        out.append(
+            {
+                "consent": ck,
+                "processing": pk,
+                "subject": cc[link["subject"].lower()],
+                "processing_subject": pc[(link.get("processing_subject") or link["subject"]).lower()],
+                "withdrawn_at": cc[link["withdrawn_at"].lower()],
+                "time": pc[link["processing_time"].lower()],
+                "purpose": (cc[purpose.lower()], pc[purpose.lower()]) if ok_purpose else None,
+                "statuses": [str(x)[:60] for x in (link.get("statuses") or [])][:10],
+                "status": pc.get(str(link.get("status_column", "status")).lower()) if link.get("statuses") else None,
+                "stopped_status": next(
+                    (
+                        pc[c]
+                        for c in ((str(link["status_column"]).lower(),) if link.get("status_column") else STATUS_COLS)
+                        if c in pc
+                    ),
+                    None,
+                ),
+                "configured": True,
+            }
+        )
     if configured:
         return out
     for ck, cc in colset.items():
@@ -210,17 +304,30 @@ def consent_links(cols: dict, configured=None) -> list[dict]:
         wcol = next((cc[w] for w in WITHDRAW_COLS if w in cc), None)
         if not wcol or "purpose" not in cc:
             continue
-        keys = [c for low, c in cc.items() if low.endswith("_id") and low not in ("notice_id", "purpose_id", "consent_id")]
+        keys = [
+            c for low, c in cc.items() if low.endswith("_id") and low not in ("notice_id", "purpose_id", "consent_id")
+        ]
         for pk, pc in colset.items():
             if pk == ck or "purpose" not in pc:
                 continue
             subject = next((k for k in keys if k.lower() in pc), None)
             tcol = next((pc[w] for w in PROCESS_TIME_COLS if w in pc), None)
             if subject and tcol:
-                out.append({"consent": ck, "processing": pk, "subject": subject, "processing_subject": pc[subject.lower()],
-                            "withdrawn_at": wcol, "time": tcol, "purpose": (cc["purpose"], pc["purpose"]),
-                            "statuses": [], "status": None, "configured": False,
-                            "stopped_status": next((pc[c] for c in STATUS_COLS if c in pc), None)})
+                out.append(
+                    {
+                        "consent": ck,
+                        "processing": pk,
+                        "subject": subject,
+                        "processing_subject": pc[subject.lower()],
+                        "withdrawn_at": wcol,
+                        "time": tcol,
+                        "purpose": (cc["purpose"], pc["purpose"]),
+                        "statuses": [],
+                        "status": None,
+                        "configured": False,
+                        "stopped_status": next((pc[c] for c in STATUS_COLS if c in pc), None),
+                    }
+                )
     return out[:20]
 
 
@@ -249,8 +356,10 @@ def _fq(q, key):
 def withdrawal_sql(link, q):
     """One aggregate COUNT: rows processed after the person withdrew consent for that purpose. No values are read."""
     c, p = _fq(q, link["consent"]), _fq(q, link["processing"])
-    sql = (f"SELECT COUNT(*) FROM {p} p JOIN {c} c ON p.{q(link['processing_subject'])} = c.{q(link['subject'])} "
-           f"WHERE c.{q(link['withdrawn_at'])} IS NOT NULL AND p.{q(link['time'])} > c.{q(link['withdrawn_at'])}")
+    sql = (
+        f"SELECT COUNT(*) FROM {p} p JOIN {c} c ON p.{q(link['processing_subject'])} = c.{q(link['subject'])} "
+        f"WHERE c.{q(link['withdrawn_at'])} IS NOT NULL AND p.{q(link['time'])} > c.{q(link['withdrawn_at'])}"
+    )
     if link["purpose"]:
         sql += f" AND p.{q(link['purpose'][1])} = c.{q(link['purpose'][0])}"
     params = {}
@@ -266,6 +375,7 @@ def withdrawal_sql(link, q):
 
 
 def age_column(columns) -> str | None:
+    """The column that holds a date of birth or age, if any."""
     low = {c.lower(): c for c, _ in columns}
     return next((low[w] for w in AGE_COLS if w in low), None)
 
@@ -273,7 +383,9 @@ def age_column(columns) -> str | None:
 def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
     """Pass 4b: aggregate COUNT checks across tables. Each statement returns one number; no value leaves the database."""
     from datetime import date, timedelta
+
     from sqlalchemy import text
+
     out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "retention_tables": 0}
 
     def count(sql, params):
@@ -291,11 +403,22 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
             out["withdrawal"].append({**link, "count": count(sql, params)})
             if out["withdrawal"][-1]["count"]:
                 from .. import live
-                live.emit("DB-CON-001", f"{link['processing'][1]}: {out['withdrawal'][-1]['count']:,} rows after withdrawal",
-                          "database", confirmed=link["configured"])
+
+                live.emit(
+                    "DB-CON-001",
+                    f"{link['processing'][1]}: {out['withdrawal'][-1]['count']:,} rows after withdrawal",
+                    "database",
+                    confirmed=link["configured"],
+                )
         except Exception as e:
-            out["errors"].append(f"Could not compare {link['consent'][1]} with {link['processing'][1]}: {type(e).__name__}")
-    days = {str(k).upper(): int(v) for k, v in (policy.get("retention_days") or {}).items() if str(v).isdigit() and int(v) > 0}
+            out["errors"].append(
+                f"Could not compare {link['consent'][1]} with {link['processing'][1]}: {type(e).__name__}"
+            )
+    days = {
+        str(k).upper(): int(v)
+        for k, v in (policy.get("retention_days") or {}).items()
+        if str(v).isdigit() and int(v) > 0
+    }
     if days:
         for key, cl in cols.items():
             if stop.is_set() or time.monotonic() > deadline:
@@ -309,7 +432,10 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
             cut = date.today() - timedelta(days=keep)
             where = f"{q(col)} < :cut" + (f" AND typeof({q(col)}) = 'text'" if backend == "sqlite" else "")
             try:
-                n = count(f"SELECT COUNT(*) FROM {_fq(q, key)} WHERE {where}", {"cut": cut.isoformat() if backend == "sqlite" else cut})
+                n = count(
+                    f"SELECT COUNT(*) FROM {_fq(q, key)} WHERE {where}",
+                    {"cut": cut.isoformat() if backend == "sqlite" else cut},
+                )
             except Exception as e:
                 out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
                 continue
@@ -318,17 +444,25 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
     return out
 
 
-def scan_database(url: str, progress=lambda m: None, stop: threading.Event | None = None,
-                  max_values: int = MAX_VALUES, max_cells: int | None = None, time_budget_s: int | None = None,
-                  policy: dict | None = None) -> dict:
+def scan_database(
+    url: str,
+    progress=lambda m: None,
+    stop: threading.Event | None = None,
+    max_values: int = MAX_VALUES,
+    max_cells: int | None = None,
+    time_budget_s: int | None = None,
+    policy: dict | None = None,
+) -> dict:
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10).
 
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
     register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched."""
     policy = policy or {}
     from .. import live
+
     live_cb = live.current()  # sampling runs in worker threads: pass the callback explicitly
     from sqlalchemy import inspect, text
+
     stop = stop or threading.Event()
     t0 = time.monotonic()
     errors, signals = [], []
@@ -362,8 +496,10 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                     continue
                 for fk in keys:
                     parent = (fk.get("referred_schema") or schema, fk.get("referred_table"))
-                    if any(clf.classify(col) in {"NAME", "EMAIL", "PHONE", "AADHAAR", "PAN"}
-                           for col, _ in cols.get(parent, [])):
+                    if any(
+                        clf.classify(col) in {"NAME", "EMAIL", "PHONE", "AADHAAR", "PAN"}
+                        for col, _ in cols.get(parent, [])
+                    ):
                         for col in fk["constrained_columns"]:
                             links[(schema, table, col)] = ".".join(filter(None, parent))
             est = _row_estimates(conn, backend, insp, tables) if max_values else {}
@@ -377,6 +513,7 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
 
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
+
         def sample(key):
             s, t = key
             if not max_values:
@@ -387,8 +524,12 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
             if stop.is_set() or time.monotonic() - t0 > budget_s:
                 return key, None, "budget"
             cl = cols.get(key) or []
-            text_cols = [c for c, ty in cl if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
-                         and not is_credential(c)]  # never read password, token or secret values (spec DB-02)
+            text_cols = [
+                c
+                for c, ty in cl
+                if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
+                and not is_credential(c)
+            ]  # never read password, token or secret values (spec DB-02)
             if not text_cols:
                 return key, {}, None
             # Reserve before SELECT, including NULLs. No second fetch outside the budget.
@@ -405,8 +546,13 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                 cells["used"] += nrows * len(text_cols)
             try:
                 with eng.connect() as c2:
-                    rows = c2.execute(text(_sample_sql(backend, s, t, text_cols, est.get(key, 0), q, nrows,
-                                                       spread=max_values > MAX_VALUES))).fetchall()
+                    rows = c2.execute(
+                        text(
+                            _sample_sql(
+                                backend, s, t, text_cols, est.get(key, 0), q, nrows, spread=max_values > MAX_VALUES
+                            )
+                        )
+                    ).fetchall()
                 with reserve:
                     cells["used"] -= (nrows - len(rows)) * len(text_cols)
             except Exception as e:
@@ -432,13 +578,16 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
                             hit["count"] += 1
                 found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory}
                 if hits:
-                    live.emit("DB-SEC-003" if any(w in t.lower() for w in LOG_WORDS) else "DB-SEC-001",
-                              f"{t}.{col}: {sum(h['count'] for h in hits.values())} of {len(vals)} sampled values",
-                              "database", cb=live_cb)
+                    live.emit(
+                        "DB-SEC-003" if any(w in t.lower() for w in LOG_WORDS) else "DB-SEC-001",
+                        f"{t}.{col}: {sum(h['count'] for h in hits.values())} of {len(vals)} sampled values",
+                        "database",
+                        cb=live_cb,
+                    )
             return key, found, None
 
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
-            sampled = dict((k, (f, err)) for k, f, err in ex.map(sample, tables))
+            sampled = {k: (f, err) for k, f, err in ex.map(sample, tables)}
         aggregates = None
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
@@ -472,11 +621,21 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
             if not cat_n and not vh and not related and not extra:
                 continue
             protected = any(h in c.lower().split("_") or c.lower().endswith(h) for h in ENCRYPTED_HINTS)
-            columns.append({"name": c, "type": ty, "related": related, "observed": extra, "category": cat_n, "label": meta.get(cat_n, {}).get("label") if cat_n else None,
-                            "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
-                            "child": bool(cat_n and meta[cat_n].get("child")),
-                            "values": {k: {"count": v["count"], "example": v["example"]} for k, v in vh.items()},
-                            "sampled": (found or {}).get(c, {}).get("sampled", 0), "protected": protected})
+            columns.append(
+                {
+                    "name": c,
+                    "type": ty,
+                    "related": related,
+                    "observed": extra,
+                    "category": cat_n,
+                    "label": meta.get(cat_n, {}).get("label") if cat_n else None,
+                    "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
+                    "child": bool(cat_n and meta[cat_n].get("child")),
+                    "values": {k: {"count": v["count"], "example": v["example"]} for k, v in vh.items()},
+                    "sampled": (found or {}).get(c, {}).get("sampled", 0),
+                    "protected": protected,
+                }
+            )
         if not columns:
             continue
         pii_cols += len(columns)
@@ -485,100 +644,231 @@ def scan_database(url: str, progress=lambda m: None, stop: threading.Event | Non
         where = {"file": f"{label}/{name}", "table": name}
         issued = [c["name"] for c in columns if c["category"] == "ISSUED_ID"]
         if issued:
-            signals.append({"rule_id": "DB-INV-002", "evidence": {**where, "column": issued[0],
-                            "snippet": f"{name}: {', '.join(issued[:4])} identif{'ies' if len(issued) == 1 else 'y'} people "
-                                       "(an identifier issued by you, Rule 14(5))", "categories": ["ISSUED_ID"]}})
+            signals.append(
+                {
+                    "rule_id": "DB-INV-002",
+                    "evidence": {
+                        **where,
+                        "column": issued[0],
+                        "snippet": f"{name}: {', '.join(issued[:4])} identif{'ies' if len(issued) == 1 else 'y'} people "
+                        "(an identifier issued by you, Rule 14(5))",
+                        "categories": ["ISSUED_ID"],
+                    },
+                }
+            )
         if not any((c["category"] and c["category"] != "ISSUED_ID") or c["values"] for c in columns):
             continue  # inventory-only additions never create retention or exposure findings
         # Rule: identifiers stored readable (values validated in the sample)
         for col in columns:
             for cat, v in col["values"].items():
                 if v["count"]:  # a column name cannot outweigh observed readable values
-                    signals.append({"rule_id": "DB-SEC-001", "evidence": {**where, "column": col["name"],
-                                    "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
-                                    "categories": [cat]}})
+                    signals.append(
+                        {
+                            "rule_id": "DB-SEC-001",
+                            "evidence": {
+                                **where,
+                                "column": col["name"],
+                                "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
+                                "categories": [cat],
+                            },
+                        }
+                    )
         # Rule: sensitive-by-name column, no protection hint, but no readable value was confirmed
         for col in columns:
             if col["sensitive"] and not col["values"] and not col["protected"] and col["category"] != "CREDENTIAL":
-                signals.append({"rule_id": "DB-SEC-002", "evidence": {**where, "column": col["name"],
-                                "snippet": f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection", "categories": [col["category"]]}})
+                signals.append(
+                    {
+                        "rule_id": "DB-SEC-002",
+                        "evidence": {
+                            **where,
+                            "column": col["name"],
+                            "snippet": f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection",
+                            "categories": [col["category"]],
+                        },
+                    }
+                )
             if col["category"] == "CREDENTIAL" and not col["protected"]:
-                signals.append({"rule_id": "DB-SEC-002", "evidence": {**where, "column": col["name"],
-                                "snippet": f"{col['name']} may contain credentials. Values were not inspected", "categories": ["CREDENTIAL"]}})
+                signals.append(
+                    {
+                        "rule_id": "DB-SEC-002",
+                        "evidence": {
+                            **where,
+                            "column": col["name"],
+                            "snippet": f"{col['name']} may contain credentials. Values were not inspected",
+                            "categories": ["CREDENTIAL"],
+                        },
+                    }
+                )
         # Rule: personal data in log-like tables
         if any(w in t.lower() for w in LOG_WORDS) and any(col["values"] for col in columns):
-            signals.append({"rule_id": "DB-SEC-003", "evidence": {**where,
-                            "snippet": f"Log-like table {name} holds readable personal identifiers", "categories": sorted({k for col in columns for k in col["values"]})}})
+            signals.append(
+                {
+                    "rule_id": "DB-SEC-003",
+                    "evidence": {
+                        **where,
+                        "snippet": f"Log-like table {name} holds readable personal identifiers",
+                        "categories": sorted({k for col in columns for k in col["values"]}),
+                    },
+                }
+            )
         # Rule: no timestamp -> retention and erasure cannot be applied
         dob_cols = {col["name"].lower() for col in columns if col["category"] == "DOB"}
         if not any(any(w in c for w in TIME_WORDS) for c in lower if c not in dob_cols and "birth" not in c):
-            signals.append({"rule_id": "DB-RET-001", "evidence": {**where,
-                            "snippet": f"{name} has personal data indicators but no recognised retention timestamp", "categories": sorted({col['category'] for col in columns if col['category'] and col['category'] != 'ISSUED_ID'})}})
+            signals.append(
+                {
+                    "rule_id": "DB-RET-001",
+                    "evidence": {
+                        **where,
+                        "snippet": f"{name} has personal data indicators but no recognised retention timestamp",
+                        "categories": sorted(
+                            {col["category"] for col in columns if col["category"] and col["category"] != "ISSUED_ID"}
+                        ),
+                    },
+                }
+            )
         # Rule: child data without a consent / guardian marker in the same table
-        if any(col["child"] for col in columns) and not any(any(w in c for w in CONSENT_WORDS) for c in lower + [t.lower()]) \
-                and not parental_link(key, cols):
-            signals.append({"rule_id": "DB-CHD-001", "evidence": {**where,
-                            "snippet": f"{name} has a child-related field and no parental-consent record linked to it", "categories": ["CHILD"]}})
+        if (
+            any(col["child"] for col in columns)
+            and not any(any(w in c for w in CONSENT_WORDS) for c in lower + [t.lower()])
+            and not parental_link(key, cols)
+        ):
+            signals.append(
+                {
+                    "rule_id": "DB-CHD-001",
+                    "evidence": {
+                        **where,
+                        "snippet": f"{name} has a child-related field and no parental-consent record linked to it",
+                        "categories": ["CHILD"],
+                    },
+                }
+            )
     if aggregates:  # a failed COUNT leaves its check Not tested; it does not make the whole scan partial
         for link in aggregates["withdrawal"]:
             if link["count"]:
                 ptab, ctab = link["processing"][1], link["consent"][1]
-                signals.append({"rule_id": "DB-CON-001", "confidence": "Confirmed" if link["configured"] else "Likely",
-                                "evidence": {"file": f"{label}/{ptab}", "table": ptab, "column": link["time"],
-                                             "count": link["count"],
-                                             "snippet": f"{link['count']:,} rows in {ptab} are dated after the person withdrew consent"
-                                                        + (" for the same purpose" if link["purpose"] else "")
-                                                        + f" ({ctab}.{link['withdrawn_at']} < {ptab}.{link['time']})"
-                                                        + ("" if link["configured"] else ". Link detected automatically: confirm it on the saved connection"),
-                                             "categories": []}})
+                signals.append(
+                    {
+                        "rule_id": "DB-CON-001",
+                        "confidence": "Confirmed" if link["configured"] else "Likely",
+                        "evidence": {
+                            "file": f"{label}/{ptab}",
+                            "table": ptab,
+                            "column": link["time"],
+                            "count": link["count"],
+                            "snippet": f"{link['count']:,} rows in {ptab} are dated after the person withdrew consent"
+                            + (" for the same purpose" if link["purpose"] else "")
+                            + f" ({ctab}.{link['withdrawn_at']} < {ptab}.{link['time']})"
+                            + (
+                                ""
+                                if link["configured"]
+                                else ". Link detected automatically: confirm it on the saved connection"
+                            ),
+                            "categories": [],
+                        },
+                    }
+                )
         for r in aggregates["retention"]:
             if r["count"]:
                 tname = r["table"][1]
-                signals.append({"rule_id": "DB-RET-002", "evidence": {"file": f"{label}/{tname}", "table": tname,
-                                "column": r["column"], "count": r["count"],
-                                "snippet": f"{r['count']:,} rows in {tname} are older than the declared retention of "
-                                           f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})",
-                                "categories": r["categories"]}})
+                signals.append(
+                    {
+                        "rule_id": "DB-RET-002",
+                        "evidence": {
+                            "file": f"{label}/{tname}",
+                            "table": tname,
+                            "column": r["column"],
+                            "count": r["count"],
+                            "snippet": f"{r['count']:,} rows in {tname} are older than the declared retention of "
+                            f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})",
+                            "categories": r["categories"],
+                        },
+                    }
+                )
     # Inventory only
     for tb in inv_tables:
-        signals.append({"rule_id": "DB-INV-001", "evidence": {"file": f"{label}/{tb['name']}", "table": tb["name"],
-                        "snippet": f"{tb['name']}: {len(tb['columns'])} personal-data columns, about {tb['rows_estimate']:,} rows",
-                        "categories": sorted({c['category'] or next(iter(c['values']), '') for c in tb['columns']})}})
+        signals.append(
+            {
+                "rule_id": "DB-INV-001",
+                "evidence": {
+                    "file": f"{label}/{tb['name']}",
+                    "table": tb["name"],
+                    "snippet": f"{tb['name']}: {len(tb['columns'])} personal-data columns, about {tb['rows_estimate']:,} rows",
+                    "categories": sorted({c["category"] or next(iter(c["values"]), "") for c in tb["columns"]}),
+                },
+            }
+        )
     if budget_hit:
-        errors.append("Stopped by user; some tables were not sampled" if stop.is_set()
-                      else f"Time budget of {budget_s}s reached; some tables were not sampled")
+        errors.append(
+            "Stopped by user; some tables were not sampled"
+            if stop.is_set()
+            else f"Time budget of {budget_s}s reached; some tables were not sampled"
+        )
     if skipped_tables:
         errors.append(f"Table budget reached: {skipped_tables} tables were not scanned (limit {MAX_TABLES})")
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
-    if sum(counts.values()) and not errors and not cells["capped"]:  # a bounded sample: "no matches in N inspected values", never "safe"
+    if (
+        sum(counts.values()) and not errors and not cells["capped"]
+    ):  # a bounded sample: "no matches in N inspected values", never "safe"
         executed["DB-SEC-001"] = f"No validated identifiers in {sum(counts.values())} sampled values"
         logs = sum(n for (_, t), n in counts.items() if any(w in t.lower() for w in LOG_WORDS))
         if logs:
             executed["DB-SEC-003"] = f"No validated identifiers in {logs} log-table values"
     skipped = set() if max_values else {"DB-SEC-001", "DB-SEC-003", "DB-CON-001", "DB-RET-002"}
     if aggregates is not None:
-        checked = [x for x in aggregates["withdrawal"]]
+        checked = list(aggregates["withdrawal"])
         if checked and not any(x["count"] for x in checked) and len(checked) == aggregates["links"]:
-            executed["DB-CON-001"] = (f"No rows dated after a consent withdrawal in {len(checked)} consent-to-processing "
-                                      f"link{'s' if len(checked) != 1 else ''}")
+            executed["DB-CON-001"] = (
+                f"No rows dated after a consent withdrawal in {len(checked)} consent-to-processing "
+                f"link{'s' if len(checked) != 1 else ''}"
+            )
         if not aggregates["links"]:
             skipped.add("DB-CON-001")  # no consent table with a withdrawal time: nothing to compare
-        if aggregates["retention_tables"] and not any(x["count"] for x in aggregates["retention"]) \
-                and not any("retention" in e for e in aggregates["errors"]):
-            executed["DB-RET-002"] = f"No rows older than the declared retention in {aggregates['retention_tables']} tables"
+        if (
+            aggregates["retention_tables"]
+            and not any(x["count"] for x in aggregates["retention"])
+            and not any("retention" in e for e in aggregates["errors"])
+        ):
+            executed["DB-RET-002"] = (
+                f"No rows older than the declared retention in {aggregates['retention_tables']} tables"
+            )
         if not (policy.get("retention_days")):
             skipped.add("DB-RET-002")  # retention periods come from the data register (organisation scans)
     return {
-        "executed": executed, "signals": signals, "errors": errors,
+        "executed": executed,
+        "signals": signals,
+        "errors": errors,
         "skipped": skipped,
         "inventory": {"label": label, "backend": backend, "tables": inv_tables},
-        "stats": {"mode_values_per_column": max_values, "sampling": "metadata only" if not max_values else
-                  "bounded sample", "cells_limit": max_cells, "cells_capped": cells["capped"],
-                  "scope_hash": digest(["bounded-v2", row_cap, max_values, max_cells, sorted((s or "", t, cols.get((s, t), [])) for s, t in tables)]),
-                  "values_sampled": sum(counts.values()), "tables_scanned": len(tables), "tables_with_personal_data": len(inv_tables),
-                  "personal_data_columns": pii_cols, "seconds": elapsed, "complete": not errors,
-                  "consent_links": [{"consent": l["consent"][1], "processing": l["processing"][1], "configured": l["configured"],
-                                     "rows_after_withdrawal": l["count"]} for l in (aggregates or {}).get("withdrawal", [])],
-                  "aggregate_notes": (aggregates or {}).get("errors", [])},
+        "stats": {
+            "mode_values_per_column": max_values,
+            "sampling": "metadata only" if not max_values else "bounded sample",
+            "cells_limit": max_cells,
+            "cells_capped": cells["capped"],
+            "scope_hash": digest(
+                [
+                    "bounded-v2",
+                    row_cap,
+                    max_values,
+                    max_cells,
+                    sorted((s or "", t, cols.get((s, t), [])) for s, t in tables),
+                ]
+            ),
+            "values_sampled": sum(counts.values()),
+            "tables_scanned": len(tables),
+            "tables_with_personal_data": len(inv_tables),
+            "personal_data_columns": pii_cols,
+            "seconds": elapsed,
+            "complete": not errors,
+            "consent_links": [
+                {
+                    "consent": l["consent"][1],
+                    "processing": l["processing"][1],
+                    "configured": l["configured"],
+                    "rows_after_withdrawal": l["count"],
+                }
+                for l in (aggregates or {}).get("withdrawal", [])
+            ],
+            "aggregate_notes": (aggregates or {}).get("errors", []),
+        },
     }

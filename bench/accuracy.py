@@ -6,6 +6,7 @@ Needs Review is never counted as a confirmed detection. A clean scenario that co
 true negative; one that comes back Failed is a false positive. A Passed result for an ambiguous scenario is a false
 pass. Every report is also searched for the raw identifier values that were planted in its input.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,6 +26,7 @@ CLEAN = {"Passed", "Not Applicable"}
 def run_one(sc, mode="standard"):
     from dpdp_guard import report
     from dpdp_guard.scanners import website as web
+
     # On Windows the database engine may still hold s.db open when the folder is removed: leave it to the OS then.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
@@ -41,9 +43,11 @@ def run_one(sc, mode="standard"):
             root = sc.build(tmp / "repo")
             raw = "\n".join(p.read_text() for p in root.rglob("*") if p.is_file())
             from dpdp_guard.scanners import repo as repo_mod
+
             orig = repo_mod.run_gitleaks
             repo_mod.run_gitleaks = lambda scanned: [  # as Gitleaks reports them: paths under the folder it scanned
-                {"File": str(Path(scanned) / f), "StartLine": 1, "RuleID": "generic-api-key"} for f in sc.gitleaks]
+                {"File": str(Path(scanned) / f), "StartLine": 1, "RuleID": "generic-api-key"} for f in sc.gitleaks
+            ]
             try:
                 r = report.run_scan(str(root), allow_local=True, mode=mode)
             finally:
@@ -51,9 +55,14 @@ def run_one(sc, mode="standard"):
         else:
             db = sc.build(tmp / "s.db")
             import sqlite3
+
             with sqlite3.connect(db) as c:
-                raw = "\n".join(str(v) for t, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")
-                                for row in c.execute(f"SELECT * FROM {t}") for v in row)
+                raw = "\n".join(
+                    str(v)
+                    for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                    for row in c.execute(f"SELECT * FROM {t}")
+                    for v in row
+                )
             r = report.run_scan(db_url=f"sqlite:///{db}", mode=mode, db_policy=sc.policy)
     got = (r.get("checks", {}).get(sc.rule) or {}).get("outcome", "Not Tested")
     if sc.source == "website" and got == "Not Tested" and sc.rule not in r.get("checks", {}):
@@ -64,9 +73,19 @@ def run_one(sc, mode="standard"):
         planted = set()  # observation fixtures carry no identifiers
     leaks = sorted(v for v in planted if len(v) >= 10 and v in blob)
     keys = [(f["rule_id"], json.dumps(f["evidence"], sort_keys=True)) for f in r.get("findings", [])]
-    return {"id": sc.id, "source": sc.source, "sector": sc.sector, "split": sc.split, "rule": sc.rule, "mode": mode,
-            "expected": sc.expected, "label": sc.label, "got": got, "leaks": leaks,
-            "duplicates": len(keys) - len(set(keys))}
+    return {
+        "id": sc.id,
+        "source": sc.source,
+        "sector": sc.sector,
+        "split": sc.split,
+        "rule": sc.rule,
+        "mode": mode,
+        "expected": sc.expected,
+        "label": sc.label,
+        "got": got,
+        "leaks": leaks,
+        "duplicates": len(keys) - len(set(keys)),
+    }
 
 
 def classify(row):
@@ -89,15 +108,27 @@ def metrics(rows):
     rec = tp / (tp + fn) if tp + fn else None
     f1 = 2 * prec * rec / (prec + rec) if prec and rec else None
     inconclusive = sum(r["got"] in ("Needs Review", "Not Tested", "Error") for r in rows)
-    return {"n": len(rows), "TP": tp, "FP": fp, "FN": fn, "TN": tn, "false_pass": c["FALSE_PASS"],
-            "precision": prec, "recall": rec, "f1": f1, "inconclusive_rate": inconclusive / len(rows) if rows else None,
-            "leaks": sum(bool(r["leaks"]) for r in rows), "duplicates": sum(r["duplicates"] for r in rows)}
+    return {
+        "n": len(rows),
+        "TP": tp,
+        "FP": fp,
+        "FN": fn,
+        "TN": tn,
+        "false_pass": c["FALSE_PASS"],
+        "precision": prec,
+        "recall": rec,
+        "f1": f1,
+        "inconclusive_rate": inconclusive / len(rows) if rows else None,
+        "leaks": sum(bool(r["leaks"]) for r in rows),
+        "duplicates": sum(r["duplicates"] for r in rows),
+    }
 
 
 def run(split="all", modes=("standard",)):
     rows = []
     if split == "blind":
         from bench.blind import scenarios
+
         source = scenarios()
     else:
         source = all_scenarios()  # tuning and earlier held-out sectors; the blind set is never mixed in
@@ -123,12 +154,30 @@ def summary(rows):
 def published(s):
     """The accuracy report shown in the app ("How we test"). Deterministic: no timings, no scenario inputs."""
     from dpdp_guard import rulepack
-    keep = ("n", "TP", "FP", "FN", "TN", "false_pass", "precision", "recall", "f1", "inconclusive_rate", "leaks", "duplicates")
+
+    keep = (
+        "n",
+        "TP",
+        "FP",
+        "FN",
+        "TN",
+        "false_pass",
+        "precision",
+        "recall",
+        "f1",
+        "inconclusive_rate",
+        "leaks",
+        "duplicates",
+    )
     slim = lambda m: {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items() if k in keep}
-    return {"rulepack_version": rulepack.load()["version"], "overall": slim(s["overall"]),
-            "source": {k: slim(v) for k, v in s["source"].items()}, "split": {k: slim(v) for k, v in s["split"].items()},
-            "rule": {k: slim(v) for k, v in s["rule"].items()},
-            "misses": [{"id": e["id"], "rule": e["rule"], "expected": e["expected"], "got": e["got"]} for e in s["errors"]]}
+    return {
+        "rulepack_version": rulepack.load()["version"],
+        "overall": slim(s["overall"]),
+        "source": {k: slim(v) for k, v in s["source"].items()},
+        "split": {k: slim(v) for k, v in s["split"].items()},
+        "rule": {k: slim(v) for k, v in s["rule"].items()},
+        "misses": [{"id": e["id"], "rule": e["rule"], "expected": e["expected"], "got": e["got"]} for e in s["errors"]],
+    }
 
 
 def main():
@@ -137,7 +186,9 @@ def main():
     ap.add_argument("--modes", default="standard")
     ap.add_argument("--json")
     ap.add_argument("--publish", help="write the in-app accuracy report (src/dpdp_guard/accuracy.json)")
-    ap.add_argument("--publish-blind", help="add this blind run, as measured, to the in-app report (run once per release)")
+    ap.add_argument(
+        "--publish-blind", help="add this blind run, as measured, to the in-app report (run once per release)"
+    )
     a = ap.parse_args()
     t0 = time.time()
     rows = run(a.split, tuple(a.modes.split(",")))
@@ -162,11 +213,16 @@ def main():
     if a.publish_blind:
         import datetime
         import subprocess
+
         doc = json.loads(Path(a.publish_blind).read_text())
-        doc["blind"] = {**published(s), "measured_on": datetime.date.today().isoformat(),
-                        "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
-                                                 text=True).stdout.strip(),
-                        "note": "Six new sectors with new vocabulary; written and committed before this single run."}
+        doc["blind"] = {
+            **published(s),
+            "measured_on": datetime.date.today().isoformat(),
+            "commit": subprocess.run(
+                ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+            ).stdout.strip(),
+            "note": "Six new sectors with new vocabulary; written and committed before this single run.",
+        }
         Path(a.publish_blind).write_text(json.dumps(doc, indent=1) + "\n")
 
 

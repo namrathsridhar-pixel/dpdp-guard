@@ -3,6 +3,7 @@
 A scheduled run starts as the person who set the schedule and is checked against that person's current access when
 it starts, exactly like a manual run. The legacy schedules table of earlier versions is never replayed.
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,10 +19,12 @@ _thread = None
 
 
 def enabled() -> bool:
+    """True when opt-in scheduled rescans are on (DPDP_SCHEDULES=1)."""
     return os.environ.get("DPDP_SCHEDULES", "0") == "1"
 
 
 def next_at(every: str, now: float | None = None) -> str:
+    """Unix time of the next run for a schedule interval, as a string ('' if unknown)."""
     return str(int((now or time.time()) + EVERY[every])) if every in EVERY else ""
 
 
@@ -45,6 +48,7 @@ def tick(launch, now: float | None = None) -> list[str]:
 
 
 def start(launch):
+    """Start the background schedule thread once, if schedules are enabled."""
     global _thread
     if not enabled() or (_thread and _thread.is_alive()):
         return

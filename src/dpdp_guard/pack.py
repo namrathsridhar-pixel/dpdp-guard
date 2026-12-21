@@ -9,6 +9,7 @@ A pack is a zip with:
 `dpdp-guard verify pack.zip [--public-key key.pem]` checks the signature and every hash offline.
 Pass --public-key with a key obtained separately; the key inside the pack only proves integrity, not origin.
 """
+
 from __future__ import annotations
 
 import base64
@@ -17,7 +18,7 @@ import io
 import json
 import os
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -27,7 +28,11 @@ from . import __version__
 
 
 def _key_path() -> Path:
-    return Path(os.environ.get("DPDP_SIGNING_KEY", Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db")).parent / "signing-key.pem"))
+    return Path(
+        os.environ.get(
+            "DPDP_SIGNING_KEY", Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db")).parent / "signing-key.pem"
+        )
+    )
 
 
 def signing_key() -> Ed25519PrivateKey:
@@ -45,11 +50,13 @@ def signing_key() -> Ed25519PrivateKey:
 
 
 def public_pem(key: Ed25519PrivateKey | None = None) -> bytes:
+    """PEM-encoded public key that verifies evidence packs."""
     k = key or signing_key()
     return k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 
 
 def key_id(pub_pem: bytes) -> str:
+    """Short identifier of a public key (first 16 hex characters of its SHA-256)."""
     return hashlib.sha256(pub_pem).hexdigest()[:16]
 
 
@@ -59,11 +66,14 @@ def build(files: dict[str, bytes], meta: dict) -> bytes:
     pub = public_pem(key)
     manifest = {
         "format": "dpdp-guard-pack/1",
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "tool_version": __version__,
         "signer_key_id": key_id(pub),
         **meta,
-        "files": {name: {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)} for name, data in sorted(files.items())},
+        "files": {
+            name: {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+            for name, data in sorted(files.items())
+        },
     }
     mbytes = json.dumps(manifest, indent=2, sort_keys=True).encode()
     sig = base64.b64encode(key.sign(mbytes))
@@ -95,7 +105,9 @@ def verify(pack: bytes | str | Path, public_key_pem: bytes | None = None) -> dic
             assert isinstance(pub, Ed25519PublicKey)
             pub.verify(sig, mbytes)
         except Exception:
-            problems.append("Signature does not match the manifest" + (" with the key you supplied" if public_key_pem else ""))
+            problems.append(
+                "Signature does not match the manifest" + (" with the key you supplied" if public_key_pem else "")
+            )
         manifest = json.loads(mbytes)
         listed = manifest.get("files", {})
         for name, info in listed.items():

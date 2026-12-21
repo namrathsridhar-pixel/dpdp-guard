@@ -16,6 +16,7 @@ Known limitation: the destination check resolves DNS just before the browser con
 could still answer differently to the browser (DNS rebinding). Run workers behind an egress policy that
 blocks private ranges for full protection.
 """
+
 from __future__ import annotations
 
 import copy
@@ -25,32 +26,122 @@ import os
 import re
 import socket
 import time
-from urllib.parse import urldefrag, unquote, urljoin, urlparse, parse_qsl
+from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
 from .. import rulepack
 from . import website_rules
 
 log = logging.getLogger("dpdp_guard.website")
 MAX_PAGES = int(os.environ.get("DPDP_MAX_PAGES", "10"))
-TRACKER_COOKIE_PREFIXES = ("_ga", "_gid", "_gat", "_gcl", "_fbp", "_fbc", "_hj", "_clck", "_clsk", "mp_", "ajs_",
-                           "_uetsid", "_uetvid", "__utm", "_tt_", "_pin_", "li_", "bcookie", "IDE", "test_cookie")
-SKIP_EXT = (".jpg", ".jpeg", ".png", ".gif", ".svg", ".zip", ".mp4", ".mp3", ".webp", ".doc", ".docx", ".xls", ".xlsx", ".css", ".js",
-            # downloads: Chromium aborts these navigations, so they would count as failed page attempts
-            ".ico", ".bmp", ".tif", ".tiff", ".avif", ".heic", ".woff", ".woff2", ".ttf", ".otf", ".eot",
-            ".webm", ".mov", ".avi", ".mkv", ".wav", ".ogg", ".flac", ".m4a", ".m4v",
-            ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".epub", ".chm",
-            ".exe", ".msi", ".msix", ".dmg", ".pkg", ".deb", ".rpm", ".apk", ".appimage", ".iso", ".img", ".bin",
-            ".tar", ".tgz", ".gz", ".bz2", ".xz", ".zst", ".7z", ".rar", ".whl", ".jar", ".war", ".nupkg")
+TRACKER_COOKIE_PREFIXES = (
+    "_ga",
+    "_gid",
+    "_gat",
+    "_gcl",
+    "_fbp",
+    "_fbc",
+    "_hj",
+    "_clck",
+    "_clsk",
+    "mp_",
+    "ajs_",
+    "_uetsid",
+    "_uetvid",
+    "__utm",
+    "_tt_",
+    "_pin_",
+    "li_",
+    "bcookie",
+    "IDE",
+    "test_cookie",
+)
+SKIP_EXT = (
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".svg",
+    ".zip",
+    ".mp4",
+    ".mp3",
+    ".webp",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".css",
+    ".js",
+    # downloads: Chromium aborts these navigations, so they would count as failed page attempts
+    ".ico",
+    ".bmp",
+    ".tif",
+    ".tiff",
+    ".avif",
+    ".heic",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".eot",
+    ".webm",
+    ".mov",
+    ".avi",
+    ".mkv",
+    ".wav",
+    ".ogg",
+    ".flac",
+    ".m4a",
+    ".m4v",
+    ".ppt",
+    ".pptx",
+    ".odt",
+    ".ods",
+    ".odp",
+    ".rtf",
+    ".epub",
+    ".chm",
+    ".exe",
+    ".msi",
+    ".msix",
+    ".dmg",
+    ".pkg",
+    ".deb",
+    ".rpm",
+    ".apk",
+    ".appimage",
+    ".iso",
+    ".img",
+    ".bin",
+    ".tar",
+    ".tgz",
+    ".gz",
+    ".bz2",
+    ".xz",
+    ".zst",
+    ".7z",
+    ".rar",
+    ".whl",
+    ".jar",
+    ".war",
+    ".nupkg",
+)
 UNSUPPORTED_DOC = (".pdf",)
 
 
 def limits() -> dict:
+    """Crawl limits from the rule pack."""
     d = rulepack.load()["website_v1"]["limits"]
     env = lambda k, v: int(os.environ.get(k, v))
-    return {"default_pages": env("DPDP_MAX_PAGES", d["default_pages"]), "page_cap": env("DPDP_WEB_PAGE_CAP", d["page_cap"]),
-            "page_timeout_ms": env("DPDP_WEB_PAGE_TIMEOUT", d["page_timeout_ms"]), "max_redirects": d["max_redirects"],
-            "max_requests": d["max_requests_per_journey"], "time_budget_s": env("DPDP_WEB_TIME_BUDGET", d["time_budget_s"]),
-            "sitemap_urls": d["sitemap_urls"], "observe_ms": env("DPDP_WEB_OBSERVE_MS", d["observe_after_action_ms"])}
+    return {
+        "default_pages": env("DPDP_MAX_PAGES", d["default_pages"]),
+        "page_cap": env("DPDP_WEB_PAGE_CAP", d["page_cap"]),
+        "page_timeout_ms": env("DPDP_WEB_PAGE_TIMEOUT", d["page_timeout_ms"]),
+        "max_redirects": d["max_redirects"],
+        "max_requests": d["max_requests_per_journey"],
+        "time_budget_s": env("DPDP_WEB_TIME_BUDGET", d["time_budget_s"]),
+        "sitemap_urls": d["sitemap_urls"],
+        "observe_ms": env("DPDP_WEB_OBSERVE_MS", d["observe_after_action_ms"]),
+    }
 
 
 # ---------------------------------------------------------------- URL handling (WS-02.1)
@@ -69,8 +160,14 @@ def prepare_url(raw: str) -> str:
     if not u.hostname or "." not in u.hostname.strip(".") and u.hostname != "localhost":
         raise ValueError("Enter a full website address, for example example.com")
     keys = {k.lower() for k, _ in parse_qsl(u.query, keep_blank_values=True)}
-    sens = [k for k in keys if any(k == w or re.search(r"(^|[_\-.])" + re.escape(w) + r"($|[_\-.])", k)
-                                   for w in rulepack.load()["website_v1"]["sensitive_query_keys"])]
+    sens = [
+        k
+        for k in keys
+        if any(
+            k == w or re.search(r"(^|[_\-.])" + re.escape(w) + r"($|[_\-.])", k)
+            for w in rulepack.load()["website_v1"]["sensitive_query_keys"]
+        )
+    ]
     if sens:
         raise ValueError("Remove sensitive query parameters and try again")
     try:
@@ -86,8 +183,11 @@ def prepare_url(raw: str) -> str:
 def safe_path(path):
     """Avoid retaining identifiers and opaque tokens in page locations."""
     path = path or "/"
-    if re.search(r"@|[?#]|[0-9]{7,}|[A-Za-z0-9_-]{32,}|[A-Z]{5}[0-9]{4}[A-Z]|(?:token|password|secret|session)[=/]",
-                 unquote(path), re.I):
+    if re.search(
+        r"@|[?#]|[0-9]{7,}|[A-Za-z0-9_-]{32,}|[A-Z]{5}[0-9]{4}[A-Z]|(?:token|password|secret|session)[=/]",
+        unquote(path),
+        re.I,
+    ):
         return "/[redacted]"
     return path
 
@@ -102,6 +202,7 @@ def safe_url(url: str) -> str:
 
 
 def approved_hosts(url: str) -> set[str]:
+    """Hosts the crawler may visit for a starting URL (the site and its www variant)."""
     h = (urlparse(url).hostname or "").lower()
     return {h, h.removeprefix("www.") if h.startswith("www.") else "www." + h}
 
@@ -111,6 +212,7 @@ _PUBLIC_CACHE: dict[str, bool] = {}
 
 
 def ip_is_public(ip: str) -> bool:
+    """True for a public IP address; private and reserved ranges are refused."""
     a = ipaddress.ip_address(ip.split("%")[0])
     if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
         a = a.ipv4_mapped
@@ -119,7 +221,7 @@ def ip_is_public(ip: str) -> bool:
 
 def _is_public(host: str) -> bool:
     """True when every address the host resolves to is public. Cached per host."""
-    if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":   # isolated local testing only; never set on deployed workers
+    if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":  # isolated local testing only; never set on deployed workers
         return True
     host = (host or "").lower().strip("[]")
     if host not in _PUBLIC_CACHE:
@@ -143,6 +245,7 @@ DEMO_TRACKERS = ("www.google-analytics.com", "connect.facebook.net")
 
 
 def demo_port() -> int:
+    """Port the app serves the demo site on (DPDP_DEMO_PORT, default 8000)."""
     try:
         return int(os.environ.get("DPDP_DEMO_PORT", "8000"))
     except ValueError:
@@ -150,11 +253,16 @@ def demo_port() -> int:
 
 
 def is_demo_site(url: str) -> bool:
+    """True only for the app's own demo-site pages, in demo mode."""
     if os.environ.get("DPDP_DEMO_SITE") != "1":
         return False
     u = urlparse(url)
-    return (u.scheme == "http" and (u.hostname or "") in ("127.0.0.1", "localhost") and (u.port or 80) == demo_port()
-            and u.path.startswith(DEMO_PREFIX))
+    return (
+        u.scheme == "http"
+        and (u.hostname or "") in ("127.0.0.1", "localhost")
+        and (u.port or 80) == demo_port()
+        and u.path.startswith(DEMO_PREFIX)
+    )
 
 
 def destination_decision(url: str, approved: set[str], main_navigation: bool, demo: bool = False) -> str | None:
@@ -165,8 +273,11 @@ def destination_decision(url: str, approved: set[str], main_navigation: bool, de
     if u.scheme not in ("http", "https"):
         return "scheme not allowed"
     if is_demo_site(url) or (demo and (u.hostname or "").lower() in DEMO_TRACKERS):
-        return None if not main_navigation or (u.hostname or "").lower() in approved else \
-            f"navigation outside approved hosts ({(u.hostname or '').lower()})"
+        return (
+            None
+            if not main_navigation or (u.hostname or "").lower() in approved
+            else f"navigation outside approved hosts ({(u.hostname or '').lower()})"
+        )
     if not _is_public(u.hostname or ""):
         return "private, local or reserved destination"
     if main_navigation and (u.hostname or "").lower() not in approved:
@@ -185,20 +296,27 @@ def normalise(url: str) -> str:
 def _site(host: str) -> str:
     """Registrable domain (Public Suffix List). Used only to label first- vs third-party cookies, never for scope."""
     from ..validators import tldextract
+
     ext = tldextract.extract((host or "").lower().rstrip("."))
     return ".".join(p for p in (ext.domain, ext.suffix) if p) or (host or "").lower()
 
 
 class BrowserUnavailable(Exception):
+    """Chromium could not be started, so the website checks are marked Not tested."""
+
     pass
 
 
 def _launch(p, demo=False):
-    exe = os.environ.get("CHROMIUM_PATH") or ("/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None)
+    exe = os.environ.get("CHROMIUM_PATH") or (
+        "/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None
+    )
     kw = {"args": ["--no-sandbox", *[a for a in os.environ.get("DPDP_CHROMIUM_ARGS", "").split("||") if a]]}
     if demo:  # the demo's tracker hosts resolve to the local app (inert stubs), never to the internet
-        kw["args"] += ["--no-proxy-server",  # a system proxy would otherwise resolve the tracker hosts on the internet
-                       "--host-resolver-rules=" + ", ".join(f"MAP {h} 127.0.0.1:{demo_port()}" for h in DEMO_TRACKERS)]
+        kw["args"] += [
+            "--no-proxy-server",  # a system proxy would otherwise resolve the tracker hosts on the internet
+            "--host-resolver-rules=" + ", ".join(f"MAP {h} 127.0.0.1:{demo_port()}" for h in DEMO_TRACKERS),
+        ]
     if exe:
         kw["executable_path"] = exe
     try:
@@ -316,7 +434,9 @@ def pdf_text(data: bytes) -> tuple[str, int, str]:
     Returns (text, pages read, reason when unreadable). Empty or image-only PDFs stay unreadable (Needs Review)."""
     try:
         from io import BytesIO
+
         from pypdf import PdfReader
+
         reader = PdfReader(BytesIO(data))
         if reader.is_encrypted:
             return "", 0, "The PDF is encrypted"
@@ -337,9 +457,21 @@ def pdf_text(data: bytes) -> tuple[str, int, str]:
 DEFAULT_DEPTH = 4
 # Controls that reopen consent choices after a visitor accepted (withdrawal journey). Matched on visible text of a
 # link or button only. Integration note: these belong in rulepack/dictionaries/website_v1.yaml (withdraw_labels).
-WITHDRAW_LABELS = ("cookie settings", "cookie preferences", "manage cookies", "manage consent", "change consent",
-                   "withdraw consent", "privacy settings", "consent preferences", "your privacy choices",
-                   "कुकी सेटिंग्स", "सहमति वापस", "ಕುಕೀ ಸೆಟ್ಟಿಂಗ್", "ಸಮ್ಮತಿ ಹಿಂಪಡೆ")
+WITHDRAW_LABELS = (
+    "cookie settings",
+    "cookie preferences",
+    "manage cookies",
+    "manage consent",
+    "change consent",
+    "withdraw consent",
+    "privacy settings",
+    "consent preferences",
+    "your privacy choices",
+    "कुकी सेटिंग्स",
+    "सहमति वापस",
+    "ಕುಕೀ ಸೆಟ್ಟಿಂಗ್",
+    "ಸಮ್ಮತಿ ಹಿಂಪಡೆ",
+)
 FIND_WITHDRAW_JS = """(labels) => {
   const els = [...document.querySelectorAll('a,button,[role=button]')];
   for (const el of els) {
@@ -355,6 +487,8 @@ FIND_WITHDRAW_JS = """(labels) => {
 
 # ---------------------------------------------------------------- collector
 class Collector:
+    """Visit a website with Chromium and collect the observations the rules need."""
+
     def __init__(self, url, settings=None, progress=lambda m: None):
         self.cfg, self.cfg1, self.lim = rulepack.load()["website"], rulepack.load()["website_v1"], limits()
         s = settings or {}
@@ -374,12 +508,26 @@ class Collector:
         # journeys (run after the pages) keep a reserved share of the time so they are never starved.
         self.max_requests = max(self.lim["max_requests"], 120 * self.page_limit)
         self.reserve_s = min(150, int(budget) // 3)
-        self.obs = {"settings": {"page_limit": self.page_limit, "max_depth": self.max_depth,
-                                 "accept_journey": self.run_accept, "preferences_journey": self.run_prefs,
-                                 "notice_url": safe_url(self.notice_url) if self.notice_url else "", "exclude_paths": self.exclude},
-                    "limits": self.lim, "approved_hosts": sorted(self.approved), "pages": [], "notice_docs": [], "blocked": [],
-                    "excluded": [], "journeys": {}, "banner": None, "errors": [],
-                    "scope": {"discovered": 0, "attempted": 0, "inspected": 0, "failed": 0, "omitted": []}}
+        self.obs = {
+            "settings": {
+                "page_limit": self.page_limit,
+                "max_depth": self.max_depth,
+                "accept_journey": self.run_accept,
+                "preferences_journey": self.run_prefs,
+                "notice_url": safe_url(self.notice_url) if self.notice_url else "",
+                "exclude_paths": self.exclude,
+            },
+            "limits": self.lim,
+            "approved_hosts": sorted(self.approved),
+            "pages": [],
+            "notice_docs": [],
+            "blocked": [],
+            "excluded": [],
+            "journeys": {},
+            "banner": None,
+            "errors": [],
+            "scope": {"discovered": 0, "attempted": 0, "inspected": 0, "failed": 0, "omitted": []},
+        }
 
     def _pdf_notice(self, ctx, url):
         """Download one notice PDF within scope: every hop checked, at most 5 redirects, at most 10 MiB."""
@@ -421,8 +569,11 @@ class Collector:
 
     # ----- network observation per journey
     def _context(self, browser, journey):
-        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, ignore_https_errors=False,
-                                  user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.10 Chrome/130 Safari/537.36")
+        ctx = browser.new_context(
+            viewport={"width": 1280, "height": 800},
+            ignore_https_errors=False,
+            user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.10 Chrome/130 Safari/537.36",
+        )
         rec = {"requests": [], "phase": "load", "page": "", "count": 0, "blocked": []}
 
         pending = {}
@@ -440,12 +591,20 @@ class Collector:
             if why:
                 rec["blocked"].append({"url": safe_url(req.url), "reason": why, "journey": journey})
                 return route.abort("blockedbyclient")
-            rec["requests"].append({"url": req.url, "host": (urlparse(req.url).hostname or "").lower(), "phase": rec["phase"],
-                                    "page": rec["page"], "done": False})
+            rec["requests"].append(
+                {
+                    "url": req.url,
+                    "host": (urlparse(req.url).hostname or "").lower(),
+                    "phase": rec["phase"],
+                    "page": rec["page"],
+                    "done": False,
+                }
+            )
             pending[req] = rec["requests"][-1]
             return route.continue_()
 
         ctx.route("**/*", guard)
+
         def done(request):
             entry = pending.pop(request, None)
             if entry is not None:
@@ -457,6 +616,7 @@ class Collector:
 
     def _live(self, rule, services, journey):
         from .. import live
+
         opt = set(self.cfg1.get("optional_categories") or [])
         for s in services:
             if s.get("category") in opt:
@@ -470,10 +630,25 @@ class Collector:
             host = r["host"]
             if host in self.approved:
                 continue
-            name = next((n for k, n in trackers.items() if "/" not in k and (host == k or host.endswith("." + k) or k in host.split("."))), None)
+            name = next(
+                (
+                    n
+                    for k, n in trackers.items()
+                    if "/" not in k and (host == k or host.endswith("." + k) or k in host.split("."))
+                ),
+                None,
+            )
             if name:
-                out.append({"name": name, "host": host, "category": cats.get(name, "unclassified"), "phase": r["phase"],
-                            "page": r["page"], "completed": r["done"]})
+                out.append(
+                    {
+                        "name": name,
+                        "host": host,
+                        "category": cats.get(name, "unclassified"),
+                        "phase": r["phase"],
+                        "page": r["page"],
+                        "completed": r["done"],
+                    }
+                )
             else:
                 third.add(host)
         return out, sorted(third)
@@ -486,14 +661,29 @@ class Collector:
             return self._inspect_page(page, url, rec, kind, link_text)
         except (PlaywrightError, ValueError):
             # Navigation during DOM extraction can invalidate the execution context.
-            return {"url": safe_url(url), "path": safe_path(urlparse(url).path), "kind": kind,
-                    "link_text": link_text[:80], "ok": False, "status": None, "error_kind": "inspection",
-                    "error": "The page could not be inspected after navigation. Retry with the final page address."}
+            return {
+                "url": safe_url(url),
+                "path": safe_path(urlparse(url).path),
+                "kind": kind,
+                "link_text": link_text[:80],
+                "ok": False,
+                "status": None,
+                "error_kind": "inspection",
+                "error": "The page could not be inspected after navigation. Retry with the final page address.",
+            }
 
     def _inspect_page(self, page, url, rec, kind, link_text):
         rec["page"] = safe_url(url)
-        o = {"url": safe_url(url), "path": safe_path(urlparse(url).path), "kind": kind, "link_text": link_text[:80], "ok": False,
-             "status": None, "error": None, "error_kind": None}
+        o = {
+            "url": safe_url(url),
+            "path": safe_path(urlparse(url).path),
+            "kind": kind,
+            "link_text": link_text[:80],
+            "ok": False,
+            "status": None,
+            "error": None,
+            "error_kind": None,
+        }
         if time.monotonic() > self.deadline:
             o.update(error="Time budget reached before this page", error_kind="budget")
             return o
@@ -509,8 +699,17 @@ class Collector:
             if "Download is starting" in msg:  # the link serves a file, not a page: not a failed observation
                 o.update(error="Not a web page (file download)", error_kind="not_html")
                 return o
-            kind_ = ("tls" if "CERT" in msg or "SSL" in msg else "timeout" if "Timeout" in msg else
-                     "blocked" if "ERR_BLOCKED_BY_CLIENT" in msg else "dns" if "NAME_NOT_RESOLVED" in msg else "network")
+            kind_ = (
+                "tls"
+                if "CERT" in msg or "SSL" in msg
+                else "timeout"
+                if "Timeout" in msg
+                else "blocked"
+                if "ERR_BLOCKED_BY_CLIENT" in msg
+                else "dns"
+                if "NAME_NOT_RESOLVED" in msg
+                else "network"
+            )
             if kind_ == "blocked":
                 b = rec["blocked"][-1] if rec["blocked"] else None
                 msg = f"Blocked: {b['reason'] if b else 'destination not allowed'}"
@@ -544,10 +743,14 @@ class Collector:
             return o
         hdrs = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}
         keep = set(self.cfg1["security_headers"]) | {"content-security-policy"}
-        o.update(ok=True, text=text, lang=(page.evaluate("document.documentElement.lang") or "").lower(),
-                 headers={k: (v[:200] if k == "content-security-policy" else "") for k, v in hdrs.items() if k in keep},
-                 https=urlparse(page.url).scheme == "https",
-                 title=(page.title() or "")[:120])
+        o.update(
+            ok=True,
+            text=text,
+            lang=(page.evaluate("document.documentElement.lang") or "").lower(),
+            headers={k: (v[:200] if k == "content-security-policy" else "") for k, v in hdrs.items() if k in keep},
+            https=urlparse(page.url).scheme == "https",
+            title=(page.title() or "")[:120],
+        )
         forms = page.evaluate(FORMS_JS, self.cfg1["field_categories"])
         for f in forms:
             a = urlparse(f.pop("action") or "")
@@ -596,7 +799,9 @@ class Collector:
                 break
             nxt = todo.pop(0)
             if destination_decision(nxt, self.approved, True, self.demo):
-                self.obs["blocked"].append({"url": safe_url(nxt), "reason": "sitemap outside scope", "journey": "discovery"})
+                self.obs["blocked"].append(
+                    {"url": safe_url(nxt), "reason": "sitemap outside scope", "journey": "discovery"}
+                )
                 continue
             try:
                 r = ctx.request.get(nxt, timeout=15000, max_redirects=0)
@@ -623,6 +828,7 @@ class Collector:
 
     # ----- run
     def run(self, browser):
+        """Run the crawl and journeys in the given browser and return the observations."""
         cfg1 = self.cfg1
         host = urlparse(self.url).hostname
         self.progress(f"Opening {host}")
@@ -639,8 +845,11 @@ class Collector:
                 return self.obs
             self.obs["pages"].append(start)
             banner = self._find_banner(page)
-            self.obs["banner"] = {"found": bool(banner), "location": banner["location"] if banner else None,
-                                  "buttons": banner["buttons"][:10] if banner else []}
+            self.obs["banner"] = {
+                "found": bool(banner),
+                "location": banner["location"] if banner else None,
+                "buttons": banner["buttons"][:10] if banner else [],
+            }
             # discovery: rendered links, then bounded sitemap traversal
             seen, queue = {safe_url(start["url"])}, []
 
@@ -696,20 +905,30 @@ class Collector:
                     for l2 in o.get("links", []):
                         offer(l2["href"], l2["text"], "link", o["depth"] + 1)
                     if len(queue) > n_before:
-                        queue[i + 1:] = sorted(queue[i + 1:], key=order)
+                        queue[i + 1 :] = sorted(queue[i + 1 :], key=order)
                 o.pop("links", None)
                 i += 1
                 self.obs["pages"].append(o)
-                if not o["ok"] and o["error_kind"] == "not_html" and any(k in (link["text"] + link["href"]).lower() for k in cfg1["notice_link"]):
-                    self.obs["notice_docs"].append({"url": o["url"], "kind": "pdf", "inspected": False, "reason": o["error"]})
+                if (
+                    not o["ok"]
+                    and o["error_kind"] == "not_html"
+                    and any(k in (link["text"] + link["href"]).lower() for k in cfg1["notice_link"])
+                ):
+                    self.obs["notice_docs"].append(
+                        {"url": o["url"], "kind": "pdf", "inspected": False, "reason": o["error"]}
+                    )
             self.obs["scope"]["discovered"] = 1 + len(queue)
             self.obs["scope"]["beyond_depth"] = beyond["n"]
             services, third = self._services(rec)
             self._live("WEB-CON-001", services, "before any choice")
             self.obs["journeys"]["before_choice"] = {
-                "state": "completed", "pages": sum(p["ok"] for p in self.obs["pages"]), "requests": len(rec["requests"]),
-                "services": services, "third_party_hosts": third[:50],
-                "cookies": self._cookies(ctx, host)}
+                "state": "completed",
+                "pages": sum(p["ok"] for p in self.obs["pages"]),
+                "requests": len(rec["requests"]),
+                "services": services,
+                "third_party_hosts": third[:50],
+                "cookies": self._cookies(ctx, host),
+            }
             self.obs["blocked"] += [b for b in rec["blocked"] if b not in self.obs["blocked"]]
         finally:
             ctx.close()
@@ -722,12 +941,18 @@ class Collector:
             if self.run_accept:
                 self._consent_journey(browser, "accept", cfg1["accept_labels"])
             else:
-                self.obs["journeys"]["accept"] = {"state": "not_run", "reason": "Accept journey not approved in the source settings"}
+                self.obs["journeys"]["accept"] = {
+                    "state": "not_run",
+                    "reason": "Accept journey not approved in the source settings",
+                }
             self._withdraw(browser, cfg1)
             if self.run_prefs:
                 self._preferences(browser)
             else:
-                self.obs["journeys"]["preferences"] = {"state": "not_run", "reason": "Preferences journey disabled in the source settings"}
+                self.obs["journeys"]["preferences"] = {
+                    "state": "not_run",
+                    "reason": "Preferences journey disabled in the source settings",
+                }
         else:
             for j in ("reject", "accept", "preferences"):
                 self.obs["journeys"][j] = {"state": "not_run", "reason": "No consent interface was recognised"}
@@ -738,9 +963,17 @@ class Collector:
         out = []
         for c in ctx.cookies():
             dom = c["domain"].lstrip(".")
-            out.append({"name": c["name"][:60], "domain": dom,
-                        "category": "known_tracker" if c["name"].startswith(TRACKER_COOKIE_PREFIXES) else
-                        "third_party" if _site(dom) != _site(host) else "first_party"})
+            out.append(
+                {
+                    "name": c["name"][:60],
+                    "domain": dom,
+                    "category": "known_tracker"
+                    if c["name"].startswith(TRACKER_COOKIE_PREFIXES)
+                    else "third_party"
+                    if _site(dom) != _site(host)
+                    else "first_party",
+                }
+            )
         return out[:100]
 
     def _notices(self):
@@ -749,19 +982,40 @@ class Collector:
             if not p["ok"]:
                 continue
             title = (p.get("title") or "").lower()
-            linked = any(k in (p.get("link_text", "") + " " + p["path"].lower()) for k in links) or p["kind"] == "settings" \
+            linked = (
+                any(k in (p.get("link_text", "") + " " + p["path"].lower()) for k in links)
+                or p["kind"] == "settings"
                 or any(h in title for h in heads)
+            )
             if linked and p["kind"] != "start":
                 self.progress(f"Checking the notice on {p['path']}")
-                self.obs["notice_docs"].append({"url": p["url"], "kind": "linked", "inspected": True, "text": p["text"],
-                                                "lang": p.get("lang", "")})
-            for t in ([] if linked else p.get("inline_notices", [])):
-                self.obs["notice_docs"].append({"url": p["url"], "kind": "inline", "inspected": True, "text": t,
-                                                "lang": p.get("lang", ""), "page": p["url"]})
+                self.obs["notice_docs"].append(
+                    {"url": p["url"], "kind": "linked", "inspected": True, "text": p["text"], "lang": p.get("lang", "")}
+                )
+            for t in [] if linked else p.get("inline_notices", []):
+                self.obs["notice_docs"].append(
+                    {
+                        "url": p["url"],
+                        "kind": "inline",
+                        "inspected": True,
+                        "text": t,
+                        "lang": p.get("lang", ""),
+                        "page": p["url"],
+                    }
+                )
             for f in p.get("forms", []):
                 if f.get("notice"):
-                    self.obs["notice_docs"].append({"url": p["url"], "kind": "inline", "inspected": True, "text": f["notice"],
-                                                    "lang": p.get("lang", ""), "page": p["url"], "form": f["id"]})
+                    self.obs["notice_docs"].append(
+                        {
+                            "url": p["url"],
+                            "kind": "inline",
+                            "inspected": True,
+                            "text": f["notice"],
+                            "lang": p.get("lang", ""),
+                            "page": p["url"],
+                            "form": f["id"],
+                        }
+                    )
 
     def _consent_journey(self, browser, name, labels):
         """Fresh context; observe before the click; click only a verified control inside the banner; confirm;
@@ -806,9 +1060,16 @@ class Collector:
             persisted = self._find_banner(page) is None
             services, third = self._services(rec)
             self._live("WEB-CON-004", [x for x in services if x["phase"] in ("immediate", "reload")], "after Reject")
-            j.update(state="completed", reason="", confirmed=True, persisted=persisted, requests=len(rec["requests"]),
-                     services=[s for s in services if s["phase"] in ("immediate", "reload")], third_party_hosts=third[:50],
-                     cookies=self._cookies(ctx, urlparse(self.url).hostname))
+            j.update(
+                state="completed",
+                reason="",
+                confirmed=True,
+                persisted=persisted,
+                requests=len(rec["requests"]),
+                services=[s for s in services if s["phase"] in ("immediate", "reload")],
+                third_party_hosts=third[:50],
+                cookies=self._cookies(ctx, urlparse(self.url).hostname),
+            )
             if name == "reject":
                 self._revisit(ctx, rec, j)
         except Exception as e:
@@ -832,8 +1093,12 @@ class Collector:
                 return r.update(state="error", reason=f"Revisit failed: {o['error']}")
             p2.wait_for_timeout(self.lim["observe_ms"])
             services, _ = self._services(rec)
-            r.update(state="completed", banner_reappeared=self._find_banner(p2) is not None,
-                     requests=len(rec["requests"]) - n0, services=[s for s in services if s["phase"] == "revisit"])
+            r.update(
+                state="completed",
+                banner_reappeared=self._find_banner(p2) is not None,
+                requests=len(rec["requests"]) - n0,
+                services=[s for s in services if s["phase"] == "revisit"],
+            )
         except Exception as e:
             r.update(state="error", reason=f"Revisit interrupted ({type(e).__name__})")
 
@@ -841,7 +1106,15 @@ class Collector:
         """Withdrawal after an approved Accept: fresh context, Accept, then find a visible consent-settings control
         outside any form, reopen the choices and Reject. Only visible links and buttons are clicked; nothing is
         submitted. If any step cannot be verified the journey stops with the reason (Needs Review)."""
-        j = {"state": "stopped", "reason": "", "control": None, "route": None, "steps": 0, "services": [], "requests": 0}
+        j = {
+            "state": "stopped",
+            "reason": "",
+            "control": None,
+            "route": None,
+            "steps": 0,
+            "services": [],
+            "requests": 0,
+        }
         self.obs["journeys"]["withdraw"] = j
         if not self.run_accept:
             return j.update(state="not_run", reason="Withdrawal needs the approved Accept journey")
@@ -882,8 +1155,13 @@ class Collector:
                 return j.update(state="error", reason=f"Reload failed: {o2['error']}")
             page.wait_for_timeout(500)
             services, third = self._services(rec)
-            j.update(state="completed", confirmed=self._find_banner(page) is None, requests=len(rec["requests"]),
-                     services=[s for s in services if s["phase"] in ("immediate", "reload")], third_party_hosts=third[:50])
+            j.update(
+                state="completed",
+                confirmed=self._find_banner(page) is None,
+                requests=len(rec["requests"]),
+                services=[s for s in services if s["phase"] in ("immediate", "reload")],
+                third_party_hosts=third[:50],
+            )
         except Exception as e:
             j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
         finally:
@@ -915,7 +1193,9 @@ class Collector:
                 return
             page.wait_for_timeout(800)
             cats = b["frame"].evaluate(PANEL_JS, [self.cfg1["necessary_words"], True])
-            j["categories"] = [{"label": c["label"][:60], "initial": c["initial"], "necessary": c["necessary"]} for c in cats]
+            j["categories"] = [
+                {"label": c["label"][:60], "initial": c["initial"], "necessary": c["necessary"]} for c in cats
+            ]
             if not cats:
                 j.update(reason="No selectable purposes found after opening preferences")
                 return
@@ -933,9 +1213,14 @@ class Collector:
             rec["phase"] = "reload"
             o2 = self._visit(page, self.url, rec, "start")
             services, _ = self._services(rec)
-            j.update(state="completed" if o2["ok"] else "error", reason="" if o2["ok"] else o2["error"], saved=True,
-                     save_control=save, services=[s for s in services if s["phase"] in ("immediate", "reload")],
-                     persisted=self._find_banner(page) is None)
+            j.update(
+                state="completed" if o2["ok"] else "error",
+                reason="" if o2["ok"] else o2["error"],
+                saved=True,
+                save_control=save,
+                services=[s for s in services if s["phase"] in ("immediate", "reload")],
+                persisted=self._find_banner(page) is None,
+            )
         except Exception as e:
             j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
         finally:
@@ -944,8 +1229,21 @@ class Collector:
 
 
 # P0 and P1 flows (spec WEB-02): if one of these was found but could not be inspected, the run is partial.
-REQUIRED_FLOWS = ("contact", "grievance", "sign up", "signup", "register", "registration", "create account", "checkout",
-                  "account", "preference", "cookie", "consent", "rights")
+REQUIRED_FLOWS = (
+    "contact",
+    "grievance",
+    "sign up",
+    "signup",
+    "register",
+    "registration",
+    "create account",
+    "checkout",
+    "account",
+    "preference",
+    "cookie",
+    "consent",
+    "rights",
+)
 
 
 def run_state(obs: dict) -> tuple[str, str]:
@@ -962,14 +1260,19 @@ def run_state(obs: dict) -> tuple[str, str]:
     # preferences page, a timeout, a network error or a server error. A broken ordinary link (404) is counted and
     # shown, but the run stays complete.
     words = rulepack.load()["website_v1"].get("notice_link", []) + list(REQUIRED_FLOWS)
+
     def required(p):
         text = (p.get("link_text", "") + " " + p.get("path", "")).lower()
         attempted_failed = p.get("error_kind") in ("timeout", "budget", "network", "inspection") or (
-            p.get("error_kind") == "http_error" and (p.get("status") or 500) >= 500)  # 404/410 is a broken link, not a failed observation
+            p.get("error_kind") == "http_error" and (p.get("status") or 500) >= 500
+        )  # 404/410 is a broken link, not a failed observation
         return p.get("kind") == "settings" or any(w in text for w in words) or attempted_failed
+
     failed = [p for p in obs["pages"] if not p["ok"] and required(p)]
     if failed:
-        gaps.append(f"{len(failed)} required page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})")
+        gaps.append(
+            f"{len(failed)} required page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})"
+        )
     for name, j in obs.get("journeys", {}).items():
         if j.get("state") == "error":
             gaps.append(f"{name.replace('_', ' ')} journey failed: {j.get('reason')}")
@@ -983,8 +1286,13 @@ def _safe_observations(source):
     obs = copy.deepcopy(source)
     cfg = rulepack.load()["website_v1"]
     labels = set(sum((cfg[k] for k in ("accept_labels", "reject_labels", "preference_labels", "save_labels")), []))
-    for entry in [obs.get("start", {}), *obs.get("pages", []), *obs.get("notice_docs", []),
-                  *obs.get("blocked", []), *obs.get("excluded", [])]:
+    for entry in [
+        obs.get("start", {}),
+        *obs.get("pages", []),
+        *obs.get("notice_docs", []),
+        *obs.get("blocked", []),
+        *obs.get("excluded", []),
+    ]:
         for k in ("url", "page"):
             if entry.get(k):
                 entry[k] = safe_url(entry[k])
@@ -1030,15 +1338,24 @@ def _safe_observations(source):
 def persistable(obs: dict) -> dict:
     """Observations without page text, links or raw requests (WS-03 minimum evidence)."""
     obs = _safe_observations(obs)
-    pages = [{k: v for k, v in p.items() if k not in ("text", "links", "inline_notices", "title", "link_text", "html", "body", "raw_html")}
-             | {"forms": [{k: v for k, v in f.items() if k != "notice"} for f in p.get("forms", [])]} for p in obs.get("pages", [])]
+    pages = [
+        {
+            k: v
+            for k, v in p.items()
+            if k not in ("text", "links", "inline_notices", "title", "link_text", "html", "body", "raw_html")
+        }
+        | {"forms": [{k: v for k, v in f.items() if k != "notice"} for f in p.get("forms", [])]}
+        for p in obs.get("pages", [])
+    ]
     for p in pages:
         for f in p["forms"]:
             f["checkboxes"] = [{"checked": c.get("checked")} for c in f.get("checkboxes", [])]
         if "headers" in p:
-            p["headers"] = {k: "" for k in (p["headers"] or {})}
-    notices = [{k: v for k, v in n.items() if k != "text"} | ({"length": len(n.get("text", ""))} if n.get("text") else {})
-               for n in obs.get("notice_docs", [])]
+            p["headers"] = dict.fromkeys(p["headers"] or {}, "")
+    notices = [
+        {k: v for k, v in n.items() if k != "text"} | ({"length": len(n.get("text", ""))} if n.get("text") else {})
+        for n in obs.get("notice_docs", [])
+    ]
     out = {k: v for k, v in obs.items() if k not in ("pages", "notice_docs")}
     return {**out, "pages": pages, "notice_docs": notices}
 
@@ -1070,32 +1387,61 @@ def build_result(obs: dict, browser_version: str = "") -> dict:
     notice = next((n for n in obs.get("notice_docs", []) if n["kind"] == "linked" and n.get("inspected")), None)
     j = obs.get("journeys", {})
     section = {
-        "schema": "website-v1", "run_state": state, "run_reason": why,
-        "versions": {"rulepack": rp["version"], "dictionary": rp["website_v1"]["version"], "browser": browser_version,
-                     "legal_review": rp["website_v1"].get("legal_review", "draft")},
-        "observations": persistable(obs), **result,
+        "schema": "website-v1",
+        "run_state": state,
+        "run_reason": why,
+        "versions": {
+            "rulepack": rp["version"],
+            "dictionary": rp["website_v1"]["version"],
+            "browser": browser_version,
+            "legal_review": rp["website_v1"].get("legal_review", "draft"),
+        },
+        "observations": persistable(obs),
+        **result,
         "inspected_paths": sorted({p["path"] for p in obs.get("pages", []) if p.get("ok")}),
     }
     inventory = {  # kept for existing screens and integrations
-        "final_url": (obs.get("start") or {}).get("url"), "privacy_url": notice["url"] if notice else None,
+        "final_url": (obs.get("start") or {}).get("url"),
+        "privacy_url": notice["url"] if notice else None,
         "consent_banner": bool((obs.get("banner") or {}).get("found")),
-        "banner_buttons": (obs.get("banner") or {}).get("buttons", []), "banner_location": (obs.get("banner") or {}).get("location"),
-        "reject_flow": {"button": j.get("reject", {}).get("control"),
-                        "trackers_after_reject": sorted({s["name"] for s in j.get("reject", {}).get("services", [])})}
-        if j.get("reject", {}).get("state") == "completed" else None,
+        "banner_buttons": (obs.get("banner") or {}).get("buttons", []),
+        "banner_location": (obs.get("banner") or {}).get("location"),
+        "reject_flow": {
+            "button": j.get("reject", {}).get("control"),
+            "trackers_after_reject": sorted({s["name"] for s in j.get("reject", {}).get("services", [])}),
+        }
+        if j.get("reject", {}).get("state") == "completed"
+        else None,
         "pages": [{"url": p["url"], "lang": p.get("lang", "")} for p in obs.get("pages", []) if p.get("ok")],
-        "trackers": [{"name": s["name"], "host": s["host"]} for s in {s["name"]: s for s in j.get("before_choice", {}).get("services", [])}.values()],
+        "trackers": [
+            {"name": s["name"], "host": s["host"]}
+            for s in {s["name"]: s for s in j.get("before_choice", {}).get("services", [])}.values()
+        ],
         "cookies": j.get("before_choice", {}).get("cookies", []),
-        "forms": [{"url": p["url"], "index": f["id"], "pii": sorted({x["category"] for x in f["fields"]})}
-                  for p in obs.get("pages", []) if p.get("ok") for f in p.get("forms", []) if f.get("fields")],
+        "forms": [
+            {"url": p["url"], "index": f["id"], "pii": sorted({x["category"] for x in f["fields"]})}
+            for p in obs.get("pages", [])
+            if p.get("ok")
+            for f in p.get("forms", [])
+            if f.get("fields")
+        ],
         "headers_present": sorted((obs["pages"][0].get("headers") or {}) if obs.get("pages") else []),
         "requests": j.get("before_choice", {}).get("requests", 0),
         "indian_languages": sorted({v for p in obs.get("pages", []) for v in p.get("language_variants", [])}),
         "scope": {k: (len(v) if isinstance(v, list) else v) for k, v in sc.items()},
     }
     errors = [f"Could not open {p['url']}: {p['error']}" for p in obs.get("pages", []) if not p["ok"]]
-    errors += [f"{n.replace('_', ' ').title()} journey: {x.get('reason')}" for n, x in j.items() if x.get("state") == "error"]
+    errors += [
+        f"{n.replace('_', ' ').title()} journey: {x.get('reason')}" for n, x in j.items() if x.get("state") == "error"
+    ]
     if state == "Failed":
         errors.insert(0, f"Website scan failed: {why}")
-    return {"signals": signals, "skipped": skipped, "errors": errors, "inventory": inventory, "website": section,
-            "state": state, "reason": why}
+    return {
+        "signals": signals,
+        "skipped": skipped,
+        "errors": errors,
+        "inventory": inventory,
+        "website": section,
+        "state": state,
+        "reason": why,
+    }

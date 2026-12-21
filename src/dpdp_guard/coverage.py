@@ -4,6 +4,7 @@ Checked by is derived from the rules that link to a requirement (website, reposi
 "Documents" when the requirement needs organisation evidence. A requirement nothing can test is "Not automatable"
 and says so; the map never claims more than the rules do.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -16,6 +17,7 @@ ORDER = ["Website scan", "Repository scan", "Database scan", "Documents", "Not a
 
 
 def build(today: date | None = None) -> dict:
+    """Coverage map: which obligations each rule checks, and which are evidence-only."""
     rp = rulepack.load()
     today = today or date.today()
     rules_for = defaultdict(list)
@@ -32,13 +34,33 @@ def build(today: date | None = None) -> dict:
             how = ["Not automatable"]
         eff = date.fromisoformat(str(o["effective"]))
         area = criteria.OBLIGATION_HOME.get(o["id"]) or criteria.THEME.get(o["theme"], "governance")
-        rows.append({"id": o["id"], "ref": o["ref"], "summary": o["summary"], "theme": o["theme"], "area": area,
-                     "area_label": dict((k, l) for k, l, *_ in criteria.CRITERIA)[area],
-                     "checked_by": how, "rules": [{"id": r["id"], "title": r["title"], "target": r["target"],
-                                                   "confidence": r["confidence"]} for r in linked],
-                     "effective": eff.isoformat(), "days_left": max(0, (eff - today).days), "in_force": eff <= today,
-                     "quote": o.get("quote", ""), "source": o.get("source", "")})
+        rows.append(
+            {
+                "id": o["id"],
+                "ref": o["ref"],
+                "summary": o["summary"],
+                "theme": o["theme"],
+                "area": area,
+                "area_label": {k: l for k, l, *_ in criteria.CRITERIA}[area],
+                "checked_by": how,
+                "rules": [
+                    {"id": r["id"], "title": r["title"], "target": r["target"], "confidence": r["confidence"]}
+                    for r in linked
+                ],
+                "effective": eff.isoformat(),
+                "days_left": max(0, (eff - today).days),
+                "in_force": eff <= today,
+                "quote": o.get("quote", ""),
+                "source": o.get("source", ""),
+            }
+        )
     totals = {k: sum(k in r["checked_by"] for r in rows) for k in ORDER}
     automated = sum(any(h in SOURCE.values() for h in r["checked_by"]) for r in rows)
-    return {"rows": rows, "totals": totals, "automated": automated, "count": len(rows),
-            "rules": len(rp["rules"]), "version": rp["version"]}
+    return {
+        "rows": rows,
+        "totals": totals,
+        "automated": automated,
+        "count": len(rows),
+        "rules": len(rp["rules"]),
+        "version": rp["version"],
+    }

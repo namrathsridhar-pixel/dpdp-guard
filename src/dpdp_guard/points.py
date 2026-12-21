@@ -17,19 +17,25 @@ Release Gate        = a decision for the tested technical scope, with its reason
 * No score for a legacy, partial, failed or cancelled run, an empty denominator or zero conclusive checks.
 * Penalty amounts are never used. The score measures DPDP Guard's checks; it is not a certification.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 from fractions import Fraction
+from typing import Any
 
 from . import rulepack
 
 VERSION = "4.0"
 NAME = "Compliance Score"
 DISCLAIMER = "Based on the checks in this assessment. This is not a certification."
-DISMISS_REASONS = ("Synthetic test data", "Incorrect detector match", "Verified equivalent control",
-                   "Outside this processing activity")
+DISMISS_REASONS = (
+    "Synthetic test data",
+    "Incorrect detector match",
+    "Verified equivalent control",
+    "Outside this processing activity",
+)
 PTS = {"BLOCKER": 10, "CRITICAL": 10, "MAJOR": 6, "MINOR": 3}
 SEV_ORDER = [*PTS, "INFO"]
 SEVERE = {"BLOCKER", "CRITICAL"}
@@ -37,19 +43,34 @@ COVERAGE_FOR_RATING = Fraction(80, 100)  # pilot policy (SCORE-03), needs custom
 RATINGS = [(90, "Strong"), (75, "Good"), (60, "Needs improvement"), (40, "High risk"), (0, "Critical attention")]
 CAP = "Needs improvement"  # highest rating while a Critical or Blocker failure is open
 # Letter grades (SonarQube-style, specs/10-research.md §6): the same thresholds as the ratings, one glance for a director.
-GRADE = {"Strong": "A", "Good": "B", "Needs improvement": "C", "High risk": "D", "Critical attention": "E"}
+GRADE: dict[str | None, str] = {
+    "Strong": "A",
+    "Good": "B",
+    "Needs improvement": "C",
+    "High risk": "D",
+    "Critical attention": "E",
+}
 LIMITED = "Limited assessment"
 SECTIONS = {"website": "Website", "repo": "Repository", "database": "Database"}
 SECNAME = {"website": "website", "repo": "code", "database": "database"}
 MODES = ("quick", "standard", "deep")
 
 # Engine outcome -> (state, in K). States drive the screens: done, fix, review, untested, excluded, unknown.
-OUTCOME_STATE = {"Passed": "done", "Failed": "fix", "Needs Review": "review", "Not Tested": "untested",
-                 "Error": "untested", "Excluded": "untested", "Not Applicable": "excluded",
-                 "Informational": "excluded", "Applicability Unknown": "unknown"}
+OUTCOME_STATE = {
+    "Passed": "done",
+    "Failed": "fix",
+    "Needs Review": "review",
+    "Not Tested": "untested",
+    "Error": "untested",
+    "Excluded": "untested",
+    "Not Applicable": "excluded",
+    "Informational": "excluded",
+    "Applicability Unknown": "unknown",
+}
 
 
 def digest(value):
+    """SHA-256 of a value's canonical JSON form."""
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -62,6 +83,7 @@ def present(frac: Fraction | None) -> int | None:
 
 
 def rating(score: Fraction) -> str:
+    """Rating name for a score fraction."""
     return next(name for floor, name in RATINGS if score >= floor)
 
 
@@ -72,25 +94,55 @@ def scope(report, technical):
     obs = w.get("observations", {})
     pages = sorted(p["url"] for p in obs.get("pages", []) if p.get("ok"))
     resources = {k: s.get("scope_hash") for k, s in report.get("stats", {}).items()}
-    if (not report.get("rulepack_version") or not meta.get("target_status")
-            or ("website" in meta["target_status"] and (not pages or not w.get("versions", {}).get("dictionary")))
-            or any("[redacted]" in u for u in pages)
-            or any(not resources.get(k) for k in meta["target_status"] if k != "website")):
+    if (
+        not report.get("rulepack_version")
+        or not meta.get("target_status")
+        or ("website" in meta["target_status"] and (not pages or not w.get("versions", {}).get("dictionary")))
+        or any("[redacted]" in u for u in pages)
+        or any(not resources.get(k) for k in meta["target_status"] if k != "website")
+    ):
         return None
-    return digest([VERSION, report["rulepack_version"], sorted(meta["target_status"]), mode_of(report),
-                   meta.get("site_url"), meta.get("repo_url"), meta.get("db_label"), resources,
-                   pages, obs.get("settings"), obs.get("limits"), w.get("versions", {}).get("dictionary"),
-                   sorted(i["rule_id"] for i in technical if i["in_k"])])
+    return digest(
+        [
+            VERSION,
+            report["rulepack_version"],
+            sorted(meta["target_status"]),
+            mode_of(report),
+            meta.get("site_url"),
+            meta.get("repo_url"),
+            meta.get("db_label"),
+            resources,
+            pages,
+            obs.get("settings"),
+            obs.get("limits"),
+            w.get("versions", {}).get("dictionary"),
+            sorted(i["rule_id"] for i in technical if i["in_k"]),
+        ]
+    )
 
 
 def mode_of(report) -> str:
+    """Scan mode recorded in a report, defaulting to 'standard'."""
     m = (report.get("meta") or {}).get("scan_mode") or "standard"
     return m if m in MODES else "standard"
 
 
 # ---------------------------------------------------------------- technical controls
-def control(rule_id, section, outcome, severity, *, title="", issue="", ref=(), remediation="", reason="",
-            evidence=(), default_severity=None, gate_critical=False):
+def control(
+    rule_id,
+    section,
+    outcome,
+    severity,
+    *,
+    title="",
+    issue="",
+    ref=(),
+    remediation="",
+    reason="",
+    evidence=(),
+    default_severity=None,
+    gate_critical=False,
+):
     """One scored control instance. Pure: the same inputs always give the same item."""
     state = OUTCOME_STATE.get(outcome, "untested")
     if severity == "INFO" or outcome == "Informational":
@@ -98,14 +150,27 @@ def control(rule_id, section, outcome, severity, *, title="", issue="", ref=(), 
     weight = PTS.get(severity, 0)
     in_k = state in ("done", "fix", "review", "untested") and weight > 0
     base = PTS.get(default_severity or severity, weight)
-    return {"rule_id": rule_id, "section": section, "state": state, "outcome": outcome, "severity": severity,
-            "points": weight if in_k else 0, "earned": weight if state == "done" else 0,
-            "gain": base if state in ("fix", "review", "untested") and in_k else 0,
-            "escalated": bool(default_severity and PTS.get(severity, 0) > PTS.get(default_severity, 0)),
-            "in_k": in_k, "conclusive": state in ("done", "fix"), "gate_critical": gate_critical,
-            "title": title or issue or rule_id, "issue": issue or title or rule_id, "ref": list(ref),
-            "remediation": remediation, "reason": reason, "evidence": list(evidence),
-            "dismissed": outcome == "Excluded"}
+    return {
+        "rule_id": rule_id,
+        "section": section,
+        "state": state,
+        "outcome": outcome,
+        "severity": severity,
+        "points": weight if in_k else 0,
+        "earned": weight if state == "done" else 0,
+        "gain": base if state in ("fix", "review", "untested") and in_k else 0,
+        "escalated": bool(default_severity and PTS.get(severity, 0) > PTS.get(default_severity, 0)),
+        "in_k": in_k,
+        "conclusive": state in ("done", "fix"),
+        "gate_critical": gate_critical,
+        "title": title or issue or rule_id,
+        "issue": issue or title or rule_id,
+        "ref": list(ref),
+        "remediation": remediation,
+        "reason": reason,
+        "evidence": list(evidence),
+        "dismissed": outcome == "Excluded",
+    }
 
 
 NOTICE_DEPENDENT = ("WEB-NOT-", "WEB-DPO-", "WEB-DPR-", "WEB-GRV-")
@@ -126,10 +191,20 @@ def _technical(report):
             outcome, evidence = "Failed", ["No privacy notice was found, so this is not disclosed anywhere"]
         if outcome in ("Passed", "Failed") and not evidence:
             outcome = "Not Tested"  # missing evidence never passes and never fails
-        item = control(rid, rule["target"], outcome, check.get("severity") or rule["severity"],
-                       title=check.get("title", ""), issue=rule["title"], ref=rule.get("ref", []),
-                       remediation=rule.get("remediation", ""), reason=rule.get("rationale", ""), evidence=evidence,
-                       default_severity=rule["severity"], gate_critical=bool(rule.get("gate_critical")))
+        item = control(
+            rid,
+            rule["target"],
+            outcome,
+            check.get("severity") or rule["severity"],
+            title=check.get("title", ""),
+            issue=rule["title"],
+            ref=rule.get("ref", []),
+            remediation=rule.get("remediation", ""),
+            reason=rule.get("rationale", ""),
+            evidence=evidence,
+            default_severity=rule["severity"],
+            gate_critical=bool(rule.get("gate_critical")),
+        )
         if item["state"] == "done":
             item["how"] = "Passed on this scan"
         elif item["dismissed"]:
@@ -137,10 +212,21 @@ def _technical(report):
         yield item
 
 
-def assess_controls(items, *, run_state="complete", legacy=False, mode="standard", unknown=0,
-                    new_major=False, comparable_baseline=None, stale=False):
+def assess_controls(
+    items,
+    *,
+    run_state="complete",
+    legacy=False,
+    mode="standard",
+    unknown=0,
+    new_major=False,
+    comparable_baseline=None,
+    stale=False,
+):
     """The §10 arithmetic over control items. Deterministic for any order of items."""
-    items = sorted(items, key=lambda i: (SEV_ORDER.index(i["severity"]) if i["severity"] in SEV_ORDER else 9, i["rule_id"]))
+    items = sorted(
+        items, key=lambda i: (SEV_ORDER.index(i["severity"]) if i["severity"] in SEV_ORDER else 9, i["rule_id"])
+    )
     K = [i for i in items if i["in_k"]]
     available = sum(i["points"] for i in K)
     earned = sum(i["earned"] for i in K)
@@ -166,8 +252,10 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
     limited = frac is not None and cov < COVERAGE_FOR_RATING
     note = None
     if limited:  # below 80% coverage the score is shown as Provisional, never hidden (owner decision, 19 Dec 2026)
-        note = f"Provisional: only {len(conclusive)} of {len(K)} checks gave a clear result ({present(cov * 100)}%). " \
-               "The score firms up once 80% of checks can run."
+        note = (
+            f"Provisional: only {len(conclusive)} of {len(K)} checks gave a clear result ({present(cov * 100)}%). "
+            "The score firms up once 80% of checks can run."
+        )
     scope_pending = unknown > 0
     unresolved = scope_pending or bool(outstanding) or any(i["gate_critical"] and not i["conclusive"] for i in K)
     score = present(frac)
@@ -184,6 +272,7 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
         if failed and grade == RATINGS[0][1]:
             grade = RATINGS[1][1]  # A means every decided check passed: any failure shows at most B
     # Release gate (SCORE-04), in a fixed order.
+    gate: tuple[str, str | None]
     if severe:
         gate = ("Fail", f"{len(severe)} confirmed Critical or Blocker failure{'s' if len(severe) != 1 else ''}.")
     elif mode == "quick":
@@ -201,18 +290,40 @@ def assess_controls(items, *, run_state="complete", legacy=False, mode="standard
     elif any(i["gate_critical"] and not i["conclusive"] for i in K):
         gate = ("Insufficient evidence", "A mandatory high-impact check was not assessed.")
     else:
-        gate = ("Pass", "No confirmed Critical or Blocker failure in the assessed scope." +
-                ("" if comparable_baseline else " No baseline for regression checks."))
-    counts = {k: sum(i["state"] == st for i in K) for k, st in
-              (("passed", "done"), ("failed", "fix"), ("review", "review"), ("untested", "untested"))}
-    return {"score": score, "exact": frac, "note": note, "rating": grade, "available": available, "earned": earned,
-            "decided": decided, "counts": counts, "limited": limited,
-            "lost": sum(i["points"] for i in failed), "outstanding": sum(i["points"] for i in outstanding),
-            "coverage": present(cov * 100) if K else None, "conclusive": len(conclusive), "known": len(K),
-            "unknown": unknown, "scope_pending": scope_pending, "provisional": score is not None and bool(outstanding),
-            "capped": bool(severe) and frac is not None and not limited and grade == CAP and rating(frac) != CAP,
-            "reason": reason, "gate": {"status": gate[0], "reason": gate[1]}, "items": items,
-            "failed": failed, "severe": severe}
+        gate = (
+            "Pass",
+            "No confirmed Critical or Blocker failure in the assessed scope."
+            + ("" if comparable_baseline else " No baseline for regression checks."),
+        )
+    counts = {
+        k: sum(i["state"] == st for i in K)
+        for k, st in (("passed", "done"), ("failed", "fix"), ("review", "review"), ("untested", "untested"))
+    }
+    return {
+        "score": score,
+        "exact": frac,
+        "note": note,
+        "rating": grade,
+        "available": available,
+        "earned": earned,
+        "decided": decided,
+        "counts": counts,
+        "limited": limited,
+        "lost": sum(i["points"] for i in failed),
+        "outstanding": sum(i["points"] for i in outstanding),
+        "coverage": present(cov * 100) if K else None,
+        "conclusive": len(conclusive),
+        "known": len(K),
+        "unknown": unknown,
+        "scope_pending": scope_pending,
+        "provisional": score is not None and bool(outstanding),
+        "capped": bool(severe) and frac is not None and not limited and grade == CAP and rating(frac) != CAP,
+        "reason": reason,
+        "gate": {"status": gate[0], "reason": gate[1]},
+        "items": items,
+        "failed": failed,
+        "severe": severe,
+    }
 
 
 def explain(P: dict) -> dict:
@@ -221,48 +332,87 @@ def explain(P: dict) -> dict:
     Never a bare 0: the grade letter leads and the number always carries its points ("0 of 50 points"). A cap and a
     provisional score always say why. The steps rebuild the score from the stored control items exactly."""
     score = P.get("score")
-    out = {"grade": None, "label": None, "number": None, "points": None, "cap": None, "provisional": None,
-           "range_only": False, "headline": None,
-           "reason": P.get("reason"), "steps": [], "formula": None, "outstanding": [], "rules": []}
+    out: dict[str, Any] = {
+        "grade": None,
+        "label": None,
+        "number": None,
+        "points": None,
+        "cap": None,
+        "provisional": None,
+        "range_only": False,
+        "headline": None,
+        "reason": P.get("reason"),
+        "steps": [],
+        "formula": None,
+        "outstanding": [],
+        "rules": [],
+    }
     items = [i for i in P.get("checks") or [] if i.get("in_k")]
     conclusive = [i for i in items if i.get("conclusive")]
-    out["steps"] = [{"rule_id": i["rule_id"], "title": i.get("title", ""), "severity": i["severity"], "points": i["points"],
-                     "earned": i["earned"], "result": "Passed" if i["state"] == "done" else "Failed"} for i in conclusive]
-    out["outstanding"] = [{"rule_id": i["rule_id"], "title": i.get("title", ""), "points": i["points"],
-                           "result": "Needs review" if i["state"] == "review" else "Not tested"}
-                          for i in items if not i.get("conclusive")]
-    out["rules"] = ["Each check counts once: Blocker and Critical 10 points, Major 6, Minor 3.",
-                    "Score = points earned by passed checks ÷ points of checks that passed or failed × 100.",
-                    "Checks that need review or could not run are left out of the score and lower the coverage.",
-                    "Below 80% coverage the score is Provisional and shows the range it could still move within.",
-                    "Below 50% coverage only the range is shown: one number would claim more than the scan saw.",
-                    "A Critical or Blocker failure caps the grade at C (Needs improvement); any other failure keeps it below A.",
-                    "On your organisation's own sources, data-register (REG) and policy (POL) checks count too, with the "
-                    "same weights. A public check uses DPDP rules only.",
-                    "The score is never 100 while anything is unresolved."]
+    out["steps"] = [
+        {
+            "rule_id": i["rule_id"],
+            "title": i.get("title", ""),
+            "severity": i["severity"],
+            "points": i["points"],
+            "earned": i["earned"],
+            "result": "Passed" if i["state"] == "done" else "Failed",
+        }
+        for i in conclusive
+    ]
+    out["outstanding"] = [
+        {
+            "rule_id": i["rule_id"],
+            "title": i.get("title", ""),
+            "points": i["points"],
+            "result": "Needs review" if i["state"] == "review" else "Not tested",
+        }
+        for i in items
+        if not i.get("conclusive")
+    ]
+    out["rules"] = [
+        "Each check counts once: Blocker and Critical 10 points, Major 6, Minor 3.",
+        "Score = points earned by passed checks ÷ points of checks that passed or failed × 100.",
+        "Checks that need review or could not run are left out of the score and lower the coverage.",
+        "Below 80% coverage the score is Provisional and shows the range it could still move within.",
+        "Below 50% coverage only the range is shown: one number would claim more than the scan saw.",
+        "A Critical or Blocker failure caps the grade at C (Needs improvement); any other failure keeps it below A.",
+        "On your organisation's own sources, data-register (REG) and policy (POL) checks count too, with the "
+        "same weights. A public check uses DPDP rules only.",
+        "The score is never 100 while anything is unresolved.",
+    ]
     if score is None:
         return out
     decided, earned = P.get("decided") or 0, P.get("earned") or 0
     exact = P.get("exact")
-    out["formula"] = (f"{earned} ÷ {decided} × 100 = {float(exact):.1f}" if exact is not None else None)
+    out["formula"] = f"{earned} ÷ {decided} × 100 = {float(exact):.1f}" if exact is not None else None
     if exact is not None and score != present(exact):
         out["formula"] += f" → shown as {score} (never 100 while anything is unresolved)"
     elif exact is not None:
         out["formula"] += f" → {score}"
     out["number"] = score
     out["points"] = f"{earned} of {decided} points"
-    rating_now = P.get("rating") or P.get("level")
+    rating_now: str | None = P.get("rating") or P.get("level")
     if P.get("limited") or rating_now == LIMITED:
         pending = P.get("outstanding") or 0
         total = decided + pending
-        low, high = (present(Fraction(100 * earned, total)), present(Fraction(100 * (earned + pending), total))) if total else (score, score)
+        low, high = (
+            (present(Fraction(100 * earned, total)), present(Fraction(100 * (earned + pending), total)))
+            if total
+            else (score, score)
+        )
         would = rating(exact) if exact is not None else None
         if would == RATINGS[0][1] and any(i["state"] == "fix" for i in conclusive):
             would = RATINGS[1][1]  # never A with a failed check
         out["grade"], out["label"] = GRADE[would] if would else None, "Provisional"
-        out["provisional"] = {"low": low, "high": high, "text": (
-            f"Provisional: only {P.get('conclusive')} of {P.get('known')} checks gave a clear result. "
-            f"Once the rest are decided the score will land between {low} and {high}.")}
+        out["provisional"] = {
+            "low": low,
+            "high": high,
+            "text": (
+                f"Provisional: only {P.get('conclusive')} of {P.get('known')} checks gave a clear result. "
+                f"Once the rest are decided the score will land between {low} and {high}."
+            ),
+        }
         # Fewer than half the checks decided (owner rule, 20 Dec 2026): the headline is the range, never one big
         # number or letter. "A 99" on 2 of 15 checks (python.org) read as a verdict it was not.
         if 2 * (P.get("conclusive") or 0) < (P.get("known") or 0):
@@ -277,16 +427,21 @@ def explain(P: dict) -> dict:
         if would and RATINGS.index(next(r for r in RATINGS if r[1] == would)) < RATINGS.index((60, CAP)):
             out["cap"] = f"Capped at C: {n}. Fix {'them' if severe != 1 else 'it'} to reach {GRADE[would]} ({would})."
         else:
-            out["cap"] = (f"{n.capitalize()}. Fix {'them' if severe != 1 else 'it'} first: no release can pass while "
-                          f"{'they stay' if severe != 1 else 'it stays'} open.")
+            out["cap"] = (
+                f"{n.capitalize()}. Fix {'them' if severe != 1 else 'it'} first: no release can pass while "
+                f"{'they stay' if severe != 1 else 'it stays'} open."
+            )
     else:
         failed = sum(1 for i in conclusive if i["state"] == "fix")
         if failed and exact is not None and rating(exact) == RATINGS[0][1]:
-            out["cap"] = (f"Shown as B: {failed} check{'s' if failed != 1 else ''} failed. "
-                          "A needs every decided check to pass.")
+            out["cap"] = (
+                f"Shown as B: {failed} check{'s' if failed != 1 else ''} failed. A needs every decided check to pass."
+            )
     if score == 0:
-        out["zero"] = (f"No check that ran has passed yet: {len(conclusive)} decided "
-                       f"check{'s' if len(conclusive) != 1 else ''}, all failed.")
+        out["zero"] = (
+            f"No check that ran has passed yet: {len(conclusive)} decided "
+            f"check{'s' if len(conclusive) != 1 else ''}, all failed."
+        )
     return out
 
 
@@ -299,24 +454,46 @@ def _manual(report, assessment, guide):
         detail = (assessment or {}).get("duties", {}).get(oid, {})
         status = detail.get("status", "Applicability unknown")
         weight = duty.get("evidence_weight", 0)
-        state = {"Not applicable": "excluded", "Applicability unknown": "unknown",
-                 "Proved (document)": "done", "Proved (system)": "done", "Attested": "attested",
-                 "Risk accepted": "risk"}.get(status, "pending" if detail.get("pending_review") else "todo")
+        state = {
+            "Not applicable": "excluded",
+            "Applicability unknown": "unknown",
+            "Proved (document)": "done",
+            "Proved (system)": "done",
+            "Attested": "attested",
+            "Risk accepted": "risk",
+        }.get(status, "pending" if detail.get("pending_review") else "todo")
         if state in ("excluded", "unknown"):
             weight = 0
         # Owner decision 8 (deferred): self-attestation is tracked but earns no numerical credit until a
         # duty-specific attestation policy is validated.
         earned = weight if state == "done" else 0
         g = guide.get(oid, {})
-        yield {"section": "manual", "obligation_id": oid, "title": g.get("question") or duty["summary"],
-               "area": duty.get("theme", ""), "state": state, "points": weight, "earned": earned,
-               "remaining": weight - earned, "how": status, "ref": duty.get("ref", ""), "duty": duty["summary"],
-               "status": status, "reason": duty.get("evidence_reason", ""), "pending": detail.get("pending_review", 0),
-               "evidence_hint": g.get("suggested_evidence") or "A record demonstrating this duty",
-               "action": {"todo": "Submit evidence for review", "risk": "Accepted risk earns zero. Submit evidence after remediation",
-                          "attested": "Submit a document for full credit", "pending": "Awaiting document review",
-                          "unknown": "Complete the organisation profile", "excluded": "Outside the organisation profile",
-                          "done": status}[state]}
+        yield {
+            "section": "manual",
+            "obligation_id": oid,
+            "title": g.get("question") or duty["summary"],
+            "area": duty.get("theme", ""),
+            "state": state,
+            "points": weight,
+            "earned": earned,
+            "remaining": weight - earned,
+            "how": status,
+            "ref": duty.get("ref", ""),
+            "duty": duty["summary"],
+            "status": status,
+            "reason": duty.get("evidence_reason", ""),
+            "pending": detail.get("pending_review", 0),
+            "evidence_hint": g.get("suggested_evidence") or "A record demonstrating this duty",
+            "action": {
+                "todo": "Submit evidence for review",
+                "risk": "Accepted risk earns zero. Submit evidence after remediation",
+                "attested": "Submit a document for full credit",
+                "pending": "Awaiting document review",
+                "unknown": "Complete the organisation profile",
+                "excluded": "Outside the organisation profile",
+                "done": status,
+            }[state],
+        }
 
 
 def readiness(items):
@@ -326,17 +503,24 @@ def readiness(items):
     earned = sum(i["earned"] for i in applicable)
     frac = Fraction(100 * earned, total) if total else None
     done = [i for i in applicable if i["state"] == "done"]
-    return {"score": present(frac), "earned": earned, "total": total, "done": len(done), "count": len(applicable),
-            "attested": sum(i["state"] == "attested" for i in applicable),
-            "unknown": sum(i["state"] == "unknown" for i in items),
-            "excluded": sum(i["state"] == "excluded" for i in items),
-            "message": "Complete profile" if not applicable and items else None}
+    return {
+        "score": present(frac),
+        "earned": earned,
+        "total": total,
+        "done": len(done),
+        "count": len(applicable),
+        "attested": sum(i["state"] == "attested" for i in applicable),
+        "unknown": sum(i["state"] == "unknown" for i in items),
+        "excluded": sum(i["state"] == "excluded" for i in items),
+        "message": "Complete profile" if not applicable and items else None,
+    }
 
 
 # ---------------------------------------------------------------- the one entry point
 def compute(report, assessment=None, guide=None, public=None):
     """Live assessment of one scan. Old reports are readable but never regraded."""
     from .assurance import assess
+
     meta = report.get("meta", {})
     legacy = report.get("model_version") != VERSION or report.get("rulepack_version") != rulepack.load()["version"]
     # A public check (any scan that is not of the organisation's own saved source) reads DPDP rules only: it says
@@ -353,14 +537,31 @@ def compute(report, assessment=None, guide=None, public=None):
         tech += org
     comp = report.get("comparison") or {}
     new_major = bool(comp.get("comparable")) and any(
-        f.get("severity") == "MAJOR" and f.get("confidence") == "Confirmed" for f in comp.get("new", []))
-    A = assess_controls(tech, run_state=meta.get("run_state") or "complete", legacy=legacy, mode=mode,
-                        unknown=unknown, new_major=new_major, comparable_baseline=comp.get("comparable"))
+        f.get("severity") == "MAJOR" and f.get("confidence") == "Confirmed" for f in comp.get("new", [])
+    )
+    A = assess_controls(
+        tech,
+        run_state=meta.get("run_state") or "complete",
+        legacy=legacy,
+        mode=mode,
+        unknown=unknown,
+        new_major=new_major,
+        comparable_baseline=comp.get("comparable"),
+    )
     if public:
         manual = []
     else:
-        manual = [] if legacy else list(_manual(report, assessment if assessment is not None else
-                                                (report.get("assessment") or assess(report)), guide or {}))
+        manual = (
+            []
+            if legacy
+            else list(
+                _manual(
+                    report,
+                    assessment if assessment is not None else (report.get("assessment") or assess(report)),
+                    guide or {},
+                )
+            )
+        )
     manual.sort(key=lambda i: (-i["remaining"], i["obligation_id"]))
     E = readiness(manual)
     items = A["items"]
@@ -370,42 +571,97 @@ def compute(report, assessment=None, guide=None, public=None):
         i["decision"] = None
         i["count"] = sum(1 for f in report.get("findings", []) if f.get("rule_id") == i["rule_id"])
     rank = {"fix": 0, "review": 1, "untested": 2}
-    todo = sorted((i for i in items if i["state"] in rank and i["in_k"]),
-                  key=lambda i: (rank[i["state"]], -i["points"], SEV_ORDER.index(i["severity"]), i["rule_id"]))
+    todo = sorted(
+        (i for i in items if i["state"] in rank and i["in_k"]),
+        key=lambda i: (rank[i["state"]], -i["points"], SEV_ORDER.index(i["severity"]), i["rule_id"]),
+    )
     passed = [i for i in items if i["state"] == "done"]
     sections = []
     for key, label in SECTIONS.items():
         group = [i for i in items if i["section"] == SECNAME[key]]
         if group:
             S = assess_controls(group, run_state=meta.get("run_state") or "complete", legacy=legacy, mode=mode)
-            sections.append({"key": SECNAME[key], "label": label, "score": S["score"], "earned": S["earned"],
-                             "available": S["available"], "coverage": S["coverage"], "count": len(group),
-                             "passed": len([i for i in group if i["state"] == "done"]),
-                             "fix": sum(i["state"] == "fix" for i in group), "review": sum(i["state"] == "review" for i in group),
-                             "not_checked": sum(i["state"] == "untested" for i in group)})
+            sections.append(
+                {
+                    "key": SECNAME[key],
+                    "label": label,
+                    "score": S["score"],
+                    "earned": S["earned"],
+                    "available": S["available"],
+                    "coverage": S["coverage"],
+                    "count": len(group),
+                    "passed": len([i for i in group if i["state"] == "done"]),
+                    "fix": sum(i["state"] == "fix" for i in group),
+                    "review": sum(i["state"] == "review" for i in group),
+                    "not_checked": sum(i["state"] == "untested" for i in group),
+                }
+            )
     from . import criteria as _criteria
-    C = _criteria.build([i for i in items], manual, extra=(org if legacy else []))
+
+    C = _criteria.build(list(items), manual, extra=(org if legacy else []))
     pdone = [i for i in manual if i["state"] == "done"]
     open_items = [i for i in manual if i["state"] not in ("done", "excluded", "unknown")]
     out = {
-        "version": VERSION, "name": NAME, "disclaimer": DISCLAIMER, "legacy": legacy, "mode": mode, "public": public,
-        "score": A["score"], "exact": A["exact"], "rating": A["rating"], "level": A["rating"], "reason": A["reason"],
-        "earned": A["earned"], "possible": A["available"], "available": A["available"], "lost": A["lost"],
-        "outstanding": A["outstanding"], "coverage": A["coverage"], "conclusive": A["conclusive"], "known": A["known"], "note": A["note"],
-        "unknown": A["unknown"], "scope_pending": A["scope_pending"], "provisional": A["provisional"],
-        "capped": A["capped"], "gate": A["gate"], "decided": A["decided"], "counts": A["counts"], "limited": A["limited"],
-        "to_fix": sum(i["state"] == "fix" for i in todo), "to_review": sum(i["state"] == "review" for i in todo),
+        "version": VERSION,
+        "name": NAME,
+        "disclaimer": DISCLAIMER,
+        "legacy": legacy,
+        "mode": mode,
+        "public": public,
+        "score": A["score"],
+        "exact": A["exact"],
+        "rating": A["rating"],
+        "level": A["rating"],
+        "reason": A["reason"],
+        "earned": A["earned"],
+        "possible": A["available"],
+        "available": A["available"],
+        "lost": A["lost"],
+        "outstanding": A["outstanding"],
+        "coverage": A["coverage"],
+        "conclusive": A["conclusive"],
+        "known": A["known"],
+        "note": A["note"],
+        "unknown": A["unknown"],
+        "scope_pending": A["scope_pending"],
+        "provisional": A["provisional"],
+        "capped": A["capped"],
+        "gate": A["gate"],
+        "decided": A["decided"],
+        "counts": A["counts"],
+        "limited": A["limited"],
+        "to_fix": sum(i["state"] == "fix" for i in todo),
+        "to_review": sum(i["state"] == "review" for i in todo),
         "not_checked": sum(i["state"] == "untested" for i in todo),
-        "gain": sum(i["gain"] for i in todo), "todo": todo, "passed": passed, "checks": items,
-        "fixes": [i for i in todo if i["state"] == "fix"], "reviews": [i for i in todo if i["state"] == "review"],
-        "untested": [i for i in todo if i["state"] == "untested"], "sections": sections,
-        "evidence": E, "manual": manual, "criteria": C,
-        "paperwork": {"items": manual, "done": len(pdone), "total": len([i for i in manual if i["state"] not in ("excluded",)]),
-                      "open": open_items, "finished": pdone},
-        "technical": {"score": A["score"], "level": A["rating"], "earned": A["earned"], "total": A["available"],
-                      "coverage": A["coverage"], "capped": A["capped"],
-                      "scope": scope(report, [i for i in items if i["section"] != "register"]) if not legacy and A["known"] and
-                      (meta.get("run_state") or "complete") == "complete" else None},
+        "gain": sum(i["gain"] for i in todo),
+        "todo": todo,
+        "passed": passed,
+        "checks": items,
+        "fixes": [i for i in todo if i["state"] == "fix"],
+        "reviews": [i for i in todo if i["state"] == "review"],
+        "untested": [i for i in todo if i["state"] == "untested"],
+        "sections": sections,
+        "evidence": E,
+        "manual": manual,
+        "criteria": C,
+        "paperwork": {
+            "items": manual,
+            "done": len(pdone),
+            "total": len([i for i in manual if i["state"] not in ("excluded",)]),
+            "open": open_items,
+            "finished": pdone,
+        },
+        "technical": {
+            "score": A["score"],
+            "level": A["rating"],
+            "earned": A["earned"],
+            "total": A["available"],
+            "coverage": A["coverage"],
+            "capped": A["capped"],
+            "scope": scope(report, [i for i in items if i["section"] != "register"])
+            if not legacy and A["known"] and (meta.get("run_state") or "complete") == "complete"
+            else None,
+        },
         "site": (meta.get("site_url") or ""),
     }
     out["explain"] = explain(out)
@@ -415,12 +671,39 @@ def compute(report, assessment=None, guide=None, public=None):
 def snapshot(report, assessment=None):
     """Store the as-scanned assessment on the report. Historical snapshots keep their own model version."""
     p = compute(report, assessment)
-    keep = ("version", "score", "rating", "coverage", "conclusive", "known", "available", "decided", "earned", "lost",
-            "outstanding", "unknown", "scope_pending", "provisional", "limited", "counts", "gate", "mode")
+    keep = (
+        "version",
+        "score",
+        "rating",
+        "coverage",
+        "conclusive",
+        "known",
+        "available",
+        "decided",
+        "earned",
+        "lost",
+        "outstanding",
+        "unknown",
+        "scope_pending",
+        "provisional",
+        "limited",
+        "counts",
+        "gate",
+        "mode",
+    )
     report["assessment_snapshot"] = {k: p[k] for k in keep}
-    report["readiness"] = {"version": VERSION, "technical": p["technical"], "gate": p["gate"],
-                           "evidence": {k: (float(v) if isinstance(v, Fraction) else v) for k, v in p["evidence"].items()}}
+    report["readiness"] = {
+        "version": VERSION,
+        "technical": p["technical"],
+        "gate": p["gate"],
+        "evidence": {k: (float(v) if isinstance(v, Fraction) else v) for k, v in p["evidence"].items()},
+    }
     report["score"] = p["score"]  # legacy alias: equal to the current Compliance Score only when available
-    report["risk"] = ("INCOMPLETE" if (report.get("meta") or {}).get("run_state") != "complete"
-                      else "HIGH" if p["gate"]["status"] == "Fail" else "UNGRADED")
+    report["risk"] = (
+        "INCOMPLETE"
+        if (report.get("meta") or {}).get("run_state") != "complete"
+        else "HIGH"
+        if p["gate"]["status"] == "Fail"
+        else "UNGRADED"
+    )
     return report

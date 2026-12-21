@@ -13,48 +13,102 @@ status on a scan comes only from its checks on that scan:
 Criteria with no automated check in the scanned sources are listed as "Needs your documents" (organisation
 evidence). They never count as failures of a scan.
 """
+
 from __future__ import annotations
+
+from typing import cast
 
 from . import rulepack, vocab
 
 CRITERIA = [
-    ("inventory", "Personal data inventory", "What personal data you collect, where, why, and who receives it",
-     "s.5, s.6(1)"),
-    ("notice", "Privacy notice", "A clear notice before or at collection, with purposes, rights and contacts",
-     "s.5, Rule 3"),
-    ("consent", "Consent and lawful use", "Free, specific, informed consent that is as easy to refuse and withdraw",
-     "s.6, s.7"),
-    ("security", "Security safeguards", "Reasonable safeguards: encryption, masking, access control and logs",
-     "s.8(5), Rule 6"),
-    ("breach", "Breach response", "Inform the Board and affected people of a personal data breach",
-     "s.8(6), Rule 7"),
-    ("retention", "Retention and deletion", "Erase personal data once its purpose is served",
-     "s.8(7), Rule 8"),
-    ("rights", "User rights and grievance", "Access, correction, erasure, nomination and a grievance route",
-     "s.8(9), s.11-14, Rule 14"),
-    ("children", "Children's data", "Verifiable parental consent; no tracking or targeted ads for children",
-     "s.9, Rules 10-11"),
-    ("sharing", "Sharing, vendors and transfers", "Processors under contract; transfers abroad only as permitted",
-     "s.8(2), s.16"),
-    ("governance", "Governance", "Accountability; extra duties for Significant Data Fiduciaries",
-     "s.8(1), s.10, Rule 13"),
+    (
+        "inventory",
+        "Personal data inventory",
+        "What personal data you collect, where, why, and who receives it",
+        "s.5, s.6(1)",
+    ),
+    (
+        "notice",
+        "Privacy notice",
+        "A clear notice before or at collection, with purposes, rights and contacts",
+        "s.5, Rule 3",
+    ),
+    (
+        "consent",
+        "Consent and lawful use",
+        "Free, specific, informed consent that is as easy to refuse and withdraw",
+        "s.6, s.7",
+    ),
+    (
+        "security",
+        "Security safeguards",
+        "Reasonable safeguards: encryption, masking, access control and logs",
+        "s.8(5), Rule 6",
+    ),
+    ("breach", "Breach response", "Inform the Board and affected people of a personal data breach", "s.8(6), Rule 7"),
+    ("retention", "Retention and deletion", "Erase personal data once its purpose is served", "s.8(7), Rule 8"),
+    (
+        "rights",
+        "User rights and grievance",
+        "Access, correction, erasure, nomination and a grievance route",
+        "s.8(9), s.11-14, Rule 14",
+    ),
+    (
+        "children",
+        "Children's data",
+        "Verifiable parental consent; no tracking or targeted ads for children",
+        "s.9, Rules 10-11",
+    ),
+    (
+        "sharing",
+        "Sharing, vendors and transfers",
+        "Processors under contract; transfers abroad only as permitted",
+        "s.8(2), s.16",
+    ),
+    (
+        "governance",
+        "Governance",
+        "Accountability; extra duties for Significant Data Fiduciaries",
+        "s.8(1), s.10, Rule 13",
+    ),
 ]
-THEME = {"Notice": "notice", "Consent": "consent", "Legitimate uses": "consent",
-         "Security safeguards": "security", "Breach notification": "breach", "Retention & erasure": "retention",
-         "Data principal rights": "rights", "Contact & grievance": "rights", "Children & guardians": "children",
-         "Cross-border transfer": "sharing", "Accountability": "governance",
-         "Significant Data Fiduciary": "governance"}
+THEME = {
+    "Notice": "notice",
+    "Consent": "consent",
+    "Legitimate uses": "consent",
+    "Security safeguards": "security",
+    "Breach notification": "breach",
+    "Retention & erasure": "retention",
+    "Data principal rights": "rights",
+    "Contact & grievance": "rights",
+    "Children & guardians": "children",
+    "Cross-border transfer": "sharing",
+    "Accountability": "governance",
+    "Significant Data Fiduciary": "governance",
+}
 # Checks with no linked requirement (informational inventories) still have a home.
-RULE_HOME = {"WEB-INV-001": "inventory", "DB-INV-001": "inventory", "DB-INV-002": "inventory", "CODE-TP-001": "sharing",
-             "WEB-NOT-007": "sharing", "WEB-NOT-010": "sharing", "WEB-NOT-008": "retention",
-             "WEB-NOT-009": "security", "WEB-NOT-011": "children", "WEB-NOT-012": "notice", "WEB-SEC-002": "security",
-             "WEB-NOT-014": "consent", "CODE-INV-001": "inventory"}
+RULE_HOME = {
+    "WEB-INV-001": "inventory",
+    "DB-INV-001": "inventory",
+    "DB-INV-002": "inventory",
+    "CODE-TP-001": "sharing",
+    "WEB-NOT-007": "sharing",
+    "WEB-NOT-010": "sharing",
+    "WEB-NOT-008": "retention",
+    "WEB-NOT-009": "security",
+    "WEB-NOT-011": "children",
+    "WEB-NOT-012": "notice",
+    "WEB-SEC-002": "security",
+    "WEB-NOT-014": "consent",
+    "CODE-INV-001": "inventory",
+}
 OBLIGATION_HOME = {"G1": "sharing", "G2": "sharing"}  # processors are a sharing question for users
 STATUS_ORDER = ["Not met", "Needs review", "Partly checked", "Met", "Not checked"]
 STATE_TO_RESULT = {"done": "Passed", "fix": "Failed", "review": "Needs review", "untested": "Not checked"}
 
 
 def criterion_of(rule_id: str) -> str:
+    """The criterion a rule's findings count towards."""
     rp = rulepack.load()
     if rule_id in RULE_HOME:
         return RULE_HOME[rule_id]
@@ -62,7 +116,8 @@ def criterion_of(rule_id: str) -> str:
         return "inventory"
     if rule_id.startswith("POL-"):
         from .policy import CHECKS
-        return CHECKS[rule_id]["criterion"] if rule_id in CHECKS else "governance"
+
+        return cast(str, CHECKS[rule_id]["criterion"]) if rule_id in CHECKS else "governance"
     rule = rp["rules"].get(rule_id) or {}
     themes = {o["id"]: o["theme"] for o in rp["obligations"]}
     for oid in rule.get("obligations") or []:
@@ -74,12 +129,17 @@ def criterion_of(rule_id: str) -> str:
 def _effective(key, rp):
     """The earliest date from which this criterion's legal requirements apply (brief §6.6)."""
     from collections import Counter
-    dates = Counter(str(o.get("effective")) for o in rp["obligations"]
-                    if (OBLIGATION_HOME.get(o["id"]) or THEME.get(o.get("theme"))) == key and o.get("effective"))
+
+    dates = Counter(
+        str(o.get("effective"))
+        for o in rp["obligations"]
+        if (OBLIGATION_HOME.get(o["id"]) or THEME.get(o.get("theme"))) == key and o.get("effective")
+    )
     return min(dates, key=lambda d: (-dates[d], d)) if dates else None  # the date most of its duties apply from
 
 
 def status(checks) -> str | None:
+    """Overall state of a criterion from its checks, or None when nothing was decided."""
     states = [c["state"] for c in checks]
     if not states:
         return None
@@ -118,25 +178,44 @@ def build(items, manual=(), extra=()):
         cscore = None
         if d_pts:  # the same arithmetic as the Compliance score, restricted to this criterion's checks
             from fractions import Fraction
+
             from .points import present
+
             cscore = present(Fraction(100 * e_pts, d_pts))
             if cscore == 100 and any(c["state"] in ("review", "untested") for c in scored):
                 cscore = 99
-        docs = [m for m in manual if OBLIGATION_HOME.get(m.get("obligation_id"), THEME.get(m.get("area"))) == key
-                and m["state"] not in ("excluded",)]
+        docs = [
+            m
+            for m in manual
+            if OBLIGATION_HOME.get(m.get("obligation_id"), THEME.get(m.get("area"))) == key
+            and m["state"] not in ("excluded",)
+        ]
         rank = {"fix": 0, "review": 1, "untested": 2, "done": 3, "excluded": 4}
         checks.sort(key=lambda c: (rank.get(c["state"], 5), -c.get("points", 0), c["rule_id"]))
         reqs = sorted({oid for c in checks for oid in (rp["rules"].get(c["rule_id"], {}).get("obligations") or [])})
-        out.append({
-            "key": key, "label": label, "about": about, "ref": ref, "status": st,
-            "score": cscore, "earned": e_pts, "decided": d_pts, "effective": _effective(key, rp),
-            "checks": checks, "scored": len(scored),
-            "passed": sum(c["state"] == "done" for c in scored), "failed": sum(c["state"] == "fix" for c in scored),
-            "review": sum(c["state"] == "review" for c in scored), "untested": sum(c["state"] == "untested" for c in scored),
-            "info": sum(c["state"] == "excluded" for c in checks),
-            "docs": docs, "docs_done": sum(d["state"] == "done" for d in docs),
-            "requirements": [themes[o] for o in reqs if o in themes],
-        })
+        out.append(
+            {
+                "key": key,
+                "label": label,
+                "about": about,
+                "ref": ref,
+                "status": st,
+                "score": cscore,
+                "earned": e_pts,
+                "decided": d_pts,
+                "effective": _effective(key, rp),
+                "checks": checks,
+                "scored": len(scored),
+                "passed": sum(c["state"] == "done" for c in scored),
+                "failed": sum(c["state"] == "fix" for c in scored),
+                "review": sum(c["state"] == "review" for c in scored),
+                "untested": sum(c["state"] == "untested" for c in scored),
+                "info": sum(c["state"] == "excluded" for c in checks),
+                "docs": docs,
+                "docs_done": sum(d["state"] == "done" for d in docs),
+                "requirements": [themes[o] for o in reqs if o in themes],
+            }
+        )
     assessed = [c for c in out if c["status"]]
     met = [c for c in assessed if c["status"] == "Met"]
     not_met = [c for c in assessed if c["status"] == "Not met"]
@@ -148,12 +227,21 @@ def build(items, manual=(), extra=()):
         verdict = ("bad", f"Not compliant in {len(not_met)} of {len(assessed)} areas checked")
     elif review or unchecked:
         k = len(review) + len(unchecked)
-        verdict = ("warn", f"No failures found. {k} area{'s still need' if k != 1 else ' still needs'} "
-                           "a decision or a rescan")
+        verdict = (
+            "warn",
+            f"No failures found. {k} area{'s still need' if k != 1 else ' still needs'} a decision or a rescan",
+        )
     else:
         verdict = ("good", f"All {len(assessed)} areas checked meet the requirements")
-    return {"criteria": out, "assessed": assessed, "met": len(met), "not_met": len(not_met),
-            "review": len(review), "unchecked": len(unchecked), "total": len(assessed),
-            "documents_only": [c for c in out if not c["status"] and c["docs"]],
-            "not_covered": [c for c in out if not c["status"] and not c["docs"]],
-            "verdict": {"tone": verdict[0], "text": verdict[1], "label": vocab.VERDICT[verdict[0]]}}
+    return {
+        "criteria": out,
+        "assessed": assessed,
+        "met": len(met),
+        "not_met": len(not_met),
+        "review": len(review),
+        "unchecked": len(unchecked),
+        "total": len(assessed),
+        "documents_only": [c for c in out if not c["status"] and c["docs"]],
+        "not_covered": [c for c in out if not c["status"] and not c["docs"]],
+        "verdict": {"tone": verdict[0], "text": verdict[1], "label": vocab.VERDICT[verdict[0]]},
+    }

@@ -5,6 +5,7 @@ The key comes from DPDP_SECRET_KEY, or a file `secret-key` (mode 600) created ne
 Nothing in the UI, API, logs or exports ever returns a decrypted secret; only the scan worker reads it.
 Back up the key file with the database: without it, saved credentials must be entered again.
 """
+
 from __future__ import annotations
 
 import os
@@ -29,10 +30,12 @@ def _key() -> bytes:
 
 
 def seal(secret: str) -> str:
+    """Encrypt a secret for storage; the plain value is never kept."""
     return Fernet(_key()).encrypt(secret.encode()).decode() if secret else ""
 
 
 def open_sealed(token: str) -> str:
+    """Decrypt a sealed secret for immediate use."""
     if not token:
         return ""
     try:

@@ -4,6 +4,7 @@ Checks: unique IDs, required fields, allowed enums, backward references from rul
 format against the bundled Act and Rules, ISO effective dates, evidence weights, and honest legal-review status
 (an "approved" mapping must name its reviewer: approval is never assumed).
 """
+
 from __future__ import annotations
 
 import re
@@ -16,7 +17,9 @@ CHECK_PARTS = {"website", "code", "database", "manual"}  # joined with "+", e.g.
 REVIEW = {"draft", "text-verified", "approved"}
 RULE_FIELDS = ("id", "target", "title", "severity", "confidence", "ref", "rationale", "remediation", "obligations")
 DUTY_FIELDS = ("id", "theme", "ref", "summary", "check", "effective")
-CITE = re.compile(r"^(s\.\d+(\(\w+\))*(-\(\w+\))?|Rule \d+(\(\w+\))*(-\(\w+\))?|(First|Second|Third|Fourth|Fifth) Schedule.*)$")
+CITE = re.compile(
+    r"^(s\.\d+(\(\w+\))*(-\(\w+\))?|Rule \d+(\(\w+\))*(-\(\w+\))?|(First|Second|Third|Fourth|Fifth) Schedule.*)$"
+)
 
 
 class PackError(ValueError):
@@ -28,8 +31,13 @@ def _refs(value) -> list[str]:
     return [p.strip() for p in parts if p and p.strip()]
 
 
-def validate(rules: list[dict], obligations: list[dict], legal_review: dict | None = None,
-             website_rule_ids: set[str] | None = None) -> list[str]:
+def validate(
+    rules: list[dict],
+    obligations: list[dict],
+    legal_review: dict | None = None,
+    website_rule_ids: set[str] | None = None,
+) -> list[str]:
+    """Return every problem found in the rules and obligations; an empty list means valid."""
     errors: list[str] = []
     seen = set()
     for o in obligations:
@@ -80,7 +88,12 @@ def validate(rules: list[dict], obligations: list[dict], legal_review: dict | No
             if not CITE.match(c):
                 errors.append(f"Rule {rid}: citation {c!r} is not a section, rule or schedule of the bundled texts")
         # Cite both sources: when a linked duty is grounded in a Rule, the check must cite a Rule too (brief §7).
-        duty_rules = {c for d in r.get("obligations") or [] for c in _refs(by_id.get(d, {}).get("ref", "")) if c.startswith("Rule")}
+        duty_rules = {
+            c
+            for d in r.get("obligations") or []
+            for c in _refs(by_id.get(d, {}).get("ref", ""))
+            if c.startswith("Rule")
+        }
         if duty_rules and not any(c.startswith("Rule") for c in _refs(r.get("ref", []))):
             errors.append(f"Rule {rid}: its duties cite {', '.join(sorted(duty_rules))} but the rule cites no Rule")
         if "gate_critical" in r and not isinstance(r["gate_critical"], bool):
@@ -102,6 +115,7 @@ def validate(rules: list[dict], obligations: list[dict], legal_review: dict | No
 
 
 def check(pack: dict, website_rule_ids: set[str] | None = None) -> None:
+    """Raise PackError listing every problem if the loaded rule pack is invalid."""
     errors = validate(list(pack["rules"].values()), pack["obligations"], pack.get("legal_review"), website_rule_ids)
     if errors:
         raise PackError("Rule pack rejected:\n- " + "\n- ".join(errors))

@@ -1,5 +1,8 @@
 # Website Scan V1 — implementation record
 
+> **Status:** Implemented · **Created:** 2026-12-18 · **Last updated:** 2026-12-18  
+> Implementation record.
+
 Source requirement: *DPDP Guard Website Scan V1* (WS-01 to WS-10, AC-01 to AC-20).
 Code: `src/dpdp_guard/scanners/website.py` (collector), `src/dpdp_guard/scanners/website_rules.py` (pure evaluator),
 `rulepack/dictionaries/website_v1.yaml` (versioned word lists and limits), `templates/_website.html` (report view).

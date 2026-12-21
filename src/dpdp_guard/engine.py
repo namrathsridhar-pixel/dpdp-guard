@@ -1,4 +1,5 @@
 """DPDP layer: signals -> findings -> obligation status -> score, risk, summary (FR-4, FR-11)."""
+
 import hashlib
 from collections import defaultdict
 from datetime import date
@@ -9,24 +10,40 @@ from .scanners import website_rules
 
 SEV_ORDER = points.SEV_ORDER
 CONFIDENCE = ("Confirmed", "Likely", "Possible")  # only Confirmed can produce Failed
-SAMPLE_REASON = ("Found in a test, mock, fixture, example or documentation file, where values are usually invented: "
-                 "confirm it is not real data. Not counted in the score.")
-STATUS = {"Passed": "PASS", "Failed": "FAIL", "Needs Review": "REVIEW", "Not Applicable": "NOT_APPLICABLE",
-          "Excluded": "EXCLUDED", "Not Tested": "NOT_EVALUATED", "Error": "NOT_EVALUATED", "Informational": "NOT_EVALUATED"}
+SAMPLE_REASON = (
+    "Found in a test, mock, fixture, example or documentation file, where values are usually invented: "
+    "confirm it is not real data. Not counted in the score."
+)
+STATUS = {
+    "Passed": "PASS",
+    "Failed": "FAIL",
+    "Needs Review": "REVIEW",
+    "Not Applicable": "NOT_APPLICABLE",
+    "Excluded": "EXCLUDED",
+    "Not Tested": "NOT_EVALUATED",
+    "Error": "NOT_EVALUATED",
+    "Informational": "NOT_EVALUATED",
+}
 
 
 def target_key(target: str, value: str | None) -> str:
+    """Stable key for a scan target (normalised URL, repository or database label)."""
     if not value:
         return ""
     if target == "website":
-        return (urlparse(value if "://" in value else "https://" + value).hostname or value).lower().removeprefix("www.")
+        return (
+            (urlparse(value if "://" in value else "https://" + value).hostname or value).lower().removeprefix("www.")
+        )
     return value.lower().rstrip("/").removesuffix(".git")
 
 
 def fingerprint(rule_id: str, tkey: str, ev: dict) -> str:
+    """Stable fingerprint of a finding, so the same issue matches across rescans."""
     loc = ev.get("file") or urlparse(ev.get("url") or "").path or ev.get("url") or ""
     if "component" in ev:  # website V1: stable rule, location, component and journey; no transient text (WS-10.4)
-        raw = "|".join([rule_id, tkey, ev.get("url", loc), ev["component"], ev.get("journey", ""), ev.get("reason", "")])
+        raw = "|".join(
+            [rule_id, tkey, ev.get("url", loc), ev["component"], ev.get("journey", ""), ev.get("reason", "")]
+        )
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
     raw = "|".join([rule_id, tkey, loc, str(ev.get("line", "")), ev.get("column", ""), ev.get("snippet", "")])
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
@@ -52,8 +69,10 @@ def _checks(results, rules, findings, muted):
                 outcome, evidence = "Not Tested", []
             if outcome == "Passed" and len(evidence) != sum(i["outcome"] == "Passed" for i in rows):
                 outcome = "Needs Review"
-            if outcome in ("Passed", "Failed") and (not evidence or any(
-                    not i.get("evidence") or i.get("confidence") != "High" for i in rows if i["outcome"] == outcome)):
+            if outcome in ("Passed", "Failed") and (
+                not evidence
+                or any(not i.get("evidence") or i.get("confidence") != "High" for i in rows if i["outcome"] == outcome)
+            ):
                 outcome = "Needs Review"
         else:
             matches = [f for f in findings if f["rule_id"] == rid]
@@ -66,8 +85,12 @@ def _checks(results, rules, findings, muted):
             elif rid in res.get("skipped", ()):
                 outcome = "Not Applicable" if rid in res.get("inapplicable", ()) else "Not Tested"
             elif executed:
-                title = {"CODE-SEC-001": "Identifier patterns in source", "CODE-SEC-003": "Credentials in source",
-                         "DB-SEC-001": "Readable identifiers in samples", "DB-SEC-003": "Identifiers in log samples"}.get(rid, title)
+                title = {
+                    "CODE-SEC-001": "Identifier patterns in source",
+                    "CODE-SEC-003": "Credentials in source",
+                    "DB-SEC-001": "Readable identifiers in samples",
+                    "DB-SEC-003": "Identifiers in log samples",
+                }.get(rid, title)
                 outcome, evidence = "Passed", [executed]
             else:
                 outcome = "Not Tested"
@@ -80,12 +103,18 @@ def _checks(results, rules, findings, muted):
                     evidence = ["The rule prerequisite was absent from this scan."]
                 elif outcome == "Not Tested":
                     evidence = ["No conclusive test evidence. Verify this control separately."]
-        checks[rid] = {"title": title, "outcome": outcome, "status": STATUS[outcome],
-                       "severity": severity, "evidence": evidence}
+        checks[rid] = {
+            "title": title,
+            "outcome": outcome,
+            "status": STATUS[outcome],
+            "severity": severity,
+            "evidence": evidence,
+        }
     return checks
 
 
 def evaluate(results, targets=None, suppressed=None, today=None):
+    """Turn scanner results into findings, obligation states and the report body."""
     rp = rulepack.load()
     rules = rp["rules"]
     targets, suppressed = targets or {}, suppressed or {}
@@ -98,17 +127,33 @@ def evaluate(results, targets=None, suppressed=None, today=None):
             if not ev or not any(ev.values()) or (target == "website" and rule["id"] in res.get("skipped", ())):
                 continue
             fp = fingerprint(rule["id"], tkey, ev)
-            finding = {k: rule[k] for k in ("title", "target", "ref", "obligations", "rationale", "remediation", "confidence")}
-            if signal.get("confidence") in CONFIDENCE:  # e.g. an auto-detected link is Likely, a configured one Confirmed
+            finding = {
+                k: rule[k] for k in ("title", "target", "ref", "obligations", "rationale", "remediation", "confidence")
+            }
+            if (
+                signal.get("confidence") in CONFIDENCE
+            ):  # e.g. an auto-detected link is Likely, a configured one Confirmed
                 finding["confidence"] = signal["confidence"]
-            finding.update(rule_id=rule["id"], severity=signal.get("severity") or rule["severity"],
-                           evidence=ev, fingerprint=fp, target_key=tkey)
+            finding.update(
+                rule_id=rule["id"],
+                severity=signal.get("severity") or rule["severity"],
+                evidence=ev,
+                fingerprint=fp,
+                target_key=tkey,
+            )
             finding["instance_id"] = signal.get("instance_id") or points.digest([target, rule["id"], ev, len(findings)])
             # Website decisions are made per observation, never through a site-wide suppression.
             hit = None if target == "website" else suppressed.get(fp) or suppressed.get(f"rule:{rule['id']}:{tkey}")
             if hit:
-                muted.append({**finding, "suppression_reason": hit.get("reason", ""),
-                              "suppression_scope": "rule" if str(hit.get("fingerprint", "")).startswith("rule:") else "finding"})
+                muted.append(
+                    {
+                        **finding,
+                        "suppression_reason": hit.get("reason", ""),
+                        "suppression_scope": "rule"
+                        if str(hit.get("fingerprint", "")).startswith("rule:")
+                        else "finding",
+                    }
+                )
             else:
                 findings.append(finding)
     checks = _checks(results, rules, findings, muted)
@@ -118,12 +163,28 @@ def evaluate(results, targets=None, suppressed=None, today=None):
         tkey = target_key(target, targets.get(target))
         for signal in res.get("sample_signals", ()):
             rule, ev = rules[signal["rule_id"]], signal["evidence"]
-            samples.append({**{k: rule[k] for k in ("title", "target", "ref", "obligations", "remediation")},
-                            "rule_id": rule["id"], "severity": rule["severity"], "confidence": "Possible",
-                            "outcome": "Needs Review", "evidence": ev, "fingerprint": fingerprint(rule["id"], tkey, ev),
-                            "target_key": tkey, "review_reason": SAMPLE_REASON})
-    report = {"checks": checks, "findings": findings, "suppressed": muted, "sample_findings": samples,
-              "rulepack_version": rp["version"], "model_version": points.VERSION, "legal_review": rp["legal_review"]}
+            samples.append(
+                {
+                    **{k: rule[k] for k in ("title", "target", "ref", "obligations", "remediation")},
+                    "rule_id": rule["id"],
+                    "severity": rule["severity"],
+                    "confidence": "Possible",
+                    "outcome": "Needs Review",
+                    "evidence": ev,
+                    "fingerprint": fingerprint(rule["id"], tkey, ev),
+                    "target_key": tkey,
+                    "review_reason": SAMPLE_REASON,
+                }
+            )
+    report = {
+        "checks": checks,
+        "findings": findings,
+        "suppressed": muted,
+        "sample_findings": samples,
+        "rulepack_version": rp["version"],
+        "model_version": points.VERSION,
+        "legal_review": rp["legal_review"],
+    }
     _summarise(report, today or date.today())
     return points.snapshot({**report, "meta": {"run_state": "complete" if results else "failed"}})
 
@@ -156,9 +217,18 @@ def _summarise(report, today):
             status = "PASS"
         # A clean scan is only proof when every linked check ran and each one observes behaviour directly
         # (rules marked proof: true). Keyword and pattern checks that find nothing are leads, not proof.
-        system_proof = status == "PASS" and bool(linked) and len(ev) == len(linked) and all(rules[r].get("proof") for r in linked)
-        obligations.append({**o, "status": status, "rules": linked, "failed_rules": [r for r in ev if r in failed],
-                            "system_proof": system_proof})
+        system_proof = (
+            status == "PASS" and bool(linked) and len(ev) == len(linked) and all(rules[r].get("proof") for r in linked)
+        )
+        obligations.append(
+            {
+                **o,
+                "status": status,
+                "rules": linked,
+                "failed_rules": [r for r in ev if r in failed],
+                "system_proof": system_proof,
+            }
+        )
 
     counts = defaultdict(int)
     for f in findings:
@@ -177,9 +247,18 @@ def _summarise(report, today):
         if f["severity"] != "INFO" and f["confidence"] == "Confirmed":
             grouped[f["rule_id"]].append(f)
     top = sorted(grouped.values(), key=lambda fs: (SEV_ORDER.index(fs[0]["severity"]), -len(fs), fs[0]["rule_id"]))[:5]
-    top_fixes = [{"rule_id": fs[0]["rule_id"], "title": fs[0]["title"], "severity": fs[0]["severity"],
-                  "count": len(fs), "remediation": fs[0]["remediation"], "obligations": fs[0]["obligations"],
-                  "ref": fs[0]["ref"]} for fs in top]
+    top_fixes = [
+        {
+            "rule_id": fs[0]["rule_id"],
+            "title": fs[0]["title"],
+            "severity": fs[0]["severity"],
+            "count": len(fs),
+            "remediation": fs[0]["remediation"],
+            "obligations": fs[0]["obligations"],
+            "ref": fs[0]["ref"],
+        }
+        for fs in top
+    ]
 
     # Countdown (FR-11.4)
     eff = sorted({o.get("effective", "2027-05-13") for o in obligations})
@@ -192,21 +271,29 @@ def _summarise(report, today):
         summary.append(f"{hi} blocker/critical issue(s) need immediate attention.")
     if top_fixes:
         summary.append("Fix first: " + "; ".join(t["title"].lower() for t in top_fixes[:3]) + ".")
-    summary.append(f"{status_counts.get('MANUAL', 0)} process obligations (contracts, procedures, appointments) need manual evidence — see checklist.")
+    summary.append(
+        f"{status_counts.get('MANUAL', 0)} process obligations (contracts, procedures, appointments) need manual evidence — see checklist."
+    )
     if days_left > 0:
         summary.append(f"Most obligations apply from {main_date:%d %b %Y} — {days_left} days from this scan.")
     else:
         summary.append(f"Most obligations have applied since {main_date:%d %b %Y}.")
 
-    report.update({
-        "rule_status": rule_status,
-        "summary": summary, "top_fixes": top_fixes,
-        "findings": findings, "severity_counts": sev,
-        "obligations": obligations, "obligation_counts": dict(status_counts),
-        "themes": {k: dict(v) for k, v in themes.items()},
-        "rulepack_version": rp["version"], "legal_review": rp["legal_review"],
-        "effective": {"date": main_date.isoformat(), "days_left": days_left, "note": rp["effective_note"]},
-    })
+    report.update(
+        {
+            "rule_status": rule_status,
+            "summary": summary,
+            "top_fixes": top_fixes,
+            "findings": findings,
+            "severity_counts": sev,
+            "obligations": obligations,
+            "obligation_counts": dict(status_counts),
+            "themes": {k: dict(v) for k, v in themes.items()},
+            "rulepack_version": rp["version"],
+            "legal_review": rp["legal_review"],
+            "effective": {"date": main_date.isoformat(), "days_left": days_left, "note": rp["effective_note"]},
+        }
+    )
 
 
 def compare(current: dict, previous: dict | None) -> dict | None:
@@ -215,23 +302,38 @@ def compare(current: dict, previous: dict | None) -> dict | None:
         return None
     cur = {f["fingerprint"]: f for f in current["findings"]}
     prev = {f["fingerprint"]: f for f in previous.get("findings", []) if "fingerprint" in f}
+
     def slim(f):
         return {k: f.get(k) for k in ("rule_id", "title", "severity", "confidence", "fingerprint")} | {
-            "where": f["evidence"].get("file") or f["evidence"].get("url", "")}
+            "where": f["evidence"].get("file") or f["evidence"].get("url", "")
+        }
+
     now = current.get("readiness", {}).get("technical", {})
     then = previous.get("readiness", {}).get("technical", {})
+
     def complete(report):
         meta = report.get("meta", {})
         targets = meta.get("target_status")
-        return meta.get("run_state") == "complete" and targets and all(
-            result.get("state") == "complete" for result in targets.values())
+        return (
+            meta.get("run_state") == "complete"
+            and targets
+            and all(result.get("state") == "complete" for result in targets.values())
+        )
 
-    comparable = bool(now.get("scope") and now["scope"] == then.get("scope")
-                      and current.get("rulepack_version") == previous.get("rulepack_version")
-                      and current.get("model_version") == previous.get("model_version")
-                      and complete(current) and complete(previous))
+    comparable = bool(
+        now.get("scope")
+        and now["scope"] == then.get("scope")
+        and current.get("rulepack_version") == previous.get("rulepack_version")
+        and current.get("model_version") == previous.get("model_version")
+        and complete(current)
+        and complete(previous)
+    )
     # Comparability depends on matching scope, not on whether a headline score is shown (owner decision 2).
-    delta = now["score"] - then["score"] if comparable and now.get("score") is not None and then.get("score") is not None else None
+    delta = (
+        now["score"] - then["score"]
+        if comparable and now.get("score") is not None and then.get("score") is not None
+        else None
+    )
     # Lost scope never counts as a fix: a finding is "fixed" only if the same target was scanned completely
     # this time and the same rule ran. Otherwise it is "not re-checked" (or "excluded" if someone excluded it).
     status = current.get("meta", {}).get("target_status", {})
@@ -243,17 +345,28 @@ def compare(current: dict, previous: dict | None) -> dict | None:
             continue
         if k in muted:
             excluded.append(slim(f))
-        elif comparable and f.get("target") != "database" and status.get(f.get("target"), {}).get("state") == "complete" \
-                and current.get("rulepack_version") == previous.get("rulepack_version") \
-                and (ran.get(f["rule_id"]) == "PASS" or f.get("target") == "website") and _website_rechecked(current, f):
+        elif (
+            comparable
+            and f.get("target") != "database"
+            and status.get(f.get("target"), {}).get("state") == "complete"
+            and current.get("rulepack_version") == previous.get("rulepack_version")
+            and (ran.get(f["rule_id"]) == "PASS" or f.get("target") == "website")
+            and _website_rechecked(current, f)
+        ):
             fixed.append(slim(f))
         else:
             unchecked.append(slim(f))
-    return {"comparable": comparable, "previous_id": previous.get("meta", {}).get("scan_id"),
-            "previous_at": previous.get("meta", {}).get("scanned_at"),
-            "previous_score": then.get("score") if comparable else None, "score_delta": delta,
-            "fixed": fixed, "not_rechecked": unchecked, "excluded": excluded,
-            "new": [slim(f) for k, f in cur.items() if k not in prev]}
+    return {
+        "comparable": comparable,
+        "previous_id": previous.get("meta", {}).get("scan_id"),
+        "previous_at": previous.get("meta", {}).get("scanned_at"),
+        "previous_score": then.get("score") if comparable else None,
+        "score_delta": delta,
+        "fixed": fixed,
+        "not_rechecked": unchecked,
+        "excluded": excluded,
+        "new": [slim(f) for k, f in cur.items() if k not in prev],
+    }
 
 
 def _website_rechecked(current: dict, f: dict) -> bool:
@@ -269,8 +382,11 @@ def _website_rechecked(current: dict, f: dict) -> bool:
         return False
     rule = web.get("rules", {}).get(f["rule_id"], {})
     comp = f["evidence"].get("component")
-    seen = [i for i in rule.get("instances", []) if i["page"] == f["evidence"].get("url")
-            and i.get("journey", "none") == f["evidence"].get("journey", "none")]
+    seen = [
+        i
+        for i in rule.get("instances", [])
+        if i["page"] == f["evidence"].get("url") and i.get("journey", "none") == f["evidence"].get("journey", "none")
+    ]
     same = [i for i in seen if not comp or i["component"] == comp]
     if not same and (comp or "").startswith("service:"):
         # A clean network observation reports zero services as one aggregate instance.
@@ -285,27 +401,43 @@ def reviewable(report):
     for rid, group in report.get("website", {}).get("rules", {}).items():
         for i in group["instances"]:
             if i["outcome"] in ("Failed", "Needs Review") and i["severity"] != "INFO":
-                yield {"id": i["instance_id"], "rule_id": rid, "target": "website", "outcome": i["outcome"],
-                       "where": i["page"], "component": i["component"], "journey": i["journey"], "observed": i["observed"]}
+                yield {
+                    "id": i["instance_id"],
+                    "rule_id": rid,
+                    "target": "website",
+                    "outcome": i["outcome"],
+                    "where": i["page"],
+                    "component": i["component"],
+                    "journey": i["journey"],
+                    "observed": i["observed"],
+                }
     for f in report["findings"]:
         if f["target"] != "website" and f["severity"] != "INFO":
             ev = f["evidence"]
-            yield {"id": f["instance_id"], "rule_id": f["rule_id"], "target": f["target"],
-                   "outcome": "Failed" if f["confidence"] == "Confirmed" else "Needs Review",
-                   "where": ev.get("file", ""), "component": ev.get("line", ""), "journey": "",
-                   "observed": ev.get("snippet", "")}
+            yield {
+                "id": f["instance_id"],
+                "rule_id": f["rule_id"],
+                "target": f["target"],
+                "outcome": "Failed" if f["confidence"] == "Confirmed" else "Needs Review",
+                "where": ev.get("file", ""),
+                "component": ev.get("line", ""),
+                "journey": "",
+                "observed": ev.get("snippet", ""),
+            }
 
 
 def basis(item: dict) -> str:
     """Fingerprint of what a decision was made about. If the observation changes, the decision must be revalidated."""
-    return points.digest([item.get("rule_id"), item.get("where"), item.get("component"), item.get("journey"),
-                          item.get("observed")])
+    return points.digest(
+        [item.get("rule_id"), item.get("where"), item.get("component"), item.get("journey"), item.get("observed")]
+    )
 
 
 def reviewed(report, decisions, resolutions=()):
     """Project the audited decisions on an in-memory copy. Never rewrite the scan snapshot.
     resolutions: approved, independently reviewed false-positive and Not Applicable decisions (owner decision 4)."""
     from copy import deepcopy
+
     items = list(reviewable(report))
     approved = [r for r in resolutions if r.get("state") == "approved"]
     if not items and not approved:
@@ -324,28 +456,36 @@ def reviewed(report, decisions, resolutions=()):
     na = {}
     for r in approved:
         if r["kind"] == "not_applicable":
-            if r["basis"] == points.digest([r["rule_id"], (out.get("checks", {}).get(r["rule_id"]) or {}).get("title")]):
+            if r["basis"] == points.digest(
+                [r["rule_id"], (out.get("checks", {}).get(r["rule_id"]) or {}).get("title")]
+            ):
                 na[r["rule_id"]] = r
             else:
                 stale.append(r["id"])
     out["stale_resolutions"] = stale
     out["review_items"] = [{**i, "decision": decisions.get(i["id"]), "resolution": fp.get(i["id"])} for i in items]
     if fp:
-        decisions = {**decisions, **{k: {"decision": "false_positive", "reason": v["reason"], "ref": v["evidence_ref"]}
-                                     for k, v in fp.items()}}
+        decisions = {
+            **decisions,
+            **{
+                k: {"decision": "false_positive", "reason": v["reason"], "ref": v["evidence_ref"]}
+                for k, v in fp.items()
+            },
+        }
     if not decisions:
         _apply_na(out, na)
         return points.snapshot(out) if na else out
     groups = out.get("website", {}).get("rules", {})
-    for rid, group in groups.items():
+    for group in groups.values():
         for i in group["instances"]:
             d = decisions.get(i["instance_id"])
             if not d:
                 continue
             i["original_outcome"] = i["outcome"]
             if d["decision"] == "false_positive":  # independently reviewed, evidence-backed: a verified pass
-                i.update(outcome="Passed", confidence="High",
-                         evidence=[f"Verified false positive, evidence: {d['ref']}"])
+                i.update(
+                    outcome="Passed", confidence="High", evidence=[f"Verified false positive, evidence: {d['ref']}"]
+                )
             elif d["decision"] == "not_issue":
                 i["outcome"] = "Excluded"
             else:
@@ -365,8 +505,9 @@ def reviewed(report, decisions, resolutions=()):
     if groups:
         w = out["website"]
         w["reviews"] = [i for g in groups.values() for i in g["instances"] if i["outcome"] == "Needs Review"]
-        w["rule_counts"] = {o: sum(g["summary"]["outcome"] == o for g in groups.values())
-                            for o in [*website_rules.OUTCOMES, "Excluded"]}
+        w["rule_counts"] = {
+            o: sum(g["summary"]["outcome"] == o for g in groups.values()) for o in [*website_rules.OUTCOMES, "Excluded"]
+        }
         signals, skipped = website_rules.to_engine(w, w["observations"])
         web = {"signals": signals, "skipped": skipped, "website": w}
         result = evaluate({"website": web}, {"website": out["meta"]["site_url"]})
@@ -378,15 +519,23 @@ def reviewed(report, decisions, resolutions=()):
         if rid.startswith("WEB-") or not any(i["rule_id"] == rid and i["id"] in decisions for i in items):
             continue
         check.update(evidence=[f["evidence"]["snippet"] for f in matches])
-        cleared = [i for i in items if i["rule_id"] == rid and (decisions.get(i["id"]) or {}).get("decision") == "false_positive"]
-        all_fp = cleared and all((decisions.get(i["id"]) or {}).get("decision") == "false_positive"
-                                 for i in items if i["rule_id"] == rid)
+        cleared = [
+            i
+            for i in items
+            if i["rule_id"] == rid and (decisions.get(i["id"]) or {}).get("decision") == "false_positive"
+        ]
+        all_fp = cleared and all(
+            (decisions.get(i["id"]) or {}).get("decision") == "false_positive" for i in items if i["rule_id"] == rid
+        )
         if not matches and all_fp:
             outcome = "Passed"
             check["evidence"] = [f"Verified false positive, evidence: {decisions[i['id']]['ref']}" for i in cleared]
         else:
-            outcome = "Excluded" if not matches else (
-                "Failed" if any(f["confidence"] == "Confirmed" for f in matches) else "Needs Review")
+            outcome = (
+                "Excluded"
+                if not matches
+                else ("Failed" if any(f["confidence"] == "Confirmed" for f in matches) else "Needs Review")
+            )
         check.update(outcome=outcome, status=STATUS[outcome])
     _apply_na(out, na)
     _summarise(out, date.fromisoformat(out["meta"]["scan_date"]))
@@ -397,5 +546,9 @@ def _apply_na(out, na):
     """A justified, independently approved Not Applicable decision removes that control from the denominator."""
     for rid, r in na.items():
         if rid in out.get("checks", {}):
-            out["checks"][rid].update(outcome="Not Applicable", status=STATUS["Not Applicable"],
-                                      evidence=[f"Not applicable: {r['reason']}"], resolution=r["id"])
+            out["checks"][rid].update(
+                outcome="Not Applicable",
+                status=STATUS["Not Applicable"],
+                evidence=[f"Not applicable: {r['reason']}"],
+                resolution=r["id"],
+            )

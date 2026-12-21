@@ -1,0 +1,49 @@
+name: False positive (scanner rule)
+description: A rule reported something that is not an issue, or missed something it should catch.
+labels: [false-positive, scanner]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rule accuracy matters most to us. **Never paste real personal data, secrets or private URLs.**
+        Reduce the case to a small synthetic snippet that still reproduces it.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule ID
+      placeholder: "e.g. CODE-SEC-002, WEB-CON-001, DB-SEC-001"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [False positive (reported but not an issue), False negative (missed a real issue)]
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Scanner
+      options: [Website, Repository, Database]
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Scan mode
+      options: [Quick, Standard, Deep]
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal synthetic example
+      description: Code, HTML or table definition that reproduces it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and why
+    validations:
+      required: true

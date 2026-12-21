@@ -1,4 +1,5 @@
 """CLI (FR-6, FR-15): dpdp-guard scan --repo URL|PATH --url URL --out DIR [--fail-on LEVEL]"""
+
 import argparse
 import json
 import os
@@ -9,67 +10,106 @@ from .report import exit_code, pr_summary, public_json, render_html, render_pdf,
 
 
 def main():
+    """Command-line entry point: `dpdp-guard scan ...`."""
     ap = argparse.ArgumentParser(prog="dpdp-guard")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("scan", help="Scan a repository and/or website")
     s.add_argument("--repo", help="GitHub HTTPS URL or local path")
     s.add_argument("--token", default=os.environ.get("GITHUB_TOKEN"), help="Token for private repos (or GITHUB_TOKEN)")
     s.add_argument("--url", help="Website URL")
-    s.add_argument("--db", default=os.environ.get("DPDP_SCAN_DB_URL"),
-                   help="Database connection string, read-only user (or DPDP_SCAN_DB_URL). "
-                        "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db")
+    s.add_argument(
+        "--db",
+        default=os.environ.get("DPDP_SCAN_DB_URL"),
+        help="Database connection string, read-only user (or DPDP_SCAN_DB_URL). "
+        "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db",
+    )
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")
-    s.add_argument("--mode", default="standard", choices=["quick", "standard", "deep"], help="Scan mode (default standard)")
-    s.add_argument("--fail-on", default=None, choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"], type=str.upper,
-                   help="Optional severity threshold instead of the Release Gate: exit 1 if any finding is at or above it, 2 if the scan is incomplete. Without it the Release Gate decides: 1 Fail, 2 Insufficient evidence, 0 Pass")
-    s.add_argument("--include-possible", action="store_true",
-                   help="Let Possible findings fail the gate too (default: only Confirmed findings block)")
+    s.add_argument(
+        "--mode", default="standard", choices=["quick", "standard", "deep"], help="Scan mode (default standard)"
+    )
+    s.add_argument(
+        "--fail-on",
+        default=None,
+        choices=["BLOCKER", "CRITICAL", "MAJOR", "MINOR"],
+        type=str.upper,
+        help="Optional severity threshold instead of the Release Gate: exit 1 if any finding is at or above it, 2 if the scan is incomplete. Without it the Release Gate decides: 1 Fail, 2 Insufficient evidence, 0 Pass",
+    )
+    s.add_argument(
+        "--include-possible",
+        action="store_true",
+        help="Let Possible findings fail the gate too (default: only Confirmed findings block)",
+    )
     s.add_argument("--profile", help="YAML file with applicability answers (see rulepack/applicability.yaml)")
-    s.add_argument("--changed-since", help="PR mode: scan only files changed since this git ref (e.g. origin/main). "
-                                           "Checks that need the whole codebase become Not tested; the gate judges new code")
-    s.add_argument("--policy", help="YAML or JSON with database policy: retention_days {CATEGORY: days} and "
-                                    "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]")
+    s.add_argument(
+        "--changed-since",
+        help="PR mode: scan only files changed since this git ref (e.g. origin/main). "
+        "Checks that need the whole codebase become Not tested; the gate judges new code",
+    )
+    s.add_argument(
+        "--policy",
+        help="YAML or JSON with database policy: retention_days {CATEGORY: days} and "
+        "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]",
+    )
     v = sub.add_parser("verify", help="Verify a signed evidence pack offline")
     v.add_argument("pack")
-    v.add_argument("--public-key", help="Signer's public key obtained separately (PEM). Without it only integrity is checked")
+    v.add_argument(
+        "--public-key", help="Signer's public key obtained separately (PEM). Without it only integrity is checked"
+    )
     w = sub.add_parser("web", help="Start the dashboard")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
     sub.add_parser("validate-pack", help="Check the rule pack (IDs, references, citations, enums, review status)")
     dm = sub.add_parser("demo", help="Demo organisation")
     dms = dm.add_subparsers(dest="demo_cmd", required=True)
-    sd = dms.add_parser("seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history")
-    sd.add_argument("--reset", action="store_true", help="Delete this app's own database first (never a scanned database)")
-    sd.add_argument("--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)")
+    sd = dms.add_parser(
+        "seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history"
+    )
+    sd.add_argument(
+        "--reset", action="store_true", help="Delete this app's own database first (never a scanned database)"
+    )
+    sd.add_argument(
+        "--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)"
+    )
     a = ap.parse_args()
     if a.cmd == "demo":
         from .demo import seed
+
         res = seed(reset=a.reset, website=not a.no_website)
         sys.exit(0 if res else 1)
     if a.cmd == "validate-pack":
         from . import packcheck, rulepack
+
         try:
             p = rulepack.load()
         except packcheck.PackError as e:
             print(e)
             sys.exit(1)
-        print(f"Rule pack {p['version']} is valid: {len(p['rules'])} rules, {len(p['obligations'])} duties, "
-              f"legal review {p['legal_review'].get('status', 'draft')}.")
+        print(
+            f"Rule pack {p['version']} is valid: {len(p['rules'])} rules, {len(p['obligations'])} duties, "
+            f"legal review {p['legal_review'].get('status', 'draft')}."
+        )
         sys.exit(0)
     if a.cmd == "verify":
         from .pack import verify
+
         res = verify(a.pack, Path(a.public_key).read_bytes() if a.public_key else None)
         m = res["manifest"]
-        print(f"Pack for scan {m.get('scan_id')} created {m.get('created_at')} by {m.get('exported_by')}, "
-              f"signer key {m.get('signer_key_id')}, {len(m.get('files', {}))} files")
+        print(
+            f"Pack for scan {m.get('scan_id')} created {m.get('created_at')} by {m.get('exported_by')}, "
+            f"signer key {m.get('signer_key_id')}, {len(m.get('files', {}))} files"
+        )
         for p in res["problems"]:
             print("!", p)
         if res["ok"]:
-            print("VERIFIED" + ("" if res["trusted_key"] else " (integrity only: pass --public-key to check who signed it)"))
+            print(
+                "VERIFIED"
+                + ("" if res["trusted_key"] else " (integrity only: pass --public-key to check who signed it)")
+            )
         sys.exit(0 if res["ok"] else 1)
     if a.cmd == "web":
         import uvicorn
+
         uvicorn.run("dpdp_guard.app:app", host=a.host, port=a.port)
         return
     if not a.repo and not a.url and not a.db:
@@ -77,16 +117,32 @@ def main():
     db_policy = None
     if a.policy:
         import yaml
+
         db_policy = yaml.safe_load(Path(a.policy).read_text(encoding="utf-8")) or {}
-    r = run_scan(a.repo, a.token, a.url, progress=lambda m: print("…", m), allow_local=True, db_url=a.db, mode=a.mode,
-                 db_policy=db_policy, changed_since=a.changed_since)
+    r = run_scan(
+        a.repo,
+        a.token,
+        a.url,
+        progress=lambda m: print("…", m),
+        allow_local=True,
+        db_url=a.db,
+        mode=a.mode,
+        db_policy=db_policy,
+        changed_since=a.changed_since,
+    )
     answers = {}
     if a.profile:
         import yaml
-        answers = {k: ("yes" if v is True else "no" if v is False else str(v)) for k, v in (yaml.safe_load(Path(a.profile).read_text()) or {}).items()}
+
+        answers = {
+            k: ("yes" if v is True else "no" if v is False else str(v))
+            for k, v in (yaml.safe_load(Path(a.profile).read_text()) or {}).items()
+        }
     from .assurance import assess
+
     r["assessment"] = assess(r, answers)
     from . import points
+
     points.snapshot(r, r["assessment"])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -100,24 +156,39 @@ def main():
         print(f"\nSCAN {r['meta']['run_state'].upper()} - no overall result given")
     else:
         cv = r["assessment"]["coverage"]
-        print(f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
-              f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}")
+        print(
+            f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
+            f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}"
+        )
     from . import points
+
     p = points.compute(r, r.get("assessment"))
-    print(f"{p['name']}:", p["reason"] if p["score"] is None else
-          f"{p['score']}/100 · {p['rating']}{' · provisional' if p['provisional'] else ''} · {p['earned']} of {p['available']} points")
+    print(
+        f"{p['name']}:",
+        p["reason"]
+        if p["score"] is None
+        else f"{p['score']}/100 · {p['rating']}{' · provisional' if p['provisional'] else ''} · {p['earned']} of {p['available']} points",
+    )
     if p["known"]:
-        print(f"Assessment Coverage: {p['conclusive']} of {p['known']} checks conclusive ({p['coverage']}%) · mode {p['mode']}")
+        print(
+            f"Assessment Coverage: {p['conclusive']} of {p['known']} checks conclusive ({p['coverage']}%) · mode {p['mode']}"
+        )
     e = p["evidence"]
-    print("Evidence Readiness:", e["message"] or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"))
+    print(
+        "Evidence Readiness:",
+        e["message"]
+        or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"),
+    )
     print("Release Gate:", p["gate"]["status"], "·", p["gate"]["reason"])
     print(points.DISCLAIMER)
     w = r.get("website") or {}
     if w.get("rules"):
         rc = w.get("rule_counts", {})
         sc = (w.get("observations") or {}).get("scope", {})
-        print(f"Website ({w['run_state']}): {sc.get('inspected', 0)} of {sc.get('attempted', 0)} attempted pages inspected; rules "
-              + ", ".join(f"{k} {v}" for k, v in rc.items() if v))
+        print(
+            f"Website ({w['run_state']}): {sc.get('inspected', 0)} of {sc.get('attempted', 0)} attempted pages inspected; rules "
+            + ", ".join(f"{k} {v}" for k, v in rc.items() if v)
+        )
         if w.get("reviews"):
             print(f"  {len(w['reviews'])} item(s) need human review. They are not passes.")
     print("Findings:", ", ".join(f"{k} {v}" for k, v in r["severity_counts"].items()))
@@ -133,8 +204,10 @@ def main():
     elif code == 1:
         print(f"Quality gate FAILED: findings at or above {a.fail_on}" if a.fail_on else "Release Gate: Fail")
     else:
-        print("Exit 0: the scan workflow finished and no finding reached the gate. This is not a statement of compliance;"
-              " review items and manual duties still apply.")
+        print(
+            "Exit 0: the scan workflow finished and no finding reached the gate. This is not a statement of compliance;"
+            " review items and manual duties still apply."
+        )
     sys.exit(code)
 
 

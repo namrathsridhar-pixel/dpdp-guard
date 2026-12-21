@@ -14,3 +14,15 @@ dist/
 # Benchmark and dataset copies stay outside the repository
 *.db
 !demo/**/*.db
+
+# Tool caches and reports
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+# Review material and screenshots are kept outside the repository
+*.png
+!docs/assets/*.png
+*.log

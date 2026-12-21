@@ -1,4 +1,5 @@
 """SQLite persistence: scans, suppressions (FR-11.5–11.7, FR-14.1)."""
+
 import json
 import os
 import sqlite3
@@ -6,6 +7,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Any, cast
 
 DB_PATH = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
 _lock = threading.Lock()
@@ -84,6 +86,7 @@ _db = None
 
 
 def db():
+    """Open the app database, creating and migrating it on first use."""
     global _db
     if _db is None:
         _db = _conn()
@@ -96,11 +99,33 @@ def db():
         if "db_label" not in cols:
             _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
         scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "detail", "idem", "summary", "scan_type", "scan_mode", "live", "shared_viewers", "matched_source"):
+        for c in (
+            "source_id",
+            "run_kind",
+            "parent_id",
+            "initiated_by",
+            "initiator",
+            "config_version",
+            "detail",
+            "idem",
+            "summary",
+            "scan_type",
+            "scan_mode",
+            "live",
+            "shared_viewers",
+            "matched_source",
+        ):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
                 _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
         srccols = {r[1] for r in _db.execute("PRAGMA table_info(sources)")}
-        for c in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid"):  # v2: owners, products, schedules
+        for c in (
+            "owner_name",
+            "owner_team",
+            "product_id",
+            "every",
+            "next_at",
+            "schedule_uid",
+        ):  # v2: owners, products, schedules
             if c not in srccols:
                 _db.execute(f"ALTER TABLE sources ADD COLUMN {c} TEXT DEFAULT ''")
         hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
@@ -127,15 +152,42 @@ def _exec(sql, args=()):
 def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
     """run: source_id, run_kind (run/rescan/retry/scheduled), parent_id, initiated_by, initiator, config_version."""
     db()
-    extra = {k: str(v or "") for k, v in run.items()
-             if k in ("source_id", "run_kind", "parent_id", "initiated_by", "initiator", "config_version", "scan_type", "idem",
-                      "scan_mode", "matched_source")}
+    extra = {
+        k: str(v or "")
+        for k, v in run.items()
+        if k
+        in (
+            "source_id",
+            "run_kind",
+            "parent_id",
+            "initiated_by",
+            "initiator",
+            "config_version",
+            "scan_type",
+            "idem",
+            "scan_mode",
+            "matched_source",
+        )
+    }
     cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
-    _exec(f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
-          (scan_id, time.time(), repo_url or "", site_url or "", label, "running", "Queued", db_label or "", *extra.values()))
+    _exec(
+        f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+        (
+            scan_id,
+            time.time(),
+            repo_url or "",
+            site_url or "",
+            label,
+            "running",
+            "Queued",
+            db_label or "",
+            *extra.values(),
+        ),
+    )
 
 
 def update_scan(scan_id, **kw):
+    """Update fields of a scan row."""
     if "report" in kw and not isinstance(kw["report"], (str, type(None))):
         kw["report"] = json.dumps(kw["report"], default=list)
     cols = ", ".join(f"{k}=?" for k in kw)
@@ -143,6 +195,7 @@ def update_scan(scan_id, **kw):
 
 
 def get_scan(scan_id):
+    """One scan with its report, or None."""
     with _lock:
         row = db().execute("SELECT * FROM scans WHERE id=?", (scan_id,)).fetchone()
     if not row:
@@ -154,10 +207,18 @@ def get_scan(scan_id):
 
 
 def list_scans(limit=25):
+    """Most recent scans, newest first."""
     with _lock:
-        rows = db().execute("SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
-                            "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers "
-                            "FROM scans ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        rows = (
+            db()
+            .execute(
+                "SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
+                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers "
+                "FROM scans ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            )
+            .fetchall()
+        )
     out = []
     for r in rows:
         d = dict(r)
@@ -178,8 +239,10 @@ def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owne
     """The previous run of the same target and kind. A public check compares only with the same person's checks.
     Another mode reads a different scope, so it is never the baseline; a saved source compares with its own runs
     (found on the laptop: a Standard run of a source was compared with an In-depth New scan of the same address)."""
-    q = ("SELECT id FROM scans WHERE repo_url=? AND site_url=? AND COALESCE(db_label,'')=? "
-         "AND status='done' AND created_at<? AND COALESCE(NULLIF(scan_type,''),'org')=?")
+    q = (
+        "SELECT id FROM scans WHERE repo_url=? AND site_url=? AND COALESCE(db_label,'')=? "
+        "AND status='done' AND created_at<? AND COALESCE(NULLIF(scan_type,''),'org')=?"
+    )
     args = [repo_url or "", site_url or "", db_label or "", before, scan_type or "org"]
     if mode:
         q += " AND COALESCE(NULLIF(scan_mode,''),'standard')=?"
@@ -196,10 +259,15 @@ def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owne
 
 
 def add_suppression(fingerprint, rule_id, target_key, reason):
-    _exec("INSERT OR REPLACE INTO suppressions VALUES(?,?,?,?,?,'default')", (fingerprint, rule_id, target_key, reason, time.time()))
+    """Record a suppressed finding fingerprint."""
+    _exec(
+        "INSERT OR REPLACE INTO suppressions VALUES(?,?,?,?,?,'default')",
+        (fingerprint, rule_id, target_key, reason, time.time()),
+    )
 
 
 def suppressions():
+    """All suppressed fingerprints."""
     with _lock:
         rows = db().execute("SELECT * FROM suppressions").fetchall()
     return {r["fingerprint"]: dict(r) for r in rows}
@@ -217,34 +285,59 @@ def log_step(scan_id, step, state):
 
 # ---------------- Organisation profile, evidence, audit (Steps 15, 16, 18) ----------------
 def audit(actor, action, target, detail=""):
-    _exec("INSERT INTO audit VALUES(?,?,?,?,?,'default')", (time.time(), actor or "anonymous", action, target, detail[:500]))
+    """Append an entry to the audit log."""
+    _exec(
+        "INSERT INTO audit VALUES(?,?,?,?,?,'default')",
+        (time.time(), actor or "anonymous", action, target, detail[:500]),
+    )
 
 
 def audit_log(limit=200):
+    """Most recent audit entries, newest first."""
     with _lock:
         return [dict(r) for r in db().execute("SELECT * FROM audit ORDER BY at DESC LIMIT ?", (limit,)).fetchall()]
 
 
 def get_profile():
+    """The organisation profile."""
     with _lock:
         rows = db().execute("SELECT * FROM profile").fetchall()
     return {r["key"]: dict(r) for r in rows}
 
 
 def answers():
+    """Applicability answers by question key."""
     return {k: v["value"] for k, v in get_profile().items() if v["value"] not in (None, "")}
 
 
 def set_answer(key, value, note, actor):
+    """Save one applicability answer."""
     _exec("INSERT OR REPLACE INTO profile VALUES(?,?,?,?,?,'default')", (key, value, note, actor, time.time()))
     audit(actor, "profile.set", key, f"{value} {note or ''}".strip())
 
 
 def add_evidence(rec: dict, actor: str) -> str:
+    """Store submitted evidence and return its ID."""
     import uuid
+
     eid = uuid.uuid4().hex[:12]
-    cols = ["id", "obligation_id", "kind", "status", "title", "note", "checklist", "filename", "media_type", "sha256",
-            "content", "owner", "created_by", "created_at", "expires_at"]
+    cols = [
+        "id",
+        "obligation_id",
+        "kind",
+        "status",
+        "title",
+        "note",
+        "checklist",
+        "filename",
+        "media_type",
+        "sha256",
+        "content",
+        "owner",
+        "created_by",
+        "created_at",
+        "expires_at",
+    ]
     vals = {**rec, "id": eid, "created_by": actor, "created_at": time.time()}
     if isinstance(vals.get("checklist"), (dict, list)):
         vals["checklist"] = json.dumps(vals["checklist"])
@@ -254,19 +347,31 @@ def add_evidence(rec: dict, actor: str) -> str:
 
 
 def review_evidence(eid, status, note, actor):
+    """Approve, reject or return evidence."""
     now = time.time()
     with _lock, db() as conn:
-        updated = conn.execute("UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
-                               (status, actor, now, note, eid))
+        updated = conn.execute(
+            "UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
+            (status, actor, now, note, eid),
+        )
         if updated.rowcount:
-            conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,'default')",
-                         (now, actor, f"evidence.{status}", eid, "Evidence reviewed"))
+            conn.execute(
+                "INSERT INTO audit VALUES(?,?,?,?,?,'default')",
+                (now, actor, f"evidence.{status}", eid, "Evidence reviewed"),
+            )
 
 
 def list_evidence(obligation_id=None, with_content=False):
-    cols = "*" if with_content else ("id, obligation_id, kind, status, title, note, checklist, filename, media_type, sha256, "
-                                     "owner, created_by, created_at, expires_at, reviewed_by, reviewed_at, review_note")
-    q, a = f"SELECT {cols} FROM evidence", ()
+    """Evidence records, optionally for one obligation."""
+    cols = (
+        "*"
+        if with_content
+        else (
+            "id, obligation_id, kind, status, title, note, checklist, filename, media_type, sha256, "
+            "owner, created_by, created_at, expires_at, reviewed_by, reviewed_at, review_note"
+        )
+    )
+    q, a = f"SELECT {cols} FROM evidence", cast(tuple[Any, ...], ())
     if obligation_id:
         q, a = q + " WHERE obligation_id=?", (obligation_id,)
     with _lock:
@@ -280,6 +385,7 @@ def list_evidence(obligation_id=None, with_content=False):
 
 
 def get_evidence(eid):
+    """One evidence record, or None."""
     with _lock:
         r = db().execute("SELECT * FROM evidence WHERE id=?", (eid,)).fetchone()
     return dict(r) if r else None
@@ -287,59 +393,89 @@ def get_evidence(eid):
 
 # ---------------- Schedules (Step 19) ----------------
 def add_schedule(repo_url, site_url, label, every_days, actor):
+    """Add a scheduled rescan."""
     import uuid
+
     sid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO schedules(id, repo_url, site_url, label, every_days, next_at, last_scan_id, created_by, created_at) "
-          "VALUES(?,?,?,?,?,?,?,?,?)",
-          (sid, repo_url or "", site_url or "", label, every_days, time.time() + every_days * 86400, None, actor, time.time()))
+    _exec(
+        "INSERT INTO schedules(id, repo_url, site_url, label, every_days, next_at, last_scan_id, created_by, created_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (
+            sid,
+            repo_url or "",
+            site_url or "",
+            label,
+            every_days,
+            time.time() + every_days * 86400,
+            None,
+            actor,
+            time.time(),
+        ),
+    )
     audit(actor, "schedule.add", label, f"every {every_days} days")
     return sid
 
 
 def list_schedules():
+    """All scheduled rescans."""
     with _lock:
         return [dict(r) for r in db().execute("SELECT * FROM schedules ORDER BY next_at").fetchall()]
 
 
 def delete_schedule(sid, actor):
+    """Delete a scheduled rescan."""
     _exec("DELETE FROM schedules WHERE id=?", (sid,))
     audit(actor, "schedule.delete", sid)
 
 
-def due_schedules(now=None):
-    with _lock:
-        return [dict(r) for r in db().execute("SELECT * FROM schedules WHERE next_at<=?", (now or time.time(),)).fetchall()]
-
-
-def mark_schedule_run(sid, scan_id, every_days):
-    _exec("UPDATE schedules SET next_at=?, last_scan_id=? WHERE id=?", (time.time() + every_days * 86400, scan_id, sid))
-
-
 def latest_scans_per_target():
+    """The latest finished scan for each target."""
     with _lock:
-        rows = db().execute("SELECT s.id FROM scans s JOIN (SELECT repo_url, site_url, COALESCE(db_label,'') d, MAX(created_at) m "
-                            "FROM scans WHERE status='done' AND COALESCE(scan_type,'')!='public' GROUP BY repo_url, site_url, COALESCE(db_label,'')) x "
-                            "ON s.repo_url=x.repo_url AND s.site_url=x.site_url AND COALESCE(s.db_label,'')=x.d AND s.created_at=x.m").fetchall()
+        rows = (
+            db()
+            .execute(
+                "SELECT s.id FROM scans s JOIN (SELECT repo_url, site_url, COALESCE(db_label,'') d, MAX(created_at) m "
+                "FROM scans WHERE status='done' AND COALESCE(scan_type,'')!='public' GROUP BY repo_url, site_url, COALESCE(db_label,'')) x "
+                "ON s.repo_url=x.repo_url AND s.site_url=x.site_url AND COALESCE(s.db_label,'')=x.d AND s.created_at=x.m"
+            )
+            .fetchall()
+        )
     return [get_scan(r["id"]) for r in rows]
 
 
 # ---------------- Cases and clocks (Step 20) ----------------
 def add_case(rec, actor):
+    """Open a privacy case (rights request, grievance or breach) and return its ID."""
     import uuid
+
     cid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
-          (cid, rec["type"], rec["title"], "open", rec["opened_at"], rec.get("aware_at"), rec.get("due_at"),
-           json.dumps(rec.get("data", {})), actor, None))
+    _exec(
+        "INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
+        (
+            cid,
+            rec["type"],
+            rec["title"],
+            "open",
+            rec["opened_at"],
+            rec.get("aware_at"),
+            rec.get("due_at"),
+            json.dumps(rec.get("data", {})),
+            actor,
+            None,
+        ),
+    )
     case_event(cid, actor, "opened", rec["title"])
     return cid
 
 
 def case_event(cid, actor, kind, detail=""):
+    """Append an event to a case's history."""
     _exec("INSERT INTO case_events VALUES(?,?,?,?,?)", (cid, time.time(), actor, kind, detail[:1000]))
     audit(actor, f"case.{kind}", cid, detail[:200])
 
 
 def get_case(cid):
+    """One case with its events, or None."""
     with _lock:
         r = db().execute("SELECT * FROM cases WHERE id=?", (cid,)).fetchone()
         ev = db().execute("SELECT * FROM case_events WHERE case_id=? ORDER BY at", (cid,)).fetchall() if r else []
@@ -352,6 +488,7 @@ def get_case(cid):
 
 
 def update_case(cid, **kw):
+    """Update fields of a case."""
     if "data" in kw:
         kw["data"] = json.dumps(kw["data"])
     cols = ", ".join(f"{k}=?" for k in kw)
@@ -359,6 +496,7 @@ def update_case(cid, **kw):
 
 
 def list_cases(open_only=False):
+    """Cases, optionally only open ones."""
     q = "SELECT * FROM cases" + (" WHERE status='open'" if open_only else "") + " ORDER BY COALESCE(due_at, opened_at)"
     with _lock:
         rows = db().execute(q).fetchall()
@@ -371,16 +509,21 @@ def list_cases(open_only=False):
 
 
 def add_outbox(case_id, channel, payload, actor):
+    """Queue a notification for a case."""
     import uuid
+
     oid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
-          (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None))
+    _exec(
+        "INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
+        (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None),
+    )
     case_event(case_id, actor, "action.requested", f"{channel}: {payload.get('summary', '')}")
     return oid
 
 
 def list_outbox(case_id=None):
-    q, a = "SELECT * FROM outbox", ()
+    """Queued notifications, optionally for one case."""
+    q, a = "SELECT * FROM outbox", cast(tuple[Any, ...], ())
     if case_id:
         q, a = q + " WHERE case_id=?", (case_id,)
     with _lock:
@@ -389,34 +532,40 @@ def list_outbox(case_id=None):
 
 
 def get_outbox(oid):
+    """One queued notification, or None."""
     with _lock:
         r = db().execute("SELECT * FROM outbox WHERE id=?", (oid,)).fetchone()
     return {**dict(r), "payload": json.loads(r["payload"])} if r else None
 
 
 def set_outbox(oid, **kw):
+    """Update fields of a queued notification."""
     cols = ", ".join(f"{k}=?" for k in kw)
     _exec(f"UPDATE outbox SET {cols} WHERE id=?", (*kw.values(), oid))
 
 
 # ---------------- Allowed database hosts (managed in the UI) ----------------
 def list_db_hosts():
+    """Database hosts an Admin has allowed."""
     with _lock:
         return [dict(r) for r in db().execute("SELECT * FROM db_hosts ORDER BY host").fetchall()]
 
 
 def add_db_host(host, note, actor):
+    """Allow a database host."""
     _exec("INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?,'default')", (host, note, actor, time.time()))
     audit(actor, "dbhost.allow", host, note or "")
 
 
 def remove_db_host(host, actor):
+    """Remove an allowed database host."""
     _exec("DELETE FROM db_hosts WHERE host=?", (host,))
     audit(actor, "dbhost.remove", host)
 
 
 # ---------------- Users, role grants and invitations (RBAC phase 1) ----------------
-from .auth import ROLES as _ROLES, normalise_role  # noqa: E402
+from .auth import ROLES as _ROLES  # noqa: E402
+from .auth import normalise_role  # noqa: E402
 
 
 class AccessError(ValueError):
@@ -424,8 +573,10 @@ class AccessError(ValueError):
 
 
 def _grants(user_id):
-    return [dict(r) for r in db().execute(
-        "SELECT * FROM grants WHERE user_id=? AND active=1 ORDER BY id", (user_id,)).fetchall()]
+    return [
+        dict(r)
+        for r in db().execute("SELECT * FROM grants WHERE user_id=? AND active=1 ORDER BY id", (user_id,)).fetchall()
+    ]
 
 
 def _with_roles(row):
@@ -438,27 +589,40 @@ def _with_roles(row):
 
 
 def get_user(user_id, org_id="default"):
+    """One user with their roles, or None."""
     with _lock:
         return _with_roles(db().execute("SELECT * FROM users WHERE id=? AND org_id=?", (user_id, org_id)).fetchone())
 
 
 def list_users(org_id="default"):
+    """Users in an organisation."""
     with _lock:
-        rows = db().execute("SELECT * FROM users WHERE org_id=? AND status!='removed' ORDER BY name", (org_id,)).fetchall()
+        rows = (
+            db().execute("SELECT * FROM users WHERE org_id=? AND status!='removed' ORDER BY name", (org_id,)).fetchall()
+        )
         return [_with_roles(r) for r in rows]
 
 
 def _active_admins(org_id, excluding=None):
-    return db().execute(
-        "SELECT COUNT(DISTINCT u.id) FROM users u JOIN grants g ON g.user_id=u.id AND g.active=1 AND g.role='admin' "
-        "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ?", (org_id, excluding)).fetchone()[0]
+    return (
+        db()
+        .execute(
+            "SELECT COUNT(DISTINCT u.id) FROM users u JOIN grants g ON g.user_id=u.id AND g.active=1 AND g.role='admin' "
+            "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ?",
+            (org_id, excluding),
+        )
+        .fetchone()[0]
+    )
 
 
 def _set_roles(user_id, org_id, roles, actor):
     db().execute("UPDATE grants SET active=0 WHERE user_id=? AND scope_type='org' AND active=1", (user_id,))
     for r in roles:
-        db().execute("INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
-                     "VALUES(?,?,?,'org',?,1,?,?)", (user_id, org_id, r, org_id, actor, time.time()))
+        db().execute(
+            "INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
+            "VALUES(?,?,?,'org',?,1,?,?)",
+            (user_id, org_id, r, org_id, actor, time.time()),
+        )
 
 
 def sign_in(sub, email, name, idp_roles, org_id="default"):
@@ -473,15 +637,24 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
         if row:
             if row["status"] != "active":
                 raise AccessError("Your access to this organisation is suspended or removed. Ask an Admin.")
-            db().execute("UPDATE users SET last_seen=?, name=?, email=COALESCE(?,email) WHERE id=?",
-                         (time.time(), name, email, row["id"]))
+            db().execute(
+                "UPDATE users SET last_seen=?, name=?, email=COALESCE(?,email) WHERE id=?",
+                (time.time(), name, email, row["id"]),
+            )
             db().commit()
             return _with_roles(db().execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()), "existing"
         first = db().execute("SELECT COUNT(*) FROM users WHERE org_id=?", (org_id,)).fetchone()[0] == 0
         inv = None
         if email:
-            inv = db().execute("SELECT * FROM invitations WHERE org_id=? AND email=? AND status='pending' AND expires_at>? "
-                               "ORDER BY created_at DESC", (org_id, email, time.time())).fetchone()
+            inv = (
+                db()
+                .execute(
+                    "SELECT * FROM invitations WHERE org_id=? AND email=? AND status='pending' AND expires_at>? "
+                    "ORDER BY created_at DESC",
+                    (org_id, email, time.time()),
+                )
+                .fetchone()
+            )
         if first:
             roles, how = ["admin"], "first_user"
         elif inv:
@@ -491,9 +664,20 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
         else:
             raise AccessError("You have no access to DPDP Guard yet. Ask an Admin to invite you.")
         uid = uuid.uuid4().hex[:12]
-        db().execute("INSERT INTO users VALUES(?,?,?,?,?,'active',?,?)", (uid, org_id, sub, email, name, time.time(), time.time()))
-        _set_roles(uid, org_id, roles, {"first_user": "system", "invitation": inv["invited_by"] if inv else "",
-                                         "identity_provider": "identity provider"}[how])
+        db().execute(
+            "INSERT INTO users VALUES(?,?,?,?,?,'active',?,?)",
+            (uid, org_id, sub, email, name, time.time(), time.time()),
+        )
+        _set_roles(
+            uid,
+            org_id,
+            roles,
+            {
+                "first_user": "system",
+                "invitation": inv["invited_by"] if inv else "",
+                "identity_provider": "identity provider",
+            }[how],
+        )
         if inv:
             db().execute("UPDATE invitations SET status='accepted' WHERE id=?", (inv["id"],))
         db().commit()
@@ -520,6 +704,7 @@ def set_user_roles(user_id, roles, actor, org_id="default"):
 
 
 def set_user_status(user_id, status, actor, org_id="default"):
+    """Activate or disable a user."""
     if status not in ("active", "suspended", "removed"):
         raise AccessError("Unknown status.")
     with _lock:
@@ -538,6 +723,7 @@ def set_user_status(user_id, status, actor, org_id="default"):
 
 
 def invite(email, roles, actor, org_id="default", days=14):
+    """Create an invitation and return it."""
     email = (email or "").strip().lower()
     if "@" not in email or len(email) > 254:
         raise AccessError("Enter a valid e-mail address.")
@@ -545,28 +731,47 @@ def invite(email, roles, actor, org_id="default", days=14):
     if not roles:
         raise AccessError("Choose at least one role.")
     with _lock:
-        if db().execute("SELECT 1 FROM users WHERE org_id=? AND email=? AND status!='removed'", (org_id, email)).fetchone():
+        if (
+            db()
+            .execute("SELECT 1 FROM users WHERE org_id=? AND email=? AND status!='removed'", (org_id, email))
+            .fetchone()
+        ):
             raise AccessError("This person is already a member. Change their roles instead.")
-        db().execute("UPDATE invitations SET status='revoked' WHERE org_id=? AND email=? AND status='pending'", (org_id, email))
+        db().execute(
+            "UPDATE invitations SET status='revoked' WHERE org_id=? AND email=? AND status='pending'", (org_id, email)
+        )
         iid = uuid.uuid4().hex[:12]
         now = time.time()
-        db().execute("INSERT INTO invitations VALUES(?,?,?,?,'pending',?,?,?,?)",
-                     (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400))
+        db().execute(
+            "INSERT INTO invitations VALUES(?,?,?,?,'pending',?,?,?,?)",
+            (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400),
+        )
         db().commit()
     audit(actor["name"], "invitation.sent", email, ",".join(sorted(set(roles))))
     return iid
 
 
 def list_invitations(org_id="default"):
+    """Invitations in an organisation."""
     with _lock:
-        rows = db().execute("SELECT * FROM invitations WHERE org_id=? AND status='pending' ORDER BY created_at DESC",
-                            (org_id,)).fetchall()
+        rows = (
+            db()
+            .execute(
+                "SELECT * FROM invitations WHERE org_id=? AND status='pending' ORDER BY created_at DESC", (org_id,)
+            )
+            .fetchall()
+        )
     return [{**dict(r), "roles": json.loads(r["roles"]), "expired": r["expires_at"] < time.time()} for r in rows]
 
 
 def update_invitation(iid, action, actor, org_id="default", days=14):
+    """Resend or revoke an invitation."""
     with _lock:
-        inv = db().execute("SELECT * FROM invitations WHERE id=? AND org_id=? AND status='pending'", (iid, org_id)).fetchone()
+        inv = (
+            db()
+            .execute("SELECT * FROM invitations WHERE id=? AND org_id=? AND status='pending'", (iid, org_id))
+            .fetchone()
+        )
         if not inv:
             raise AccessError("This invitation is no longer pending.")
         if action == "revoke":
@@ -589,11 +794,16 @@ def _source_row(r):
 
 
 def list_sources(org_id="default"):
+    """Saved data sources."""
     with _lock:
-        return [_source_row(r) for r in db().execute("SELECT * FROM sources WHERE org_id=? ORDER BY name", (org_id,)).fetchall()]
+        return [
+            _source_row(r)
+            for r in db().execute("SELECT * FROM sources WHERE org_id=? ORDER BY name", (org_id,)).fetchall()
+        ]
 
 
 def get_source(sid, org_id="default"):
+    """One saved data source, or None."""
     with _lock:
         return _source_row(db().execute("SELECT * FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone())
 
@@ -611,49 +821,75 @@ def save_source(sid, kind, name, target, settings, actor, sealed_secret=None, or
     with _lock:
         if sid is None:
             sid = uuid.uuid4().hex[:10]
-            db().execute("INSERT INTO sources(id, org_id, kind, name, target, settings, secret, enabled, version, "
-                         "created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
-                         (sid, org_id, kind, name, target, json.dumps(settings), sealed_secret or "", actor, now, now))
+            db().execute(
+                "INSERT INTO sources(id, org_id, kind, name, target, settings, secret, enabled, version, "
+                "created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
+                (sid, org_id, kind, name, target, json.dumps(settings), sealed_secret or "", actor, now, now),
+            )
             ver = 1
         else:
             cur = db().execute("SELECT * FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone()
             if not cur:
                 raise AccessError("No such data source.")
             ver = cur["version"] + 1
-            db().execute("UPDATE sources SET name=?, target=?, settings=?, secret=?, version=?, updated_at=? WHERE id=?",
-                         (name, target, json.dumps(settings), cur["secret"] if sealed_secret is None else sealed_secret,
-                          ver, now, sid))
-        db().execute("INSERT INTO source_versions VALUES(?,?,?,?,?,?)",
-                     (sid, ver, json.dumps(settings), int(sealed_secret is not None), actor, now))
+            db().execute(
+                "UPDATE sources SET name=?, target=?, settings=?, secret=?, version=?, updated_at=? WHERE id=?",
+                (
+                    name,
+                    target,
+                    json.dumps(settings),
+                    cur["secret"] if sealed_secret is None else sealed_secret,
+                    ver,
+                    now,
+                    sid,
+                ),
+            )
+        db().execute(
+            "INSERT INTO source_versions VALUES(?,?,?,?,?,?)",
+            (sid, ver, json.dumps(settings), int(sealed_secret is not None), actor, now),
+        )
         db().commit()
     audit(actor, "source.saved", name, f"version {ver}" + (", credential changed" if sealed_secret is not None else ""))
     return sid
 
 
 def set_source_enabled(sid, enabled, actor, org_id="default"):
+    """Enable or disable a data source."""
     _exec("UPDATE sources SET enabled=? WHERE id=? AND org_id=?", (int(enabled), sid, org_id))
     audit(actor, "source.enabled" if enabled else "source.disabled", sid)
 
 
 def grant_on_source(user_id, role, source_id, actor, org_id="default"):
+    """Give a user a role on one source."""
     with _lock:
-        db().execute("INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
-                     "VALUES(?,?,?,'source',?,1,?,?)", (user_id, org_id, role, source_id, actor["name"], time.time()))
+        db().execute(
+            "INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
+            "VALUES(?,?,?,'source',?,1,?,?)",
+            (user_id, org_id, role, source_id, actor["name"], time.time()),
+        )
         db().commit()
     audit(actor["name"], "grant.source", source_id, f"{user_id}: {role}")
 
 
 def revoke_grant(grant_id, actor, org_id="default"):
+    """Remove a source role grant."""
     _exec("UPDATE grants SET active=0 WHERE id=? AND org_id=? AND scope_type!='org'", (grant_id, org_id))
     audit(actor["name"], "grant.revoked", str(grant_id))
 
 
 def source_grants(source_id, org_id="default"):
+    """Role grants on one source."""
     with _lock:
-        return [dict(r) for r in db().execute(
-            "SELECT g.id, g.role, u.name, u.email, u.id AS user_id FROM grants g JOIN users u ON u.id=g.user_id "
-            "WHERE g.scope_type='source' AND g.scope_id=? AND g.active=1 AND g.org_id=? AND u.status='active'",
-            (source_id, org_id)).fetchall()]
+        return [
+            dict(r)
+            for r in db()
+            .execute(
+                "SELECT g.id, g.role, u.name, u.email, u.id AS user_id FROM grants g JOIN users u ON u.id=g.user_id "
+                "WHERE g.scope_type='source' AND g.scope_id=? AND g.active=1 AND g.org_id=? AND u.status='active'",
+                (source_id, org_id),
+            )
+            .fetchall()
+        ]
 
 
 def running_scan(source_id="", label=""):
@@ -662,31 +898,36 @@ def running_scan(source_id="", label=""):
         if source_id:
             r = db().execute("SELECT id FROM scans WHERE source_id=? AND status='running'", (source_id,)).fetchone()
         else:
-            r = db().execute("SELECT id FROM scans WHERE (source_id IS NULL OR source_id='') AND label=? AND status='running'",
-                             (label,)).fetchone()
+            r = (
+                db()
+                .execute(
+                    "SELECT id FROM scans WHERE (source_id IS NULL OR source_id='') AND label=? AND status='running'",
+                    (label,),
+                )
+                .fetchone()
+            )
     return r["id"] if r else None
 
 
 def scans_since(ts, org_id="default"):
+    """Scans started after a Unix time."""
     with _lock:
         return db().execute("SELECT COUNT(*) FROM scans WHERE created_at>=? AND org_id=?", (ts, org_id)).fetchone()[0]
 
 
 def scans_for_source(source_id, limit=10):
+    """Most recent scans of one source."""
     with _lock:
-        return [dict(r) for r in db().execute(
-            "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version, score, scan_mode FROM scans "
-            "WHERE source_id=? ORDER BY created_at DESC LIMIT ?", (source_id, limit)).fetchall()]
-
-
-def add_source_schedule(source_id, label, every_days, owner, org_id="default"):
-    sid = uuid.uuid4().hex[:10]
-    _exec("INSERT INTO schedules(id, repo_url, site_url, label, every_days, next_at, last_scan_id, created_by, created_at, "
-          "org_id, source_id, owner_uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-          (sid, "", "", label, every_days, time.time() + every_days * 86400, None, owner["name"], time.time(), org_id,
-           source_id, owner.get("id") or ""))
-    audit(owner["name"], "schedule.add", label, f"every {every_days} days")
-    return sid
+        return [
+            dict(r)
+            for r in db()
+            .execute(
+                "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version, score, scan_mode FROM scans "
+                "WHERE source_id=? ORDER BY created_at DESC LIMIT ?",
+                (source_id, limit),
+            )
+            .fetchall()
+        ]
 
 
 def scan_by_idem(key):
@@ -703,15 +944,21 @@ def save_review(org, scan_id, instance_id, rule_id, decision, reason, actor):
     now = time.time()
     with _lock, db() as conn:
         if decision == "withdraw":
-            removed = conn.execute("DELETE FROM finding_reviews WHERE org_id=? AND scan_id=? AND instance_id=?",
-                                   (org, scan_id, instance_id))
+            removed = conn.execute(
+                "DELETE FROM finding_reviews WHERE org_id=? AND scan_id=? AND instance_id=?",
+                (org, scan_id, instance_id),
+            )
             if not removed.rowcount:
                 return False
         else:
-            conn.execute("INSERT OR REPLACE INTO finding_reviews VALUES(?,?,?,?,?,?,?,?)",
-                         (org, scan_id, instance_id, rule_id, decision, reason, actor, now))
-        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
-                     (now, actor, "finding.review", f"{scan_id} {rule_id} {instance_id}", f"{decision} {reason}", org))
+            conn.execute(
+                "INSERT OR REPLACE INTO finding_reviews VALUES(?,?,?,?,?,?,?,?)",
+                (org, scan_id, instance_id, rule_id, decision, reason, actor, now),
+            )
+        conn.execute(
+            "INSERT INTO audit VALUES(?,?,?,?,?,?)",
+            (now, actor, "finding.review", f"{scan_id} {rule_id} {instance_id}", f"{decision} {reason}", org),
+        )
     return True
 
 
@@ -722,17 +969,39 @@ def request_resolution(org, scan_id, rule_id, instance_id, kind, reason, evidenc
     """Owner decision 4: an evidence-backed false-positive resolution (one observation) or a justified Not Applicable
     decision (one control on this scan). It earns nothing until a different authorised person approves it."""
     import uuid
+
     rid_ = uuid.uuid4().hex[:12]
     now = time.time()
     with _lock, db() as conn:
-        if conn.execute("SELECT 1 FROM resolutions WHERE org_id=? AND scan_id=? AND rule_id=? AND instance_id=? AND kind=? "
-                        "AND state IN ('pending','approved')", (org, scan_id, rule_id, instance_id or "", kind)).fetchone():
+        if conn.execute(
+            "SELECT 1 FROM resolutions WHERE org_id=? AND scan_id=? AND rule_id=? AND instance_id=? AND kind=? "
+            "AND state IN ('pending','approved')",
+            (org, scan_id, rule_id, instance_id or "", kind),
+        ).fetchone():
             return None
-        conn.execute("INSERT INTO resolutions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                     (rid_, org, scan_id, rule_id, instance_id or "", kind, reason, evidence_ref, basis, actor, now, "", None,
-                      "pending"))
-        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
-                     (now, actor, f"resolution.request", f"{scan_id} {rule_id} {instance_id or '-'}", f"{kind} {rid_}", org))
+        conn.execute(
+            "INSERT INTO resolutions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                rid_,
+                org,
+                scan_id,
+                rule_id,
+                instance_id or "",
+                kind,
+                reason,
+                evidence_ref,
+                basis,
+                actor,
+                now,
+                "",
+                None,
+                "pending",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO audit VALUES(?,?,?,?,?,?)",
+            (now, actor, "resolution.request", f"{scan_id} {rule_id} {instance_id or '-'}", f"{kind} {rid_}", org),
+        )
     return rid_
 
 
@@ -755,20 +1024,36 @@ def decide_resolution(org, res_id, action, actor):
             state = "withdrawn"
         else:
             return "invalid"
-        conn.execute("UPDATE resolutions SET state=?, decided_by=?, decided_at=? WHERE id=?", (state, actor, now, res_id))
-        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)",
-                     (now, actor, f"resolution.{action}", f"{row['scan_id']} {row['rule_id']} {row['instance_id'] or '-'}",
-                      f"{row['kind']} {res_id}", org))
+        conn.execute(
+            "UPDATE resolutions SET state=?, decided_by=?, decided_at=? WHERE id=?", (state, actor, now, res_id)
+        )
+        conn.execute(
+            "INSERT INTO audit VALUES(?,?,?,?,?,?)",
+            (
+                now,
+                actor,
+                f"resolution.{action}",
+                f"{row['scan_id']} {row['rule_id']} {row['instance_id'] or '-'}",
+                f"{row['kind']} {res_id}",
+                org,
+            ),
+        )
     return "ok"
 
 
 def resolutions(scan_id, org="default"):
+    """Finding resolutions recorded for a scan."""
     with _lock:
-        rows = db().execute("SELECT * FROM resolutions WHERE org_id=? AND scan_id=? ORDER BY requested_at", (org, scan_id)).fetchall()
+        rows = (
+            db()
+            .execute("SELECT * FROM resolutions WHERE org_id=? AND scan_id=? ORDER BY requested_at", (org, scan_id))
+            .fetchall()
+        )
     return [dict(r) for r in rows]
 
 
 def reviews(scan_id, org="default"):
+    """Review decisions recorded for a scan."""
     with _lock:
         rows = db().execute("SELECT * FROM finding_reviews WHERE org_id=? AND scan_id=?", (org, scan_id)).fetchall()
     return {r["instance_id"]: {k: r[k] for k in ("decision", "reason", "at")} for r in rows}
@@ -779,28 +1064,41 @@ REGISTER_FIELDS = ("category", "purpose", "basis", "retention", "shared_with", "
 
 
 def register_rows(org_id="default"):
+    """Rows of the data register."""
     rows = db().execute("SELECT * FROM data_register WHERE org_id=? ORDER BY category", (org_id,)).fetchall()
     return [dict(r) for r in rows]
 
 
 def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
+    """Create or update a data-register row and return its ID."""
     import uuid
+
     rid = rid or uuid.uuid4().hex[:12]
     vals = [str(rec.get(k) or "").strip()[:300] for k in REGISTER_FIELDS]
-    _exec("INSERT OR REPLACE INTO data_register(id, org_id, " + ", ".join(REGISTER_FIELDS) +
-          ", updated_by, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)", (rid, org_id, *vals, actor, time.time()))
+    _exec(
+        "INSERT OR REPLACE INTO data_register(id, org_id, "
+        + ", ".join(REGISTER_FIELDS)
+        + ", updated_by, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (rid, org_id, *vals, actor, time.time()),
+    )
     audit(actor, "register.save", rid, vals[0])
     return rid
 
 
 def register_delete(rid: str, actor: str, org_id="default"):
+    """Delete a data-register row."""
     _exec("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
     audit(actor, "register.delete", rid, "")
 
 
 # ---------------------------------------------------------------- policy profile (brief §9)
 def policy_get(org_id="default") -> dict:
-    rows = db().execute("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,)).fetchall()
+    """The current policy profile."""
+    rows = (
+        db()
+        .execute("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
+        .fetchall()
+    )
     out = {}
     for r in rows:
         try:
@@ -817,12 +1115,16 @@ def policy_save(section: str, value, actor: str, org_id="default"):
     raw = json.dumps(value, sort_keys=True)
     with _lock:
         conn = db()
-        old = conn.execute("SELECT value, updated_by, updated_at FROM policy_profile WHERE org_id=? AND section=?",
-                           (org_id, section)).fetchone()
+        old = conn.execute(
+            "SELECT value, updated_by, updated_at FROM policy_profile WHERE org_id=? AND section=?", (org_id, section)
+        ).fetchone()
         if old and old["value"] == raw:
             return False
         if old:
-            conn.execute("INSERT INTO policy_history VALUES(?,?,?,?,?)", (org_id, section, old["value"], old["updated_by"], old["updated_at"]))
+            conn.execute(
+                "INSERT INTO policy_history VALUES(?,?,?,?,?)",
+                (org_id, section, old["value"], old["updated_by"], old["updated_at"]),
+            )
         conn.execute("INSERT OR REPLACE INTO policy_profile VALUES(?,?,?,?,?)", (org_id, section, raw, actor, now))
         conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)", (now, actor, "policy.save", section, "", org_id))
         conn.commit()
@@ -830,27 +1132,43 @@ def policy_save(section: str, value, actor: str, org_id="default"):
 
 
 def policy_history(org_id="default", limit=50):
-    rows = db().execute("SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? "
-                        "ORDER BY updated_at DESC LIMIT ?", (org_id, limit)).fetchall()
+    """Earlier versions of the policy profile, newest first."""
+    rows = (
+        db()
+        .execute(
+            "SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? "
+            "ORDER BY updated_at DESC LIMIT ?",
+            (org_id, limit),
+        )
+        .fetchall()
+    )
     return [dict(r) for r in rows]
 
 
 # ---------------------------------------------------------------- products (brief §6.5)
 def products(org_id="default"):
+    """Products of the organisation."""
     return [dict(r) for r in db().execute("SELECT * FROM products WHERE org_id=? ORDER BY name", (org_id,)).fetchall()]
 
 
 def product_save(name: str, description: str, owner: str, actor: str, org_id="default", pid: str | None = None) -> str:
+    """Create or update a product and return its ID."""
     pid = pid or uuid.uuid4().hex[:10]
-    _exec("INSERT OR REPLACE INTO products VALUES(?,?,?,?,?,?)",
-          (pid, org_id, name.strip()[:120], (description or "").strip()[:300], (owner or "").strip()[:120], time.time()))
+    _exec(
+        "INSERT OR REPLACE INTO products VALUES(?,?,?,?,?,?)",
+        (pid, org_id, name.strip()[:120], (description or "").strip()[:300], (owner or "").strip()[:120], time.time()),
+    )
     audit(actor, "product.save", pid, name[:120])
     return pid
 
 
 def source_meta(sid: str, actor: str, org_id="default", **kw):
     """Owner, team, product and schedule of a saved source (brief §8)."""
-    allowed = {k: str(v or "")[:120] for k, v in kw.items() if k in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid")}
+    allowed = {
+        k: str(v or "")[:120]
+        for k, v in kw.items()
+        if k in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid")
+    }
     if not allowed:
         return
     sets = ", ".join(f"{k}=?" for k in allowed)
@@ -861,12 +1179,20 @@ def source_meta(sid: str, actor: str, org_id="default", **kw):
 def due_sources(now=None, org_id="default"):
     """Saved sources whose daily or weekly rescan is due (brief §8)."""
     now = now or time.time()
-    rows = db().execute("SELECT id FROM sources WHERE org_id=? AND enabled=1 AND every IN ('daily','weekly') "
-                        "AND CAST(COALESCE(NULLIF(next_at,''),'0') AS REAL) <= ?", (org_id, now)).fetchall()
+    rows = (
+        db()
+        .execute(
+            "SELECT id FROM sources WHERE org_id=? AND enabled=1 AND every IN ('daily','weekly') "
+            "AND CAST(COALESCE(NULLIF(next_at,''),'0') AS REAL) <= ?",
+            (org_id, now),
+        )
+        .fetchall()
+    )
     return [r["id"] for r in rows]
 
 
 def org_name(org_id="default") -> str:
+    """Display name of the organisation."""
     r = db().execute("SELECT name FROM orgs WHERE id=?", (org_id,)).fetchone()
     return r["name"] if r else "My organisation"
 
@@ -889,5 +1215,6 @@ def live_add(scan_id: str, item: dict):
 
 
 def live_items(scan_id: str, after: int = 0) -> list:
+    """Live findings of a scan after a sequence number."""
     row = db().execute("SELECT live FROM scans WHERE id=?", (scan_id,)).fetchone()
     return [i for i in json.loads((row["live"] if row else None) or "[]") if i.get("n", 0) > after]

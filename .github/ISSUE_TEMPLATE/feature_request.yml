@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a new check, report or improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: Who needs this and what they cannot do today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+  - type: input
+    id: law
+    attributes:
+      label: Legal reference (for new checks)
+      description: Section of the DPDP Act 2023 and, where one applies, the DPDP Rules 2025.
+      placeholder: "e.g. s.6(4), Rule 3(c)(i)"
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
