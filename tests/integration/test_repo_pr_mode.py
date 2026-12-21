@@ -29,7 +29,7 @@ def git(path, *args):
 
 @pytest.fixture()
 def checkout(tmp_path, monkeypatch):
-    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root: [])
+    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root, **_: [])
     r = tmp_path / "app"
     (r / "app").mkdir(parents=True)
     (r / "app" / "old.py").write_text(
@@ -79,7 +79,7 @@ def test_locations_use_forward_slashes_relative_to_the_repo(checkout, monkeypatc
     absolute folder, user name included."""
     leak = str(checkout / "app" / "new.py").replace("\\", "/")
     monkeypatch.setattr(
-        repo_mod, "run_gitleaks", lambda root: [{"File": leak, "StartLine": 1, "RuleID": "generic-api-key"}]
+        repo_mod, "run_gitleaks", lambda root, **_: [{"File": leak, "StartLine": 1, "RuleID": "generic-api-key"}]
     )
     (checkout / "app" / "package.json").write_text('{"dependencies": {"react-ga": "3.3.1"}}')
     r = run_scan(repo_url=str(checkout), allow_local=True)
@@ -103,7 +103,7 @@ def test_refused_token_falls_back_to_a_public_clone(checkout, monkeypatch):
     public repository (razorpay/razorpay-python, frappe/hrms), shown as "Repository not found"."""
     calls = []
 
-    def fake_clone(url, token, dest):
+    def fake_clone(url, token, dest, **_):
         calls.append(bool(token))
         if token:
             raise repo_mod.ScanError("access")
@@ -115,7 +115,7 @@ def test_refused_token_falls_back_to_a_public_clone(checkout, monkeypatch):
     assert calls == [True, False] and r["stats"]["files_scanned"] == 3
     assert any("refused the access token" in e for e in r["errors"])
 
-    def private_clone(url, token, dest):
+    def private_clone(url, token, dest, **_):
         raise repo_mod.ScanError("access")
 
     monkeypatch.setattr(repo_mod, "clone", private_clone)

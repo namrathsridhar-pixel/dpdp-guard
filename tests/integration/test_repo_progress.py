@@ -9,7 +9,7 @@ def test_file_progress_and_concurrent_credential_check(tmp_path, monkeypatch):
     details, stages, outcomes = [], [], {}
     (tmp_path / "private-name.ts").write_text("const email = request.body.email")
 
-    def check(root):
+    def check(root, **_):
         started.set()
         assert analyzed.wait(5)
         assert root.is_dir()
@@ -36,7 +36,7 @@ def test_file_progress_and_concurrent_credential_check(tmp_path, monkeypatch):
 
 def test_missing_credential_scan_is_visible(tmp_path, monkeypatch):
     (tmp_path / "main.ts").write_text("const x = 1")
-    monkeypatch.setattr(repo, "run_gitleaks", lambda root: None)
+    monkeypatch.setattr(repo, "run_gitleaks", lambda root, **_: None)
     outcomes = {}
     result = report.run_scan(str(tmp_path), allow_local=True, outcome=outcomes.__setitem__)
     assert outcomes[report.REPO_STEPS[2]] == "partial"

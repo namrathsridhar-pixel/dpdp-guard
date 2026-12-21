@@ -6,10 +6,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -63,6 +66,7 @@ SKIP_DIRS = {
     "site-packages",
 }
 MAX_FILE = 1_000_000
+SKIP_SUFFIXES = (".min.js", "lock.json")  # minified bundles and lock files: generated, not written
 MAX_PER_RULE = 50
 MAX_FILES = 20000
 MAX_REPO_MB = int(os.environ.get("DPDP_MAX_REPO_MB", "500"))
@@ -224,8 +228,9 @@ def _git_failure(stderr):
     return "download"
 
 
-def clone(url: str, token: str | None, dest: str) -> None:
-    """Shallow-clone a repository into dest; the token is used for this call only and never stored."""
+def clone(url: str, token: str | None, dest: str, timeout_s: float = 180) -> None:
+    """Shallow-clone a repository into dest within timeout_s; the token is used for this call only and never stored.
+    Files over 1 MB are left on the server until the checkout needs them (the scan never reads them)."""
     u = urlparse(url.strip())
     if u.scheme != "https" or not u.netloc:
         raise ScanError("url")
@@ -241,7 +246,7 @@ def clone(url: str, token: str | None, dest: str) -> None:
             GIT_CONFIG_VALUE_0="Authorization: Basic " + value,
         )
     env["GCM_INTERACTIVE"] = "never"
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + timeout_s
     for attempt in range(2):
         cmd = ["git", "-c", "core.longpaths=true"]
         if attempt:
@@ -251,7 +256,7 @@ def clone(url: str, token: str | None, dest: str) -> None:
             raise ScanError("timeout")
         try:
             p = subprocess.run(
-                cmd + ["clone", "--depth", "1", "--no-tags", "--quiet", url.strip(), dest],
+                cmd + ["clone", "--depth", "1", "--filter=blob:limit=1m", "--no-tags", "--quiet", url.strip(), dest],
                 capture_output=True,
                 text=True,
                 errors="replace",
@@ -387,19 +392,40 @@ def select_files(root: Path, max_files: int | None, only: set[str] | None = None
     return files[:max_files], len(files) - max_files
 
 
-def iter_files(root: Path):
-    """Yield source files to scan, skipping ignored folders, symbolic links and files over the size limit."""
-    n = 0
-    for dp, dns, fns in os.walk(root):
+def _walk(top: str):
+    """os.walk order (a folder's files, then its subfolders in listing order), but each entry's link status and
+    size come from the folder listing itself: on Windows that saves two system calls per file."""
+    try:
+        with os.scandir(top) as it:
+            entries = list(it)
+    except OSError:
+        return
+    dirs, files = [], []
+    for e in entries:
+        try:
+            (dirs if e.is_dir() else files).append(e)
+        except OSError:
+            files.append(e)
+    yield top, dirs, files
+    for d in dirs:
         # Never follow links out of the scan root (symlinked folders or files are skipped)
-        dns[:] = [d for d in dns if d not in SKIP_DIRS and not (Path(dp) / d).is_symlink()]
-        for fn in fns:
-            p = Path(dp) / fn
-            if p.is_symlink():
+        if d.name not in SKIP_DIRS and not d.is_symlink():
+            yield from _walk(d.path)
+
+
+def iter_files(root: Path):
+    """Yield source files to scan, skipping ignored folders, symbolic links, minified bundles, lock files and files
+    over the size limit."""
+    n = 0
+    for dp, _dirs, entries in _walk(str(root)):
+        for e in entries:
+            fn = e.name
+            if e.is_symlink():
                 continue
-            if (p.suffix.lower() in SRC_EXT or fn.startswith(".env")) and not fn.endswith((".min.js", "lock.json")):
+            p = Path(dp) / fn
+            if (p.suffix.lower() in SRC_EXT or fn.startswith(".env")) and not fn.endswith(SKIP_SUFFIXES):
                 try:
-                    if p.stat().st_size <= MAX_FILE:
+                    if e.stat(follow_symlinks=False).st_size <= MAX_FILE:
                         n += 1
                         if n > MAX_FILES:
                             return
@@ -408,8 +434,9 @@ def iter_files(root: Path):
                     pass
 
 
-def run_gitleaks(root: Path):
-    """Run Gitleaks with --redact if it is installed; None when it is not."""
+def run_gitleaks(root: Path, timeout_s: float = 300):
+    """Run Gitleaks with --redact if it is installed; None when it is not or it fails. TimeoutError when it does not
+    finish within its share of the scan time: secrets are then Not checked, never passed."""
     if not shutil.which("gitleaks"):
         return None
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
@@ -432,11 +459,13 @@ def run_gitleaks(root: Path):
                 "json",
             ],
             capture_output=True,
-            timeout=300,
+            timeout=timeout_s,
         )
         if res.returncode != 0:  # with --exit-code 0, any non-zero exit means the tool itself failed
             return None
         return json.loads(Path(out).read_text(encoding="utf-8") or "[]")
+    except subprocess.TimeoutExpired:
+        raise TimeoutError from None
     except Exception:
         return None
     finally:
@@ -457,6 +486,7 @@ def _rel(root, f) -> str:
         return s[len(r) :] if s.lower().startswith(r.lower()) else p.name
 
 
+@lru_cache(maxsize=65536)
 def _location(value):
     if re.search(r"[?#@]|[A-Za-z0-9_-]{32,}|(?:token|password|secret|session)=", value, re.I):
         return "[redacted]"
@@ -531,6 +561,223 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     return out, True
 
 
+CONTROL_KEYS = ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate")
+PARALLEL_MIN = 300  # files: below this, starting worker processes costs more than it saves
+
+
+@lru_cache(maxsize=1)
+def _file_rules():
+    rp = rulepack.load()
+    pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
+    return pat, Classifier(rp["pii"])
+
+
+def _workers(n_files: int) -> int:
+    """Worker processes for reading n files: DPDP_REPO_WORKERS (default: up to 4 processor cores; 1 switches it off)."""
+    if n_files < PARALLEL_MIN:
+        return 1
+    try:
+        want = int(os.environ.get("DPDP_REPO_WORKERS", "0"))
+    except ValueError:
+        want = 0
+    return max(1, want if want > 0 else min(4, os.cpu_count() or 1))
+
+
+def _file_results(root: Path, files: list[Path]):
+    """(path, result) for each file, in file order. A big checkout is read by worker processes; each result is plain
+    data, so the scan's findings are identical either way. Unstarted work is cancelled when the reader stops early."""
+    workers = _workers(len(files))
+    if workers < 2:
+        for p in files:
+            yield p, _analyse_file(root, p)
+        return
+    # Separate `python -m` worker processes rather than multiprocessing: on Windows multiprocessing re-runs the
+    # calling script in every worker. Worker k reads files k, k+W, k+2W...; reading the workers in turn restores
+    # file order. Paths go over stdin, never in process arguments.
+    procs = []
+    try:
+        for k in range(workers):
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "dpdp_guard.scanners.repo_worker"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+            )
+            procs.append(proc)
+            assert proc.stdin is not None
+            proc.stdin.write(json.dumps({"root": str(root), "files": [str(p) for p in files[k::workers]]}))
+            proc.stdin.close()
+        for i, p in enumerate(files):
+            stream = procs[i % workers].stdout
+            assert stream is not None
+            line = stream.readline()
+            if not line:
+                raise RuntimeError("A file-reading worker stopped before it finished")
+            res = json.loads(line)
+            if res and "error" in res and "path" not in res:
+                raise RuntimeError(f"A file could not be analysed ({res['error']})")
+            yield p, res
+    finally:
+        for proc in procs:  # stops unfinished work when the reader stops early (time limit) or fails
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+
+
+def _analyse_file(root: Path, p: Path) -> dict | None:
+    """Everything one file contributes to a repository scan, in reading order; None if it cannot be read.
+    Runs in the scan's process or in a worker process. Identifier values are masked here and never returned."""
+    pat, clf = _file_rules()
+    rel = p.relative_to(root).as_posix()
+    try:
+        lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return None
+    out = {"path": rel}
+    sample = is_sample(rel)  # tests, mocks, fixtures, examples, docs: no inventory, controls or routes from here
+    rel = _location(rel)
+    adds, found_at, routes, flows = [], {}, [], []
+    inventory: dict = {}
+    parsed: dict = {}
+    framework_at = None
+    checked_lines = 0
+
+    def add(rule, evidence, confidence=None):
+        adds.append((rule, evidence, confidence))
+
+    is_code = p.suffix.lower() not in {".json", ".xml"}
+    py_ast = False
+    tree = None
+    if is_code and syntax.supported(p.suffix):
+        tree = syntax.analyse(p.suffix, "\n".join(lines), clf.classify)
+        lang = tree["language"]
+        parsed[lang] = parsed.get(lang, 0) + 1
+        for h in tree["logs"]:
+            add(
+                "CODE-SEC-002",
+                {
+                    "file": rel,
+                    "line": h["line"],
+                    "snippet": "Logging call passes " + ", ".join(h["categories"]) + " (syntax tree)",
+                    "categories": h["categories"],
+                },
+            )
+        for h in tree["hashes"]:
+            if h["password"] or h["categories"]:
+                add(
+                    "CODE-SEC-004",
+                    {
+                        "file": rel,
+                        "line": h["line"],
+                        "categories": h["categories"],
+                        "snippet": f"{h['callee']} on {'a password' if h['direct'] else 'data in a function handling personal fields'} (syntax tree)",
+                    },
+                    confidence="Confirmed" if h["direct"] and syntax.PROMOTED.get("CODE-SEC-004") else None,
+                )
+        for r in tree["routes"] if not sample else ():
+            routes.append((r["text"], f"{rel}:{r['line']}"))
+            framework_at = framework_at or f"{rel}:{r['line']}"
+        for f in tree["flows"]:
+            flows.append({**f, "file": rel, "_sample": sample})
+    if p.suffix.lower() == ".py":
+        hits, py_ast = python_log_findings("\n".join(lines), clf.classify)
+        parsed["python"] = parsed.get("python", 0) + int(py_ast)
+        parsed["python_failed"] = parsed.get("python_failed", 0) + int(not py_ast)
+        for ln, lcats in hits:
+            add(
+                "CODE-SEC-002",
+                {
+                    "file": rel,
+                    "line": ln,
+                    "snippet": "Logging call passes " + ", ".join(lcats) + " (syntax tree)",
+                    "categories": lcats,
+                },
+            )
+            flows.append(
+                {
+                    "line": ln,
+                    "field": lcats[0].lower(),
+                    "category": lcats[0],
+                    "sink": "log",
+                    "call": "logging",
+                    "file": rel,
+                    "_sample": sample,
+                }
+            )
+        for f in syntax.python_flows("\n".join(lines), clf.classify):
+            flows.append({**f, "file": rel, "_sample": sample})
+    for i, line in enumerate(lines, 1):
+        if len(line) > 1000:
+            continue
+        if line.strip():
+            checked_lines += 1
+        code = code_only(line) if is_code else line
+        for k in CONTROL_KEYS:
+            if not sample and k not in found_at and (m := pat[k].search(code)):
+                found_at[k] = f"{rel}:{i} (matches '{m.group(0)[:40]}')"
+        cats = set()
+        if is_code and not sample:
+            for tok in set(TOKEN.findall(code)):
+                c = clf.classify(tok)
+                if c:
+                    cats.add(c)
+                    inv = inventory.setdefault(c, [0, set()])
+                    inv[0] += 1
+                    inv[1].add(_location(tok))
+        ev = {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"}
+        if is_code and not py_ast and tree is None and pat["log_calls"].search(line):
+            stmt, j = line, i
+            while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
+                stmt += " " + lines[j].strip()
+                j += 1
+            lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := clf.classify(t))}
+            if lcats:
+                add(
+                    "CODE-SEC-002",
+                    {
+                        "file": rel,
+                        "line": i,
+                        "snippet": "Logging call references " + ", ".join(sorted(lcats)),
+                        "categories": sorted(lcats),
+                    },
+                )
+        if tree is None and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
+            add("CODE-SEC-004", ev)
+        for cat, val in find_identifiers(line):
+            add(
+                "CODE-SEC-001",
+                {
+                    **ev,
+                    "snippet": f"Validated {cat} pattern (masked)",
+                    "categories": [cat],
+                    "value": mask_value(val),
+                },
+            )
+        framework = not sample and is_code and bool(pat["route_def"].search(line) or ROUTE_FRAMEWORK.search(line))
+        if framework and not framework_at:
+            framework_at = f"{rel}:{i}"
+        if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I)):
+            routes.append((line + " " + " ".join(lines[i : i + 2]), f"{rel}:{i}"))
+    out.update(
+        rel=rel,
+        sample=sample,
+        lines=len(lines),
+        checked=checked_lines,
+        parsed=parsed,
+        adds=adds,
+        found=found_at,
+        inventory={c: (n, sorted(fields)) for c, (n, fields) in inventory.items()},
+        routes=routes,
+        framework_at=framework_at,
+        flows=flows,
+    )
+    return out
+
+
 def scan_path(
     root: Path,
     progress=lambda m: None,
@@ -542,16 +789,15 @@ def scan_path(
     """Scan a local folder and return the repository results."""
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
+    # Gitleaks runs beside the file analysis and gets the same share of the time: both stop at the deadline.
     with ThreadPoolExecutor(max_workers=1) as pool:
-        secrets = pool.submit(run_gitleaks, root)
+        secrets = pool.submit(run_gitleaks, root, timeout_s=min(300, time_budget_s or 300))
         return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint)
 
 
 def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint=""):
     rp = rulepack.load()
-    pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
-    clf = Classifier(rp["pii"])
     meta = rp["pii"]["categories"]
 
     signals = defaultdict(list)
@@ -598,145 +844,44 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     t0 = time.monotonic()
     timed_out = False
     next_update = t0
-    for index, p in enumerate(selected, 1):
-        now = time.monotonic()
-        if time_budget_s and now - t0 > time_budget_s:
-            timed_out = True
-            break
-        if now >= next_update:
-            progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
-            next_update = now + 1
-        rel = p.relative_to(root).as_posix()
-        try:
-            lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        paths.append(rel)
-        sample = is_sample(rel)  # tests, mocks, fixtures, examples, docs: no inventory, controls or routes from here
-        rel = _location(rel)
-        current.update(rel=rel, sample=sample)
-        files_scanned += 1
-        loc += len(lines)
-        is_code = p.suffix.lower() not in {".json", ".xml"}
-        py_ast = False
-        tree = None
-        if is_code and syntax.supported(p.suffix):
-            tree = syntax.analyse(p.suffix, "\n".join(lines), clf.classify)
-            lang = tree["language"]
-            parsed[lang] = parsed.get(lang, 0) + 1
-            for h in tree["logs"]:
-                add(
-                    "CODE-SEC-002",
-                    {
-                        "file": rel,
-                        "line": h["line"],
-                        "snippet": "Logging call passes " + ", ".join(h["categories"]) + " (syntax tree)",
-                        "categories": h["categories"],
-                    },
-                )
-            for h in tree["hashes"]:
-                if h["password"] or h["categories"]:
-                    add(
-                        "CODE-SEC-004",
-                        {
-                            "file": rel,
-                            "line": h["line"],
-                            "categories": h["categories"],
-                            "snippet": f"{h['callee']} on {'a password' if h['direct'] else 'data in a function handling personal fields'} (syntax tree)",
-                        },
-                        confidence="Confirmed" if h["direct"] and syntax.PROMOTED.get("CODE-SEC-004") else None,
-                    )
-            for r in tree["routes"] if not sample else ():
-                route_ctx.append(r["text"])
-                route_at.append(f"{rel}:{r['line']}")
-                found["routes"] = True
-                framework_at = framework_at or f"{rel}:{r['line']}"
-            for f in tree["flows"]:
-                flows.append({**f, "file": rel, "_sample": sample})
-        if p.suffix.lower() == ".py":
-            hits, py_ast = python_log_findings("\n".join(lines), clf.classify)
-            parsed["python"] += int(py_ast)
-            parsed["python_failed"] += int(not py_ast)
-            for ln, lcats in hits:
-                add(
-                    "CODE-SEC-002",
-                    {
-                        "file": rel,
-                        "line": ln,
-                        "snippet": "Logging call passes " + ", ".join(lcats) + " (syntax tree)",
-                        "categories": lcats,
-                    },
-                )
-                flows.append(
-                    {
-                        "line": ln,
-                        "field": lcats[0].lower(),
-                        "category": lcats[0],
-                        "sink": "log",
-                        "call": "logging",
-                        "file": rel,
-                        "_sample": sample,
-                    }
-                )
-            for f in syntax.python_flows("\n".join(lines), clf.classify):
-                flows.append({**f, "file": rel, "_sample": sample})
-        for i, line in enumerate(lines, 1):
-            if len(line) > 1000:
+    with closing(_file_results(root, selected)) as results:
+        for index, (_p, res) in enumerate(results, 1):
+            now = time.monotonic()
+            if time_budget_s and now - t0 > time_budget_s:
+                timed_out = True
+                break
+            if now >= next_update:
+                progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
+                next_update = now + 1
+            if res is None:  # unreadable file
                 continue
-            if line.strip():
-                checked_lines += 1
-            code = code_only(line) if is_code else line
-            for k in ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate"):
-                if not sample and not found[k] and (m := pat[k].search(code)):
+            # Replay what the file contributed, in the order the file was read: results match a one-by-one read.
+            paths.append(res["path"])
+            rel = res["rel"]
+            current.update(rel=rel, sample=res["sample"])
+            files_scanned += 1
+            loc += res["lines"]
+            checked_lines += res["checked"]
+            for k, v in res["parsed"].items():
+                parsed[k] = parsed.get(k, 0) + v
+            for rule, evidence, confidence in res["adds"]:
+                add(rule, evidence, confidence)
+            for k, at in res["found"].items():
+                if not found[k]:
                     found[k] = True
-                    found_at[k] = f"{rel}:{i} (matches '{m.group(0)[:40]}')"
-            cats = set()
-            if is_code and not sample:
-                for tok in set(TOKEN.findall(code)):
-                    c = clf.classify(tok)
-                    if c:
-                        cats.add(c)
-                        inv = inventory[c]
-                        inv["count"] += 1
-                        inv["fields"].add(_location(tok))
-                        if len(inv["files"]) < 5:
-                            inv["files"].add(rel)
-            ev = {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"}
-            if is_code and not py_ast and tree is None and pat["log_calls"].search(line):
-                stmt, j = line, i
-                while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
-                    stmt += " " + lines[j].strip()
-                    j += 1
-                lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := clf.classify(t))}
-                if lcats:
-                    add(
-                        "CODE-SEC-002",
-                        {
-                            "file": rel,
-                            "line": i,
-                            "snippet": "Logging call references " + ", ".join(sorted(lcats)),
-                            "categories": sorted(lcats),
-                        },
-                    )
-            if tree is None and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
-                add("CODE-SEC-004", ev)
-            for cat, val in find_identifiers(line):
-                add(
-                    "CODE-SEC-001",
-                    {
-                        **ev,
-                        "snippet": f"Validated {cat} pattern (masked)",
-                        "categories": [cat],
-                        "value": mask_value(val),
-                    },
-                )
-            framework = not sample and is_code and bool(pat["route_def"].search(line) or ROUTE_FRAMEWORK.search(line))
-            if framework and not framework_at:
-                framework_at = f"{rel}:{i}"
-            if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I)):
-                route_ctx.append(line + " " + " ".join(lines[i : i + 2]))
-                route_at.append(f"{rel}:{i}")
+                    found_at[k] = at
+            for c, (n, fields) in res["inventory"].items():
+                inv = inventory[c]
+                inv["count"] += n
+                inv["fields"].update(fields)
+                if len(inv["files"]) < 5:
+                    inv["files"].add(rel)
+            for text, at in res["routes"]:
+                route_ctx.append(text)
+                route_at.append(at)
                 found["routes"] = True
+            framework_at = framework_at or res["framework_at"]
+            flows += res["flows"]
 
     seen_flow = set()
     # test code does not show how production data moves
@@ -758,10 +903,14 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     progress("Reviewing repository controls")
     if not secrets.done():
         progress(f"{files_scanned:,} files analyzed · Finishing the credential check")
-    leaks = secrets.result()
+    try:
+        leaks = secrets.result()
+        why = "Gitleaks not available or failed - secret scanning skipped"
+    except TimeoutError:
+        leaks, why = None, "Gitleaks stopped at its time limit - secret scanning not checked"
     if leaks is None:
         skipped.add("CODE-SEC-003")
-        errors.append("Gitleaks not available or failed - secret scanning skipped")
+        errors.append(why)
     else:
         for l in leaks:
             where = _rel(root, l.get("File", ""))
@@ -952,6 +1101,22 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     }
 
 
+def _copy_tree(src: str, dest: str) -> None:
+    """Snapshot a local folder: the same files as shutil.copytree (links kept as links, skipped folders left out),
+    with up to 8 files copied at once. On Windows, creating files one at a time is most of a local scan's time."""
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        copies = []
+        shutil.copytree(
+            src,
+            dest,
+            symlinks=True,
+            ignore=shutil.ignore_patterns(*SKIP_DIRS),
+            copy_function=lambda s, d: copies.append(pool.submit(shutil.copy2, s, d)),
+        )
+        for c in copies:
+            c.result()  # a file that could not be copied fails the scan, as before
+
+
 def scan_repo(
     url: str,
     token: str | None = None,
@@ -967,15 +1132,18 @@ def scan_repo(
         if not (allow_local and os.path.isdir(url)):
             raise ValueError("--changed-since works on a local checkout (the CI working copy)")
         only = changed_files(url, changed_since)
+    started = time.monotonic()
+    # One deadline for the whole scan: the clone may use up to two thirds of it, the reading gets what is left.
+    clone_s = min(180, max(15, (time_budget_s or 270) * 2 // 3))
     tmp = tempfile.mkdtemp(prefix="dpdp-repo-")
     try:
         dest = os.path.join(tmp, "repo")
         if allow_local and os.path.isdir(url):  # local path (CLI / tests only, never from the web app)
-            shutil.copytree(url, dest, symlinks=True, ignore=shutil.ignore_patterns(*SKIP_DIRS))
+            _copy_tree(url, dest)
         else:
             token_refused = False
             try:
-                clone(url, token, dest)
+                clone(url, token, dest, timeout_s=clone_s)
             except ScanError as e:
                 # GitHub answers 401 to an expired, revoked or out-of-scope token even for a public repository,
                 # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
@@ -983,7 +1151,7 @@ def scan_repo(
                     raise
                 shutil.rmtree(dest, ignore_errors=True)
                 try:
-                    clone(url, None, dest)
+                    clone(url, None, dest, timeout_s=max(5, clone_s - (time.monotonic() - started)))
                 except ScanError as again:
                     if again.reason == ScanError.reasons["access"]:
                         raise ScanError("token") from None
@@ -992,7 +1160,8 @@ def scan_repo(
         check_size(Path(dest))
         progress("Reading code files")
         name = urlparse(url).path.rstrip("/").removesuffix(".git").split("/")[-1] if "://" in url else Path(url).name
-        result = scan_path(Path(dest), progress, max_files, time_budget_s, only, name)
+        left = max(5, int(time_budget_s - (time.monotonic() - started))) if time_budget_s else None
+        result = scan_path(Path(dest), progress, max_files, left, only, name)
         if only is not None:
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
             result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase

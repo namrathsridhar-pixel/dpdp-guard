@@ -132,7 +132,7 @@ def _child(kind, target, mode):
     from dpdp_guard import report
     from dpdp_guard.scanners import repo as repo_mod
 
-    repo_mod.run_gitleaks = lambda root: []
+    repo_mod.run_gitleaks = lambda root, **_: []
     queries = {"n": 0}
     if kind == "db":
         import sqlalchemy

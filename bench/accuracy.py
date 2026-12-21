@@ -45,9 +45,11 @@ def run_one(sc, mode="standard"):
             from dpdp_guard.scanners import repo as repo_mod
 
             orig = repo_mod.run_gitleaks
-            repo_mod.run_gitleaks = lambda scanned: [  # as Gitleaks reports them: paths under the folder it scanned
-                {"File": str(Path(scanned) / f), "StartLine": 1, "RuleID": "generic-api-key"} for f in sc.gitleaks
-            ]
+            repo_mod.run_gitleaks = (
+                lambda scanned, **_: [  # as Gitleaks reports them: paths under the folder it scanned
+                    {"File": str(Path(scanned) / f), "StartLine": 1, "RuleID": "generic-api-key"} for f in sc.gitleaks
+                ]
+            )
             try:
                 r = report.run_scan(str(root), allow_local=True, mode=mode)
             finally:

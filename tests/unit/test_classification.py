@@ -146,13 +146,13 @@ def test_empty_samples_and_unreadable_tools(tmp_path, monkeypatch):
     assert r["rule_status"]["DB-SEC-001"] == "NOT_EVALUATED"
     assert report.exit_code(r, "CRITICAL") == 2
     (tmp_path / "test.py").write_text("")
-    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: None)
+    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root, **_: None)
     r = report.run_scan(str(tmp_path), allow_local=True)
     assert provisional(r) and r["rule_status"]["CODE-SEC-003"] == "NOT_EVALUATED"
 
 
 def test_repository_comment_cannot_earn_or_lose_points(tmp_path, monkeypatch):
-    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root: [])
+    monkeypatch.setattr("dpdp_guard.scanners.repo.run_gitleaks", lambda root, **_: [])
     scores = []
     for comment in ("", " # consent"):
         (tmp_path / "checkout.py").write_text("email = None" + comment + '\nlogger.info("privateMarker", email)')

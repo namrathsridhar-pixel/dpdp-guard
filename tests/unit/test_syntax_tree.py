@@ -50,7 +50,7 @@ func h() { http.HandleFunc("/me/data", summary); log.Printf("otp %s", phoneNumbe
 
 @pytest.fixture()
 def project(tmp_path, monkeypatch):
-    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root: [])
+    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root, **_: [])
     (tmp_path / "web").mkdir()
     (tmp_path / "web" / "auth.js").write_text(
         "const crypto = require('crypto');\nfunction save(password) { return crypto.createHash('md5').update(password).digest('hex'); }\n"

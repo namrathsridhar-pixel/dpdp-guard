@@ -126,6 +126,8 @@ SKIP_EXT = (
     ".nupkg",
 )
 UNSUPPORTED_DOC = (".pdf",)
+SKIPPED_MEDIA = {"image", "media", "font"}  # first-party only, see Collector._context
+JOURNEY_MIN_S = 10  # a consent journey loads the home page up to three times; it does not start with less time left
 
 
 def limits() -> dict:
@@ -601,6 +603,11 @@ class Collector:
                 }
             )
             pending[req] = rec["requests"][-1]
+            # The site's own pictures, video and fonts carry no consent or tracking evidence and only slow the
+            # crawl, so they are recorded and then not downloaded. Other hosts load as before: whether a known
+            # service "loaded" or "was requested" is evidence.
+            if req.resource_type in SKIPPED_MEDIA and rec["requests"][-1]["host"] in self.approved:
+                return route.abort()
             return route.continue_()
 
         ctx.route("**/*", guard)
@@ -684,13 +691,15 @@ class Collector:
             "error": None,
             "error_kind": None,
         }
-        if time.monotonic() > self.deadline:
+        left_ms = int((self.deadline - time.monotonic()) * 1000)
+        if left_ms < 1000:
             o.update(error="Time budget reached before this page", error_kind="budget")
             return o
+        timeout_ms = min(self.lim["page_timeout_ms"], left_ms)  # no page runs past the scan's deadline
         try:
-            resp = page.goto(url, wait_until="load", timeout=self.lim["page_timeout_ms"])
+            resp = page.goto(url, wait_until="load", timeout=timeout_ms)
             try:
-                page.wait_for_load_state("networkidle", timeout=min(6000, self.lim["page_timeout_ms"]))
+                page.wait_for_load_state("networkidle", timeout=min(6000, timeout_ms))
             except Exception:
                 pass
             page.wait_for_timeout(600)
@@ -894,6 +903,8 @@ class Collector:
                 link = queue[i]
                 if i >= budget or time.monotonic() > self.deadline - self.reserve_s:
                     self.obs["scope"]["omitted"].append(safe_url(link["href"]))  # skipped, not failed
+                    if i < budget:  # left out by the time limit, not the page limit: the run is Partly checked
+                        self.obs["scope"]["time_cut"] = self.obs["scope"].get("time_cut", 0) + 1
                     i += 1
                     continue
                 self.progress(f"Inspecting {i + 2} of {min(self.page_limit, 1 + len(queue))} allowed pages")
@@ -1023,7 +1034,7 @@ class Collector:
         self.progress(f"Testing {name.title()} on the homepage")
         j = {"state": "stopped", "reason": "", "control": None, "services": [], "requests": 0}
         self.obs["journeys"][name] = j
-        if time.monotonic() > self.deadline:
+        if time.monotonic() > self.deadline - JOURNEY_MIN_S:
             j.update(state="not_run", reason="Time budget reached")
             return
         ctx, rec = self._context(browser, name)
@@ -1118,7 +1129,7 @@ class Collector:
         self.obs["journeys"]["withdraw"] = j
         if not self.run_accept:
             return j.update(state="not_run", reason="Withdrawal needs the approved Accept journey")
-        if time.monotonic() > self.deadline:
+        if time.monotonic() > self.deadline - JOURNEY_MIN_S:
             return j.update(state="not_run", reason="Time budget reached")
         self.progress("Testing consent withdrawal on the homepage")
         ctx, rec = self._context(browser, "withdraw")
@@ -1172,7 +1183,7 @@ class Collector:
         self.progress("Testing the preferences panel")
         j = {"state": "stopped", "reason": "", "control": None, "categories": [], "saved": False, "services": []}
         self.obs["journeys"]["preferences"] = j
-        if time.monotonic() > self.deadline:
+        if time.monotonic() > self.deadline - JOURNEY_MIN_S:
             j.update(state="not_run", reason="Time budget reached")
             return
         ctx, rec = self._context(browser, "preferences")
@@ -1273,9 +1284,13 @@ def run_state(obs: dict) -> tuple[str, str]:
         gaps.append(
             f"{len(failed)} required page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})"
         )
+    if obs.get("scope", {}).get("time_cut"):  # the time limit, not the page limit, left found pages unvisited
+        gaps.append(f"Time limit reached: {obs['scope']['time_cut']} page(s) found were not visited")
     for name, j in obs.get("journeys", {}).items():
         if j.get("state") == "error":
             gaps.append(f"{name.replace('_', ' ')} journey failed: {j.get('reason')}")
+        elif j.get("state") == "not_run" and j.get("reason") == "Time budget reached":
+            gaps.append(f"Time limit reached before the {name.replace('_', ' ')} journey")
     if gaps:
         return "Partial", "; ".join(gaps)
     return "Completed", ""
