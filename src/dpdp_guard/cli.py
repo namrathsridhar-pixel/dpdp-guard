@@ -9,6 +9,15 @@ from pathlib import Path
 from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
 
 
+def _printable_stdout():
+    """Never crash on a character the console or a redirected file cannot encode (Windows code pages): print a
+    replacement character instead."""
+    try:
+        sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
+    except (AttributeError, ValueError):
+        pass
+
+
 def main():
     """Command-line entry point: `dpdp-guard scan ...`."""
     ap = argparse.ArgumentParser(prog="dpdp-guard")
@@ -79,6 +88,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "demo":
         from .demo import seed
+
+        _printable_stdout()
 
         res = seed(reset=a.reset, website=not a.no_website, demo_data=a.demo_data)
         sys.exit(0 if res else 1)
