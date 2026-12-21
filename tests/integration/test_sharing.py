@@ -23,6 +23,7 @@ OBS = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_go
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("DPDP_SINGLE_USER", "0")  # sharing is between roles; single-user mode hides it (v3)
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
     from fastapi.testclient import TestClient
 

@@ -92,6 +92,8 @@ env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()
 env.globals["web_cap"] = _web_limits()["page_cap"]
 env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
+# one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
+env.globals["one_owner"] = SINGLE_USER
 
 
 @app.middleware("http")

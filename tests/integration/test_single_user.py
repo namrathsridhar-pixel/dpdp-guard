@@ -56,3 +56,26 @@ def test_actions_are_audited_as_owner(owner_app):
     )
     actors = {e["actor"] for e in storage.audit_log()}
     assert "Owner" in actors
+
+
+def test_reports_show_no_sharing_with_viewers(owner_app, monkeypatch):
+    """One Owner and no viewers: the "Shared with viewers" label and the Share / Stop sharing button are hidden.
+    With DPDP_SINGLE_USER=0 they are there (tests/integration/test_sharing.py)."""
+    import copy
+    import json
+    from pathlib import Path
+
+    from dpdp_guard import report
+    from dpdp_guard.scanners.website import build_result
+
+    c, storage, _ = owner_app
+    obs = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text("utf-8"))
+    monkeypatch.setattr(report, "scan_website", lambda *a: build_result(copy.deepcopy(obs), "fixture"))
+    r = report.run_scan(site_url="https://acme.example/")
+    storage.create_scan("s1", "", "https://acme.example/", "s1", scan_type="org")
+    storage.update_scan("s1", status="done", step="Done", report=r)
+    storage.set_shared("s1", True)  # even a report shared earlier (with roles on) shows no sharing label
+    page = c.get("/scan/s1").text
+    assert "Shared with viewers" not in page and "Share with viewers" not in page
+    assert "Stop sharing with viewers" not in page and 'action="/scan/s1/share"' not in page
+    assert "10 areas" in page or "of 10" in page  # the report itself is there
