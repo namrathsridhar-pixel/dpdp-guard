@@ -2,6 +2,7 @@
 one-by-one read. Local synthetic files only."""
 
 import json
+import os
 
 import pytest
 
@@ -126,3 +127,51 @@ def test_workers_never_rerun_the_calling_script(tmp_path):
     out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=300).stdout
     assert out.count("START") == 1
     assert "FILES 121" in out
+
+
+def _without_worker_note(result):
+    result = json.loads(_plain(result))
+    result["stats"].pop("worker_notes", None)
+    return result
+
+
+@pytest.mark.parametrize("which", ["every", "one"])
+def test_a_broken_worker_never_fails_the_scan(tmp_path, monkeypatch, which):
+    """A worker that exits at once (wrong installed copy, missing module) or cannot start: its files are read in the
+    scan's own process, the findings equal a serial read, and stats carry one note with no file names."""
+    import subprocess
+
+    _tree(tmp_path, n=20)
+    monkeypatch.setattr(repo_mod, "run_gitleaks", lambda root, **_: [])
+    monkeypatch.setenv("DPDP_REPO_WORKERS", "1")
+    serial = repo_mod.scan_path(tmp_path)
+    monkeypatch.setenv("DPDP_REPO_WORKERS", "2")
+    monkeypatch.setattr(repo_mod, "PARALLEL_MIN", 10)
+    real_popen, calls = subprocess.Popen, []
+
+    def popen(cmd, **kw):
+        calls.append(kw.get("env", {}).get("PYTHONPATH", ""))
+        if which == "one" and len(calls) == 2:
+            raise OSError("cannot start")  # the second worker never starts; the first one works
+        if which == "every":
+            cmd = [cmd[0], "-c", "import sys; sys.exit(3)"]  # exits before reading a single file
+        return real_popen(cmd, **kw)
+
+    monkeypatch.setattr(repo_mod.subprocess, "Popen", popen)
+    result = repo_mod.scan_path(tmp_path)
+    assert len(calls) == 2
+    assert result["stats"]["worker_notes"] == [
+        "A file-reading worker could not run; its files were read in the scan's own process."
+    ]
+    assert "users_" not in json.dumps(result["stats"]["worker_notes"])  # no file names in the note
+    assert _without_worker_note(result) == json.loads(_plain(serial))
+
+
+def test_workers_import_the_running_copy_of_the_package(monkeypatch):
+    from pathlib import Path
+
+    import dpdp_guard
+
+    monkeypatch.setenv("PYTHONPATH", "elsewhere")
+    path = repo_mod._worker_env()["PYTHONPATH"].split(os.pathsep)
+    assert path[0] == str(Path(dpdp_guard.__file__).resolve().parents[1]) and path[1:] == ["elsewhere"]

@@ -583,9 +583,25 @@ def _workers(n_files: int) -> int:
     return max(1, want if want > 0 else min(4, os.cpu_count() or 1))
 
 
-def _file_results(root: Path, files: list[Path]):
+WORKER_ARGS = ["-m", "dpdp_guard.scanners.repo_worker"]  # after sys.executable; tests replace it to break a worker
+
+
+def _worker_env() -> dict:
+    """The environment for worker processes: this running copy of dpdp_guard comes first on PYTHONPATH, so a worker
+    never imports a different installed copy (a second checkout, a Docker image, a run from source)."""
+    import dpdp_guard
+
+    here = str(Path(dpdp_guard.__file__).resolve().parents[1])
+    rest = [x for x in os.environ.get("PYTHONPATH", "").split(os.pathsep) if x and x != here]
+    return {**os.environ, "PYTHONPATH": os.pathsep.join([here, *rest])}
+
+
+def _file_results(root: Path, files: list[Path], notes: list | None = None):
     """(path, result) for each file, in file order. A big checkout is read by worker processes; each result is plain
-    data, so the scan's findings are identical either way. Unstarted work is cancelled when the reader stops early."""
+    data, so the scan's findings are identical either way. Unstarted work is cancelled when the reader stops early.
+
+    A worker that cannot start, stops early or sends something unreadable is not fatal: its remaining files are read
+    in this process instead (same results, only slower) and one note, with no file names, goes to `notes`."""
     workers = _workers(len(files))
     if workers < 2:
         for p in files:
@@ -594,33 +610,56 @@ def _file_results(root: Path, files: list[Path]):
     # Separate `python -m` worker processes rather than multiprocessing: on Windows multiprocessing re-runs the
     # calling script in every worker. Worker k reads files k, k+W, k+2W...; reading the workers in turn restores
     # file order. Paths go over stdin, never in process arguments.
-    procs = []
+    procs: list = []
+    broken: set[int] = set()
+    env = _worker_env()
+
+    def give_up(k):
+        if k not in broken:
+            broken.add(k)
+            if notes is not None and len(broken) == 1:
+                notes.append("A file-reading worker could not run; its files were read in the scan's own process.")
+
     try:
         for k in range(workers):
-            proc = subprocess.Popen(
-                [sys.executable, "-m", "dpdp_guard.scanners.repo_worker"],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                encoding="utf-8",
-            )
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    [sys.executable, *WORKER_ARGS],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    encoding="utf-8",
+                    env=env,
+                )
+                assert proc.stdin is not None
+                proc.stdin.write(json.dumps({"root": str(root), "files": [str(p) for p in files[k::workers]]}))
+                proc.stdin.close()
+            except (OSError, ValueError):  # could not start, or it exited before taking its work
+                give_up(k)
             procs.append(proc)
-            assert proc.stdin is not None
-            proc.stdin.write(json.dumps({"root": str(root), "files": [str(p) for p in files[k::workers]]}))
-            proc.stdin.close()
         for i, p in enumerate(files):
-            stream = procs[i % workers].stdout
-            assert stream is not None
-            line = stream.readline()
-            if not line:
-                raise RuntimeError("A file-reading worker stopped before it finished")
-            res = json.loads(line)
-            if res and "error" in res and "path" not in res:
-                raise RuntimeError(f"A file could not be analysed ({res['error']})")
+            k = i % workers
+            res = None
+            got = False
+            if k not in broken:
+                try:
+                    line = procs[k].stdout.readline()
+                    if line:
+                        res, got = json.loads(line), True
+                except (OSError, ValueError):
+                    pass
+                if not got:
+                    give_up(k)
+            if not got or (res and "error" in res and "path" not in res):
+                # read here: a file the worker could not analyse then fails or succeeds exactly as a serial read would
+                res = _analyse_file(root, p)
             yield p, res
     finally:
         for proc in procs:  # stops unfinished work when the reader stops early (time limit) or fails
+            if proc is None:
+                continue
             if proc.poll() is None:
                 proc.kill()
             proc.wait()
@@ -844,7 +883,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     t0 = time.monotonic()
     timed_out = False
     next_update = t0
-    with closing(_file_results(root, selected)) as results:
+    worker_notes: list[str] = []
+    with closing(_file_results(root, selected, worker_notes)) as results:
         for index, (_p, res) in enumerate(results, 1):
             now = time.monotonic()
             if time_budget_s and now - t0 > time_budget_s:
@@ -1097,6 +1137,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "sample_files": sum(map(is_sample, paths)),
             # honest scope (brief §7): every supported file in scope, read or not
             "files_in_scope": len(selected) + over_limit,
+            **({"worker_notes": worker_notes} if worker_notes else {}),
         },
     }
 
