@@ -24,6 +24,24 @@ env.globals["headline"] = dashboard.areas_and_issues
 env.globals["issue_line"] = dashboard.issue_line
 env.globals["area_reason"] = criteria.shown_reason
 env.globals["present_kinds"] = criteria.present_kinds
+_PROVISIONAL = re.compile(
+    r"Provisional: only (\d+) of (\d+) checks gave a clear result \(([\d.]+)%\)\. The score firms up once 80% of checks can run\."
+)
+
+
+def gate_reason(text: str | None) -> str:
+    """The release-gate reason in v3 words: points.py words a few reasons in terms of the score, shown here without
+    it (the gate itself is unchanged). With DPDP_SHOW_SCORE=1 the original words are kept."""
+    text = text or ""
+    if SHOW_SCORE:
+        return text
+    text = _PROVISIONAL.sub(r"Only \1 of \2 checks gave a clear result (\3%); a release decision needs 80%.", text)
+    return text.replace(
+        "No applicable checks could be scored for this scope.", "No applicable check could run for this scope."
+    ).replace("Run Standard for a release decision.", "Run In-depth for a release decision.")
+
+
+env.globals["gate_reason"] = gate_reason
 
 
 def _pages():
@@ -516,6 +534,7 @@ def public_json(report: dict) -> dict:
     if r.get("model_version") == points.VERSION:
         p = points.compute(r)
         r["readiness"] = {k: p[k] for k in ("version", "technical", "evidence", "gate", "checks", "manual")}
+        r["readiness"]["gate"] = {**p["gate"], "reason": gate_reason(p["gate"]["reason"])}
         r["score"] = p["technical"]["score"]
         r["areas"] = areas_json(p, r.get("meta"))
     else:
@@ -712,7 +731,7 @@ def pr_summary(report: dict) -> str:
     lines = [
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",
-        f"{p['gate']['reason']}  ",
+        f"{gate_reason(p['gate']['reason'])}  ",
         f"Scope: {scope} · Areas met: {h['areas_met']} of {h['areas_total']} · {dashboard.issue_line(h)}",
         "",
     ]

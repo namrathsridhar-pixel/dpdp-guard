@@ -20,7 +20,7 @@
 <b style="font-size:30px;line-height:1.1">{{ H.areas_met }} of {{ H.areas_total }}</b><div class="lbl" style="margin-top:4px">areas met</div>
 <p class="small" id="issue-line" style="margin-top:10px"><b>{{ issue_line(H) }}</b></p>
 <p class="xs muted" id="clear-line" style="margin-top:6px">{{ H.checks_clear }} of {{ H.checks_known }} checks gave a clear result; {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} a person to review</p>
-<p class="xs muted" style="margin-top:6px">Release gate: <b>{{ P.gate.status }}</b> · {{ P.gate.reason }}</p>
+<p class="xs muted" style="margin-top:6px">Release gate: <b>{{ P.gate.status }}</b> · {{ gate_reason(P.gate.reason) }}</p>
 </div>{% endif %}
 </div>
 </div>

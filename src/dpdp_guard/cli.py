@@ -166,7 +166,7 @@ def main():
             f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}"
         )
     from . import dashboard, points
-    from .report import SHOW_SCORE
+    from .report import SHOW_SCORE, gate_reason
 
     p = points.compute(r, r.get("assessment"))
     if SHOW_SCORE:  # v3 switched the score off; DPDP_SHOW_SCORE=1 brings these lines back
@@ -190,7 +190,7 @@ def main():
             f"{h['checks_clear']} of {h['checks_known']} checks gave a clear result; {h['checks_review']} need a person to review"
             f" · mode {p['mode']}"
         )
-    print("Release gate:", p["gate"]["status"], "·", p["gate"]["reason"])
+    print("Release gate:", p["gate"]["status"], "·", gate_reason(p["gate"]["reason"]))
     print(points.DISCLAIMER)
     w = r.get("website") or {}
     if w.get("rules"):

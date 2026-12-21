@@ -128,3 +128,13 @@ def test_show_score_setting_brings_the_old_display_back(sample, monkeypatch):
     assert "/100" in render_html(sample, scan_id="x")
     monkeypatch.setattr(report, "SHOW_SCORE", True)
     assert "score" in json.dumps(public_json(sample))
+
+
+def test_release_gate_reason_never_mentions_the_score(monkeypatch):
+    """points.py words the low-coverage gate reason in terms of the score; v3 shows it without (same gate)."""
+    raw = "Provisional: only 4 of 13 checks gave a clear result (31%). The score firms up once 80% of checks can run."
+    assert report.gate_reason(raw) == "Only 4 of 13 checks gave a clear result (31%); a release decision needs 80%."
+    assert "scored" not in report.gate_reason("No applicable checks could be scored for this scope.")
+    assert "In-depth" in report.gate_reason("Quick mode is a screening scan. Run Standard for a release decision.")
+    monkeypatch.setattr(report, "SHOW_SCORE", True)
+    assert report.gate_reason(raw) == raw
