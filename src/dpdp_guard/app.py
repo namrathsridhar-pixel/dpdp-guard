@@ -2869,6 +2869,7 @@ def register_page(request: Request, edit: str = ""):
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         problems=problems,
+        demo=_demo_loaded(request),
     )
 
 
@@ -2992,7 +2993,35 @@ def policy_page(request: Request):
         yesno=policy.YESNO,
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),
+        demo=_demo_loaded(request),
     )
+
+
+def _demo_loaded(request: Request) -> dict | None:
+    """The "Load demo data" result carried on the redirect: how many entries were filled and how many were kept."""
+    a, k = request.query_params.get("demo_added", ""), request.query_params.get("demo_kept", "")
+    return {"added": int(a), "kept": int(k)} if a.isdigit() and k.isdigit() else None
+
+
+def _load_demo(request: Request, part: str, replace: str):
+    from . import demo
+
+    u = _need(request, "register.edit")
+    res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
+    page_url = "/register" if part == "register" else "/policy"
+    return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
+
+
+@app.post("/register/demo")
+def register_demo(request: Request, replace: str = Form("")):
+    """Fill the register with the Academy demo values; existing entries are kept unless the person confirmed replace."""
+    return _load_demo(request, "register", replace)
+
+
+@app.post("/policy/demo")
+def policy_demo(request: Request, replace: str = Form("")):
+    """Fill the policy profile with the Academy demo values; saved sections are kept unless replace was confirmed."""
+    return _load_demo(request, "policy", replace)
 
 
 @app.post("/policy/{section}")

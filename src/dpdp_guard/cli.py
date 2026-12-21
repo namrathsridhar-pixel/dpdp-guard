@@ -71,11 +71,16 @@ def main():
     sd.add_argument(
         "--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)"
     )
+    sd.add_argument(
+        "--demo-data",
+        action="store_true",
+        help="Fill the data register and policy profile with the demo values first (they start empty)",
+    )
     a = ap.parse_args()
     if a.cmd == "demo":
         from .demo import seed
 
-        res = seed(reset=a.reset, website=not a.no_website)
+        res = seed(reset=a.reset, website=not a.no_website, demo_data=a.demo_data)
         sys.exit(0 if res else 1)
     if a.cmd == "validate-pack":
         from . import packcheck, rulepack

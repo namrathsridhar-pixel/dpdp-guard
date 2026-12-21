@@ -11,8 +11,9 @@ What it creates:
   SQLite database (generated here: the "SQLite fallback"), and the saved PostgreSQL connection to the full Academy
   database on 127.0.0.1:55432 (its password is added by the owner in the app, or passed through an environment
   variable; it is never printed);
-- a data register of 12 categories (some without retention, one undeclared on purpose), 6 processors, contacts, a
-  breach plan and its document, consent purposes with notice versions, children's data and SDF status;
+- the breach plan document. The data register and policy profile start empty (v3): "Load demo data" on each page
+  (or seed(demo_data=True)) fills 12 categories (some without retention, two undeclared on purpose), 6 processors,
+  contacts, the breach plan, consent purposes with notice versions, children's data and SDF status;
 - three historical scans per demo source, run through the real engine and back-dated, showing improvement.
 
 Re-running the seed is safe: it skips what exists, unless --reset is given (which only deletes the demo's own app
@@ -140,6 +141,67 @@ CONSENT_LINK = {
     "processing_time": "scheduled_at",
     "purpose": "purpose",
 }
+
+
+POLICY = {  # the Academy policy profile, section by section (loaded by "Load demo data")
+    "processors": PROCESSORS,
+    "contacts": {
+        "dpo_name": "Priya Menon",
+        "dpo_email": "dpo@academy.example",
+        "grievance_email": "grievance@academy.example",
+        "grievance_url": "https://academy.example/grievance",
+        "response_days": 30,
+    },
+    "breach": {
+        "owner": "Head of Security",
+        "board_report_hours": 72,
+        "plan": "Breach response plan v2 (BR-PLAN-2026)",
+        "tested": "2026-09-15",
+    },
+    "purposes": [
+        {"purpose": "Course updates and certificates", "notice_version": "v3 (2026-11)", "optional": False},
+        {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},
+        {"purpose": "Diversity reporting survey", "notice_version": "", "optional": True},
+    ],
+    "children": {"processes_children": "No", "method": ""},
+    "sdf": {"status": "No", "notified_on": ""},
+}
+
+
+def demo_register_rows() -> list[dict]:
+    """The 12 Academy register rows (categories and purposes only, no personal values)."""
+    keys = ("category", "purpose", "basis", "retention", "shared_with", "collected_at")
+    return [dict(zip(keys, row, strict=True)) for row in REGISTER if row[0] != "CREDENTIAL_FREE"]
+
+
+def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> dict:
+    """Fill the data register ("register") or the policy profile ("policy") with the Academy demo values.
+
+    Entries that already exist are kept unless replace=True (the page asks first). Every save goes through the normal
+    storage functions, so the audit log and the policy version history record it as any other save."""
+    from . import storage
+
+    added = kept = 0
+    if part == "register":
+        have = {r["category"]: r["id"] for r in storage.register_rows(org_id)}
+        for rec in demo_register_rows():
+            if rec["category"] in have and not replace:
+                kept += 1
+                continue
+            storage.register_save(rec, actor, org_id, have.get(rec["category"]))
+            added += 1
+    elif part == "policy":
+        have = storage.policy_get(org_id)
+        for section, value in POLICY.items():
+            if section in have and not replace:
+                kept += 1
+                continue
+            storage.policy_save(section, value, actor, org_id)
+            added += 1
+    else:
+        raise ValueError(part)
+    storage.audit(actor, f"{part}.demo_data", org_id, f"{added} loaded, {kept} kept")
+    return {"added": added, "kept": kept}
 
 
 def data_dir() -> Path:
@@ -451,8 +513,9 @@ def _serve_demo_site(port: int):
     return server
 
 
-def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print) -> dict:
-    """Create the demo organisation, sources and scans (demo mode only)."""
+def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print, demo_data=False) -> dict:
+    """Create the demo organisation, sources and scans (demo mode only). The data register and policy profile start
+    empty (v3); demo_data=True fills them first, as the "Load demo data" buttons do, so the scans compare with them."""
     os.environ.setdefault("DPDP_DEMO_SITE", "1")
     if reset:
         db_file = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
@@ -558,53 +621,9 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         )
     say("Products: Learner portal, Training records · 5 sources")
 
-    for cat, purpose, basis, retention, shared, where in REGISTER:
-        if cat in ("CREDENTIAL_FREE",):
-            continue
-        storage.register_save(
-            {
-                "category": cat,
-                "purpose": purpose,
-                "basis": basis,
-                "retention": retention,
-                "shared_with": shared,
-                "collected_at": where,
-            },
-            actor,
-        )
-    storage.policy_save("processors", PROCESSORS, actor)
-    storage.policy_save(
-        "contacts",
-        {
-            "dpo_name": "Priya Menon",
-            "dpo_email": "dpo@academy.example",
-            "grievance_email": "grievance@academy.example",
-            "grievance_url": "https://academy.example/grievance",
-            "response_days": 30,
-        },
-        actor,
-    )
-    storage.policy_save(
-        "breach",
-        {
-            "owner": "Head of Security",
-            "board_report_hours": 72,
-            "plan": "Breach response plan v2 (BR-PLAN-2026)",
-            "tested": "2026-09-15",
-        },
-        actor,
-    )
-    storage.policy_save(
-        "purposes",
-        [
-            {"purpose": "Course updates and certificates", "notice_version": "v3 (2026-11)", "optional": False},
-            {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},
-            {"purpose": "Diversity reporting survey", "notice_version": "", "optional": True},
-        ],
-        actor,
-    )
-    storage.policy_save("children", {"processes_children": "No", "method": ""}, actor)
-    storage.policy_save("sdf", {"status": "No", "notified_on": ""}, actor)
+    if demo_data:
+        load_demo_data("register", actor)
+        load_demo_data("policy", actor)
     plan = (
         "Breach response plan v2 (fictional demo)\n1. The Head of Security decides that a breach happened.\n"
         "2. Each affected learner is told without delay (nature, extent, timing, impact, mitigation, contact).\n"
@@ -630,7 +649,11 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         },
         actor,
     )
-    say("Data register: 12 categories · 6 processors · contacts · breach plan · consent purposes")
+    say(
+        "Data register and policy: "
+        + ("Academy demo values" if demo_data else "empty (press Load demo data on each page)")
+        + " · breach plan document"
+    )
 
     # history: three real scans per demo source, back-dated, improving over time
     repo_v = {v: write_repo(d / f"history-portal-v{v}", v) for v in (1, 2, 3)}

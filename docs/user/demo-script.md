@@ -46,7 +46,7 @@ Open http://127.0.0.1:8000 and choose **Full access**. To sign in as each role i
 | People | Asha Rao (Admin), Priya Menon (Compliance manager / DPO), Ravi Kumar (Engineer), Dev Singh (Contributor), Meera Iyer (Viewer / director) |
 | Products | **Learner portal**: the website and its API. **Training records**: the databases |
 | Sources | Academy website (before fix), Academy website (after fix), Learner portal API (demo repository), Academy database (SQLite demo copy), Academy database (PostgreSQL, 127.0.0.1:55432) |
-| Policy | 12 register categories (DOB and Address without retention; issued identifiers and device identifiers left undeclared on purpose). 6 processors, one with no contract and one in negotiation. DPO and grievance contacts (30 days). Breach plan (72 hours) and its document. 3 consent purposes, one without a notice version. Children: No. Significant Data Fiduciary: No |
+| Data register and policy | **Empty after the seed** (v3). Press **Load demo data** on the Data register and on the Policy profile to fill them; it asks first and keeps anything already saved. The demo values: 12 register categories (DOB and Address without retention; issued identifiers and device identifiers left undeclared on purpose). 6 processors, one with no contract and one in negotiation. DPO and grievance contacts (30 days). Breach plan (72 hours) and its document. 3 consent purposes, one without a notice version. Children: No. Significant Data Fiduciary: No. The breach plan document is always seeded |
 | History | 3 scans each of the repository, the SQLite database and both website versions, over the last two months |
 | Shared with viewers | The latest Learner portal API, SQLite database and (when Chromium is installed) after-fix website reports: 2 or 3. Everything else starts unshared |
 
@@ -102,6 +102,9 @@ see.
 3. **How we test**, then "Why a scanner, not a chat with an AI model": one page that answers "why not just ask an AI".
 
 ### Compliance head / DPO (Priya Menon), 10 minutes
+0. **Load the demo data first.** Open **Data register** and press **Load demo data**, confirm, then do the same on
+   **Policy profile**. Both start empty, so without this step the steps below have nothing to show. Rescan a source
+   afterwards to see its register and policy checks.
 1. Open the latest scan of **Academy database (SQLite demo copy)**. Read the verdict band: grade, score, coverage,
    and **How this score works**.
 2. Open the criteria cards: **Consent and lawful use** (DB-CON-001), **Retention and deletion**, **Security safeguards**.
