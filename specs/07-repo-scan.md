@@ -1,5 +1,8 @@
 # 07 · Repository scan v2: specification
 
+> **Status:** Implemented · **Created:** 2026-12-18 · **Last updated:** 2026-12-18  
+> Phases built in product v2 (syntax trees, data flows, PR mode); see docs/dev/implementation-status.md.
+
 Status: approved direction; build in phases. This spec extends `06-points.md` and does not replace it.
 
 ## 0. Principles (non-negotiable)

@@ -1,5 +1,8 @@
 # RBAC — implementation record
 
+> **Status:** Implemented · **Created:** 2026-12-18 · **Last updated:** 2026-12-20  
+> Implementation record.
+
 Source: *DPDP Guard — Role-Based Access Control (RBAC), Product requirements MVP v1.1, 18 December 2026*.
 Decisions agreed 18 Dec 2026: (1) five roles replace the eight persona roles, old names map automatically;
 (2) database credentials will be stored encrypted and write-only in phase 2 (BR-12);

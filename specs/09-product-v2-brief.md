@@ -1,5 +1,8 @@
 # 09 · DPDP Guard v2: product brief for the next build
 
+> **Status:** Implemented · **Created:** 2026-12-20 · **Last updated:** 2026-12-20  
+> Built and merged into main (cac29f5), including laptop verification; SQL Server and MongoDB scanners not built.
+
 Audience: the AI engineer taking over this repository. Read this whole file before writing code.
 Owner: the repository owner (Tarento). The owner works on Windows PowerShell.
 

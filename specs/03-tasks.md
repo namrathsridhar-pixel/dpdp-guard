@@ -1,5 +1,8 @@
 # DPDP Guard — Build Plan (step by step)
 
+> **Status:** Implemented · **Created:** 2026-12-17 · **Last updated:** 2026-12-18  
+> Build plan for v1 (steps 1-22), completed.
+
 This is the plan written **before** building. Follow the steps in order. Do not start a step until the one before it is closed.
 
 Each step has four parts:

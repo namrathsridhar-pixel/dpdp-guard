@@ -1,5 +1,8 @@
 # DPDP Guard — Constitution (non-negotiables)
 
+> **Status:** Implemented · **Created:** 2026-12-17 · **Last updated:** 2026-12-19  
+> In force: every change must respect these principles.
+
 These principles govern every spec, design and task. A change that violates one needs an explicit amendment here.
 
 1. **Indicators, not verdicts.** The tool reports *technical compliance indicators* mapped to DPDP sections. It never claims "you are DPDP compliant". Every report carries the disclaimer. The manual checklist remains separate from scanner results.

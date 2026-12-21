@@ -1,5 +1,8 @@
 # 08 · Criteria report and data register
 
+> **Status:** Implemented · **Created:** 2026-12-19 · **Last updated:** 2026-12-20  
+> Supersedes 06-points.md where they disagree.
+
 Status: implemented. It supersedes 06-points.md where the two disagree (owner decision 2: the score is no longer hidden).
 
 ## 1. Words
