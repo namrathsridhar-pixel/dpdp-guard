@@ -1,101 +1,164 @@
 {% extends "_base.html" %}
 {% block title %}Policy profile · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><span>Policy profile</span></div>{% endblock %}
-{% set editable = can('register.edit') %}
-{% set PILL = {'done':('Passed','pass'),'fix':('Failed','fail'),'review':('Needs review','warn'),'excluded':('Not applicable','na'),'untested':('Not tested','na')} %}
+{% set SECS = [
+  ('contacts', 'Privacy contact and grievances', ['POL-001', 'POL-002']),
+  ('breach', 'Breach response', ['POL-003']),
+  ('children', "Children's data", ['POL-004']),
+  ('processors', 'Vendors (processors)', ['POL-005']),
+  ('purposes', 'Consent purposes', ['POL-006']),
+  ('sdf', 'Significant Data Fiduciary', ['POL-007']),
+] %}
+{% set by_id = {} %}{% for c in checks %}{% set _ = by_id.update({c.rule_id: c}) %}{% endfor %}
 {% block head %}<style>
-.pol-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-.pol-sec{scroll-margin-top:80px}.pol-sec h2{display:flex;align-items:center;gap:10px}
-.pol-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:10px}
-.pol-form .full{grid-column:1/-1}.pol-form label{font-size:12.5px;font-weight:600;display:block;margin-bottom:4px}
-.pol-rows td{vertical-align:top}.pol-rows .input{min-width:0;width:100%}.pol-rows select.input{min-width:140px}
-.law-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line-2)}.law-row:first-child{border-top:0}
-.saved{background:var(--pass-bg);border:1px solid var(--pass-line);color:var(--pass);padding:8px 12px;border-radius:10px;margin-top:12px}
-@media (max-width:900px){.pol-grid,.pol-form{grid-template-columns:1fr}}
+.pol{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
+.pol-nav{position:sticky;top:80px;padding:10px}
+.pol-nav a{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;color:var(--ink-2);font-weight:600;font-size:13.5px}
+.pol-nav a:hover{background:var(--surface-2);text-decoration:none}.pol-nav a.on{background:var(--brand-50);color:var(--brand-600)}
+.pol-nav .st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none;background:var(--na-bg);color:var(--na)}
+.pol-nav .st.ok{background:var(--pass-bg);color:var(--pass)}.pol-nav .st.bad{background:var(--fail-bg);color:var(--fail)}.pol-nav .st.warn{background:var(--warn-bg);color:var(--warn)}
+.prog{height:8px;border-radius:99px;background:var(--line-2);overflow:hidden;margin:6px 0 2px}.prog>span{display:block;height:100%;background:var(--pass)}
+.pol-sec{display:none}.pol-sec.on{display:block}
+.law-box{border-radius:10px;padding:10px 12px;margin:10px 0 14px;font-size:13px;border:1px solid var(--line)}
+.law-box.ok{background:var(--pass-bg);border-color:var(--pass-line)}.law-box.bad{background:var(--fail-bg);border-color:var(--fail-line)}.law-box.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.law-box b{display:block}.law-box .xs{color:var(--ink-2)}
+.vrow{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px;background:#fff}
+.vrow .f-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.vrow-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+.date-shown{font-size:12px;color:var(--muted);margin-top:4px}
+@media (max-width:900px){.pol{grid-template-columns:1fr}.pol-nav{position:static}.vrow .f-grid{grid-template-columns:1fr}}
 </style>{% endblock %}
-{% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Updated by {{ m.by }}</span>{% endif %}{% endmacro %}
+
+{% macro status(ids) %}{% set st = [] %}{% for i in ids %}{% if by_id.get(i) %}{% set _ = st.append(by_id[i].state) %}{% endif %}{% endfor %}{% if 'fix' in st %}bad{% elif 'review' in st or 'untested' in st %}warn{% elif st and st|reject('in', ['excluded'])|list %}ok{% elif st %}na{% else %}warn{% endif %}{% endmacro %}
+{% macro lawbox(ids) %}{% for i in ids %}{% set c = by_id.get(i) %}{% if c %}{% set k = {'done':'ok','fix':'bad','review':'warn'}.get(c.state, '') %}
+<div class="law-box {{ k }}"><b>{{ {'done':'✓ ','fix':'✗ ','review':'? ','excluded':'– '}.get(c.state, '') }}{{ c.title }}</b>
+<div class="xs">{{ c.evidence|join(' · ') }} · <span class="law">{{ c.ref|join(', ') }}</span></div>
+{% if c.state in ('fix', 'review') %}<div class="xs" style="margin-top:3px"><b style="display:inline">What to do:</b> {{ c.remediation }}</div>{% endif %}</div>{% endif %}{% endfor %}{% endmacro %}
+{% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Last updated by {{ m.by }}</span>{% endif %}{% endmacro %}
+{% macro savebar(label='Save changes') %}{% if can('register.edit') %}<div class="savebar" hidden data-savebar><span class="small">You have unsaved changes.</span><span style="display:flex;gap:8px"><button type="reset" class="btn btn-sm">Discard</button><button class="btn btn-primary btn-sm">{{ label }}</button></span></div>{% endif %}{% endmacro %}
+
 {% block content %}
-<h1 class="h1">Policy profile</h1>
-<p class="muted" style="max-width:780px">For the DPO and compliance head. State your organisation's policy once. Every organisation scan then checks reality against both this profile and the DPDP Act and Rules: undeclared data, undeclared processors, retention overruns and use after withdrawal. These checks appear under their area in each report.</p>
-{% if saved %}<div class="saved small" role="status">Saved. The change is in the audit log and the previous version is kept.</div>{% endif %}
+{% set states = [] %}{% for key, title, ids in SECS %}{% set _ = states.append(status(ids)|trim) %}{% endfor %}
+{% set done_n = states|select('equalto', 'ok')|list|length + states|select('equalto', 'na')|list|length %}
+<div class="card">
+<h1>Policy profile</h1>
+<p class="muted" style="max-width:780px;margin-top:6px">Your organisation's privacy policy, stated once. Every scan of your own sources checks it against the DPDP Act and Rules and against what the scan finds.</p>
+<div style="max-width:420px;margin-top:10px"><div class="small"><b>{{ done_n }} of {{ SECS|length }}</b> sections complete</div><div class="prog" aria-hidden="true"><span style="width:{{ (100 * done_n / SECS|length)|round|int }}%"></span></div></div>
+</div>
 {% with part = 'policy' %}{% include "_demo_data.html" %}{% endwith %}
 
-<div class="card section"><div class="card-h"><div><h2 class="h2">Your policy against the law</h2><p class="small muted">Checked every time you save, and on every organisation scan.</p></div></div>
-{% for c in checks %}{% set pl = PILL.get(c.state, (c.outcome, 'na')) %}<div class="law-row"><span class="pill pill-{{ pl[1] }}" style="flex:none">{{ pl[0] }}</span>
-<div><b class="small">{{ c.title }}</b><div class="xs muted">{{ c.evidence|join(' · ') }} · {{ c.ref|join(', ') }}</div>
-{% if c.state in ('fix','review') %}<div class="xs" style="margin-top:3px">{{ c.remediation }}</div>{% endif %}</div></div>{% endfor %}
-</div>
+<div class="pol">
+<nav class="card pol-nav" aria-label="Policy sections">
+{% for key, title, ids in SECS %}{% set st = states[loop.index0] %}<a href="#{{ key }}" data-sec="{{ key }}"><span class="st {{ st }}" aria-hidden="true">{{ {'ok':'✓','bad':'✗','warn':'!','na':'–'}.get(st, '') }}</span><span>{{ title }}</span></a>{% endfor %}
+<div class="divider"></div><a href="/register">Retention schedule → Data register</a>
+</nav>
 
-<div class="pol-grid section">
-<div class="card pol-sec" id="contacts"><h2 class="h2">Privacy contact and grievances</h2>{{ meta('contacts') }}
+<div>
 {% set c = P.contacts or {} %}
-<form method="post" action="/policy/contacts" class="pol-form">
-<div><label for="dpo_name">Privacy contact or DPO</label><input class="input" id="dpo_name" name="dpo_name" maxlength="120" value="{{ c.dpo_name or '' }}" {{ 'disabled' if not editable }}></div>
-<div><label for="dpo_email">Business email</label><input class="input" id="dpo_email" name="dpo_email" type="email" maxlength="120" value="{{ c.dpo_email or '' }}" {{ 'disabled' if not editable }}></div>
-<div><label for="grievance_email">Grievance email</label><input class="input" id="grievance_email" name="grievance_email" type="email" maxlength="120" value="{{ c.grievance_email or '' }}" {{ 'disabled' if not editable }}></div>
-<div><label for="grievance_url">Grievance page</label><input class="input" id="grievance_url" name="grievance_url" maxlength="200" value="{{ c.grievance_url or '' }}" placeholder="https://…/grievance" {{ 'disabled' if not editable }}></div>
-<div><label for="response_days">Grievance response time (days)</label><input class="input" id="response_days" name="response_days" inputmode="numeric" maxlength="4" value="{{ c.response_days if c.response_days is not none else '' }}" placeholder="90 or less (Rule 14(3))" {{ 'disabled' if not editable }}></div>
-{% if editable %}<div class="full"><button class="btn btn-primary btn-sm">Save contacts</button></div>{% endif %}
-</form></div>
+<section class="card pol-sec" id="contacts"><div class="card-h"><h2>Privacy contact and grievances</h2>{{ meta('contacts') }}</div>
+{{ lawbox(['POL-001', 'POL-002']) }}
+<form method="post" action="/policy/contacts" data-track><div class="f-grid">
+<div class="fld"><label for="dpo_name">Privacy contact or DPO</label><input class="input" id="dpo_name" name="dpo_name" maxlength="120" value="{{ c.dpo_name or '' }}" {{ 'disabled' if not can('register.edit') }}><div class="help">Name or role people can contact. DPDP s.8(9).</div></div>
+<div class="fld"><label for="dpo_email">Business email</label><input class="input" id="dpo_email" name="dpo_email" type="email" maxlength="120" value="{{ c.dpo_email or '' }}" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label for="grievance_email">Grievance email</label><input class="input" id="grievance_email" name="grievance_email" type="email" maxlength="120" value="{{ c.grievance_email or '' }}" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label for="grievance_url">Grievance page</label><input class="input" id="grievance_url" name="grievance_url" maxlength="200" value="{{ c.grievance_url or '' }}" placeholder="https://…/grievance" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label for="response_days">Grievance response time (days)</label><input class="input" id="response_days" name="response_days" inputmode="numeric" maxlength="4" value="{{ c.response_days if c.response_days is not none else '' }}" {{ 'disabled' if not can('register.edit') }}><div class="help">90 days or less. Rule 14(3).</div></div>
+</div>{{ savebar() }}</form></section>
 
-<div class="card pol-sec" id="breach"><h2 class="h2">Breach response</h2>{{ meta('breach') }}
 {% set b = P.breach or {} %}
-<form method="post" action="/policy/breach" class="pol-form">
-<div><label for="owner">Breach owner (role or team)</label><input class="input" id="owner" name="owner" maxlength="120" value="{{ b.owner or '' }}" placeholder="e.g. Head of Security" {{ 'disabled' if not editable }}></div>
-<div><label for="board_report_hours">Detailed report to the Board within (hours)</label><input class="input" id="board_report_hours" name="board_report_hours" inputmode="numeric" maxlength="4" value="{{ b.board_report_hours if b.board_report_hours is not none else '' }}" placeholder="72 or less (Rule 7(2)(b))" {{ 'disabled' if not editable }}></div>
-<div><label for="plan">Plan document (title or ID)</label><input class="input" id="plan" name="plan" maxlength="200" value="{{ b.plan or '' }}" {{ 'disabled' if not editable }}></div>
-<div><label for="tested">Last tested (date)</label><input class="input" id="tested" name="tested" type="date" value="{{ b.tested or '' }}" {{ 'disabled' if not editable }}></div>
-{% if editable %}<div class="full"><button class="btn btn-primary btn-sm">Save breach plan</button><span class="xs muted"> Upload the document itself under the requirement B3 for review.</span></div>{% endif %}
-</form></div>
+<section class="card pol-sec" id="breach"><div class="card-h"><h2>Breach response</h2>{{ meta('breach') }}</div>
+{{ lawbox(['POL-003']) }}
+<form method="post" action="/policy/breach" data-track><div class="f-grid">
+<div class="fld"><label for="owner">Breach owner (role or team)</label><input class="input" id="owner" name="owner" maxlength="120" value="{{ b.owner or '' }}" placeholder="e.g. Head of Security" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label for="board_report_hours">Detailed report to the Board within (hours)</label><input class="input" id="board_report_hours" name="board_report_hours" inputmode="numeric" maxlength="4" value="{{ b.board_report_hours if b.board_report_hours is not none else '' }}" {{ 'disabled' if not can('register.edit') }}><div class="help">72 hours or less. Rule 7(2)(b).</div></div>
+<div class="fld"><label for="plan">Plan document (title or ID)</label><input class="input" id="plan" name="plan" maxlength="200" value="{{ b.plan or '' }}" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label for="tested">Last tested</label><input class="input" id="tested" name="tested" type="date" value="{{ b.tested or '' }}" {{ 'disabled' if not can('register.edit') }}>{% if b.tested %}<div class="date-shown">{{ b.tested|dmy }}</div>{% endif %}</div>
+</div>{{ savebar() }}</form></section>
 
-<div class="card pol-sec" id="children"><h2 class="h2">Children's data</h2>{{ meta('children') }}
 {% set k = P.children or {} %}
-<form method="post" action="/policy/children" class="pol-form">
-<div class="full"><label for="processes_children">Do you process personal data of children (under 18)?</label><select class="input" id="processes_children" name="processes_children" {{ 'disabled' if not editable }}>{% for o in yesno %}<option{% if k.processes_children == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
-<div class="full"><label for="method">How a parent's consent is verified (Rule 10)</label><input class="input" id="method" name="method" maxlength="300" value="{{ k.method or '' }}" placeholder="e.g. DigiLocker virtual token for the parent's age and identity" {{ 'disabled' if not editable }}></div>
-{% if editable %}<div class="full"><button class="btn btn-primary btn-sm">Save</button></div>{% endif %}
-</form></div>
+<section class="card pol-sec" id="children"><div class="card-h"><h2>Children's data</h2>{{ meta('children') }}</div>
+{{ lawbox(['POL-004']) }}
+<form method="post" action="/policy/children" data-track><div class="f-grid">
+<div class="fld full"><label for="processes_children">Do you process personal data of children (under 18)?</label><select class="input" id="processes_children" name="processes_children" {{ 'disabled' if not can('register.edit') }}>{% for o in yesno %}<option{% if k.processes_children == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
+<div class="fld full"><label for="method">How a parent's consent is verified</label><input class="input" id="method" name="method" maxlength="300" value="{{ k.method or '' }}" placeholder="e.g. DigiLocker virtual token for the parent's age and identity" {{ 'disabled' if not can('register.edit') }}><div class="help">Needed if you process children's data. Rule 10.</div></div>
+</div>{{ savebar() }}</form></section>
 
-<div class="card pol-sec" id="sdf"><h2 class="h2">Significant Data Fiduciary</h2>{{ meta('sdf') }}
-{% set f = P.sdf or {} %}
-<form method="post" action="/policy/sdf" class="pol-form">
-<div><label for="status">Notified as a Significant Data Fiduciary?</label><select class="input" id="status" name="status" {{ 'disabled' if not editable }}>{% for o in yesno %}<option{% if f.status == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
-<div><label for="notified_on">Notified on</label><input class="input" id="notified_on" name="notified_on" type="date" value="{{ f.notified_on or '' }}" {{ 'disabled' if not editable }}></div>
-<p class="full xs muted">If yes: a DPO based in India, an independent data auditor, a yearly DPIA and audit (s.10, Rule 13) also apply.</p>
-{% if editable %}<div class="full"><button class="btn btn-primary btn-sm">Save</button></div>{% endif %}
-</form></div>
-</div>
-
-<div class="card section pol-sec" id="processors"><h2 class="h2">Processors and vendors</h2>{{ meta('processors') }}
+<section class="card pol-sec" id="processors"><div class="card-h"><h2>Vendors (processors)</h2>{{ meta('processors') }}</div>
+{{ lawbox(['POL-005']) }}
 <p class="small muted">Every service that processes personal data for you. A service seen by a scan and named here counts as declared.</p>
-<form method="post" action="/policy/processors"><div class="tbl-wrap"><table class="tbl pol-rows"><thead><tr><th>Name</th><th>What they do</th><th>Country</th><th>Contract</th><th>Contract ends</th><th>Data they receive</th></tr></thead><tbody>
-{% for p in (P.processors or []) + ([{}, {}] if editable else []) %}<tr>
-<td><input class="input" name="name" aria-label="Processor name" maxlength="120" value="{{ p.name or '' }}" {{ 'disabled' if not editable }}></td>
-<td><input class="input" name="service" aria-label="Service" maxlength="160" value="{{ p.service or '' }}" {{ 'disabled' if not editable }}></td>
-<td><input class="input" name="country" aria-label="Country" maxlength="60" value="{{ p.country or '' }}" placeholder="India" {{ 'disabled' if not editable }}></td>
-<td><select class="input" name="contract" aria-label="Contract" {{ 'disabled' if not editable }}>{% for o in contract %}<option{% if p.contract == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></td>
-<td><input class="input" name="expires" aria-label="Contract ends" type="date" value="{{ p.expires or '' }}" {{ 'disabled' if not editable }}></td>
-<td><input class="input" name="categories" aria-label="Data they receive" maxlength="200" value="{{ p.categories or '' }}" placeholder="e.g. Email, Phone" {{ 'disabled' if not editable }}></td>
-</tr>{% endfor %}</tbody></table></div>
-{% if editable %}<button class="btn btn-primary btn-sm" style="margin-top:10px">Save processors</button><span class="xs muted"> Clear a name to remove a row.</span>{% endif %}</form>
-{% if transfers %}<p class="small" style="margin-top:10px"><b>Outside India:</b> {% for t in transfers %}{{ t.name }} ({{ t.country }}){{ ', ' if not loop.last }}{% endfor %}. No country is restricted yet (s.16, Rule 15); DPDP Guard will flag any that is notified.</p>{% endif %}
+<form method="post" action="/policy/processors" data-track>
+<div id="vlist">{% for p in (P.processors or []) %}{{ vendor(p, loop.index) }}{% endfor %}</div>
+{% if not P.processors %}<div class="empty" id="vempty"><div class="big">No vendors yet</div>Add each service that receives personal data from you.</div>{% endif %}
+{% if can('register.edit') %}<button type="button" class="btn btn-sm" id="vadd" style="margin-top:10px">+ Add vendor</button>
+<template id="vtpl">{{ vendor({}, 0) }}</template>{% endif %}
+{% if transfers %}<p class="small" style="margin-top:12px"><b>Outside India:</b> {% for t in transfers %}{{ t.name }} ({{ t.country }}){{ ', ' if not loop.last }}{% endfor %}. No country is restricted yet (s.16, Rule 15); DPDP Guard will flag any that is notified.</p>{% endif %}
+{{ savebar() }}</form></section>
+
+<section class="card pol-sec" id="purposes"><div class="card-h"><h2>Consent purposes</h2>{{ meta('purposes') }}</div>
+{{ lawbox(['POL-006']) }}
+<p class="small muted">Each purpose you ask consent for, and the version of your privacy notice it was collected under.</p>
+<form method="post" action="/policy/purposes" data-track>
+<div id="plist">{% for p in (P.purposes or []) %}{{ purpose(p) }}{% endfor %}</div>
+{% if not P.purposes %}<div class="empty" id="pempty"><div class="big">No consent purposes yet</div>Add each purpose you ask people to agree to.</div>{% endif %}
+{% if can('register.edit') %}<button type="button" class="btn btn-sm" id="padd" style="margin-top:10px">+ Add purpose</button>
+<template id="ptpl">{{ purpose({}) }}</template>{% endif %}
+{{ savebar() }}</form></section>
+
+{% set f = P.sdf or {} %}
+<section class="card pol-sec" id="sdf"><div class="card-h"><h2>Significant Data Fiduciary</h2>{{ meta('sdf') }}</div>
+{{ lawbox(['POL-007']) }}
+<form method="post" action="/policy/sdf" data-track><div class="f-grid">
+<div class="fld"><label for="status">Notified as a Significant Data Fiduciary?</label><select class="input" id="status" name="status" {{ 'disabled' if not can('register.edit') }}>{% for o in yesno %}<option{% if f.status == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
+<div class="fld"><label for="notified_on">Notified on</label><input class="input" id="notified_on" name="notified_on" type="date" value="{{ f.notified_on or '' }}" {{ 'disabled' if not can('register.edit') }}>{% if f.notified_on %}<div class="date-shown">{{ f.notified_on|dmy }}</div>{% endif %}</div>
+<div class="full help">If yes: a DPO based in India, an independent data auditor, and a yearly DPIA and audit also apply (s.10, Rule 13).</div>
+</div>{{ savebar() }}</form></section>
+
+{% if history %}<details class="card section"><summary class="small" style="cursor:pointer;font-weight:600">History of changes ({{ history|length }})</summary><ul class="small" style="margin-top:8px">{% for h in history %}<li>{{ h.section|title }} · previous version by {{ h.updated_by }}</li>{% endfor %}</ul></details>{% endif %}
+</div>
 </div>
 
-<div class="card section pol-sec" id="purposes"><h2 class="h2">Consent purposes and notice versions</h2>{{ meta('purposes') }}
-<form method="post" action="/policy/purposes"><div class="tbl-wrap"><table class="tbl pol-rows"><thead><tr><th>Purpose</th><th>Notice version it was collected under</th><th>Optional?</th></tr></thead><tbody>
-{% for p in (P.purposes or []) + ([{}, {}] if editable else []) %}<tr>
-<td><input class="input" name="purpose" aria-label="Purpose" maxlength="160" value="{{ p.purpose or '' }}" {{ 'disabled' if not editable }}></td>
-<td><input class="input" name="notice_version" aria-label="Notice version" maxlength="40" value="{{ p.notice_version or '' }}" placeholder="e.g. v3 (2026-11)" {{ 'disabled' if not editable }}></td>
-<td><select class="input" name="optional" aria-label="Optional" {{ 'disabled' if not editable }}><option value="No">No</option><option value="Yes"{% if p.optional %} selected{% endif %}>Yes</option></select></td>
-</tr>{% endfor %}</tbody></table></div>
-{% if editable %}<button class="btn btn-primary btn-sm" style="margin-top:10px">Save purposes</button>{% endif %}</form></div>
-
-<div class="card section" id="retention"><h2 class="h2">Retention schedule</h2>
-<p class="small muted">From your <a href="/register">data register</a>. Database scans count rows older than these periods (DB-RET-002).</p>
-{% if schedule %}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Personal data</th><th>Declared retention</th><th>Checked as</th></tr></thead><tbody>
-{% for r in schedule %}<tr><td>{{ r.label }}</td><td>{{ r.retention or '—' }}</td><td class="small">{{ (r.days ~ ' days') if r.days else 'Not a fixed period: cannot be checked automatically' }}</td></tr>{% endfor %}
-</tbody></table></div>{% else %}<p class="small">No retention periods yet. <a href="/register">Declare your personal data</a> with how long you keep it.</p>{% endif %}
-</div>
-
-{% if history %}<div class="card section"><h2 class="h2">History</h2><ul class="small">{% for h in history %}<li>{{ h.section|title }} · previous version by {{ h.updated_by }}</li>{% endfor %}</ul></div>{% endif %}
+<script>
+(() => {
+  const secs = [...document.querySelectorAll('.pol-sec')], links = [...document.querySelectorAll('.pol-nav [data-sec]')];
+  const show = id => { if (!secs.some(s => s.id === id)) id = secs[0].id; for (const s of secs) s.classList.toggle('on', s.id === id); for (const a of links) a.classList.toggle('on', a.dataset.sec === id); };
+  for (const a of links) a.onclick = e => { e.preventDefault(); if (dirty() && !confirm('You have unsaved changes in this section. Leave without saving?')) return; resetAll(); history.replaceState(null, '', '#' + a.dataset.sec); show(a.dataset.sec); };
+  const forms = [...document.querySelectorAll('form[data-track]')];
+  const mark = f => { const b = f.querySelector('[data-savebar]'); if (b) b.hidden = false; f.dataset.dirty = '1'; };
+  const dirty = () => forms.some(f => f.dataset.dirty);
+  const resetAll = () => { for (const f of forms) if (f.dataset.dirty) { f.reset(); delete f.dataset.dirty; const b = f.querySelector('[data-savebar]'); if (b) b.hidden = true; } };
+  for (const f of forms) {
+    f.addEventListener('input', () => mark(f)); f.addEventListener('change', () => mark(f));
+    f.addEventListener('reset', () => setTimeout(() => { delete f.dataset.dirty; const b = f.querySelector('[data-savebar]'); if (b) b.hidden = true; }));
+    f.addEventListener('submit', () => { delete f.dataset.dirty; });
+  }
+  window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+  const adder = (btn, tpl, list, empty) => { const b = document.getElementById(btn); if (!b) return; b.onclick = () => { const n = document.getElementById(tpl).content.cloneNode(true); document.getElementById(list).append(n); const e = document.getElementById(empty); if (e) e.remove(); mark(b.closest('form')); const all = document.getElementById(list).lastElementChild; const i = all && all.querySelector('input'); if (i) i.focus(); }; };
+  adder('vadd', 'vtpl', 'vlist', 'vempty'); adder('padd', 'ptpl', 'plist', 'pempty');
+  document.addEventListener('click', e => { const r = e.target.closest('[data-remove]'); if (!r) return; const row = r.closest('.vrow'); const f = row.closest('form'); row.remove(); mark(f); });
+  show(location.hash.slice(1) || {{ (saved or '')|tojson }} || secs[0].id);
+  const saved = {{ (saved or '')|tojson }};
+  if (saved) { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = 'Saved ✓  The previous version is kept in the history.'; document.body.append(t); setTimeout(() => t.remove(), 3000); }
+})();
+</script>
 {% endblock %}
+
+{% macro vendor(p, n) %}<div class="vrow">
+<div class="vrow-h"><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="small">{{ p.name or 'New vendor' }}</b>{% if p.contract %}<span class="chip {{ {'Signed':'ok','No contract':'bad'}.get(p.contract, 'warn') }}">{{ p.contract }}{% if p.expires %} · ends {{ p.expires|dmy }}{% endif %}</span>{% endif %}</span>
+{% if can('register.edit') %}<button type="button" class="btn-link danger" data-remove>Remove</button>{% endif %}</div>
+<div class="f-grid">
+<div class="fld"><label>Name<span class="req">*</span></label><input class="input" name="name" maxlength="120" value="{{ p.name or '' }}" required {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label>What they do</label><input class="input" name="service" maxlength="160" value="{{ p.service or '' }}" placeholder="e.g. Email delivery" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label>Country</label><input class="input" name="country" maxlength="60" value="{{ p.country or '' }}" placeholder="India" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label>Contract</label><select class="input" name="contract" {{ 'disabled' if not can('register.edit') }}>{% for o in contract %}<option{% if p.contract == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
+<div class="fld"><label>Contract ends</label><input class="input" name="expires" type="date" value="{{ p.expires or '' }}" {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label>Data they receive</label><input class="input" name="categories" maxlength="200" value="{{ p.categories or '' }}" placeholder="e.g. Email, Phone" {{ 'disabled' if not can('register.edit') }}></div>
+</div></div>{% endmacro %}
+
+{% macro purpose(p) %}<div class="vrow">
+<div class="vrow-h"><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="small">{{ p.purpose or 'New purpose' }}</b>{% if p.purpose %}{% if p.notice_version %}<span class="chip ok">Notice {{ p.notice_version }}</span>{% else %}<span class="chip bad">No notice version</span>{% endif %}{% endif %}</span>
+{% if can('register.edit') %}<button type="button" class="btn-link danger" data-remove>Remove</button>{% endif %}</div>
+<div class="f-grid">
+<div class="fld"><label>Purpose<span class="req">*</span></label><input class="input" name="purpose" maxlength="160" value="{{ p.purpose or '' }}" required {{ 'disabled' if not can('register.edit') }}></div>
+<div class="fld"><label>Notice version it was collected under</label><input class="input" name="notice_version" maxlength="40" value="{{ p.notice_version or '' }}" placeholder="e.g. v3 (Nov 2026)" {{ 'disabled' if not can('register.edit') }}><div class="help">Required for every purpose. s.5, Rule 3.</div></div>
+<div class="fld"><label>Optional for the person?</label><select class="input" name="optional" {{ 'disabled' if not can('register.edit') }}><option value="No">No</option><option value="Yes"{% if p.optional %} selected{% endif %}>Yes</option></select></div>
+</div></div>{% endmacro %}

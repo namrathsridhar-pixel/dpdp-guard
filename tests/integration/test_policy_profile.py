@@ -147,8 +147,10 @@ def test_import_csv_and_excel_and_policy_page(env):
     assert storage.policy_history()[0]["section"] == "contacts"  # the earlier version is kept
     assert any(a["action"] == "policy.save" for a in storage.audit_log())
     html = c.get("/policy").text
-    assert "Your policy against the law" in html and "Mailer: No contract" in html and "Outside India" in html
-    assert "2 years" in html and "730 days" in html  # retention schedule from the register
+    # v4: each check sits inside its own section with what to do; the retention schedule lives on the register page
+    assert "Every processor has a signed contract" in html and "Mailer: No contract" in html and "Outside India" in html
+    reg = c.get("/register").text
+    assert "2 years" in reg and "checked as 730 days" in reg
 
     v = as_user(env, viewer["id"])
     assert v.post("/policy/contacts", data={"dpo_name": "x"}, follow_redirects=False).status_code in (403, 303)

@@ -2,84 +2,140 @@
 {% from "_ico.html" import ico %}
 {% block title %}Data register · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><span>Data register</span></div>{% endblock %}
+{% set BASIS_HELP = {
+  'Consent (s.6)': 'The person agreed, for this purpose. They can withdraw at any time.',
+  'Legitimate use (s.7)': 'Allowed without consent for a use listed in s.7, e.g. something the person gave voluntarily.',
+  'Legal obligation (s.7)': 'A law requires you to keep or process it, e.g. tax or KYC records.',
+  'Employment (s.7(i))': 'Needed for employing the person, e.g. payroll or attendance.'
+} %}
 {% block head %}<style>
-.reg-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
-.reg-k{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fff}
-.reg-k .v{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:2px}.reg-k .k{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.reg-k.bad .v{color:var(--fail)}.reg-k.ok .v{color:var(--pass)}
-.reg-todo{display:flex;align-items:flex-start;gap:14px;padding:14px 0;border-top:1px solid var(--line-2)}
-.reg-todo:first-of-type{border-top:0}
-.reg-dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;background:var(--fail-bg);color:var(--fail)}
-.reg-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
-.reg-form .full{grid-column:1/-1}.reg-form label{font-size:12.5px;font-weight:600;display:block;margin-bottom:4px}
-.reg-table td{vertical-align:top}.reg-table .pill{white-space:nowrap}.reg-table td:nth-child(3){min-width:110px}.reg-table th{white-space:nowrap}.reg-where{font-size:12px;color:var(--muted)}
-details.reg-d>summary{list-style:none;cursor:pointer;display:inline-flex}details.reg-d>summary::-webkit-details-marker{display:none}
-@media (max-width:820px){.reg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reg-form{grid-template-columns:1fr}}
+.reg-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.reg-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.reg-tbl td{vertical-align:top}.reg-tbl th{white-space:nowrap}
+.reg-tbl .found{font-size:12px;color:var(--muted)}
+.reg-tbl tr.row-click{cursor:pointer}.reg-tbl tr.row-click:hover td{background:var(--surface-2)}
+.basis-help{font-size:12px;color:var(--muted);margin-top:4px;min-height:16px}
 </style>{% endblock %}
-{% macro reg_form(r=None, cat=None, choices=None, where=None, purpose=None) %}
-<form method="post" action="/register" class="reg-form">
+
+{% macro reg_panel(id, title, r=None, cat=None, choices=None, where=None, purpose=None) %}
+<dialog class="panel" id="{{ id }}" aria-labelledby="{{ id }}-h">
+<form method="post" action="/register" style="display:contents">
+<div class="panel-h"><div><h2 id="{{ id }}-h">{{ title }}</h2><p class="xs muted" style="margin:4px 0 0">Only types of data and purposes are stored here, never personal values.</p></div>
+<button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
+<div class="panel-b"><div class="f-grid">
 {% if r %}<input type="hidden" name="rid" value="{{ r.id }}">{% endif %}
-<div{% if not choices or choices|length < 2 %} class="full"{% endif %}><label>Type of personal data</label>
-{% if r %}<input type="hidden" name="category" value="{{ r.category }}"><div class="small"><b>{{ r.label }}</b></div>
-{% elif choices and choices|length > 1 %}<select class="input" name="category" required>{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
-{% elif cat %}<input type="hidden" name="category" value="{{ cat }}"><div class="small"><b>{% for k, label, s in options if k == cat %}{{ label }}{% endfor %}</b></div>
-{% else %}<select class="input" name="category" required><option value="">Choose…</option>{% for k, label, s in options %}<option value="{{ k }}">{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>{% endif %}</div>
-<div class="full"><label>Why you collect it (purpose)</label><input class="input" name="purpose" maxlength="300" required value="{{ r.purpose if r else (purpose or '') }}" placeholder="e.g. Account sign-in and order updates"></div>
-<div><label>Legal basis</label><select class="input" name="basis" required><option value="">Choose…</option>{% for b in bases %}<option{% if r and r.basis == b %} selected{% endif %}>{{ b }}</option>{% endfor %}</select></div>
-<div><label>How long you keep it</label><input class="input" name="retention" maxlength="120" required value="{{ r.retention if r else '' }}" placeholder="e.g. Until the account is closed + 1 year"></div>
-<div class="full"><label>Shared with <span class="faint">(processors and third-party services, comma-separated)</span></label><input class="input" name="shared_with" maxlength="300" value="{{ r.shared_with if r else '' }}" placeholder="e.g. AWS SES, Razorpay{% if services %}, {{ services[0] }}{% endif %}"></div>
-<div class="full"><label>Where it is collected <span class="faint">(optional)</span></label><input class="input" name="collected_at" maxlength="300" value="{{ r.collected_at if r else (where|join('; ') if where else '') }}" placeholder="e.g. Sign-up form, mobile app"></div>
-<div class="full" style="display:flex;gap:10px;align-items:center"><button class="btn btn-primary btn-sm">{{ 'Save changes' if r else 'Declare' }}</button><span class="xs muted">Only categories and purposes are stored here, never personal values.</span></div>
+<div class="fld full"><span class="lbl">Type of personal data<span class="req">*</span></span>
+{% if r %}<input type="hidden" name="category" value="{{ r.category }}"><div class="fld-ro"><b>{{ r.label }}</b></div>
+{% elif choices and choices|length > 1 %}<select class="input" name="category" required aria-label="Type of personal data">{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+{% elif cat %}<input type="hidden" name="category" value="{{ cat }}"><div class="fld-ro"><b>{% for k, label, s in options if k == cat %}{{ label }}{% endfor %}</b></div>
+{% else %}<select class="input" name="category" required aria-label="Type of personal data"><option value="">Choose…</option>{% for k, label, s in options %}<option value="{{ k }}">{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>{% endif %}</div>
+<div class="fld full"><label for="{{ id }}-p">Why you collect it (purpose)<span class="req">*</span></label>
+<input class="input" id="{{ id }}-p" name="purpose" maxlength="300" required value="{{ r.purpose if r else (purpose or '') }}" placeholder="e.g. Account sign-in and order updates">
+<div class="help">One clear purpose in plain words. DPDP s.5 and s.6(1).</div></div>
+<div class="fld full"><label for="{{ id }}-b">Legal basis<span class="req">*</span></label>
+<select class="input" id="{{ id }}-b" name="basis" required data-basis><option value="">Choose…</option>{% for b in bases %}<option{% if r and r.basis == b %} selected{% endif %}>{{ b }}</option>{% endfor %}</select>
+<div class="basis-help" data-basis-help>{{ BASIS_HELP.get(r.basis, '') if r else '' }}</div></div>
+<div class="fld full"><label for="{{ id }}-k">How long you keep it<span class="req">*</span></label>
+<input class="input" id="{{ id }}-k" name="retention" maxlength="120" required value="{{ r.retention if r else '' }}" placeholder="e.g. 3 years after the last order">
+<div class="help">Write a number and unit (days, months or years), e.g. "3 years" or "90 days", so scans can check it automatically. DPDP s.8(7).</div></div>
+<div class="fld full"><label for="{{ id }}-s">Shared with</label>
+<input class="input" id="{{ id }}-s" name="shared_with" maxlength="300" value="{{ r.shared_with if r else '' }}" placeholder="e.g. AWS SES, Razorpay" list="vendor-list">
+<div class="help">Vendors and services that receive it, comma-separated. Add them with their contract under <a href="/policy#processors">Policy profile → Vendors</a>.</div></div>
+<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
+<input class="input" id="{{ id }}-c" name="collected_at" maxlength="300" value="{{ r.collected_at if r else (where|join('; ') if where else '') }}" placeholder="e.g. Sign-up form, mobile app">
+<div class="help">Optional.</div></div>
+</div></div>
+<div class="panel-f"><span>{% if r and can('register.edit') %}<button class="btn-link danger" type="submit" form="{{ id }}-del">Remove from register</button>{% endif %}</span>
+<span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">{{ 'Save changes' if r else 'Add to register' }}</button></span></div>
 </form>
+{% if r and can('register.edit') %}<form id="{{ id }}-del" method="post" action="/register/{{ r.id }}/delete" data-confirm="Remove {{ r.label }} from the register?"></form>{% endif %}
+</dialog>
 {% endmacro %}
+
 {% block content %}
 {% set complete = rows|selectattr('complete')|list %}
+{% set incomplete = rows|rejectattr('complete')|list %}
+{% set todo_n = todo|length + svc_todo|length + incomplete|length %}
 <div class="card">
-<div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start">
-<div style="max-width:760px"><h1>Data register</h1>
-<p class="muted" style="margin-top:6px">What personal data your organisation collects, why, on what legal basis, how long it is kept and who receives it. Your scans are compared with it: data or services found but not declared show as gaps under <b>Personal data inventory</b> in each report. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p></div>
-{% if can('register.edit') %}<details class="reg-d"><summary class="btn btn-primary btn-sm">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Declare personal data</summary><div style="position:absolute;right:32px;z-index:5;width:min(560px,90vw);background:#fff;box-shadow:var(--sh-2);border-radius:14px">{{ reg_form() }}</div></details>{% endif %}
+<div class="reg-head">
+<div style="max-width:720px"><h1>Data register</h1>
+<p class="muted" style="margin-top:6px">What personal data you hold, why, on what legal basis, how long you keep it and who receives it. Every scan is compared with this list. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p></div>
+{% if can('register.edit') %}<div class="reg-actions">
+<details class="menu-d"><summary class="btn btn-sm">Import / Export ▾</summary><div class="menu-p">
+<form method="post" action="/register/import" enctype="multipart/form-data">
+<div class="fld"><label for="regfile">Import from Excel or CSV</label><input class="input" id="regfile" type="file" name="file" accept=".csv,.xlsx" required>
+<div class="help">Headings: Category, Purpose, Legal basis, Retention, Shared with, Where collected. Rows update the same type.</div></div>
+<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:10px"><a class="small" href="/register/template.csv">Download template</a><button class="btn btn-sm btn-primary">Import</button></div>
+</form>
+<div class="divider"></div><a class="small" href="/register/export.csv">Export the register (CSV)</a>
+</div></details>
+<button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Add data type</button>
+</div>{% endif %}
 </div>
-<div class="reg-kpis">
-<div class="reg-k"><div class="k">Declared</div><div class="v">{{ rows|length }}</div><div class="xs muted">types of personal data</div></div>
-<div class="reg-k {{ 'ok' if rows and complete|length == rows|length else '' }}"><div class="k">Complete</div><div class="v">{{ complete|length }} <span class="small muted">of {{ rows|length }}</span></div><div class="xs muted">with purpose, basis and retention</div></div>
-<div class="reg-k {{ 'bad' if todo else 'ok' }}"><div class="k">Found, not declared</div><div class="v">{{ todo|length }}</div><div class="xs muted">from your latest scans</div></div>
-<div class="reg-k {{ 'bad' if svc_todo else 'ok' }}"><div class="k">Services not declared</div><div class="v">{{ svc_todo|length }}</div><div class="xs muted">trackers and SDKs receiving data</div></div>
+<div class="kpis">
+<div class="kpi"><b>{{ rows|length }}</b><span>types declared</span></div>
+<div class="kpi {{ 'ok' if rows and not incomplete else '' }}"><b>{{ complete|length }}<small class="muted" style="font-size:13px"> of {{ rows|length }}</small></b><span>complete</span></div>
+<div class="kpi {{ 'bad' if todo else 'ok' }}"><b>{{ todo|length }}</b><span>found by scans, not declared</span></div>
+<div class="kpi {{ 'bad' if svc_todo else 'ok' }}"><b>{{ svc_todo|length }}</b><span>services not declared</span></div>
 </div>
 </div>
 
 {% if imported is not none %}<div class="card section" role="status"><b>{{ imported }} row{{ 's' if imported != 1 }} imported.</b>{% if problems %}<ul class="small" style="margin:6px 0 0">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
-{% if can('register.edit') %}<div class="card section"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-<div><h2>Import a record of processing</h2><p class="muted small" style="margin-top:2px">A CSV or Excel file with the headings Category, Purpose, Legal basis, Retention, Shared with. Rows update the same category. <a href="/register/template.csv">Download a template</a>.</p></div>
-<form method="post" action="/register/import" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center"><label class="sr" for="regfile">File</label><input class="input" id="regfile" type="file" name="file" accept=".csv,.xlsx" required><button class="btn btn-sm">Import</button></form>
+
+{% if todo_n %}<div class="card section" id="todo">
+<h2>To do <span class="chip bad" style="margin-left:6px">{{ todo_n }}</span></h2>
+<p class="muted small" style="margin-top:2px">Each item shows up as a gap in your reports until it is done.</p>
+<div style="margin-top:6px">
+{% for t in todo %}<div class="todo" id="declare-{{ t.key|replace('|','-') }}"><span class="ic" aria-hidden="true">!</span>
+<div class="tx"><b>{{ t.label }}</b> <span class="small muted">found, not declared</span><div class="xs muted">{{ (t.where|map('short_where')|unique|list)[:3]|join(' · ') }}</div>
+{% if t.suggestion %}<div class="xs muted">Your privacy notice says: “{{ t.suggestion }}”</div>{% endif %}</div>
+{% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-t{{ loop.index }}">Declare</button>{% endif %}</div>{% endfor %}
+{% for s in svc_todo %}<div class="todo"><span class="ic" aria-hidden="true">!</span>
+<div class="tx"><b>{{ s.name }}</b> <span class="small muted">receives data, not declared</span><div class="xs muted">{{ s.where|short_where }}</div></div>
+{% if can('register.edit') %}<a class="btn btn-sm" href="/policy#processors">Add vendor</a>{% endif %}</div>{% endfor %}
+{% for r in incomplete %}<div class="todo"><span class="ic warn" aria-hidden="true">?</span>
+<div class="tx"><b>{{ r.label }}</b> <span class="small muted">missing {% set miss = [] %}{% if not r.purpose %}{% set _ = miss.append('purpose') %}{% endif %}{% if not r.basis %}{% set _ = miss.append('legal basis') %}{% endif %}{% if not r.retention %}{% set _ = miss.append('how long you keep it') %}{% endif %}{{ miss|join(', ') }}</span></div>
+{% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-r{{ r.id }}">Complete</button>{% endif %}</div>{% endfor %}
 </div></div>{% endif %}
+
 {% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
 
-{% if todo %}<div class="card section">
-<h2>Found by your scans, not declared yet</h2>
-<p class="muted small" style="margin-top:2px">Each one is a gap in the next report until it is declared with its purpose, or no longer collected.</p>
-{% for t in todo %}<div class="reg-todo" id="declare-{{ t.key|replace('|','-') }}"><span class="reg-dot" aria-hidden="true">!</span>
-<div style="flex:1;min-width:0"><b>{{ t.label }}</b><div class="reg-where">{% for w in t.where[:4] %}{{ w }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
-{% if t.suggestion %}<div class="xs muted" style="margin-top:4px">Your privacy notice says: “{{ t.suggestion }}”</div>{% endif %}
-{% if can('register.edit') %}<details class="reg-d" style="margin-top:6px"{% if focus and focus in t.choices %} open{% endif %}><summary class="btn btn-sm">Declare</summary>{{ reg_form(cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}</details>{% endif %}</div></div>{% endfor %}
-</div>{% endif %}
-
-{% if svc_todo %}<div class="card section">
-<h2>Third-party services not declared</h2>
-<p class="muted small" style="margin-top:2px">These services receive data from your website or code. Add each one to <b>Shared with</b> on the data it receives, under a processor contract, or remove it.</p>
-<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Service</th><th>Seen at</th></tr></thead><tbody>
-{% for s in svc_todo %}<tr><td><b>{{ s.name }}</b></td><td class="reg-where">{{ s.where }}</td></tr>{% endfor %}</tbody></table></div>
-</div>{% endif %}
-
 <div class="card section">
-<h2>Declared personal data</h2>
-{% if rows %}<div class="table-wrap" style="margin-top:10px"><table class="table reg-table"><thead><tr><th>Data</th><th>Purpose</th><th>Legal basis</th><th>Kept for</th><th>Shared with</th><th>Seen in scans</th><th></th></tr></thead><tbody>
-{% for r in rows %}<tr id="r-{{ r.id }}"><td><b>{{ r.label }}</b>{% if not r.complete %}<div><span class="pill pill-warn">Incomplete</span></div>{% endif %}</td>
-<td class="small">{{ r.purpose or '—' }}</td><td class="small">{{ r.basis or '—' }}</td><td class="small">{{ r.retention or '—' }}</td>
-<td class="small">{{ r.shared_with or '—' }}</td><td class="reg-where">{% if r.found %}{{ r.found[:2]|join(' · ') }}{% else %}Not seen in the latest scans{% endif %}</td>
-<td class="nowrap">{% if can('register.edit') %}<details class="reg-d"><summary class="btn-link">Edit</summary><div style="position:absolute;right:32px;z-index:5;width:min(560px,90vw);background:#fff;box-shadow:var(--sh-2);border-radius:14px">{{ reg_form(r=r) }}
-<form method="post" action="/register/{{ r.id }}/delete" style="padding:0 14px 14px"><button class="btn-link" style="color:var(--fail)">Remove from register</button></form></div></details>{% endif %}</td></tr>{% endfor %}
+<div class="card-h"><h2>Declared personal data</h2>{% if rows %}<span class="small muted">Click a row to edit</span>{% endif %}</div>
+{% if rows %}<div class="table-wrap"><table class="table reg-tbl"><thead><tr><th>Data type</th><th>Purpose</th><th>Legal basis</th><th>Kept for</th><th>Shared with</th><th>Found in</th><th>Status</th></tr></thead><tbody>
+{% for r in rows %}<tr id="r-{{ r.id }}" class="{{ 'row-click' if can('register.edit') }}" {% if can('register.edit') %}data-open="p-r{{ r.id }}" tabindex="0"{% endif %}>
+<td><b>{{ r.label }}</b></td>
+<td class="small">{{ r.purpose or '—' }}</td>
+<td class="small nowrap">{{ (r.basis or '—').split(' (')[0] }}</td>
+<td class="small">{{ r.retention or '—' }}{% if r.retention %}<div class="xs {{ 'muted' if r.days else '' }}" {% if not r.days %}style="color:var(--warn)"{% endif %}>{{ ('checked as ' ~ r.days ~ ' days') if r.days else 'not a fixed period: cannot be checked automatically' }}</div>{% endif %}</td>
+<td class="small">{{ r.shared_with or '—' }}</td>
+<td class="found">{% set fw = r.found|map('short_where')|unique|list %}{% if fw %}{% for w in fw[:2] %}<div>{{ w }}</div>{% endfor %}{% if fw|length > 2 %}<div>+{{ fw|length - 2 }} more</div>{% endif %}{% else %}Not seen in recent scans{% endif %}</td>
+<td>{% if r.complete %}<span class="chip ok">Complete</span>{% else %}<span class="chip warn">{% if not r.retention %}Retention missing{% elif not r.basis %}Basis missing{% else %}Purpose missing{% endif %}</span>{% endif %}</td>
+</tr>{% endfor %}
 </tbody></table></div>
-{% else %}<div class="empty"><div class="big">Nothing declared yet</div>Start with what your scans found above{% if can('register.edit') %}, use <b>Declare personal data</b>, or press <b>Load demo data</b> to try the app{% endif %}.</div>{% endif %}
+{% else %}<div class="empty"><div class="big">Nothing declared yet</div>{% if can('register.edit') %}Use <b>Add data type</b>, declare what your scans found under <b>To do</b>, import an Excel file, or press <b>Load demo data</b>.{% endif %}</div>{% endif %}
 </div>
+
+{% if can('register.edit') %}
+<datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
+{{ reg_panel('p-new', 'Add data type') }}
+{% for t in todo %}{{ reg_panel('p-t' ~ loop.index, 'Declare ' ~ t.label, cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}{% endfor %}
+{% for r in rows %}{{ reg_panel('p-r' ~ r.id, 'Edit ' ~ r.label, r=r) }}{% endfor %}
+<script>
+(() => {
+  const help = {{ BASIS_HELP|tojson }};
+  const open = id => { const d = document.getElementById(id); if (d) { d.showModal(); const f = d.querySelector('input:not([type=hidden]),select'); if (f) f.focus(); } };
+  for (const el of document.querySelectorAll('[data-open]')) {
+    el.addEventListener('click', e => { if (e.target.closest('a')) return; open(el.dataset.open); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && el.tagName === 'TR') open(el.dataset.open); });
+  }
+  for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+  for (const s of document.querySelectorAll('[data-basis]')) s.onchange = () => { s.parentElement.querySelector('[data-basis-help]').textContent = help[s.value] || ''; };
+  for (const f of document.querySelectorAll('form[data-confirm]')) f.onsubmit = () => confirm(f.dataset.confirm);
+  const focus = {{ (focus or '')|tojson }};
+  if (focus) { const t = document.getElementById('declare-' + focus.replace('|', '-')); const b = t && t.querySelector('[data-open]'); if (b) open(b.dataset.open); }
+  if (location.hash === '#saved') { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = 'Saved ✓'; document.body.append(t); setTimeout(() => t.remove(), 2500); history.replaceState(null, '', location.pathname); }
+})();
+</script>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,90 @@
+"""v4 screens: Personal data tab grouped by table, Data register with to-do and side panels, Policy profile with
+sections and one save bar. Local fixtures only; no database value may appear anywhere."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from helpers import as_user, member
+
+from dpdp_guard.report import personal_data_view, render_html, run_scan
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(scope="module")
+def shop_report(tmp_path_factory):
+    db = tmp_path_factory.mktemp("shop") / "shop.sqlite"
+    subprocess.run([sys.executable, str(ROOT / "demo/sample-db/make_db.py"), str(db)], check=True, capture_output=True)
+    return run_scan(db_url=f"sqlite:///{db}", mode="standard")
+
+
+def test_personal_data_view_has_a_real_type_and_an_honest_state_per_column(shop_report):
+    v = personal_data_view(shop_report)
+    cols = [c for t in v["tables"] for c in t["columns"]]
+    assert cols and v["summary"]["columns"] == len(cols)
+    assert all(c["label"] and c["label"] != "personal data" for c in cols)  # never the vague label
+    assert all(c["state"] in {"readable", "review", "protected", "inventory", "not_sampled"} for c in cols)
+    assert not any("0 of" in c["rows"] and "matched" in c["rows"] for c in cols)  # no misleading "0 of 100 matched"
+    readable = [c for c in cols if c["state"] == "readable"]
+    assert readable and all(c["issues"] for c in readable)  # every readable column names the check it fails
+    # tables with a problem come first
+    assert v["tables"][0]["worst"] in ("readable", "review")
+
+
+def test_personal_data_tab_renders_without_values(shop_report):
+    html = render_html(shop_report, scan_id="x")
+    assert 'class="pdv-sum"' in html and "How this was checked:" in html and 'data-f="readable"' in html
+    printable = render_html(shop_report, printable=True)
+    assert 'class="table pdv-tbl"' in printable and 'id="pdv-q"' not in printable  # no filters in the PDF
+
+
+def test_register_page_to_do_panels_and_export(env):
+    _, _, storage = env
+    member(storage, "asha", [])  # the first person to sign in becomes Admin
+    cm = member(storage, "cara", ["compliance_manager"])
+    c = as_user(env, cm["id"])
+    html = c.get("/register").text
+    assert "Add data type" in html and 'dialog class="panel" id="p-new"' in html and "Nothing declared yet" in html
+    c.post(
+        "/register",
+        data={"category": "EMAIL", "purpose": "Order updates", "basis": "Consent (s.6)", "retention": "3 years"},
+    )
+    c.post("/register", data={"category": "PHONE", "purpose": "OTP", "basis": "Consent (s.6)", "retention": ""})
+    html = c.get("/register").text
+    assert "checked as 1095 days" in html  # how the scan checks the retention period
+    assert "Retention missing" in html and ">To do <" in html and "missing how long you keep it" in html
+    assert 'id="p-r' in html and "Save changes" in html  # each row edits in its own side panel
+    csv = c.get("/register/export.csv").content.decode("utf-8-sig")
+    assert csv.splitlines()[0] == "Category,Purpose,Legal basis,Retention,Shared with,Where collected"
+    assert "Email,Order updates,Consent (s.6),3 years" in csv
+
+
+def test_policy_page_sections_status_and_save_bar(env):
+    _, _, storage = env
+    member(storage, "asha", [])  # the first person to sign in becomes Admin
+    cm = member(storage, "cara", ["compliance_manager"])
+    c = as_user(env, cm["id"])
+    html = c.get("/policy").text
+    for sec in ("contacts", "breach", "children", "processors", "purposes", "sdf"):
+        assert f'data-sec="{sec}"' in html and f'<section class="card pol-sec" id="{sec}"' in html
+    assert "sections complete" in html and "No vendors yet" in html and "data-savebar" in html
+    assert "Retention schedule" not in html.split("<nav")[0]  # the schedule lives on the register page now
+    c.post(
+        "/policy/processors",
+        data={
+            "name": ["Mailer"],
+            "service": ["Email"],
+            "country": ["India"],
+            "contract": ["No contract"],
+            "expires": [""],
+            "categories": ["Email"],
+        },
+    )
+    c.post(
+        "/policy/breach", data={"owner": "CISO", "board_report_hours": "72", "plan": "BR v1", "tested": "2026-03-09"}
+    )
+    html = c.get("/policy").text
+    assert "Mailer: No contract" in html and 'chip bad">No contract' in html and "What to do:" in html
+    assert "9 Mar 2026" in html  # dates shown the Indian way

@@ -199,22 +199,56 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
 {% if dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
-<div class="card"><h2>Potential personal data</h2>
-<p class="muted small">{{ dbi.label }} · {{ r.stats.database.tables_scanned }} tables inspected · {{ r.stats.database.tables_with_personal_data }} with indicators</p>
-<p class="small">{% if r.stats.database.mode_values_per_column == 0 %}Schema only. No values sampled.{% else %}Sampling can miss data. Column names alone cannot establish protection.{% endif %}</p>
-{% if r.stats.database.cells_capped %}<p>Sample limit reached. Some values were not inspected.</p>{% endif %}
-{% if dbi.personal_data_found %}<h3 class="fh" id="pd-found">Personal data found</h3>
-<p class="xs muted">Counts only. No value from the database is ever stored or shown.</p>
-<div class="table-wrap" style="margin:4px 0 14px"><table class="table" id="pd-found-table"><thead><tr><th>Type</th><th>Where</th><th>How much</th><th>Checks</th></tr></thead><tbody>
-{% for x in dbi.personal_data_found %}<tr><td>{{ x.type }}</td><td class="mono">{{ dbi.label }} · {{ x.where }}</td><td class="small">{{ x.count }}</td><td class="small">{% for c in x.checks %}<code>{{ c }}</code>{{ ' ' if not loop.last }}{% else %}<span class="muted">Inventory only</span>{% endfor %}</td></tr>{% endfor %}
-</tbody></table></div>{% endif %}
-{% for t in dbi.tables %}<details class="mr-row" {% if printable %}open{% endif %}><summary><span class="oid" style="min-width:auto">{{ t.columns|length }}</span><div style="min-width:0;flex:1"><b class="mono">{{ t.name }}</b><div class="muted xs">{% if t.rows_estimate %}~{{ "{:,}".format(t.rows_estimate) }} rows ·{% endif %} {{ t.columns|map(attribute='name')|join(', ') }}</div></div><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
-<div class="table-wrap" style="margin:0 0 14px"><table class="table"><thead><tr><th>Column</th><th>From the name</th><th>From sampled values</th><th>Protection hint</th></tr></thead><tbody>
-{% for c in t.columns %}<tr><td class="mono">{{ c.name }} <span class="muted xs">{{ c.type }}</span></td><td>{{ c.label or '—' }}{% if c.related %} · Linked to {{ c.related }}{% endif %}{% if c.sensitive %} <span class="badge st-FAIL">Sensitive</span>{% endif %}{% if c.child %} <span class="badge" style="color:var(--major);background:#fff7ed;border-color:#fed7aa">Child</span>{% endif %}</td>
-<td class="small">{% for k, v in c['values'].items() %}<div>{{ k|replace('_',' ')|title }}: {{ v.count }} of {{ c.sampled }}</div>{% endfor %}{% for k,n in (c.observed or {}).items() %}{{ k }} · {{ n }} of {{ c.sampled }} {% endfor %}{% if not c['values'] and not c.observed %}{{ 'No match in sample' if c.sampled else 'Not sampled' }}{% endif %}</td>
-<td class="small">{{ 'Name suggests protection' if c.protected else '—' }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% set pv = pd_view(r) %}{% set sm = pv.summary %}{% set dbs = r.stats.database %}
+<div class="card pdv">
+<div class="card-h"><div><h2>Personal data</h2><p class="muted small">{{ dbi.label }} · {{ dbs.tables_scanned }} tables checked · {{ sm.columns }} column{{ 's' if sm.columns != 1 }} with personal data in {{ pv.tables|length }} table{{ 's' if pv.tables|length != 1 }}</p></div></div>
+<div class="pdv-sum">
+<div class="pdv-k s-readable"><b>{{ sm.readable }}</b><span>Readable where it shouldn't be</span></div>
+<div class="pdv-k s-review"><b>{{ sm.review }}</b><span>Need review</span></div>
+<div class="pdv-k s-protected"><b>{{ sm.protected }}</b><span>Protected</span></div>
+<div class="pdv-k s-inventory"><b>{{ sm.inventory }}</b><span>Held (inventory)</span></div>
+<div class="pdv-k s-not_sampled"><b>{{ sm.not_sampled }}</b><span>Not read</span></div>
+</div>
+<div class="pdv-how small"><b>How this was checked:</b> {% if dbs.mode_values_per_column == 0 %}column names and types only (Quick: no values read){% else %}column names, plus up to {{ dbs.mode_values_per_column }} sampled values per column checked by format and checksum{% endif %}. We see only what the scanning user can see. Values are never stored or shown: only names and counts.{% if dbs.cells_capped %} <b>Sample limit reached:</b> some values were not inspected.{% endif %}</div>
+{% if not printable and pv.tables %}<div class="pdv-filter"><label class="sr" for="pdv-q">Search</label><input class="input" id="pdv-q" placeholder="Search table or column" autocomplete="off">
+<div class="seg" role="group" aria-label="Show">{% for k, l in [('all','All'),('readable','Readable'),('review','Need review'),('protected','Protected'),('inventory','Held')] %}<button type="button" class="seg-b{{ ' on' if k == 'all' }}" data-f="{{ k }}">{{ l }}</button>{% endfor %}</div></div>{% endif %}
+{% for t in pv.tables %}<details class="pdv-t" data-t="{{ t.name }}" open><summary><span class="pdv-dot s-{{ t.worst }}" aria-hidden="true"></span><b class="mono">{{ t.name }}</b><span class="muted xs">{% if t.rows_estimate %}~{{ "{:,}".format(t.rows_estimate) }} rows · {% endif %}{{ t.columns|length }} column{{ 's' if t.columns|length != 1 }}</span>{% for i in t.issues %}<a class="pdv-iss" href="#f-{{ i.rule_id }}">{{ i.title }}</a>{% endfor %}</summary>
+<div class="table-wrap"><table class="table pdv-tbl"><thead><tr><th>Column</th><th>Personal data</th><th>How found</th><th>Rows</th><th>Protection</th><th>Issue</th></tr></thead><tbody>
+{% for c in t.columns %}<tr data-s="{{ c.state }}" data-c="{{ c.name }}"><td class="mono">{{ c.name }}<div class="xs muted">{{ c.db_type }}</div></td>
+<td><b>{{ c.label }}</b>{% if c.sensitive %} <span class="pill pill-warn">Sensitive</span>{% endif %}{% if c.child %} <span class="pill pill-warn">Child</span>{% endif %}{% if c.related %}<div class="xs muted">Linked to {{ c.related }}</div>{% endif %}</td>
+<td class="small">{{ c.how }}<div class="xs muted">{{ c.confidence }} confidence</div></td>
+<td class="small">{{ c.rows }}</td>
+<td class="small"><span class="pdv-st s-{{ c.state }}">{{ c.protection }}</span></td>
+<td class="small">{% for i in c.issues %}<div><a href="#f-{{ i.rule_id }}">{{ i.title }}</a>{% if i.ref %} <span class="law xs">{{ i.ref[:2]|join(', ') }}</span>{% endif %}</div>{% else %}<span class="muted">—</span>{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div></details>
 {% else %}<div class="empty"><div class="big">No personal data indicators detected</div>This is not proof that none exists: only names and a small sample were checked.</div>{% endfor %}
-</div></div>{% endif %}
+</div>
+<style>
+.pdv-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:6px 0 12px}
+.pdv-k{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;display:flex;flex-direction:column}
+.pdv-k b{font-size:22px;line-height:1.1}.pdv-k span{font-size:12px;color:var(--muted)}
+.pdv-k.s-readable b{color:var(--fail)}.pdv-k.s-review b{color:var(--warn)}.pdv-k.s-protected b{color:var(--pass)}
+.pdv-how{background:var(--surface-2);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;margin-bottom:12px;color:var(--ink-2)}
+.pdv-filter{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.pdv-filter .input{max-width:280px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg-b{border:0;background:#fff;padding:6px 12px;font:600 12.5px var(--font);color:var(--ink-2);cursor:pointer;border-left:1px solid var(--line)}.seg-b:first-child{border-left:0}.seg-b.on{background:var(--brand-50);color:var(--brand-600)}
+.pdv-t{border:1px solid var(--line);border-radius:12px;margin-top:10px;background:#fff}
+.pdv-t>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px}.pdv-t>summary::-webkit-details-marker{display:none}
+.pdv-t .table-wrap{margin:0 10px 10px}.pdv-tbl td{vertical-align:top}.pdv-tbl th{white-space:nowrap}
+.pdv-iss{font-size:12px;background:var(--fail-bg);color:var(--fail);border:1px solid var(--fail-line);border-radius:999px;padding:1px 8px}
+.pdv-dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--na)}
+.pdv-st{display:inline-block;border-radius:6px;padding:2px 8px;border:1px solid var(--line);background:var(--na-bg)}
+.s-readable.pdv-dot{background:var(--fail)}.pdv-st.s-readable{background:var(--fail-bg);border-color:var(--fail-line);color:var(--fail)}
+.s-review.pdv-dot{background:var(--warn)}.pdv-st.s-review{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+.s-protected.pdv-dot{background:var(--pass)}.pdv-st.s-protected{background:var(--pass-bg);border-color:var(--pass-line);color:var(--pass)}
+.s-inventory.pdv-dot{background:var(--proc)}.pdv-st.s-inventory{background:var(--proc-bg);border-color:var(--proc-line);color:var(--proc)}
+@media (max-width:820px){.pdv-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+{% if not printable %}<script>
+(()=>{const q=document.getElementById('pdv-q');if(!q)return;let f='all';
+const apply=()=>{const t=q.value.trim().toLowerCase();for(const d of document.querySelectorAll('.pdv-t')){let any=false;for(const tr of d.querySelectorAll('tbody tr')){const ok=(f==='all'||tr.dataset.s===f)&&(!t||d.dataset.t.toLowerCase().includes(t)||tr.dataset.c.toLowerCase().includes(t));tr.hidden=!ok;any=any||ok;}d.hidden=!any;}};
+q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()=>{f=b.dataset.f;for(const x of document.querySelectorAll('.seg-b'))x.classList.toggle('on',x===b);apply();};}})();
+</script>{% endif %}
+</div>{% endif %}
 {% if infos %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th></tr></thead><tbody>
 {% for f in infos %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }} <div class="muted xs mono">{{ f.rule_id }}</div></td><td>{% if f.evidence.file or f.evidence.url %}{{ where(r.meta, f.evidence, printable) }}{% endif %}</td><td>{% if f.evidence.snippet %}<code class="code" style="margin:0">{{ f.evidence.snippet }}</code>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}

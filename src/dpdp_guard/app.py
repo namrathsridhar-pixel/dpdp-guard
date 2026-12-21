@@ -94,6 +94,35 @@ env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+from .report import personal_data_view as _pdv  # noqa: E402
+
+env.globals["pd_view"] = _pdv
+
+
+def _dmy(value) -> str:
+    """A stored ISO date (2028-03-31) shown the Indian way: 31 Mar 2028. Anything else is returned as it is."""
+    from datetime import date as _d
+
+    try:
+        if not value:
+            return ""
+        d = _d.fromisoformat(str(value)[:10])
+        return f"{d.day} {d.strftime('%b %Y')}"  # no %-d: it does not exist on Windows
+    except ValueError:
+        return str(value)
+
+
+def _short_where(value: str) -> str:
+    """'Website form · host/path/register.html' -> 'Website form · register.html'; keeps it readable in a table."""
+    kind, _, rest = str(value or "").partition(" · ")
+    if not rest:
+        return kind
+    tail = rest.rstrip("/").rsplit("/", 1)[-1] or rest
+    return f"{kind} · {tail}"
+
+
+env.filters["dmy"] = _dmy
+env.filters["short_where"] = _short_where
 
 
 @app.middleware("http")
@@ -2853,6 +2882,7 @@ def register_page(request: Request, edit: str = ""):
         r["label"] = labels.get(r["category"], r["category"])
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
         r["complete"] = bool(r.get("purpose") and r.get("basis") and r.get("retention"))
+        r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
     for t in todo:
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
@@ -2872,6 +2902,38 @@ def register_page(request: Request, edit: str = ""):
         imported=int(imported) if (imported or "").isdigit() else None,
         problems=problems,
         demo=_demo_loaded(request),
+        vendors=policy.processor_names(storage.policy_get(org)),
+    )
+
+
+@app.get("/register/export.csv")
+def register_export(request: Request):
+    """The data register as CSV, in the same headings the import reads. Types and purposes only, never values."""
+    import csv
+    import io
+
+    from . import register
+
+    u = _need(request, "register.view")
+    labels = {k: v for k, v, _ in register.options()}
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
+    for r in storage.register_rows(u.get("org_id", "default")):
+        w.writerow(
+            [
+                labels.get(r["category"], r["category"]),
+                r.get("purpose") or "",
+                r.get("basis") or "",
+                r.get("retention") or "",
+                r.get("shared_with") or "",
+                r.get("collected_at") or "",
+            ]
+        )
+    return Response(
+        "\ufeff" + buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="data-register.csv"'},
     )
 
 
