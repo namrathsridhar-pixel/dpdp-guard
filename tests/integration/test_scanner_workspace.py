@@ -27,7 +27,7 @@ def test_single_local_persona(tmp_path, monkeypatch):
                 client.post("/login/local", data={"role": role}, follow_redirects=False).headers["location"] == "/login"
             )
         page = client.post("/login/local", data={"role": "full"}).text
-        for label in ["Full access", "Test connection", "Schema only", "In-depth", "GitHub repo"]:
+        for label in ["Full access", "Test connection", "Schema only", "In-depth", "Code repository"]:
             assert label in page
         assert "Paperwork" not in page and "12 profile questions" not in page
         assert client.post("/database/test", data={"db_host": "invalid.example"}).status_code == 400

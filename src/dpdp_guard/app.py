@@ -782,8 +782,20 @@ def start(
     scan_mode: str = Form(""),
     scan_depth: str = Form(""),
     confirm_deep: str = Form(""),
+    source_id: str = Form(""),
 ):
     from . import modes
+
+    if mode == "source":  # v3 "Saved source": its saved target, settings and password, exactly as Run uses them
+        src = storage.get_source(source_id) if source_id else None
+        if not src or not src.get("enabled", True):
+            raise HTTPException(400, "Choose one of your saved sources")
+        run_mode = _source_mode({"scan_mode": scan_mode or scan_depth, "confirm_deep": confirm_deep})
+        try:
+            ids = launch(_user(request), [src], mode=run_mode)
+        except RunRefused as e:
+            _refused(e)
+        return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
 
     form = {
         "page_limit": page_limit,

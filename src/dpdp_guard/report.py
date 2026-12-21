@@ -9,11 +9,12 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, engine, points, rulepack
+from . import __version__, engine, modes, points, rulepack
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
 
 env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=select_autoescape())
+env.globals["mode_label"] = modes.label  # v3: Quick / In-depth for website and code; a database keeps its three
 
 
 def _pages():

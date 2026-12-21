@@ -17,7 +17,6 @@
 {% set MIX = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>' %}
 {% set ICON = {'website': GLOBE, 'repo': CODE, 'database': DB, 'mixed': MIX} %}
 {% set KIND = {'website':'Website','repo':'Code repository','database':'Database','mixed':'Website + code'} %}
-{% set MODE = {'quick':'Quick','standard':'Standard','deep':'In-depth'} %}
 <div class="hist-h"><h1>History</h1><p class="muted small">Every scan, newest first. Open a row to see its full report, exactly as it was scanned.</p></div>
 <div class="card section">
 <form method="get" action="/history" class="hist-f" id="hist-filter">
@@ -33,7 +32,7 @@
 {% for s in rows %}<tr data-scan="{{ s.id }}">
 <td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(s.kind, MIX), 16) }}</span><span><a href="/scan/{{ s.id }}"><b>{{ s.source_name or s.name }}</b></a><small>{% if s.source_name %}{{ s.name }}{% else %}Not a saved source{% endif %}</small></span></span></td>
 <td class="small">{{ KIND.get(s.kind, 'Scan') }}</td>
-<td class="small hide-sm">{{ MODE.get(s.scan_mode or 'standard', (s.scan_mode or '')|title) }}</td>
+<td class="small hide-sm">{{ mode_label(s.scan_mode, s.kind) }}</td>
 <td class="small">{% if s.status == 'done' %}{% if s.areas_met is not none and s.areas_met is defined %}<b>{{ s.areas_met }} of {{ s.areas_total }}</b> areas met · {{ s.issues_total }} open issue{{ 's' if s.issues_total != 1 }}{% else %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% endif %}
 {% elif s.status == 'error' %}<span class="badge st-FAIL"><span class="dot"></span>Could not finish</span>{% else %}<span class="badge st-MANUAL"><span class="dot"></span>Running</span>{% endif %}</td>
 <td class="muted nowrap small hide-sm" title="{{ s.date }}">{{ s.date }}<span class="xs" style="display:block">{{ s.when }}</span></td></tr>{% endfor %}

@@ -79,11 +79,19 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div{% if not org_scan %} hidden{% endif %}><span class="sr" id="mode-l">What do you want to scan?</span>
 <div class="seg" role="radiogroup" aria-labelledby="mode-l">
 <label><input type="radio" name="mode" value="website"{% if not form.mode or form.mode == 'website' %} checked{% endif %}>{{ ico(GLOBE, 16) }}Website</label>
-<label><input type="radio" name="mode" value="repo"{% if form.mode == 'repo' %} checked{% endif %}>{{ ico(CODE, 16) }}GitHub repo</label>
+<label><input type="radio" name="mode" value="repo"{% if form.mode == 'repo' %} checked{% endif %}>{{ ico(CODE, 16) }}Code repository</label>
 {% if can('scan.database') %}<label><input type="radio" name="mode" value="database"{% if form.mode == 'database' %} checked{% endif %}>{{ ico(DB, 16) }}Database</label>{% endif %}
+{% if runnable %}<label><input type="radio" name="mode" value="source"{% if form.mode == 'source' %} checked{% endif %}>{{ ico(MIX, 16) }}Saved source</label>{% endif %}
 
 </div></div>
 <div class="sb-main"><div class="sb-in">
+{% if runnable %}<div data-for="source" class="field" id="srcbox">
+<label for="source_id">Saved source</label>
+<select class="input" id="source_id" name="source_id">{% for s in runnable %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }} · {{ {'website':'Website','repo':'Code repository','database':'Database'}.get(s.kind, s.kind) }}</option>{% endfor %}</select>
+<label for="source_target" class="xs" style="margin-top:8px">Target</label>
+<input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target }}">
+<div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/sources">Data sources</a>.</div>
+</div>{% endif %}
 <div data-for="website both" class="field">
 <label for="site_url">Website address</label>
 <div class="input-icon">{{ ico(GLOBE, 16) }}
@@ -126,11 +134,12 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>
 
 {% if org_scan %}<label data-for="website" style="margin-top:12px" class="small"><input type="checkbox" name="scan_type" value="org" {% if form.scan_type == 'org' %}checked{% endif %}> This is our website. Share the report with authorised team members.</label>{% endif %}
-<fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan depth</legend>
-<div class="mode-opts">{% for key, label in [('standard','Standard'),('deep','In-depth'),('quick','Schema only')] %}
-<label class="owner-opt mode-opt" data-mode="{{ key }}" {% if key == 'quick' %}data-for="database" hidden{% endif %}>
+<fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan mode</legend>
+{# Website and code: Quick and In-depth (In-depth runs the engine's standard mode). Database keeps its own three. #}
+<div class="mode-opts">{% for key, label, hint in [('quick','Quick','About 30 seconds'),('standard','In-depth','Up to 2 minutes'),('deep','In-depth','')] %}
+<label class="owner-opt mode-opt" data-mode="{{ key }}" {% if key == 'deep' %}hidden{% endif %}>
 <input type="radio" name="scan_mode" value="{{ key }}" {% if (form.scan_mode or 'standard') == key %}checked{% endif %}>
-<span><b>{{ label }}</b><span class="xs muted" data-budget></span></span></label>{% endfor %}</div>
+<span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
 <label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of our source.</label>
 </fieldset>
 <details class="plan" id="plan"><summary class="small" style="cursor:pointer;font-weight:600">Scan details</summary>
@@ -240,20 +249,32 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     tg.textContent = url ? 'Use separate fields instead' : 'Paste a connection string instead'; });
   const k = document.getElementById('db_kind');
   if (k) k.addEventListener('change', () => { f.db_port.placeholder = k.value === 'mysql' ? '3306' : '5432'; });
-  const plan = () => { const m = f.querySelector('input[name=scan_mode]:checked')?.value || 'standard';
-    const pub = !f.querySelector('input[name=scan_type][value=org]') || (f.querySelector('input[name=scan_type]:checked')?.value !== 'org' && f.mode.value === 'website');
-    const deep = f.querySelector('[data-mode=deep]'), di = deep?.querySelector('input');
-    const kind = f.mode.value;
-    if (m === 'quick' && kind !== 'database') { f.querySelector('[value=standard]').checked = true; return plan(); }
-    const labels = {website:['Up to 50 pages','Up to 250 pages'], repo:['Up to 10,000 files','Up to 100,000 files'], database:['Up to 100 values per column','Up to 1,000 values per column','No row values']};
-    f.querySelectorAll('[data-budget]').forEach((el,i) => el.textContent = (labels[kind] || [])[i] || '');
-    if (deep) { di.disabled = pub; deep.querySelector('[data-budget]').textContent = pub ? 'For your organisation’s website' : labels[kind][1]; deep.setAttribute('aria-disabled', pub); deep.title = pub ? 'Deep is for your organisation\'s own sources' : '';
-      if (pub && di.checked) { f.querySelector('input[name=scan_mode][value=standard]').checked = true; return plan(); } }
+  // v3: website and code offer Quick and In-depth only, with no page or file counts; a database keeps its own options.
+  const LABELS = {
+    web: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Up to 2 minutes']},
+    database: {standard: ['Standard', 'Samples values in columns that look personal'],
+               deep: ['In-depth', 'Samples more of each column. Asks you to confirm'],
+               quick: ['Schema only', 'Names and types only. No values are read']},
+  };
+  const src = document.getElementById('source_id'), srcT = document.getElementById('source_target');
+  const kindNow = () => { const m = f.mode.value;
+    if (m === 'source') { const o = src?.selectedOptions[0]; return o ? o.dataset.kind : 'website'; }
+    return m; };
+  const plan = () => { const kind = kindNow(), set = LABELS[kind === 'database' ? 'database' : 'web'];
+    if (src && srcT) srcT.value = src.selectedOptions[0]?.dataset.target || '';
+    f.querySelectorAll('.mode-opt').forEach(o => { const key = o.dataset.mode, on = key in set; o.hidden = !on;
+      o.querySelector('input').disabled = !on;
+      if (on) { o.querySelector('[data-label]').textContent = set[key][0]; o.querySelector('[data-budget]').textContent = set[key][1]; } });
+    let m = f.querySelector('input[name=scan_mode]:checked:not(:disabled)')?.value;
+    if (!m) { f.querySelector('input[name=scan_mode][value=standard]').checked = true; m = 'standard'; }
     document.getElementById('deepconfirm').hidden = m !== 'deep';
     f.confirm_deep.required = m === 'deep';
     if (m !== 'deep') f.confirm_deep.checked = false;
-    const k = f.mode.value === 'website' ? (pub ? 'public' : 'website') : f.mode.value;
+    const ours = f.querySelector('input[name=scan_type][value=org]');
+    const pub = f.mode.value === 'website' && !(ours && ours.checked);  // a typed website is a public check unless it is ours
+    const k = kind === 'website' && pub ? 'public' : kind;
     document.querySelectorAll('[data-plan]').forEach(p => p.hidden = p.dataset.plan !== m + ':' + k); };
+  src?.addEventListener('change', () => { f.querySelector('[name=scan_mode][value=standard]').checked = true; plan(); });
   f.querySelectorAll('input[name=scan_mode],input[name=scan_type],input[name=mode]').forEach(r => r.addEventListener('change', plan));
   f.querySelectorAll('input[name=mode]').forEach(el => el.addEventListener('change', () => {
     f.confirm_deep.checked = false;

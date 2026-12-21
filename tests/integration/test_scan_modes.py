@@ -101,7 +101,7 @@ def test_web_scan_form_enforces_deep_rules(tmp_path, monkeypatch):
         "/scan", data={**base, "scan_type": "public", "scan_mode": "quick", "idem": "k2"}, follow_redirects=False
     )
     assert storage.get_scan(q.headers["location"].rsplit("/", 1)[1])["scan_mode"] == "quick"
-    assert "Scan depth" in c.get("/").text
+    assert "Scan mode" in c.get("/").text  # v3 wording; deep is still accepted from the API, with confirmation
 
 
 def test_python_logging_check_uses_the_syntax_tree(tmp_path, monkeypatch):

@@ -74,14 +74,27 @@ def website(mode: str, cap_pages: int, accept: bool, preferences: bool) -> dict:
     }
 
 
+def label(mode: str | None, kind: str = "website") -> str:
+    """The v3 name of a mode. Website and code have two: Quick and In-depth (the engine's standard mode, and older deep
+    runs). A database keeps its own three: Schema only, Standard and In-depth."""
+    m = normalise(mode)
+    if kind == "database":
+        return {"quick": "Schema only", "standard": "Standard", "deep": "In-depth"}[m]
+    return "Quick" if m == "quick" else "In-depth"
+
+
+# Time, never a page or file count, is what the New scan form promises (v3).
+WEB_TIME = {"quick": "about 30 seconds", "standard": "up to 2 minutes", "deep": "longer: it needs your confirmation"}
+
+
 def plan(mode: str, kinds, *, accept: bool = False, public: bool = False, cap_pages: int | None = None) -> dict:
-    """What will be read, skipped, kept and who sees it: shown before the user runs a scan."""
+    """What will be read, skipped, kept and who sees it: shown before the user runs a scan. No page, file or value
+    counts (v3): the time the scan may take is what people choose by."""
     key = normalise(mode)
     m = MODES[key]
-    pages = min(m["web_pages"], cap_pages) if cap_pages else m["web_pages"]
     read, skip = [], []
     if "website" in kinds:
-        read.append(f"Up to {pages} public pages, link depth {m['web_depth']}, {m['web_seconds']} s at most")
+        read.append(f"Public pages of the site, the home page, forms and privacy notice first; {WEB_TIME[key]}")
         journeys = (
             ["before any choice", "Reject"]
             + (["Accept (you approved it)"] if accept and "accept" in m["journeys"] else [])
@@ -92,12 +105,14 @@ def plan(mode: str, kinds, *, accept: bool = False, public: bool = False, cap_pa
             skip.append("Clicking Accept" + ("" if "accept" in m["journeys"] else " (not in Quick mode)"))
         skip.append("Form submissions, logins, purchases and anything behind a login")
     if "repo" in kinds:
-        read.append(f"Up to {m['repo_files']:,} files of the selected branch, {m['repo_seconds']} s at most")
+        read.append(f"The code files of the selected branch; {WEB_TIME[key]}")
         skip.append("Running any code, build script or package installer from the repository")
     if "database" in kinds:
         if m["db_values"]:
             read.append(
-                f"Schema, then up to {m['db_values']:,} values per selected column ({m['db_cells']:,} at most), read-only"
+                "Schema, then a sample of values from columns that look personal"
+                + (" (a larger sample, spread across each table)" if key == "deep" else "")
+                + ", read-only"
             )
         else:
             read.append("Schema and metadata only: no row values are read")
