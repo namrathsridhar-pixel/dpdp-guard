@@ -854,6 +854,22 @@ def personal_data_view(report: dict) -> dict:
                 }
             )
         table_issues = list(issues.get((t.get("name", ""), ""), []))
+        # Quasi-identifiers: together they can single out a person even with no ID number (k-anonymity practice).
+        quasi = sorted(
+            {
+                lbl
+                for c in t.get("columns") or []
+                for cat, lbl in (
+                    ("DOB", "date of birth"),
+                    ("ADDRESS", "address or PIN code"),
+                    ("LOCATION", "location"),
+                    ("GENDER", "gender"),
+                    ("NAME", "name"),
+                )
+                if c.get("category") == cat or cat in (c.get("observed") or {})
+            }
+        )
+        combo = quasi if len(quasi) >= 3 else []
         order = {"readable": 0, "review": 1, "inventory": 2, "protected": 3, "not_sampled": 4}
         cols.sort(key=lambda x: (order.get(x["state"], 9), x["name"]))
         tables.append(
@@ -862,6 +878,7 @@ def personal_data_view(report: dict) -> dict:
                 "rows_estimate": t.get("rows_estimate") or 0,
                 "columns": cols,
                 "issues": table_issues,
+                "combo": combo,
                 "worst": cols[0]["state"] if cols else "inventory",
             }
         )

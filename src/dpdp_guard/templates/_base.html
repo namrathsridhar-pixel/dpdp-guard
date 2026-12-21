@@ -19,6 +19,7 @@
 
 
 {% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a><a href="/policy" data-nav="/policy">{{ ico('<path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6z"/><path d="M9 12h6M9 15h4"/>') }}Policy profile</a>{% endif %}
+<div class="side-h">Standards</div><a href="/controls" data-nav="/controls">{{ ico('<path d="M4 4h16v16H4z"/><path d="M8 9l2 2 4-4M8 15h8"/>') }}DPDP controls</a>
 {% if show.learn %}<div class="side-h">Learn</div>
 <a href="/what-we-check" data-nav="/what-we-check">{{ ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') }}What we check</a>
 <a href="/how-we-test" data-nav="/how-we-test">{{ ico('<path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/>') }}How we test</a>

@@ -3,18 +3,18 @@
 {% set CST = {'Met':('pass','✓'),'Not met':('fail','!'),'Needs review':('warn','?'),'Partly checked':('warn','◐'),'Not checked':('na','–'),'Not covered by this scan type':('na','–')} %}
 {% set NC = C.criteria|rejectattr('status')|list %}
 <div class="section card crit-card" id="todo-criteria">
-<div class="card-h"><div><h2>Results by area</h2><p class="muted small" style="margin-top:2px">The 10 areas of the DPDP Act and Rules. Open an area to see each check, where it was found, the law and the fix.</p></div></div>
+<div class="card-h"><div><h2>Results by area</h2><p class="muted small" style="margin-top:2px">The DPDP areas this scan tests. Open an area to see each check, where it was found, the law and the fix.</p></div></div>
 <div class="chips noprint" id="cf" role="group" aria-label="Show areas">
 {% if C.not_met or C.review %}<button type="button" class="chip" aria-pressed="true" data-c="attn">Needs attention ({{ C.not_met + C.review }})</button>{% endif %}
-<button type="button" class="chip" aria-pressed="{{ 'false' if C.not_met or C.review else 'true' }}" data-c="">All ({{ C.criteria|length }})</button>
+<button type="button" class="chip" aria-pressed="{{ 'false' if C.not_met or C.review else 'true' }}" data-c="">All tested ({{ C.total }})</button>
 {% if C.not_met %}<button type="button" class="chip" aria-pressed="false" data-c="fail">Not met ({{ C.not_met }})</button>{% endif %}
 {% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">Needs review ({{ C.review }})</button>{% endif %}
 {% if C.met %}<button type="button" class="chip" aria-pressed="false" data-c="pass">Met ({{ C.met }})</button>{% endif %}
-{% if C.unchecked or NC %}<button type="button" class="chip" aria-pressed="false" data-c="na">Not checked or not covered ({{ C.unchecked + NC|length }})</button>{% endif %}
+{% if C.unchecked %}<button type="button" class="chip" aria-pressed="false" data-c="na">Not checked ({{ C.unchecked }})</button>{% endif %}
 </div>
 {% set opened = namespace(done=false) %}
 {% for c in C.criteria %}{% set cs = CST[c.state] %}
-{% if not c.status %}
+{% if not c.status %}{% if false %}
 <div class="crit crit-nc" id="c-{{ c.key }}" data-c="na" data-state="not-covered">
 <div class="crit-sum">
 <span class="act-st st-na" aria-hidden="true">–</span>
@@ -22,7 +22,7 @@
 <span class="crit-m"><span class="crit-n xs">{{ area_reason(c, P.public, present_kinds(r.meta)) }}</span></span>
 <span class="pill pill-na crit-pill">{{ c.state }}</span>
 </div>
-</div>
+</div>{% endif %}
 {% else %}
 {% set cinfos = [] %}
 {% for x in infos if crit_of(x.rule_id) == c.key %}{% set _ = cinfos.append(x) %}{% endfor %}
@@ -48,9 +48,12 @@
 <div class="empty" id="cfnone" hidden><div class="big">Nothing here</div>No areas with this result.</div>
 {% if not C.assessed %}<p class="small muted" style="margin-top:10px">No area could be checked on this scan. {{ P.reason or 'See the notice at the top.' }}</p>{% endif %}
 {% set NA = (P.checks or [])|selectattr('outcome','equalto','Not Applicable')|rejectattr('section','equalto','website')|list %}
-{% if (C.documents_only and not P.public) or NA %}<details class="crit-more"{% if printable %} open{% endif %}><summary class="small">More: {% if C.documents_only and not P.public %}{{ C.documents_only|length }} area{{ 's' if C.documents_only|length != 1 }} that need your documents{% endif %}{% if C.documents_only and not P.public and NA %} · {% endif %}{% if NA %}Does not apply here ({{ NA|length }}){% endif %}</summary>{% endif %}
+{% set OUT = C.not_covered + (C.documents_only if not P.public else []) %}
+{% if OUT or NA %}<details class="crit-more"{% if printable %} open{% endif %}><summary class="small">{% if OUT %}Outside this scan ({{ OUT|length }} area{{ 's' if OUT|length != 1 }}){% endif %}{% if OUT and NA %} · {% endif %}{% if NA %}Does not apply here ({{ NA|length }}){% endif %}</summary>
+{% if C.not_covered %}<div class="crit-docs"><h3 class="fh">Tested by another kind of scan</h3>
+{% for c in C.not_covered %}<p class="small" style="margin:6px 0 0" id="c-{{ c.key }}"><b>{{ c.label }}</b> <span class="xs muted">· {{ area_reason(c, P.public, present_kinds(r.meta)) }}</span></p>{% endfor %}</div>{% endif %}{% endif %}
 {% if C.documents_only and not P.public %}
-<div class="crit-docs">
+<div class="crit-docs" id="needs-docs">
 <h3 class="fh">Needs your documents</h3>
 <p class="xs muted">These areas cannot be seen by a scan. They are met with your organisation's records, never failed by a scan.</p>
 <div class="docs-grid">{% for c in C.documents_only %}<div class="doc-c"><b class="small">{{ c.label }}</b><span class="xs muted">DPDP {{ c.ref }}</span><span class="xs">{{ c.docs_done }} of {{ c.docs|length }} records proved</span></div>{% endfor %}</div>
@@ -59,5 +62,5 @@
 <h3 class="fh">Does not apply here ({{ NA|length }})</h3>
 {% for why, grp in NA|groupby('evidence.0') %}<p class="small" style="margin-top:6px"><b>{{ grp|map(attribute='issue')|join(' · ') }}</b></p><p class="xs muted"><b>Why:</b> {{ why or 'The rule prerequisite was absent from this scan.' }} Not counted in the results.</p>{% endfor %}
 </div>{% endif %}
-{% if (C.documents_only and not P.public) or NA %}</details>{% endif %}
+{% if OUT or NA %}</details>{% endif %}
 </div>

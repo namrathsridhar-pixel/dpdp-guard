@@ -605,6 +605,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         idem=uuid.uuid4().hex,
         dash=dash,
         profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
+        start=_start_panel(u, visible) if visible else None,
     )
     resp.status_code = status
     return resp
@@ -2325,6 +2326,8 @@ def _readiness(user):
 
     entries, by_product = [], {}
     for src in _visible_sources(user):
+        if not src.get("enabled", 1):  # a switched-off source is not part of the organisation's current picture
+            continue
         last = next((r for r in storage.scans_for_source(src["id"], 10) if r["status"] == "done"), None)
         row = storage.get_scan(last["id"]) if last else None
         if not row or not isinstance(row.get("report"), dict) or (row.get("scan_type") or "org") == "public":
@@ -2756,6 +2759,23 @@ def audit_view(request: Request):
     return page(request, "audit.html", rows=rows)
 
 
+@app.get("/controls", response_class=HTMLResponse)
+def controls(request: Request):
+    """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
+    _user(request)
+    from . import coverage, criteria, rulepack
+
+    rp = rulepack.load()
+    return page(
+        request,
+        "controls.html",
+        M=coverage.build(),
+        areas=criteria.CRITERIA,
+        rules=rp["rules"],
+        review=rp.get("legal_review") or {},
+    )
+
+
 @app.get("/what-we-check", response_class=HTMLResponse)
 def what_we_check(request: Request):
     _user(request)
@@ -3070,6 +3090,28 @@ def _load_demo(request: Request, part: str, replace: str):
     res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
     page_url = "/register" if part == "register" else "/policy"
     return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
+
+
+@app.post("/demo/scenario")
+def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(""), back: str = Form("/register")):
+    """Load a whole demo scenario (register, policy and a 340,000-row database) and, if asked, scan it straight away.
+    Demo mode only: the databases are synthetic SQLite files next to the app's own data."""
+    from . import scenarios
+
+    if os.environ.get("DPDP_DEMO_SITE") != "1":
+        raise HTTPException(404)
+    u = _need(request, "register.edit")
+    if scenario not in scenarios.SCENARIOS:
+        raise HTTPException(400, "Choose the positive or the negative scenario")
+    res = scenarios.load(scenario, u.get("name", "user"), u.get("org_id", "default"))
+    if scan:
+        try:
+            ids = launch(u, [storage.get_source(res["source_id"])], mode="standard")
+        except RunRefused as e:
+            _refused(e)
+        return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
+    target = back if back in ("/register", "/policy", "/") else "/register"
+    return RedirectResponse(f"{target}?scenario={scenario}&rows={res['rows']}#demo", status_code=303)
 
 
 @app.post("/register/demo")

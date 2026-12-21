@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import rulepack
 from ..points import digest
-from ..validators import find_identifiers
+from ..validators import context_words, find_identifiers, reported_categories
 from .repo import Classifier
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
@@ -559,19 +559,21 @@ def scan_database(
                 return key, None, type(e).__name__
             found = {}
             counts[key] = 0
+            reported = reported_categories()
             for i, col in enumerate(text_cols):
                 vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
+                ctx = context_words(col)  # the column name helps read each value (Presidio context words)
                 counts[key] += len(vals)
                 hits, inventory = {}, {}
                 for v in vals:
                     if stop.is_set() or time.monotonic() - t0 > budget_s:
                         return key, None, "budget"
                     seen = set()
-                    for cat, raw in find_identifiers(v[:4096], include_mask_only=True):
+                    for cat, raw in find_identifiers(v[:4096], include_mask_only=True, context=ctx):
                         if cat in seen or not column_supports(col, cat, v, raw):
                             continue
                         seen.add(cat)
-                        if cat in {"EMAIL", "GSTIN", "VEHICLE_REG"}:
+                        if cat not in reported:  # inventory: listed, never a failed check on its own
                             inventory[cat] = inventory.get(cat, 0) + 1
                         else:
                             hit = hits.setdefault(cat, {"count": 0})
@@ -834,6 +836,23 @@ def scan_database(
             )
         if not (policy.get("retention_days")):
             skipped.add("DB-RET-002")  # retention periods come from the data register (organisation scans)
+    # A table-level rule that ran on every table with personal data and raised nothing has passed; say so rather than
+    # leave it "Not tested". Only when the whole catalogue was read (no budget stop, no table limit).
+    fired = {s["rule_id"] for s in signals}
+    if (
+        inv_tables and not errors and sum(counts.values())
+    ):  # only when values were really read: an empty table proves nothing
+        n_tab = len(inv_tables)
+        if "DB-RET-001" not in fired:
+            executed["DB-RET-001"] = (
+                f"Every one of the {n_tab} tables with personal data has a date to apply retention to"
+            )
+        if "DB-SEC-002" not in fired and max_values:
+            executed["DB-SEC-002"] = (
+                "Every sensitive column is protected by name or showed no readable value in the sample"
+            )
+        if "DB-CHD-001" not in fired:
+            executed["DB-CHD-001"] = f"No child-related field without a parental-consent record in {n_tab} tables"
     signals = explain(signals, label, inv_tables, meta)
     return {
         "executed": executed,

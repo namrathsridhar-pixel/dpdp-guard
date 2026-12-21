@@ -78,4 +78,4 @@ def test_reports_show_no_sharing_with_viewers(owner_app, monkeypatch):
     page = c.get("/scan/s1").text
     assert "Shared with viewers" not in page and "Share with viewers" not in page
     assert "Stop sharing with viewers" not in page and 'action="/scan/s1/share"' not in page
-    assert "10 areas" in page or "of 10" in page  # the report itself is there
+    assert "areas met" in page  # the report itself is there

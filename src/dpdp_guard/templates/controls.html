@@ -1,0 +1,72 @@
+{% extends "_base.html" %}
+{% from "_cite.html" import refs with context %}
+{% block title %}DPDP controls · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>DPDP controls</span></div>{% endblock %}
+{% set SEV = {'BLOCKER':'blocker','CRITICAL':'critical','MAJOR':'major','MINOR':'minor','INFO':'info'} %}
+{% set VIA = {'Website scan':('Website','web'),'Repository scan':('Code','code'),'Database scan':('Database','db'),'Documents':('Your documents','doc')} %}
+{% set TGT = {'website':'Website','repo':'Code','database':'Database'} %}
+{% block head %}<style>
+.ctl-hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}
+.ctl-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ctl-k div{border:1px solid var(--line);border-radius:12px;padding:12px}.ctl-k b{display:block;font-size:24px;line-height:1.1}.ctl-k span{font-size:12px;color:var(--muted)}
+.ctl-std{border:1px solid var(--pass-line);background:var(--pass-bg);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--ink-2)}
+.ctl-std b{color:var(--pass)}
+.ctl-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 4px}.ctl-bar .input{max-width:320px}
+.via{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;margin:0 4px 4px 0;background:var(--na-bg);color:var(--ink-2)}
+.via-web{background:#e0f2fe;color:#075985}.via-code{background:#ede9fe;color:#5b21b6}.via-db{background:#dcfce7;color:#166534}.via-doc{background:#fef3c7;color:#92400e}
+.area{border:1px solid var(--line);border-radius:14px;background:#fff;margin-top:12px}
+.area>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:center;padding:14px 16px}.area>summary::-webkit-details-marker{display:none}
+.area>summary h2{font-size:16px;margin:0}.area .cnt{margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.req{border-top:1px solid var(--line-2);padding:14px 16px;display:grid;grid-template-columns:70px minmax(0,1fr);gap:12px}
+.req .rid{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.req h3{font-size:14px;margin:0 0 4px}
+.req blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--ink-2);font-size:12.5px}
+.chk{display:flex;gap:8px;align-items:baseline;font-size:13px;padding:3px 0}.chk code{font-size:11.5px;color:var(--muted)}
+.chk .sev{font-size:11px}
+@media (max-width:900px){.ctl-hero{grid-template-columns:1fr}.ctl-k{grid-template-columns:repeat(3,minmax(0,1fr))}.req{grid-template-columns:1fr}}
+</style>{% endblock %}
+{% block content %}
+<div class="card">
+<div class="ctl-hero">
+<div><h1>DPDP controls</h1>
+<p class="muted" style="margin-top:6px">Every duty a Data Fiduciary has under the Digital Personal Data Protection Act 2023 and the DPDP Rules 2025, and exactly how DPDP Guard checks it: by a website, code or database scan, or with your documents. Each control links to the official text.</p>
+<div class="ctl-std" style="margin-top:12px"><b>Standard followed:</b> Act No. 22 of 2023 and G.S.R. 846(E) of 13 November 2025. Rule pack {{ M.version }}. {{ review.note or '' }}</div></div>
+<div class="ctl-k">
+<div><b>{{ M.count }}</b><span>legal requirements</span></div>
+<div><b>{{ M.automated }}</b><span>with an automated check</span></div>
+<div><b>{{ M.rules }}</b><span>automated checks</span></div>
+<div><b>{{ M.totals['Website scan'] }}</b><span>checked on websites</span></div>
+<div><b>{{ M.totals['Repository scan'] }}</b><span>checked in code</span></div>
+<div><b>{{ M.totals['Database scan'] }}</b><span>checked in databases</span></div>
+</div></div>
+<div class="ctl-bar"><label class="sr" for="ctl-q">Search controls</label><input class="input" id="ctl-q" placeholder="Search a section, rule or topic (e.g. s.6, consent, children)" autocomplete="off">
+<div class="seg" role="group" aria-label="Checked by">{% for k, l in [('all','All'),('web','Website'),('code','Code'),('db','Database'),('doc','Your documents')] %}<button type="button" class="seg-b{{ ' on' if k == 'all' }}" data-v="{{ k }}">{{ l }}</button>{% endfor %}</div></div>
+</div>
+
+{% for key, label, about, ref in areas %}{% set rows = M.rows|selectattr('area','equalto',key)|list %}{% if rows %}
+<details class="area" open data-area="{{ key }}"><summary><div><h2>{{ label }}</h2><div class="xs muted">{{ about }} · <span class="law">DPDP {{ ref }}</span></div></div><span class="cnt">{{ rows|length }} requirement{{ 's' if rows|length != 1 }} · {{ rows|selectattr('rules')|list|length }} automated</span></summary>
+{% for o in rows %}<div class="req" data-via="{% for v in o.checked_by %}{{ VIA.get(v, ('', 'doc'))[1] }} {% endfor %}" data-q="{{ (o.id ~ ' ' ~ o.ref ~ ' ' ~ o.summary ~ ' ' ~ (o.rules|map(attribute='id')|join(' ')) ~ ' ' ~ (o.rules|map(attribute='title')|join(' ')))|lower }}">
+<div class="rid">{{ o.id }}</div>
+<div><h3>{{ o.summary }}</h3>
+<div class="xs" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{{ refs(o.ref) }}<span class="muted">· applies from {{ o.effective|dmy }}{% if o.in_force %} (in force){% elif o.days_left %} ({{ o.days_left }} days left){% endif %}</span></div>
+<div style="margin-top:6px">{% for v in o.checked_by %}{% set vv = VIA.get(v, (v, 'doc')) %}<span class="via via-{{ vv[1] }}">{{ vv[0] }}</span>{% endfor %}</div>
+{% if o.quote %}<details class="xs" style="margin-top:4px"><summary style="cursor:pointer;color:var(--brand-600)">Read the law</summary><blockquote>“{{ o.quote }}”</blockquote></details>{% endif %}
+{% if o.rules %}<div style="margin-top:6px">{% for x in o.rules %}{% set R = rules.get(x.id, {}) %}<div class="chk"><span class="sev sev-{{ R.severity or 'INFO' }}">{{ SEV.get(R.severity, 'info') }}</span><span>{{ x.title }}</span><code>{{ x.id }} · {{ TGT.get(x.target, x.target) }}</code></div>{% endfor %}</div>
+{% else %}<p class="xs muted" style="margin:6px 0 0">Not visible to a scan: shown with your documents and policy profile.</p>{% endif %}
+</div></div>{% endfor %}
+</details>{% endif %}{% endfor %}
+<div class="empty" id="ctl-none" hidden><div class="big">No control matches</div>Try another word or clear the filter.</div>
+<p class="xs muted section">Clause references and quotes are verified against the official gazette texts. How the law is split into requirements and checks is DPDP Guard's own reading and is not legal advice. Results are technical indicators, not a certification of compliance.</p>
+<script>
+(() => { const q = document.getElementById('ctl-q'); let v = 'all';
+  const apply = () => { const t = q.value.trim().toLowerCase(); let any = false;
+    for (const a of document.querySelectorAll('.area')) { let n = 0;
+      for (const r of a.querySelectorAll('.req')) { const ok = (v === 'all' || r.dataset.via.split(' ').includes(v)) && (!t || r.dataset.q.includes(t)); r.hidden = !ok; if (ok) n++; }
+      a.hidden = !n; if (n && t) a.open = true; any = any || n > 0; }
+    document.getElementById('ctl-none').hidden = any; };
+  q.oninput = apply;
+  for (const b of document.querySelectorAll('.seg-b')) b.onclick = () => { v = b.dataset.v; for (const x of document.querySelectorAll('.seg-b')) x.classList.toggle('on', x === b); apply(); };
+})();
+</script>
+<style>.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg-b{border:0;background:#fff;padding:7px 12px;font:600 12.5px var(--font);color:var(--ink-2);cursor:pointer;border-left:1px solid var(--line)}.seg-b:first-child{border-left:0}.seg-b.on{background:var(--brand-50);color:var(--brand-600)}</style>
+{% endblock %}

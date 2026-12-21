@@ -299,7 +299,7 @@ def build(items, manual=(), extra=()):
     if not assessed:
         verdict = ("none", "No criteria could be checked on this scan")
     elif not_met:
-        verdict = ("bad", f"Not met in {len(not_met)} of {len(CRITERIA)} areas")
+        verdict = ("bad", f"Not met in {len(not_met)} of the {len(assessed)} areas this scan tests")
     elif review or unchecked:
         k = len(review) + len(unchecked)
         verdict = (

@@ -96,7 +96,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <p class="ns-what" data-for="source">Rescans one of your saved sources with its saved settings.</p>
 {% if runnable %}<div data-for="source" class="field" id="srcbox">
 <label for="source_id">Saved source</label>
-<select class="input" id="source_id" name="source_id">{% for s in runnable %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }} · {{ {'website':'Website','repo':'Code repository','database':'Database'}.get(s.kind, s.kind) }}</option>{% endfor %}</select>
+<select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
 <label for="source_target" class="xs" style="margin-top:8px">Target</label>
 <input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target }}">
 <div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/sources">Data sources</a>.</div>
@@ -187,10 +187,27 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {# ---------- Latest scan of every source ---------- #}
 {% set rows = D.sources + D.quick %}
 {% if rows %}
+{% set R = start.R if start else none %}
+{% if R and R.sources %}<div class="card section ready" id="readiness">
+<div class="ready-h"><div><h2>DPDP readiness</h2><p class="small muted" style="margin:2px 0 0">All your sources together: the latest scan of each, plus your data register and policy profile. Each area takes the worst result.</p></div>
+<div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met</span></div></div>
+<div class="ready-grid">{% for a in R.areas %}{% set st = a.status %}<a class="ready-a s-{{ {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na'}.get(st, 'none') }}" href="/controls" title="{{ a.by_source|map(attribute='source')|join(', ') if a.by_source else 'Not tested yet by any of your sources' }}"><b>{{ a.label }}</b><span>{{ st or 'Not tested yet' }}</span></a>{% endfor %}</div>
+<p class="xs muted" style="margin:10px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} need review · {{ 10 - R.assessed }} not tested yet{% if 10 - R.assessed %}: add a website, code or database source, or complete your documents{% endif %} · {{ R.days_left }} days until 13 May 2027</p>
+</div>
+<style>.ready-h{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.ready-n{text-align:right}.ready-n b{display:block;font-size:28px;line-height:1.1}.ready-n span{font-size:12px;color:var(--muted)}
+.ready-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.ready-a{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;color:var(--ink);text-decoration:none}.ready-a:hover{text-decoration:none;border-color:var(--brand)}
+.ready-a b{font-size:12.5px}.ready-a span{font-size:11.5px;color:var(--muted)}
+.ready-a.s-ok{background:var(--pass-bg);border-color:var(--pass-line)}.ready-a.s-ok span{color:var(--pass)}
+.ready-a.s-bad{background:var(--fail-bg);border-color:var(--fail-line)}.ready-a.s-bad span{color:var(--fail)}
+.ready-a.s-warn{background:var(--warn-bg);border-color:var(--warn-line)}.ready-a.s-warn span{color:var(--warn)}
+.ready-a.s-none{border-style:dashed}
+@media (max-width:900px){.ready-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>{% endif %}
 <div class="card section" id="sources">
 <h2 style="margin-bottom:4px">{{ 'Latest scan of each source' if can_scan else 'Shared with you' }}</h2>
 <p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/history">History</a>.</p>
-<div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th>Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
+<div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th title="Out of the areas each scan can test">Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
 {% for r in rows %}<tr data-row>
 <td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.source_id %}Saved source{% else %}Not a saved source{% endif %}</small></span></span></td>
 <td class="small">{{ KIND.get(r.kind, 'Source') }}</td>
@@ -261,9 +278,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   // v3: website and code offer Quick and In-depth only, with no page or file counts; a database keeps its own options.
   const LABELS = {
     web: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Up to 2 minutes']},
-    database: {standard: ['Standard', 'Samples values in columns that look personal'],
-               deep: ['In-depth', 'Samples more of each column. Asks you to confirm'],
-               quick: ['Schema only', 'Names and types only. No values are read']},
+    database: {standard: ['Standard', 'Up to 100 values per column · stops at 5 minutes'],
+               deep: ['In-depth', 'Up to 1,000 values per column · stops at 30 minutes · asks you to confirm'],
+               quick: ['Schema only', 'Names and types only, no values read · under 1 minute']},
   };
   const src = document.getElementById('source_id'), srcT = document.getElementById('source_target');
   const kindNow = () => { const m = f.mode.value;
