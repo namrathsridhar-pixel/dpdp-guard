@@ -205,3 +205,65 @@ def test_modified_time_does_not_reset_retention(tmp_path):
         policy={"retention_days": {"EMAIL": 365}},
     )
     assert checks["DB-RET-002"] == "Needs Review"
+
+
+def withdrawal_fixture(
+    tmp_path, purpose, next_date=None, *, other="Marketing", configured=True, status=False, without=False
+):
+    ddl = (
+        "create table consents(user_id integer,purpose text,"
+        + ("status text, changed_at text" if status else "given_at text,withdrawn_at text")
+        + ");"
+    )
+    ddl += "create table messages(user_id integer," + ("" if without else "purpose text,") + "sent_at text)"
+    events = [(1, purpose, "withdrawn" if status else "2025-01-01", "2026-01-01")]
+    if next_date:
+        events.append((1, other, "granted" if status else next_date, next_date if status else None))
+    link = {
+        "consent_table": "consents",
+        "processing_table": "messages",
+        "withdrawn_at": "withdrawn_at",
+        "subject": "user_id",
+        "purpose": "purpose",
+        "processing_time": "sent_at",
+    }
+    return inspect_db(
+        tmp_path,
+        ddl,
+        {"consents": events, "messages": [(1, "2026-03-01") if without else (1, purpose.title(), "2026-03-01")]},
+        policy={"consent_links": [link]} if configured else {},
+    )
+
+
+@pytest.mark.parametrize("cfg", [True, False])
+@pytest.mark.parametrize(
+    "renewed,other,count",
+    [
+        (None, "Marketing", 1),
+        ("2026-02-01", "Marketing", 0),
+        ("2026-04-01", "Marketing", 1),
+        ("2026-02-01", "Billing", 1),
+    ],
+)
+def test_withdrawal_interval(tmp_path, cfg, renewed, other, count):
+    raw, checks = withdrawal_fixture(tmp_path, "marketing", renewed, other=other, configured=cfg)
+    assert checks["DB-CON-001"] == (("Failed" if cfg else "Needs Review") if count else "Passed")
+    assert sum(x["evidence"]["count"] for x in raw["signals"] if x["rule_id"] == "DB-CON-001") == count
+
+
+@pytest.mark.parametrize(
+    "renewed,expected", [(None, "Needs Review"), ("2026-02-01", "Passed"), ("2026-04-02", "Needs Review")]
+)
+def test_status_withdrawal(tmp_path, renewed, expected):
+    _, checks = withdrawal_fixture(tmp_path, "marketing", renewed, configured=False, status=True)
+    assert checks["DB-CON-001"] == expected
+
+
+def test_legalhold_and_missing_purpose(tmp_path):
+    raw, checks = withdrawal_fixture(tmp_path, "tax_records")
+    assert checks["DB-CON-001"] == "Needs Review"
+    assert any("law" in s["evidence"].get("reason", "") for s in raw["signals"] if s["rule_id"] == "DB-CON-001")
+    for cfg in [True, False]:
+        raw, checks = withdrawal_fixture(tmp_path, "marketing", configured=cfg, without=True)
+        assert checks["DB-CON-001"] == "Not Tested"
+        assert raw["unproven"]["DB-CON-001"]

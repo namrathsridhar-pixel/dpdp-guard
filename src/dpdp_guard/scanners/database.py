@@ -442,6 +442,8 @@ def consent_links(cols: dict, configured=None) -> list[dict]:
             continue
         purpose = link.get("purpose")
         ok_purpose = purpose and purpose.lower() in cc and purpose.lower() in pc
+        if not ok_purpose:
+            continue
         out.append(
             {
                 "consent": ck,
@@ -470,6 +472,9 @@ def consent_links(cols: dict, configured=None) -> list[dict]:
         if "consent" not in (ck[1] or "").lower():
             continue
         wcol = next((cc[w] for w in WITHDRAW_COLS if w in cc), None)
+        history = not wcol and "status" in cc and "changed_at" in cc
+        if history:
+            wcol = cc["changed_at"]
         if not wcol or "purpose" not in cc:
             continue
         keys = [
@@ -488,6 +493,7 @@ def consent_links(cols: dict, configured=None) -> list[dict]:
                         "subject": subject,
                         "processing_subject": pc[subject.lower()],
                         "withdrawn_at": wcol,
+                        "event": cc["status"] if history else None,
                         "time": tcol,
                         "purpose": (cc["purpose"], pc["purpose"]),
                         "statuses": [],
@@ -552,12 +558,30 @@ def withdrawal_sql(link, q, select="COUNT(*)"):
     """One aggregate COUNT: rows processed after the person withdrew consent for that purpose. No values are read.
     select may name the primary key of p instead, for the encrypted fix list."""
     c, p = _fq(q, link["consent"]), _fq(q, link["processing"])
+    who, subject = q(link["processing_subject"]), q(link["subject"])
+    cp, pp = map(q, link["purpose"])
+    when, withdrawn = q(link["time"]), q(link["withdrawn_at"])
+    event = link.get("event")
+
+    def match(alias):
+        return f"p.{who} = {alias}.{subject} AND LOWER(TRIM(p.{pp})) = LOWER(TRIM({alias}.{cp}))"
+
+    # Count processing rows once, even if multiple withdrawals match.
     sql = (
-        f"SELECT {select} FROM {p} p JOIN {c} c ON p.{q(link['processing_subject'])} = c.{q(link['subject'])} "
-        f"WHERE c.{q(link['withdrawn_at'])} IS NOT NULL AND p.{q(link['time'])} > c.{q(link['withdrawn_at'])}"
+        f"SELECT {select} FROM {p} p WHERE EXISTS (SELECT 1 FROM {c} c WHERE {match('c')} AND p.{when} > c.{withdrawn}"
     )
-    if link["purpose"]:
-        sql += f" AND p.{q(link['purpose'][1])} = c.{q(link['purpose'][0])}"
+    if event:
+        sql += f" AND LOWER(TRIM(c.{q(event)})) IN ('withdrawn','revoked')"
+    if link.get("given"):
+        grant = q(link["given"])
+        sql += (
+            f" AND NOT EXISTS (SELECT 1 FROM {c} r WHERE {match('r')} "
+            f"AND r.{grant} > c.{withdrawn} AND r.{grant} <= p.{when}"
+        )
+        if event:
+            sql += f" AND LOWER(TRIM(r.{q(event)})) IN ('granted','given','accepted')"
+        sql += ")"
+    sql += ")"
     params = {}
     if link["status"] and link["statuses"]:  # the owner named the statuses that mean "will be or was processed"
         names = [f":st{i}" for i in range(len(link["statuses"]))]
@@ -628,13 +652,32 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
 
     links = consent_links(cols, policy.get("consent_links"))
     out["links"] = len(links)
+    out["missing_link"] = len(policy.get("consent_links") or []) > len(links)
     for link in links:
         if stop.is_set() or time.monotonic() > deadline:
             out["errors"].append("Time budget reached before every consent link was checked")
             break
+        cc = {name.lower(): name for name, _ in cols[link["consent"]]}
+        link["given"] = (
+            link["withdrawn_at"]
+            if link.get("event")
+            else next((cc[x] for x in ("given_at", "granted_at", "consented_at", "accepted_at") if x in cc), None)
+        )
         sql, params = withdrawal_sql(link, q)
         try:
-            out["withdrawal"].append({**link, "count": count(sql, params)})
+            total = count(sql, params)
+            # A confirmed link alone does not establish the basis for processing.
+            # Leave anything outside explicit promotional purposes for review.
+            pp = q(link["purpose"][1])
+            other = (
+                total
+                and link["configured"]
+                and count(
+                    sql + f" AND LOWER(TRIM(p.{pp})) NOT IN ('marketing','offers','advertising','promotions')", params
+                )
+            )
+            link["confirmed"] = link["configured"] and not other
+            out["withdrawal"].append({**link, "count": total})
             if out["withdrawal"][-1]["count"]:
                 from .. import live
 
@@ -642,7 +685,7 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
                     "DB-CON-001",
                     f"{link['processing'][1]}: {out['withdrawal'][-1]['count']:,} rows after withdrawal",
                     "database",
-                    confirmed=link["configured"],
+                    confirmed=link["confirmed"],
                 )
         except Exception as e:
             out["errors"].append(
@@ -1239,8 +1282,16 @@ def scan_database(
                 signals.append(
                     {
                         "rule_id": "DB-CON-001",
-                        "confidence": "Confirmed" if link["configured"] else "Likely",
+                        "confidence": "Confirmed" if link["confirmed"] else "Likely",
                         "evidence": {
+                            **(
+                                {}
+                                if link["confirmed"]
+                                else {
+                                    "weak": True,
+                                    "reason": "Processing followed withdrawal for a matching purpose, but the link and any authority under another law need verification.",
+                                }
+                            ),
                             "file": f"{label}/{ptab}",
                             "table": ptab,
                             "column": link["time"],
@@ -1360,6 +1411,14 @@ def scan_database(
         if "DB-SEC-002" not in fired and max_values:
             executed["DB-SEC-002"] = f"Inspected protection indicators in {n_tab} tables with personal data"
     unproven = {}
+    if "DB-CON-001" not in fired and (
+        not aggregates
+        or not aggregates["links"]
+        or aggregates.get("missing_link")
+        or len(aggregates["withdrawal"]) != aggregates["links"]
+    ):
+        executed.pop("DB-CON-001", None)
+        unproven["DB-CON-001"] = "The scan could not match person, purpose and time for every required processing link."
     if (
         policy.get("retention_days")
         and (
