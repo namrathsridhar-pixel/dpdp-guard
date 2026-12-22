@@ -107,6 +107,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SCHEDULES` | `0` | `1` runs daily or weekly rescans of saved sources |
 | `DPDP_TICKET_WEBHOOK_URL` | unset | HTTPS webhook for breach-case tickets |
 | `DPDP_RULEPACK` | bundled | Path to an alternative rule pack |
+| `DPDP_ROW_LOCATORS` | `1` | Primary keys of rows to fix (In-depth database scans), encrypted for 30 days. `0` turns it off and deletes what was kept |
 | `DPDP_SCAN_DB_URL` | unset | CLI only: database to scan when `--db` is not given |
 | `DPDP_DEMO_SITE` / `DPDP_DEMO_PORT` | off / `8000` | Demo mode: serve the demo website and allow only that path on the app's own port |
 | `DPDP_DEMO_PG_PASSWORD` | unset | Demo seed only: password for the Academy PostgreSQL saved connection (sealed, never printed) |

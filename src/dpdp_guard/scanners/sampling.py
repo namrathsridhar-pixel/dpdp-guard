@@ -94,6 +94,8 @@ FORMATS = {  # portable patterns: the same text works in PostgreSQL (~), MySQL a
     "PASSPORT": r"[A-Z][1-9][0-9]{6}",
     "VOTER_ID": r"[A-Z]{3}[0-9]{7}",
     "EMAIL": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+",
+    "BANK": r"[0-9]{9,18}",
+    "HEALTH": r"[0-9]{2}-?[0-9]{4}-?[0-9]{4}-?[0-9]{4}",
     "UPI": r"[A-Za-z0-9._-]{2,64}@[A-Za-z]{2,32}",
     "DRIVING_LICENSE": r"[A-Z]{2}[ -]?[0-9]{2}[ -]?(19|20)[0-9]{2}[ -]?[0-9]{7}",
 }

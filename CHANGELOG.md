@@ -50,6 +50,9 @@ dates the work landed, not release dates.
 - **JSON columns** are read field by field and reported by path (`profile.contact.phone`). A key that may itself be
   personal data is shown as `*`. **Stored files** (JPEG, PNG, PDF and others) are recognised from their first bytes and
   need review as possible ID scans; they are never opened.
+- **Rows to fix (In-depth):** the primary keys of up to 100 rows for each flagged column, and of rows processed after a
+  withdrawal, with **Export fix list (CSV)**. Encrypted, for the Compliance and Engineering Managers only, deleted after 30
+  days or by the next scan. Never in the report, JSON, SARIF, PDF, logs or audit log. `DPDP_ROW_LOCATORS=0` turns it off.
 - **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
   never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
 - **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.

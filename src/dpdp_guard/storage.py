@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS scans(
   id TEXT PRIMARY KEY, created_at REAL, repo_url TEXT, site_url TEXT, label TEXT,
   status TEXT, step TEXT, error TEXT, score INTEGER, risk TEXT, report TEXT, pdf BLOB);
 CREATE INDEX IF NOT EXISTS scans_target ON scans(repo_url, site_url, created_at);
+CREATE TABLE IF NOT EXISTS row_locators(
+  scan_id TEXT PRIMARY KEY, target TEXT, created_at REAL, expires_at REAL, sealed TEXT);
 CREATE TABLE IF NOT EXISTS profile(
   key TEXT PRIMARY KEY, value TEXT, note TEXT, updated_by TEXT, updated_at REAL);
 CREATE TABLE IF NOT EXISTS evidence(
@@ -259,6 +261,57 @@ def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owne
     with _lock:
         row = db().execute(q + " ORDER BY created_at DESC LIMIT 1", args).fetchone()
     return get_scan(row["id"]) if row else None
+
+
+# ---------------------------------------------------------------- row locators: which rows to fix, encrypted, 30 days
+LOCATOR_DAYS = 30
+
+
+def locators_on() -> bool:
+    """Row locators are kept unless DPDP_ROW_LOCATORS=0."""
+    import os
+
+    return os.environ.get("DPDP_ROW_LOCATORS", "1") != "0"
+
+
+def locators_purge():
+    """Delete expired row locators, or all of them when the feature is switched off."""
+    if locators_on():
+        _exec("DELETE FROM row_locators WHERE expires_at<?", (time.time(),))
+    else:
+        _exec("DELETE FROM row_locators", ())
+
+
+def locators_save(scan_id: str, rows: list[dict]):
+    """Keep the primary keys of rows to fix, encrypted with the app's key. The previous list of the same database is
+    deleted, so only the latest scan has one."""
+    from . import vault
+
+    locators_purge()
+    row = get_scan(scan_id)
+    if not locators_on() or not row or not rows:
+        return
+    target = row.get("source_id") or row.get("db_label") or ""
+    _exec("DELETE FROM row_locators WHERE target=?", (target,))
+    now = time.time()
+    _exec(
+        "INSERT OR REPLACE INTO row_locators VALUES(?,?,?,?,?)",
+        (scan_id, target, now, now + LOCATOR_DAYS * 86400, vault.seal(json.dumps(rows))),
+    )
+
+
+def locators_get(scan_id: str) -> tuple[list[dict], float | None]:
+    """(rows to fix, when they expire); ([], None) when there are none, they expired or the key changed."""
+    from . import vault
+
+    locators_purge()
+    row = db().execute("SELECT sealed, expires_at FROM row_locators WHERE scan_id=?", (scan_id,)).fetchone()
+    if not row:
+        return [], None
+    try:
+        return json.loads(vault.open_sealed(row["sealed"])), row["expires_at"]
+    except ValueError:
+        return [], None
 
 
 def add_suppression(fingerprint, rule_id, target_key, reason):

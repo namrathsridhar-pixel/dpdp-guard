@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .. import datatypes, gazetteer, protection
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities
-from . import jsonwalk, linkage, sampling
+from . import jsonwalk, linkage, rowlocators, sampling
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
@@ -480,11 +480,12 @@ def _fq(q, key):
     return f"{q(s)}.{q(t)}" if s else q(t)
 
 
-def withdrawal_sql(link, q):
-    """One aggregate COUNT: rows processed after the person withdrew consent for that purpose. No values are read."""
+def withdrawal_sql(link, q, select="COUNT(*)"):
+    """One aggregate COUNT: rows processed after the person withdrew consent for that purpose. No values are read.
+    select may name the primary key of p instead, for the encrypted fix list."""
     c, p = _fq(q, link["consent"]), _fq(q, link["processing"])
     sql = (
-        f"SELECT COUNT(*) FROM {p} p JOIN {c} c ON p.{q(link['processing_subject'])} = c.{q(link['subject'])} "
+        f"SELECT {select} FROM {p} p JOIN {c} c ON p.{q(link['processing_subject'])} = c.{q(link['subject'])} "
         f"WHERE c.{q(link['withdrawn_at'])} IS NOT NULL AND p.{q(link['time'])} > c.{q(link['withdrawn_at'])}"
     )
     if link["purpose"]:
@@ -579,11 +580,14 @@ def scan_database(
     max_cells: int | None = None,
     time_budget_s: int | None = None,
     policy: dict | None = None,
+    locate=None,
 ) -> dict:
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10).
 
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
-    register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched."""
+    register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched.
+
+    locate: optional callback that receives the primary keys of rows to fix. They are never part of the result."""
     policy = policy or {}
     tiers = policy.get("protection") or {}  # stricter tiers the organisation chose; never looser than the default
     test_copy = bool(policy.get("non_production"))
@@ -1173,6 +1177,26 @@ def scan_database(
         if "DB-CHD-001" not in fired:
             executed["DB-CHD-001"] = f"No child-related field without a parental-consent record in {n_tab} tables"
     signals = explain(signals, label, inv_tables, meta)
+    if locate and max_values and not stop.is_set():  # In-depth scans of an organisation only
+        progress("Listing rows to fix")
+        items = _rows_to_fix(signals, inv_tables, tables, (aggregates or {}).get("withdrawal", []), q)
+
+        def is_personal(name, value):
+            if clf.classify(name) not in (None, "", "ISSUED_ID"):
+                return True
+            return any(
+                ok and column_supports(name, c, value, raw)
+                for c, raw, _s, _e, _n, ok in detect_all(value, context_words(name))
+            )
+
+        try:
+            left = t0 + budget_s - time.monotonic()
+            locate(rowlocators.collect(eng, backend, q, items, keys, is_personal, stop, left))
+        except Exception as e:
+            if aggregates is not None:  # a missing list never makes the scan partial
+                aggregates["errors"].append(f"Rows to fix could not be listed: {type(e).__name__}")
+        finally:
+            eng.dispose()
     return {
         "executed": executed,
         "signals": signals,
@@ -1242,6 +1266,52 @@ WHY = {
     "DB-INV-001": "Listed for your data inventory; this is not a failed check.",
     "DB-INV-002": "An identifier you issue to people is personal data; listed for your data inventory.",
 }
+
+
+def _rows_to_fix(signals, inv_tables, tables, withdrawals, q) -> list[dict]:
+    """The flagged columns whose values were read, and the rows processed after consent was withdrawn."""
+    by_name = {(f"{s}.{t}" if s else t): (s, t) for s, t in tables}
+    items, seen = [], set()
+    for sig in signals:
+        if sig["rule_id"] not in ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004"):
+            continue
+        ev = sig.get("evidence") or {}
+        for tb in inv_tables:
+            for c in tb["columns"]:
+                place = f"{tb['name']}.{c['name']}"
+                flagged = c["values"] and c["protection"]["state"] in ("failed", "review")
+                if (
+                    not flagged
+                    or place in seen
+                    or not (place in (ev.get("where") or []) or ev.get("table") == tb["name"] and not ev.get("column"))
+                ):
+                    continue
+                seen.add(place)
+                items.append(
+                    {
+                        "key": by_name[tb["name"]],
+                        "table": tb["name"],
+                        "column": c["name"],
+                        "categories": list(c["values"]),
+                        "check": sig["rule_id"],
+                    }
+                )
+    for link in withdrawals:
+        if link["count"]:
+            _, params = withdrawal_sql(link, q)
+            s, t = link["processing"]
+            items.append(
+                {
+                    "key": (s, t),
+                    "table": f"{s}.{t}" if s else t,
+                    "column": link["time"],
+                    "categories": [],
+                    "check": "DB-CON-001",
+                    "sql": lambda select, link=link: withdrawal_sql(link, q, select)[0],
+                    "params": params,
+                }
+            )
+    return items
 
 
 def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:

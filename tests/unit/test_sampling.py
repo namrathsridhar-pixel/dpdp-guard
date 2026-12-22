@@ -66,7 +66,7 @@ def test_a_count_stops_at_its_time_limit(big):
         assert sampling.exact_count(c, "sqlite", '"app_logs"', '"message"', "PHONE", 0) is None
         assert sampling.exact_count(c, "sqlite", '"app_logs"', '"message"', "PHONE", 1e-9) is None  # stopped midway
         assert sampling.exact_count(c, "sqlite", '"nothing"', '"message"', "PHONE", 5) is None
-        assert sampling.exact_count(c, "sqlite", '"app_logs"', '"message"', "HEALTH", 5) is None  # no format to count
+        assert sampling.exact_count(c, "sqlite", '"app_logs"', '"message"', "RELIGION", 5) is None  # no format to count
         assert sampling.exact_count(c, "sqlite", '"app_logs"', '"message"', "PHONE", 5) == 6000  # still usable after
 
 

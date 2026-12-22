@@ -435,6 +435,7 @@ def test_source_connection(request: Request, sid: str):
 
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
+    to_fix: list = []  # primary keys only; stored encrypted, never in the report
     try:
         storage.update_scan(scan_id, step="Validating")
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
@@ -451,6 +452,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             site_settings=site_settings,
             db_policy=db_policy,
             found=lambda item: storage.live_add(scan_id, item),
+            locate=to_fix.extend if storage.locators_on() else None,
             mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
             detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
             progress=lambda m: (
@@ -479,6 +481,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
+        if (report.get("inventory") or {}).get("database"):
+            storage.locators_save(scan_id, to_fix)
         storage.update_scan(
             scan_id,
             status="done",
@@ -1068,8 +1072,22 @@ def view(request: Request, scan_id: str):
             can=lambda p: auth.can(u, p),
             auth_mode=AUTH_MODE,
             expand=request.query_params.get("matches"),
+            rows_to_fix=_rows_to_fix(u, scan_id),
         )
     )
+
+
+def _rows_to_fix(user, scan_id: str) -> dict:
+    """The row locators of a scan for people who fix data: {"by": {"table.column": item}, "until": date}."""
+    rows, until = storage.locators_get(scan_id) if auth.can(user, "rows.view") else ([], None)
+    if not rows:
+        return {}
+    by = {f"{x['table']}.{x['column']}": x for x in rows if x["check"] != "DB-CON-001"}
+    return {
+        "by": by,
+        "consent": [x for x in rows if x["check"] == "DB-CON-001"],
+        "until": datetime.fromtimestamp(until).strftime("%d %b %Y"),
+    }
 
 
 @app.post("/scan/{scan_id}/share")
@@ -1384,6 +1402,53 @@ def report_pdf(request: Request, scan_id: str):
     r = _reviewed(row)
     pdf = render_pdf(r)
     return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
+
+
+@app.get("/scan/{scan_id}/fix-list.csv")
+def fix_list_csv(request: Request, scan_id: str):
+    """Which rows to fix: table and primary key, with the problem and the law. No other value from the database."""
+    import csv
+    import io
+
+    from . import datatypes
+    from .report import ui_rule
+
+    user = _need(request, "rows.view")
+    r = _done(scan_id, request)["report"]
+    rows, _until = storage.locators_get(scan_id)
+    if not rows:
+        raise HTTPException(
+            404, "No fix list is stored for this scan. It is kept for 30 days, for the latest scan only."
+        )
+    rules = rulepack.load()["rules"]
+    own = ((r.get("inventory") or {}).get("database") or {}).get("types") or {}
+    types = datatypes.categories([{"key": k, "name": v} for k, v in own.items()])
+    safe = lambda v: "'" + v if v[:1] in "=+-@\t\r" else v  # a spreadsheet must never run a key as a formula
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["table", "primary_key", "column", "data_type", "problem", "check", "law"])
+    n = 0
+    for x in rows:
+        kinds = ", ".join((types.get(c) or {}).get("label") or c for c in x["categories"])
+        rule = rules.get(x["check"], {})
+        for key in x["keys"]:
+            n += 1
+            pk = key[0] if len(key) == 1 else ", ".join(f"{a}={b}" for a, b in zip(x["pk"], key, strict=False))
+            w.writerow(
+                [
+                    safe(x["table"]),
+                    safe(pk),
+                    safe(x["column"]),
+                    kinds or "Processing after withdrawal",
+                    ui_rule(x["check"], "title", rule.get("title", "")),
+                    x["check"],
+                    "; ".join(rule.get("ref") or []),
+                ]
+            )
+    storage.audit(user["name"], "fixlist.export", scan_id, f"{n} rows")
+    res = _download("\ufeff" + out.getvalue(), "text/csv", f"fix-list-{scan_id}.csv")
+    res.headers["Cache-Control"] = "no-store"
+    return res
 
 
 @app.get("/scan/{scan_id}/findings.csv")

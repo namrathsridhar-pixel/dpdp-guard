@@ -1,5 +1,6 @@
 {% extends "_base.html" %}
 {% from "_cite.html" import refs, where, status, sev, astatus with context %}
+{% macro rows_to_fix(x, until) %}<details class="pdv-fix"><summary>{% if x["keys"] %}{{ "First " if x.more }}{{ x["keys"]|length }} row{{ 's' if x["keys"]|length != 1 }} to fix{% else %}Rows to fix{% endif %}</summary>{% if x["keys"] %}<div class="xs muted">Primary key ({{ x.pk|join(', ') }})</div><div class="keys mono xs">{% for k in x["keys"] %}{{ k|join(' / ') }}{{ ', ' if not loop.last }}{% endfor %}</div><div class="xs muted">Kept encrypted until {{ until }}, then deleted.</div>{% else %}<div class="xs muted">{{ x.note or "None listed" }}.</div>{% endif %}</details>{% endmacro %}
 {% block title %}DPDP readiness report · DPDP Guard{% endblock %}
 {% set sc = r.score %}{% set web = r.inventory.get('website') %}{% set repo = r.inventory.get('repo') %}
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
@@ -208,7 +209,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
 {% set pv = pd_view(r) %}{% set sm = pv.summary %}{% set dbs = r.stats.database %}
 <div class="card pdv">
-<div class="card-h"><div><h2>Personal data</h2><p class="muted small">{{ dbi.label }} · {{ dbs.tables_scanned }} tables checked · {{ sm.columns }} column{{ 's' if sm.columns != 1 }} with personal data in {{ pv.tables|length }} table{{ 's' if pv.tables|length != 1 }}</p></div></div>
+<div class="card-h"><div><h2>Personal data</h2><p class="muted small">{{ dbi.label }} · {{ dbs.tables_scanned }} tables checked · {{ sm.columns }} column{{ 's' if sm.columns != 1 }} with personal data in {{ pv.tables|length }} table{{ 's' if pv.tables|length != 1 }}</p></div>{% if rtf and not printable %}<a class="btn btn-sm" href="/scan/{{ scan_id }}/fix-list.csv" title="Primary keys only. Kept encrypted until {{ rtf.until }}, then deleted">Export fix list (CSV)</a>{% endif %}</div>
 <div class="pdv-sum">
 <div class="pdv-k s-readable"><b>{{ sm.readable }}</b><span>Readable where it shouldn't be</span></div>
 <div class="pdv-k s-review"><b>{{ sm.review }}</b><span>Need review</span></div>
@@ -224,11 +225,12 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% for c in t.columns %}<tr data-s="{{ c.state }}" data-c="{{ c.name }}"><td class="mono">{{ c.name }}<div class="xs muted">{{ c.db_type }}</div></td>
 <td><b>{{ c.label }}</b>{% if c.sensitive %} <span class="pill pill-warn">Sensitive</span>{% endif %}{% if c.child %} <span class="pill pill-warn">Child</span>{% endif %}{% if c.related %}<div class="xs muted">Linked to {{ c.related }}</div>{% endif %}{% for j in c.json[:6] %}<div class="xs muted mono">{{ j }}</div>{% endfor %}{% if c.json|length > 6 %}<div class="xs muted">+{{ c.json|length - 6 }} more fields</div>{% endif %}</td>
 <td class="small">{{ c.how }}<div class="xs muted">{{ c.confidence }} confidence</div></td>
-<td class="small">{{ c.rows }}{% if c.exact %}<div class="xs muted">{{ c.exact }}</div>{% endif %}</td>
+<td class="small">{{ c.rows }}{% if c.exact %}<div class="xs muted">{{ c.exact }}</div>{% endif %}{% if not printable %}{% set fx = (rtf.by or {}).get(t.name ~ '.' ~ c.name) %}{% if fx %}{{ rows_to_fix(fx, rtf.until) }}{% endif %}{% endif %}</td>
 <td class="small">{% if c.required %}{{ c.required }}<div class="pdv-obs"><span aria-hidden="true">→</span> <span class="pdv-st s-{{ c.state }}">{{ c.protection }}</span></div>{% else %}<span class="pdv-st s-{{ c.state }}">{{ c.protection }}</span>{% endif %}</td>
 <td class="small">{% if c.verdict %}<b class="pdv-v s-{{ c.state }}">{{ c.verdict }}</b>: {{ c.reason }}{% if c.state in ('readable', 'review') %}<div class="law xs">{{ c.law|join(', ') }}</div>{% endif %}{% endif %}{% for i in c.issues %}<div><a href="#f-{{ i.rule_id }}">{{ i.title }}</a>{% if i.ref %} <span class="law xs">{{ i.ref[:2]|join(', ') }}</span>{% endif %}</div>{% else %}{% if not c.verdict %}<span class="muted">—</span>{% endif %}{% endfor %}</td></tr>{% endfor %}
 </tbody></table></div></details>
 {% else %}<div class="empty"><div class="big">No personal data indicators detected</div>This is not proof that none exists: only names and a small sample were checked.</div>{% endfor %}
+{% if rtf.consent and not printable %}<div class="pdv-con"><b>Rows processed after consent was withdrawn</b>{% for x in rtf.consent %}<div class="small"><span class="mono">{{ x.table }}</span> {{ rows_to_fix(x, rtf.until) }}</div>{% endfor %}</div>{% endif %}
 </div>
 <style>
 .pdv-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:6px 0 12px}
@@ -243,6 +245,8 @@ a.rowlink{color:var(--ink);font-weight:500}
 .pdv-t .table-wrap{margin:0 10px 10px}.pdv-tbl td{vertical-align:top}.pdv-tbl th{white-space:nowrap}
 .pdv-iss{font-size:12px;background:var(--fail-bg);color:var(--fail);border:1px solid var(--fail-line);border-radius:999px;padding:1px 8px}
 .pdv-combo{font-size:12px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line);border-radius:999px;padding:1px 8px}
+.pdv-fix{margin-top:6px}.pdv-fix summary{cursor:pointer;color:var(--brand-600);font-weight:600;font-size:12.5px}.pdv-fix .keys{max-height:150px;overflow:auto;max-width:260px;margin:4px 0;overflow-wrap:anywhere}
+.pdv-con{border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:12px 14px}
 .pdv-dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--na)}
 .pdv-obs{margin-top:4px}.pdv-v.s-readable{color:var(--fail)}.pdv-v.s-review{color:var(--warn)}.pdv-v.s-protected{color:var(--pass)}
 .pdv-st{display:inline-block;border-radius:6px;padding:2px 8px;border:1px solid var(--line);background:var(--na-bg)}

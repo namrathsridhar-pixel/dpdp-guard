@@ -197,8 +197,11 @@ def run_scan(
     db_policy=None,
     changed_since=None,
     found=None,
+    locate=None,
 ) -> dict:
-    """found: optional callback receiving masked previews as scanners find them (live progress)."""
+    """found: optional callback receiving masked previews as scanners find them (live progress).
+    locate: optional callback receiving the primary keys of rows to fix (In-depth database scans). They are never part
+    of the returned report; the caller must keep them encrypted."""
     from . import live
 
     with live.capture(found):
@@ -219,6 +222,7 @@ def run_scan(
             mode,
             db_policy,
             changed_since,
+            locate,
         )
 
 
@@ -239,6 +243,7 @@ def _run_scan(
     mode,
     db_policy,
     changed_since,
+    locate=None,
 ) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
@@ -370,6 +375,7 @@ def _run_scan(
                 max_cells=M["db_cells"],
                 time_budget_s=M["db_seconds"],
                 policy=db_policy,
+                locate=locate,
             )
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             errors += d["errors"]
@@ -457,8 +463,9 @@ def render_html(
     can=None,
     auth_mode=None,
     expand=None,
+    rows_to_fix=None,
 ) -> str:
-    """Render the report page for a scan."""
+    """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only."""
     from . import assurance, points
     from .auth import ROLES
 
@@ -483,6 +490,7 @@ def render_html(
     ]
     return env.get_template("report.html").render(
         r=report,
+        rtf=rows_to_fix or {},
         scan_id=scan_id,
         printable=printable,
         rules=rules,
