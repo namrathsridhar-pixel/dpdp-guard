@@ -671,6 +671,27 @@ def age_column(columns) -> str | None:
     return next((low[w] for w in AGE_COLS if w in low), None)
 
 
+def _incomplete_link(link, backend, q, count):
+    """A null join key or unreadable timestamp cannot establish a clean result."""
+    for side, key, col, purpose in (
+        ("consent", "subject", "withdrawn_at", link["purpose"][0]),
+        ("processing", "processing_subject", "time", link["purpose"][1]),
+    ):
+        table = _fq(q, link[side])
+        stamp = q(link[col])
+        invalid = f"{q(link[key])} IS NULL OR NULLIF(TRIM({q(purpose)}),'') IS NULL"
+        if side == "processing" or link.get("event"):
+            invalid += f" OR {stamp} IS NULL"
+        if backend == "sqlite":
+            invalid += (
+                f" OR ({stamp} IS NOT NULL AND (date({stamp},'+0 days') IS NULL "
+                f"OR date({stamp},'+0 days')<>substr({stamp},1,10)))"
+            )
+        if count(f"SELECT 1 FROM {table} WHERE {invalid} LIMIT 1", {}):
+            return True
+    return False
+
+
 def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
     """Pass 4b: aggregate COUNT checks across tables. Each statement returns one number; no value leaves the database."""
     from datetime import date, timedelta
@@ -698,6 +719,8 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
         )
         sql, params = withdrawal_sql(link, q)
         try:
+            if _incomplete_link(link, backend, q, count):
+                out["missing_link"] = True
             total = count(sql, params)
             # A confirmed link alone does not establish the basis for processing.
             # Leave anything outside explicit promotional purposes for review.
@@ -712,7 +735,7 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
                     params,
                 )
             )
-            link["confirmed"] = link["configured"] and not other
+            link["confirmed"] = link["configured"] and not other and not out["missing_link"]
             out["withdrawal"].append({**link, "count": total})
             if out["withdrawal"][-1]["count"]:
                 from .. import live
@@ -1023,7 +1046,9 @@ def scan_database(
         young, missing = child.get("minors", 0), child.get("missing", 0)
         guarded = bool(young and not missing and not child.get("unknown"))
         linked = parental_link(key, cols)
-        if child.get("unknown") or (linked and missing and not child.get("decision")):
+        if child.get("unknown"):
+            child_unknown = True
+        if linked and missing and not child.get("decision"):
             child_unknown = True
         elif missing or child.get("hint"):
             reason = (

@@ -374,3 +374,23 @@ def test_promotional_purpose(tmp_path, purpose, expected):
 def test_log_birth_dates(tmp_path, dates, expected):
     _, checks = sample(tmp_path, "dob", dates, table="error_log")
     assert checks["DB-SEC-003"] == expected
+
+
+@pytest.mark.parametrize(
+    "purpose,when", [("news", None), ("news", ""), ("news", "2025-02-30"), (None, "2026-01-01"), (" ", "2026-01-01")]
+)
+def test_unreadable_processing_event(tmp_path, purpose, when):
+    raw, checks = inspect_db(
+        tmp_path,
+        "create table consents(user_id integer,purpose text,withdrawn_at text);create table messages(user_id integer, purpose text,sent_at text)",
+        {"consents": [(1, "news", "2026-02-01")], "messages": [(1, purpose, when)]},
+    )
+    assert checks["DB-CON-001"] == "Not Tested"
+    assert raw["unproven"]["DB-CON-001"]
+
+
+@pytest.mark.parametrize("age,other", [(9, None), (12, "not known")])
+def test_unclear_age_does_not_hide_missing_consent(tmp_path, age, other):
+    raw, checks = sample(tmp_path, "age", [age, other], table="pupils")
+    assert checks["DB-CHD-001"] == "Needs Review"
+    assert next(s for s in raw["signals"] if s["rule_id"] == "DB-CHD-001")["evidence"]["count"] == 1
