@@ -102,3 +102,54 @@ def test_real_token_and_truncation_are_distinct(tmp_path):
         _, checks = sample(tmp_path, "aadhaar_ref", [v] * 10)
         assert checks["DB-SEC-002"] == "Passed"
     assert protection.shape(base64.b64encode(b"ordinary printable message 00001234").decode()) != "encrypted"
+
+
+@pytest.mark.parametrize(
+    "flag,values,missing",
+    [
+        ("cookie_consent", ["yes"] * 3, 2),
+        ("parental_consent", ["no"] * 3, 2),
+        ("guardian_consent", ["yes", None, "no"], 1),
+        ("parent_consent", ["yes", "true", "no"], 0),
+        ("parental_consent", ["pending", "revoked", "yes"], 2),
+    ],
+)
+def test_consent_is_per_minor(tmp_path, flag, values, missing):
+    raw, checks = inspect_db(
+        tmp_path,
+        f"create table pupils(id integer,dob text,{flag} text)",
+        {"pupils": list(zip(range(3), ["2015-01-02", "2016-10-05", "1990-01-01"], values, strict=True))},
+    )
+    if missing:
+        assert checks["DB-CHD-001"] == "Needs Review"
+        ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-CHD-001")
+        assert ev["count"] == missing and ev["weak"] and ev["reason"]
+    else:
+        assert checks["DB-CHD-001"] == "Passed"
+        assert "2" in raw["executed"]["DB-CHD-001"]
+
+
+@pytest.mark.parametrize(
+    "field,values,table,expected",
+    [
+        ("email", ["a@example.org"], "users", "Not Applicable"),
+        ("dob", ["1990-01-01"], "people", "Not Applicable"),
+        ("grade", ["Std 3", "Std 4"], "pupils", "Needs Review"),
+        ("dob", ["unknown"], "users", "Not Tested"),
+    ],
+)
+def test_child_scope(tmp_path, field, values, table, expected):
+    raw, checks = sample(tmp_path, field, values, table=table)
+    assert checks["DB-CHD-001"] == expected
+    if expected == "Not Tested":
+        assert "DB-CHD-001" in raw["unproven"]
+
+
+def test_unchecked_guardian_table_does_not_prove_consent(tmp_path):
+    raw, checks = inspect_db(
+        tmp_path,
+        "create table pupils(id int,dob text);create table guardian_consents(pupil_id int,verified_at date)",
+        {"pupils": [(1, "2017-02-03")], "guardian_consents": [(2, "2020-05-01")]},
+    )
+    assert checks["DB-CHD-001"] == "Not Tested"
+    assert raw["unproven"]["DB-CHD-001"]

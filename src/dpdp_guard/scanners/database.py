@@ -40,7 +40,8 @@ FILE_COLUMN = re.compile(
 )
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
 TIME_WORDS = ("created", "updated", "modified", "timestamp", "_at", "date", "time", "expires", "retention", "deleted")
-CONSENT_WORDS = ("consent",)  # a guardian's name is not a consent record
+PARENT_DECISION = re.compile(r"(?:parent(?:al)?|guardian)[_-]?consent(?:[_-]?(?:given|status|granted))?", re.I)
+AFFIRMATIVE = {"yes", "true", "1", "granted", "approved"}
 ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "masked", "digest")
 # Rule 14(5): an "identifier" is a sequence issued by the Data Fiduciary to identify the person (enrolment ID,
 # application reference, customer identification file number, licence number ...). Text columns only: an integer
@@ -497,6 +498,33 @@ def consent_links(cols: dict, configured=None) -> list[dict]:
     return out[:20]
 
 
+def _children(table, cl, types, ordered, rows):
+    """Keep only per-row decision counts. Never treat cookie consent or another person's consent as a grant."""
+    decisions = [ordered.index(c) for c in ordered if PARENT_DECISION.fullmatch(c)]
+    ages = [c for c, _ in cl if types[c] == "DOB"]
+    school = bool(re.search(r"(?:^|_)(?:pupils?|schools?|students?|kids?|children|child)(?:_|$)", table, re.I))
+    hint = school or (
+        not re.fullmatch(r"(parent|guardian)_consents?", table, re.I) and any(k == "CHILD" for k in types.values())
+    )
+    minors = missing = 0
+    unknown = any(c not in ordered for c in ages)
+    for row in rows:
+        years = [datatypes.age_shown(c, row[ordered.index(c)]) for c in ages if c in ordered]
+        if None in years:
+            unknown = True
+        if any(age is not None and age < 18 for age in years):
+            minors += 1
+            if not decisions or any(str(row[i]).strip().lower() not in AFFIRMATIVE for i in decisions):
+                missing += 1
+    return {
+        "minors": minors,
+        "missing": missing,
+        "hint": hint and not ages,
+        "unknown": unknown,
+        "decision": bool(decisions),
+    }
+
+
 def parental_link(key, cols) -> bool:
     """A child record counts as linked to parental consent when a guardian/parent consent table shares a key with it."""
     s, t = key
@@ -727,6 +755,8 @@ def scan_database(
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
 
+        child_counts = {}
+
         def sample(key):
             s, t = key
             if not max_values:
@@ -786,6 +816,7 @@ def scan_database(
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
+            child_counts[key] = _children(t, cl, types_by_name, text_cols, rows)
             rows_read[key] = len(rows)
             counts[key] = 0
             for i, col in enumerate(text_cols):
@@ -845,6 +876,8 @@ def scan_database(
 
     progress("Checking database findings")
     inv_tables, pii_cols, budget_hit = [], 0, False
+    child_unknown = False
+    minors_checked = 0
     for key in tables:
         s, t = key
         name = f"{s}.{t}" if s else t
@@ -859,7 +892,34 @@ def scan_database(
         place = protection.place(t)
         lower = [c.lower() for c, _ in cl]
         by_name = {c: clf.classify(c, t) for c, _ in cl}
-        guarded = parental_link(key, cols) or any(w in c for w in CONSENT_WORDS for c in [*lower, t.lower()])
+        child = child_counts.get(key, {})
+        young, missing = child.get("minors", 0), child.get("missing", 0)
+        guarded = bool(young and not missing and not child.get("unknown"))
+        linked = parental_link(key, cols)
+        if child.get("unknown") or (linked and missing and not child.get("decision")):
+            child_unknown = True
+        elif missing or child.get("hint"):
+            reason = (
+                f"{young} of {rows_read[key]} sampled dates of birth or ages are under 18. {missing} lack a confirmed parental yes"
+                if young
+                else f"{rows_read[key]} rows inspected. School or child fields were found but age and parental consent could not be verified"
+            )
+            signals.append(
+                {
+                    "rule_id": "DB-CHD-001",
+                    "confidence": "Possible",
+                    "evidence": {
+                        "file": f"{label}/{name}",
+                        "table": name,
+                        "categories": ["CHILD"],
+                        "weak": True,
+                        "reason": "Confirm parental permission for the relevant children or document any applicable exception.",
+                        "snippet": reason,
+                        **({"count": missing} if young else {}),
+                    },
+                }
+            )
+        minors_checked += young
         columns = []
         for c, ty in cl:
             cat_n = by_name.get(c)
@@ -1116,23 +1176,6 @@ def scan_database(
                     },
                 }
             )
-        # Rule: child data without a consent / guardian marker in the same table
-        if any(col["child"] for col in columns) and not guarded:
-            young = next((c for c in columns if c["minors"]), None)
-            signals.append(
-                {
-                    "rule_id": "DB-CHD-001",
-                    "evidence": {
-                        **where,
-                        "column": young["name"] if young else "",
-                        "snippet": f"{young['name']}: {young['minors']} of {young['sampled']} sampled dates of birth or ages are "
-                        "under 18, and no parental-consent record is linked to the table"
-                        if young
-                        else f"{name} has a child-related field and no parental-consent record linked to it",
-                        "categories": ["CHILD"],
-                    },
-                }
-            )
     if aggregates:  # a failed COUNT leaves its check Not tested; it does not make the whole scan partial
         for link in aggregates["withdrawal"]:
             if link["count"]:
@@ -1258,8 +1301,6 @@ def scan_database(
             )
         if "DB-SEC-002" not in fired and max_values:
             executed["DB-SEC-002"] = f"Inspected protection indicators in {n_tab} tables with personal data"
-        if "DB-CHD-001" not in fired:
-            executed["DB-CHD-001"] = f"No child-related field without a parental-consent record in {n_tab} tables"
     unproven = {}
     for rid in fired:
         executed.pop(rid, None)
@@ -1285,6 +1326,19 @@ def scan_database(
             if rid not in fired and rid not in inapplicable:
                 executed.pop(rid, None)
                 unproven[rid] = gaps[0] + ", so this check could not be confirmed."
+    if "DB-CHD-001" not in fired:
+        if not max_values or gaps or child_unknown or not sum(rows_read.values()):
+            unproven["DB-CHD-001"] = "The scan could not verify all ages and linked parental decisions."
+        elif minors_checked:
+            executed["DB-CHD-001"] = (
+                f"All {minors_checked} records identified as minors had an affirmative parental consent field."
+            )
+        else:
+            skipped.add("DB-CHD-001")
+            inapplicable.add("DB-CHD-001")
+            inapplicable_reasons["DB-CHD-001"] = (
+                f"No child data indicators in the schema and {sum(rows_read.values()):,} inspected rows."
+            )
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
