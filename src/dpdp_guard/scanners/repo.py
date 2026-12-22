@@ -116,7 +116,34 @@ def is_sample(path: str) -> bool:
 # Library or SDK versus service (owner rule, 20 Dec 2026). A library has no route framework of its own; consent
 # records, rights requests and deletion belong to the services that use it, so those checks do not apply to it.
 LIBRARY_NA = ("CODE-CON-", "CODE-DPR-", "CODE-RET-001")
-ROUTE_FRAMEWORK = re.compile(r"@frappe\.whitelist\b|@(api_view|action)\b|\bAPIRouter\(|\bBlueprint\(|\burlpatterns\s*=")
+ROUTE_FRAMEWORK = re.compile(
+    r"@frappe\.whitelist\b|@(api_view|action)\b|\bAPIRouter\(|\bBlueprint\(|\burlpatterns\s*=|"
+    # an application object or a server start, under any variable name (stage A1, row 2)
+    r"\b(FastAPI|Flask|Quart|Sanic|Starlette|Litestar)\s*\(|@\w+\.(get|post|put|patch|delete|route|api_route)\s*\(|"
+    r"\bexpress\s*\(\s*\)|@Controller\s*\(|@(RestController|SpringBootApplication)\b|"
+    r"\bRoute::(get|post|put|patch|delete|any|match|resource|apiResource)\b|"
+    r"\b(gin\.Default|gin\.New|echo\.New|fiber\.New|chi\.NewRouter|mux\.NewRouter)\s*\(|\bhttp\.(HandleFunc|ListenAndServe)\b|"
+    r"\b(uvicorn|gunicorn)\.run\s*\(|\bcreateServer\s*\("
+)
+# Files that only a running service has (stage A1, row 2): their presence means "service", whatever else is there
+SERVICE_FILES = (
+    "Dockerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "compose.yml",
+    "compose.yaml",
+    "Procfile",
+    "manage.py",
+    "wsgi.py",
+    "asgi.py",
+    "serverless.yml",
+    "app.yaml",
+    "routes/web.php",
+    "routes/api.php",
+    "config/routes.rb",
+)
+# A package manifest that by itself says "this is a library", not just "this can be installed"
+LIBRARY_MANIFEST = ("gemspec", "nuspec", "Cargo.toml", "composer.json")
 CLIENT_NAME = re.compile(
     r"(^|[-_.])(sdk|client|clients|bindings|lib|api[-_]?client)([-_.]|$)|"
     r"[-_](python|py|node|nodejs|js|ts|go|golang|php|ruby|rb|java|kotlin|dotnet|net|rust|swift)$|"
@@ -166,20 +193,28 @@ def _manifest(root: Path) -> tuple[str | None, str | None]:
 
 
 def repo_kind(root: Path, framework_at: str | None, name_hint: str = "") -> dict:
-    """{'kind': 'service' | 'library' | 'unknown', 'reason': one line}."""
-    if framework_at:
-        return {"kind": "service", "reason": f"Web routes found at {framework_at}"}
+    """The guess: {'kind': 'service' | 'library' | 'unknown', 'reason': one line, 'reasons': [...], 'sure': bool}.
+
+    A library needs positive signs (a published package with a client or SDK name, or a manifest that says
+    "library") and no sign of a service (routes, an application object, a server start, a Dockerfile). When it is not
+    sure, the scan treats the repository as a service and runs every check (stage A1, decision 5)."""
+    service = [f"Web routes or an application at {framework_at}"] if framework_at else []
+    service += [f"{f} found" for f in SERVICE_FILES if (root / f).is_file()]
+    if service:
+        return {"kind": "service", "reason": service[0], "reasons": service, "sure": True}
     manifest, pkg = _manifest(root)
     names = [n for n in (pkg, name_hint) if n]
     client = next((n for n in names if CLIENT_NAME.search(n.split("/")[-1])), None)
     if not (manifest or client):
-        return {"kind": "unknown", "reason": "No route framework and no published package found"}
+        why = "No route framework and no published package found"
+        return {"kind": "unknown", "reason": why, "reasons": [why], "sure": False}
     why = ["no route framework in the code"]
     if manifest:
         why.append(f"a package manifest ({manifest}{', ' + pkg if pkg else ''})")
     if client:
         why.append(f"a client or SDK name ({client})")
-    return {"kind": "library", "reason": "Library or SDK: " + ", ".join(why)}
+    sure = bool(manifest and (client or manifest.endswith(LIBRARY_MANIFEST)))
+    return {"kind": "library", "reason": "Library or SDK: " + ", ".join(why), "reasons": why, "sure": sure}
 
 
 # Comment syntax by file type. A control is never proven by a comment, a docstring or a block comment.
@@ -316,6 +351,23 @@ def _setting(key: str, line: str, text: str) -> dict | None:
     if m := _HISTORY.search(line):
         return {"days": int(m.group(1)), "assumed": "one file a day"}
     return {"days": None}
+
+
+_SQL_TEXT = re.compile(r"\b(select\s.+\sfrom|insert\s+into|update\s+\w+\s+set|create\s+table|alter\s+table)\b", re.I)
+_KEY_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,63}")
+
+
+def _names_in_strings(line: str) -> set[str]:
+    """Names written inside strings: a dictionary key or column name ("aadhaar_number") and the columns of SQL text.
+    A sentence is never a name ("Please enter your email")."""
+    out: set[str] = set()
+    for m in STRING.finditer(line):
+        text = m.group(2)
+        if _KEY_TEXT.fullmatch(text):
+            out.add(text)
+        elif _SQL_TEXT.search(text):
+            out.update(TOKEN.findall(text))
+    return out
 
 
 def code_only(line: str) -> str:
@@ -958,7 +1010,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                 hits.append({"file": rel, "line": i, "word": (m.group(0) if m else "")[:40], **(setting or {})})
         cats = set()
         if is_code and not sample:
-            for tok in set(TOKEN.findall(code)):
+            for tok in set(TOKEN.findall(code)) | _names_in_strings(line):
                 c = clf.classify(tok)
                 if c:
                     cats.add(c)
@@ -1317,7 +1369,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         )
 
     # A library or SDK: consent, rights and deletion are the services' duty, not the library's (owner rule).
-    kind = repo_kind(root, framework_at, name_hint)
+    guess = repo_kind(root, framework_at, name_hint)
+    kind = (
+        guess
+        if guess["kind"] != "library" or guess["sure"]
+        else {
+            "kind": "service",
+            "reason": "Treated as a service: " + ", ".join(guess["reasons"]) + ", but not sure it is a library",
+        }
+    )
     na_reasons = {}
     if kind["kind"] == "library" and only is None:
         found_why = kind["reason"][len("Library or SDK: ") :]
@@ -1413,6 +1473,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 for c, at in sorted(values.items())
             ],
             "sdks": sdks,
+            "kind": {k: guess[k] for k in ("kind", "reasons", "sure")},  # the guess, for a question on screen
             "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300],
         },
         "stats": {
@@ -1427,7 +1488,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "files_scanned": files_scanned,
             "lines": loc,
             "has_api_routes": bool(found["routes"]),
-            "repo_kind": kind,
+            "repo_kind": {k: v for k, v in kind.items() if k in ("kind", "reason")},
             "sample_files": sum(map(is_sample, paths)),
             # honest scope (brief §7): every supported file in scope, read or not
             "files_in_scope": len(selected) + over_limit,
