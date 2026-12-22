@@ -25,6 +25,7 @@
 <a class="back" href="/scan/{{ scan_id }}">← All findings</a><br>
 <span class="sm-tag {{ i.tag.tone }}">{{ i.tag.text }} · {{ i.n }} of {{ total }}</span>
 <h1>{{ i.gap }}</h1><p class="lead">{{ i.say }}</p>
+{% if seen %}<p class="sm-note" id="seen" style="margin-top:12px">{% if seen.back %}<b style="color:#991b1b">Came back after a fix.</b> Seen again on {{ seen.at|day }}{% elif seen.new %}<b style="color:#991b1b">New since the scan before</b>{% else %}First seen {{ seen.at|day }}, found in {{ seen.scans }} scans since{% endif %}</p>{% endif %}
 
 <section class="fd-two{{ ' wide' if E.kind in ('database','code') }}">
 <div><h2>{{ HEAD[E.kind] }}</h2>

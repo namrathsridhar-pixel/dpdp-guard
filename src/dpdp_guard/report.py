@@ -6,7 +6,7 @@ import os
 import re
 from datetime import UTC, date, datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -162,6 +162,8 @@ def friendly(message: str) -> str:
 
 from .criteria import criterion_of as crit_of  # noqa: E402
 
+env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
+env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
 env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
 DISCLAIMER = (
@@ -490,9 +492,10 @@ def render_html(
     expand=None,
     rows_to_fix=None,
     pictures=None,
+    since=None,
 ) -> str:
     """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only.
-    pictures: {key: page} of the page pictures kept for the scan."""
+    pictures: {key: page} of the page pictures kept for the scan. since: when each gap was first seen (record.py)."""
     from . import assurance, findings, points
     from .auth import ROLES
 
@@ -519,6 +522,7 @@ def render_html(
         r=report,
         rtf=rows_to_fix or {},
         summary=None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by")),
+        since=since or {},
         scan_id=scan_id,
         printable=printable,
         rules=rules,
@@ -546,7 +550,7 @@ def _snippets(rule_id, places) -> dict:
 
 
 def render_finding(
-    report, scan_id, rule_id, name, assessment=None, rows_to_fix=None, pictures=None, **who
+    report, scan_id, rule_id, name, assessment=None, rows_to_fix=None, pictures=None, since=None, **who
 ) -> str | None:
     """The page of one finding, or None when the check needs no work. who: user, can and auth_mode for the frame."""
     from . import assurance, findings, points
@@ -564,6 +568,7 @@ def render_finding(
     return env.get_template("finding.html").render(
         r=report,
         i=s["items"][n],
+        seen=(since or {}).get(rule_id),
         total=len(ids),
         prev=ids[n - 1] if n else None,
         next=ids[n + 1] if n + 1 < len(ids) else None,

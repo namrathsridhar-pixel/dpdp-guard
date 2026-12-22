@@ -3,6 +3,13 @@
 The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
 them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
 
+## Handover: the scan record, branch `feat/scan-record`
+
+`record.py` writes one entry per scan (`scan_record`, `INSERT OR IGNORE`: never changed) and works out the life of each gap
+from the entries; nothing about a gap is stored. `record._closes` is the one rule for calling something fixed. Entries hold
+check names, results, counts and up to three places. A reviewer's decision is shown beside the record, never in it. Policy
+answers are not in it: they have their own history (`policy_history`).
+
 ## Handover: simple screens, branches `fix/website-policy-reading` and `feat/simple-screens`
 
 In `main` since 22 Dec 2026, merged with the owner's approval. `feat/simple-screens` holds both. The full list is at the top
