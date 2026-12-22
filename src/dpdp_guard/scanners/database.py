@@ -17,7 +17,9 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 
 from .. import datatypes, gazetteer, protection
 from ..points import digest
@@ -213,6 +215,8 @@ def column_supports(column: str, category: str, value: str = "", match: str = ""
     is that business identifier, not a government ID, phone or card, unless the column name names the category.
     Values that carry their own context ("Card 4111 ...") are still inspected."""
     name = (column or "").lower()
+    if (category == "PAN" and name.endswith(("_hash", "_token"))) or name == "kyc_ref":
+        return True
     if not BUSINESS_ID.search(name) or any(w in name for w in CATEGORY_WORDS.get(category, ())):
         return True
     bare = re.sub(r"[\s-]", "", value or "") == re.sub(r"[\s-]", "", match or "")
@@ -274,9 +278,13 @@ def is_credential(column: str, category: str | None = None) -> bool:
 
     category: the personal-data type the name shows. "card_token" or "aadhaar_hash" then names a protected identifier,
     not a sign-in secret: its shape is checked, because a column called "token" that holds real numbers must not pass."""
-    if not CREDENTIAL_NAME.search(column or ""):
+    name = re.sub(r"([a-z])([A-Z])", r"\1_\2", column or "").lower()
+    if not CREDENTIAL_NAME.search(name.replace("footprint", "")):
         return False
-    return not (category and category != "CREDENTIAL" and not SECRET_NAME.search(column or ""))
+    if SECRET_NAME.search(name) or category == "CREDENTIAL":
+        return True
+    identifier = re.fullmatch(r"(?:kyc|customer_ref|customer_id|user_ref|client_ref)_(?:hash|token)", name)
+    return not (identifier or category)
 
 
 BINARY_TYPES = ("BLOB", "BYTEA", "BINARY", "IMAGE")
@@ -299,21 +307,41 @@ def _file_types(conn, backend, table, column) -> dict:
         return {}
 
 
+def _normalise_cell(v):
+    if isinstance(v, dict | list):
+        return json.dumps(v, default=str, ensure_ascii=False)
+    if isinstance(v, Decimal):
+        return format(v, "f")
+    s = str(v)
+    if not s.isascii():
+        s = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in s)
+    return s
+
+
 def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
     """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
     show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
     proven = proven_entities()
-    vals = [json.dumps(v, default=str) if isinstance(v, dict | list) else str(v) for v in values if v is not None]
+    vals = [_normalise_cell(v) for v in values if v is not None]
+    clipped = any(len(v) > 65536 for v in vals)
+    vals = [v[:65536] for v in vals]
+    vals = [protection.readable_encoding(v.strip()) or v for v in vals]
     docs = {v: doc for v in vals if (doc := jsonwalk.parse(v)) is not None}
     json_keys = jsonwalk.key_counts(list(docs.values())) if docs else {}
-    out: dict = {"sampled": len(vals), "profile": linkage.profile(vals, len(values)), "minors": 0, "json": {}}
+    out: dict = {
+        "clipped": clipped,
+        "sampled": len(vals),
+        "profile": linkage.profile(vals, len(values)),
+        "minors": 0,
+        "json": {},
+    }
     hits, inventory, states, possible = {}, {}, {}, {}
     chance = by_chance(column, vals)
 
     def look(text, name, words, whole, seen):
         """Count each type once per row; returns the types seen in this text."""
         here = set()
-        for cat, raw, _s, _e, entity, certain in detect_all(text[:4096], words):
+        for cat, raw, _s, _e, entity, certain in detect_all(_normalise_cell(text), words):
             if not column_supports(name, cat, text, raw):
                 continue
             if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
@@ -335,7 +363,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     for v in vals:
         if expired():
             return None
-        seen, looks = set(), protection.shape(v[:4096], column, named or "")
+        seen, looks = set(), protection.shape(v, column, named or "")
         if looks in ("hashed", "encrypted", "token"):  # the whole value is cipher text: nothing to read
             states[looks] = states.get(looks, 0) + 1
             continue
@@ -692,7 +720,7 @@ def scan_database(
 
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
 
-        counts, methods, files = {}, {}, {}
+        counts, methods, files, rows_read = {}, {}, {}, {}
         budget_s = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
         cells = {"used": 0, "capped": False}
 
@@ -714,7 +742,10 @@ def scan_database(
                 c
                 for c, ty in cl
                 if (
-                    any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
+                    any(
+                        w in ty.upper()
+                        for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "DECIMAL", "NUMERIC", "BIGINT", "INT")
+                    )
                     or (types_by_name[c] == "DOB" and "DATE" in ty.upper())  # to see whether children are included
                 )
                 and not is_credential(c, types_by_name[c])
@@ -755,6 +786,7 @@ def scan_database(
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
+            rows_read[key] = len(rows)
             counts[key] = 0
             for i, col in enumerate(text_cols):
                 named = types_by_name[col]
@@ -893,6 +925,7 @@ def scan_database(
             {
                 "name": name,
                 "rows_estimate": rows,
+                "rows_read": rows_read.get(key, 0),
                 "columns": columns,
                 "place": place,
                 "sampling": sampling.METHODS.get(methods.get(key, ""), ""),
@@ -980,7 +1013,7 @@ def scan_database(
                 protection.weak(col["category"], looks)
                 or (looks == "none" and protection.weak(col["category"], "hashed") and "hash" in col["name"].lower())
             )
-            shown = col["protected"] or looks in protection.PROTECTED
+            shown = looks in protection.PROTECTED and not col["states"].get("unclear")
             if must_protect and not col["values"] and col["category"] != "CREDENTIAL" and (weak or not shown):
                 signals.append(
                     {
@@ -988,21 +1021,24 @@ def scan_database(
                         "evidence": {
                             **where,
                             "column": col["name"],
-                            "snippet": f"{col['name']} ({col['label']}) is stored as a hash. The number has only 12 digits, "
-                            "so a plain hash can be reversed by trying every number: use a vault token"
+                            "weak": True,
+                            "reason": "A name or hash alone cannot confirm protection. Verify how the data is protected.",
+                            "snippet": f"{col['name']} ({col['label']}) appears hashed. A plain hash alone is weak. Verify the safeguard."
                             if weak
                             else f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection",
                             "categories": [col["category"]],
                         },
                     }
                 )
-            if col["category"] == "CREDENTIAL" and not col["protected"]:
+            if col["category"] == "CREDENTIAL":
                 signals.append(
                     {
                         "rule_id": "DB-SEC-002",
                         "evidence": {
                             **where,
                             "column": col["name"],
+                            "weak": True,
+                            "reason": "A credential column was found but its values were not read.",
                             "snippet": f"{col['name']} may contain credentials. Values were not inspected",
                             "categories": ["CREDENTIAL"],
                         },
@@ -1221,11 +1257,34 @@ def scan_database(
                 f"Every one of the {n_tab} tables with personal data has a date to apply retention to"
             )
         if "DB-SEC-002" not in fired and max_values:
-            executed["DB-SEC-002"] = (
-                "Every sensitive column is protected by name or showed no readable value in the sample"
-            )
+            executed["DB-SEC-002"] = f"Inspected protection indicators in {n_tab} tables with personal data"
         if "DB-CHD-001" not in fired:
             executed["DB-CHD-001"] = f"No child-related field without a parental-consent record in {n_tab} tables"
+    unproven = {}
+    for rid in fired:
+        executed.pop(rid, None)
+    if "DB-SEC-001" in fired:
+        executed.pop("DB-SEC-002", None)
+        if "DB-SEC-002" not in fired:
+            unproven["DB-SEC-002"] = "A readable identifier was found, so the scan could not confirm protection."
+    gaps = []
+    for key, cl in cols.items():
+        found, err = sampled.get(key, ({}, None))
+        read = rows_read.get(key, 0)
+        total = f"about {est[key]:,}" if est.get(key) else "an unknown number of"
+        if methods.get(key) != "all" or err:
+            gaps.append(f"{read:,} of {total} rows were read in one table")
+        elif any(d["clipped"] for d in (found or {}).values()):
+            gaps.append(f"{read:,} rows were sampled but text exceeded the inspection limit")
+        elif any(c not in (found or {}) and "DATE" not in ty.upper() and "TIME" not in ty.upper() for c, ty in cl):
+            gaps.append(f"{read:,} rows were sampled but some columns could not be inspected")
+    if errors or cells["capped"]:
+        gaps.append("The database scan was incomplete")
+    if gaps:
+        for rid in ("DB-SEC-001", "DB-SEC-002", "DB-INV-003", "DB-SEC-003", "DB-SEC-004"):
+            if rid not in fired and rid not in inapplicable:
+                executed.pop(rid, None)
+                unproven[rid] = gaps[0] + ", so this check could not be confirmed."
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
@@ -1249,6 +1308,7 @@ def scan_database(
             eng.dispose()
     return {
         "executed": executed,
+        "unproven": unproven,
         "signals": signals,
         "errors": errors,
         "skipped": skipped,

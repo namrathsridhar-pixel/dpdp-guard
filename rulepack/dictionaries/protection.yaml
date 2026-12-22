@@ -19,7 +19,7 @@ types:
   CARD:            {tier: A, required: "Token or last 4 digits only", sector: "RBI (Digital Payments: Card-based transaction) Directions, 2026, para N"}
   CREDENTIAL:      {tier: A, required: "Slow salted hash (never readable)"}
   BIOMETRIC:       {tier: A, required: "Encrypted template or token"}
-  PAN:             {tier: B}
+  PAN:             {tier: B, weak: [hashed]}
   PASSPORT:        {tier: B}
   VOTER_ID:        {tier: B}
   DRIVING_LICENSE: {tier: B}

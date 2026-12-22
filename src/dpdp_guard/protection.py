@@ -9,6 +9,7 @@ Only the *shape* of a value is looked at, and only the shape's name and a count 
 
 from __future__ import annotations
 
+import base64
 import math
 import re
 from collections import Counter
@@ -50,6 +51,17 @@ def _entropy(s: str) -> float:
     return -sum(c / n * math.log2(c / n) for c in Counter(s).values()) if n else 0.0
 
 
+def readable_encoding(s: str) -> str:
+    """Decode bounded printable Base64 in memory only. Binary data does not prove encryption."""
+    if not 12 <= len(s) <= 65536 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", s):
+        return ""
+    try:
+        raw = base64.b64decode(s + "=" * (-len(s) % 4), altchars=b"-_", validate=True).decode("utf-8")
+    except (ValueError, UnicodeError):
+        return ""
+    return raw if raw and all(c.isprintable() or c in "\r\n\t" for c in raw) else ""
+
+
 def shape(value, column: str = "", category: str = "") -> str:
     """The protection one value shows by its shape: masked, hashed, encrypted, token, or "" when it shows none.
 
@@ -80,6 +92,7 @@ def shape(value, column: str = "", category: str = "") -> str:
         return "token"  # card-shaped but fails the card checksum: a format-preserving token
     if (
         _B64.match(s)
+        and not readable_encoding(s)
         and re.search(r"[a-z]", s)
         and re.search(r"[A-Z]", s)
         and len(re.findall(r"\d+", s)) >= 2  # "IntroductionToPython101ForBeginners" is a name, not a cipher text
@@ -247,7 +260,7 @@ def verdict(
     if main == "CREDENTIAL":
         looks = "unread"
     elif looks == "none" and col.get("protected"):
-        looks, by_name = "none", "Protected by name"
+        looks, by_name = "none", "Not verified"
     out = {
         "type": main,
         "tier": t,
@@ -267,8 +280,6 @@ def verdict(
         return say("ok", ("Held as declared and " if declared is not None else "Held and ") + text)
 
     if main == "CREDENTIAL":
-        if col.get("protected"):
-            return fine("named as hashed; secrets are never read")
         return say("review", "Secrets are never read: confirm they are hashed")
     if looks == "readable":
         sure = bool(hits)
@@ -286,8 +297,13 @@ def verdict(
             )
         return fine("allowed readable here, with access controls")
     if weak(main, looks) or (looks == "none" and weak(main, "hashed") and "hash" in col.get("name", "").lower()):
-        return say("review", "A plain hash of a 12-digit number can be reversed: use a vault token")
-    if looks in PROTECTED or by_name:
+        return say(
+            "review",
+            "A plain hash alone does not establish protection. Verify a vault token or other suitable safeguard.",
+        )
+    if looks == "none" or col.get("states", {}).get("unclear"):
+        return say("review", "The protection could not be confirmed from the values inspected")
+    if looks in PROTECTED:
         return fine("protected")
     if t == "C":
         return fine("listed; no values were sampled")
