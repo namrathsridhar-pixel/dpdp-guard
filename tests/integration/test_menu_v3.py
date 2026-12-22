@@ -52,6 +52,7 @@ def test_menu_has_the_v3_items_in_order(owner):
         "Database hosts",
         "Data register",
         "Policy profile",
+        "DPDP controls",
         "Audit log",
     ]
     for gone in ("/products", "/what-we-check", "/how-we-test", "/glossary", "/admin/users"):

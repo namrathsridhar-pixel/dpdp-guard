@@ -24,7 +24,10 @@ def test_status_and_verdict():
     built = criteria.build([_c("WEB-NOT-001", "Failed"), _c("WEB-SEC-001", "Passed")])
     by = {c["key"]: c for c in built["criteria"]}
     assert by["notice"]["status"] == "Not met" and by["notice"]["failed"] == 1
-    assert built["verdict"]["tone"] == "bad" and built["verdict"]["text"] == "Not met in 1 of 10 areas"
+    assert (
+        built["verdict"]["tone"] == "bad"
+        and built["verdict"]["text"] == f"Not met in 1 of the {built['total']} areas this scan tests"
+    )
     good = criteria.build([_c("WEB-NOT-001", "Passed")])
     assert good["verdict"] == {
         "tone": "good",

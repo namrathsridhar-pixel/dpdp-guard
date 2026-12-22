@@ -840,7 +840,7 @@ def scan_database(
     # leave it "Not tested". Only when the whole catalogue was read (no budget stop, no table limit).
     fired = {s["rule_id"] for s in signals}
     if (
-        inv_tables and not errors and sum(counts.values())
+        inv_tables and not errors and sum(counts.values()) and not cells["capped"]
     ):  # only when values were really read: an empty table proves nothing
         n_tab = len(inv_tables)
         if "DB-RET-001" not in fired:

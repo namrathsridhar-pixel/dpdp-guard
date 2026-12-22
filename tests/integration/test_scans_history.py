@@ -74,7 +74,7 @@ def test_scans_page_shows_the_form_then_one_row_per_source_with_its_latest_scan(
     latest = rows(html, "latest")
     acme = [r for r in latest if "Acme website" in r]
     assert len(acme) == 1 and "/scan/acme-new" in acme[0] and "/scan/acme-old" not in html
-    assert re.search(r"\d+ of 10</b>", acme[0])  # areas met out of the 10 DPDP areas
+    assert re.search(r"\d+ of \d+</b>", acme[0])  # areas met out of the areas that scan tests
     assert 'action="/sources/' in acme[0] and ">Run<" in acme[0]
     assert any("Shop website" in r for r in latest)
 
@@ -83,8 +83,10 @@ def test_scans_page_has_no_change_box_trend_top_risks_or_readiness(two_sources):
     c, _, _, _ = two_sources
     html = c.get("/").text
     text = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
-    for gone in ("What changed", "Top risks", "% ready", "DPDP readiness", "Get set up", 'class="trend"'):
+    for gone in ("What changed", "Top risks", "% ready", "Get set up", 'class="trend"'):
         assert gone not in html and gone not in text, gone
+    # v4: the one organisation-wide view, across all sources, is DPDP readiness out of the 10 areas
+    assert "DPDP readiness" in html and re.search(r"\d+ of 10</b>", html)
 
 
 def test_history_lists_every_scan_newest_first_and_opens_each_report(two_sources):

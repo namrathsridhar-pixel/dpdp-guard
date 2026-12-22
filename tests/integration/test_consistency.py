@@ -45,7 +45,7 @@ def test_screen_exports_and_cli_agree(tmp_path, monkeypatch, scan):
     assert exported["areas"]["met"] == live["criteria"]["met"] and exported["areas"]["release_gate"] == "Fail"
     assert live["gate"]["status"] == "Fail"
     for page in (html, printable):
-        assert f"{live['criteria']['met']} of 10" in page and live["gate"]["status"] in page
+        assert f"{live['criteria']['met']} of {live['criteria']['total']}" in page and live["gate"]["status"] in page
         assert f"{live['conclusive']} of {live['known']}" in page
     # The CLI on the same observations prints the same figures.
     path = tmp_path / "r.json"

@@ -47,7 +47,7 @@ def test_report_and_pdf_page_show_areas_and_issues_not_a_score(sample):
     for html in (render_html(sample, scan_id="x"), render_html(sample, printable=True)):
         text = _visible(html)
         assert not SCORE_TEXT.search(text), SCORE_TEXT.search(text).group(0)
-        assert re.search(r"\d+ of 10\s*</b>\s*areas met|\d+ of 10 areas met", html) or "areas met" in text
+        assert re.search(r"\d+ of \d+\s*</b>\s*areas met|\d+ of \d+ areas met", html) or "areas met" in text
         assert re.search(r"\d+ issues? to fix: \d+ critical, \d+ major, \d+ minor", text)
         assert re.search(r"\d+ of \d+ checks gave a clear result", text)
         assert "Based on the checks in this assessment. This is not a certification." in text
@@ -55,21 +55,26 @@ def test_report_and_pdf_page_show_areas_and_issues_not_a_score(sample):
 
 
 def test_all_ten_areas_in_fixed_order_with_a_state_and_reason(sample):
+    # v4: the areas this scan tests are listed in the fixed order with a state; the rest are named under
+    # "Outside this scan" with where they are tested.
     html = render_html(sample, scan_id="x")
+    C = report.points.compute(sample)["criteria"]
+    order = [k for k, *_ in criteria.CRITERIA]
     ids = re.findall(r'id="c-([a-z]+)"', html)
-    assert ids == [k for k, *_ in criteria.CRITERIA]
+    tested = [k for k in ids if k in {c["key"] for c in C["assessed"]}]
+    assert tested == [k for k in order if k in tested] and len(tested) == C["total"]
+    assert {c["key"] for c in C["not_covered"]} <= set(ids) and "Outside this scan" in html
     states = re.findall(r'crit-pill">([^<]+)<', html)
-    assert len(states) == 10
+    assert len(states) == C["total"]
     allowed = {"Met", "Not met", "Needs review", "Partly checked", "Not checked", criteria.NOT_COVERED}
     assert set(states) <= allowed
-    assert criteria.NOT_COVERED in states  # a code scan cannot see every area
     assert "Checked by a website" in html or "Checked by a database scan" in html
 
 
 def test_verdict_counts_areas_not_met_out_of_ten(sample):
     c = report.points.compute(sample)["criteria"]
     if c["not_met"]:
-        assert c["verdict"]["text"] == f"Not met in {c['not_met']} of 10 areas"
+        assert c["verdict"]["text"] == f"Not met in {c['not_met']} of the {c['total']} areas this scan tests"
     assert "ompliant" not in c["verdict"]["text"] and "ompliant" not in c["verdict"]["label"]
 
 
@@ -93,7 +98,8 @@ def test_json_sarif_and_pr_summary_have_no_score(sample):
     j = public_json(sample)
     assert not (_keys(j) & SCORE_KEYS)
     assert [a["key"] for a in j["areas"]["list"]] == [k for k, *_ in criteria.CRITERIA]
-    assert j["areas"]["total"] == 10 and "certification" in j["areas"]["disclaimer"]
+    assert j["areas"]["scope"] == 10 and "certification" in j["areas"]["disclaimer"]
+    assert j["areas"]["total"] == report.points.compute(sample)["criteria"]["total"]  # areas this scan tests
     sarif = to_sarif(sample)
     assert not (_keys(sarif["runs"][0]["properties"]) & SCORE_KEYS)
     md = pr_summary(sample)
@@ -119,7 +125,7 @@ def test_cli_prints_release_gate_and_areas(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main()
     out = capsys.readouterr().out
-    assert re.search(r"Areas met: \d+ of 10", out) and re.search(r"Release gate: (Pass|Fail|Insufficient)", out)
+    assert re.search(r"Areas met: \d+ of \d+", out) and re.search(r"Release gate: (Pass|Fail|Insufficient)", out)
     assert not SCORE_TEXT.search(out)
     assert "This is not a certification." in out
 

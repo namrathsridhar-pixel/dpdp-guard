@@ -561,7 +561,8 @@ def areas_json(p: dict, meta: dict | None = None) -> dict:
     h = dashboard.areas_and_issues(p)
     return {
         "met": h["areas_met"],
-        "total": h["areas_total"],
+        "total": h["areas_total"],  # the areas this scan tests
+        "scope": h["areas_scope"],  # all DPDP areas (10); the list below has each one with its state
         "issues": h["issues"],
         "clear_results": h["checks_clear"],
         "checks_known": h["checks_known"],

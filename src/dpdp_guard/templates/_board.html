@@ -13,7 +13,7 @@
 <div class="board-row">
 {% set H = headline(P) %}{% if show_score %}{% include "_legacy_board_score.html" %}{% else %}<div class="board-k"><div class="lbl">Issues to fix</div><b style="font-size:24px">{{ H.issues_total }}</b><div class="xs">{{ H.issues.critical }} critical · {{ H.issues.major }} major · {{ H.issues.minor }} minor</div></div>
 <div class="board-k"><div class="lbl">Clear results</div><b style="font-size:24px">{{ H.checks_clear }} of {{ H.checks_known }}</b><div class="xs">checks gave a clear result; {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} a person to review</div></div>{% endif %}
-<div class="board-k"><div class="lbl">Areas met</div><b style="font-size:24px">{{ C.met }} of {{ C.criteria|length }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review</div></div>
+<div class="board-k"><div class="lbl">Areas met</div><b style="font-size:24px">{{ C.met }} of {{ C.total }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review</div></div>
 <div class="board-k"><div class="lbl">Deadline</div><b style="font-size:24px">{{ dl[0].days if dl else '' }} days</b><div class="xs">until 13 May 2027, when most duties apply</div></div>
 </div>
 <h2 style="font-size:16px;margin-top:16px">Top {{ top|length }} risk{{ 's' if top|length != 1 }} to act on</h2>
