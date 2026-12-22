@@ -1,4 +1,20 @@
-# Scanner accuracy (iteration 2)
+# Scanner accuracy
+
+## Current results (22 December 2026, rule pack 1.11.0)
+
+`python -m bench.accuracy --split all --modes quick,standard,deep` (run with `PYTHONPATH=src`, so the checkout and not
+an installed copy is measured): every split (tuning, held-out, real-world) in all three modes.
+
+| Source | Cases | Found (TP) | False failures (FP) | Missed (FN) | False passes | Precision | Recall |
+|---|---|---|---|---|---|---|---|
+| Website | 696 | 144 | 0 | 24 | 0 | 100% | 85.7% |
+| Repository | 516 | 123 | 0 | 3 | 0 | 100% | 97.6% |
+| Database | 360 | 80 | 0 | 40 | 0 | 100% | 66.7% |
+| **All** | **1,572** | **347** | **0** | **67** | **0** | **100%** | **83.8%** |
+
+Database recall is lower by design: Quick reads no values, so value-based checks are Not checked there. The blind set
+is measured once and never tuned against. The sections below describe how the corpus is built and scored (written
+for iteration 2; the method is unchanged, the corpus has grown).
 
 All figures come from running the real engine on synthetic data. Reproduce:
 

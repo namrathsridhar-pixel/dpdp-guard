@@ -60,7 +60,7 @@ cite the Rule as well as the section.
 
 ## The validator
 
-`src/dpdp_guard/packcheck.py` rejects a pack before it can grade anything. It checks:
+`src/dpdp_guard/packcheck.py` rejects a pack before it can judge anything. It checks:
 
 - unique IDs and required fields for rules and duties;
 - allowed severities, targets, confidence levels and check types;

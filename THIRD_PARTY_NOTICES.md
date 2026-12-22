@@ -13,7 +13,7 @@ Licences are re-checked before each release. Versions are the minimums or ranges
 | PyYAML | MIT | Rule pack loading |
 | python-multipart | Apache-2.0 | Form and file uploads |
 | Playwright for Python | Apache-2.0 | Browser automation (website scans) and PDF rendering |
-| Presidio Analyzer | MIT | Identifier recognisers (Aadhaar, PAN, card, GSTIN, passport, voter ID, vehicle registration, email) |
+| Presidio Analyzer | MIT | Identifier recognisers: its IP, MAC and IBAN recognisers, and DPDP Guard's own for Aadhaar, PAN, card, GSTIN, passport, voter ID, vehicle registration, email, UPI, IFSC, driving licence, ABHA, IMEI and GPS |
 | spaCy | MIT | Blank tokenizer for Presidio only; no statistical model is downloaded or used |
 | phonenumbers | Apache-2.0 | Indian mobile number validation (port of Google libphonenumber) |
 | tldextract (with a bundled Public Suffix List snapshot) | BSD-3-Clause (list data MPL-2.0) | Same-site checks, offline |

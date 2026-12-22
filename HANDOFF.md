@@ -1,6 +1,57 @@
 # DPDP Guard: handoff
 
-## Handover: v3, branch `feat/simplify-v3` (not pushed)
+The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
+them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
+
+## Handover: 2026-12-22, product v4 and v5 on `main`
+
+`main` has v4 (`1195721`) and v5 (`8ddec04`), both merged with the owner's approval after the full suite passed (535
+tests). What the product is today is in the [README](README.md) and [docs/user/guide.md](docs/user/guide.md); how each
+scan works stage by stage is in [docs/user/how-it-works.md](docs/user/how-it-works.md); the decisions are in
+[specs/12-v5.md](specs/12-v5.md).
+
+### Where things are
+| Item | Where |
+|---|---|
+| Organisation source or External check (New scan tick box, labels everywhere) | `app.py` `start`, `_save_typed_source`, `_launch_saved`; `index.html`; `report.html` |
+| Policy profile questionnaire: 12 steps, 66 questions, checks POL-001 to POL-015 | `policy.py` `STEPS`, `answers`, `answered`, `step_state`, `checks`; `policy.html` |
+| Guided data register and four-step Add data type | `register.html`, `register.py` |
+| Load demo data (top-right) and the two scenarios | `_demo_data.html`, `scenarios.py` (`POLICY`, `REGISTER`, `load`), `demo.py` (`POLICY`) |
+| DPDP readiness page | `app.py` `readiness_page`, `_readiness`; `readiness.html` |
+| DPDP controls, linked to questionnaire steps | `app.py` `controls`, `controls.html`, `coverage.py` |
+| Areas counted out of the areas a scan tests | `criteria.py`, `dashboard.py`, `_verdict.html`, `_criteria.html` |
+| Live scan page | `app.py` `ACTIVITY`, `/scan/{id}/status`; `progress.html` |
+| Detection (Presidio, Indian recognisers, column context) | `validators.py`, `scanners/database.py` |
+
+### Verified
+- Full suite 535 passed; CI type check clean; accuracy benchmark unchanged (1,572 cases, 100% precision, 0 false
+  Failed, 0 false passes).
+- End to end on a fresh install: both scenarios (positive meets all 10 areas with 12 of 12 questionnaire steps complete;
+  negative fails as planted), website, code and database scans, every page and every export.
+
+### In progress elsewhere
+- **`feat/pii-complete`** (another agent): complete personal-data detection, from the brief
+  `DPDP-PII-detection-brief.md`. It must bring in the latest `main` and move its "Protection policy" settings into a
+  questionnaire step in `policy.py` `STEPS`. It asks the owner before merging.
+
+### Not done / next (priority order)
+1. Merge or close the Dependabot pull requests (#9 to #16), each after the full suite.
+2. SQL Server and MongoDB scanners; a note on BigQuery and Snowflake.
+3. Windows verification of v5 on the owner's laptop (`start-local.ps1 -Reset`, both scenarios).
+4. Screen walk at 1280 and 768 pixels wide.
+5. Bot-challenge pages counted as a one-page scan (see the 2026-12-20 handover).
+
+### Decisions waiting for the owner
+1. A readable phone number in an application table fails today as critical; the PII brief proposes protection tiers
+   (phone readable allowed in application tables, failed in logs). It changes benchmark expectations, so it needs the
+   owner's decision.
+2. Legal review of the duty mapping by a DPDP lawyer (status "text-verified").
+
+### Warnings
+- Organisations that have not answered the questionnaire now see more areas as Needs review (POL-008 to POL-015).
+- Run `start-local.ps1 -Reset` once after updating, so the demo picks up the new source names and answers.
+
+## Handover: v3, branch `feat/simplify-v3` (merged into `main` as `536db65`)
 
 A simpler app for one person on a laptop. The full list is in `CHANGELOG.md` under Product v3. In short:
 
@@ -266,26 +317,26 @@ claims certification, never shows penalty amounts and always keeps the disclaime
 
 ## 2. Run
 
+Windows (PowerShell), from the project folder: updates `main`, installs, and starts the app with fresh demo data.
+
 ```bash
-python -m pip install -e .
+.\scripts\start-local.ps1 -Reset -SkipWebsite
+```
+
+Linux or macOS:
+
+```bash
+python -m pip install -e ".[dev]"
 ```
 
 ```bash
-python -m playwright install chromium
+scripts/demo.sh --reset
 ```
 
-```bash
-$env:DPDP_DEMO_SITE="1"; $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; dpdp-guard demo seed --reset
-```
+Checks, as CI runs them (`--all` adds the slow tests):
 
 ```bash
-$env:DPDP_DEMO_SITE="1"; $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app
-```
-
-Tests:
-
-```bash
-python -m pytest -q
+scripts/check.sh
 ```
 
 Accuracy report (refresh after changing rules or the corpus; a test checks it is current):
@@ -294,17 +345,19 @@ Accuracy report (refresh after changing rules or the corpus; a test checks it is
 python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 ```
 
-## 3. Environment switches
+## 3. Settings
 
-| Variable | Effect |
+Every setting is listed in the [README](README.md#configuration). The ones a demo or test needs:
+
+| Setting | Effect |
 |---|---|
-| `DPDP_LOCAL_LOGIN=1` | Local sign-in; one "Full access" persona. `DPDP_DEMO_ROLES=1` offers each role instead |
-| `DPDP_DEMO_SITE=1` | Serves the before/after demo website at `/demo-site/`, allows only that path on the app's own port (`DPDP_DEMO_PORT`, default 8000) through the private-address guard, and enables the seeded demo repository and SQLite sources |
-| `DPDP_SCHEDULES=1` | Runs daily and weekly rescans of saved sources (off by default; the owner chose manual scans in iteration 1, so this is opt-in pending approval) |
+| `DPDP_DEMO_SITE=1` | Serves the before/after demo website at `/demo-site/`, allows only that path on the app's own port (`DPDP_DEMO_PORT`, default 8000) through the private-address guard, and enables the demo repository, the sample SQLite databases and the scenarios |
 | `DPDP_DB_ALLOWED_HOSTS` | Database hosts the web app may reach |
+| `DPDP_SINGLE_USER=0` with `DPDP_DEMO_ROLES=1` | Local sign-in offering each role, instead of one Administrator |
+| `DPDP_SCHEDULES=1` | Daily and weekly rescans of saved sources (off by default) |
 | `DPDP_ALLOW_PRIVATE=1` | Tests only |
 
-## 4. What v2 added (on top of `feat/criteria-report`)
+## 4. What v2 added (history; scores and the Products page were hidden in v3)
 
 | Area | Change | Code |
 |---|---|---|
@@ -331,7 +384,5 @@ python -m bench.accuracy --publish src/dpdp_guard/accuracy.json
 
 ## 6. Open items
 
-See `docs/dev/verification.md` (§3, "Not done"). In short: §14 verification on the owner's Windows machine has not been
-run, because this cloud session could not reach it. Also: syntax-tree analysis for JS/TS, Java and Go (Python only
-today); MongoDB and SQL Server scanning (SQL Server role SQL is provided, scanning is not); live streaming of findings
-during a scan.
+The current list is under "Not done / next" in the first section. The SQL Server role SQL is provided; scanning it is
+not built yet.

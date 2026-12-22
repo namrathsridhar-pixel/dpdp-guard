@@ -1,7 +1,8 @@
 # DPDP Guard — Requirements
 
 > **Status:** Implemented · **Created:** 2026-12-17 · **Last updated:** 2026-12-18  
-> v1 scope. Extended by 09-product-v2-brief.md.
+> v1 scope. Extended by 09-product-v2-brief.md.  
+> Results are shown as areas met and issues to fix, not a score, since v3 (12-v5.md).
 
 ## 1. Problem
 Users ask: *"Is my software DPDP compliant, and what do I need to fix?"*

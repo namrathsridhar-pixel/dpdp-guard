@@ -1,7 +1,7 @@
 # 06 · Assessment model 4.0: Compliance Score, coverage, readiness and gate
 
 > **Status:** Superseded · **Created:** 2026-12-18 · **Last updated:** 2026-12-19  
-> Partly superseded by 08-criteria.md where the two disagree; the score arithmetic still applies.
+> Superseded by 08-criteria.md and 12-v5.md: no score is shown since v3. The arithmetic still decides each check's state and the release gate.
 
 Implements §§9–10 of *DPDP Guard · Product and engineering specification, edition 1.0*. Code: `src/dpdp_guard/points.py`
 (one scoring path for screens, PDF, JSON, SARIF and CLI). Golden tests: `tests/test_assessment_model.py`.
