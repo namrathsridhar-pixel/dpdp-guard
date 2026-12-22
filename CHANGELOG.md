@@ -7,7 +7,7 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased]
+## [Merged 2026-12-22] — Scans that finish, clearer failures, a simpler menu
 
 ### Changed
 - **Database hosts** is no longer in the menu for a single user on their own computer, and a database on that computer
