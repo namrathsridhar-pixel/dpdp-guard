@@ -9,7 +9,7 @@ instances. An empty result is never Passed.
 from __future__ import annotations
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from .. import rulepack
 from ..points import digest
@@ -101,7 +101,7 @@ _NEGATIVE = re.compile(
     re.I,
 )
 _IRRELEVANT = re.compile(
-    r"\b(?:vendors? may access|domain name|company name|file name|product name|email provider|"
+    r"\b(?:vendors? may access|domain name|pan india|bank branch name|company name|file name|product name|email provider|"
     r"service provider may|award|sales|parcel|late delivery|order form|form of|theme|job application)\b",
     re.I,
 )
@@ -289,7 +289,56 @@ class _Eval:
 
     # ---------- inputs ----------
     def notices(self):
-        return [n for n in self.obs.get("notice_docs", []) if n.get("inspected") and (n.get("text") or "").strip()]
+        owner = urlsplit(self.obs.get("start", {}).get("url", "")).hostname
+        return [
+            n
+            for n in self.obs.get("notice_docs", [])
+            if n.get("inspected")
+            and (n.get("text") or "").strip()
+            and _same_owner(urlsplit(n.get("url", "")).hostname, owner)
+        ]
+
+    def disclosure(self, text):
+        """A collection label, a title or a consent checkbox alone is not a disclosure."""
+        for sentence in re.split(_SENTENCE, text):
+            if not _affirmative(sentence):
+                continue
+            data = re.search(
+                r"\b(?:personal (?:data|information)|your (?:information|data|details|name)|email|phone|mobile|address|cookies?|identifiers?)\b|ईमेल|डेटा|मोबाइल|ಹೆಸರು|ಮಾಹಿತಿ",
+                sentence,
+                re.I,
+            )
+            use = re.search(
+                r"\b(?:we |our (?:site|company) |app |platform )?(?:collect(?:ed|s)?|use[ds]?|process(?:es|ed)?|retain(?:s|ed)?|share[ds]?|store[ds]?|protect(?:s|ed)?)\b|के लिए|ಬಳಸ",
+                sentence,
+                re.I,
+            )
+            if data and use:
+                return True
+        return False
+
+    def _language_supported(self, text, lang):
+        if not self.disclosure(text):
+            return False
+        if lang == "en":
+            words = re.findall("[a-z]+", text.lower())
+            common = set(self.c["english_words"]) | {"we", "our", "your", "you", "use", "collect", "send", "is", "to"}
+            return len(words) >= 5 and sum(w in common for w in words) * 6 >= len(words)
+        ranges = {
+            "hi": 0x900,
+            "mr": 0x900,
+            "ta": 0xB80,
+            "te": 0xC00,
+            "kn": 0xC80,
+            "ml": 0xD00,
+            "bn": 0x980,
+            "as": 0x980,
+            "gu": 0xA80,
+            "pa": 0xA00,
+            "or": 0xB00,
+        }
+        block = ranges.get(lang)
+        return bool(block and sum(block <= ord(ch) < block + 128 for ch in text) >= 10)
 
     def full_notice(self):
         """A linked notice page that was fully read in a language we can analyse: absence there is meaningful."""
@@ -591,7 +640,8 @@ class _Eval:
 
     def not001(self):
         rid, exp = "WEB-NOT-001", "A reachable notice or a visible inline disclosure"
-        docs, all_docs = self.notices(), self.obs.get("notice_docs", [])
+        docs = [n for n in self.notices() if self.disclosure(n["text"])]
+        all_docs = self.obs.get("notice_docs", [])
         if docs:
             for n in docs[:3]:
                 self.add(
@@ -612,7 +662,7 @@ class _Eval:
                 "Needs Review",
                 "notice_uninspected",
                 exp,
-                f"A notice candidate exists but could not be read: {n.get('reason', '')}",
+                "A notice candidate was found, but a substantive disclosure from this site could not be verified.",
                 page=n["url"],
                 component=f"notice:{n['kind']}",
                 evidence=[n["url"]],
@@ -1082,7 +1132,7 @@ class _Eval:
             )
         n = docs[0]
         lang = (n.get("lang") or "").lower()
-        if not lang and self.reads_as_english(n["text"]):
+        if not lang and self.reads_as_english(n["text"]) and self.disclosure(n["text"]):
             return self.add(
                 rid,
                 "Passed",
@@ -1094,7 +1144,7 @@ class _Eval:
                 evidence=[f"English text ({len(n['text'])} characters)"],
                 limitation="Add lang to the page so assistive tools read it correctly",
             )
-        if lang and lang.split("-")[0] in langs:
+        if lang and lang.split("-")[0] in langs and self._language_supported(n["text"], lang.split("-")[0]):
             self.add(
                 rid,
                 "Passed",
@@ -1113,7 +1163,7 @@ class _Eval:
                 exp,
                 "No language declared on the notice"
                 if not lang
-                else f"Declared language '{lang}' is not in the supported list",
+                else "The declared language could not be verified against the notice text",
                 page=n["url"],
                 component=f"notice:{n['kind']}",
                 evidence=[f"lang={lang or 'none'}"],
@@ -1864,7 +1914,12 @@ class _Eval:
                 if isinstance(p.get("links"), list)
                 else []
             )
-            inline = p.get("inline_notices") or []
+            docs = [n for n in self.notices() if self.disclosure(n["text"])]
+            targets = {n["url"].split("#")[0] for n in docs if n["kind"] == "linked"}
+            links = [l for l in links if urljoin(p["url"], l.get("href", "")).split("#")[0] in targets]
+            inline = any(self.disclosure(t) for t in p.get("inline_notices") or []) or all(
+                self.disclosure(f.get("notice") or "") for f in p["forms"] if f.get("fields")
+            )
             if links or inline:
                 self.add(
                     rid,
@@ -1874,7 +1929,7 @@ class _Eval:
                     "Notice " + ("linked from" if links else "shown on") + " the form page",
                     page=p["url"],
                     component="forms",
-                    evidence=[f"link '{str(links[0].get('text') or '')[:60]}'" if links else "inline notice"],
+                    evidence=["inspected notice link" if links else "inline notice"],
                 )
             else:
                 self.add(

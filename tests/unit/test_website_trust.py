@@ -101,3 +101,85 @@ def test_real_route(route):
 def test_contradiction_wins():
     text = "You can withdraw consent at privacy@acme.example. You may not withdraw consent after signing up."
     assert outcome(site(text), "NOT-003") == "Needs Review"
+
+
+def with_form(text, *, inline=False, origin="https://acme.example"):
+    obs = site(text)
+    doc = obs["notice_docs"][0]
+    page = next(p for p in obs["pages"] if p.get("forms"))
+    form = page["forms"][0]
+    form["notice"] = text if inline else ""
+    page["inline_notices"] = []
+    doc["url"] = origin + "/privacy"
+    page["links"] = [{"href": doc["url"], "text": "Privacy"}]
+    if inline:
+        doc.update(url=page["url"], kind="inline", form=form["id"], page=page["url"])
+        page["links"] = []
+    return obs
+
+
+@pytest.mark.parametrize(
+    "text,inline",
+    [
+        ("Privacy policy. Coming soon.", False),
+        ("Privacy window film sold by the metre.", False),
+        ("I agree to the processing of my personal data.", True),
+        ("Read the privacy policy.", True),
+        ("Privacy notice. Under construction.", False),
+    ],
+)
+def test_placeholder_is_not_a_notice(text, inline):
+    obs = with_form(text, inline=inline)
+    for rid in ("NOT-001", "NOT-013"):
+        assert outcome(obs, rid) == "Needs Review"
+
+
+@pytest.mark.parametrize(
+    "host", ["https://policies.vendor.example", "https://acme.example.vendor.invalid", "https://other.example"]
+)
+def test_external_policy_and_third_party_disclosure(host):
+    obs = with_form("We use your email address to send receipts.", origin=host)
+    for rid in ("NOT-001", "NOT-013", "NOT-002"):
+        assert outcome(obs, rid) != "Passed"
+
+
+@pytest.mark.parametrize("inline", [True, False])
+def test_real_per_form_notice(inline):
+    obs = with_form("We use your full name, email address and mobile number only to process your order.", inline=inline)
+    for rid in ("NOT-001", "NOT-013", "NOT-002"):
+        assert outcome(obs, rid) == "Passed"
+
+
+@pytest.mark.parametrize(
+    "lang,text",
+    [
+        ("en", "Wir verwenden Ihre Daten. " * 20),
+        ("en", "Nous utilisons votre adresse et votre nom pour traiter la commande. " * 6),
+        ("", "Wir verwenden Ihre Daten. " * 20),
+        ("hi", "We use your email address to send receipts."),
+        ("en", "Privacy notice. Coming soon."),
+    ],
+)
+def test_mislabeled_language(lang, text):
+    assert outcome(site(text, lang), "NOT-006") == "Needs Review"
+
+
+def test_hindi_meaning_and_language():
+    text = "हम आपका नाम, ईमेल और मोबाइल नंबर आपके ऑर्डर भेजने के लिए लेते हैं। आप अपने डेटा को देखने, सुधारने और मिटाने का अधिकार रखते हैं: privacy@acme.example। आप अपनी सहमति वापस ले सकते हैं: privacy@acme.example।"
+    obs = with_form(text)
+    obs["notice_docs"][0]["lang"] = "hi"
+    for rid in ("NOT-006", "NOT-002", "NOT-004", "NOT-003"):
+        assert outcome(obs, rid) == "Passed"
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "A domain name is used for the store.",
+        "Our service works pan India.",
+        "We never ask for your email address to send offers.",
+    ],
+)
+def test_no_misleading_category_match(phrase):
+    group = result(with_form(phrase), "NOT-002")
+    assert all(i["outcome"] != "Passed" for i in group["instances"])

@@ -25,16 +25,16 @@ field_categories:
   authentication: ['password', 'otp', 'one-time']
 # Words in a notice that name each category explicitly. A generic term (contact information) is only a review hint.
 category_terms:
-  email: ['email address', 'e-mail address', 'email']
-  phone: ['phone number', 'mobile number', 'telephone number', 'phone', 'mobile']
-  name: ['your name', 'full name', 'name']
+  email: ['ईमेल', 'email address', 'e-mail address', 'email']
+  phone: ['मोबाइल नंबर', 'phone number', 'mobile number', 'telephone number', 'phone', 'mobile']
+  name: ['आपका नाम', 'your name', 'full name', 'name']
   address: ['postal address', 'address']
   date_of_birth: ['date of birth', 'age']
   government_id: ['aadhaar', 'pan', 'passport', 'government identifier', 'government id']
   financial: ['payment', 'card details', 'bank account', 'upi']
   authentication: ['password', 'login credentials']
 generic_category_terms: ['contact information', 'contact details', 'personal information', 'personal data', 'details you provide']
-purpose_connectors: ['to deliver', 'to send', 'to process', 'to provide', 'to contact', 'to verify', 'to create', 'to manage',
+purpose_connectors: ['के लिए', 'to deliver', 'to send', 'to process', 'to provide', 'to contact', 'to verify', 'to create', 'to manage',
                      'in order to', 'so that we can', 'for the purpose of', 'used for', 'use it to', 'use them to', 'we use', 'to fulfil', 'to fulfill']
 generic_purpose_words: ['purpose', 'purposes']
 
@@ -44,9 +44,9 @@ notice_heading: ['privacy notice', 'privacy policy', 'data protection notice', '
 withdrawal: ['withdraw your consent', 'withdraw consent', 'withdrawal of consent', 'revoke your consent', 'सहमति वापस']
 withdrawal_generic: ['opt out', 'opt-out', 'unsubscribe']
 rights:
-  access: ['right to access', 'access your personal data', 'access your data', 'request a copy', 'summary of your personal data']
-  correction: ['right to correct', 'right to correction', 'correction of your', 'correct your personal data', 'update your personal data', 'correct inaccurate']
-  erasure: ['right to erasure', 'erasure of your', 'erase your personal data', 'delete your personal data', 'deletion of your personal data']
+  access: ['डेटा को देखने', 'right to access', 'access your personal data', 'access your data', 'request a copy', 'summary of your personal data']
+  correction: ['सुधारने', 'right to correct', 'right to correction', 'correction of your', 'correct your personal data', 'update your personal data', 'correct inaccurate']
+  erasure: ['मिटाने', 'right to erasure', 'erasure of your', 'erase your personal data', 'delete your personal data', 'deletion of your personal data']
 rights_generic: ['your rights', 'rights of the data principal', 'अधिकार']
 # The same rights in other words: an entitlement, an action and the person's own data in one sentence
 # ("You are entitled to review which information we handle about you"). Matched as regular expressions.
@@ -69,14 +69,14 @@ open_ended_data: ['\bexamples? of\b[^.]{0,40}\b(data|information)\b[^.]{0,40}\b(
                   '\bincluding,? but not limited to\b[^.]{0,120}\b(personal data|personal information)\b', '\b(collect|process)\b[^.]{0,60}\bany other (personal )?(data|information)\b']
 cookie_lifetime: '\bcookies?\b[^.]{0,160}\b(\d+\s*(minutes?|hours?|days?|months?|years?)|session ends|close your browser|expires?)\b'
 english_words: ['the', 'and', 'of', 'to', 'your', 'we', 'you', 'for', 'in', 'is', 'our', 'that', 'this', 'or', 'with']
-board: ['data protection board']
-board_route: ['complain to the data protection board', 'complaint with the data protection board', 'approach the data protection board',
+board: ['डेटा संरक्षण बोर्ड', 'data protection board']
+board_route: ['बोर्ड को शिकायत', 'complain to the data protection board', 'complaint with the data protection board', 'approach the data protection board',
               'file a complaint', 'dpb.gov.in', 'register a complaint with the board']
 dpo_role: ['data protection officer', 'grievance officer', 'privacy officer', 'dpo', 'शिकायत अधिकारी']
 contact_generic: ['contact us', 'get in touch', 'reach us']
 grievance: ['grievance redressal', 'grievance officer', 'raise a grievance', 'submit a grievance', 'grievance', 'शिकायत']
 grievance_generic: ['complaint', 'complaints', 'feedback']
-nomination: ['nominate another individual', 'nominate another person', 'nominate someone', 'nominate a person', 'nominate an individual', 'right to nominate', 'nomination']
+nomination: ['नामित कर सकते हैं', 'nominate another individual', 'nominate another person', 'nominate someone', 'nominate a person', 'nominate an individual', 'right to nominate', 'nomination']
 nomination_generic: ['nominee']
 # A usable route near the statement: an e-mail address, a phone number, a link, or a named form or settings page.
 route_patterns: ['[\w.+-]+@[\w-]+\.[\w.]+', '\+?\d[\d -]{8,}\d', 'https?://\S+', '\bform\b', '\bsettings\b', '\bportal\b', '\bwrite to\b', '\bemail us\b', '\bclick\b']
