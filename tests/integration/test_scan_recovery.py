@@ -55,8 +55,10 @@ def test_page_changed_mid_inspection(monkeypatch):
     monkeypatch.setattr(col, "_read", Mock(side_effect=Error("secret-canary")))
     bad = col._visit(None, "https://example.org/info", {}, "link")
     ok = {"ok": True}
-    state, reason = website.run_state({"start": ok, "pages": [ok, bad]})
-    assert state == "Partial" and "inspection" in reason
+    assert website.run_state({"start": ok, "pages": [ok, bad]})[0] == "Completed"  # one ordinary page
+    notice = {**bad, "link_text": "Privacy policy"}
+    state, reason = website.run_state({"start": ok, "pages": [ok, notice]})
+    assert state == "Partial" and "could not be inspected" in reason
     assert "secret-canary" not in str(bad)
 
 

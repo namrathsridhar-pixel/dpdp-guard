@@ -7,6 +7,21 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Merged 2026-12-22] — Scans that finish, clearer failures, a simpler menu
+
+### Changed
+- **Database hosts** is no longer in the menu for a single user on their own computer, and a database on that computer
+  needs no permission. Any other server must still be allowed once, with a link beside the Host field. With several
+  users the page and its rules are unchanged.
+
+### Fixed
+- One ordinary page that did not open no longer takes the overall result of a website away. The page is asked for again,
+  then listed under "Not checked", and never closes a gap. The result is held back only when a kind of key page (such as
+  the privacy notice) was never read, a quarter of the pages failed, or a main cookie test could not run. The report
+  names the reason in plain words.
+- A website that could not be opened now says what happened, the most likely reason and what to do, with the browser's own
+  code, instead of "Page request failed (network)" three times. The scan also asks once more before it gives up.
+
 ## [Merged 2026-12-22] — What you said and what we found, and the database reading order
 
 ### Fixed

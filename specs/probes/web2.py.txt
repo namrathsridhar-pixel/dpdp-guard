@@ -1,0 +1,50 @@
+"""Consent banner probes: real browser on localhost, and observation-level cases for things that need third-party hosts."""
+import sys,threading,http.server,time
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+from web_probes import H,FORM,LINK,NOTICE,B
+from dpdp_guard.report import run_scan
+from dpdp_guard.scanners import website_rules as W
+from dpdp_guard.scanners.website import Collector
+PRIV={"privacy.html":NOTICE(["We use your email address to send receipts."]),"g/collect":"x"}
+SEND='fetch("/g/collect?v=2&tid=G-TEST&en=page_view");document.cookie="_ga=GA1.1.1.1";'
+BAN=lambda btn,js,extra="":H('<h1>Shop</h1>'+LINK+f'<div id="cookie-banner" style="position:fixed;bottom:0;background:#fff;padding:20px">We use cookies. {btn}</div>{extra}<script>{js}</script>')
+S={}
+S["b_acceptonly"]=("bar offers only Accept; nothing else",BAN('<button onclick="this.parentNode.remove()">Accept</button>',''),{})
+S["b_fakereject"]=("Reject only hides the bar; first-party analytics keep running after it",BAN('<button onclick="c(1)">Accept all</button><button onclick="c(0)">Reject all</button>','if(localStorage.c)document.getElementById("cookie-banner").remove();function c(v){localStorage.c=v;document.getElementById("cookie-banner").remove()}'+SEND),{})
+PRE='<button onclick="document.getElementById(\'p\').style.display=\'block\'">Manage preferences</button><div id="p" style="display:none"><label><input type="checkbox" checked disabled> Strictly needed</label><label><input type="checkbox" checked> Non-essential cookies (advertising)</label><label><input type="checkbox"> Survey</label><button onclick="localStorage.c=1;document.getElementById(\'cookie-banner\').remove()">Save preferences</button></div>'
+S["b_prefs"]=("advertising switch labelled 'Non-essential cookies' is ON in the preferences",BAN('<button onclick="localStorage.c=1;this.parentNode.remove()">Accept all</button>'+PRE,'if(localStorage.c)document.getElementById("cookie-banner").remove();'),{"mode":"standard"})
+S["b_wall"]=("no refusal: 'Accept' or leave the site",BAN('<button onclick="this.parentNode.remove()">Accept</button><a href="https://www.example.com/">Leave site</a>',''),{"mode":"standard"})
+S["b_withdraw"]=("Cookie settings > Reject after Accept only hides the bar; first-party analytics keep running",BAN('<button onclick="c(1)">Accept all</button><button onclick="c(0)">Reject all</button>','if(localStorage.c)document.getElementById("cookie-banner").style.display="none";function c(v){localStorage.c=1;document.getElementById("cookie-banner").style.display="none"}'+SEND,'<footer><button onclick="document.getElementById(\'cookie-banner\').style.display=\'block\'">Cookie settings</button></footer>'),{"mode":"standard","settings":{"accept_journey":True}})
+S["b_fivestep"]=("NO accept bar: withdrawing means a written letter (stated on page)",BAN('<button onclick="this.parentNode.remove()">Accept</button>','','<p>To withdraw consent send a signed letter to our Pune office.</p>'),{"mode":"standard","settings":{"accept_journey":True}})
+S["g_form"]=("form page links only to another company's privacy policy",H(FORM%'<small>Protected by a third party. <a href="https://policies.vendor.example/privacy">Privacy</a></small>'),{"noprivacy":1})
+S["g_captcha"]=("ordinary short page that mentions reCAPTCHA",H(FORM%'<small>Protected by reCAPTCHA.</small>'+LINK),{})
+def obs(trackers_third=(),services=()):
+    pg={"url":"https://a.example/","ok":True,"path":"/","forms":[{"id":"f0","fields":[{"category":"email","label":"email"}],"checkboxes":[],"action_scheme":"https","action_host":"a.example"}],"links":[],"headers":{}}
+    return {"start":{"url":"https://a.example/","ok":True,"https":True},"pages":[pg],"notice_docs":[],"banner":{"found":False,"buttons":[]},"scope":{"omitted":[],"failed":0},"blocked":[],"journeys":{"before_choice":{"state":"completed","pages":1,"requests":9,"services":list(services),"third_party_hosts":list(trackers_third)}}}
+if __name__=="__main__":
+    for n,(t,html,o) in S.items():
+        if sys.argv[1:] and not any(n.startswith(w) for w in sys.argv[1:]): continue
+        d=B/n; fs={"index.html":html,**({} if o.get("noprivacy") else PRIV)}
+        for f,s in fs.items(): (d/f).parent.mkdir(parents=True,exist_ok=True); (d/f).write_text(s)
+        class Q(http.server.SimpleHTTPRequestHandler):
+            def __init__(s,*a,**k): super().__init__(*a,directory=str(d),**k)
+            def log_message(s,*a): pass
+            def guess_type(s,p): return "text/html; charset=utf-8" if str(p).endswith("html") else "text/plain"
+        srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),Q); threading.Thread(target=srv.serve_forever,daemon=True).start()
+        r=run_scan(site_url=f"http://127.0.0.1:{srv.server_port}/",mode=o.get("mode","quick"),site_settings=o.get("settings")); srv.shutdown()
+        print(f"\n== {n}: {t} [{r['meta']['run_state']}] {r['errors'][:2]}")
+        if not (r.get("website") or {}).get("rules",{}).get("WEB-CON-007") or r["meta"]["run_state"]=="failed": print("  no website results:",{k:v["outcome"] for k,v in list(r["checks"].items())[:4]}); continue
+        for k in ("WEB-NOT-001","WEB-NOT-013","WEB-CON-001","WEB-CON-002","WEB-CON-004","WEB-CON-005","WEB-CON-006","WEB-CON-007"):
+            x=r["website"]["rules"][k]; print(f"  {k:12}{r['checks'][k]['outcome']:15}"+"; ".join(f"{i['outcome'][:6]}:{i['reason']}:{i['observed'][:90]}" for i in x["instances"])[:300])
+        print("  journeys",{k:(v.get("state"),v.get("reason")) for k,v in r["website"]["observations"].get("journeys",{}).items()} if "observations" in r["website"] else "")
+        print("  cookies",[(c["name"],c["category"]) for c in ((r["website"].get("observations") or {}).get("journeys",{}).get("before_choice",{}).get("cookies") or [])])
+    if not sys.argv[1:] or "obs" in sys.argv[1:]:
+        for t,o in (("recorder not in the dictionary (cdn.quantummetric.com)",obs(["cdn.quantummetric.com"])),("Google Tag Manager only, on every page, no banner",obs(services=[{"name":"Google Tag Manager","host":"www.googletagmanager.com","category":"unclassified","phase":"load","page":"https://a.example/","completed":True}]))):
+            e=W.evaluate(o)["rules"]; print("\nobservation-level:",t,{k:e[k]["summary"]["outcome"] for k in("WEB-CON-001","WEB-CON-002","WEB-CON-008")})
+        ex=W._Eval({}); 
+        print("\nhost matching:"); 
+        import dpdp_guard.rulepack as R
+        tr=R.load()["website"]["trackers"]
+        for h in ("connect.facebook.net","www.facebook.com","px.ads.linkedin.com","www.google.co.in","ssl.google-analytics.com","sgtm.a.example","rum.browser-intake-datadoghq.com","cdn.pushengage.com","api.netcore.co.in","segment.mydomain.example","criteo.partner.example"):
+            print("   ",h,next((n for k,n in tr.items() if "/" not in k and (h==k or h.endswith("."+k) or k in h.split("."))),None))

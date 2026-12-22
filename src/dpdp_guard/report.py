@@ -10,7 +10,7 @@ from urllib.parse import quote, urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack
+from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack, whyfailed
 from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
@@ -1189,3 +1189,4 @@ def _shown_target(t) -> str:
 
 
 env.filters["shown_target"] = _shown_target
+env.filters["whyfailed"] = whyfailed.explain

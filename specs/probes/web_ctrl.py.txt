@@ -1,0 +1,8 @@
+import sys; from pathlib import Path; sys.path.insert(0,str(Path(__file__).parent))
+import web_probes as W, runpy
+W.S.clear()
+W.S["c_nonotice"]=("control: form, no notice at all",{"index.html":W.H(W.FORM%"")})
+W.S["c_tick"]=("control: pre-ticked 'I consent to marketing'",{"index.html":W.H('<form action="https://f.acme.example/"><input name="email"><label><input type="checkbox" checked> I consent to marketing</label></form>')})
+W.S["c_empty"]=("consent label counted as a notice: form with only a tick box about personal data, no notice anywhere",{"index.html":W.H('<form action="https://f.acme.example/"><input name="email"><label><input type="checkbox"> I agree to the processing of my personal data</label></form>')})
+src=Path(W.__file__).read_text().split('if __name__=="__main__":')[1]
+exec("if True:"+src,{**vars(W)})

@@ -1,0 +1,44 @@
+"""Register (REG) and policy (POL) checks called directly with made-up declarations."""
+from pathlib import Path
+from dpdp_guard import register, policy
+from dpdp_guard.report import run_scan
+def show(t,items,only=None):
+    for i in items:
+        if not only or i["rule_id"] in only: print(f"{t:46}{i['rule_id']} {i['outcome']:15}{str(i['evidence'])[:170]}")
+row=lambda c,**k:{"category":c,"purpose":"support","basis":"Consent (s.6)","retention":"3 years","shared_with":"",**k}
+R=lambda cats=(),tr=(),sdk=():{"meta":{},"inventory":{"repo":{"pii_fields":[{"category":c,"files":["a.py"]} for c in cats],"sdks":[{"name":s,"manifest":"package.json"} for s in sdk]},"website":{"trackers":[{"name":t,"host":"h"} for t in tr]}}}
+show("retention 'forever'",register.compare(R(["EMAIL"]),[row("EMAIL",retention="forever")]),["REG-002"])
+show("retention 'as long as needed', purpose 'x'",register.compare(R(["EMAIL"]),[row("EMAIL",retention="as long as needed",purpose="x")]),["REG-002"])
+show("retention '30 days' (Rule 8(3) minimum 1 year)",register.compare(R(["EMAIL"]),[row("EMAIL",retention="30 days")]),["REG-002"])
+show("Heap undeclared; shared with 'Cheap Hosting Ltd'",register.compare(R(tr=["Heap"]),[row("EMAIL",shared_with="Cheap Hosting Ltd")]),["REG-003"])
+show("Segment/Branch undeclared; 'customer segments team, Branch offices'",register.compare(R(tr=["Segment","Branch"]),[row("EMAIL",shared_with="customer segments team, Branch offices")]),["REG-003"])
+show("'not Hotjar'",register.compare(R(tr=["Hotjar"]),[row("EMAIL",shared_with="we stopped using Hotjar")]),["REG-003"])
+show("GA declared as 'Google Analytics'; SDK react-ga",register.compare(R(sdk=["Google Analytics (react-ga)"]),[row("EMAIL",shared_with="Google Analytics")]),["REG-003"])
+show("Meta declared as 'Meta'",register.compare(R(tr=["Meta Pixel"],sdk=["Meta / Facebook SDK"]),[row("EMAIL",shared_with="Meta, Facebook")]),["REG-003"])
+# code names that are not personal data
+d=Path(__file__).parent/"code2"/"names"; d.mkdir(parents=True,exist_ok=True)
+(d/"map.js").write_text("const app=require('express')();\nfunction onPan(e){ map.pan(e.dx,e.dy); }\nconst mobileNav = 1; const memoryAddress = 0x10; const irisDataset = load();\n")
+r=run_scan(str(d),allow_local=True)
+print("inventory of a map/ML page:",[p["category"] for p in r["inventory"]["repo"]["pii_fields"]],"| CODE-SEC-005",r["checks"]["CODE-SEC-005"]["outcome"],"| CODE-CON-001",r["checks"]["CODE-CON-001"]["outcome"])
+show("  -> compared with a register of EMAIL only",register.compare(r,[row("EMAIL")]),["REG-001"])
+# policy
+C=policy.checks
+yn=lambda s,**k:{**{q["id"]:"Yes" for q in policy.questions(s) if q["kind"]=="yn"},**k}
+show("POL-002 published/in_responses unanswered",C({"contacts":{"dpo_name":"A","grievance_email":"g@x.example"}}),["POL-002"])
+show("POL-002 'Not sure' if published",C({"contacts":{"dpo_name":"A","grievance_email":"g@x.example","published":"Not sure","in_responses":"Not sure"}}),["POL-002"])
+show("POL-003 Board/people without delay 'Not sure'",C({"breach":{"owner":"Ops","board_report_hours":72,"board_without_delay":"Not sure","notify_principals":"Not sure"}}),["POL-003"])
+show("POL-003 breach step only opened (blank)",C({"breach":{"owner":"","board_report_hours":None}}),["POL-003"])
+show("POL-004 method 'none yet'",C({"children":{"processes_children":"Yes","method":"none yet"}}),["POL-004"])
+show("POL-004 method 'child ticks a box'",C({"children":{"processes_children":"Yes","method":"child ticks a box"}}),["POL-004"])
+show("POL-005 invalid/no expiry",C({"processors":[{"name":"V","contract":"Signed","expires":"31/12/2020"}]}),["POL-005"])
+show("POL-005 no processors declared at all",C({}),["POL-005","POL-014"])
+show("POL-006 notice version 'n/a'",C({"purposes":[{"purpose":"ads","notice_version":"n/a"}]}),["POL-006"])
+show("POL-001 response 90, not published",C({"contacts":{"response_days":90}}),["POL-001"])
+show("POL-010..12 all Yes, third_schedule unknown",C({"retention":yn("retention",notice_48h=""),"organisation":{"third_schedule":"Not sure"}}),["POL-012"])
+show("POL-014 vendor country 'IN'",C({"processors":[{"name":"V","contract":"Signed","country":"IN"}],"vendor_terms":{"contract_safeguards":"Yes"}}),["POL-014"])
+show("POL-013 children No, disability blank",C({"children":{"processes_children":"No"}}),["POL-013"])
+show("POL-013 children Not sure, disability Not sure",C({"children":{"processes_children":"Not sure","disability":"Not sure"}}),["POL-013"])
+show("POL-009 all Yes",C({"consent":yn("consent")}),["POL-009"])
+show("POL-009 one Not sure",C({"consent":yn("consent",records="Not sure")}),["POL-009"])
+show("POL-015 Yes, one No",C({"sdf":{**yn("sdf"),"status":"Yes","dpia":"No"}}),["POL-015"])
+print("basis for 'legal obligation':",register.BASES)

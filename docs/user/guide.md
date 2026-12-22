@@ -47,7 +47,7 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 | **Scans** | Start a scan; the latest scan of each source |
 | **History** | What every scan found at that time, and the life of every gap: first seen, fixed, came back |
 | **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
-| **Database hosts** | The only database hosts scans may connect to |
+| **Database hosts** | The only database servers scans may connect to. Shown only when several people sign in |
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
 | **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
 | **Policy profile** | A 13-step questionnaire for the duties a scan cannot see |

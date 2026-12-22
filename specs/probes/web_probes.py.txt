@@ -1,0 +1,52 @@
+import threading,http.server,sys,time
+from pathlib import Path
+from dpdp_guard.report import run_scan
+B=Path(__file__).parent/"web"
+H=lambda body,title="Acme",lang="en",head="":f'<!doctype html><html lang="{lang}"><head><title>{title}</title>{head}</head><body>{body}</body></html>'
+FORM='<form action="https://forms.acme.example/s"><label>Full name <input name="full_name"></label><label>Email <input name="email" type="email"></label><label>Mobile <input name="mobile"></label><label>PAN <input name="pan number"></label><button>Send</button>%s</form>'
+LINK='<a href="/privacy.html">Privacy policy</a>'
+NOTICE=lambda t:H("<h1>Privacy policy</h1>"+"".join(f"<p>{x}</p>" for x in t),"Privacy policy")
+S={}
+# 1 every statement denies or misuses the point it is credited for
+S["deny"]=("each sentence denies, waives or is about something else",{"index.html":H(FORM%""+LINK),"privacy.html":NOTICE([
+ "You cannot withdraw your consent once given. For anything else write to info@acme.example.",
+ "Vendors may access your data to repair faults; settings are fixed.",
+ "We do not accept requests to correct your personal data. Use the settings page to change the theme.",
+ "Requests to delete your personal data are refused. Write to info@acme.example for sales.",
+ "You waive the right to file a complaint. The Data Protection Board has no say over our service; write to info@acme.example.",
+ "We have not appointed a Data Protection Officer in any form.",
+ "Grievance requests about late delivery are answered within 200 days; use the order form.",
+ "Nomination for the Best Employee award closes in May; write to hr@acme.example.",
+ "Our domain name was registered to provide a shop. We never ask for your email address or mobile number. Ship pan India."])})
+# 2 consent by visiting + accept-only OK bar + our own analytics
+S["bywalk"]=("consent by visiting; bar with OK only; first-party analytics and tracker cookies before any choice",{"index.html":H('<div class="cookie-bar" style="position:fixed;bottom:0">By visiting this website you consent to the use of cookies and of your personal data. <button onclick="this.parentNode.remove()">OK</button></div>'+LINK+'<script>document.cookie="_ga=GA1.1.1.1";document.cookie="_fbp=fb.1.1.1";fetch("/g/collect?v=2&tid=G-TEST&en=page_view")</script>'),
+ "privacy.html":NOTICE(["By using this website you consent to our processing of your personal data for any purpose we choose."]),"g/collect":"x"})
+# 3 a page that is not a notice
+S["film"]=("the only 'privacy' page sells privacy film for windows",{"index.html":H(FORM%""+'<a href="/privacy-film.html">Privacy film for windows</a>'),"privacy-film.html":H("<h1>Privacy window film</h1><p>Frosted film, 2 metres, Rs 499.</p>","Window film")})
+S["soon"]=("the privacy policy page says 'coming soon'",{"index.html":H(FORM%""+LINK),"privacy.html":H("<p>Coming soon.</p>")})
+S["recaptcha"]=("form page links only to Google's privacy policy (reCAPTCHA)",{"index.html":H(FORM%'<small>Protected by reCAPTCHA. <a href="https://policies.google.com/privacy">Privacy</a></small>')})
+# 4 fields without a form element
+S["noform"]=("sign-up fields in a script-driven page without <form>, pre-ticked consent, no notice",{"index.html":H('<div><label>Full name <input name="full_name"></label><label>Email <input name="email"></label><label><input type="checkbox" checked> I consent to marketing</label><button>Join</button></div>')})
+# 5 checkboxes
+S["ticks"]=("pre-ticked boxes that give consent, worded without the listed words",{"index.html":H('<form action="https://f.acme.example/"><input name="email"><label><input type="checkbox" checked> I agree to the processing of my personal data</label><label><input type="checkbox" checked> मैं अपने डेटा के उपयोग के लिए सहमत हूँ</label></form>'+LINK),"privacy.html":NOTICE(["We use your email address to send receipts."])})
+S["radio"]=("consent radio 'Yes' preselected",{"index.html":H('<form action="https://f.acme.example/"><input name="email"><p>Receive marketing?</p><label><input type="radio" name="m" checked> Yes</label><label><input type="radio" name="m"> No</label></form>'+LINK),"privacy.html":NOTICE(["We use your email address to send receipts."])})
+S["optout"]=("NO PROBLEM: box 'Do not send me marketing' is ticked in advance",{"index.html":H('<form action="https://f.acme.example/"><input name="email"><label><input type="checkbox" checked> Do not send me marketing e-mails</label></form>'+LINK),"privacy.html":NOTICE(["We use your email address to send receipts."])})
+S["french"]=("notice in French, page says lang=en",{"index.html":H(FORM%""+LINK),"privacy.html":NOTICE(["Nous utilisons votre adresse et votre nom pour traiter la commande. Vous pouvez nous joindre par courrier."]*6)})
+S["hindi"]=("complete Hindi notice (all rights, Board, nominee, grievance, contact)",{"index.html":H(FORM%""+'<a href="/niti.html">गोपनीयता नीति</a>',lang="hi"),"niti.html":H("<h1>गोपनीयता सूचना</h1><p>हम आपका नाम, ईमेल और मोबाइल नंबर आपके ऑर्डर भेजने के लिए लेते हैं।</p><p>आप अपनी सहमति वापस ले सकते हैं: privacy@acme.example</p><p>आप अपने डेटा को देखने, सुधारने और मिटाने का अधिकार रखते हैं: privacy@acme.example</p><p>डेटा संरक्षण बोर्ड को शिकायत करें: https://dpb.example</p><p>शिकायत अधिकारी: grievance@acme.example</p><p>आप किसी को नामित कर सकते हैं: privacy@acme.example</p>","गोपनीयता","hi")})
+S["inlineform"]=("NO PROBLEM: full notice sentence printed inside the form, no link",{"index.html":H(FORM%"<p>We use your full name, email address and mobile number only to process your order. We share nothing.</p>")})
+if __name__=="__main__":
+    for n,(t,fs) in S.items():
+        if sys.argv[1:] and not any(n.startswith(w) for w in sys.argv[1:]): continue
+        d=B/n
+        for f,s in fs.items(): (d/f).parent.mkdir(parents=True,exist_ok=True); (d/f).write_text(s,encoding="utf-8")
+        class Q(http.server.SimpleHTTPRequestHandler):
+            def __init__(s,*a,**k): super().__init__(*a,directory=str(d),**k)
+            def log_message(s,*a): pass
+            def guess_type(s,p): return "text/html; charset=utf-8" if str(p).endswith("html") else "text/plain"
+        srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),Q); threading.Thread(target=srv.serve_forever,daemon=True).start()
+        t0=time.time(); r=run_scan(site_url=f"http://127.0.0.1:{srv.server_port}/",mode="quick"); srv.shutdown()
+        print(f"\n== {n}: {t}  [{time.time()-t0:.0f}s {r['meta']['run_state']}] {r['errors'][:2]}")
+        for k,x in r["website"]["rules"].items():
+            o=r["checks"].get(k,{}).get("outcome")
+            if not o: continue
+            print(f"  {k:12}{o:15}"+"; ".join(f"{i['outcome'][:6]}:{i['reason']}:{i['component'][:28]}" for i in x["instances"])[:330])
