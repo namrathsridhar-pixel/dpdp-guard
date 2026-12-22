@@ -1,0 +1,17 @@
+import sqlite3,random,json,invert
+from pathlib import Path
+from score import S,B
+r=random.Random(3); T=B/"tmp_trap.db"
+def run(ddl,rows):
+    T.unlink(missing_ok=True); c=sqlite3.connect(T)
+    for d in ddl: c.execute(d)
+    for t,rs in rows.items(): c.executemany(f"insert into {t} values({','.join('?'*len(rs[0]))})",rs)
+    c.commit(); c.close(); o=invert.scan(T,aside=True)[0]; T.unlink(); return o
+print("words that look technical in a person table:",run(["create table students(id integer primary key,name text,batch text,partition text,version int,last_updated text,is_deleted int)"],{"students":[(i,"Asha Verma",r.choice(["2023","2024"]),r.choice("AB"),r.randint(1,3),"2026-01-01",0) for i in range(100)]}))
+print("person table with a thing's name, no person word:",run(["create table device(d_no text,step_count int,resting_hr int)","create table plan(ref text,ivf_cycle int)"],{"device":[(f"D{i:05}",i*7,60+i%30) for i in range(100)],"plan":[(f"P{i:05}",i%4) for i in range(100)]}))
+print("only small numbers link the tables:",run(["create table px(k int,nm text)","create table z(a int,b text)"],{"px":[(i,f"{r.choice(['Asha','Ravi'])} Verma") for i in range(100)],"z":[(r.randint(0,99),r.choice(["pos","neg"])) for i in range(100)]}))
+print("very small table (6 rows):",run(["create table t9(a text,b text)"],{"t9":[("Lalthan Hawla","Sikh")]*6}))
+# learned answers: a person names the unnamed columns of the 36 development schemas; how many held-out columns does an exact name repeat?
+import collections
+u={w:[(k.split('.')[1],n) for n in S if (n in __import__('score').held)==(w=='held') for k,v in invert.scan(B/'dbs'/f'{n}.db')[0].items() if v[0]=='about'] for w in('dev','held')}
+D={invert.snake(c) for c,_ in u['dev']}; h=[invert.snake(c) for c,_ in u['held']]; print("unnamed: dev",len(u['dev']),"held-out",len(h),"same name already answered",sum(x in D for x in h),"; same last word",sum(x.split('_')[-1] in {y.split('_')[-1] for y in D} for x in h))

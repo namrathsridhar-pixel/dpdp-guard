@@ -1,0 +1,53 @@
+import json,sys,time,random,re
+from pathlib import Path
+from build import parse
+import invert
+B=Path(__file__).parent; S=parse(); held=set(json.load(open(B/"heldout.json")))
+which=sys.argv[1] if len(sys.argv)>1 else "dev"; names=[n for n in S if (n in held)==(which=="held")]
+prod=json.load(open(B/"product.json")); LONG=set(json.load(open(B/"longlist.json")))
+def product(n): return {c:("listed",v["cat"]) for c,v in prod[n]["cols"].items()}
+def longer(n):
+    o=product(n)
+    for t,cs in S[n]["tables"].items():
+        for c,_,_ in cs:
+            w=invert.words(c); j="_".join(w)
+            if j in LONG or any("_".join(w[i:i+k]) in LONG for k in(1,2,3) for i in range(len(w)-k+1) if len("_".join(w[i:i+k]))>3): o.setdefault(f"{t}.{c}",("listed","longlist"))
+    return o
+M={"a product":product,"b longer list":longer,"c inverted":lambda n:invert.scan(B/"dbs"/f"{n}.db",stats=False)[0],"d +values":lambda n:invert.scan(B/"dbs"/f"{n}.db")[0]}
+if len(sys.argv)>2 and "e" in sys.argv[2]:
+    import model; mdl=model.load(); M["e +model"]=lambda n:invert.scan(B/"dbs"/f"{n}.db",model=mdl)[0]
+L={"listed","proven","likely","about","link"}
+def tally(n,res):
+    r=dict(P=0,Pl=0,Pa=0,N=0,Nl=0,Na=0,K=0,Kl=0,Ka=0,A=0,Al=0,Aa=0,T=0,Tl=0,Ta=0,F=0,Fl=0,Fa=0,q=0,cols=0,unk=0); miss=[];fa=[];ask=[]
+    for t,cs in S[n]["tables"].items():
+        st={c:res.get(f"{t}.{c}",("silent",None))[0] for c,_,_ in cs}; isP=any(l=="P" for *_,l in cs)
+        r["T" if isP else "F"]+=1
+        got=any(st[c] in L for c,_,l in cs if l in("P" if isP else "NA")); asked=any(s=="ask" for s in st.values()); r["q"]+=asked
+        r[("T" if isP else "F")+("l" if got else "a" if asked else "x")]=r.get(("T" if isP else "F")+("l" if got else "a" if asked else "x"),0)+1
+        for c,_,l in cs:
+            r["cols"]+=1; r[l]+=1; s=st[c]; r["unk"]+=s=="about"
+            if s in L: r[l+"l"]+=1
+            elif s=="ask": r[l+"a"]+=1
+            if l=="P" and s not in L|{"ask"}: miss.append(f"{n}.{t}.{c}")
+            if l=="N" and s in L: fa.append(f"{n}.{t}.{c}:{res[f'{t}.{c}']}")
+        if asked: ask.append((n,t,isP))
+    return r,miss,fa,ask
+def agg(rs): return {k:sum(r.get(k,0) for r in rs) for k in {k for r in rs for k in r}}
+def met(a): 
+    d=lambda x,y:100*x/y if y else float("nan")
+    return dict(listed=d(a["Pl"],a["P"]),shown=d(a["Pl"]+a["Pa"],a["P"]),silent=a["P"]-a["Pl"]-a["Pa"],prec=d(a["Pl"],a["Pl"]+a["Nl"]),clean=d(a["N"]-a["Nl"]-a["Na"],a["N"]),keys=d(a["Kl"]+a["Ka"],a["K"]),Tlist=d(a["Tl"],a["T"]),Tshown=d(a["Tl"]+a["Ta"],a["T"]),Tfalse=d(a["Fl"],a["F"]),q100=d(a["q"],a["cols"]),unk100=d(a["unk"],a["cols"]))
+def boot(rs,key,n=2000):
+    r=random.Random(1); v=sorted(met(agg([r.choice(rs) for _ in rs]))[key] for _ in range(n)); return f"{v[int(.025*n)]:.0f}-{v[int(.975*n)]:.0f}"
+if __name__=="__main__":
+    allout={}
+    for m,f in M.items():
+        t=time.time(); R={n:tally(n,f(n)) for n in names}; el=time.time()-t; rs=[x[0] for x in R.values()]; a=agg(rs); k=met(a)
+        print(f"\n== {m}  [{which}: {len(names)} schemas, {a['T']+a['F']} tables, {a['cols']} columns, P={a['P']} N={a['N']} K={a['K']} A={a['A']}] {el:.1f}s")
+        print("  "+"  ".join(f"{x}={v:.1f}" if isinstance(v,float) else f"{x}={v}" for x,v in k.items()))
+        print("  95% by schema:"," ".join(f"{x} {boot(rs,x)}" for x in("listed","shown","prec","clean")))
+        kinds={}
+        for n in names: kinds.setdefault(S[n]["kind"],[]).append(R[n][0])
+        print("  per kind listed/shown/prec/clean:"," ".join(f"{x}:{met(agg(v))['listed']:.0f}/{met(agg(v))['shown']:.0f}/{met(agg(v))['prec']:.0f}/{met(agg(v))['clean']:.0f}" for x,v in kinds.items()))
+        if m[0] in "cde": 
+            print("  SILENT:",[y for x in R.values() for y in x[1]]); print("  FALSE:",[y for x in R.values() for y in x[2]]); print("  ASK:",[y for x in R.values() for y in x[3]])
+        allout[m]=k
