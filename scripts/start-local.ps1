@@ -4,6 +4,8 @@
 #   .\scripts\start-local.ps1 -Reset     ...and load fresh demo sources and scans first (about 2-5 minutes).
 #                                        The Data register and Policy profile start empty: press Load demo data
 #                                        on each page to fill them.
+#   .\scripts\start-local.ps1 -Reset -SkipWebsite   ...the same in under a minute: skips the 6 browser scans of
+#                                        the demo website history (website scans still work from the app)
 #   .\scripts\start-local.ps1 -Tests     ...and run the fast tests before starting
 #   .\scripts\start-local.ps1 -NoUpdate  skip "git pull" (work on whatever branch you are on)
 #   .\scripts\start-local.ps1 -Postgres  ...and start the local PostgreSQL first (port 55432) if it is not running.
@@ -12,7 +14,7 @@
 #
 # Safe by design: it only fast-forwards main (never resets, merges or pushes), stops only a python process
 # that is using port 8000, and never asks for or stores a password. Run it from the project folder.
-param([switch]$Reset, [switch]$Tests, [switch]$NoUpdate, [switch]$Postgres, [string]$PgHome = "C:\Users\Namrath HS\pgsql")
+param([switch]$Reset, [switch]$SkipWebsite, [switch]$Tests, [switch]$NoUpdate, [switch]$Postgres, [string]$PgHome = "C:\Users\Namrath HS\pgsql")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -64,8 +66,13 @@ $env:DPDP_LOCAL_LOGIN = "1"
 $env:DPDP_DB_ALLOWED_HOSTS = "127.0.0.1"
 $env:DPDP_DEMO_ROLES = "1"
 if ($Reset) {
-    Step "Loading fresh demo data (about 2-5 minutes)"
-    & ".venv\Scripts\dpdp-guard.exe" demo seed --reset
+    if ($SkipWebsite) {
+        Step "Loading fresh demo data without the website history (under a minute)"
+        & ".venv\Scripts\dpdp-guard.exe" demo seed --reset --no-website
+    } else {
+        Step "Loading fresh demo data: 12 scans, 6 of them in a browser (about 2-5 minutes; add -SkipWebsite for under a minute)"
+        & ".venv\Scripts\dpdp-guard.exe" demo seed --reset
+    }
     if ($LASTEXITCODE -ne 0) { Fail "demo seed failed. Paste the output to Claude." }
 }
 
