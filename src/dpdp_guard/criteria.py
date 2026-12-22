@@ -212,7 +212,7 @@ def not_covered_reason(kinds, docs: bool, public: bool = False, present=()) -> s
     if docs:
         return "Needs your documents"
     if public:
-        return "Covered by your organisation's own records, not by a public check"
+        return "Covered by your organisation's own records, not by a one-off check"
     return "This scan type shows it for information only"
 
 

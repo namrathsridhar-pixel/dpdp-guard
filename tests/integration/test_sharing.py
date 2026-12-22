@@ -183,7 +183,7 @@ def test_a_new_scan_of_another_target_is_a_public_check_with_no_register_or_poli
     assert r["register_checks"] == [] and r["meta"]["public_check"]
     as_role(monkeypatch, app_mod, "compliance_manager")
     page = c.get("/scan/third").text
-    assert "Public check" in page and 'id="public-check"' in page
+    assert "One-off check" in page and 'id="public-check"' in page
     assert not re.search(r'id="f-(REG|POL)-', page)
     assert "Needs your documents" not in page
     csv = c.get("/scan/third/findings.csv").text

@@ -579,14 +579,14 @@ def _home(request: Request, form=None, errors=None, status=200):
     cap = web_limits()["page_cap"]
     plans = {
         m: {
-            k: modes.plan(m, kinds, public=k == "public", cap_pages=cap)
+            k + once: modes.plan(m, kinds, public=bool(once), cap_pages=cap, saved=not once)
             for k, kinds in (
-                ("public", ["website"]),
                 ("website", ["website"]),
                 ("repo", ["repo"]),
                 ("database", ["database"]),
                 ("both", ["website", "repo"]),
             )
+            for once in ("", "-once")
         }
         for m in modes.MODES
     }
@@ -808,6 +808,7 @@ def start(
     scan_depth: str = Form(""),
     confirm_deep: str = Form(""),
     source_id: str = Form(""),
+    source_name: str = Form(""),
 ):
     from . import modes
 
@@ -834,18 +835,21 @@ def start(
     scan_mode = modes.normalise(scan_mode or scan_depth)
     form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
-    scan_type = "public" if mode == "website" and scan_type != "org" else "org"
+    # "This is ours" (v5, every kind): ticked saves the target as a data source and compares it with our register and
+    # policy; not ticked is a one-off check with DPDP rules only, visible to whoever ran it. A typed address of a
+    # saved source still runs as that source (matched below).
+    scan_type = "org" if scan_type == "org" else "public"
     form["scan_type"] = scan_type
-    if scan_type == "public":  # check any website; only the person who ran it sees the result
+    if mode == "database":
+        user = _need(request, "scan.database")
+        _need(request, "source.manage")  # choosing a new database target; others run registered sources (BR-23)
+    elif scan_type == "public":  # one-off check; only the person who ran it sees the result
         user = _need(request, "scan.public_check")
     else:
-        user = _need(request, "scan.database" if mode == "database" else "scan.run")
-        if mode == "database":
-            _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
-        # repository and website targets: checked below, once a typed address is matched to a saved source
+        user = _need(request, "scan.run")  # saving it as a source is checked below, after matching
     if not modes.allowed(scan_mode, scan_type):
         raise HTTPException(
-            400, "Deep mode is for your organisation's own sources. Choose Quick or Standard for a public check."
+            400, "In-depth is for your own sources. Tick 'This is ours', or choose a shorter mode for a one-off check."
         )
     if scan_mode == "deep" and confirm_deep not in ("on", "1", "true"):
         raise HTTPException(
@@ -888,7 +892,26 @@ def start(
             err = db_url_error(db_url)
             if err:
                 errors["db_host" if db_input != "url" else "db_url"] = err
+        prior = storage.scan_by_idem(idem)
+        if prior:  # the same submission again (double click or browser retry): one job only
+            return RedirectResponse(f"/scan/{prior}", status_code=303)
+        if not errors and scan_type == "org":
+            src, errs = _save_typed_source(
+                request, user, "database", form=_db_source_form(db_input, db_url, keep, db_password, source_name)
+            )
+            names = {
+                "host": "db_host",
+                "port": "db_port",
+                "database": "db_name",
+                "user": "db_user",
+                "secret": "db_password",
+            }
+            errors = {names.get(k, k): v for k, v in errs.items()}
+            keep["scan_type"] = "org"
+            if src:
+                return _launch_saved(user, src, scan_mode, idem)
         if errors:
+            keep["source_name"] = source_name
             return _home(request, keep, errors, 400)
         if _rate_limited(request.client.host if request.client else "?"):
             raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
@@ -896,9 +919,6 @@ def start(
 
         scan_id = uuid.uuid4().hex[:10]
         label = safe_label(db_url)
-        prior = storage.scan_by_idem(idem)
-        if prior:
-            return RedirectResponse(f"/scan/{prior}", status_code=303)
         storage.create_scan(
             scan_id,
             "",
@@ -909,10 +929,10 @@ def start(
             initiated_by=user.get("id") or "",
             initiator=user["name"],
             idem=idem,
-            scan_type="org",
+            scan_type="public",
             scan_mode=scan_mode,
         )
-        storage.audit(user["name"], "scan.start", label, f"mode {scan_mode}")
+        storage.audit(user["name"], "scan.start", label, f"one-off check, mode {scan_mode}")
         _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
@@ -958,13 +978,47 @@ def start(
         and any(s["id"] == matched["id"] for s in _visible_sources(user))
     ):
         matched = None  # e.g. a Contributor with no grant on it: stays their own public check
-    if matched:
-        scan_type = "org"
-    elif scan_type == "org":
-        _need(request, "source.manage")  # choosing a new target; others run registered sources (BR-23)
     prior = storage.scan_by_idem(idem)
     if prior:  # the same submission again (double click or browser retry): one job only
         return RedirectResponse(f"/scan/{prior}", status_code=303)
+    if matched:
+        scan_type = "org"
+    elif scan_type == "org" and mode in ("website", "repo"):
+        # "This is ours": save it as a data source (its settings, and a token only if an Admin gives one), then run it
+        # exactly as a saved source runs, so it is compared with our register and policy.
+        src, errs = _save_typed_source(
+            request,
+            user,
+            mode,
+            form={
+                **form,
+                "kind": mode,
+                "name": source_name,
+                "url": site_url if mode == "website" else repo_url,
+                "secret": token or "",
+            },
+        )
+        if not src:
+            keep = {
+                "mode": mode,
+                "scan_mode": scan_mode,
+                "site_url": site_url,
+                "repo_url": repo_url,
+                "scan_type": "org",
+                "source_name": source_name,
+            }
+            for key in ("site_url", "repo_url"):
+                if any(char in keep.get(key, "") for char in "?@#"):
+                    keep[key] = ""
+            return _home(
+                request,
+                keep,
+                {("site_url" if mode == "website" else "repo_url") if k == "url" else k: v for k, v in errs.items()},
+                400,
+            )
+        return _launch_saved(user, src, scan_mode, idem)
+    elif scan_type == "org":
+        _need(request, "source.manage")
     if _rate_limited(request.client.host if request.client else "?"):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     label = " + ".join(x for x in (repo_url, site_url) if x)
@@ -1002,6 +1056,90 @@ def start(
     )
     _queue_ad_hoc(scan_id, repo_url or None, token, site_url or None, None, web_settings or None, scan_mode)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
+
+
+def _typed_name(kind: str, form) -> str:
+    """A name people recognise for a target typed in New scan: the website host, owner/repo, or database on host."""
+    from urllib.parse import urlparse
+
+    if kind == "website":
+        return (urlparse(form.get("url") or "").hostname or "Website").removeprefix("www.")
+    if kind == "repo":
+        path = urlparse(form.get("url") or "").path.strip("/").removesuffix(".git")
+        return path or "Repository"
+    return f"{form.get('database') or 'Database'} on {form.get('host') or 'host'}"
+
+
+def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name: str) -> dict:
+    """The saved-source fields of a typed database, from the separate fields or a pasted connection string."""
+    if db_input == "url":
+        from sqlalchemy.engine import make_url
+
+        try:
+            u = make_url(db_url)
+        except Exception:
+            return {"kind": "database", "name": name, "db_kind": "", "host": "", "database": "", "user": ""}
+        kind = "mysql" if "mysql" in u.drivername or "mariadb" in u.drivername else "postgresql"
+        return {
+            "kind": "database",
+            "name": name,
+            "db_kind": kind,
+            "host": u.host or "",
+            "port": str(u.port or ""),
+            "database": u.database or "",
+            "user": u.username or "",
+            "secret": u.password or "",
+        }
+    return {
+        "kind": "database",
+        "name": name,
+        "db_kind": keep.get("db_kind", ""),
+        "host": keep.get("db_host", ""),
+        "port": keep.get("db_port", ""),
+        "database": keep.get("db_name", ""),
+        "user": keep.get("db_user", ""),
+        "secret": password,
+    }
+
+
+def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
+    """Save a target typed in New scan as a data source ("This is ours"). Returns (source, errors)."""
+    _need(request, "source.manage")  # the tick box is shown only to Admins and Engineers
+    form = dict(form)
+    form["name"] = (form.get("name") or "").strip() or _typed_name(kind, form)
+    secret_given = bool(form.get("secret"))
+    if secret_given and not auth.can(user, "source.credentials"):
+        what = "a database password" if kind == "database" else "an access token"
+        return None, {
+            "scan_type": f"Only an Admin can save {what}. Untick 'This is ours' for a one-off check, "
+            "or ask an Admin to add it in Data sources."
+        }
+    kind_, name, target, settings, secret, errors = _source_from_form(form, auth.can(user, "source.credentials"))
+    if errors:
+        return None, errors
+    if kind == "database":
+        if not secret:
+            return None, {"db_password": "Enter the read-only user's password: it is saved sealed, never shown again"}
+        same = [
+            s
+            for s in storage.list_sources(user.get("org_id", "default"))
+            if s["kind"] == "database" and s["target"] == target
+        ]
+        if same:
+            return None, {
+                "scan_type": f"This database is already saved as '{same[0]['name']}'. Choose it under Saved source."
+            }
+    sid = storage.save_source(None, kind_, name, target, settings, user["name"], secret)
+    storage.audit(user["name"], "source.create", name, "saved from New scan (This is ours)")
+    return storage.get_source(sid), {}
+
+
+def _launch_saved(user: dict, src: dict, scan_mode: str, idem: str):
+    try:
+        ids = launch(user, [src], mode=_source_mode({"scan_mode": scan_mode, "confirm_deep": "on"}), idem=idem)
+    except RunRefused as e:
+        _refused(e)
+    return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
 
 
 def _scan(request: Request, scan_id: str) -> dict:
@@ -1080,7 +1218,7 @@ def share_scan(request: Request, scan_id: str, on: str = Form("")):
     if row.get("org_id", "default") != user.get("org_id", "default"):
         raise HTTPException(404, "Scan not found")
     if (row.get("scan_type") or "org") == "public":
-        raise HTTPException(400, "A public check is visible only to whoever ran it and cannot be shared")
+        raise HTTPException(400, "A one-off check is visible only to whoever ran it and cannot be shared")
     storage.set_shared(scan_id, bool(on))
     storage.audit(user["name"], "scan.shared" if on else "scan.unshared", scan_id, row.get("label") or "")
     return RedirectResponse(f"/scan/{scan_id}#share", status_code=303)
@@ -1938,16 +2076,21 @@ def _today_start():
     return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
-def launch(user, sources, kind="run", parent=None, mode=None):
+def launch(user, sources, kind="run", parent=None, mode=None, idem=""):
     """Validate every target first, then queue. All-or-nothing (AC-08), duplicate-safe and limited (AC-09)."""
     for s in sources:
         _check_run(user, s)
-    fresh = [s for s in sources if not storage.running_scan(s["id"])]
+    def joinable(s):  # a run of the same source in the same mode already going: join it, never mix modes
+        dup = storage.running_scan(s["id"])
+        row = storage.get_scan(dup) if dup else None
+        return dup if row and (row.get("scan_mode") or "standard") == modes_normalise(mode) else None
+
+    fresh = [s for s in sources if not joinable(s)]
     if MAX_PER_DAY and storage.scans_since(_today_start()) + len(fresh) > MAX_PER_DAY:
         raise RunRefused(f"Your organisation's limit of {MAX_PER_DAY} scans per day has been reached.", 429)
     ids = []
     for s in sources:
-        dup = storage.running_scan(s["id"])
+        dup = joinable(s)
         if dup:
             ids.append(dup)
             continue
@@ -1965,6 +2108,7 @@ def launch(user, sources, kind="run", parent=None, mode=None):
             initiator=user["name"],
             config_version=s["version"],
             scan_mode=modes_normalise(mode),
+            idem=idem,
         )
         storage.audit(
             user["name"],
