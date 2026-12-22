@@ -50,7 +50,7 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 | **Database hosts** | The only database hosts scans may connect to |
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
 | **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
-| **Policy profile** | A 12-step questionnaire for the duties a scan cannot see |
+| **Policy profile** | A 13-step questionnaire for the duties a scan cannot see |
 | **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
 | **Audit log** | Every scan, save, export and access change, newest first |
 
@@ -97,8 +97,8 @@ basis, retention), and add what scans cannot see (paper forms, call centres, HR)
 questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
 so scans can check it. Import or export the register as CSV or Excel.
 
-**Policy profile.** Twelve steps: about your organisation, privacy contact and grievances, privacy notice, consent,
-consent purposes, rights requests, security safeguards, breach response, retention and erasure, children and guardians,
+**Policy profile.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
+consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,
 vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
 DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
 Save each step on its own; **Check your answers** shows every answer and its result.
@@ -112,7 +112,7 @@ Press **Load demo data** (top-right on the Data register or Policy profile) and 
 
 - **Positive:** a well-protected organisation. Every questionnaire answer is Yes; the database scan should meet every
   area.
-- **Negative:** an organisation with gaps: readable card, Aadhaar and phone numbers (also in logs), overdue rows,
+- **Negative:** an organisation with gaps: readable card, Aadhaar, PAN and bank numbers, phone numbers in logs, overdue rows,
   messages after withdrawal and honest No answers. The checks should fail.
 
 Each scenario fills the register and every questionnaire step and adds its database (about 340,000 synthetic rows) as
@@ -127,8 +127,19 @@ table records withdrawals and which holds later processing: with a confirmed lin
 reported as Failed. Retention periods come from the data register.
 
 The scanner reads names, types, row estimates and a bounded sample per column, recognises identifiers in memory and
-keeps only counts and masked hints. Password, OTP and token columns are never read. Only Aadhaar, PAN, card, phone,
-passport and voter ID values make a check fail; other types are listed for your inventory.
+keeps only counts and masked hints. Password, OTP and key columns are never read.
+
+What makes a check fail depends on the type and the place. Aadhaar and card numbers must never be readable; PAN,
+passport, voter ID, driving licence, bank account, UPI and ABHA numbers must be encrypted, masked or tokenised. Phone
+numbers, emails and dates of birth may be readable in application tables, but not in logs, analytics or test copies.
+Names and addresses are listed or need review. The **Personal data** tab shows what each column needs and what was seen;
+you can make a type stricter in the Policy profile, never looser. The full list is in
+[Scanner limitations](scanner-limitations.md#what-is-detected-and-how).
+
+An **In-depth** scan of an organisation source also lists **rows to fix**: the primary keys of up to 100 rows per flagged
+column, never a value, with **Export fix list (CSV)**. Only Compliance and Engineering Managers see it. It is encrypted
+and deleted after 30 days or by the next In-depth scan; `DPDP_ROW_LOCATORS=0` turns it off. Schema only, Standard and
+external checks never collect it.
 
 ## Command line and CI
 

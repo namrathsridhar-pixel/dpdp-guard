@@ -36,15 +36,16 @@ def test_plan_says_what_is_read_skipped_and_kept():
 def test_quick_database_reads_no_values_and_cannot_pass_sample_checks(tmp_path):
     db = tmp_path / "shop.db"
     with sqlite3.connect(db) as c:
-        c.execute("CREATE TABLE customers (id INTEGER, phone TEXT, created_at TEXT)")
-        c.execute("INSERT INTO customers VALUES (1, '9845012345', '2026-01-01')")
+        # a PAN must be protected wherever it is stored; a phone number may be readable in an application table (tier C)
+        c.execute("CREATE TABLE customers (id INTEGER, pan_number TEXT, created_at TEXT)")
+        c.execute("INSERT INTO customers VALUES (1, 'ABCPE1234F', '2026-01-01')")
     q = report.run_scan(db_url=f"sqlite:///{db}", mode="quick")
     assert q["meta"]["scan_mode"] == "quick" and q["stats"]["database"]["values_sampled"] == 0
     assert q["rule_status"]["DB-SEC-001"] == "NOT_EVALUATED"  # no value read: no pass, no fail
-    assert "9845012345" not in str(q)
+    assert "ABCPE1234F" not in str(q)
     s = report.run_scan(db_url=f"sqlite:///{db}", mode="standard")
     assert s["stats"]["database"]["values_sampled"] >= 1 and s["rule_status"]["DB-SEC-001"] == "FAIL"
-    assert "9845012345" not in str(s)  # only masked examples are kept
+    assert "ABCPE1234F" not in str(s)  # only masked examples are kept
     assert points.compute(q)["gate"]["status"] != "Pass"
 
 

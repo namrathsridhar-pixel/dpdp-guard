@@ -27,6 +27,10 @@ is shown as **Not checked**, never counted as a pass.
   return Needs review rather than pass or fail.
 - **PDF notices:** read locally, up to 60 pages and 10 MiB. Image-only, encrypted or malformed PDFs are reported as
   unreadable, with a reason; there is no OCR.
+- **Form fields** are matched to the types below by autocomplete token, name or label. This is an inventory: it does not
+  change a website check. Labels in Indian scripts are not matched yet.
+- **Accuracy figures** for websites are measured on observation-level fixtures; browser collection is covered by separate
+  browser tests against local sites.
 
 ## Code repository
 
@@ -37,6 +41,44 @@ is shown as **Not checked**, never counted as a pass.
   is a lead, not proof that it works.
 - **Gitleaks** must be installed for committed-secret checks; without it CODE-SEC-003 is Not checked, never Passed.
 - **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile can be missed.
+- **Personal data in logs:** Python, JavaScript, TypeScript, Java and Go are read by syntax tree; other languages use
+  patterns. An IP address or device ID in a log is not reported, because a log may hold it (Rule 6(1)(c)).
+
+## What is detected, and how
+
+The same list is used for databases, code and website forms. "Can fail a check" means that a readable value, in a place where this type needs protection, gives Failed. Everything else is listed or needs review.
+
+<!-- types:start (checked by tests/unit/test_catalogue.py against the rule pack) -->
+| Type | Found by value | Found by name | Protection expected | Can fail a check |
+|---|---|---|---|---|
+| Aadhaar number | Checksum: 12 digits with the Verhoeff check digit | Yes | Never readable | Yes, when readable |
+| PAN | Format: PAN format with a valid holder type | Yes | Protect | Yes, when readable |
+| Passport number | Format and context: Passport format next to a passport word | Yes | Protect | Yes, when readable |
+| Voter ID | Format and context: EPIC format next to a voter word | Yes | Protect | Yes, when readable |
+| Driving licence | Format and context: State code, year and number next to a licence word | Yes | Protect | Yes, when readable |
+| Other government ID (ration card, MGNREGA job card) | No | Yes | Protect | No |
+| Bank account | Format and context: 9 to 18 digits next to an IFSC or bank word; IBAN by its check digits | Yes | Protect | Yes, when readable |
+| Payment card | Checksum: Card number ranges with the Luhn check digit | Yes | Never readable | Yes, when readable |
+| UPI ID | Format: Name @ a known UPI handle | Yes | Protect | Yes, when readable |
+| Health data | Format and context: 14-digit ABHA number next to an ABHA word; other health data by name | Yes | Protect | Yes, when readable |
+| Biometric | No | Yes | Never readable | No |
+| Password / credential | Never read | Yes | Never readable | No |
+| Phone number | Format: Indian numbering plan (phonenumbers library) | Yes | Allowed with access controls | Only in logs, analytics or test copies |
+| Email | Format: Email format; shared mailboxes and example domains are not counted | Yes | Allowed with access controls | Only in logs, analytics or test copies |
+| Name | Offline name and place list: Offline list of Indian names: needs review, never proof | Yes | Allowed with access controls | No |
+| Address | Offline name and place list: PIN code with an address word or an Indian place: needs review, never proof | Yes | Allowed with access controls | No |
+| Location | Format and context: Latitude and longitude pair next to a location word | Yes | Allowed with access controls | Only in logs, analytics or test copies |
+| Date of birth / age | Format and context: A date or age from 0 to 120 in a birth-date or age column | Yes | Allowed with access controls | Only in logs, analytics or test copies |
+| Child / guardian data | No | Yes | Protect | No |
+| Gender | No | Yes | Allowed with access controls | No |
+| Device / online identifier | Format and context: IMEI by its check digit, MAC address, IP address next to a device word | Yes | Allowed with access controls | Only in analytics or test copies |
+| Identifier you issue (employee code, enrolment ID) | No | Your own ID columns | Allowed with access controls | No |
+<!-- types:end -->
+
+- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in Policy profile, never looser.
+- **Your own types** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
+- **Checksum luck:** about 1 in 10 random numbers passes a check digit. When a column of long numbers matches no more often than luck explains, it is not reported. A few real Aadhaar or card numbers mixed into thousands of order numbers can therefore be missed.
+- **Names and addresses in text** are compared with a small offline list of Indian names and places. A name outside the list is not found. No AI model is used, local or cloud.
 
 ## Database
 
@@ -44,16 +86,26 @@ is shown as **Not checked**, never counted as a pass.
   Server and MongoDB are not supported yet.
 - **Access:** a scan sees only what the read-only user sees. Dynamic masking for that user can make readable storage
   look masked.
-- **Sampling:** Standard reads a bounded sample per column (PostgreSQL uses TABLESAMPLE on large tables; other engines
-  read the first rows). In-depth reads more and spreads the SQLite sample across the table. Rare values can be missed.
-- **What makes a check fail:** readable Aadhaar, PAN, card, phone, passport or voter ID values. Other recognised types
-  (UPI, IFSC, driving licence, ABHA, IMEI, IP, MAC, IBAN, GPS) are listed for your inventory until the benchmark proves
-  them.
-- **Free text:** notes and comments are checked for identifiers that have a format, not for names and addresses, which
-  would need an AI model; none is used.
+- **Random sample, not every row:** Standard reads up to 100 values per column and In-depth up to 1,000, chosen at random.
+  Small tables use a random sort, large PostgreSQL tables use `TABLESAMPLE`, and other large tables are read from random
+  places by primary key. A large MySQL table without a number as its primary key, or a database that refuses, gives the
+  first rows; the report says which method each table got.
+- **Rare values** can still be missed. The exact count is made only for columns where the sample already found something.
+- **Exact counts** are rows that match the format. SQLite also applies the check digit; PostgreSQL and MySQL cannot, so
+  their count can be slightly high. If the database does not answer in time, an estimate is shown and labelled.
+- **JSON columns** are read field by field, up to 200 fields a row and 8 levels deep. A field name that may itself be
+  personal data is shown as `*`.
+- **Stored files** (JPEG, PNG, PDF, HEIC, WebP, TIFF, GIF) are recognised from their first 16 bytes. They are never opened
+  and there is no OCR, so the scan cannot say what they show.
+- **Linked tables** are followed for up to 3 links. Links that are not declared are guessed from column names and shown
+  as such.
+- **Rows to fix** are listed only by an In-depth scan of an organisation source: up to 100 primary keys per flagged
+  column, encrypted for 30 days. Schema only, Standard and external checks never collect them. There is no list when the
+  table has no primary key, when the key is itself personal data, or when the type has no fixed format.
 - **Use after withdrawal** (DB-CON-001) is Failed only with a confirmed consent link on the source; an automatically
   detected link is Needs review.
-- **Credential columns** (password, token, OTP, secret, key) are classified by name only. Their values are never read.
+- **Credential columns** (password, token, OTP, secret, key) are classified by name only. Their values are never read. A
+  column named for a protected identifier, such as `card_token`, is read to see that it really holds tokens.
 - **No inferences from samples:** encryption at rest is never inferred from sampled values, and a retention breach is
   never inferred from old records alone without a declared retention period.
 

@@ -28,7 +28,7 @@ import socket
 import time
 from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
-from .. import rulepack
+from .. import datatypes, rulepack
 from . import website_rules
 
 log = logging.getLogger("dpdp_guard.website")
@@ -398,11 +398,14 @@ FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
   const desc = e => [e.type, e.name, e.id, e.placeholder, e.getAttribute('autocomplete'), e.getAttribute('aria-label'),
     (e.id && document.querySelector('label[for="' + e.id + '"]') || {}).innerText, (e.closest('label') || {}).innerText]
     .filter(Boolean).join(' ').toLowerCase();
-  const fields = [];
+  const fields = [], asks = [];
   for (const e of f.querySelectorAll('input,select,textarea')) {
     if (['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(e.type)) continue;
-    const d = desc(e);
+    const d = desc(e), n = fields.length;
     for (const [cat, words] of Object.entries(cats)) { if (words.some(w => d.includes(w))) { fields.push({category: cat, label: (e.name || e.id || cat).slice(0, 40)}); break; } }
+    const lab = (e.id && document.querySelector('label[for="' + CSS.escape(e.id) + '"]')) || e.closest('label') || {};
+    asks.push({name: (e.name || e.id || '').slice(0, 60), auto: (e.getAttribute('autocomplete') || '').slice(0, 60),
+      label: (lab.innerText || e.getAttribute('aria-label') || e.placeholder || '').slice(0, 80), group: fields.length > n ? fields[n].category : ''});
   }
   const checkboxes = [...f.querySelectorAll('input[type=checkbox]')].map(c => {
     const lab = (c.id && document.querySelector('label[for="' + c.id + '"]')) || c.closest('label') || c.parentElement;
@@ -411,7 +414,7 @@ FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
   let action = f.getAttribute('action') || location.href; try { action = new URL(action, location.href).href } catch (e) {}
   const notice = [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
     .sort((a, b) => b.length - a.length)[0] || '';
-  return {id: 'f' + i, action, method: (f.method || 'get').toLowerCase(), fields, checkboxes, notice: notice.slice(0, 3000)};
+  return {id: 'f' + i, action, method: (f.method || 'get').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
 })"""
 LINKS_JS = r"""() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || a.getAttribute('aria-label') || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
 LANG_JS = r"""(names) => {
@@ -498,6 +501,7 @@ class Collector:
         self.run_accept = bool(s.get("accept_journey"))
         self.run_prefs = s.get("preferences_journey", True) is not False
         self.max_depth = max(1, min(int(s.get("max_depth") or DEFAULT_DEPTH), 10))  # link depth from the start page
+        self.names = datatypes.ColumnClassifier(s.get("own_types") or [])
         self.notice_url = s.get("notice_url") or ""
         self.exclude = [p for p in (s.get("exclude_paths") or []) if p.startswith("/")]
         self.url = prepare_url(url)
@@ -762,6 +766,8 @@ class Collector:
         )
         forms = page.evaluate(FORMS_JS, self.cfg1["field_categories"])
         for f in forms:
+            # Names and labels are turned into types here and dropped: only the types are kept.
+            f["types"] = sorted({t for x in f.pop("asks", []) if (t := self._asks_for(x))})
             a = urlparse(f.pop("action") or "")
             f["action_scheme"], f["action_host"] = a.scheme, (a.hostname or "").lower()
         o["forms"] = forms
@@ -769,6 +775,12 @@ class Collector:
         o["inline_notices"] = page.evaluate(INLINE_NOTICE_JS, self.cfg1["notice_heading"])
         o["links"] = page.evaluate(LINKS_JS)
         return o
+
+    def _asks_for(self, ask) -> str | None:
+        """The data type one form field asks for, in the shared list of types (datatypes.py)."""
+        found = datatypes.field_type(ask["name"], ask["auto"], ask["label"], self.names)
+        group = datatypes.WEB_CATEGORY.get(ask["group"]) or []
+        return found or (group[0] if len(group) == 1 else None)
 
     def _find_banner(self, page):
         phrases = self.cfg["consent_banner"]
@@ -1319,6 +1331,8 @@ def _safe_observations(source):
             entry["language_variants"] = [v for v in entry["language_variants"] if re.fullmatch("[a-z-]{2,10}", v)]
         for form in entry.get("forms", []):
             form["fields"] = [{"category": f["category"]} for f in form.get("fields", [])]
+            form["types"] = [t for t in form.get("types", []) if re.fullmatch(r"[A-Z][A-Z0-9_]{1,40}", t)]
+            form.pop("asks", None)
             for key in ("value", "values", "action"):
                 form.pop(key, None)
     if obs.get("settings", {}).get("notice_url"):
@@ -1434,11 +1448,16 @@ def build_result(obs: dict, browser_version: str = "") -> dict:
         ],
         "cookies": j.get("before_choice", {}).get("cookies", []),
         "forms": [
-            {"url": p["url"], "index": f["id"], "pii": sorted({x["category"] for x in f["fields"]})}
+            {
+                "url": p["url"],
+                "index": f["id"],
+                "pii": sorted({x["category"] for x in f["fields"]}),
+                "types": f.get("types", []),
+            }
             for p in obs.get("pages", [])
             if p.get("ok")
             for f in p.get("forms", [])
-            if f.get("fields")
+            if f.get("fields") or f.get("types")
         ],
         "headers_present": sorted((obs["pages"][0].get("headers") or {}) if obs.get("pages") else []),
         "requests": j.get("before_choice", {}).get("requests", 0),

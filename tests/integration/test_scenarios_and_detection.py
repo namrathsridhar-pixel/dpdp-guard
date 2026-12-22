@@ -41,6 +41,7 @@ def test_scenario_databases_give_the_intended_result(tmp_path, kind):
     r = run_scan(db_url=f"sqlite:///{path}", mode="standard", db_policy=pol)
     out = {k: v["outcome"] for k, v in r["checks"].items() if k.startswith("DB-")}
     if kind == "positive":
+        assert out.pop("DB-SEC-004") == "Not Applicable"  # not a non-production copy
         assert set(out.values()) == {"Passed"}, out
     else:
         assert {out["DB-SEC-001"], out["DB-SEC-003"], out["DB-CON-001"]} == {"Failed"}, out

@@ -439,6 +439,13 @@ def test_source_connection(request: Request, sid: str):
 
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
+    from . import policy
+
+    row = storage.get_scan(scan_id) or {}
+    mode = mode or row.get("scan_mode") or None
+    if db_policy is None and row.get("scan_type") != "public":
+        db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
+    to_fix: list = []  # primary keys only; stored encrypted, never in the report
     try:
         storage.update_scan(scan_id, step="Validating")
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
@@ -455,7 +462,9 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             site_settings=site_settings,
             db_policy=db_policy,
             found=lambda item: storage.live_add(scan_id, item),
-            mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
+            # which rows to fix: In-depth scans of an organisation source only, never an external check
+            locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
+            mode=mode,
             detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
             progress=lambda m: (
                 storage.update_scan(scan_id, step=m, detail="", activity=""),
@@ -483,6 +492,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
+        if (report.get("inventory") or {}).get("database"):
+            storage.locators_save(scan_id, to_fix)
         storage.update_scan(
             scan_id,
             status="done",
@@ -1209,8 +1220,22 @@ def view(request: Request, scan_id: str):
             can=lambda p: auth.can(u, p),
             auth_mode=AUTH_MODE,
             expand=request.query_params.get("matches"),
+            rows_to_fix=_rows_to_fix(u, scan_id),
         )
     )
+
+
+def _rows_to_fix(user, scan_id: str) -> dict:
+    """The row locators of a scan for people who fix data: {"by": {"table.column": item}, "until": date}."""
+    rows, until = storage.locators_get(scan_id) if auth.can(user, "rows.view") else ([], None)
+    if not rows:
+        return {}
+    by = {f"{x['table']}.{x['column']}": x for x in rows if x["check"] != "DB-CON-001"}
+    return {
+        "by": by,
+        "consent": [x for x in rows if x["check"] == "DB-CON-001"],
+        "until": datetime.fromtimestamp(until).strftime("%d %b %Y"),
+    }
 
 
 @app.post("/scan/{scan_id}/share")
@@ -1249,7 +1274,7 @@ def org_checks(row, report):
         org = row.get("org_id", "default")
         profile = storage.policy_get(org)
         report["register_checks"] = register.compare(
-            report, storage.register_rows(org), policy.processor_names(profile)
+            report, storage.register_rows(org), policy.processor_names(profile), storage.custom_types(org)
         )
         report["register_checks"] += policy.checks(profile)
         meta.pop("public_check", None)
@@ -1525,6 +1550,55 @@ def report_pdf(request: Request, scan_id: str):
     r = _reviewed(row)
     pdf = render_pdf(r)
     return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
+
+
+@app.get("/scan/{scan_id}/fix-list.csv")
+def fix_list_csv(request: Request, scan_id: str):
+    """Which rows to fix: table and primary key, with the problem and the law. No other value from the database."""
+    import csv
+    import io
+
+    from . import datatypes
+    from .report import ui_rule
+
+    user = _need(request, "rows.view")
+    r = _done(scan_id, request)["report"]
+    rows, _until = storage.locators_get(scan_id)
+    if not rows:
+        raise HTTPException(
+            404,
+            "No fix list is stored for this scan. It is made only by an In-depth scan of an organisation source, and kept "
+            "for 30 days or until the next one.",
+        )
+    rules = rulepack.load()["rules"]
+    own = ((r.get("inventory") or {}).get("database") or {}).get("types") or {}
+    types = datatypes.categories([{"key": k, "name": v} for k, v in own.items()])
+    safe = lambda v: "'" + v if v[:1] in "=+-@\t\r" else v  # a spreadsheet must never run a key as a formula
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["table", "primary_key", "column", "data_type", "problem", "check", "law"])
+    n = 0
+    for x in rows:
+        kinds = ", ".join((types.get(c) or {}).get("label") or c for c in x["categories"])
+        rule = rules.get(x["check"], {})
+        for key in x["keys"]:
+            n += 1
+            pk = key[0] if len(key) == 1 else ", ".join(f"{a}={b}" for a, b in zip(x["pk"], key, strict=False))
+            w.writerow(
+                [
+                    safe(x["table"]),
+                    safe(pk),
+                    safe(x["column"]),
+                    kinds or "Processing after withdrawal",
+                    ui_rule(x["check"], "title", rule.get("title", "")),
+                    x["check"],
+                    "; ".join(rule.get("ref") or []),
+                ]
+            )
+    storage.audit(user["name"], "fixlist.export", scan_id, f"{n} rows")
+    res = _download("\ufeff" + out.getvalue(), "text/csv", f"fix-list-{scan_id}.csv")
+    res.headers["Cache-Control"] = "no-store"
+    return res
 
 
 @app.get("/scan/{scan_id}/findings.csv")
@@ -2237,6 +2311,8 @@ def _source_from_form(form, can_secret):
             "port": "",
             "user": "",
         }
+        if form.get("non_production"):
+            settings["non_production"] = True
         if not _demo_path(settings["database"]):
             errors["db_kind"] = (
                 "SQLite is available here only for the sample databases that come with DPDP Guard. Use the command line for other files."
@@ -2246,6 +2322,8 @@ def _source_from_form(form, can_secret):
     elif kind == "database":
         settings = {k: (form.get(k) or "").strip() for k in ("db_kind", "host", "port", "database", "user")}
         settings["host"] = settings["host"].lower()
+        if form.get("non_production"):
+            settings["non_production"] = True
         if not HOST_RE.match(settings["host"] or "-"):
             errors["host"] = "Use a host name or IP address only"
         if settings["port"] and not (settings["port"].isdigit() and 0 < int(settings["port"]) < 65536):
@@ -2931,7 +3009,7 @@ def readiness_page(request: Request):
 def controls(request: Request):
     """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
     _user(request)
-    from . import coverage, criteria, policy, rulepack
+    from . import coverage, criteria, datatypes, policy, rulepack
 
     rp = rulepack.load()
     asked: dict[str, list[dict]] = {}  # duty id -> the policy profile steps whose questions evidence it
@@ -2943,6 +3021,8 @@ def controls(request: Request):
     return page(
         request,
         "controls.html",
+        types=datatypes.catalogue(),
+        how_label=rp["protection"]["how_label"],
         M=coverage.build(),
         areas=criteria.CRITERIA,
         rules=rp["rules"],
@@ -3043,11 +3123,16 @@ def _register_found(user):
 
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request, edit: str = ""):
+    return _register_page(request, edit)
+
+
+def _register_page(request: Request, edit: str = "", draft: dict | None = None, own_problems=()):
+    """draft and own_problems: the "Add your own type" form again, with what to correct. Examples are not repeated."""
     from . import register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
-    rows = storage.register_rows(org)
+    rows, own = storage.register_rows(org), storage.custom_types(org)
     cats, services = _register_found(u)
     declared = {r["category"] for r in rows}
     from . import policy
@@ -3057,11 +3142,18 @@ def register_page(request: Request, edit: str = ""):
         + " "
         + " ".join(policy.processor_names(storage.policy_get(org)))
     ).lower()  # processors count as declared (REG-003)
-    labels = {k: v for k, v, _ in register.options()}
+    labels = {k: v for k, v, _ in register.options(own)}
     todo = [
         {
             "key": k,
-            "label": labels.get(k) or ("Government ID" if "AADHAAR" in k else "Financial details"),
+            "label": labels.get(k)
+            or (
+                "Removed type"
+                if k.startswith("CUSTOM_")
+                else "Government ID"
+                if "AADHAAR" in k
+                else "Financial details"
+            ),
             "choices": k.split("|"),
             "where": w,
         }
@@ -3085,13 +3177,16 @@ def register_page(request: Request, edit: str = ""):
         rows=rows,
         todo=todo,
         svc_todo=svc_todo,
-        options=register.options(),
+        options=register.options(own),
         bases=register.BASES,
         edit=edit,
         services=sorted(services),
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         problems=problems,
+        own_types=own,
+        draft=draft or {},
+        own_problems=list(own_problems),
         demo=_demo_loaded(request),
         vendors=policy.processor_names(storage.policy_get(org)),
     )
@@ -3106,7 +3201,7 @@ def register_export(request: Request):
     from . import register
 
     u = _need(request, "register.view")
-    labels = {k: v for k, v, _ in register.options()}
+    labels = {k: v for k, v, _ in register.options(storage.custom_types(u.get("org_id", "default")))}
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
@@ -3156,7 +3251,7 @@ def register_save(
 
     u = _need(request, "register.edit")
     org = u.get("org_id", "default")
-    if category not in {k for k, _, _ in register.options()}:
+    if category not in {k for k, _, _ in register.options(storage.custom_types(org))}:
         raise HTTPException(400, "Choose a type of personal data from the list")
     if not rid and any(r["category"] == category for r in storage.register_rows(org)):
         rid = next(r["id"] for r in storage.register_rows(org) if r["category"] == category)
@@ -3191,7 +3286,7 @@ async def register_import(request: Request):
     if len(data) > 2_000_000:
         raise HTTPException(413, "The file is larger than 2 MB")
     try:
-        rows, problems = register.parse_rows(register.read_table(f.filename, data))
+        rows, problems = register.parse_rows(register.read_table(f.filename, data), storage.custom_types(org))
     except Exception:
         raise HTTPException(400, "The file could not be read. Save it as CSV (UTF-8) or .xlsx and try again") from None
     existing = {r["category"]: r["id"] for r in storage.register_rows(org)}
@@ -3205,6 +3300,28 @@ async def register_import(request: Request):
     return RedirectResponse(
         f"/register?imported={len(rows)}&problems=" + quote(" | ".join(problems)[:1500]), status_code=303
     )
+
+
+@app.post("/register/types", response_class=HTMLResponse)
+async def own_type_add(request: Request):
+    """Add your own data type. The example values check the pattern now and are then dropped: never stored or logged."""
+    from . import datatypes
+
+    u = _need(request, "register.edit")
+    org, form = u.get("org_id", "default"), dict(await request.form())
+    rec, problems = datatypes.check_own_type(form, storage.custom_types(org))
+    if problems:
+        draft = {k: str(form.get(k) or "")[:400] for k in ("name", "words", "pattern", "sensitive")}
+        return _register_page(request, draft=draft, own_problems=problems)
+    storage.custom_type_save(rec, u.get("name", "user"), org)
+    return RedirectResponse("/register#saved", status_code=303)
+
+
+@app.post("/register/types/{tid}/delete")
+def own_type_delete(request: Request, tid: str):
+    u = _need(request, "register.edit")
+    storage.custom_type_delete(tid, u.get("name", "user"), u.get("org_id", "default"))
+    return RedirectResponse("/register#saved", status_code=303)
 
 
 @app.get("/register/template.csv")
@@ -3230,7 +3347,7 @@ def policy_page(request: Request):
     org = u.get("org_id", "default")
     prof = storage.policy_get(org)
     rows = storage.register_rows(org)
-    labels = {k: v for k, v, _ in register.options()}
+    labels = {k: v for k, v, _ in register.options(storage.custom_types(org))}
     schedule = [
         {
             "label": labels.get(r["category"], r["category"]),

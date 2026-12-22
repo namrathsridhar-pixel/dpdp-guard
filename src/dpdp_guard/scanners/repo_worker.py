@@ -19,7 +19,7 @@ def main() -> None:
     out = sys.stdout
     for f in job.get("files", []):
         try:
-            res = _analyse_file(root, Path(f))
+            res = _analyse_file(root, Path(f), job.get("own") or "[]")
         except Exception as e:  # reported to the scan, which then fails visibly
             res = {"error": type(e).__name__}
         out.write(json.dumps(res) + "\n")

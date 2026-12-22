@@ -11,18 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import points, rulepack
+from . import datatypes, points
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
-WEB_CATEGORY = {
-    "email": ["EMAIL"],
-    "phone": ["PHONE"],
-    "name": ["NAME"],
-    "address": ["ADDRESS"],
-    "date_of_birth": ["DOB"],
-    "government_id": ["AADHAAR", "PAN", "PASSPORT", "VOTER_ID", "DRIVING_LICENSE"],
-    "financial": ["BANK", "CARD", "UPI"],
-}
+WEB_CATEGORY = datatypes.WEB_CATEGORY
 NOT_REGISTERED = {"CREDENTIAL"}  # sign-in secrets are a security matter, not a purpose to declare
 BASES = ["Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"]
 
@@ -59,9 +51,9 @@ CHECKS = {
 }
 
 
-def options():
-    """Register categories, in a stable order, with labels."""
-    cats = rulepack.load()["pii"]["categories"]
+def options(custom=()):
+    """Register categories, in a stable order, with labels. custom: the organisation's own types."""
+    cats = datatypes.categories(custom)
     return [(k, v["label"], bool(v.get("sensitive"))) for k, v in cats.items() if k not in NOT_REGISTERED]
 
 
@@ -80,9 +72,14 @@ def observed(report):
     inv = report.get("inventory") or {}
     web = inv.get("website") or {}
     for f in web.get("forms") or []:
+        exact = set(f.get("types") or [])  # each field in the shared list of types; absent in older reports
+        for t in sorted(exact):
+            add(t, "Website form · " + _short(f.get("url", "")))
         for c in f.get("pii") or []:
             group = WEB_CATEGORY.get(c)
-            if group:  # a form asking for "government ID" is declared if any ID type is declared
+            if group and not exact & set(
+                group
+            ):  # a form asking for "government ID" is declared if any ID type is declared
                 add(group[0] if len(group) == 1 else "|".join(group), "Website form · " + _short(f.get("url", "")))
     for t in web.get("trackers") or []:
         services.setdefault(t["name"], "Website · " + (t.get("host") or ""))
@@ -110,14 +107,14 @@ def _declared(rows):
     return cats, shared
 
 
-def compare(report, rows, processors=()):
+def compare(report, rows, processors=(), custom=()):
     """Data-register checks for one organisation scan, in the shape of points.control items.
 
     processors: names from the policy profile; a service named there counts as declared (REG-003)."""
     meta = report.get("meta") or {}
     if meta.get("scan_type") == "public" or rows is None:
         return []
-    labels = {k: v for k, v, _ in options()}
+    labels = {k: v for k, v, _ in options(custom)}
     labels.update(
         {
             "|".join(g): n
@@ -239,6 +236,7 @@ SYNONYMS = {
     "gender": "GENDER",
     "upi": "UPI",
     "passport": "PASSPORT",
+    "ration card": "GOV_ID",
 }
 
 
@@ -252,7 +250,7 @@ def _basis(text):
     return "Legitimate use (s.7)" if "legitimate" in t else ("Consent (s.6)" if "consent" in t else "")
 
 
-def parse_rows(table: list[list[str]]):
+def parse_rows(table: list[list[str]], custom=()):
     """A record of processing as rows of cells (CSV or the first sheet of an .xlsx). Returns (rows, problems).
 
     Categories are matched by key, label or common synonyms. Unknown categories and invalid legal bases are reported,
@@ -270,8 +268,8 @@ def parse_rows(table: list[list[str]]):
         return [], [
             "No 'Category' column found. Use the headings: Category, Purpose, Legal basis, Retention, Shared with"
         ]
-    labels = {label.lower(): k for k, label, _ in options()}
-    keys = {k for k, _, _ in options()}
+    labels = {label.lower(): k for k, label, _ in options(custom)}
+    keys = {k for k, _, _ in options(custom)}
     out, problems = [], []
     for n, row in enumerate(table[1:], start=2):
         cell = lambda f: str(row[idx[f]] or "").strip() if f in idx and idx[f] < len(row) else ""

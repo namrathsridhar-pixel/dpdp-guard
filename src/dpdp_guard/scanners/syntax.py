@@ -201,8 +201,10 @@ def _classify(names, classify):
     return sorted(cats), fields
 
 
-def analyse(suffix: str, text: str, classify) -> dict | None:
-    """Syntax-tree findings for one file, or None when the language is not supported here."""
+def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
+    """Syntax-tree findings for one file, or None when the language is not supported here.
+    in_log: the types that must not reach a log (default: classify)."""
+    in_log = in_log or classify
     lang = LANG.get(suffix.lower())
     p = parser(lang) if lang else None
     if p is None:
@@ -285,13 +287,14 @@ def analyse(suffix: str, text: str, classify) -> dict | None:
         )
         if not sink:
             continue
-        cats, fields = _classify(_names(src, args, []), classify)
+        kind = in_log if sink == "log" else classify
+        cats, fields = _classify(_names(src, args, []), kind)
         if not cats:
             continue
         if sink == "log":
             out["logs"].append({"line": line, "categories": cats})
         for f in sorted(set(fields))[:4]:
-            out["flows"].append({"line": line, "field": f, "category": classify(f), "sink": sink, "call": callee[:60]})
+            out["flows"].append({"line": line, "field": f, "category": kind(f), "sink": sink, "call": callee[:60]})
     return out
 
 

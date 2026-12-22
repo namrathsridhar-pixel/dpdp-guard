@@ -69,6 +69,7 @@ PERMISSIONS = {
     "report.pdf": {ADMIN, CM, EM},
     "report.technical": {EM},  # JSON and SARIF
     "pack.export": {ADMIN, CM},
+    "rows.view": {CM, EM},  # which rows to fix: primary keys only, encrypted, for 30 days
     "audit.view": {ADMIN, CM},
     # Organisation and administration (3.1)
     "users.manage": {ADMIN},

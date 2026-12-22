@@ -7,6 +7,69 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Unreleased] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
+
+### Fixed
+- In the Policy profile, a follow-up question no longer opens before the question it depends on is answered.
+- A `card_token` column is read to see whether it really holds tokens. It was skipped as if it were a sign-in secret.
+- A value that holds two types is counted once ("100 of 100 sampled values", not "192 of 100").
+- MariaDB databases can be scanned: the connection used a time-limit setting that only MySQL has, so every scan failed.
+
+### Changed
+- **Random sampling** replaces reading the first rows, so a problem that starts late in a table is seen. The method used
+  is recorded and shown under "How this was checked". When a database refuses, the first rows are read and that is said.
+- **Protection tiers.** A database column is judged by what its type needs and where it is, not only by whether it is
+  readable. Aadhaar, card numbers, passwords and biometrics are never readable (critical). PAN, passport, voter ID,
+  driving licence, bank, UPI, health and child data must be protected (major). Names, phone numbers, emails, addresses
+  and similar may be readable in application tables, and fail in log, audit, error and analytics tables and in
+  non-production copies. A readable phone number in a customer table therefore no longer fails.
+- Log tables are recognised by whole words: `product_catalog` and `blog_posts` are no longer treated as logs.
+- A plain hash of an Aadhaar number is Needs review: 12 digits can be reversed by trying every number.
+- Columns such as `aadhaar_vault_token` and `card_token` are sampled, so a "token" column that holds real numbers
+  fails. Passwords, OTPs, keys and session tokens are still never read.
+
+- **More identifiers can fail a check:** UPI ID, driving licence, ABHA number, IMEI, IP and MAC address, IBAN, GPS
+  position and email, each after 0 false alarms on 50 or more look-alikes (`python -m bench.entity_corpus`). An IFSC
+  names a bank branch, not a person, so it stays in the inventory. Role mailboxes (`noreply@`, `support@`) and example
+  domains are listed but never fail a check.
+- Numbers that pass a checksum by luck (about one random 12 or 16 digit number in ten) are no longer reported when the
+  rest of the column shows they are references. This removes false alarms that existed before.
+
+### Added
+- **Personal data tab:** Required → Observed protection and one verdict per column, with the reason and the law.
+  Observed protection is read from the shape of the values: masked, hashed, encrypted, token or readable.
+- **Policy profile → Protection by data type:** step 8 of the questionnaire, which now has 13. Make a type stricter than
+  the default; it cannot be made looser.
+- **More data is noticed:** Hindi and short column names (`pita_naam`, `pata`, `janm_tithi`, `cust_mob`), ration card and
+  MGNREGA numbers by column name, bank account numbers next to a bank word or an IFSC, and dates of birth by value. A
+  column that shows people under 18 is treated as child data.
+- **Names and addresses in free text**, noticed with a small offline list (no AI, no network). They only ever ask a
+  person to look: check DB-INV-003, Needs review.
+- **Links across tables:** `order_items → orders → customers` is shown as personal data with its path, up to three steps,
+  from declared foreign keys first and column names second.
+- **Column statistics** (percent different, percent empty, length, shape such as "2 letters, 4 digits"): a nearly unique column in a
+  table about people is Needs review. **Combinations** such as date of birth + address + gender are named.
+- **Exact counts:** for a flagged column the database counts the matching rows itself and returns one number. If it cannot
+  in time, an estimate from the sample is shown and labelled as such.
+- **JSON columns** are read field by field and reported by path (`profile.contact.phone`). A key that may itself be
+  personal data is shown as `*`. **Stored files** (JPEG, PNG, PDF and others) are recognised from their first bytes and
+  need review as possible ID scans; they are never opened.
+- **Rows to fix (In-depth scans of an organisation source only):** the primary keys of up to 100 rows for each flagged
+  column, and of rows processed after a withdrawal, with **Export fix list (CSV)**. Never collected by Schema only or
+  Standard, and never for an external check. Encrypted, for the Compliance and Engineering Managers only, deleted after
+  30 days or by the next In-depth scan of the source. Never in the report, JSON, SARIF, PDF, logs or audit log.
+  `DPDP_ROW_LOCATORS=0` turns it off.
+- **One list of data types for all three scans.** Code scans use the variable name to read a value, as the database uses the
+  column name; they recognise the extra Hindi and short names, list UPI, licence, ABHA, IMEI and bank numbers written in
+  code, and look for every type in log statements except an IP address or device ID, which a log may hold. Website forms
+  are listed by exact type from the field's autocomplete token, name or label. Your own types work in all three.
+- **What was looked at:** the Personal data tab says what the scan read and what it did not (by value, by name only, free
+  text, JSON, linked tables, stored files, sampling, never read). The DPDP controls page lists every type, how it is found
+  and the protection it needs. The demo databases now include KYC records, JSON, scanned IDs and support tickets.
+- **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
+  never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
+- **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.
+
 ## Product v5 — 2026-12-22 (merged into `main` as `8ddec04`, rule pack unchanged)
 
 Your organisation's records become guided questionnaires, every scan says plainly whether it belongs to your

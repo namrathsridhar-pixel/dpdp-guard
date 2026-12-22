@@ -37,7 +37,33 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     """Inputs for the database scan of one saved connection (organisation scans only)."""
     settings = (src or {}).get("settings") or {}
     links = [l for l in settings.get("consent_links") or [] if isinstance(l, dict)]
-    return {"retention_days": declared_retention(storage.register_rows(org_id)), "consent_links": links[:10]}
+    rows, own = storage.register_rows(org_id), own_types(org_id)
+    return {
+        "retention_days": declared_retention(rows),
+        "consent_links": links[:10],
+        "declared": sorted({r["category"] for r in rows}) if rows else None,
+        # a type of your own marked sensitive is protected like a PAN; it can need review but never fails a check
+        "protection": {**stricter_tiers(storage.policy_get(org_id)), **{t["key"]: "B" for t in own if t["sensitive"]}},
+        "custom_types": own,
+        "non_production": bool(settings.get("non_production")),
+    }
+
+
+def own_types(org_id: str = "default") -> list[dict]:
+    """The organisation's own data types, as the scanners need them."""
+    return [{k: t[k] for k in ("key", "name", "sensitive", "pattern", "words")} for t in storage.custom_types(org_id)]
+
+
+def stricter_tiers(profile: dict) -> dict[str, str]:
+    """The types this organisation protects more strictly than the default ({CATEGORY: tier}), from the answers of the
+    "Protection by data type" step; never looser."""
+    from . import protection
+
+    given = profile.get("protection") or {}
+    if given.get("stricter") != "Yes":
+        return {}
+    chosen = {k: given.get(TIER_Q + k) for k in protection.types()}
+    return {k: v for k, v in chosen.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
 
 
 # ---------------------------------------------------------------- the policy profile (brief §9)
@@ -595,6 +621,54 @@ STEPS = [
         ],
     },
 ]
+TIER_Q = "tier_"  # the question id of a type's tier in the protection step: tier_PHONE
+
+
+def _protection_step() -> dict:
+    """How strictly each data type must be protected, as a questionnaire step. The types, the defaults and the choices
+    come from the rule pack; a type can be made stricter, never looser, so the default is the first choice offered."""
+    from . import protection, rulepack
+
+    cats = rulepack.load()["pii"]["categories"]
+    label = lambda k: (cats.get(k) or {}).get("label", k)
+    choices = {k: protection.allowed_tiers(k) for k in protection.types()}
+    fixed = sorted(label(k) for k, tiers in choices.items() if len(tiers) == 1)
+    return {
+        "key": "protection",
+        "title": "Protection by data type",
+        "intro": "How each type of personal data must be stored. Every database scan compares this with what it sees.",
+        "checks": [],
+        "questions": [
+            {
+                "id": "stricter",
+                "kind": "yn",
+                "short": "Stricter than the default",
+                "text": "Do you protect any type of personal data more strictly than the default?",
+                "help": "The defaults are our reading of s.8(5) and Rule 6(1)(a). You can make a type stricter, never "
+                f"looser. Already the strictest: {', '.join(fixed)}.",
+                "ob": ["S1"],
+                "info": True,
+            },
+            *(
+                {
+                    "id": TIER_Q + k,
+                    "kind": "select",
+                    "row": True,
+                    "text": label(k),
+                    "help": f"Default: {protection.required_text(k, tiers[0])}",
+                    "options": tiers,
+                    "labels": {t: protection.tier_label(t) for t in tiers},
+                    "default": tiers[0],
+                    "show": ["stricter", "Yes"],
+                }
+                for k, tiers in choices.items()
+                if len(tiers) > 1
+            ),
+        ],
+    }
+
+
+STEPS.insert([s["key"] for s in STEPS].index("security") + 1, _protection_step())
 STEP = {s["key"]: s for s in STEPS}
 SECTIONS = tuple(s["key"] for s in STEPS) + ("vendor_terms",)
 
@@ -792,6 +866,8 @@ def answers(section: str, form) -> dict:
         if k in ("yn", "select"):
             v = _clean(get(qid), 10)
             out[qid] = v if v in (q.get("options") or YN) else ""
+            if v and v == q.get("default"):
+                out[qid] = ""  # not stored, so a later change of the default applies
         elif k == "multi":
             vals = form.getlist(qid) if hasattr(form, "getlist") else (get(qid) or [])
             out[qid] = [v for v in vals if v in q["options"]]
@@ -827,7 +903,7 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
     for q in qs:
         src = (extra or {}) if q.get("section") == "vendor_terms" else (data if isinstance(data, dict) else {})
         v = src.get(q["id"])
-        if q["kind"] in ("yn", "select") and v not in YN:
+        if q["kind"] in ("yn", "select") and (v or q.get("default")) not in (q.get("options") or YN):
             missing.append(q["id"])
     if missing or "review" in states:
         return "in_progress"
@@ -842,6 +918,10 @@ def normalise(section: str, form) -> object:
     """Form fields to a stored section. Only labels and contacts: never personal data about customers."""
     if section in ("organisation", "notice", "consent", "rights", "security", "retention", "vendor_terms"):
         return answers(section, form)
+    if section == "protection":  # only stricter choices are kept: the default can never be loosened
+        given = answers(section, form)
+        kept = {k: v for k, v in given.items() if v and given["stricter"] == "Yes"}
+        return {**kept, "stricter": given["stricter"]}
     core = _normalise_core(section, form)
     if isinstance(core, dict):  # the earlier fields keep their own parsing; the questionnaire adds its answers
         return {**answers(section, form), **core}

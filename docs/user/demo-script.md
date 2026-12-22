@@ -41,9 +41,9 @@ choose Settings and enter the `academy_reader` password (it is sealed and never 
 
 | | Positive: well-protected organisation | Negative: organisation with gaps |
 |---|---|---|
-| Database (about 340,000 rows) | Identifiers tokenised or hashed, nothing overdue, nothing after withdrawal | Readable card, Aadhaar and phone numbers (also in logs), an OTP column, overdue rows, 4,656 messages after withdrawal, a child flag with no parental consent |
-| Data register | Every type declared | Aadhaar, card and child data held but not declared |
-| Policy profile | Every answer Yes: 12 of 12 steps complete | Honest No answers: notice languages, withdrawal, nomination, encryption, erasure, vendor contracts |
+| Database (about 340,000 rows) | Identifiers tokenised or hashed, nothing overdue, nothing after withdrawal | Readable card, Aadhaar, PAN, bank and UPI numbers, phone numbers in logs, scanned IDs, an OTP column, overdue rows, 4,656 messages after withdrawal, a child flag with no parental consent |
+| Data register | Every type declared | Aadhaar, card, PAN, bank, UPI and child data held but not declared |
+| Policy profile | Every answer Yes: 13 of 13 steps complete | Honest No answers: notice languages, withdrawal, nomination, encryption, erasure, vendor contracts |
 | Result | **Met in the areas checked**: 10 of 10 areas met, no issues, gate Pass | **Not met in 8 of the 10 areas this scan tests**: 15 issues (2 critical, 12 major, 1 minor), gate Fail |
 
 The Academy example (one page at a time): 12 register categories (date of birth and address without retention; issued
@@ -53,7 +53,7 @@ gaps (no Board-complaint line in the notice, security logs not kept a year, nomi
 
 ## 2. Expected results
 
-The seeded history as the app shows it (rule pack 1.11.0, measured on 22 Dec 2026). Each report counts the areas met out
+The seeded history as the app shows it (rule pack 1.12.0, measured on 22 Dec 2026). Each report counts the areas met out
 of the areas that scan tests. With an empty register and questionnaire, the organisation checks need review, so no area
 is met; `demo seed --reset --demo-data` loads the Academy values first, which gives the second column.
 

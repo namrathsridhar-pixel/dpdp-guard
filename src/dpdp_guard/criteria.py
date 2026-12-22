@@ -91,6 +91,7 @@ RULE_HOME = {
     "WEB-INV-001": "inventory",
     "DB-INV-001": "inventory",
     "DB-INV-002": "inventory",
+    "DB-INV-003": "inventory",
     "CODE-TP-001": "sharing",
     "WEB-NOT-007": "sharing",
     "WEB-NOT-010": "sharing",

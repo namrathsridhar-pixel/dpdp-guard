@@ -10,7 +10,8 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, criteria, dashboard, engine, modes, points, rulepack
+from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack
+from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
 
@@ -197,8 +198,11 @@ def run_scan(
     db_policy=None,
     changed_since=None,
     found=None,
+    locate=None,
 ) -> dict:
-    """found: optional callback receiving masked previews as scanners find them (live progress)."""
+    """found: optional callback receiving masked previews as scanners find them (live progress).
+    locate: optional callback receiving the primary keys of rows to fix (In-depth database scans). They are never part
+    of the returned report; the caller must keep them encrypted."""
     from . import live
 
     with live.capture(found):
@@ -219,6 +223,7 @@ def run_scan(
             mode,
             db_policy,
             changed_since,
+            locate,
         )
 
 
@@ -239,6 +244,7 @@ def _run_scan(
     mode,
     db_policy,
     changed_since,
+    locate=None,
 ) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
@@ -277,6 +283,7 @@ def _run_scan(
                 max_files=M["repo_files"],
                 time_budget_s=M["repo_seconds"],
                 changed_since=changed_since,
+                own_types=(db_policy or {}).get("custom_types"),
             )
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
@@ -323,7 +330,7 @@ def _run_scan(
             if "page_limit" in ws:  # an explicit, smaller page limit narrows the mode; it never widens it
                 mw["page_limit"] = min(int(ws["page_limit"]), mw["page_limit"])
             ws.update(mw)
-            w = scan_website(site_url, website_event, ws)
+            w = scan_website(site_url, website_event, {**ws, "own_types": (db_policy or {}).get("custom_types")})
             inventory["website"] = w["inventory"]
             errors += w["errors"]
             website_section = w["website"]
@@ -370,6 +377,7 @@ def _run_scan(
                 max_cells=M["db_cells"],
                 time_budget_s=M["db_seconds"],
                 policy=db_policy,
+                locate=locate,
             )
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             errors += d["errors"]
@@ -412,6 +420,12 @@ def _run_scan(
         ] + ev["summary"]
     report = {
         "meta": {
+            # names of the organisation's own types, so the report can label what a scan listed
+            **(
+                {"own_types": {t["key"]: t["name"] for t in own}}
+                if (own := (db_policy or {}).get("custom_types"))
+                else {}
+            ),
             "scan_id": scan_id,
             "repo_commit": stats.get("repo", {}).get("commit"),
             "repo_branch": stats.get("repo", {}).get("branch"),
@@ -457,8 +471,9 @@ def render_html(
     can=None,
     auth_mode=None,
     expand=None,
+    rows_to_fix=None,
 ) -> str:
-    """Render the report page for a scan."""
+    """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only."""
     from . import assurance, points
     from .auth import ROLES
 
@@ -483,6 +498,7 @@ def render_html(
     ]
     return env.get_template("report.html").render(
         r=report,
+        rtf=rows_to_fix or {},
         scan_id=scan_id,
         printable=printable,
         rules=rules,
@@ -761,7 +777,95 @@ def pr_summary(report: dict) -> str:
 
 
 # ---------------------------------------------------------------- Personal data tab (v4 UI)
-_SEC_RULES = {"DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-CON-001", "DB-RET-001", "DB-RET-002", "DB-CHD-001"}
+_SEC_RULES = {
+    "DB-SEC-001",
+    "DB-SEC-002",
+    "DB-SEC-003",
+    "DB-SEC-004",
+    "DB-CON-001",
+    "DB-INV-003",
+    "DB-RET-001",
+    "DB-RET-002",
+    "DB-CHD-001",
+}
+
+
+VERDICT = {"ok": "OK", "failed": "Failed", "review": "Needs review", "info": "Link"}
+
+
+def _how_by_value(cats) -> str:
+    """How the values of a column were recognised: by checksum, by format, or by format and column name."""
+    d = protection._data()
+    found = {(d["found_by"].get(c) or {}).get("how", "format") for c in cats}
+    return " · ".join(d["how_label"][h] for h in ("checksum", "format", "context", "list") if h in found)
+
+
+def coverage_box(report: dict) -> list[dict]:
+    """What a database scan looked at and what it did not: {title, text, state (yes, part, no)} per line. Reports made
+    before these numbers were kept show only the lines they have."""
+    st = ((report or {}).get("stats") or {}).get("database") or {}
+    if "columns_total" not in st:
+        return []
+    types = datatypes.catalogue()
+    values = bool(st.get("mode_values_per_column"))
+    n = lambda k, one: f"{st.get(k, 0):,} {one}{'s' if st.get(k, 0) != 1 else ''}"
+    proof = [t["label"] for t in types if t["fails"]]
+    named = [t["label"] for t in types if not t["how"] and t["read"]]
+    quick = "Not in this scan: Quick reads names and types only, never a value"
+    out = [
+        ("Checked by value", f"{n('columns_read', 'column')} read for: " + ", ".join(proof), "yes")
+        if values
+        else ("Checked by value", quick, "no")
+    ]
+    out.append(("Found by column name only", ", ".join(named), "part"))
+    out.append(
+        (
+            "Names and addresses in text",
+            f"{n('free_text_columns', 'text column')} compared with a small offline list of Indian names and places. A name outside the list is not found. No AI is used",
+            "part",
+        )
+        if values
+        else ("Names and addresses in text", quick, "no")
+    )
+    out.append(
+        (
+            "Linked tables",
+            f"{n('linked_columns', 'column')} lead to a person, directly or through up to 3 tables",
+            "yes",
+        )
+    )
+    out.append(
+        (
+            "JSON fields",
+            f"{n('json_columns', 'JSON column')} read field by field" if values else quick,
+            "yes" if values else "no",
+        )
+    )
+    files = f"{n('binary_columns', 'file column')}; images or PDFs seen in {st.get('file_columns', 0)}. Recognised by the first bytes, never opened"
+    if not st.get("binary_columns"):
+        files = "No file columns in this database"
+    out.append(("Stored files", files if values else quick, "part" if values else "no"))
+    if values:
+        how = ", ".join(
+            f"{m} ({k} table{'s' if k != 1 else ''})" for m, k in (st.get("sampling_methods") or {}).items()
+        )
+        out.append(
+            (
+                "How rows were chosen",
+                (how[:1].upper() + how[1:] or "No rows to read")
+                + f". Up to {st['mode_values_per_column']} values per column",
+                "yes",
+            )
+        )
+    missed = [f"{n('columns_unread', 'password, OTP or key column')} (never read, by design)"]
+    if st.get("tables_skipped"):
+        missed.append(f"{n('tables_skipped', 'table')} over the limit")
+    if st.get("cells_capped"):
+        missed.append("some values: the sample limit was reached")
+    if not st.get("complete", True):
+        missed.append("tables the time limit or an error left out")
+    out.append(("Not read", "; ".join(missed), "no"))
+    return [{"title": a, "text": b, "state": c} for a, b, c in out]
 
 
 def personal_data_view(report: dict) -> dict:
@@ -779,9 +883,17 @@ def personal_data_view(report: dict) -> dict:
         key = (e.get("table") or "", e.get("column") or "")
         title = ui_rule(rid, "title", f.get("title") or rid)
         item = {"rule_id": rid, "title": title, "severity": f.get("severity", ""), "ref": f.get("ref") or []}
+        item["failed"] = f.get("confidence") == "Confirmed"
         bucket = issues.setdefault(key, [])
         if rid not in {i["rule_id"] for i in bucket}:
             bucket.append(item)
+        if rid in ("DB-SEC-003", "DB-SEC-004") and not e.get("column"):  # raised for the table: name it on its columns
+            for w in e.get("where") or []:
+                table, _, column = str(w).rpartition(".")
+                named = issues.setdefault((table, column), [])
+                if table and rid not in {i["rule_id"] for i in named}:
+                    named.append(item)
+    types = datatypes.categories([{"key": k, "name": v} for k, v in (inv.get("types") or {}).items()])
     tables, summary = [], {"readable": 0, "protected": 0, "review": 0, "inventory": 0, "not_sampled": 0, "columns": 0}
     for t in inv.get("tables") or []:
         cols = []
@@ -789,29 +901,50 @@ def personal_data_view(report: dict) -> dict:
             sampled = c.get("sampled") or 0
             vals = {k: v for k, v in (c.get("values") or {}).items() if (v or {}).get("count")}
             observed = {k: n for k, n in (c.get("observed") or {}).items() if n}
-            cat = c.get("category") or ""
+            cat, exact = c.get("category") or "", ""
             labels = [c["label"]] if c.get("label") else []
-            labels += [
-                k.replace("_", " ").title()
-                for k in list(vals) + list(observed)
-                if k.replace("_", " ").title() not in labels
-            ]
+            found = [(types.get(k) or {}).get("label") or k.replace("_", " ").title() for k in [*vals, *observed]]
+            labels += [x for x in dict.fromkeys(found) if x not in labels]
             if not labels and c.get("related"):
                 labels = ["Link to a person"]
             label = ", ".join(labels) or "Personal data"
             if vals:
-                how, conf = "Values checked (format and checksum)", "High"
-                n = sum(v["count"] for v in vals.values())
+                how, conf = _how_by_value(vals), "High"
+                n = matched_rows(c)
                 rows = f"{n} of {sampled} sampled values"
+                top = max(vals.values(), key=lambda v: v["count"])
+                total = t.get("rows_estimate") or 0
+                if t.get("sampling") == "every row":
+                    exact = "every row was read"
+                elif top.get("exact"):
+                    exact = f"{top['exact']:,} rows match in the whole table"
+                elif "exact" in top and total > sampled:
+                    exact = f"about {round(total * top['count'] / sampled):,} rows (estimated from the sample)"
             elif observed:
-                how, conf = "Values match the format", "High"
+                how, conf = _how_by_value(observed), "High"
                 n = max(observed.values())
                 rows = f"{n} of {sampled} sampled values"
+            elif c.get("possible") and not cat:
+                maybe = max(c["possible"], key=c["possible"].get)
+                label = f"{(types.get(maybe) or {}).get('label', maybe.capitalize())} (possible)"
+                how, conf = "Offline name and place list", "Medium"
+                if maybe == "IDENTIFIER":
+                    how, conf = "Column statistics", "Low"
+                if maybe == "FILE":
+                    label = "Documents or images (may be ID scans)"
+                    how, conf = "File type from the first bytes: " + ", ".join(sorted(c.get("files") or {})), "Medium"
+                rows = f"{c['possible'][maybe]} of {sampled} sampled values"
+                if maybe == "FILE":
+                    rows = f"{c['possible'][maybe]} files recognised in the rows checked"
             elif c.get("related") and not cat:
                 how, conf, rows = f"Joins {c['related']}", "Medium", "linked table"
             elif sampled:
                 how, conf = "By column name", "Medium"
-                rows = f"{sampled} values checked, none readable"
+                looks = (c.get("protection") or {}).get("observed")
+                rows = f"{sampled} values read"
+                if looks != protection.STATE_LABEL["readable"]:  # never "none readable" next to a "Readable" label
+                    unknown = looks == protection.STATE_LABEL["unclear"]
+                    rows = f"{sampled} values checked, {'no known format' if unknown else 'none readable'}"
             else:
                 how, conf = "By column name", "Medium"
                 rows = "values not read" if cat == "CREDENTIAL" else "not sampled"
@@ -834,8 +967,16 @@ def personal_data_view(report: dict) -> dict:
             else:
                 prot, state = "Not sampled", "not_sampled"
             col_issues = issues.get((t.get("name", ""), c.get("name", "")), [])
-            if any(i["rule_id"] in ("DB-SEC-001", "DB-SEC-003") for i in col_issues):
+            if any(i["rule_id"] == "DB-SEC-001" for i in col_issues):
                 state = "readable"
+            p = c.get("protection") or {}  # one verdict per column (absent in reports made before it existed)
+            if p:
+                prot = p["observed"]
+                state = {"failed": "readable", "review": "review", "info": "inventory"}.get(p["state"]) or (
+                    "inventory" if p["observed"] == protection.STATE_LABEL["readable"] else "protected"
+                )
+                if p["observed"] == protection.STATE_LABEL["none"] and p["state"] == "ok":
+                    state = "not_sampled"
             summary[state] += 1
             summary["columns"] += 1
             cols.append(
@@ -846,7 +987,16 @@ def personal_data_view(report: dict) -> dict:
                     "how": how,
                     "confidence": conf,
                     "rows": rows,
+                    "exact": exact,
+                    "json": [
+                        f"{path}: {', '.join((types.get(k) or {}).get('label') or k for k in kinds)}"
+                        for path, kinds in (c.get("json") or {}).items()
+                    ],
                     "protection": prot,
+                    "required": p.get("required", ""),
+                    "verdict": VERDICT[p["state"]] if p else "",
+                    "reason": p.get("reason", ""),
+                    "law": protection.law(p["type"]) if p.get("type") else ["s.2(t)"],
                     "state": state,
                     "sensitive": bool(c.get("sensitive")),
                     "child": bool(c.get("child")),
@@ -870,13 +1020,14 @@ def personal_data_view(report: dict) -> dict:
                 if c.get("category") == cat or cat in (c.get("observed") or {})
             }
         )
-        combo = quasi if len(quasi) >= 3 else []
+        combo = t["combination"] if "combination" in t else quasi if len(quasi) >= 3 else []
         order = {"readable": 0, "review": 1, "inventory": 2, "protected": 3, "not_sampled": 4}
         cols.sort(key=lambda x: (order.get(x["state"], 9), x["name"]))
         tables.append(
             {
                 "name": t.get("name", ""),
                 "rows_estimate": t.get("rows_estimate") or 0,
+                "place": protection.place_label(t["place"]) if t.get("place") else "",
                 "columns": cols,
                 "issues": table_issues,
                 "combo": combo,
@@ -887,6 +1038,11 @@ def personal_data_view(report: dict) -> dict:
     return {"tables": tables, "summary": summary, "label": inv.get("label", "")}
 
 
+env.globals["type_labels"] = lambda keys, own=None: [
+    (datatypes.categories([{"key": k, "name": v} for k, v in (own or {}).items()]).get(k) or {}).get("label") or k
+    for k in keys
+]
+env.globals["coverage_box"] = coverage_box
 env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
 
 

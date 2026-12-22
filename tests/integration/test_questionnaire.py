@@ -65,7 +65,7 @@ def test_follow_up_questions_and_not_applicable():
 def test_policy_steps_save_and_continue_and_review(local):
     c, storage = local
     html = c.get("/policy").text
-    assert "Step 1 of 12" in html and "About your organisation" in html and 'id="demo-open"' in html
+    assert "Step 1 of 13" in html and "About your organisation" in html and 'id="demo-open"' in html
     r = c.post(
         "/policy/security",
         data={"encryption": "Yes", "access_control": "No", "monitoring": "Maybe", "next": "breach"},

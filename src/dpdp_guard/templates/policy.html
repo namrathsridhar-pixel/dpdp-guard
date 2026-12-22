@@ -37,6 +37,9 @@ form>.q:first-child{border-top:0;padding-top:6px}
 .multi{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.multi label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13px;cursor:pointer}
 .multi label:has(input:checked){border-color:var(--brand);background:var(--brand-50)}
 .q .input{max-width:520px}
+.q-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:10px 0}.q-row[hidden]{display:none}
+.q-row legend{grid-column:1;font-size:14px}.q-row .help{grid-column:1;margin:0}.q-row .yn{grid-column:2;grid-row:1/3;margin:0}
+@media (max-width:700px){.q-row{grid-template-columns:1fr}.q-row .yn{grid-column:1;grid-row:auto;margin-top:6px;justify-self:start}.q-row .yn label{padding:7px 9px;font-size:12px;overflow-wrap:normal;word-break:normal}}
 .pq-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .law-box{border-radius:10px;padding:10px 12px;margin:10px 0 4px;font-size:13px;border:1px solid var(--line)}
 .law-box.ok{background:var(--pass-bg);border-color:var(--pass-line)}.law-box.bad{background:var(--fail-bg);border-color:var(--fail-line)}.law-box.warn{background:var(--warn-bg);border-color:var(--warn-line)}
@@ -60,10 +63,10 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Last updated by {{ m.by }}</span>{% endif %}{% endmacro %}
 {% macro laws(q) %}{% if q.ob %}<span class="law">{% for o in q.ob %}<a href="/controls#{{ o }}" title="See this duty on DPDP controls">{{ OB.get(o, o) }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
 
-{% macro question(q, data) %}{% set v = data.get(q.id) %}{% set show = applies(q, data, P) %}
+{% macro question(q, data) %}{% set v = data.get(q.id) or q.default %}{% set show = applies(q, data, P) %}
 {% set attrs %}{% if q.show %} data-show="{{ q.show[0] }}" data-when="{{ q.show[1] }}"{% endif %}{% if not show %} hidden{% endif %}{% endset %}
-{% if q.kind in ('yn', 'select') %}<fieldset class="q"{{ attrs }}><legend>{{ q.text }}{{ laws(q) }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
-<div class="yn" role="radiogroup">{% for o in (q.options or yesno) %}<label class="{{ {'Yes':'y','No':'n','Not sure':'u'}.get(o, '') }}"><input type="radio" name="{{ q.id }}" value="{{ o }}"{% if v == o %} checked{% endif %}{{ ' disabled' if ro }}>{{ o }}</label>{% endfor %}</div></fieldset>
+{% if q.kind in ('yn', 'select') %}<fieldset class="q{{ ' q-row' if q.row }}"{{ attrs }}><legend>{{ q.text }}{{ laws(q) }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
+<div class="yn" role="radiogroup">{% for o in (q.options or yesno) %}<label class="{{ {'Yes':'y','No':'n','Not sure':'u'}.get(o, '') if not q.info }}"><input type="radio" name="{{ q.id }}" value="{{ o }}"{% if v == o %} checked{% endif %}{{ ' disabled' if ro }}>{{ (q.labels or {}).get(o, o) }}</label>{% endfor %}</div></fieldset>
 {% elif q.kind == 'multi' %}<fieldset class="q"{{ attrs }}><legend>{{ q.text }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
 <div class="multi">{% for o in q.options %}<label><input type="checkbox" name="{{ q.id }}" value="{{ o }}"{% if o in (v or []) %} checked{% endif %}{{ ' disabled' if ro }}>{{ o }}</label>{% endfor %}</div></fieldset>
 {% elif q.kind == 'list' %}{% if q.id == 'processors' %}{{ vendors() }}{% else %}{{ purposes() }}{% endif %}
@@ -72,7 +75,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% if q.kind == 'date' and v %}<div class="date-shown">{{ v|dmy }}</div>{% endif %}</div>{% endif %}
 {% endmacro %}
 
-{% macro answer(q, data) %}{% set v = data.get(q.id) %}{% if q.kind == 'multi' %}{{ (v or [])|join(', ') or '—' }}{% elif v is none or v == '' or v == [] %}<span class="a-none">Not answered</span>{% elif q.kind == 'date' %}{{ v|dmy }}{% elif q.kind == 'yn' and not q.info and v in ('Yes', 'No', 'Not sure') %}<span class="a-{{ v|replace(' sure', '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}{% endmacro %}
+{% macro answer(q, data) %}{% set v = data.get(q.id) %}{% if q.labels %}{{ q.labels.get(v, v) }}{% elif q.kind == 'multi' %}{{ (v or [])|join(', ') or '—' }}{% elif v is none or v == '' or v == [] %}<span class="a-none">Not answered</span>{% elif q.kind == 'date' %}{{ v|dmy }}{% elif q.kind == 'yn' and not q.info and v in ('Yes', 'No', 'Not sure') %}<span class="a-{{ v|replace(' sure', '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}{% endmacro %}
 
 {% block content %}
 <div class="card">
@@ -98,7 +101,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <div class="rv" id="rv-{{ st.key }}"><div class="rv-h"><b>{{ loop.index }}. {{ st.title }}</b><span style="display:flex;gap:10px;align-items:center"><span class="pq-s {{ ST[st.state][1] }}">{{ ST[st.state][0] }}</span>{% if not ro %}<a class="small" href="/policy?step={{ st.key }}">Change<span class="sr"> {{ st.title }}</span></a>{% endif %}</span></div>
 <dl>{% for q in st.questions %}{% set d = vt if q.section == 'vendor_terms' else (data if data is mapping else {}) %}{% if q.kind == 'list' %}
 <dt>{{ 'Vendors' if q.id == 'processors' else 'Consent purposes' }}</dt><dd>{% set items = P.get(q.id) or [] %}{{ items|length }} declared</dd>
-{% elif applies(q, d, P) %}<dt>{{ q.short or q.text }}</dt><dd>{{ answer(q, d) }}</dd>{% endif %}{% endfor %}</dl>
+{% elif applies(q, d, P) and not (q.default and not d.get(q.id)) %}<dt>{{ q.short or q.text }}</dt><dd>{{ answer(q, d) }}</dd>{% endif %}{% endfor %}{% if data is mapping and data.stricter == 'Yes' %}<dt>Every other type</dt><dd>Default</dd>{% endif %}</dl>
 {% if st.checks %}<div style="padding:0 14px 10px">{{ lawbox(st.checks) }}</div>{% endif %}</div>{% endfor %}
 <div class="pq-foot"><a class="btn" href="/policy?step={{ steps[-1].key }}">Back</a><a class="btn btn-primary" href="/">Go to Scans</a></div>
 </section>
@@ -126,7 +129,8 @@ form>.q:first-child{border-top:0;padding-top:6px}
     // Follow-up questions appear only after the answer they depend on (in this step).
     const sync = () => f.querySelectorAll('[data-show]').forEach(el => {
       const ctl = f.querySelectorAll('[name="' + el.dataset.show + '"]'); if (!ctl.length) return;
-      const v = [...ctl].find(i => i.checked)?.value ?? ctl[0].value; el.hidden = v !== el.dataset.when; });
+      const v = ctl[0].type === 'radio' ? [...ctl].find(i => i.checked)?.value : ctl[0].value;  // no answer yet: stay hidden
+      el.hidden = v !== el.dataset.when; });
     f.addEventListener('change', sync); sync();
     let dirty = false; f.addEventListener('input', () => dirty = true); f.addEventListener('change', () => dirty = true);
     f.addEventListener('submit', () => dirty = false);

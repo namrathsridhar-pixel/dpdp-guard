@@ -1,13 +1,13 @@
 # How DPDP Guard works
 
 What DPDP Guard checks, how, and how it decides: every stage of a website, code and database scan, where the rules come
-from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.11.0 · DPDP Act 2023 (Act No. 22
+from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.12.0 · DPDP Act 2023 (Act No. 22
 of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
 |---|---|
 | **52** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
-| **56** | automated checks: 28 website, 19 code, 9 database |
+| **58** | automated checks: 28 website, 19 code, 11 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (policy profile) |
 | **10** | DPDP areas every result rolls up into |
 
@@ -33,7 +33,7 @@ indicators mapped to the law, not legal advice and not a certification.
 | Layer | What it is | Source |
 |---|---|---|
 | Duties (52) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
-| Automated checks (56) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
+| Automated checks (58) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
 | Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the policy profile answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 
@@ -95,14 +95,19 @@ the **consent link** (which table records withdrawals). An Admin or Engineer all
 |---|---|---|
 | Gate and connect | Host must be allowed; the session is proven read-only before anything is read | — |
 | Catalogue | Every table, column and type; primary and foreign keys | — |
-| Classify by name | About 110 column-name keywords across 20 data types; password, OTP and token columns are never read | DB-INV-001, DB-INV-002, DB-SEC-002 |
-| Sample and validate | A bounded sample per column is checked in memory with Microsoft Presidio and Google's phone-number library: checksums (Aadhaar, card), strict formats (PAN, passport, voter ID, UPI, IFSC, driving licence, ABHA, IMEI, IP, MAC, IBAN, GPS) and the column name as context. Masked, hashed and encrypted values do not count as readable | DB-SEC-001, DB-SEC-003 |
-| Count | Rows used after the person withdrew consent; rows older than your declared retention; child data without a parental-consent record. Only a number leaves the database | DB-CON-001, DB-RET-002, DB-CHD-001 |
+| Classify by name | About 290 column names (English, Hindi and short forms) across 22 data types, plus your own types; links between tables are followed to the person, up to 3 steps. Password, OTP and key columns are never read | DB-INV-001, DB-INV-002, DB-SEC-002 |
+| Sample and validate | Up to 100 random values per column (1,000 in In-depth) are checked in memory with Microsoft Presidio and Google's phone-number library: checksums (Aadhaar, card), strict formats (PAN, passport, voter ID, UPI, IFSC, driving licence, ABHA, IMEI, IP, MAC, IBAN, GPS) and the column name as context. JSON is read field by field; names and addresses in text are compared with a small offline list. Masked, hashed and encrypted values do not count as readable | DB-SEC-001, DB-SEC-003, DB-SEC-004, DB-INV-003 |
+| Count | How many rows of a flagged column match in the whole table; rows used after the person withdrew consent; rows older than your declared retention; child data without a parental-consent record. Only a number leaves the database | DB-CON-001, DB-RET-002, DB-CHD-001 |
 | Table rules | Personal-data tables without a date to apply retention to; identifiers in log or audit tables; identifying combinations | DB-RET-001, DB-SEC-003 |
 
 The **Personal data** tab shows each table and column with the type found, how it was found and with what confidence,
-the rows, whether it is protected, and the issue it raises. Only Aadhaar, PAN, card, phone, passport and voter ID values
-make a check fail; other types are listed for your inventory.
+the rows, the protection it needs against what was seen, and the issue it raises. A box says what was looked at and what
+was not. Aadhaar and card numbers must never be readable; PAN, passport, voter ID, driving licence, bank, UPI and ABHA
+numbers must be protected; phone numbers, emails and dates of birth fail only in logs, analytics or test copies. Everything
+else is listed or needs review.
+
+An **In-depth** scan of an organisation source also keeps the primary keys of up to 100 **rows to fix** per flagged column,
+encrypted for 30 days, for the Compliance and Engineering Managers. Schema only, Standard and external checks never do.
 
 ## 7. Your organisation's records
 
@@ -113,7 +118,7 @@ else's site or code uses DPDP rules only.
 **Data register** (your record of processing): REG-001 data found but not declared; REG-002 declared without a purpose,
 legal basis or retention; REG-003 a service receives data but is not declared.
 
-**Policy profile**, a 12-step questionnaire for the duties a scan cannot see:
+**Policy profile**, a 13-step questionnaire for the duties a scan cannot see:
 
 | Step | Checks |
 |---|---|
@@ -124,6 +129,7 @@ legal basis or retention; REG-003 a service receives data but is not declared.
 | Consent purposes | POL-006 each purpose tied to a notice version |
 | Rights requests | POL-010 access, correction, erasure, nomination, published means |
 | Security safeguards | POL-011 the Rule 6 safeguards |
+| Protection by data type | How strictly each type must be stored; every database scan uses it. Stricter than the default, never looser |
 | Breach response | POL-003 an owner, the Board without delay and within 72 hours, each person told |
 | Retention and erasure | POL-012 erasure on time by you and your vendors, logs kept one year |
 | Children and guardians | POL-004 verifiable parental consent; POL-013 no tracking or targeted ads, guardians verified |
@@ -145,7 +151,8 @@ An honest **No** fails that check; **Not sure** or no answer needs review.
 
 ## 9. How accuracy is measured
 
-A benchmark of 1,572 synthetic cases (website, code, database; tuning, held-out and real-world sets) runs before every
-detection change: 100% precision, no false failures, no false passes, 83.8% recall. A separate blind set is measured
+A benchmark of 1,818 synthetic cases (website, code, database; tuning, held-out and real-world sets) runs before every
+detection change: 100% precision, no false failures, no false passes. It finds 94.2% of the planted problems in
+Standard and In-depth; Quick reads no values, so it finds 57.4%. A separate blind set is measured
 once and never tuned against. New data types stay inventory-only until the benchmark proves them. See
 [scanner accuracy](../dev/scanner-accuracy.md) and [scanner limitations](scanner-limitations.md).

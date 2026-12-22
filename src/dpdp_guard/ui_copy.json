@@ -288,9 +288,14 @@
    "review_reason": "The column name suggests sensitive data, but the sampled values did not confirm readable personal data."
   },
   "DB-SEC-003": {
-   "title": "Personal identifiers may be stored in log tables",
+   "title": "Personal data readable in a log, audit, error or analytics table",
    "review_hint": "Check who can read this table and how long rows are kept.",
    "review_reason": "Personal identifiers may sit in a log table; who reads it and how long rows are kept is not in the data."
+  },
+  "DB-SEC-004": {
+   "title": "Personal data readable in a non-production copy",
+   "review_hint": "Check whether this copy was masked or generated before it was loaded.",
+   "review_reason": "The columns are named like personal data and are not masked; whether the copy holds real people's data needs a person."
   },
   "DB-RET-001": {
    "title": "No retention date identified in this table",
@@ -306,6 +311,11 @@
    "title": "Table holding personal data",
    "review_hint": "Confirm the purpose, owner and retention period.",
    "review_reason": "This table holds personal data; its purpose, owner and retention period are not in the data."
+  },
+  "DB-INV-003": {
+   "title": "Possible personal data to confirm",
+   "review_hint": "Look at the column named. If it holds personal data, declare it in the data register.",
+   "review_reason": "There is no format that proves it, for example a person's name inside a comment, so a person must look."
   },
   "DB-CON-001": {
    "title": "Personal data used after consent was withdrawn",

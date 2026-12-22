@@ -204,6 +204,7 @@ POLICY = {  # the Academy policy profile, section by section (loaded by "Load de
         "measures": "Yes",
         "accuracy": "Yes",
     },
+    "protection": {"stricter": "No"},  # the default protection for every data type
     "retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"},
     "vendor_terms": {"contract_safeguards": "Yes", "transfers_checked": "Yes"},
     "purposes": [

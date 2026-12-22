@@ -6,7 +6,8 @@ own, registers its database as a saved source and (optionally) starts a database
 
     positive  every type found is declared, identifiers are tokenised or hashed, nothing is kept past its retention
               period, nothing is used after consent was withdrawn, processors are under contract  -> checks pass
-    negative  readable card numbers, Aadhaar and phone numbers (also in logs), an OTP column, rows past retention,
+    negative  readable card numbers, Aadhaar and phone numbers (also in logs), PAN and bank accounts, a UPI ID inside
+              JSON, scanned IDs, names typed into support tickets, an OTP column, rows past retention,
               messages queued after withdrawal, a child flag with no parental consent, undeclared data, a vendor
               with no contract and a purpose without a notice version                                  -> checks fail
 
@@ -16,6 +17,7 @@ and checksum but belong to nobody. Demo mode only.
 
 from __future__ import annotations
 
+import json
 import random
 import sqlite3
 import time
@@ -24,6 +26,8 @@ from pathlib import Path
 
 ROWS = {"learners": 120_000, "consent_records": 120_000, "notification_queue": 40_000, "payments": 30_000}
 ROWS["app_logs"] = 30_000
+ROWS |= {"kyc_records": 3_000, "enrolment_requests": 3_000, "support_tickets": 2_000}
+DATA_VERSION = 2  # raise when the tables change, so a database built by an earlier version is built again
 SCENARIOS = {
     "positive": {
         "label": "Positive: well-protected organisation",
@@ -104,6 +108,12 @@ def mobile_like(rng: random.Random) -> str:
             return n
 
 
+def pan_like(rng: random.Random) -> str:
+    """A PAN-shaped value for an individual (fourth letter P); random letters and digits, so it is nobody's."""
+    a = lambda n: "".join(rng.choice("ABCDEFGHJKLMNPRSTUVWXYZ") for _ in range(n))
+    return f"{a(3)}P{a(1)}{rng.randint(1000, 9999)}{a(1)}"
+
+
 # ---------------------------------------------------------------- databases
 def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
     """Build the scenario database (about 340,000 rows). Fictional values only."""
@@ -122,6 +132,8 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
             aadhaar_vault_token TEXT, city TEXT, created_at DATE, last_active_at DATE);
         CREATE TABLE payments (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), amount_paise INTEGER,
             card_token TEXT, card_last4 TEXT, created_at DATE);
+        CREATE TABLE kyc_records (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), pan_token TEXT,
+            bank_account_token TEXT, created_at DATE);
         """)
     else:
         c.executescript("""
@@ -130,6 +142,8 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
         CREATE TABLE payments (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), amount_paise INTEGER,
             card_number TEXT, created_at DATE);
         CREATE TABLE legacy_contacts (id INTEGER PRIMARY KEY, learner_id INTEGER, email TEXT, phone TEXT);
+        CREATE TABLE kyc_records (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), pan_number TEXT,
+            bank_account_no TEXT, ifsc_code TEXT, id_scan BLOB, created_at DATE);
         CREATE TABLE otp_verification (id INTEGER PRIMARY KEY, learner_id INTEGER, otp TEXT, updated_at DATE);
         """)
     c.executescript("""
@@ -137,6 +151,9 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
         decision TEXT, recorded_at DATE, withdrawn_at DATE);
     CREATE TABLE notification_queue (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), purpose TEXT,
         scheduled_at DATE, status TEXT);
+    CREATE TABLE enrolment_requests (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), payload TEXT,
+        created_at DATE);
+    CREATE TABLE support_tickets (id INTEGER PRIMARY KEY, topic TEXT, description TEXT, created_at DATE);
     CREATE TABLE app_logs (id INTEGER PRIMARY KEY, created_at DATE, level TEXT, message TEXT);
     """)
     cities = ("Bengaluru", "Pune", "Jaipur", "Kochi", "Lucknow", "Bhopal", "Guwahati", "Indore")
@@ -228,6 +245,43 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
             msg = rng.choice((f"OTP sent to {mobile_like(rng)}", f"Payment failed for card {card_like(rng)}"))
         logs.append((k, when, "INFO", msg))
     c.executemany("INSERT INTO app_logs VALUES (?,?,?,?)", logs)
+    day = lambda: (TODAY - timedelta(days=rng.randint(1, 600))).isoformat()
+    token = lambda: f"tok_{rng.getrandbits(96):024x}"
+    ids = [rng.randint(1, n) for _ in range(ROWS["kyc_records"])]
+    if good:
+        kyc = [(k, lid, token(), token(), day()) for k, lid in enumerate(ids, 1)]
+    else:  # PAN and bank account readable, and a picture of the ID (first bytes of a JPEG file, no picture inside)
+        scan = b"\xff\xd8\xff\xe0" + bytes(28)
+        kyc = [
+            (
+                k,
+                lid,
+                pan_like(rng),
+                f"{rng.randint(10**11, 10**12 - 1)}",
+                f"HDFC0{rng.randint(1000, 999999):06d}",
+                scan,
+                day(),
+            )
+            for k, lid in enumerate(ids, 1)
+        ]
+    c.executemany(f"INSERT INTO kyc_records VALUES ({','.join('?' * len(kyc[0]))})", kyc)
+    asks = []
+    for k in range(1, ROWS["enrolment_requests"] + 1):
+        doc: dict = {"course": rng.choice(("Data basics", "Web design", "Accounting")), "mode": "online"}
+        if not good:  # personal data hidden inside a JSON column
+            doc["profile"] = {"contact": {"phone": mobile_like(rng)}, "refund": {"upi_id": f"learner{k}@okhdfcbank"}}
+        asks.append((k, rng.randint(1, n), json.dumps(doc), day()))
+    c.executemany("INSERT INTO enrolment_requests VALUES (?,?,?,?)", asks)
+    names = ("Priya Sharma", "Rahul Verma", "Sunita Reddy", "Arjun Nair")
+    tickets = []
+    for k in range(1, ROWS["support_tickets"] + 1):
+        text = rng.choice(
+            ("The video stops after two minutes", "Certificate download is slow", "Quiz page shows an error")
+        )
+        if not good and k % 3 == 0:  # a name typed into free text: only a person can confirm it
+            text = f"My name is {rng.choice(names)} and {text[0].lower()}{text[1:]}"
+        tickets.append((k, "Help", text, day()))
+    c.executemany("INSERT INTO support_tickets VALUES (?,?,?,?)", tickets)
     if not good:
         c.executemany(
             "INSERT INTO legacy_contacts VALUES (?,?,?,?)",
@@ -237,6 +291,7 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
             "INSERT INTO otp_verification VALUES (?,?,?,?)",
             [(k, k, f"{rng.randint(0, 999999):06d}", TODAY.isoformat()) for k in range(1, 5001)],
         )
+    c.execute(f"PRAGMA user_version={DATA_VERSION}")
     c.commit()
     c.close()
     tmp.replace(path)
@@ -276,6 +331,8 @@ REGISTER = {
             "Payments Partner",
             "Checkout",
         ),
+        ("PAN", "Fee receipts for tax (token only)", "Legal obligation (s.7)", "3 years", "", "KYC step"),
+        ("BANK", "Refunds (token only)", "Consent (s.6)", "3 years", "Payments Partner", "KYC step"),
     ],
     "negative": [
         ("NAME", "Learner account and certificates", "Consent (s.6)", "3 years", "CloudHost India", "Sign-up form"),
@@ -290,7 +347,7 @@ REGISTER = {
         ("PHONE", "Sign-in codes and reminders", "Consent (s.6)", "3 years", "SMS Gateway Co", "Sign-up form"),
         ("ADDRESS", "Nearest training centre", "Consent (s.6)", "3 years", "", "Sign-up form"),
         ("DOB", "Eligibility for courses", "Consent (s.6)", "3 years", "", "Sign-up form"),
-        # Aadhaar, payment card and child data are held but not declared: REG-001 shows them
+        # Aadhaar, PAN, bank account, UPI, payment card and child data are held but not declared: REG-001 shows them
     ],
 }
 _PROCESSORS_OK = [
@@ -427,6 +484,8 @@ for _name in ("positive", "negative"):
     _p["organisation"] = dict(_ORG)
     for _sec, _ids in _YES.items():
         _p[_sec] = {q: (_GAPS.get(_sec, {}).get(q, "Yes") if _name == "negative" else "Yes") for q in _ids}
+    # the prepared organisation never keeps a readable or hashed PAN; the other one stays with the defaults
+    _p["protection"] = {"stricter": "Yes", "tier_PAN": "A"} if _name == "positive" else {"stricter": "No"}
     _p["rights"]["id_check"] = "One-time code to the registered email or phone"
     _p["contacts"].update({"published": "Yes", "in_responses": "Yes" if _name == "positive" else "No"})
     _p["breach"].update(
@@ -445,10 +504,20 @@ def db_file(scenario: str) -> Path:
     return data_dir() / f"scenario-{scenario}.db"
 
 
+def _version(path: Path) -> int:
+    con = sqlite3.connect(path)
+    try:
+        return con.execute("PRAGMA user_version").fetchone()[0]
+    except sqlite3.DatabaseError:
+        return -1
+    finally:
+        con.close()
+
+
 def ensure_database(scenario: str) -> Path:
     """The scenario database, built on first use (about 340,000 rows; a few seconds)."""
     path = db_file(scenario)
-    if not path.exists():
+    if not path.exists() or _version(path) != DATA_VERSION:
         path.parent.mkdir(parents=True, exist_ok=True)
         write_database(path, scenario)
     return path

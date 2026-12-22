@@ -45,15 +45,15 @@ cannot see, and your data register is compared with what the scans find. Everyth
   database) to add the target to Data sources. Organisation sources are compared with your data register and policy
   profile and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
   check** on DPDP rules only, visible to whoever ran it.
-- **Policy profile:** a 12-step guided questionnaire for the compliance officer (notice, consent, rights, security,
-  breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each of its 66 questions
-  cites the duty it evidences; with the scans, all 52 duties in the rule pack are asked or checked.
+- **Policy profile:** a 13-step guided questionnaire for the compliance officer (notice, consent, rights, security,
+  protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
+  answer is linked to the duty it evidences; with the scans, all 52 duties in the rule pack are asked or checked.
 - **Data register:** your record of processing (what, why, legal basis, how long, who receives it), with what the scans
   found but nobody declared listed as a to-do.
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or Policy profile, and can be scanned straight away.
-- **Accuracy you can check:** 1,572 benchmark cases, 100% precision, no false failures and no false passes.
+- **Accuracy you can check:** 1,818 benchmark cases, 100% precision, no false failures and no false passes.
 
 ## Quick start
 
@@ -117,6 +117,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SHOW_SCORE` / `DPDP_SHOW_PRODUCTS` / `DPDP_SHOW_LEARN` | `0` | Bring back the earlier score display, the Products page, or the learning pages |
 | `DPDP_SHOW_USERS` | `1` with SSO, else `0` | The Users and access page |
 | `DPDP_RULEPACK` | bundled | Path to an alternative rule pack |
+| `DPDP_ROW_LOCATORS` | `1` | Primary keys of rows to fix (In-depth scans of an organisation's database only, never an external check), encrypted for 30 days. `0` turns it off and deletes what was kept |
 | `DPDP_SCAN_DB_URL` | unset | CLI only: database to scan when `--db` is not given |
 | `DPDP_DEMO_SITE` / `DPDP_DEMO_PORT` | off / `8000` | Demo mode: serve the demo website and allow only that path on the app's own port |
 | `DPDP_DEMO_PG_PASSWORD` | unset | Demo seed only: password for the Academy PostgreSQL saved connection (sealed, never printed) |

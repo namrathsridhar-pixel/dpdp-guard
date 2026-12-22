@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS scans(
   id TEXT PRIMARY KEY, created_at REAL, repo_url TEXT, site_url TEXT, label TEXT,
   status TEXT, step TEXT, error TEXT, score INTEGER, risk TEXT, report TEXT, pdf BLOB);
 CREATE INDEX IF NOT EXISTS scans_target ON scans(repo_url, site_url, created_at);
+CREATE TABLE IF NOT EXISTS row_locators(
+  scan_id TEXT PRIMARY KEY, target TEXT, created_at REAL, expires_at REAL, sealed TEXT);
 CREATE TABLE IF NOT EXISTS profile(
   key TEXT PRIMARY KEY, value TEXT, note TEXT, updated_by TEXT, updated_at REAL);
 CREATE TABLE IF NOT EXISTS evidence(
@@ -63,6 +65,9 @@ CREATE TABLE IF NOT EXISTS resolutions(
 CREATE TABLE IF NOT EXISTS data_register(
   id TEXT PRIMARY KEY, org_id TEXT, category TEXT, purpose TEXT, basis TEXT, retention TEXT, shared_with TEXT,
   collected_at TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS custom_types(
+  id TEXT PRIMARY KEY, org_id TEXT, key TEXT, name TEXT, sensitive INTEGER, pattern TEXT, words TEXT, updated_by TEXT,
+  updated_at REAL);
 CREATE TABLE IF NOT EXISTS policy_profile(
   org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL, PRIMARY KEY(org_id, section));
 CREATE TABLE IF NOT EXISTS policy_history(
@@ -256,6 +261,68 @@ def previous_scan(repo_url, site_url, before, db_label="", scan_type="org", owne
     with _lock:
         row = db().execute(q + " ORDER BY created_at DESC LIMIT 1", args).fetchone()
     return get_scan(row["id"]) if row else None
+
+
+# ---------------------------------------------------------------- row locators: which rows to fix, encrypted, 30 days
+LOCATOR_DAYS = 30
+
+
+def locators_on() -> bool:
+    """Row locators are kept unless DPDP_ROW_LOCATORS=0."""
+    import os
+
+    return os.environ.get("DPDP_ROW_LOCATORS", "1") != "0"
+
+
+def locators_wanted(scan: dict | None) -> bool:
+    """True only for an In-depth scan of one of the organisation's own saved sources, with the feature on. Never for
+    Schema only or Standard, never for an external check, and never for a typed target that is not a saved source."""
+    s = scan or {}
+    return (
+        locators_on() and s.get("scan_mode") == "deep" and s.get("scan_type") != "public" and bool(s.get("source_id"))
+    )
+
+
+def locators_purge():
+    """Delete expired row locators, or all of them when the feature is switched off."""
+    if locators_on():
+        _exec("DELETE FROM row_locators WHERE expires_at<?", (time.time(),))
+    else:
+        _exec("DELETE FROM row_locators", ())
+
+
+def locators_save(scan_id: str, rows: list[dict]):
+    """Keep the primary keys of rows to fix, encrypted with the app's key (see locators_wanted). The previous list of
+    the same source is deleted, also when nothing is left to fix, so only the latest In-depth scan has one."""
+    from . import vault
+
+    locators_purge()
+    row = get_scan(scan_id)
+    if not row or not locators_wanted(row):
+        return
+    target = row["source_id"]
+    _exec("DELETE FROM row_locators WHERE target=?", (target,))
+    if not rows:
+        return
+    now = time.time()
+    _exec(
+        "INSERT OR REPLACE INTO row_locators VALUES(?,?,?,?,?)",
+        (scan_id, target, now, now + LOCATOR_DAYS * 86400, vault.seal(json.dumps(rows))),
+    )
+
+
+def locators_get(scan_id: str) -> tuple[list[dict], float | None]:
+    """(rows to fix, when they expire); ([], None) when there are none, they expired or the key changed."""
+    from . import vault
+
+    locators_purge()
+    row = db().execute("SELECT sealed, expires_at FROM row_locators WHERE scan_id=?", (scan_id,)).fetchone()
+    if not row:
+        return [], None
+    try:
+        return json.loads(vault.open_sealed(row["sealed"])), row["expires_at"]
+    except ValueError:
+        return [], None
 
 
 def add_suppression(fingerprint, rule_id, target_key, reason):
@@ -1089,6 +1156,48 @@ def register_delete(rid: str, actor: str, org_id="default"):
     """Delete a data-register row."""
     _exec("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
     audit(actor, "register.delete", rid, "")
+
+
+def custom_types(org_id="default") -> list[dict]:
+    """The organisation's own data types: name, column names and pattern. Example values are never stored."""
+    rows = db().execute("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,)).fetchall()
+    return [
+        {**dict(r), "sensitive": bool(r["sensitive"]), "words": [w for w in (r["words"] or "").split(",") if w]}
+        for r in rows
+    ]
+
+
+def custom_type_save(rec: dict, actor: str, org_id="default") -> str:
+    """Add one own data type (already validated by datatypes.check_own_type)."""
+    import uuid
+
+    tid = uuid.uuid4().hex[:12]
+    _exec(
+        "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, updated_by, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (
+            tid,
+            org_id,
+            rec["key"],
+            rec["name"],
+            int(rec["sensitive"]),
+            rec["pattern"],
+            ",".join(rec["words"]),
+            actor,
+            time.time(),
+        ),
+    )
+    audit(actor, "datatype.add", tid, rec["name"])
+    return tid
+
+
+def custom_type_delete(tid: str, actor: str, org_id="default"):
+    """Remove one own data type, and its line in the data register."""
+    row = db().execute("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
+    if row:
+        _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
+        _exec("DELETE FROM data_register WHERE category=? AND org_id=?", (row["key"], org_id))
+        audit(actor, "datatype.delete", tid, row["name"])
 
 
 # ---------------------------------------------------------------- policy profile (brief §9)

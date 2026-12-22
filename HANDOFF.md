@@ -3,6 +3,37 @@
 The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
 them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
 
+## Handover: personal-data detection, branch `feat/pii-complete` (pushed, not merged)
+
+Built from `DPDP-PII-detection-brief.md`, parts A to G and I, one commit each. Part H (optional local AI) is not built: it
+needs the owner's approval for a model download. The full list is in `CHANGELOG.md` under Unreleased.
+
+| Part | What | Where |
+|---|---|---|
+| A | Each column is judged by the protection its type needs (tiers A, B, C) and the kind of table it is in | `protection.py`, `dictionaries/protection.yaml` |
+| B | A type may fail a check only after its look-alikes gave no false alarm | `bench/entity_corpus.py`, `identifiers.proven` in `code_patterns.yaml` |
+| C | Hindi names, birth dates, bank accounts, names in text, the organisation's own types | `datatypes.py`, `gazetteer.py`, `dictionaries/columns.yaml` |
+| D | Links to a person (up to 3), column statistics, identifying combinations | `scanners/linkage.py` |
+| E | Random samples, exact counts by the database, JSON fields, stored files | `scanners/sampling.py`, `scanners/jsonwalk.py` |
+| F | Rows to fix: primary keys, encrypted, 30 days, from In-depth scans of an organisation source only; `DPDP_ROW_LOCATORS=0` turns it off | `storage.locators_wanted` (the one rule), `scanners/rowlocators.py`, `/scan/{id}/fix-list.csv` |
+| G | The same list of types for code and website forms | `datatypes.CodeClassifier`, `datatypes.field_type` |
+| I | Coverage box, how each type is found, DPDP controls table | `report.coverage_box`, `datatypes.catalogue` |
+
+Rules for the next change: a type goes into `identifiers.proven` only with 50 or more look-alikes at 0 false alarms over
+several random sets; row locators never enter the report dictionary; `found_by` in `protection.yaml` is what the page, the
+report and the documentation say, so change it with the recogniser.
+
+`main` (v5 forms and docs, `3b5a4d8`) was merged into this branch on 22 Dec 2026. The protection settings are now step 8 of the Policy profile
+questionnaire, "Protection by data type" (`policy._protection_step`): the types, defaults and choices come from the rule
+pack, answers are stored as `tier_<TYPE>`, and only choices stricter than the default are kept.
+
+### Decisions and checks for the owner
+1. UIDAI's site could not be opened from the build machine, so nothing cites UIDAI. Someone should read its rules on storing
+   Aadhaar numbers before a citation is added.
+2. A hashed Aadhaar number gives Needs review, not Passed: 12 digits are few enough to guess back from a plain hash.
+3. The tiers are this product's reading of "appropriate" in Rule 6(1)(a). Have counsel confirm them.
+4. Windows: the full tests, ruff, mypy and the app were not run on the laptop. Use the regression prompt in the brief.
+
 ## Handover: 2026-12-22, product v4 and v5 on `main`
 
 `main` has v4 (`1195721`) and v5 (`8ddec04`), both merged with the owner's approval after the full suite passed (535
@@ -30,9 +61,8 @@ scan works stage by stage is in [docs/user/how-it-works.md](docs/user/how-it-wor
   negative fails as planted), website, code and database scans, every page and every export.
 
 ### In progress elsewhere
-- **`feat/pii-complete`** (another agent): complete personal-data detection, from the brief
-  `DPDP-PII-detection-brief.md`. It must bring in the latest `main` and move its "Protection policy" settings into a
-  questionnaire step in `policy.py` `STEPS`. It asks the owner before merging.
+- **`feat/pii-complete`**: complete personal-data detection. It has brought in the latest `main` and moved its protection
+  settings into a questionnaire step (see the section above). It asks the owner before merging.
 
 ### Not done / next (priority order)
 1. Merge or close the Dependabot pull requests (#9 to #16), each after the full suite.
@@ -42,9 +72,8 @@ scan works stage by stage is in [docs/user/how-it-works.md](docs/user/how-it-wor
 5. Bot-challenge pages counted as a one-page scan (see the 2026-12-20 handover).
 
 ### Decisions waiting for the owner
-1. A readable phone number in an application table fails today as critical; the PII brief proposes protection tiers
-   (phone readable allowed in application tables, failed in logs). It changes benchmark expectations, so it needs the
-   owner's decision.
+1. A readable phone number in an application table fails on `main` as critical. `feat/pii-complete` builds the protection
+   tiers of the owner's brief (readable allowed in application tables, failed in logs), so this is decided by merging it.
 2. Legal review of the duty mapping by a DPDP lawyer (status "text-verified").
 
 ### Warnings

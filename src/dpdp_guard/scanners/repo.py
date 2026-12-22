@@ -12,14 +12,14 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import urlparse
 
 from .. import rulepack
 from ..masking import mask_text, mask_value
 from ..points import digest
-from ..validators import find_identifiers
+from ..validators import in_code_line
 from . import syntax
 
 SRC_EXT = {
@@ -572,6 +572,23 @@ def _file_rules():
     return pat, Classifier(rp["pii"])
 
 
+@lru_cache(maxsize=8)
+def _names_in_code(own: str = "[]"):
+    """(extra names, the organisation's own names, log names, own patterns) for source code. own: its types as JSON."""
+    from .. import datatypes, protection
+
+    custom, main = json.loads(own), _file_rules()[1]
+    extra, mine = datatypes.CodeClassifier(), datatypes.CodeClassifier(custom, built_in=False)
+
+    def in_log(name):
+        """The type of a name that must not reach a log: every tier, except those a log may hold (an IP address)."""
+        c = main.classify(name) or extra.classify(name)
+        return None if c and (protection.types().get(c) or {}).get("logs_ok") else c
+
+    own_patterns = {k: partial(datatypes.own_match, rx) for k, rx in datatypes.own_patterns(custom).items()}
+    return extra, mine, in_log, own_patterns
+
+
 def _workers(n_files: int) -> int:
     """Worker processes for reading n files: DPDP_REPO_WORKERS (default: up to 4 processor cores; 1 switches it off)."""
     if n_files < PARALLEL_MIN:
@@ -596,7 +613,7 @@ def _worker_env() -> dict:
     return {**os.environ, "PYTHONPATH": os.pathsep.join([here, *rest])}
 
 
-def _file_results(root: Path, files: list[Path], notes: list | None = None):
+def _file_results(root: Path, files: list[Path], notes: list | None = None, own: str = "[]"):
     """(path, result) for each file, in file order. A big checkout is read by worker processes; each result is plain
     data, so the scan's findings are identical either way. Unstarted work is cancelled when the reader stops early.
 
@@ -605,7 +622,7 @@ def _file_results(root: Path, files: list[Path], notes: list | None = None):
     workers = _workers(len(files))
     if workers < 2:
         for p in files:
-            yield p, _analyse_file(root, p)
+            yield p, _analyse_file(root, p, own)
         return
     # Separate `python -m` worker processes rather than multiprocessing: on Windows multiprocessing re-runs the
     # calling script in every worker. Worker k reads files k, k+W, k+2W...; reading the workers in turn restores
@@ -634,7 +651,9 @@ def _file_results(root: Path, files: list[Path], notes: list | None = None):
                     env=env,
                 )
                 assert proc.stdin is not None
-                proc.stdin.write(json.dumps({"root": str(root), "files": [str(p) for p in files[k::workers]]}))
+                proc.stdin.write(
+                    json.dumps({"root": str(root), "own": own, "files": [str(p) for p in files[k::workers]]})
+                )
                 proc.stdin.close()
             except (OSError, ValueError):  # could not start, or it exited before taking its work
                 give_up(k)
@@ -654,7 +673,7 @@ def _file_results(root: Path, files: list[Path], notes: list | None = None):
                     give_up(k)
             if not got or (res and "error" in res and "path" not in res):
                 # read here: a file the worker could not analyse then fails or succeeds exactly as a serial read would
-                res = _analyse_file(root, p)
+                res = _analyse_file(root, p, own)
             yield p, res
     finally:
         for proc in procs:  # stops unfinished work when the reader stops early (time limit) or fails
@@ -667,10 +686,11 @@ def _file_results(root: Path, files: list[Path], notes: list | None = None):
                 proc.stdout.close()
 
 
-def _analyse_file(root: Path, p: Path) -> dict | None:
+def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     """Everything one file contributes to a repository scan, in reading order; None if it cannot be read.
     Runs in the scan's process or in a worker process. Identifier values are masked here and never returned."""
     pat, clf = _file_rules()
+    extra, mine, in_log, own_patterns = _names_in_code(own)
     rel = p.relative_to(root).as_posix()
     try:
         lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
@@ -681,6 +701,8 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
     rel = _location(rel)
     adds, found_at, routes, flows = [], {}, [], []
     inventory: dict = {}
+    more: dict = {}  # names only the shared list knows, and own types: listed, they never switch a check on
+    values: dict = {}  # identifiers of other types written into the code: listed only
     parsed: dict = {}
     framework_at = None
     checked_lines = 0
@@ -692,7 +714,7 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
     py_ast = False
     tree = None
     if is_code and syntax.supported(p.suffix):
-        tree = syntax.analyse(p.suffix, "\n".join(lines), clf.classify)
+        tree = syntax.analyse(p.suffix, "\n".join(lines), clf.classify, in_log)
         lang = tree["language"]
         parsed[lang] = parsed.get(lang, 0) + 1
         for h in tree["logs"]:
@@ -723,7 +745,7 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
     if p.suffix.lower() == ".py":
-        hits, py_ast = python_log_findings("\n".join(lines), clf.classify)
+        hits, py_ast = python_log_findings("\n".join(lines), in_log)
         parsed["python"] = parsed.get("python", 0) + int(py_ast)
         parsed["python_failed"] = parsed.get("python_failed", 0) + int(not py_ast)
         for ln, lcats in hits:
@@ -764,7 +786,9 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
                 c = clf.classify(tok)
                 if c:
                     cats.add(c)
-                    inv = inventory.setdefault(c, [0, set()])
+                other = None if c else mine.classify(tok) or extra.classify(tok)
+                if c or other:
+                    inv = (inventory if c else more).setdefault(c or other, [0, set()])
                     inv[0] += 1
                     inv[1].add(_location(tok))
         ev = {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"}
@@ -773,7 +797,7 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
             while stmt.count("(") > stmt.count(")") and j < len(lines) and j < i + 6:
                 stmt += " " + lines[j].strip()
                 j += 1
-            lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := clf.classify(t))}
+            lcats = {c for t in set(TOKEN.findall(code_only(stmt))) if (c := in_log(t))}
             if lcats:
                 add(
                     "CODE-SEC-002",
@@ -786,7 +810,13 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
                 )
         if tree is None and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
             add("CODE-SEC-004", ev)
-        for cat, val in find_identifiers(line):
+        reported, listed = in_code_line(line, TOKEN.findall(line))
+        if own_patterns and is_code:
+            texts = [m.group(2) for m in STRING.finditer(line)]
+            listed += [k for k, matches in own_patterns.items() if any(matches(t) for t in texts)]
+        for cat in listed if not sample else ():
+            values.setdefault(cat, []).append(f"{rel}:{i}")
+        for cat, val in reported:
             add(
                 "CODE-SEC-001",
                 {
@@ -810,6 +840,8 @@ def _analyse_file(root: Path, p: Path) -> dict | None:
         adds=adds,
         found=found_at,
         inventory={c: (n, sorted(fields)) for c, (n, fields) in inventory.items()},
+        more={c: (n, sorted(fields)) for c, (n, fields) in more.items()},
+        values=values,
         routes=routes,
         framework_at=framework_at,
         flows=flows,
@@ -824,23 +856,27 @@ def scan_path(
     time_budget_s: int | None = None,
     only: set[str] | None = None,
     name_hint: str = "",
+    own_types: list | None = None,
 ) -> dict:
-    """Scan a local folder and return the repository results."""
+    """Scan a local folder and return the repository results. own_types: the organisation's own data types."""
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
     # Gitleaks runs beside the file analysis and gets the same share of the time: both stop at the deadline.
     with ThreadPoolExecutor(max_workers=1) as pool:
         secrets = pool.submit(run_gitleaks, root, timeout_s=min(300, time_budget_s or 300))
-        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint)
+        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types)
 
 
-def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint=""):
+def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None):
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
     meta = rp["pii"]["categories"]
 
     signals = defaultdict(list)
     inventory = defaultdict(lambda: {"count": 0, "files": set(), "fields": set()})
+    more = defaultdict(lambda: {"count": 0, "files": set(), "fields": set()})
+    values = defaultdict(list)
+    own = json.dumps(own_types or [], sort_keys=True)
     found = defaultdict(bool)  # codebase-level pattern presence
     found_at = {}  # where each control indicator was first seen: "file:line" (evidence for a pass)
     route_ctx = []  # text near route definitions
@@ -884,7 +920,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     timed_out = False
     next_update = t0
     worker_notes: list[str] = []
-    with closing(_file_results(root, selected, worker_notes)) as results:
+    with closing(_file_results(root, selected, worker_notes, own)) as results:
         for index, (_p, res) in enumerate(results, 1):
             now = time.monotonic()
             if time_budget_s and now - t0 > time_budget_s:
@@ -910,12 +946,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 if not found[k]:
                     found[k] = True
                     found_at[k] = at
-            for c, (n, fields) in res["inventory"].items():
-                inv = inventory[c]
-                inv["count"] += n
-                inv["fields"].update(fields)
-                if len(inv["files"]) < 5:
-                    inv["files"].add(rel)
+            for part, whole in ((res["inventory"], inventory), (res["more"], more)):
+                for c, (n, fields) in part.items():
+                    inv = whole[c]
+                    inv["count"] += n
+                    inv["fields"].update(fields)
+                    if len(inv["files"]) < 5:
+                        inv["files"].add(rel)
+            for c, places in res["values"].items():
+                values[c] += places
             for text, at in res["routes"]:
                 route_ctx.append(text)
                 route_at.append(at)
@@ -1050,6 +1089,13 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 skipped.add(rule)
                 na_reasons[rule] = why
 
+    for c, v in more.items():  # added only now: these names never decide whether a check applies
+        inventory[c]["count"] += v["count"]
+        inventory[c]["fields"] |= v["fields"]
+        inventory[c]["files"] = set(sorted(inventory[c]["files"] | v["files"])[:5])
+    from ..datatypes import categories
+
+    meta = categories(own_types or [])
     inv_list = [
         {
             "category": c,
@@ -1118,6 +1164,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         "errors": errors,
         "inventory": {
             "pii_fields": inv_list,
+            "values": [  # types and places only: the values are never kept
+                {"category": c, "label": meta[c]["label"], "count": len(at), "where": at[:5]}
+                for c, at in sorted(values.items())
+            ],
             "sdks": sdks,
             "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300],
         },
@@ -1166,6 +1216,7 @@ def scan_repo(
     max_files: int | None = None,
     time_budget_s: int | None = None,
     changed_since: str | None = None,
+    own_types: list | None = None,
 ) -> dict:
     """Clone and scan a repository, then delete the checkout."""
     only = None
@@ -1202,7 +1253,7 @@ def scan_repo(
         progress("Reading code files")
         name = urlparse(url).path.rstrip("/").removesuffix(".git").split("/")[-1] if "://" in url else Path(url).name
         left = max(5, int(time_budget_s - (time.monotonic() - started))) if time_budget_s else None
-        result = scan_path(Path(dest), progress, max_files, left, only, name)
+        result = scan_path(Path(dest), progress, max_files, left, only, name, own_types)
         if only is not None:
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
             result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase

@@ -1,0 +1,71 @@
+# Required protection for each type of personal data (part A of the personal-data brief).
+#
+#   A  never stored readable   Aadhaar, full card number, password or OTP, biometric
+#   B  protect                 PAN, passport, voter ID, driving licence, bank account, UPI, health, child data
+#   C  allowed with controls   name, email, phone, address, date of birth, gender, location, device ID: readable is
+#                              fine in application tables, never in logs, analytics or a non-production copy
+#
+# The Act does not list protections by type. Rule 6(1)(a) asks for "appropriate data security measures, such as securing
+# of personal data through encryption, obfuscation, masking or the use of virtual tokens mapped to that personal data".
+# The tier is this product's reading of "appropriate" for each type; the organisation can only make it stricter
+# (Policy profile > Protection by data type). Every legal reference here was read in the official text.
+tiers:
+  A: {label: Never readable, severity: CRITICAL, required: "Token, masked or encrypted", rank: 3}
+  B: {label: Protect, severity: MAJOR, required: "Encrypted, masked or tokenised", rank: 2}
+  C: {label: Allowed with access controls, severity: "", required: "Readable is fine in application tables, not in logs, analytics or test copies", rank: 1}
+law: [s.8(5), Rule 6(1)(a)]
+types:
+  AADHAAR:         {tier: A, required: "Vault token, masked or encrypted (a hash is not enough)", weak: [hashed]}
+  CARD:            {tier: A, required: "Token or last 4 digits only", sector: "RBI (Digital Payments: Card-based transaction) Directions, 2026, para N"}
+  CREDENTIAL:      {tier: A, required: "Slow salted hash (never readable)"}
+  BIOMETRIC:       {tier: A, required: "Encrypted template or token"}
+  PAN:             {tier: B}
+  PASSPORT:        {tier: B}
+  VOTER_ID:        {tier: B}
+  DRIVING_LICENSE: {tier: B}
+  GOV_ID:          {tier: B}
+  BANK:            {tier: B}
+  UPI:             {tier: B}
+  HEALTH:          {tier: B}
+  CHILD:           {tier: B}
+  NAME:            {tier: C}
+  EMAIL:           {tier: C}
+  PHONE:           {tier: C}
+  ADDRESS:         {tier: C}
+  DOB:             {tier: C}
+  GENDER:          {tier: C}
+  LOCATION:        {tier: C}
+  # Rule 6(1)(c) asks for logs that let you detect and investigate access, so an IP address in a log is expected.
+  DEVICE_ID:       {tier: C, logs_ok: true}
+  ISSUED_ID:       {tier: C}
+# What a table is for, read from its name (whole words: "catalog" and "blog_posts" are not logs).
+places:
+  audit: [audit, audits, auditlog, auditlogs, auditing]
+  error: [error, errors, exception, exceptions, diagnostic, diagnostics, errorlog, errorlogs, crash, crashes]
+  log: [log, logs, logging, changelog, applog, applogs, accesslog, accesslogs, eventlog, eventlogs, syslog, trace, traces, debug,
+    journal, history, event, events]
+  analytics: [analytics, metrics, telemetry, clickstream, pageviews, tracking, warehouse, dwh]
+# Ordinary business words too ("events" can be a list of courses): a value that fills the whole cell there needs a person.
+ambiguous_places: [event, events, history, tracking]
+place_label: {app: Application table, log: Log table, audit: Audit table, error: Error table, analytics: Analytics table}
+# How a value of each type is recognised (shown on the report, the DPDP controls page and in the documentation).
+# checksum: the number carries a check digit; format: a public format; context: the format counts only with the right
+# column or field name; list: a small offline list, never proof. A type that is missing here is known by name only.
+found_by:
+  AADHAAR: {how: checksum, text: "12 digits with the Verhoeff check digit"}
+  CARD: {how: checksum, text: "Card number ranges with the Luhn check digit"}
+  PAN: {how: format, text: "PAN format with a valid holder type"}
+  PASSPORT: {how: context, text: "Passport format next to a passport word"}
+  VOTER_ID: {how: context, text: "EPIC format next to a voter word"}
+  DRIVING_LICENSE: {how: context, text: "State code, year and number next to a licence word"}
+  BANK: {how: context, text: "9 to 18 digits next to an IFSC or bank word; IBAN by its check digits"}
+  UPI: {how: format, text: "Name @ a known UPI handle"}
+  HEALTH: {how: context, text: "14-digit ABHA number next to an ABHA word; other health data by name"}
+  PHONE: {how: format, text: "Indian numbering plan (phonenumbers library)"}
+  EMAIL: {how: format, text: "Email format; shared mailboxes and example domains are not counted"}
+  DOB: {how: context, text: "A date or age from 0 to 120 in a birth-date or age column"}
+  LOCATION: {how: context, text: "Latitude and longitude pair next to a location word"}
+  DEVICE_ID: {how: context, text: "IMEI by its check digit, MAC address, IP address next to a device word"}
+  NAME: {how: list, text: "Offline list of Indian names: needs review, never proof"}
+  ADDRESS: {how: list, text: "PIN code with an address word or an Indian place: needs review, never proof"}
+how_label: {checksum: Checksum, format: Format, context: Format and context, list: Offline name and place list}
