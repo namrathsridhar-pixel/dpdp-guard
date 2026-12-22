@@ -48,3 +48,9 @@ def findings(r, rule):
 
 def dumped(r) -> str:
     return json.dumps(r, default=str)
+
+
+# The same small service in JavaScript
+JS_APP = """const express = require('express'); const app = express();
+app.get('/orders', (req, res) => { const email = req.query.email; const aadhaarNumber = req.query.aadhaar; res.json({}); });
+"""

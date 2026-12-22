@@ -28,6 +28,10 @@ SRC_EXT = {
     ".kt",
     ".js",
     ".jsx",
+    ".mjs",
+    ".cjs",
+    ".vue",
+    ".svelte",
     ".ts",
     ".tsx",
     ".go",
@@ -368,6 +372,32 @@ def _names_in_strings(line: str) -> set[str]:
         elif _SQL_TEXT.search(text):
             out.update(TOKEN.findall(text))
     return out
+
+
+_SCRIPT_OPEN = re.compile(r"<script\b([^>]*)>", re.I)
+
+
+def _script_part(lines: list[str], suffix: str) -> tuple[str, str] | None:
+    """(".js" or ".ts", text) for the <script> parts of a .vue or .svelte file, other lines left blank so line
+    numbers stay right; None for other files or when no script is there."""
+    if suffix.lower() not in (".vue", ".svelte"):
+        return None
+    text = "\n".join(lines)
+    keep = [" " * len(x) for x in lines]
+    lang = ".js"
+    found = False
+    for m in _SCRIPT_OPEN.finditer(text):
+        end = text.find("</script>", m.end())
+        end = len(text) if end < 0 else end
+        if re.search(r"lang\s*=\s*[\"']ts", m.group(1)):
+            lang = ".ts"
+        start_line = text.count("\n", 0, m.end())
+        body = text[m.end() : end].split("\n")
+        for k, part in enumerate(body):
+            if start_line + k < len(keep):
+                keep[start_line + k] = (" " * (m.end() - text.rfind("\n", 0, m.end()) - 1) if k == 0 else "") + part
+        found = True
+    return (lang, "\n".join(keep)) if found else None
 
 
 def code_only(line: str) -> str:
@@ -769,6 +799,61 @@ ROUTE_DOES = {
 }
 
 
+# Languages whose code is read line by line only: logging, third-party and hashing checks cannot pass there (A1, 10.9)
+UNPARSED = {
+    ".php": "PHP",
+    ".rb": "Ruby",
+    ".cs": "C#",
+    ".kt": "Kotlin",
+    ".kts": "Kotlin",
+    ".scala": "Scala",
+    ".swift": "Swift",
+    ".dart": "Dart",
+}
+FLOW_CHECKS = (
+    ("CODE-SEC-002", "logging calls"),
+    ("CODE-TP-002", "calls to other companies"),
+    ("CODE-SEC-004", "weak hashing"),
+)
+# Sentry for Python (A1, 10.10): from SDK 3 send_default_pii is gone and data_collection replaces it, with wider defaults
+_SENTRY_PIN = re.compile(
+    r"sentry[-_]sdk(?:\[[^\]]*\])?[\"']?\s*(?:=\s*[\"'{][^\n]*?)?(===?|>=|~=|\^|~)\s*v?(\d+)", re.I
+)
+_SENTRY_LOCK = re.compile(r'name\s*=\s*"sentry-sdk"\s*\n\s*version\s*=\s*"(\d+)', re.I)
+SENTRY_FILES = (
+    "requirements*.txt",
+    "pyproject.toml",
+    "Pipfile",
+    "Pipfile.lock",
+    "poetry.lock",
+    "setup.py",
+    "setup.cfg",
+)
+
+
+def _sentry_major(root: Path) -> int | None:
+    """The Sentry Python SDK's major version from the repository's pins, or None when it cannot be known.
+    ">=2" could install 3, so only ">=" 3 or more counts; "==", "~=", "^" and lock files give the version."""
+    found = set()
+    for pattern in SENTRY_FILES:
+        for f in [*root.glob(pattern), *root.glob(f"*/{pattern}")][:20]:
+            try:
+                text = f.read_text(encoding="utf-8", errors="ignore")[:500_000]
+            except OSError:
+                continue
+            for m in _SENTRY_LOCK.finditer(text):
+                found.add(int(m.group(1)))
+            for m in _SENTRY_PIN.finditer(text):
+                major = int(m.group(2))
+                if m.group(1) != ">=" or major >= 3:
+                    found.add(major)
+    return found.pop() if len(found) == 1 else None
+
+
+def _count(n: int, what: str) -> str:
+    return f"{n} {what} file{'s' if n != 1 else ''}"
+
+
 def _span(days: int) -> str:
     if days >= 100_000:
         return "no time limit"
@@ -913,6 +998,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     sample = is_sample(rel)  # tests, mocks, fixtures, examples, docs: no inventory, controls or routes from here
     rel = _location(rel)
     adds, found_at, routes, flows = [], {}, [], []
+    sentry: list = []  # Python sentry_sdk.init calls and the settings they pass
     inventory: dict = {}
     more: dict = {}  # names only the shared list knows, and own types: listed, they never switch a check on
     values: dict = {}  # identifiers of other types written into the code: listed only
@@ -929,17 +1015,22 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     py_ast = False
     tree = None
-    if is_code and syntax.supported(p.suffix):
+    script = _script_part(lines, p.suffix)  # .vue and .svelte: the <script> part, read as JavaScript or TypeScript
+    if script:
+        tree = syntax.analyse(script[0], script[1], clf.classify, in_log)
+    elif is_code and syntax.supported(p.suffix):
         tree = syntax.analyse(p.suffix, "\n".join(lines), clf.classify, in_log)
+    if tree is not None:
         lang = tree["language"]
         parsed[lang] = parsed.get(lang, 0) + 1
         for h in tree["logs"]:
+            what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h.get("whole") or ()) + ")"
             add(
                 "CODE-SEC-002",
                 {
                     "file": rel,
                     "line": h["line"],
-                    "snippet": "Logging call passes " + ", ".join(h["categories"]) + " (syntax tree)",
+                    "snippet": f"Logging call passes {what} (syntax tree)",
                     "categories": h["categories"],
                 },
             )
@@ -961,32 +1052,43 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
     if p.suffix.lower() == ".py":
-        hits, py_ast = python_log_findings("\n".join(lines), in_log)
+        py = syntax.python_analysis("\n".join(lines), clf.classify, in_log)
+        py_ast = py is not None
         parsed["python"] = parsed.get("python", 0) + int(py_ast)
         parsed["python_failed"] = parsed.get("python_failed", 0) + int(not py_ast)
-        for ln, lcats in hits:
+        for h in (py or {}).get("logs", ()):
+            what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h["whole"]) + ")"
             add(
                 "CODE-SEC-002",
                 {
                     "file": rel,
-                    "line": ln,
-                    "snippet": "Logging call passes " + ", ".join(lcats) + " (syntax tree)",
-                    "categories": lcats,
+                    "line": h["line"],
+                    "snippet": f"Logging call passes {what} (syntax tree)",
+                    "categories": h["categories"],
+                    **(
+                        {
+                            "reason": f"A whole record ({', '.join(h['whole'])}) is written to a log; it may hold personal data."
+                        }
+                        if not h["categories"]
+                        else {}
+                    ),
                 },
             )
-            flows.append(
-                {
-                    "line": ln,
-                    "field": lcats[0].lower(),
-                    "category": lcats[0],
-                    "sink": "log",
-                    "call": "logging",
-                    "file": rel,
-                    "_sample": sample,
-                }
-            )
-        for f in syntax.python_flows("\n".join(lines), clf.classify):
+        for f in (py or {}).get("flows", ()):
             flows.append({**f, "file": rel, "_sample": sample})
+        for h in (py or {}).get("hashes", ()):
+            if h["password"] or h["categories"]:
+                add(
+                    "CODE-SEC-004",
+                    {
+                        "file": rel,
+                        "line": h["line"],
+                        "categories": h["categories"],
+                        "snippet": f"{h['callee']} on {'a password' if h['direct'] else 'personal data'} (syntax tree)",
+                    },
+                )
+        if not sample:
+            sentry += [{**x, "file": rel} for x in (py or {}).get("sentry", ())]
     for i, line in enumerate(lines, 1):
         if len(line) > 1000:
             continue
@@ -1036,7 +1138,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                         "categories": sorted(lcats),
                     },
                 )
-        if tree is None and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
+        if tree is None and not py_ast and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
             add("CODE-SEC-004", ev)
         reported, listed = in_code_line(line, TOKEN.findall(line))
         if own_patterns and is_code:
@@ -1069,6 +1171,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         adds=adds,
         found=found_at,
         controls={k: v for k, v in controls.items() if v},
+        sentry=sentry,
         inventory={c: (n, sorted(fields)) for c, (n, fields) in inventory.items()},
         more={c: (n, sorted(fields)) for c, (n, fields) in more.items()},
         values=values,
@@ -1145,6 +1248,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 live.emit(rule, f"{evidence.get('file')}:{evidence.get('line')}", "code")
 
     framework_at = None  # first route-framework location outside test and sample files
+    unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
+    sentry_hits: list = []
 
     selected, over_limit = select_files(root, max_files, only)
     t0 = time.monotonic()
@@ -1195,6 +1300,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 found["routes"] = True
             framework_at = framework_at or res["framework_at"]
             flows += res["flows"]
+            sentry_hits += res.get("sentry", [])
+            if not res["sample"] and (lang := UNPARSED.get(Path(res["path"]).suffix.lower())):
+                unparsed[lang] += 1
 
     seen_flow = set()
     # test code does not show how production data moves
@@ -1209,6 +1317,30 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             add("CODE-TP-002", {**where, "snippet": f"{f['field']} → {f['call']} (third-party)"})
         elif f["sink"] == "storage":
             add("CODE-INV-001", {**where, "snippet": f"{f['field']} → {f['call']} (storage)"})
+
+    sentry_note = None
+    if sentry_hits:
+        major = _sentry_major(root)
+        h = sentry_hits[0]
+        if major is None:
+            sentry_note = (
+                f"Sentry is set up at {h['file']}:{h['line']}, but its version could not be read, "
+                "so what it sends about people is not known."
+            )
+        for h in sentry_hits[:3]:
+            reason = None
+            if major is not None and major >= 3 and not h["data_collection"]:
+                reason = (
+                    f"Sentry SDK {major} is set up at {h['file']}:{h['line']} without a data_collection setting; "
+                    "from version 3 it sends details about users by default."
+                )
+            elif major is not None and major < 3 and h["send_default_pii"]:
+                reason = (
+                    f"Sentry is set up at {h['file']}:{h['line']} with send_default_pii=True, so it sends details "
+                    "about users such as IP addresses and user IDs."
+                )
+            if reason:
+                add("CODE-TP-002", {"file": h["file"], "line": h["line"], "snippet": reason, "reason": reason})
 
     # Gitleaks (OSS) for secrets
     skipped = set()
@@ -1452,6 +1584,21 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             f"No personal-data field reaches a third-party SDK or API call in {tree_files} files read by syntax tree"
             + apart("CODE-TP-002")
         )
+    # What the scan could not read or follow is never a pass (stage A1, contract): one sentence per check
+    unproven = {}
+    if unparsed or parsed["python_failed"]:
+        parts = [_count(n, lang) for lang, n in sorted(unparsed.items())]
+        if parsed["python_failed"]:
+            parts.append(_count(parsed["python_failed"], "Python") + " that could not be parsed")
+        total = sum(unparsed.values()) + parsed["python_failed"]
+        listing = " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
+        for rule, what in FLOW_CHECKS:
+            if not signals.get(rule):
+                executed.pop(rule, None)
+                unproven[rule] = f"{listing} {'were' if total != 1 else 'was'} not read for {what}."
+    if sentry_note and not signals.get("CODE-TP-002"):
+        executed.pop("CODE-TP-002", None)
+        unproven["CODE-TP-002"] = sentry_note
     if leaks is not None and not signals.get("CODE-SEC-003") and files_scanned:
         executed["CODE-SEC-003"] = (
             "Gitleaks completed on the working tree without a match"
@@ -1462,6 +1609,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         "executed": executed,
         "inapplicable": skipped - {"CODE-SEC-003"},
         "inapplicable_reasons": na_reasons,
+        "unproven": unproven,
         "signals": [s for v in signals.values() for s in v],
         "sample_signals": [s for v in sample_signals.values() for s in v],
         "skipped": skipped | unread,

@@ -212,6 +212,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     src = text.encode("utf-8", "ignore")
     tree = p.parse(src)
     out = {"language": lang, "logs": [], "hashes": [], "routes": [], "flows": [], "errors": tree.root_node.has_error}
+    sdk_objs, http_objs, consts, taint, wtaint = _js_bindings(src, tree, lang)
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
@@ -233,12 +234,15 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             continue
         if node.type not in CALLS:
             continue
-        callee = _callee(src, node)
+        callee = re.sub(r"^(window|globalThis|self|this)\.", "", _callee(src, node))
         last = callee.split(".")[-1]
+        head = callee.split(".")[0]
         obj = callee.rsplit(".", 1)[0] if "." in callee else ""
         args = _args(node)
-        if (lang in ("javascript", "typescript", "tsx") and ROUTE_JS.search(callee)) or (
-            lang == "go" and ROUTE_GO.search(callee)
+        if (
+            head not in http_objs
+            and (lang in ("javascript", "typescript", "tsx") and ROUTE_JS.search(callee))
+            or (lang == "go" and ROUTE_GO.search(callee))
         ):
             path = _first_string(src, args)
             if path is not None and path.startswith("/"):
@@ -254,6 +258,9 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         ) or callee in ("print", "println")
         if WEAK.search(callee):
             first = (_first_string(src, args) or "").lower()
+            if not first and args is not None and args.named_children and args.named_children[0].type == "identifier":
+                first = consts.get(_text(src, args.named_children[0]), "").lower()  # const ALG = 'md5'
+            first = first.replace("-", "") if first in ("sha-1",) else first
             if not callee.endswith(("createHash", "getInstance")) or first in ("md5", "sha1", "sha-1"):
                 operands = _names(src, args, [])
                 chain = node.parent  # crypto.createHash('md5').update(password): the hashed data is in .update()
@@ -280,21 +287,31 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             continue
         if args is None:
             continue
-        sink = (
-            "log"
-            if is_log
-            else ("third-party" if THIRD_PARTY.search(callee) else ("storage" if STORAGE.search(callee) else None))
+        third = (
+            bool(THIRD_PARTY.search(callee)) or head in sdk_objs or head in http_objs or bool(SDK_GLOBAL.match(head))
         )
+        if third and head not in sdk_objs and head not in http_objs:
+            url = _first_string(src, args)
+            if url is not None and url.startswith(("/", "./", "../")):
+                third = False  # the app's own address, not another company
+        sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(callee) else None))
         if not sink:
             continue
         kind = in_log if sink == "log" else classify
-        cats, fields = _classify(_names(src, args, []), kind)
-        if not cats:
+        got = _names(src, args, [])
+        got += [t for n in got for t in taint.get(n, [])]
+        cats, fields = _classify(got, kind)
+        whole = [] if sink == "storage" else _wholes(src, args, wtaint)
+        if not cats and not whole:
             continue
         if sink == "log":
-            out["logs"].append({"line": line, "categories": cats})
+            out["logs"].append({"line": line, "categories": cats, "whole": sorted(set(whole))[:3]})
         for f in sorted(set(fields))[:4]:
             out["flows"].append({"line": line, "field": f, "category": kind(f), "sink": sink, "call": callee[:60]})
+        for w in sorted(set(whole))[:2]:
+            out["flows"].append(
+                {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": callee[:60]}
+            )
     return out
 
 
@@ -353,3 +370,407 @@ def python_flows(source: str, classify) -> list[dict]:
         for f in sorted(set(fields))[:4]:
             out.append({"line": node.lineno, "field": f, "category": classify(f), "sink": sink, "call": callee[:60]})
     return out
+
+
+# ---------------------------------------------------------------- shared rules for following data (stage A1, row 8)
+SANITIZER_WORDS = {
+    "mask", "masked", "redact", "redacted", "hash", "hashed", "encrypt", "encrypted", "anonymise", "anonymize",
+    "anonymised", "anonymized", "pseudonymise", "pseudonymize", "pseudonymous", "pseudonym", "tokenise", "tokenize",
+    "tokenised", "tokenized", "obfuscate", "scrub", "sanitize", "sanitise", "lastfour", "last4",
+}  # fmt: skip
+SECRET_WORDS = {
+    "pw",
+    "pwd",
+    "pass",
+    "passwd",
+    "password",
+    "passwords",
+    "passphrase",
+    "passcode",
+    "pin",
+    "otp",
+    "secret",
+}
+# A whole record about a person, or a whole request body, reaching a log or another company (Needs Review)
+PERSON_OBJECT = re.compile(
+    r"^(user|users|customer|customers|member|members|patient|patients|student|students|employee|employees|profile|"
+    r"account|person|people|applicant|applicants|subscriber|lead|candidate|borrower|guest|visitor|citizen|"
+    r"beneficiary|guardian|current_user|currentuser|me)$",
+    re.I,
+)
+WHOLE_REQUEST = re.compile(
+    r"^(request|req|ctx\.request|self\.request|flask\.request)\.(json|data|form|POST|GET|body|args|values|query|params|"
+    r"query_params)$"
+)
+WHOLE_CALL = {"to_dict", "dict", "model_dump", "as_dict", "asdict", "serialize", "get_json", "toJSON", "vars"}
+SDK_GLOBAL = re.compile(
+    r"^(clevertap|moengage|Moengage|webengage|mixpanel|amplitude|posthog|heap|analytics|gtag|fbq|ttq|snaptr|_hsq|"
+    r"Intercom|FS|LogRocket|hj|braze|appboy|Sentry|dataLayer|branch|AppsFlyer|firebase)$"
+)
+
+
+def _words(name: str) -> set[str]:
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name or "")
+    return {p for p in re.split(r"[^a-z0-9]+", s.lower()) if p}
+
+
+def is_sanitizer(callee: str) -> bool:
+    """A masking or hashing helper, by whole words of its name: mask_email, hashPhone; never rehash_table."""
+    return bool(_words(callee.split(".")[-1]) & SANITIZER_WORDS)
+
+
+def is_secret(name: str) -> bool:
+    return bool(_words(name) & SECRET_WORDS)
+
+
+def _sdk_names() -> list[str]:
+    from .. import rulepack
+
+    return [s["match"].lower().strip("@/") for s in rulepack.load()["sdks"]["sdks"]]
+
+
+# ---------------------------------------------------------------- Python: imports, aliases and simple assignments
+_PY_LOGGER_FACTORY = re.compile(r"(^|\.)(getLogger|get_logger|getChild)$")
+_PY_HTTP_CLIENT = re.compile(
+    r"^(requests\.(Session|session)|httpx\.(Client|AsyncClient)|aiohttp\.ClientSession|urllib3\.PoolManager)$"
+)
+_PY_THIRD_PARTY = re.compile(
+    r"^(urllib\.request\.(urlopen|Request)|http\.client\.\w+|aiohttp\.\w+|urllib3\.\w+|httpx\.\w+)$"
+)
+_PY_WEAK = {
+    "hashlib.md5",
+    "hashlib.sha1",
+    "Crypto.Hash.MD5.new",
+    "Crypto.Hash.SHA1.new",
+    "md5.new",
+    "sha.new",
+    "_md5.md5",
+}
+_PY_LOG_PLAIN = {"print", "pprint.pprint", "sys.stdout.write", "sys.stderr.write"}
+PY_LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
+PY_LOGGER_NAME = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
+
+
+def python_analysis(source: str, classify, in_log=None) -> dict | None:
+    """Logs, flows to other companies and storage, weak hashes and Sentry settings in Python source, following
+    imports (`import requests as rq`, `from requests import post`), simple assignments (a logger, a session, a hash
+    object, a payload or a renamed field built earlier) and whole objects. None when the file does not parse."""
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    in_log = in_log or classify
+    alias: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                alias[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for a in node.names:
+                alias[a.asname or a.name] = f"{node.module}.{a.name}"
+
+    def dotted(fn) -> str:
+        parts = []
+        while True:
+            if isinstance(fn, ast.Attribute):
+                parts.append(fn.attr)
+                fn = fn.value
+            elif isinstance(fn, ast.Call):
+                parts.append("()")
+                fn = fn.func
+            else:
+                break
+        if not isinstance(fn, ast.Name):
+            return ""
+        parts.append(alias.get(fn.id, fn.id))
+        return ".".join(reversed(parts)).replace(".()", "()")
+
+    loggers: set[str] = set()
+    log_funcs: set[str] = set()
+    clients: set[str] = set()
+    weak_objs: set[str] = set()
+    consts: dict[str, str] = {}
+    taint: dict[str, list[str]] = {}
+    whole_taint: set[str] = set()
+
+    def names(node) -> list[str]:
+        """Names whose values reach an expression; anything wrapped by a masking helper is left out."""
+        if node is None:
+            return []
+        if isinstance(node, ast.Call):
+            if is_sanitizer(dotted(node.func) or getattr(node.func, "attr", "")):
+                return []
+            got = [n for a in [*node.args, *[k.value for k in node.keywords]] for n in names(a)]
+            return got + (names(node.func.value) if isinstance(node.func, ast.Attribute) else [])
+        if isinstance(node, ast.Name):
+            return [node.id, *taint.get(node.id, [])]
+        if isinstance(node, ast.Attribute):
+            return [node.attr]
+        if isinstance(node, ast.Subscript):
+            k = node.slice
+            return names(node.value) + ([k.value] if isinstance(k, ast.Constant) and isinstance(k.value, str) else [])
+        if isinstance(node, ast.JoinedStr):
+            return [n for v in node.values if isinstance(v, ast.FormattedValue) for n in names(v.value)]
+        if isinstance(node, ast.FormattedValue):
+            return names(node.value)
+        if isinstance(node, ast.Dict):
+            keys = [k.value for k in node.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)]
+            return keys + [n for v in node.values for n in names(v)]
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return [n for e in node.elts for n in names(e)]
+        if isinstance(node, ast.BinOp):
+            return names(node.left) + names(node.right)
+        if isinstance(node, ast.BoolOp):
+            return [n for v in node.values for n in names(v)]
+        if isinstance(node, ast.IfExp):
+            return names(node.body) + names(node.orelse)
+        if isinstance(node, (ast.Starred, ast.Await)):
+            return names(node.value)
+        return []
+
+    def wholes(node) -> list[str]:
+        """Whole person records and whole request bodies that reach an expression."""
+        if node is None:
+            return []
+        if isinstance(node, ast.Name):
+            return [node.id] if PERSON_OBJECT.match(node.id) or node.id in whole_taint else []
+        if isinstance(node, ast.Attribute):
+            d = dotted(node)
+            return [d] if WHOLE_REQUEST.match(d) or node.attr == "__dict__" else []
+        if isinstance(node, ast.Call):
+            d = dotted(node.func) or getattr(node.func, "attr", "")
+            last = d.split(".")[-1]
+            if is_sanitizer(d):
+                return []
+            if last in WHOLE_CALL:
+                inner = (
+                    node.args[0]
+                    if (not isinstance(node.func, ast.Attribute) and node.args)
+                    else getattr(node.func, "value", None)
+                )
+                if inner is not None and (
+                    wholes(inner) or (isinstance(inner, ast.Name) and PERSON_OBJECT.match(inner.id))
+                ):
+                    return [f"{getattr(inner, 'id', 'record')}.{last}()"]
+                if last == "get_json" and "request" in d:
+                    return [d]
+            return [w for a in [*node.args, *[k.value for k in node.keywords]] for w in wholes(a)]
+        if isinstance(node, ast.Dict):
+            return [w for v in node.values for w in wholes(v)]
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return [w for e in node.elts for w in wholes(e)]
+        if isinstance(node, ast.BoolOp):
+            return [w for v in node.values for w in wholes(v)]
+        if isinstance(node, ast.IfExp):
+            return wholes(node.body) + wholes(node.orelse)
+        if isinstance(node, ast.JoinedStr):
+            return [w for v in node.values if isinstance(v, ast.FormattedValue) for w in wholes(v.value)]
+        return []
+
+    def is_weak_call(call) -> bool:
+        d = dotted(call.func)
+        if d in _PY_WEAK:
+            return True
+        first = call.args[0] if call.args else None
+        alg = first.value if isinstance(first, ast.Constant) else consts.get(getattr(first, "id", ""), "")
+        return d == "hashlib.new" and str(alg).lower().replace("-", "") in ("md5", "sha1")
+
+    def log_target(fn) -> bool:
+        if not isinstance(fn, ast.Attribute) or fn.attr not in PY_LOG_METHODS:
+            return False
+        v = fn.value
+        if isinstance(v, ast.Name):
+            return (
+                v.id in loggers or bool(PY_LOGGER_NAME.search(v.id)) or alias.get(v.id) in ("logging", "loguru.logger")
+            )
+        if isinstance(v, ast.Attribute):
+            return bool(PY_LOGGER_NAME.search(v.attr))
+        if isinstance(v, ast.Call):
+            return bool(_PY_LOGGER_FACTORY.search(dotted(v.func)))
+        return False
+
+    assigns = sorted(
+        (n for n in ast.walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None),
+        key=lambda n: (n.lineno, n.col_offset),
+    )
+    for _ in range(2):  # twice, so a name assigned from another assigned name is followed
+        for n in assigns:
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            tnames = [t.id for t in targets if isinstance(t, ast.Name)]
+            tnames += [t.attr for t in targets if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name)]
+            v = n.value
+            for t in tnames:
+                if isinstance(v, ast.Call) and _PY_LOGGER_FACTORY.search(dotted(v.func)):
+                    loggers.add(t)
+                elif isinstance(v, ast.Call) and _PY_HTTP_CLIENT.match(dotted(v.func)):
+                    clients.add(t)
+                elif isinstance(v, ast.Call) and is_weak_call(v):
+                    weak_objs.add(t)
+                elif isinstance(v, ast.Attribute) and log_target(v):
+                    log_funcs.add(t)
+                elif isinstance(v, ast.Constant) and isinstance(v.value, str):
+                    consts[t] = v.value
+                else:
+                    got = [x for x in names(v) if x != t]
+                    if got:
+                        taint[t] = got[:20]
+                    if wholes(v):
+                        whole_taint.add(t)
+
+    out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": []}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        d = dotted(node.func)
+        args = [*node.args, *[k.value for k in node.keywords]]
+        line = node.lineno
+        if d == "sentry_sdk.init":
+            kw = {k.arg: k.value for k in node.keywords if k.arg}
+            pii = kw.get("send_default_pii")
+            out["sentry"].append(
+                {
+                    "line": line,
+                    "send_default_pii": isinstance(pii, ast.Constant) and pii.value is True,
+                    "data_collection": "data_collection" in kw,
+                }
+            )
+            continue
+        weak = is_weak_call(node)
+        if not weak and isinstance(node.func, ast.Attribute) and node.func.attr == "update":
+            weak = isinstance(node.func.value, ast.Name) and node.func.value.id in weak_objs
+        if weak:
+            operands = [n for a in args for n in names(a)]
+            if operands:
+                cats = sorted({c for n in operands if (c := classify(n))})
+                out["hashes"].append(
+                    {
+                        "line": line,
+                        "categories": cats,
+                        "callee": d[:60] or "update",
+                        "password": any(is_secret(n) for n in operands),
+                        "direct": any(is_secret(n) for n in operands),
+                    }
+                )
+            continue
+        is_log = (
+            d in _PY_LOG_PLAIN
+            or (d.startswith("logging.") and d.split(".")[-1] in PY_LOG_METHODS)
+            or (isinstance(node.func, ast.Name) and node.func.id in log_funcs)
+            or log_target(node.func)
+        )
+        third = bool(THIRD_PARTY.search(d) or _PY_THIRD_PARTY.match(d)) or (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in clients
+            and node.func.attr in ("post", "put", "patch", "get", "request", "send", "delete")
+        )
+        sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(d) else None))
+        if not sink:
+            continue
+        kind = in_log if sink == "log" else classify
+        fields = [n for a in args for n in names(a)]
+        cats = sorted({c for n in fields if (c := kind(n))})
+        whole = sorted({w for a in args for w in wholes(a)}) if sink != "storage" else []
+        if sink == "log" and (cats or whole):
+            out["logs"].append({"line": line, "categories": cats, "whole": whole[:3]})
+        for f in sorted({n for n in fields if kind(n)})[:4]:
+            out["flows"].append({"line": line, "field": f, "category": kind(f), "sink": sink, "call": d[:60]})
+        for w in whole[:2]:
+            out["flows"].append(
+                {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": d[:60]}
+            )
+    return out
+
+
+# ---------------------------------------------------------------- JavaScript: imports, instances and assignments
+def _js_bindings(src: bytes, tree, lang: str):
+    """(SDK objects, HTTP instances with another company's base address, string constants, names assigned from
+    personal data, names assigned from whole records) for JavaScript and TypeScript."""
+    sdk_objs: set[str] = set()
+    http_objs: set[str] = set()
+    consts: dict[str, str] = {}
+    taint: dict[str, list[str]] = {}
+    wtaint: set[str] = set()
+    if lang not in ("javascript", "typescript", "tsx"):
+        return sdk_objs, http_objs, consts, taint, wtaint
+    words = _sdk_names()
+
+    def sdk(mod: str) -> bool:
+        mod = mod.lower()
+        return bool(mod) and not mod.startswith(".") and any(w and w in mod for w in words)
+
+    stack = [tree.root_node]
+    while stack:
+        nd = stack.pop()
+        stack.extend(nd.children)
+        if nd.type == "import_statement":
+            source = nd.child_by_field_name("source")
+            if source is not None and sdk(_text(src, source).strip("'\"`")):
+                inner = [nd]
+                while inner:
+                    x = inner.pop()
+                    inner.extend(x.children)
+                    if x.type == "identifier":
+                        sdk_objs.add(_text(src, x))
+            continue
+        if nd.type != "variable_declarator":
+            continue
+        name, val = nd.child_by_field_name("name"), nd.child_by_field_name("value")
+        if name is None or val is None or name.type != "identifier":
+            continue
+        nm = _text(src, name)
+        if val.type == "call_expression":
+            c = _callee(src, val)
+            if c == "require":
+                if sdk(_first_string(src, _args(val)) or ""):
+                    sdk_objs.add(nm)
+                continue
+            if c.endswith("axios.create") or c == "create" and "axios" in _text(src, val):
+                if re.search(r"https?://", _text(src, _args(val)) if _args(val) is not None else ""):
+                    http_objs.add(nm)
+                continue
+        if val.type == "string":
+            consts[nm] = _text(src, val).strip("'\"`")
+            continue
+        got = [x for x in _names(src, val, []) if x != nm]
+        if got:
+            taint[nm] = got[:20]
+        if _wholes(src, val, wtaint):
+            wtaint.add(nm)
+    return sdk_objs, http_objs, consts, taint, wtaint
+
+
+def _wholes(src: bytes, node, wtaint=frozenset()) -> list[str]:
+    """Whole person records and whole request bodies passed on (user, req.body, JSON.stringify(customer))."""
+    if node is None:
+        return []
+    t = node.type
+    if t in ("identifier", "shorthand_property_identifier"):
+        n = _text(src, node)
+        return [n] if PERSON_OBJECT.match(n) or n in wtaint else []
+    if t == "member_expression":
+        txt = re.sub(r"\s+", "", _text(src, node))
+        return [txt] if WHOLE_REQUEST.match(txt) else []
+    if t in CALLS:
+        c = _callee(src, node)
+        if is_sanitizer(c):
+            return []
+        return _wholes(src, _args(node), wtaint)
+    if t == "pair":
+        return _wholes(src, node.child_by_field_name("value"), wtaint)
+    if t in (
+        "arguments",
+        "object",
+        "array",
+        "spread_element",
+        "parenthesized_expression",
+        "template_string",
+        "template_substitution",
+        "ternary_expression",
+        "binary_expression",
+        "argument_list",
+    ):
+        return [w for ch in node.named_children for w in _wholes(src, ch, wtaint)]
+    return []
