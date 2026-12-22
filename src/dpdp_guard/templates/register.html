@@ -5,7 +5,7 @@
 {% set BASIS_HELP = {
   'Consent (s.6)': 'The person agreed, for this purpose. They can withdraw at any time.',
   'Legitimate use (s.7)': 'Allowed without consent for a use listed in s.7, e.g. something the person gave voluntarily.',
-  'Legal obligation (s.7)': 'A law requires you to keep or process it, e.g. tax or KYC records.',
+  'Legal obligation (s.7)': 'Only when a law makes you give data to the State (s.7(d)). Keeping data because a law says so is not a basis: it is the exception in s.8(7). Write it under how long you keep it.',
   'Employment (s.7(i))': 'Needed for employing the person, e.g. payroll or attendance.'
 } %}
 {% block head %}<style>
@@ -84,8 +84,8 @@
 <details class="menu-d"><summary class="btn btn-sm">Import / Export ▾</summary><div class="menu-p">
 <form method="post" action="/register/import" enctype="multipart/form-data">
 <div class="fld"><label for="regfile">Import from Excel or CSV</label><input class="input" id="regfile" type="file" name="file" accept=".csv,.xlsx" required>
-<div class="help">Headings: Category, Purpose, Legal basis, Retention, Shared with, Where collected. Rows update the same type.</div></div>
-<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:10px"><a class="small" href="/register/template.csv">Download template</a><button class="btn btn-sm btn-primary">Import</button></div>
+<div class="help">Headings: Category, Purpose, Legal basis, Retention, Shared with, Where collected. Empty cells change nothing. You see every change before it is saved.</div></div>
+<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:10px"><a class="small" href="/register/template.csv">Download template</a><button class="btn btn-sm btn-primary">Check the file</button></div>
 </form>
 <div class="divider"></div><a class="small" href="/register/export.csv">Export the register (CSV)</a>
 </div></details>
@@ -94,7 +94,7 @@
 <button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Add data type</button>
 </div>{% endif %}
 </div>
-<p class="muted" style="margin-top:6px;max-width:820px">Your record of processing: what personal data you hold, why, on what legal basis, how long you keep it and who receives it. Every scan of an organisation source is compared with this list; external checks never are. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p>
+<p class="muted" style="margin-top:6px;max-width:820px">Your record of processing: what personal data you hold, why, on what legal basis, how long you keep it and who receives it. Every scan of an organisation source is compared with this list; external checks never are. The Act does not ask for a register: this record helps you show what you do. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p>
 <div class="guide" aria-label="How to complete the register">
 <a href="#todo" class="{{ 'bad' if todo or svc_todo else 'ok' }}"><span class="gn">{{ '✓' if not (todo or svc_todo) else '1' }}</span><span><b>Declare what scans found</b><span class="xs"><b class="gk">{{ todo|length }}</b> types of data and <b class="gk">{{ svc_todo|length }}</b> services found by scans, not declared</span></span></a>
 <a href="#declared" class="{{ 'bad' if incomplete else ('ok' if rows else '') }}"><span class="gn">{{ '✓' if rows and not incomplete else '2' }}</span><span><b>Complete every entry</b><span class="xs"><b class="gk">{{ complete|length }} of {{ rows|length }}</b> declared types complete (purpose, legal basis, retention)</span></span></a>
@@ -102,11 +102,29 @@
 </div>
 </div>
 
-{% if imported is not none %}<div class="card section" role="status"><b>{{ imported }} row{{ 's' if imported != 1 }} imported.</b>{% if problems %}<ul class="small" style="margin:6px 0 0">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
+{% if imported is not none %}<div class="card section" role="status"><b>{{ imported }} type{{ 's' if imported != 1 }} imported.</b></div>{% endif %}
+
+{% set FIELD = {'purpose': 'Purpose', 'basis': 'Legal basis', 'retention': 'How long', 'shared_with': 'Shared with', 'collected_at': 'Where collected'} %}
+{% if plan %}{% set todo_rows = plan.rows|rejectattr('state', 'equalto', 'unchanged')|list %}<div class="card section" id="plan" role="status">
+<h2>Check the import</h2>
+<p class="muted small" style="margin-top:2px">{{ plan.file }}: {{ plan.rows|selectattr('state', 'equalto', 'new')|list|length }} new, {{ plan.rows|selectattr('state', 'equalto', 'changed')|list|length }} changed, {{ plan.rows|selectattr('state', 'equalto', 'unchanged')|list|length }} unchanged, {{ plan.problems|length }} not readable. <b>Nothing is saved yet.</b></p>
+{% if plan.problems %}<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--warn-line,var(--line));border-radius:8px"><b class="small">Could not be read</b><ul class="small" style="margin:6px 0 0">{% for p in plan.problems[:50] %}<li>{{ p }}</li>{% endfor %}{% if plan.problems|length > 50 %}<li>and {{ plan.problems|length - 50 }} more</li>{% endif %}</ul></div>{% endif %}
+{% if todo_rows %}<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Data type</th><th></th><th>What changes</th></tr></thead><tbody>
+{% for r in todo_rows %}<tr><td><b>{{ r.label }}</b></td><td><span class="chip {{ 'ok' if r.state == 'new' else 'warn' }}">{{ r.state|capitalize }}</span></td><td class="small">{% for k, now, then in r.changes %}<div>{{ FIELD[k] }}: {% if now %}<s class="muted">{{ now }}</s> → {% endif %}{{ then }}</div>{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>
+<form method="post" action="/register/import/save" style="margin-top:12px;display:flex;gap:8px"><input type="hidden" name="file" value="{{ plan.file }}"><input type="hidden" name="rows" value="{{ todo_rows|tojson|forceescape }}"><button class="btn btn-primary">Save these changes</button><a class="btn" href="/register">Cancel</a></form>
+{% else %}<p class="small" style="margin-top:10px">There is nothing to save. <a href="/register">Back to the register</a></p>{% endif %}</div>{% endif %}
+
+{% if typed %}<div class="card section" id="exists" role="alert"><h2>{{ typed.label }} is already declared</h2>
+<p class="muted small" style="margin-top:2px">Nothing was changed. Compare both and save the text you want to keep. The earlier version stays in the history.</p>
+<form method="post" action="/register"><input type="hidden" name="rid" value="{{ typed.id }}"><input type="hidden" name="category" value="{{ typed.category }}">
+<div class="table-wrap"><table class="table"><thead><tr><th></th><th>In the register now</th><th>Your new text</th></tr></thead><tbody>
+{% for k, name in FIELD.items() %}<tr><td class="small"><b>{{ name }}</b></td><td class="small">{{ typed.now[k] or '—' }}</td><td>{% if k == 'basis' %}<select class="input" name="basis" aria-label="Legal basis">{% for b in bases %}<option{% if (typed.basis or typed.now.basis) == b %} selected{% endif %}>{{ b }}</option>{% endfor %}</select>{% else %}<input class="input" name="{{ k }}" aria-label="{{ name }}" maxlength="300" value="{{ typed[k] or typed.now[k] or '' }}">{% endif %}</td></tr>{% endfor %}
+</tbody></table></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary">Save this text</button><a class="btn" href="/register">Keep what is there</a></div></form></div>{% endif %}
 
 {% if todo_n %}<div class="card section" id="todo">
 <h2>To do <span class="chip bad" style="margin-left:6px">{{ todo_n }}</span></h2>
-<p class="muted small" style="margin-top:2px">Each item shows up as a gap in your reports until it is done.</p>
+<p class="muted small" style="margin-top:2px">Each item is shown in your reports until it is done.</p>
 <div style="margin-top:6px">
 {% for t in todo %}<div class="todo" id="declare-{{ t.key|replace('|','-') }}"><span class="ic" aria-hidden="true">!</span>
 <div class="tx"><b>{{ t.label }}</b> <span class="small muted">found, not declared</span><div class="xs muted">{{ (t.where|map('short_where')|unique|list)[:3]|join(' · ') }}</div>
@@ -127,7 +145,7 @@
 <td><b>{{ r.label }}</b></td>
 <td class="small">{{ r.purpose or '—' }}</td>
 <td class="small nowrap">{{ (r.basis or '—').split(' (')[0] }}</td>
-<td class="small">{{ r.retention or '—' }}{% if r.retention %}<div class="xs {{ 'muted' if r.days else '' }}" {% if not r.days %}style="color:var(--warn)"{% endif %}>{{ ('checked as ' ~ r.days ~ ' days') if r.days else 'not a fixed period: cannot be checked automatically' }}</div>{% endif %}</td>
+<td class="small">{{ r.retention or '—' }}{% if r.retention %}<div class="xs {{ 'muted' if r.days else '' }}" {% if not r.days %}style="color:var(--warn)"{% endif %}>{{ ('checked as ' ~ r.days ~ ' days') if r.days else 'write one number and one unit, so that scans can check it' }}</div>{% endif %}</td>
 <td class="small">{{ r.shared_with or '—' }}</td>
 <td class="found">{% set fw = r.found|map('short_where')|unique|list %}{% if fw %}{% for w in fw[:2] %}<div>{{ w }}</div>{% endfor %}{% if fw|length > 2 %}<div>+{{ fw|length - 2 }} more</div>{% endif %}{% else %}Not seen in recent scans{% endif %}</td>
 <td>{% if r.complete %}<span class="chip ok">Complete</span>{% else %}<span class="chip warn">{% if not r.retention %}Retention missing{% elif not r.basis %}Basis missing{% else %}Purpose missing{% endif %}</span>{% endif %}</td>
@@ -136,30 +154,33 @@
 {% else %}<div class="empty"><div class="big">Nothing declared yet</div>{% if can('register.edit') %}Use <b>Add data type</b>, declare what your scans found under <b>To do</b>, import an Excel file, or press <b>Load demo data</b>.{% endif %}</div>{% endif %}
 </div>
 
+{% if history %}<details class="card section" id="history"><summary class="small" style="cursor:pointer;font-weight:600">Earlier versions ({{ history|length }})</summary><ul class="small" style="margin-top:8px">{% for h in history %}<li><b>{{ h.label }}</b> {{ 'removed' if not h.became else 'changed' }} by {{ h.by }}, {{ h.at|day }}{% for name, was, now in h.changes %}<div class="xs muted">{{ name }}: {{ was or '(empty)' }}{% if h.became %} → {{ now or '(empty)' }}{% endif %}</div>{% endfor %}</li>{% endfor %}</ul></details>{% endif %}
+
 {% if own_types or can('register.edit') %}<div class="card section" id="own-types">
 <div class="card-h"><h2>Your own data types</h2></div>
 <p class="muted small" style="margin-top:2px">For data only you know about, such as a loan reference. Every scan looks for the column names and the pattern. A type of your own is listed or needs review; it never fails a check by itself.</p>
 {% if own_types %}<div class="table-wrap"><table class="table"><thead><tr><th>Type</th><th>Sensitive</th><th>Column names</th><th>Pattern</th><th></th></tr></thead><tbody>
 {% for t in own_types %}<tr><td><b>{{ t.name }}</b></td><td>{{ 'Yes' if t.sensitive else 'No' }}</td><td class="small">{{ t.words|join(', ') or '—' }}</td><td class="small mono">{{ t.pattern or '—' }}</td>
-<td>{% if can('register.edit') %}<form method="post" action="/register/types/{{ t.id }}/delete" data-confirm="Remove the type {{ t.name }}? Its line in the register is removed too."><button class="btn-link danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+<td>{% if can('register.edit') %}<button type="button" class="btn-link" data-own="{{ t|tojson|forceescape }}">Edit</button> <form method="post" action="/register/types/{{ t.id }}/delete" style="display:inline" data-confirm="Remove the type {{ t.name }}? Its line in the register is removed too."><button class="btn-link danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="small muted" style="margin-top:8px">None yet.</p>{% endif %}
 </div>{% endif %}
 
 {% if can('register.edit') %}
 <dialog class="panel" id="p-own" aria-labelledby="p-own-h">
 <form method="post" action="/register/types" style="display:contents" autocomplete="off">
-<div class="panel-h"><div><h2 id="p-own-h">Add your own type</h2><p class="xs muted" style="margin:4px 0 0">Tell the scans how to recognise it: by column name, by a pattern, or both.</p></div>
+<input type="hidden" name="tid" id="own-tid" value="{{ draft.tid or '' }}">
+<div class="panel-h"><div><h2 id="p-own-h">{{ 'Change your own type' if draft.tid else 'Add your own type' }}</h2><p class="xs muted" style="margin:4px 0 0">Tell the scans how to recognise it: by column name, by a pattern, or both.</p></div>
 <button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
 <div class="panel-b">{% if own_problems %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for p in own_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
 <div class="f-grid">
 <div class="fld full"><label for="own-name">Name<span class="req">*</span></label><input class="input" id="own-name" name="name" maxlength="60" required value="{{ draft.name or '' }}" placeholder="e.g. Loan reference"></div>
-<div class="fld full"><label class="small" style="display:flex;gap:8px"><input type="checkbox" name="sensitive" {{ 'checked' if draft.sensitive }}> Sensitive: it should be encrypted, masked or tokenised</label></div>
+<div class="fld full"><label class="small" style="display:flex;gap:8px"><input type="checkbox" id="own-sensitive" name="sensitive" {{ 'checked' if draft.sensitive }}> Sensitive: it should be encrypted, masked or tokenised</label></div>
 <div class="fld full"><label for="own-words">Column names</label><input class="input" id="own-words" name="words" maxlength="400" value="{{ draft.words or '' }}" placeholder="e.g. loan_ref, loan_number">
 <div class="help">Separate them with commas.</div></div>
 <div class="fld full"><label for="own-pattern">Pattern (regular expression)</label><input class="input mono" id="own-pattern" name="pattern" maxlength="200" value="{{ draft.pattern or '' }}" placeholder="e.g. LN-\d{6}">
 <div class="help">Optional. Leave it empty to use column names only.</div></div>
 <div class="fld full"><label for="own-examples">Made-up examples</label><textarea class="input mono" id="own-examples" name="examples" rows="3" maxlength="1500" placeholder="LN-123456&#10;LN-654321"></textarea>
-<div class="help">Needed with a pattern: two or more, one per line. They check the pattern now and are not saved. Do not paste real data.</div></div>
+<div class="help">Needed with a new pattern: two or more, one per line. They check the pattern now and are not saved. Do not paste real data.</div></div>
 </div></div>
 <div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Check and save</button></span></div>
 </form></dialog>
@@ -175,6 +196,11 @@
     el.addEventListener('click', e => { if (e.target.closest('a')) return; open(el.dataset.open); });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && el.tagName === 'TR') open(el.dataset.open); });
   }
+  const own = t => { for (const k of ['name', 'pattern']) document.getElementById('own-' + k).value = t[k] || '';
+    document.getElementById('own-words').value = (t.words || []).join(', '); document.getElementById('own-sensitive').checked = !!t.sensitive;
+    document.getElementById('own-tid').value = t.id || ''; document.getElementById('p-own-h').textContent = t.id ? 'Change your own type' : 'Add your own type'; };
+  for (const b of document.querySelectorAll('[data-own]')) b.onclick = () => { own(JSON.parse(b.dataset.own)); open('p-own'); };
+  for (const b of document.querySelectorAll('.reg-actions [data-open="p-own"]')) b.addEventListener('click', () => { if (document.getElementById('own-tid').value) own({}); }, true);
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
   // "Add data type" and "Declare": four short steps, each checked before the next
   for (const d of document.querySelectorAll('dialog')) {

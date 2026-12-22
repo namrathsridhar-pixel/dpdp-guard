@@ -20,3 +20,12 @@ def as_user(env, uid):
 def member(storage, sub, roles, email=None):
     """Sign a member in through the identity-provider path and return their user record."""
     return storage.sign_in(sub, email or f"{sub}@x.in", sub.title(), roles)[0]
+
+
+def save_import(c, preview):
+    """Press "Save these changes" on the page that shows what an import would change."""
+    import html
+    import re
+
+    rows = html.unescape(re.search(r'name="rows" value="([^"]*)"', preview.text)[1])
+    return c.post("/register/import/save", data={"rows": rows, "file": "r"}, follow_redirects=False)

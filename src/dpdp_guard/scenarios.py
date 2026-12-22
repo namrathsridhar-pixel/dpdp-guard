@@ -469,7 +469,7 @@ _YES = {
     "rights": ["means_published", "access", "correction_erasure", "nomination"],
     "security": ["encryption", "access_control", "monitoring", "continuity", "logs_one_year", "measures", "accuracy"],
     "retention": ["erase_when_done", "processors_erase", "keep_logs"],
-    "vendor_terms": ["contract_safeguards", "transfers_checked"],
+    "vendor_terms": ["uses_vendors", "contract_safeguards", "transfers_checked"],
 }
 _GAPS = {  # negative scenario: anything not listed is Yes
     "notice": {"languages": "No", "earlier_consent": "Not sure"},

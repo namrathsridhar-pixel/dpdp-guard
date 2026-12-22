@@ -206,7 +206,7 @@ POLICY = {  # the Academy policy profile, section by section (loaded by "Load de
     },
     "protection": {"stricter": "No"},  # the default protection for every data type
     "retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"},
-    "vendor_terms": {"contract_safeguards": "Yes", "transfers_checked": "Yes"},
+    "vendor_terms": {"uses_vendors": "Yes", "contract_safeguards": "Yes", "transfers_checked": "Yes"},
     "purposes": [
         {"purpose": "Course updates and certificates", "notice_version": "v3 (2026-11)", "optional": False},
         {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},

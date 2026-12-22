@@ -54,7 +54,8 @@ def test_every_register_entry_of_a_scenario_is_complete():
         assert rows and all(r["purpose"] and r["basis"] and policy.retention_days(r["retention"]) for r in rows)
     pos = {c["rule_id"]: c["state"] for c in policy.checks(scenarios.POLICY["positive"])}
     neg = {c["rule_id"]: c["state"] for c in policy.checks(scenarios.POLICY["negative"])}
-    assert set(pos.values()) <= {"done", "excluded"}, pos
+    said = {c["rule_id"] for c in policy.checks(scenarios.POLICY["positive"]) if c.get("stated")}
+    assert {k for k, v in pos.items() if v not in ("done", "excluded")} == said, pos  # good answers, none of them proof
     assert "fix" in neg.values()
 
 

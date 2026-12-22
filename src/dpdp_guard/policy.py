@@ -9,18 +9,13 @@ from __future__ import annotations
 import re
 
 from . import storage
-
-UNITS = {"day": 1, "days": 1, "week": 7, "weeks": 7, "month": 30, "months": 30, "year": 365, "years": 365}
-RETENTION = re.compile(r"(\d{1,4})\s*(days?|weeks?|months?|years?)\b", re.I)
+from .declared import in_india, is_nothing, period_days, read_date
 
 
 def retention_days(text: str | None) -> int | None:
-    """'3 years after the account closes' -> 1095. None when the period is not a plain number of days, weeks, months
-    or years (e.g. 'as long as needed'): such a period cannot be checked and is reported by REG-002/POL checks."""
-    m = RETENTION.search(text or "")
-    if not m:
-        return None
-    return int(m.group(1)) * UNITS[m.group(2).lower()]
+    """'3 years after the account closes' -> 1095. None when the period is not one number and one unit
+    (declared.period_days): such a period cannot be checked and is reported by REG-002."""
+    return period_days(text)
 
 
 def declared_retention(rows) -> dict[str, int]:
@@ -70,6 +65,13 @@ def stricter_tiers(profile: dict) -> dict[str, str]:
 CONTRACT = ["Signed", "In negotiation", "No contract"]
 YESNO = ["Yes", "No", "Not sure"]
 YN = ("Yes", "No", "Not sure")
+STATED = "Stated, not proven"  # first in the evidence of a check that rests only on an answer
+MAX_REPLY_DAYS = 90  # Rule 14(3)
+PARENT_CHECK = {  # Rule 10(1): how to check that the person who consents for a child is an identifiable adult
+    "held": "We already hold reliable details of the parent's identity and age",
+    "given": "The parent gives us details of their identity and age",
+    "token": "A virtual token from an authorised entity, for example through DigiLocker",
+}
 
 # ---------------------------------------------------------------- the guided questionnaire (v5)
 # Built like the records-of-processing and readiness assessments in privacy tools (sections, one topic per step,
@@ -492,10 +494,19 @@ STEPS = [
             },
             {
                 "id": "method",
+                "kind": "select",
+                "options": list(PARENT_CHECK),
+                "labels": PARENT_CHECK,
+                "text": "How do you check that the parent is an identifiable adult?",
+                "help": "Rule 10(1) names these three ways.",
+                "ob": ["K1"],
+                "show": ["processes_children", "Yes"],
+            },
+            {
+                "id": "method_note",
                 "kind": "text",
-                "text": "How is a parent's identity and age verified?",
-                "placeholder": "e.g. DigiLocker virtual token for the parent's age and identity",
-                "help": "Rule 10.",
+                "text": "How it works in your product (optional)",
+                "placeholder": "e.g. DigiLocker age token at sign-up",
                 "max": 300,
                 "show": ["processes_children", "Yes"],
             },
@@ -537,6 +548,14 @@ STEPS = [
         "intro": "Every service that processes personal data for you, its contract, and where it is.",
         "checks": ["POL-005", "POL-014"],
         "questions": [
+            {
+                "id": "uses_vendors",
+                "kind": "yn",
+                "text": "Does any vendor or service process personal data for you?",
+                "help": "Hosting, e-mail, payments, analytics and support tools count.",
+                "info": True,
+                "section": "vendor_terms",
+            },
             {"id": "processors", "kind": "list"},
             {
                 "id": "contract_safeguards",
@@ -708,7 +727,7 @@ CHECKS = {
         "issue": "Children's data is processed with no verification method declared",
         "ref": ["s.9(1)", "Rule 10"],
         "remediation": "Declare how a parent's identity and age are verified before a child's data is processed "
-        "(Rule 10(1): reliable details already held, or a virtual token from an authorised entity).",
+        "(Rule 10(1): reliable details already held, details the parent gives, or a virtual token from an authorised entity).",
         "reason": "Verifiable consent of the parent is required before processing a child's personal data.",
     },
     "POL-005": {
@@ -885,7 +904,7 @@ def answers(section: str, form) -> dict:
 def step_state(key: str, profile: dict, by_id: dict) -> str:
     """Task-list status of a step: not_started, in_progress, done, or attention (one of its checks fails)."""
     step = STEP[key]
-    states = [by_id[c]["state"] for c in step["checks"] if c in by_id]
+    states = ["done" if by_id[c].get("stated") else by_id[c]["state"] for c in step["checks"] if c in by_id]
     data = profile.get(key)
     extra = profile.get("vendor_terms") if key == "processors" else None
     if not data and not extra:
@@ -898,7 +917,8 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
         if q["kind"] != "list" and applies(q, data if isinstance(data, dict) else {}, profile)
     ]
     if key == "processors":
-        qs = [q for q in qs if q.get("section") != "vendor_terms" or (profile.get("processors") or [])]
+        listed = bool(profile.get("processors"))
+        qs = [q for q in qs if q.get("section") != "vendor_terms" or (listed != (q["id"] == "uses_vendors"))]
     missing = []
     for q in qs:
         src = (extra or {}) if q.get("section") == "vendor_terms" else (data if isinstance(data, dict) else {})
@@ -908,6 +928,32 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
     if missing or "review" in states:
         return "in_progress"
     return "done"
+
+
+def problems(section: str, form) -> list[str]:
+    """What must be corrected before a step is saved, in plain words. Empty when it can be saved."""
+    out = []
+    if section == "contacts":
+        given = _clean(form.get("response_days"), 10)
+        if given and not (given.isdigit() and 1 <= int(given) <= MAX_REPLY_DAYS):
+            out.append(
+                f"Write the reply time as a number of days from 1 to {MAX_REPLY_DAYS}. Rule 14(3) allows at most {MAX_REPLY_DAYS}."
+            )
+    if section == "purposes":
+        versions = form.getlist("notice_version") if hasattr(form, "getlist") else form.get("notice_version", [])
+        for v in dict.fromkeys(_clean(x, 40) for x in versions):
+            if v and is_nothing(v):
+                out.append(f"'{v}' is not a notice version. Write the version people saw, or leave it empty.")
+    return out
+
+
+def upgraded(profile: dict) -> dict:
+    """The profile with earlier answers in today's form. The way a parent is checked was free text before: the words are
+    kept as the note, and one of the ways of Rule 10(1) still has to be chosen."""
+    kids = profile.get("children") or {}
+    if not kids.get("method") or kids["method"] in PARENT_CHECK:
+        return profile
+    return {**profile, "children": {**kids, "method": "", "method_note": kids.get("method_note") or kids["method"]}}
 
 
 def _clean(v, n=200):
@@ -946,7 +992,7 @@ def _normalise_core(section: str, form) -> object:
                 {
                     "name": _clean(name, 120),
                     "service": _clean(pick("service"), 160),
-                    "country": _clean(pick("country"), 60) or "India",
+                    "country": _clean(pick("country"), 60),
                     "contract": contract if contract in CONTRACT else "No contract",
                     "expires": _clean(pick("expires"), 10),
                     "categories": _clean(pick("categories"), 200),
@@ -988,24 +1034,27 @@ def _normalise_core(section: str, form) -> object:
         }
     if section == "children":
         v = _clean(get("processes_children"), 10)
-        return {"processes_children": v if v in YESNO else "Not sure", "method": _clean(get("method"), 300)}
+        return {"processes_children": v if v in YESNO else ""}
     if section == "sdf":
         v = _clean(get("status"), 10)
-        return {"status": v if v in YESNO else "Not sure", "notified_on": _clean(get("notified_on"), 10)}
+        return {"status": v if v in YESNO else "", "notified_on": _clean(get("notified_on"), 10)}
     raise ValueError(section)
 
 
 def checks(profile: dict, today=None) -> list[dict]:
-    """Policy against the law: POL-001..007 in the shape of points.control items. On a scan of the organisation's own
-    saved source they count in the Compliance score with their severity weights (app.org_checks, points.compute)."""
+    """The declared policy against the law, in the shape of points.control items.
+
+    An answer is what the organisation says. It can show a problem ("No"), but it never proves that something is done, so
+    a check whose answers are all good is "Needs Review" with item["stated"] and "Stated, not proven" first. A blank or
+    "Not sure" stays open. "Not Applicable" needs an explicit answer."""
     from datetime import date
 
     from . import points
 
-    today = today or date.today()
+    today, profile = today or date.today(), upgraded(profile)
     out = []
 
-    def item(rid, outcome, evidence):
+    def item(rid, outcome, evidence, stated=False):
         c = CHECKS[rid]
         it = points.control(
             rid,
@@ -1020,96 +1069,113 @@ def checks(profile: dict, today=None) -> list[dict]:
             evidence=evidence,
         )
         it["key"], it["count"], it["decision"], it["policy"] = f"policy:{rid}", 0, None, True
+        if stated:
+            it["stated"] = True
         return it
+
+    def judge(rid, wrong=(), open_=(), good=()):
+        """Failed with what is wrong, else Needs Review with what is open, else stated."""
+        if wrong:
+            out.append(item(rid, "Failed", [*wrong, *open_]))
+        elif open_:
+            out.append(item(rid, "Needs Review", list(open_)))
+        else:
+            out.append(item(rid, "Needs Review", [STATED, *good], stated=True))
+
+    def unsure(section, data):
+        return [q["short"] for q in questions(section) if q["kind"] == "yn" and data.get(q["id"]) not in ("Yes", "No")]
+
+    def refused(section, data):
+        return [f"No: {q['short']}" for q in questions(section) if q["kind"] == "yn" and data.get(q["id"]) == "No"]
+
+    left = lambda names: [f"Not answered or not sure: {', '.join(names)}"] if names else []
 
     contacts = profile.get("contacts") or {}
     days = contacts.get("response_days")
     if days is None:
-        out.append(item("POL-001", "Needs Review", ["No grievance response time declared"]))
+        judge("POL-001", open_=["No grievance response time declared"])
+    elif days < 1:
+        judge("POL-001", open_=[f"{days} days is not a reply time"])
     else:
-        out.append(
-            item(
-                "POL-001", "Passed" if days <= 90 else "Failed", [f"Grievances answered within {days} days (limit 90)"]
-            )
+        said = f"Grievances answered within {days} days (limit {MAX_REPLY_DAYS})"
+        judge("POL-001", wrong=[said] if days > MAX_REPLY_DAYS else (), good=[said])
+
+    if not contacts:
+        judge("POL-002", open_=["No privacy contact declared"])
+    else:
+        has_contact = not (is_nothing(contacts.get("dpo_email")) and is_nothing(contacts.get("dpo_name")))
+        has_route = not (is_nothing(contacts.get("grievance_email")) and is_nothing(contacts.get("grievance_url")))
+        missing = ([] if has_contact else ["Privacy contact: missing"]) + (
+            [] if has_route else ["Grievance route: missing"]
         )
-    has_contact = bool(contacts.get("dpo_email") or contacts.get("dpo_name"))
-    has_route = bool(contacts.get("grievance_email") or contacts.get("grievance_url"))
-    hidden = [q["short"] for q in questions("contacts") if q["kind"] == "yn" and contacts.get(q["id"]) == "No"]
-    out.append(
-        item(
+        judge(
             "POL-002",
-            "Failed" if hidden else "Passed" if has_contact and has_route else "Failed" if contacts else "Needs Review",
-            [
-                f"Privacy contact: {'declared' if has_contact else 'missing'} · grievance route: "
-                f"{'declared' if has_route else 'missing'}"
-            ]
-            + [f"No: {h}" for h in hidden],
+            wrong=missing + refused("contacts", contacts),
+            open_=left(unsure("contacts", contacts)),
+            good=["Privacy contact: declared · grievance route: declared"],
         )
-    )
+
     breach = profile.get("breach") or {}
-    if not breach:
-        out.append(item("POL-003", "Needs Review", ["No breach plan declared"]))
+    if not breach or not any(v not in (None, "", []) for v in breach.values()):
+        judge("POL-003", open_=["No breach plan declared"])
     else:
         hours = breach.get("board_report_hours")
-        late = [q["short"] for q in questions("breach") if q["kind"] == "yn" and breach.get(q["id"]) == "No"]
-        ok = bool(breach.get("owner")) and hours is not None and hours <= 72 and not late
-        out.append(
-            item(
-                "POL-003",
-                "Passed" if ok else "Failed",
-                [
-                    f"Owner: {'named' if breach.get('owner') else 'missing'} · detailed Board report within "
-                    f"{hours if hours is not None else '?'} hours (limit 72)"
-                ]
-                + [f"No: {x}" for x in late],
-            )
+        wrong = ["Owner: missing"] if is_nothing(breach.get("owner")) else []
+        if hours is not None and hours > 72:
+            wrong.append(f"Detailed Board report within {hours} hours (limit 72)")
+        open_ = [] if hours else ["No time given for the detailed Board report (limit 72 hours)"]
+        judge(
+            "POL-003",
+            wrong=wrong + refused("breach", breach),
+            open_=open_ + left(unsure("breach", breach)),
+            good=[f"Owner: named · detailed Board report within {hours} hours (limit 72)"],
         )
+
     kids = profile.get("children") or {}
     if kids.get("processes_children") == "Yes":
-        out.append(
-            item(
-                "POL-004",
-                "Passed" if kids.get("method") else "Failed",
-                [f"Verification method: {kids['method']}" if kids.get("method") else "No verification method declared"],
-            )
-        )
+        if kids.get("method") in PARENT_CHECK:
+            judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
+        else:
+            choose = "Choose how the parent is checked: Rule 10(1) names three ways"
+            described = not is_nothing(kids.get("method_note"))  # in the person's own words, before the choice existed
+            judge("POL-004", wrong=[] if described else ["No verification method declared"], open_=[choose])
     elif kids.get("processes_children") == "No":
         out.append(item("POL-004", "Not Applicable", ["You declared that you do not process children's data"]))
     else:
-        out.append(item("POL-004", "Needs Review", ["Children's data: not declared"]))
-    procs = profile.get("processors") or []
-    if procs:
-        bad = []
+        judge("POL-004", open_=["Children's data: not declared"])
+
+    procs, uses = profile.get("processors") or [], (profile.get("vendor_terms") or {}).get("uses_vendors")
+    if not procs and uses == "No":
+        out.append(item("POL-005", "Not Applicable", ["You declared that no vendor processes personal data for you"]))
+    elif not procs:
+        judge(
+            "POL-005", open_=["Vendors: none listed" if uses == "Yes" else "Vendors: not declared whether you use any"]
+        )
+    else:
+        wrong, open_ = [], []
         for p in procs:
-            exp = p.get("expires")
-            expired = False
-            try:
-                expired = bool(exp) and date.fromisoformat(exp) < today
-            except ValueError:
-                pass
-            if p.get("contract") != "Signed" or expired:
-                bad.append(
-                    f"{p['name']}: {'contract expired ' + exp if expired else (p.get('contract') or 'No contract')}"
-                )
-        out.append(
-            item(
-                "POL-005",
-                "Failed" if bad else "Passed",
-                bad or [f"{len(procs)} processor{'s' if len(procs) != 1 else ''}, all with signed contracts"],
-            )
+            ends = read_date(p.get("expires"))
+            if p.get("contract") != "Signed":
+                wrong.append(f"{p['name']}: {p.get('contract') or 'No contract'}")
+            elif ends and ends < today:
+                wrong.append(f"{p['name']}: contract expired {p['expires']}")
+            elif not ends and not is_nothing(p.get("expires")):
+                open_.append(f"{p['name']}: the end date '{p['expires']}' could not be read")
+        judge(
+            "POL-005", wrong, open_, [f"{len(procs)} vendor{'s' if len(procs) != 1 else ''}, all with signed contracts"]
         )
+
     purposes = profile.get("purposes") or []
-    if purposes:
-        loose = [p["purpose"] for p in purposes if not p.get("notice_version")]
-        out.append(
-            item(
-                "POL-006",
-                "Failed" if loose else "Passed",
-                [f"{p}: no notice version" for p in loose]
-                or [f"{len(purposes)} purposes, each tied to a notice version"],
-            )
+    if not purposes:
+        judge("POL-006", open_=["No purposes listed"])
+    else:
+        judge(
+            "POL-006",
+            wrong=[f"{p['purpose']}: no notice version" for p in purposes if is_nothing(p.get("notice_version"))],
+            good=[f"{len(purposes)} purposes, each tied to a notice version"],
         )
-    sdf = (profile.get("sdf") or {}).get("status")
+
+    sdf = (profile.get("sdf") or {}).get("status")  # this check only asks whether the status is declared
     out.append(
         item(
             "POL-007",
@@ -1117,44 +1183,57 @@ def checks(profile: dict, today=None) -> list[dict]:
             [f"Significant Data Fiduciary: {sdf or 'not declared'}"],
         )
     )
-    for rid, section in ANSWER_CHECKS.items():  # v5: the questionnaire's yes/no answers, one check per step
-        outcome, evidence = answered(rid, section, profile)
-        out.append(item(rid, outcome, evidence))
+    for rid, section in ANSWER_CHECKS.items():
+        reason = _not_applicable(rid, profile)
+        if reason:
+            out.append(item(rid, "Not Applicable", [reason]))
+            continue
+        judge(rid, *_answers_of(rid, section, profile))
     return out
 
 
-def answered(rid: str, section: str, profile: dict) -> tuple[str, list[str]]:
-    """Passed when every question that applies is answered Yes; Failed on any No; Needs Review while any is
-    unanswered or Not sure; Not Applicable when none applies (no children, no vendors, not a Significant Data
-    Fiduciary)."""
-    data = profile.get(section) or {}
-    if rid == "POL-013":
-        kids = (profile.get("children") or {}).get("processes_children")
-        guardian = (profile.get("children") or {}).get("disability")
-        if kids == "No" and guardian == "No":
-            return "Not Applicable", ["You declared no children's data and no guardians"]
-    if rid == "POL-014":
-        procs = profile.get("processors") or []
-        if not procs:
-            return "Not Applicable", ["No vendors declared"]
-        abroad = [p for p in procs if (p.get("country") or "India").lower() != "india"]
-    if rid == "POL-015" and data.get("status") != "Yes":  # an undeclared status is already POL-007's question
-        return "Not Applicable", ["Applies only to a notified Significant Data Fiduciary"]
-    qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("info") and applies(q, data, profile)]
-    if rid == "POL-014" and not abroad:
-        qs = [q for q in qs if q["id"] != "transfers_checked"]
-    if rid == "POL-002":
-        qs = []
-    if not qs:
-        return "Not Applicable", ["No question applies"]
-    no = [q["short"] for q in qs if data.get(q["id"]) == "No"]
-    open_ = [q["short"] for q in qs if data.get(q["id"]) not in ("Yes", "No")]
-    refs = sorted({o for q in qs for o in q.get("ob", [])})
-    if no:
-        return "Failed", [f"No: {x}" for x in no] + ([f"Not answered or not sure: {', '.join(open_)}"] if open_ else [])
-    if open_:
-        return "Needs Review", [f"Not answered or not sure: {', '.join(open_)}"]
-    return "Passed", [f"All {len(qs)} answered Yes ({', '.join(refs)})"]
+def _not_applicable(rid: str, profile: dict) -> str:
+    """Why a check does not apply, only ever from an explicit "No"."""
+    kids, terms = profile.get("children") or {}, profile.get("vendor_terms") or {}
+    if rid == "POL-013" and kids.get("processes_children") == "No" and kids.get("disability") == "No":
+        return "You declared no children's data and no guardians"
+    if rid == "POL-014" and not profile.get("processors") and terms.get("uses_vendors") == "No":
+        return "You declared that no vendor processes personal data for you"
+    if rid == "POL-015" and (profile.get("sdf") or {}).get("status") == "No":
+        return "You declared that you are not a Significant Data Fiduciary"
+    return ""
+
+
+def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list]:
+    """(wrong, open, good) from the yes/no answers of one step. A question whose own condition is still unanswered is
+    open too: "Not sure" about the Third Schedule leaves the 48-hour warning open."""
+    data, org = profile.get(section) or {}, profile.get("organisation") or {}
+    procs = profile.get("processors") or []
+    wrong, open_, good = [], [], []
+    for q in questions(section):
+        if q["kind"] != "yn" or q.get("info"):
+            continue
+        if q["id"] == "transfers_checked":
+            where = [in_india(p.get("country")) for p in procs]
+            if None in where:
+                open_.append(
+                    "country not given for " + ", ".join(p["name"] for p in procs if in_india(p.get("country")) is None)
+                )
+            if False not in where:
+                continue
+        if not applies(q, data, profile):
+            key, value = q["show"]
+            first = data.get(key) if key in data else org.get(key)
+            if first not in ("Yes", "No"):
+                open_.append(q["short"])
+            continue
+        given = data.get(q["id"])
+        (good if given == "Yes" else wrong if given == "No" else open_).append(q["short"])
+    return (
+        [f"No: {x}" for x in wrong],
+        [f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [],
+        [f"All {len(good)} answered Yes"],
+    )
 
 
 def processor_names(profile: dict) -> list[str]:
@@ -1164,4 +1243,4 @@ def processor_names(profile: dict) -> list[str]:
 
 def transfers(profile: dict) -> list[dict]:
     """Processors outside India (s.16, Rule 15). No country is restricted yet; listed so it can be monitored."""
-    return [p for p in profile.get("processors") or [] if (p.get("country") or "India").lower() != "india"]
+    return [p for p in profile.get("processors") or [] if in_india(p.get("country")) is False]

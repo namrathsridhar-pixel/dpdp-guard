@@ -42,12 +42,15 @@ def test_scenarios_answer_the_whole_questionnaire():
         return {c["rule_id"]: c["outcome"] for c in policy.checks(p)}
 
     good = outcome(scenarios.POLICY["positive"])
-    assert set(good.values()) <= {"Passed", "Not Applicable"}, good
+    assert good.pop("POL-007") == "Passed" and set(good.values()) <= {"Needs Review", "Not Applicable"}, good
+    items = policy.checks(scenarios.POLICY["positive"])
+    assert all(c.get("stated") for c in items if c["outcome"] == "Needs Review")  # all answered, none proven
     bad = outcome(scenarios.POLICY["negative"])
     for rid in ("POL-008", "POL-009", "POL-010", "POL-011", "POL-012", "POL-014"):
         assert bad[rid] == "Failed", rid
     academy = outcome(demo.POLICY)  # the Academy: mostly prepared, a few honest gaps
-    assert academy["POL-011"] == "Failed" and academy["POL-010"] == "Needs Review" and academy["POL-009"] == "Passed"
+    assert academy["POL-011"] == "Failed" and academy["POL-010"] == "Needs Review"
+    assert academy["POL-009"] == "Needs Review" and policy.checks(demo.POLICY)[8]["stated"]
 
 
 def test_follow_up_questions_and_not_applicable():
@@ -55,9 +58,13 @@ def test_follow_up_questions_and_not_applicable():
     assert not policy.applies(retention["notice_48h"], {}, {"organisation": {"third_schedule": "No"}})
     assert policy.applies(retention["notice_48h"], {}, {"organisation": {"third_schedule": "Yes"}})
     base = {"retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"}}
-    ok = {c["rule_id"]: c["outcome"] for c in policy.checks(base)}
-    third = {c["rule_id"]: c["outcome"] for c in policy.checks({**base, "organisation": {"third_schedule": "Yes"}})}
-    assert ok["POL-012"] == "Passed" and third["POL-012"] == "Needs Review"  # the 48-hour warning now applies
+    stated = lambda third: next(
+        bool(c.get("stated"))
+        for c in policy.checks({**base, "organisation": {"third_schedule": third}})
+        if c["rule_id"] == "POL-012"
+    )
+    assert stated("No") and not stated("Yes")  # in the Third Schedule, the 48-hour warning is still to be answered
+    assert not stated("Not sure") and not stated("")  # nobody knows yet whether the warning applies
     sdf = {c["rule_id"]: c["outcome"] for c in policy.checks({"sdf": {"status": "Yes", "dpo_india": "No"}})}
     assert sdf["POL-015"] == "Failed"
 

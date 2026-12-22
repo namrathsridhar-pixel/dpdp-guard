@@ -57,9 +57,9 @@ form>.q:first-child{border-top:0;padding-top:6px}
 </style>{% endblock %}
 
 {% macro lawbox(ids) %}{% for i in ids %}{% set c = by_id.get(i) %}{% if c %}{% set k = {'done':'ok','fix':'bad','review':'warn'}.get(c.state, '') %}
-<div class="law-box {{ k }}" data-check="{{ i }}"><b>{{ {'done':'✓ ','fix':'✗ ','review':'? ','excluded':'– '}.get(c.state, '') }}{{ c.title }}</b>
+<div class="law-box {{ 'stated' if c.stated else k }}" data-check="{{ i }}"><b>{{ '' if c.stated else {'done':'✓ ','fix':'✗ ','review':'? ','excluded':'– '}.get(c.state, '') }}{{ c.title }}</b>
 <div class="xs">{{ c.evidence|join(' · ') }} · <span class="law">{{ c.ref|join(', ') }}</span></div>
-{% if c.state in ('fix', 'review') %}<div class="xs" style="margin-top:3px"><b style="display:inline">What to do:</b> {{ c.remediation }}</div>{% endif %}</div>{% endif %}{% endfor %}{% endmacro %}
+{% if c.stated %}<div class="xs" style="margin-top:3px">Your answers fit the law. They are not proof: keep a document for each.</div>{% elif c.state in ('fix', 'review') %}<div class="xs" style="margin-top:3px"><b style="display:inline">What to do:</b> {{ c.remediation }}</div>{% endif %}</div>{% endif %}{% endfor %}{% endmacro %}
 {% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Last updated by {{ m.by }}</span>{% endif %}{% endmacro %}
 {% macro laws(q) %}{% if q.ob %}<span class="law">{% for o in q.ob %}<a href="/controls#{{ o }}" title="See this duty on DPDP controls">{{ OB.get(o, o) }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
 
@@ -80,7 +80,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% block content %}
 <div class="card">
 <div class="pq-top"><div><h1>Policy profile</h1>
-<p class="muted">A guided questionnaire for your compliance officer: {{ steps|length }} short steps covering every DPDP duty a scan cannot see. Each answer is evidence for a duty in the Act or Rules and is checked in every scan of your organisation sources.</p></div>
+<p class="muted">A guided questionnaire for your compliance officer: {{ steps|length }} short steps covering every DPDP duty a scan cannot see. Each answer is compared with the Act, the Rules and every scan of your organisation sources. It is what you say, not proof.</p></div>
 <div>{% with part = 'policy' %}{% include "_demo_data.html" %}{% endwith %}</div></div>
 <div class="pq-prog"><span class="small"><b>{{ done }} of {{ steps|length }}</b> steps complete</span><div class="prog" aria-hidden="true"><span style="width:{{ (100 * done / steps|length)|round|int }}%"></span></div><span class="xs muted">About 20 minutes. Each step is saved on its own: you can stop and come back.</span></div>
 </div>
@@ -110,6 +110,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <div class="card-h" style="margin-bottom:0"><h2>{{ S.title }}</h2>{{ meta(S.key) }}</div>
 <p class="muted">{{ S.intro }}</p>
 {{ lawbox(S.checks) }}
+{% if wrong %}<div role="alert" style="margin:12px 0;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for w in wrong %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
 <form method="post" action="/policy/{{ S.key }}" data-track>
 {% for q in S.questions %}{{ question(q, vt if q.section == 'vendor_terms' else data) }}{% endfor %}
 {% if S.key == 'retention' and schedule %}<div class="q"><b class="small">Retention periods from your Data register</b><ul class="small" style="margin:6px 0 0 18px">{% for r in schedule %}<li>{{ r.label }}: {{ r.retention or 'not set' }}{% if r.days %} <span class="xs muted">(checked as {{ r.days }} days)</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
@@ -161,7 +162,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <div class="f-grid">
 <div class="fld"><label>Name<span class="req">*</span></label><input class="input" name="name" maxlength="120" value="{{ p.name or '' }}" required{{ ' disabled' if ro }}></div>
 <div class="fld"><label>What they do</label><input class="input" name="service" maxlength="160" value="{{ p.service or '' }}" placeholder="e.g. Email delivery"{{ ' disabled' if ro }}></div>
-<div class="fld"><label>Country</label><input class="input" name="country" maxlength="60" value="{{ p.country or '' }}" placeholder="India"{{ ' disabled' if ro }}></div>
+<div class="fld"><label>Country</label><input class="input" name="country" maxlength="60" value="{{ p.country or '' }}" placeholder="e.g. India"{{ ' disabled' if ro }}></div>
 <div class="fld"><label>Contract</label><select class="input" name="contract"{{ ' disabled' if ro }}>{% for o in contract %}<option{% if p.contract == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
 <div class="fld"><label>Contract ends</label><input class="input" name="expires" type="date" value="{{ p.expires or '' }}"{{ ' disabled' if ro }}></div>
 <div class="fld"><label>Data they receive</label><input class="input" name="categories" maxlength="200" value="{{ p.categories or '' }}" placeholder="e.g. Email, Phone"{{ ' disabled' if ro }}></div>
