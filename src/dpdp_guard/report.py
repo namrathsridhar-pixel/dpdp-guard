@@ -757,3 +757,159 @@ def pr_summary(report: dict) -> str:
         lines.append("No confirmed failure in the scanned code.")
     lines += ["", f"_{points.DISCLAIMER}_"]
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- Personal data tab (v4 UI)
+_SEC_RULES = {"DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-CON-001", "DB-RET-001", "DB-RET-002", "DB-CHD-001"}
+
+
+def personal_data_view(report: dict) -> dict:
+    """The database report's Personal data tab, built from what the scan already stored: one line per column, grouped
+    by table, with a real type, how it was found, an honest count, a protection state and the issues it raises.
+    Only labels, names and counts: no value from the database is ever stored or shown."""
+    inv = ((report or {}).get("inventory") or {}).get("database") or {}
+    findings = (report or {}).get("findings") or []
+    issues: dict = {}
+    for f in findings:
+        rid = f.get("rule_id", "")
+        if rid not in _SEC_RULES:
+            continue
+        e = f.get("evidence") or {}
+        key = (e.get("table") or "", e.get("column") or "")
+        title = ui_rule(rid, "title", f.get("title") or rid)
+        item = {"rule_id": rid, "title": title, "severity": f.get("severity", ""), "ref": f.get("ref") or []}
+        bucket = issues.setdefault(key, [])
+        if rid not in {i["rule_id"] for i in bucket}:
+            bucket.append(item)
+    tables, summary = [], {"readable": 0, "protected": 0, "review": 0, "inventory": 0, "not_sampled": 0, "columns": 0}
+    for t in inv.get("tables") or []:
+        cols = []
+        for c in t.get("columns") or []:
+            sampled = c.get("sampled") or 0
+            vals = {k: v for k, v in (c.get("values") or {}).items() if (v or {}).get("count")}
+            observed = {k: n for k, n in (c.get("observed") or {}).items() if n}
+            cat = c.get("category") or ""
+            labels = [c["label"]] if c.get("label") else []
+            labels += [
+                k.replace("_", " ").title()
+                for k in list(vals) + list(observed)
+                if k.replace("_", " ").title() not in labels
+            ]
+            if not labels and c.get("related"):
+                labels = ["Link to a person"]
+            label = ", ".join(labels) or "Personal data"
+            if vals:
+                how, conf = "Values checked (format and checksum)", "High"
+                n = sum(v["count"] for v in vals.values())
+                rows = f"{n} of {sampled} sampled values"
+            elif observed:
+                how, conf = "Values match the format", "High"
+                n = max(observed.values())
+                rows = f"{n} of {sampled} sampled values"
+            elif c.get("related") and not cat:
+                how, conf, rows = f"Joins {c['related']}", "Medium", "linked table"
+            elif sampled:
+                how, conf = "By column name", "Medium"
+                rows = f"{sampled} values checked, none readable"
+            else:
+                how, conf = "By column name", "Medium"
+                rows = "values not read" if cat == "CREDENTIAL" else "not sampled"
+            if cat == "CREDENTIAL":
+                prot, state = "Not read (password, OTP or token)", "not_sampled"
+            elif vals:
+                prot, state = "Readable", "readable"
+            elif c.get("protected"):
+                prot, state = "Protected (name shows encryption, hashing or masking)", "protected"
+            elif c.get("sensitive") and sampled:
+                prot, state = "No readable values; protection not shown", "review"
+            elif c.get("sensitive"):
+                prot, state = "Protection not shown", "review"
+            elif observed:
+                prot, state = "Readable: allowed in app tables with access controls", "inventory"
+            elif c.get("related") and not cat:
+                prot, state = "Link only: no personal values in this column", "inventory"
+            elif sampled:
+                prot, state = "No readable values found", "inventory"
+            else:
+                prot, state = "Not sampled", "not_sampled"
+            col_issues = issues.get((t.get("name", ""), c.get("name", "")), [])
+            if any(i["rule_id"] in ("DB-SEC-001", "DB-SEC-003") for i in col_issues):
+                state = "readable"
+            summary[state] += 1
+            summary["columns"] += 1
+            cols.append(
+                {
+                    "name": c.get("name", ""),
+                    "db_type": c.get("type", ""),
+                    "label": label,
+                    "how": how,
+                    "confidence": conf,
+                    "rows": rows,
+                    "protection": prot,
+                    "state": state,
+                    "sensitive": bool(c.get("sensitive")),
+                    "child": bool(c.get("child")),
+                    "related": c.get("related"),
+                    "issues": col_issues,
+                }
+            )
+        table_issues = list(issues.get((t.get("name", ""), ""), []))
+        # Quasi-identifiers: together they can single out a person even with no ID number (k-anonymity practice).
+        quasi = sorted(
+            {
+                lbl
+                for c in t.get("columns") or []
+                for cat, lbl in (
+                    ("DOB", "date of birth"),
+                    ("ADDRESS", "address or PIN code"),
+                    ("LOCATION", "location"),
+                    ("GENDER", "gender"),
+                    ("NAME", "name"),
+                )
+                if c.get("category") == cat or cat in (c.get("observed") or {})
+            }
+        )
+        combo = quasi if len(quasi) >= 3 else []
+        order = {"readable": 0, "review": 1, "inventory": 2, "protected": 3, "not_sampled": 4}
+        cols.sort(key=lambda x: (order.get(x["state"], 9), x["name"]))
+        tables.append(
+            {
+                "name": t.get("name", ""),
+                "rows_estimate": t.get("rows_estimate") or 0,
+                "columns": cols,
+                "issues": table_issues,
+                "combo": combo,
+                "worst": cols[0]["state"] if cols else "inventory",
+            }
+        )
+    tables.sort(key=lambda x: ({"readable": 0, "review": 1}.get(x["worst"], 2), x["name"]))
+    return {"tables": tables, "summary": summary, "label": inv.get("label", "")}
+
+
+env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
+
+
+def _dmy(value) -> str:
+    """A stored ISO date (2028-03-31) shown the Indian way: 31 Mar 2028. Anything else is returned as it is."""
+    from datetime import date as _d
+
+    try:
+        if not value:
+            return ""
+        d = _d.fromisoformat(str(value)[:10])
+        return f"{d.day} {d.strftime('%b %Y')}"  # no %-d: it does not exist on Windows
+    except ValueError:
+        return str(value)
+
+
+def _short_where(value: str) -> str:
+    """'Website form · host/path/register.html' -> 'Website form · register.html'; keeps it readable in a table."""
+    kind, _, rest = str(value or "").partition(" · ")
+    if not rest:
+        return kind
+    tail = rest.rstrip("/").rsplit("/", 1)[-1] or rest
+    return f"{kind} · {tail}"
+
+
+env.filters["dmy"] = _dmy
+env.filters["short_where"] = _short_where

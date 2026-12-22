@@ -51,6 +51,20 @@ def build_db_url(kind, host, port, database, user, password) -> str:
 
 
 STOPS: dict[str, threading.Event] = {}
+# What a running scan is doing, line by line, for the live scan page (kept in memory, newest last, at most 400 lines).
+# Only the scanner's own progress messages: names of pages, steps and tables, never a value or page content.
+ACTIVITY: dict[str, list] = {}
+
+
+def _log_activity(scan_id: str, kind: str, text: str) -> None:
+    log = ACTIVITY.setdefault(scan_id, [])
+    text = (text or "").strip()[:160]
+    if not text or (log and log[-1]["text"] == text):
+        return
+    log.append({"n": (log[-1]["n"] + 1) if log else 1, "t": time.time(), "kind": kind, "text": text})
+    del log[:-400]
+
+
 RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
@@ -94,6 +108,12 @@ env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+from .report import personal_data_view as _pdv  # noqa: E402
+
+env.globals["pd_view"] = _pdv
+
+
+from .report import _dmy, _short_where  # noqa: E402,F401  (filters live with the templates; kept for tests)
 
 
 @app.middleware("http")
@@ -432,8 +452,11 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             db_policy=db_policy,
             found=lambda item: storage.live_add(scan_id, item),
             mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
-            detail=lambda m: storage.update_scan(scan_id, detail=m[:160]),
-            progress=lambda m: storage.update_scan(scan_id, step=m, detail="", activity=""),
+            detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
+            progress=lambda m: (
+                storage.update_scan(scan_id, step=m, detail="", activity=""),
+                _log_activity(scan_id, "step", m),
+            ),
             outcome=lambda st, state: storage.log_step(scan_id, st, state),
         )
         row = storage.get_scan(scan_id)
@@ -582,6 +605,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         idem=uuid.uuid4().hex,
         dash=dash,
         profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
+        start=_start_panel(u, visible) if visible else None,
     )
     resp.status_code = status
     return resp
@@ -1267,7 +1291,7 @@ def progress_pct(row) -> int:
 
 
 @app.get("/scan/{scan_id}/status")
-def status(request: Request, scan_id: str, after: int = 0):
+def status(request: Request, scan_id: str, after: int = 0, log_after: int = 0):
     row = _scan(request, scan_id)
     items = storage.live_items(scan_id)
     counts = {
@@ -1288,6 +1312,8 @@ def status(request: Request, scan_id: str, after: int = 0):
         "elapsed": max(0, time.time() - (row.get("created_at") or time.time())),
         "findings": [i for i in items if i.get("n", 0) > after][:50],
         "counts": counts,
+        "log": [e for e in ACTIVITY.get(scan_id, []) if e["n"] > log_after][-60:],
+        "now": time.time(),
     }
 
 
@@ -2300,6 +2326,8 @@ def _readiness(user):
 
     entries, by_product = [], {}
     for src in _visible_sources(user):
+        if not src.get("enabled", 1):  # a switched-off source is not part of the organisation's current picture
+            continue
         last = next((r for r in storage.scans_for_source(src["id"], 10) if r["status"] == "done"), None)
         row = storage.get_scan(last["id"]) if last else None
         if not row or not isinstance(row.get("report"), dict) or (row.get("scan_type") or "org") == "public":
@@ -2731,6 +2759,23 @@ def audit_view(request: Request):
     return page(request, "audit.html", rows=rows)
 
 
+@app.get("/controls", response_class=HTMLResponse)
+def controls(request: Request):
+    """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
+    _user(request)
+    from . import coverage, criteria, rulepack
+
+    rp = rulepack.load()
+    return page(
+        request,
+        "controls.html",
+        M=coverage.build(),
+        areas=criteria.CRITERIA,
+        rules=rp["rules"],
+        review=rp.get("legal_review") or {},
+    )
+
+
 @app.get("/what-we-check", response_class=HTMLResponse)
 def what_we_check(request: Request):
     _user(request)
@@ -2853,6 +2898,7 @@ def register_page(request: Request, edit: str = ""):
         r["label"] = labels.get(r["category"], r["category"])
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
         r["complete"] = bool(r.get("purpose") and r.get("basis") and r.get("retention"))
+        r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
     for t in todo:
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
@@ -2872,6 +2918,38 @@ def register_page(request: Request, edit: str = ""):
         imported=int(imported) if (imported or "").isdigit() else None,
         problems=problems,
         demo=_demo_loaded(request),
+        vendors=policy.processor_names(storage.policy_get(org)),
+    )
+
+
+@app.get("/register/export.csv")
+def register_export(request: Request):
+    """The data register as CSV, in the same headings the import reads. Types and purposes only, never values."""
+    import csv
+    import io
+
+    from . import register
+
+    u = _need(request, "register.view")
+    labels = {k: v for k, v, _ in register.options()}
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
+    for r in storage.register_rows(u.get("org_id", "default")):
+        w.writerow(
+            [
+                labels.get(r["category"], r["category"]),
+                r.get("purpose") or "",
+                r.get("basis") or "",
+                r.get("retention") or "",
+                r.get("shared_with") or "",
+                r.get("collected_at") or "",
+            ]
+        )
+    return Response(
+        "\ufeff" + buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="data-register.csv"'},
     )
 
 
@@ -3012,6 +3090,28 @@ def _load_demo(request: Request, part: str, replace: str):
     res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
     page_url = "/register" if part == "register" else "/policy"
     return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
+
+
+@app.post("/demo/scenario")
+def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(""), back: str = Form("/register")):
+    """Load a whole demo scenario (register, policy and a 340,000-row database) and, if asked, scan it straight away.
+    Demo mode only: the databases are synthetic SQLite files next to the app's own data."""
+    from . import scenarios
+
+    if os.environ.get("DPDP_DEMO_SITE") != "1":
+        raise HTTPException(404)
+    u = _need(request, "register.edit")
+    if scenario not in scenarios.SCENARIOS:
+        raise HTTPException(400, "Choose the positive or the negative scenario")
+    res = scenarios.load(scenario, u.get("name", "user"), u.get("org_id", "default"))
+    if scan:
+        try:
+            ids = launch(u, [storage.get_source(res["source_id"])], mode="standard")
+        except RunRefused as e:
+            _refused(e)
+        return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
+    target = back if back in ("/register", "/policy", "/") else "/register"
+    return RedirectResponse(f"{target}?scenario={scenario}&rows={res['rows']}#demo", status_code=303)
 
 
 @app.post("/register/demo")

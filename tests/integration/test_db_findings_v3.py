@@ -65,8 +65,10 @@ def test_personal_data_found_table(shop):
     customers = [x for x in rows if x["where"].startswith("customers.")]
     assert any("DB-SEC-001" in x["checks"] for x in customers)
     html = render_html(r, scan_id="x")
-    assert 'id="pd-found-table"' in html and "Personal data found" in html
-    assert "Counts only. No value from the database is ever stored or shown." in html
+    # v4: one table per database table, each column with its type, how it was found, rows, protection and issue
+    assert 'class="table pdv-tbl"' in html and "<h2>Personal data</h2>" in html
+    assert "Values are never stored or shown: only names and counts." in html
+    assert ">customers<" in html and "Readable personal identifiers" in html
     assert "What was found" in html and "Why it is not passed" in html
 
 
@@ -97,7 +99,7 @@ def test_no_database_value_in_the_pdf(shop):
 
     db, r = shop
     text, _pages, reason = pdf_text(render_pdf(r))
-    assert not reason and "personal data found" in text.lower()  # the heading style prints in capitals
+    assert not reason and "how this was checked" in text.lower()  # the v4 Personal data tab is in the PDF
     flat = re.sub(r"\s+", "", text)
     for value in _values(db):
         assert re.sub(r"\s+", "", value) not in flat

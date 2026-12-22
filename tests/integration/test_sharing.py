@@ -222,7 +222,7 @@ def crit_sections(html):
 
 
 def verdict_of(html):
-    m = re.search(r"Not met in (\d+) of (\d+) areas", html)  # v3 wording of the old "Not compliant in"
+    m = re.search(r"Not met in (\d+) of the (\d+) areas", html)  # v3 wording of the old "Not compliant in"
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 

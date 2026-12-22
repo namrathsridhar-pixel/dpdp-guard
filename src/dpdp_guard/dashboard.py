@@ -29,7 +29,8 @@ def areas_and_issues(p: dict) -> dict:
     issues = {k: sum(1 for i in fixes if (i.get("severity") or "MINOR") in sevs) for k, sevs in ISSUE_GROUPS}
     return {
         "areas_met": (p.get("criteria") or {}).get("met", 0),
-        "areas_total": len(CRITERIA),
+        "areas_total": (p.get("criteria") or {}).get("total", 0),  # the areas this scan can test, not all 10
+        "areas_scope": len(CRITERIA),
         "issues": issues,
         "issues_total": sum(issues.values()),
         "checks_clear": p.get("conclusive") or 0,  # checks that gave a clear Passed or Failed result

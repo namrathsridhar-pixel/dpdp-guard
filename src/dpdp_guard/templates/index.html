@@ -68,7 +68,12 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if not can_scan %}<p class="small" id="viewer-note" style="margin-top:12px">Read-only: you see the reports your Compliance manager or Admin shared with viewers.{% if not recent %} <b>None is shared yet.</b>{% endif %} Ask them to share a report.</p>{% endif %}
 <style>.scans-h h1{font-size:26px;letter-spacing:-.02em}.scans-h p{margin:4px 0 0}
 .iss-c{white-space:nowrap}.iss-c .n{font-weight:700;color:var(--ink)}.iss-c .n.z{color:var(--faint);font-weight:500}
-.areas b{font-weight:700}.areas small{color:var(--muted)}</style>
+.areas b{font-weight:700}.areas small{color:var(--muted)}
+.ns-what{font-size:13px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line-2);border-radius:10px;padding:8px 12px;margin:12px 0 4px}
+.ns-own{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}.ns-own span{display:flex;flex-direction:column}
+.ns-own:has(input:checked){border-color:var(--brand);background:var(--brand-50)}
+.ns-run{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px}
+#scanform details>summary{color:var(--brand-600)}</style>
 
 {# ---------- Start a scan ---------- #}
 {% if can_scan %}
@@ -85,9 +90,13 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 </div></div>
 <div class="sb-main"><div class="sb-in">
+<p class="ns-what" data-for="website both">Opens the site like a first-time visitor: trackers before and after each cookie choice, forms, and the privacy notice.</p>
+<p class="ns-what" data-for="repo">Reads your code: committed secrets, personal data in code and logs, and whether consent, rights and deletion are built in.</p>
+<p class="ns-what" data-for="database">Read-only: what personal data is stored, whether it is protected, kept too long, or used after consent was withdrawn.</p>
+<p class="ns-what" data-for="source">Rescans one of your saved sources with its saved settings.</p>
 {% if runnable %}<div data-for="source" class="field" id="srcbox">
 <label for="source_id">Saved source</label>
-<select class="input" id="source_id" name="source_id">{% for s in runnable %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }} · {{ {'website':'Website','repo':'Code repository','database':'Database'}.get(s.kind, s.kind) }}</option>{% endfor %}</select>
+<select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
 <label for="source_target" class="xs" style="margin-top:8px">Target</label>
 <input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target }}">
 <div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/sources">Data sources</a>.</div>
@@ -133,7 +142,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>
 </div>
 
-{% if org_scan %}<label data-for="website" style="margin-top:12px" class="small"><input type="checkbox" name="scan_type" value="org" {% if form.scan_type == 'org' %}checked{% endif %}> This is our website. Share the report with authorised team members.</label>{% endif %}
+{% if org_scan %}<label data-for="website" class="ns-own small"><input type="checkbox" name="scan_type" value="org" {% if form.scan_type == 'org' %}checked{% endif %}><span><b>This is our own website</b><span class="xs muted">Also compared with your data register and policy profile.</span></span></label>{% endif %}
 <fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan mode</legend>
 {# Website and code: Quick and In-depth (In-depth runs the engine's standard mode). Database keeps its own three. #}
 <div class="mode-opts">{% for key, label, hint in [('quick','Quick','About 30 seconds'),('standard','In-depth','Up to 2 minutes'),('deep','In-depth','')] %}
@@ -142,7 +151,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
 <label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of our source.</label>
 </fieldset>
-<details class="plan" id="plan"><summary class="small" style="cursor:pointer;font-weight:600">Scan details</summary>
+<details class="plan" id="plan"><summary class="small" style="cursor:pointer;font-weight:600">What this scan reads, and what it never does</summary>
 {% for mkey, byk in plans.items() %}{% for kkey, P in byk.items() %}<div class="plan-b" data-plan="{{ mkey }}:{{ kkey }}" hidden>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
 <div><b class="xs lbl">Reads</b><ul class="small">{% for x in P.read %}<li>{{ x }}</li>{% endfor %}</ul></div>
@@ -151,7 +160,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div></div>{% endfor %}{% endfor %}</details>
 <div data-for="website both">
 
-<details id="webopts" style="margin-top:10px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Website scan settings</summary>
+<details id="webopts" style="margin-top:10px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Advanced website settings</summary>
 {% if errors.get('page_limit') %}<div class="ferr" id="page_limit_err" role="alert">{{ errors.page_limit }}</div>{% endif %}
 <p class="xs muted" style="margin:8px 0 0">We open public pages over HTTPS like a first-time visitor and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</p>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:4px">
@@ -165,10 +174,10 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="accept_journey"{% if form.accept_journey %} checked{% endif %}> I approve clicking Accept in a separate session (off by default; it can register a test consent with the site)</label>
 <label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="skip_preferences"{% if form.skip_preferences %} checked{% endif %}> Skip the preferences panel test</label>
 </details></div>
-<button class="btn btn-primary btn-lg" style="margin-top:18px" type="submit">Run scan</button></form>
+<div class="ns-run"><button class="btn btn-primary btn-lg" type="submit">Run scan</button><span class="xs muted">You can watch it live. Values are never stored: only names, places and counts.</span></div></form>
 {% endmacro %}
 
-<div class="card scan-card section" id="scan" style="max-width:900px;margin-inline:auto">
+<div class="card scan-card section" id="scan">
 <h2 style="margin-bottom:16px">New scan</h2>
 {{ scanform() }}
 </div>
@@ -178,10 +187,27 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {# ---------- Latest scan of every source ---------- #}
 {% set rows = D.sources + D.quick %}
 {% if rows %}
+{% set R = start.R if start else none %}
+{% if R and R.sources %}<div class="card section ready" id="readiness">
+<div class="ready-h"><div><h2>DPDP readiness</h2><p class="small muted" style="margin:2px 0 0">All your sources together: the latest scan of each, plus your data register and policy profile. Each area takes the worst result.</p></div>
+<div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met</span></div></div>
+<div class="ready-grid">{% for a in R.areas %}{% set st = a.status %}<a class="ready-a s-{{ {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na'}.get(st, 'none') }}" href="/controls" title="{{ a.by_source|map(attribute='source')|join(', ') if a.by_source else 'Not tested yet by any of your sources' }}"><b>{{ a.label }}</b><span>{{ st or 'Not tested yet' }}</span></a>{% endfor %}</div>
+<p class="xs muted" style="margin:10px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} need review · {{ 10 - R.assessed }} not tested yet{% if 10 - R.assessed %}: add a website, code or database source, or complete your documents{% endif %} · {{ R.days_left }} days until 13 May 2027</p>
+</div>
+<style>.ready-h{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.ready-n{text-align:right}.ready-n b{display:block;font-size:28px;line-height:1.1}.ready-n span{font-size:12px;color:var(--muted)}
+.ready-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.ready-a{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;color:var(--ink);text-decoration:none}.ready-a:hover{text-decoration:none;border-color:var(--brand)}
+.ready-a b{font-size:12.5px}.ready-a span{font-size:11.5px;color:var(--muted)}
+.ready-a.s-ok{background:var(--pass-bg);border-color:var(--pass-line)}.ready-a.s-ok span{color:var(--pass)}
+.ready-a.s-bad{background:var(--fail-bg);border-color:var(--fail-line)}.ready-a.s-bad span{color:var(--fail)}
+.ready-a.s-warn{background:var(--warn-bg);border-color:var(--warn-line)}.ready-a.s-warn span{color:var(--warn)}
+.ready-a.s-none{border-style:dashed}
+@media (max-width:900px){.ready-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>{% endif %}
 <div class="card section" id="sources">
 <h2 style="margin-bottom:4px">{{ 'Latest scan of each source' if can_scan else 'Shared with you' }}</h2>
 <p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/history">History</a>.</p>
-<div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th>Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
+<div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th title="Out of the areas each scan can test">Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
 {% for r in rows %}<tr data-row>
 <td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.source_id %}Saved source{% else %}Not a saved source{% endif %}</small></span></span></td>
 <td class="small">{{ KIND.get(r.kind, 'Source') }}</td>
@@ -252,9 +278,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   // v3: website and code offer Quick and In-depth only, with no page or file counts; a database keeps its own options.
   const LABELS = {
     web: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Up to 2 minutes']},
-    database: {standard: ['Standard', 'Samples values in columns that look personal'],
-               deep: ['In-depth', 'Samples more of each column. Asks you to confirm'],
-               quick: ['Schema only', 'Names and types only. No values are read']},
+    database: {standard: ['Standard', 'Up to 100 values per column · stops at 5 minutes'],
+               deep: ['In-depth', 'Up to 1,000 values per column · stops at 30 minutes · asks you to confirm'],
+               quick: ['Schema only', 'Names and types only, no values read · under 1 minute']},
   };
   const src = document.getElementById('source_id'), srcT = document.getElementById('source_target');
   const kindNow = () => { const m = f.mode.value;
