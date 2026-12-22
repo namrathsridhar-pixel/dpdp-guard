@@ -100,6 +100,12 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
 3. Open **Learner portal API**, latest scan, then its first scan: the critical issues are gone. The board PDF (Export)
    gives the same summary on one page.
 
+### Database in one minute (anyone)
+1. **Scans**, **Database**, **Load demo: with problems**. The server starts and fills by itself, in under 15 seconds the
+   first time. Press **Start scan**.
+2. Open the first gap: the column, what it needs, and Rule 6 beside it.
+3. **New scan**, **Database**, **Load demo: well protected**, **Start scan**: the same organisation after the fixes, no gaps.
+
 ### Compliance head / DPO (Priya Menon), 10 minutes
 0. **Load the demo data first.** On **Data register**, press **Load demo data** (top-right) and choose "Fill only this
    page with the Academy example"; do the same on **Policy profile**. Both start empty, so without this step the steps

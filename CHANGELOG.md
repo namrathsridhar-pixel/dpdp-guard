@@ -20,7 +20,15 @@ so the dates below are the dates the work landed, not release dates.
   PANs are masked and form fields emptied before the picture. Kept beside the scan, never in a report or export, for the
   latest 3 scans of a website. `DPDP_PAGE_PICTURES=0` turns them off and deletes them.
 
+- **Load demo** on the Database tab (demo mode): one press starts a private PostgreSQL server on this computer, fills it
+  with a fictional Academy database of about 340,000 rows, with problems or well protected, and has it ready to scan. A
+  server you run yourself is never touched. Without PostgreSQL the same data comes from a file, and the page says so. The
+  data register and policy profile are filled to match only when they are empty or hold demo entries.
+
 ### Changed
+- The Summary counts only what this scan found. Gaps from your policy profile, the same in every report, have their own
+  section. All checks says that it is the same result in full, and no longer repeats the first three findings.
+- A report of a saved source is titled with its name, not its address.
 - The start screen asks one question and has one box. Everything else is under More options.
 - **What we will check** says, for website, code and database, every type of personal data the scan looks for (always on),
   every check in plain words, and what is listed for information only. A test keeps it in step with the rule pack.

@@ -1,0 +1,48 @@
+"""The demo's private PostgreSQL server, for real: created, filled, scanned read-only and stopped. Skipped where
+PostgreSQL is not installed or the tests run as root (PostgreSQL refuses to)."""
+
+import os
+
+import pytest
+
+from dpdp_guard import demo_db, scenarios
+
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.skipif(not demo_db.tools(), reason="PostgreSQL is not installed"),
+    pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="PostgreSQL refuses to run as root"),
+]
+
+
+def test_both_demo_databases_are_served_read_only_and_the_server_stops(tmp_path, monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    monkeypatch.setattr(scenarios, "ROWS", dict.fromkeys(scenarios.ROWS, 60))
+    import dpdp_guard.storage as storage
+
+    importlib.reload(storage)
+    from dpdp_guard import app, policy, report
+
+    try:
+        ready = {s: demo_db.prepare(s, "tester") for s in ("negative", "positive")}
+        assert all(r["where"].startswith("PostgreSQL") and not r["note"] for r in ready.values()), ready
+        outcomes = {}
+        for s, r in ready.items():  # the first one still works after the second was prepared
+            src = storage.get_source(r["source_id"])
+            url = app._source_job(src)[3]
+            res = report.run_scan(db_url=url, mode="standard", db_policy=policy.database_policy(src))
+            assert res["meta"]["run_state"] == "complete", res["errors"]
+            outcomes[s] = {k: v["outcome"] for k, v in res["checks"].items()}
+        assert outcomes["negative"]["DB-SEC-001"] == "Failed" and "Failed" not in outcomes["positive"].values()
+        import pg8000.dbapi
+        from sqlalchemy.engine import make_url
+
+        u = make_url(url)
+        con = pg8000.dbapi.connect(u.username, password=u.password, host=u.host, port=u.port, database=u.database)
+        with pytest.raises(pg8000.dbapi.DatabaseError):
+            con.cursor().execute("UPDATE learners SET city = 'x'")
+        con.close()
+    finally:
+        demo_db.stop()
+    assert demo_db._running_port(demo_db.folder()) is None

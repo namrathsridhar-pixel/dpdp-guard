@@ -5,11 +5,13 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import uuid
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -32,7 +34,15 @@ from .report import (
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
-app = FastAPI(title="DPDP Guard")
+
+@asynccontextmanager
+async def _life(_app):
+    yield
+    if demo_db := sys.modules.get("dpdp_guard.demo_db"):  # loaded only when a demo database was asked for
+        demo_db.stop()
+
+
+app = FastAPI(title="DPDP Guard", lifespan=_life)
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
 PASSWORD = os.environ.get("DPDP_PASSWORD")
 DB_ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("DPDP_DB_ALLOWED_HOSTS", "").split(",") if h.strip()}
@@ -845,8 +855,12 @@ def start(
     source_name: str = Form(""),
     scoped: str = Form(""),
     check: list[str] = Form([]),
+    demo_source: str = Form(""),
 ):
     from . import modes
+
+    if mode == "database" and demo_source:  # the demo database is a saved source: it runs as one
+        mode, source_id = "source", demo_source
 
     if mode == "source":  # v3 "Saved source": its saved target, settings and password, exactly as Run uses them
         src = storage.get_source(source_id) if source_id else None
@@ -1216,6 +1230,7 @@ def _tag(row):
         meta["owner"] = row.get("initiated_by") or row.get("initiator") or ""
         meta["matched_source"] = row.get("matched_source") or ""
         meta["source_id"] = row.get("source_id") or ""
+        meta["source_name"] = row.get("matched_source") or (row.get("label") or "" if row.get("source_id") else "")
     return row
 
 
@@ -3514,6 +3529,31 @@ def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
     target = back if back in ("/register", "/policy", "/") else "/register"
     return RedirectResponse(f"{target}?scenario={scenario}&rows={res['rows']}#demo", status_code=303)
+
+
+@app.post("/demo/database")
+def demo_database(request: Request, scenario: str = Form(...)):
+    """Prepare the fictional Academy database: start a private server, fill it, save it as a source. Demo mode only."""
+    from . import demo_db, scenarios
+
+    if not _demo_on():
+        raise HTTPException(404)
+    _need(request, "scan.database")
+    u = _need(request, "source.manage")
+    if scenario not in scenarios.SCENARIOS:
+        raise HTTPException(400, "Choose one of the two demo databases")
+    return demo_db.start(scenario, u["name"], u.get("org_id", "default"), auth.can(u, "register.edit"))
+
+
+@app.get("/demo/database")
+def demo_database_state(request: Request):
+    """How far the demo database is."""
+    from . import demo_db
+
+    if not _demo_on():
+        raise HTTPException(404)
+    _need(request, "source.manage")
+    return demo_db.state()
 
 
 @app.post("/register/demo")

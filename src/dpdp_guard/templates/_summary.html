@@ -19,7 +19,8 @@ a.sm-row:hover{background:#fff;text-decoration:none}.sm-row .n{width:32px;height
 @media(max-width:760px){.sm-top,.sm-two{grid-template-columns:minmax(0,1fr)}.sm-row{grid-template-columns:34px minmax(0,1fr)}.sm-row .go{display:none}.sm-row>.sm-law{grid-column:2;justify-self:start;margin-top:6px}.sm-act .btn{width:100%}}
 </style>
 {% macro row(i) %}<a class="sm-row {{ i.tag.tone }}" href="/scan/{{ scan_id }}/finding/{{ i.rule_id }}"><span class="n" aria-hidden="true">{{ i.n }}</span><span><b>{{ i.gap }}</b><small>{{ i.say }}</small></span>{% if i.law %}<span class="sm-law">{{ i.law.short }}</span>{% else %}<span></span>{% endif %}<span class="go" aria-hidden="true">›</span></a>{% endmacro %}
-{% set fix = S['items']|selectattr('state','equalto','fix')|list %}{% set ask = S['items']|selectattr('state','equalto','review')|list %}
+{% set seen = S['items']|rejectattr('policy')|list %}{% set ours = S['items']|selectattr('policy')|list %}
+{% set fix = seen|selectattr('state','equalto','fix')|list %}{% set ask = seen|selectattr('state','equalto','review')|list %}
 <div class="sm" id="summary-body">
 <div class="sm-top{{ ' one' if not S.home }}"><div>
 <h2 class="sm-title" id="sm-title">{{ S.title }}</h2><p class="sm-sub">{{ S.sub }}</p>
@@ -32,7 +33,8 @@ a.sm-row:hover{background:#fff;text-decoration:none}.sm-row .n{width:32px;height
 <div><h2>What is in place</h2>{% if S.good %}<ul class="sm-ok">{% for x in S.good %}<li>{{ x }}</li>{% endfor %}</ul>{% else %}<p class="sm-note">No check passed on clear evidence.</p>{% endif %}</div>
 <div><h2>Not checked</h2><ul class="sm-no" id="sm-unseen">{% macro off() %}{% for x in S.left_out %}<li>{{ x }} <span class="sm-note">(left out by you)</span></li>{% endfor %}{% endmacro %}{% if S.left_out|length > 4 %}<li><details><summary>{{ S.left_out|length }} checks you left out</summary><ul class="sm-no">{{ off() }}</ul></details></li>{% else %}{{ off() }}{% endif %}{% for x in S.unseen + S.blind %}<li>{{ x }}</li>{% endfor %}</ul></div>
 </div>
-{% if S.policy_open %}<div class="sm-more" id="sm-policy"><h2>Your policy profile</h2><p>{{ S.policy_open }} question{{ 's have' if S.policy_open != 1 else ' has' }} no clear answer yet. A scan cannot see these, so they are not counted above.</p>{% if can('register.view') %}<p style="margin-top:12px"><a class="btn" href="/policy">Open the policy profile</a></p>{% endif %}</div>{% endif %}
+{% if S.policy_open or ours or S.policy_ok %}<div class="sm-more" id="sm-policy"><h2>From your policy profile</h2><p>{% if ours %}Your own answers show {{ ours|length }} gap{{ 's' if ours|length != 1 }}. {% endif %}{% if S.policy_open %}{{ S.policy_open }} question{{ 's have' if S.policy_open != 1 else ' has' }} no clear answer yet. {% endif %}{% if S.policy_ok %}{{ S.policy_ok }} answer{{ 's are' if S.policy_ok != 1 else ' is' }} in order. {% endif %}These are your own answers, which a scan cannot verify, so they are not counted above.</p>
+{% if ours %}<div class="sm-list" style="margin:16px 0 0">{% for i in ours %}{{ row(i) }}{% endfor %}</div>{% endif %}{% if can('register.view') %}<p style="margin-top:12px"><a class="btn" href="/policy">Open the policy profile</a></p>{% endif %}</div>{% endif %}
 {% if S.advice %}<div class="sm-more"><h2>Good to have</h2><p class="sm-note">The law does not ask for these, so they are not counted as gaps.</p><ul>{% for x in S.advice %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 <div class="sm-foot sm-note"><span>A scan shows signs of gaps. It cannot certify that you follow the law.</span><a href="#overview" data-goto="overview">See every check and its evidence</a></div>
 </div>

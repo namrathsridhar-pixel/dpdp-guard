@@ -94,7 +94,8 @@ A report opens on **Summary**: how many gaps, in plain words, and what to do fir
   matters, how to fix it with wording to copy, and how to check it yourself.
 - **What is in place**, **Not checked** and **Good to have** complete the picture.
 
-**All checks** holds the full detail for a compliance team:
+**All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
+Summary lists apart:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
   tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
@@ -127,6 +128,11 @@ Save each step on its own; **Check your answers** shows every answer and its res
 questionnaire, area by area (each area takes the worst result). External checks never count.
 
 ## Demo data
+
+**To show a database scan:** on **Scans**, choose **Database** and press **Load demo: with problems** or **Load demo: well
+protected**, then **Start scan**. The app starts its own private PostgreSQL server for this, on this computer only, fills
+it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
+same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
 
 Press **Load demo data** (top-right on the Data register or Policy profile) and pick a scenario:
 

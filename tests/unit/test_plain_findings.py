@@ -87,9 +87,16 @@ def test_clear_gaps_come_first_and_are_counted_apart():
     assert s["title"] == "2 gaps to fix, 1 to check"
 
 
-def test_unanswered_policy_questions_are_not_gaps_of_the_scan():
-    s = summary(item("POL-003", "review", "register"), item("POL-001", "fix", "register"))
-    assert [i["rule_id"] for i in s["items"]] == ["POL-001"] and s["policy_open"] == 1
+def test_policy_answers_are_listed_apart_and_never_counted_as_found_by_the_scan():
+    s = summary(
+        item("POL-003", "review", "register"), item("POL-001", "fix", "register"), item("WEB-CON-005", "review")
+    )
+    assert [(i["rule_id"], i["policy"]) for i in s["items"]] == [("WEB-CON-005", False), ("POL-001", True)]
+    assert s["title"] == "1 possible gap in consent" and s["policy_open"] == 1
+    ok = [{"rule_id": "WEB-SEC-001", "title": "x"}, {"rule_id": "POL-011", "title": "y"}]
+    only = summary(item("POL-001", "fix", "register"), passed=ok)
+    assert only["good"] == [WORDS["WEB-SEC-001"]["good"]] and only["policy_ok"] == 1  # an answer is not evidence
+    assert only["title"] == "No gaps found in the checks that ran" and len(only["items"]) == 1
 
 
 def test_no_gaps_is_never_called_ready():

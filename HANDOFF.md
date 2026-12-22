@@ -13,6 +13,7 @@ them may have changed since (for example "Owner" is now "Administrator", "Public
 | Plain words for every check, and the questions on the start screen | `plain.yaml` (a test requires an entry for every counted check) |
 | Summary and finding pages | `findings.py`, `templates/_summary.html`, `templates/finding.html`, `/scan/{id}/finding/{rule}` |
 | What to check | `scope.py`, column `scans.left_out`, `meta.left_out` in the report |
+| Load demo on the Database tab | `demo_db.py`, `/demo/database`; the real server run is `tests/e2e/test_demo_database_server.py` (skipped as root) |
 | Page pictures | `Collector._take` and `PREPARE_PICTURE_JS` in `scanners/website.py`, table `page_pictures`, `/scan/{id}/picture/{key}` |
 
 Rules for the next change: `findings.py` never judges, it only words what the checks decided; a Needs review result uses

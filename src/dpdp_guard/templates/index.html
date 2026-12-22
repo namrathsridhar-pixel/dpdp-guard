@@ -83,6 +83,8 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 .hero .field{margin:0}.hero-box{display:flex;gap:8px;background:#fff;border-radius:16px;padding:8px}.hero-box input{flex:1;min-width:0;border:0;border-radius:10px;min-height:54px;padding:0 16px;font:18px var(--font);color:var(--ink);background:#fff}
 .hero-box .btn{height:54px;padding:0 26px;font-size:16.5px;border-radius:11px;box-shadow:none}.hero .ferr{color:#ffd9b0;font-size:14.5px;margin-top:10px}
 .hero-panel{background:#fff;color:var(--ink);border-radius:16px;padding:20px 22px}.hero-panel .ferr{color:var(--fail)}
+.demo-db{border:1px solid #c7c9ee;background:#eef0ff;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:14.5px}.demo-db p{margin:3px 0 0;color:var(--ink-2)}.demo-db b{font-size:15.5px}.demo-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.demo-b .btn{border-color:#c7c9ee;color:#3730a3;box-shadow:none}
+.demo-db.ready{background:var(--pass-bg);border-color:var(--pass-line)}.spin{display:inline-block;width:15px;height:15px;border:2.5px solid #c7c9ee;border-top-color:var(--brand);border-radius:50%;vertical-align:-2px;margin-right:6px;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
 .hero-facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:16px;color:#dcdcff;font-size:14.5px}
 .scope-h{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:flex-end;margin:32px 0 16px}.scope-h h2{font-size:23px;letter-spacing:-.01em}.scope-h p{margin:3px 0 0;color:var(--muted)}
 .picks{display:flex;flex-wrap:wrap;gap:8px}.picks button{height:42px;padding:0 16px;border-radius:99px;border:1px solid #c7c9ee;background:#fff;color:#3730a3;font:600 14.5px var(--font);cursor:pointer}.picks button:hover{background:#eef0ff}.picks button[aria-pressed=true]{background:#3730a3;color:#fff;border-color:#3730a3}
@@ -136,6 +138,11 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>{% endif %}
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
 <div data-for="database" class="field hero-panel" id="dbbox">
+{% if demo_mode and org_scan %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>Showing the product to someone?</b><p>Load a fictional Academy database. We start the server and fill in about 340,000 made-up rows. You only press Start scan.</p>
+<div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo: with problems</button><button type="button" class="btn" data-demo="positive">Load demo: well protected</button></div></div>
+<div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
+<div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div></div>{% endif %}
+<div id="db-own">
 {% if not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed hosts: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
 <input type="hidden" name="db_input" id="db_input" value="{{ form.db_input or 'fields' }}">
@@ -155,6 +162,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <button type="button" class="btn-link small" id="db_toggle" style="margin-top:6px">{% if form.db_input == 'url' %}Use separate fields instead{% else %}Paste a connection string instead{% endif %}</button>
 <div><button class="btn btn-sm" type="button" id="db-test">Test connection</button> <span class="small" role="status" id="db-result"></span></div>
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
+</div>
 </div>{% endif %}
 <div class="hero-facts">{% for k, facts in FACTS.items() %}{% for x in facts %}<span data-for="{{ k }}"{% if k != 'website' %} hidden{% endif %}>{{ x }}</span>{% endfor %}{% endfor %}</div>
 </div>
@@ -320,7 +328,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     f.confirm_deep.required = m === 'deep';
     if (m !== 'deep') f.confirm_deep.checked = false;
     const ours = document.getElementById('ours');
-    const saved = f.mode.value === 'source' || !!(ours && ours.checked);  // an organisation source: saved, or "Owned by our organisation" ticked
+    const saved = f.mode.value === 'source' || (f.mode.value === 'database' && !!f.demo_source?.value) || !!(ours && ours.checked);  // an organisation source: saved, or "Owned by our organisation" ticked
     const nb = document.getElementById('ours-name'), on = document.getElementById('once-note');
     if (nb) nb.hidden = !(ours && ours.checked); if (on) on.hidden = !!(ours && ours.checked);
     const sn = document.getElementById('source_name');
@@ -358,6 +366,24 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   f.addEventListener('change', e => { if (e.target.classList.contains('sw')) boxes(e.target.closest('.ask')).forEach(b => b.checked = e.target.checked); setTimeout(count, 0); });
   f.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (!b) return; const want = b.dataset.pick;
     block().querySelectorAll('.ask').forEach(g => boxes(g).forEach(x => x.checked = want === '*' || want.split(' ').includes(g.dataset.key))); count(); });
+  // The demo database: prepared on the server, then scanned like any saved source. The password never reaches this page.
+  const demo = document.getElementById('demo-db');
+  if (demo) {
+    const el = id => document.getElementById(id), own = el('db-own'), field = el('demo_source');
+    const part = p => ['demo-ask', 'demo-run', 'demo-ok'].forEach(x => el(x).hidden = x !== p);
+    const show = s => {
+      if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }
+      if (s.state === 'ready') { part('demo-ok'); demo.classList.add('ready'); own.hidden = true; field.value = s.source_id;
+        el('demo-name').textContent = '✓ ' + s.name + ' is ready. Press Start scan.';
+        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows · read-only' + (s.records ? ' · data register and policy profile filled to match' : '');
+        el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note; plan(); count(); return; }
+      part('demo-ask'); if (s.state === 'failed') alert(s.step); };
+    const poll = () => fetch('/demo/database').then(r => r.json()).then(show).catch(() => setTimeout(poll, 1500));
+    demo.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => { part('demo-run'); el('demo-step').textContent = 'Preparing…';
+      const d = new FormData(); d.append('scenario', b.dataset.demo);
+      fetch('/demo/database', {method: 'POST', body: d}).then(r => r.ok ? r.json() : Promise.reject()).then(show).catch(() => part('demo-ask')); }));
+    el('demo-own').addEventListener('click', () => { field.value = ''; own.hidden = false; demo.classList.remove('ready'); part('demo-ask'); plan(); count(); });
+  }
   addEventListener('pageshow', count);  // coming back with the browser's Back button
   sync(); plan(); count();
 })();

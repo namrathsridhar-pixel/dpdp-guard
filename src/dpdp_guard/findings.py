@@ -220,9 +220,11 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     labels = {c["key"]: c["label"] for c in pts["criteria"]["criteria"]}
     items = []
     open_ = [x for x in pts["todo"] if x["state"] in ("fix", "review")]
-    # A policy question nobody has answered is not something this scan saw: one line links to the profile instead.
-    unanswered = [x for x in open_ if x["rule_id"].startswith("POL-") and x["state"] == "review"]
-    for i in sorted((x for x in open_ if x not in unanswered), key=lambda x: x["state"] != "fix"):
+    # The policy profile is the organisation's own answers, the same in every report: listed apart and never counted as
+    # something this scan found. A question nobody has answered yet is only a number with a link.
+    ours = lambda x: x["rule_id"].startswith("POL-")
+    unanswered = [x for x in open_ if ours(x) and x["state"] == "review"]
+    for i in sorted((x for x in open_ if x not in unanswered), key=lambda x: (ours(x), x["state"] != "fix")):
         rid = i["rule_id"]
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
@@ -236,6 +238,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
                 "state": i["state"],
                 "severity": i["severity"],
                 "section": i["section"],
+                "policy": ours(i),
                 "tag": _tag(i, reasons),
                 "gap": copy.get("gap") or i["issue"],
                 "say": copy.get("say") or i["issue"],
@@ -253,12 +256,13 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     kinds = [
         k for k, x in (("website", "website"), ("code", "repo"), ("database", "database")) if report["inventory"].get(x)
     ]
-    good = [text(i["rule_id"], "good", i["title"]) for i in pts["passed"]]
+    good = [text(i["rule_id"], "good", i["title"]) for i in pts["passed"] if not ours(i)]
     off = set((report.get("meta") or {}).get("left_out") or [])
     missed = [i["rule_id"] for i in pts["untested"]]
     unseen = [text(i["rule_id"], "check", i["title"]) for i in pts["untested"] if i["rule_id"] not in off]
-    areas = list(dict.fromkeys(i["area"] for i in items if i["area"]))
-    title, sub = _headline(items, areas, bool(pts["passed"] or items))
+    scanned = [i for i in items if not i["policy"]]
+    areas = list(dict.fromkeys(i["area"] for i in scanned if i["area"]))
+    title, sub = _headline(scanned, areas, bool(pts["passed"] or items))
     return {
         "title": title,
         "sub": sub,
@@ -270,6 +274,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "advice": _advice(report),
         "found": _found(report),
         "policy_open": len(unanswered),
+        "policy_ok": sum(map(ours, pts["passed"])),
         "kinds": kinds,
         "areas": areas,
         "home": "home" in (pictures or {}),
@@ -295,7 +300,8 @@ def _found(report):
     if (report.get("inventory") or {}).get("database"):
         from .report import personal_data_view
 
-        seen = Counter(c["label"] for t in personal_data_view(report)["tables"] for c in t["columns"])
+        labels = [c["label"] for t in personal_data_view(report)["tables"] for c in t["columns"]]
+        seen = Counter(x for label in labels for x in label.split(", "))  # a column can hold more than one type
         seen.pop("Link to a person", None)  # a key between tables: shown in the Personal data tab, not a type of data
         return [{"label": k, "columns": n} for k, n in seen.most_common()]
     own = (report.get("meta") or {}).get("own_types") or {}

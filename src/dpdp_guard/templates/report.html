@@ -6,8 +6,9 @@
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
 {% set col = 'var(--na)' if sc is none else ('var(--pass)' if sc >= 80 else ('var(--warn)' if sc >= 60 else ('#c2410c' if sc >= 40 else 'var(--fail)'))) %}
 {% set live = scan_id and not printable %}
-{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.get('matched_source') or (_t|shown_target if _t.startswith('demo:') else (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t)) }}</span></div>{% endblock %}
+{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.get('source_name') or r.meta.get('matched_source') or (_t|shown_target if _t.startswith('demo:') else (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t)) }}</span></div>{% endblock %}
 {% block head %}<style>
+.full-note{margin:0 0 14px;font-size:14.5px;color:var(--ink-2);max-width:900px}
 .rep-h{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .target{font-size:13.5px;margin-top:6px;color:var(--ink-2);overflow-wrap:anywhere}
 .target svg{color:var(--faint);vertical-align:-3px;margin-right:6px}
@@ -54,6 +55,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% set kind = 'Website' if r.meta.site_url and not r.meta.repo_url and not r.meta.get('db_label') else ('Repository' if r.meta.repo_url and not r.meta.site_url and not r.meta.get('db_label') else ('Database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'Combined')) %}
 {% set host = (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','')|trim('/') %}
 {% if r.meta.repo_url and '://' not in r.meta.repo_url %}{% set host = r.meta.repo_url|shown_target if r.meta.repo_url.startswith('demo:') else r.meta.repo_url.rstrip('/').split('/')[-1] %}{% endif %}{# a local folder: its name, never the full path #}
+{% if r.meta.get('source_name') %}{% set host = r.meta.source_name %}{% endif %}
 <div class="lbl">{{ kind }} scan · {{ 'External check · DPDP rules only' if pts.public else 'Organisation source · in scope' }}</div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><h1 class="wrap" style="font-size:26px;letter-spacing:-.02em">{{ host }}</h1>
 {% if incomplete %}<span class="risk {{ 'MODERATE' if pts.score is not none else 'INCOMPLETE' }}">{{ 'Mostly complete' if pts.score is not none else 'Scan ' ~ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
@@ -96,6 +98,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 
 {% if summary and live %}<section class="panel" id="p-summary" role="tabpanel" aria-labelledby="t-summary">{% set S = summary %}{% include "_summary.html" %}</section>{% endif %}
 <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview"{% if summary and live %} hidden{% endif %}>
+{% if summary and live %}<p class="full-note" id="full-note"><b>The same result as the Summary, in full.</b> Every check with its evidence and legal reference, for a compliance team or an auditor. "Failed" is a gap to fix, "Needs review" is one to check. Your policy profile is counted here too.</p>{% endif %}
 {% include "_score.html" %}
 </section>
 
