@@ -76,7 +76,7 @@ Under **More options**:
 |---|---|
 | Website | **Quick** (about 30 seconds) or **In-depth** (up to 50 pages, usually 1 to 2 minutes, up to 5 on a slow site) |
 | Code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
-| Database | **Schema only** (names and types, under a minute), **Standard** (samples columns that look personal, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
+| Database | **Schema only** (names and types, under a minute), **Standard** (samples values, the most personal tables first, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
 
 "What this scan can and cannot see" shows the plan before anything runs. While it runs, a live page shows the current
 step and the gaps found so far. When a time limit is reached, the report lists what was not

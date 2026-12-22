@@ -10,6 +10,11 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Fixed
+- Database scans read the most personal tables first (IDs, money, health and children, then other personal data, then
+  tables about people, logs and free text). A large database could use up its sample limit before an important table.
+  The report now says how many tables' values the limit left unread.
+- An In-depth database scan can use its full 30 minutes; an installation limit stopped it at 10.
+- Standard is described correctly: it samples every text and number column, not only those that look personal.
 - The report of a source's first scan no longer says "New since the scan before" on every gap.
 
 ### Added
