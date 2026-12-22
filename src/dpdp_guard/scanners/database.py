@@ -21,7 +21,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from .. import datatypes, gazetteer, protection
+from .. import datatypes, gazetteer, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities
 from . import jsonwalk, linkage, rowlocators, sampling
@@ -336,6 +336,10 @@ def _nonpersonal(cat, raw, text, start, end):
     )
 
 
+PENDING_RULES = {"DB-UID-001"}
+_VID_FIELD = re.compile(r"(?:aadhaa?r_?(?:vid|virtual_?id)|uidai_?vid|vid)", re.I)
+
+
 def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
     """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
     show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
@@ -355,6 +359,8 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     }
     hits, inventory, states, possible = {}, {}, {}, {}
     out["prose"] = False
+    if _VID_FIELD.fullmatch(column):
+        out["vid_count"] = sum(bool(re.fullmatch(r"\d{4}(?:[ -]?\d{4}){3}", v.strip())) for v in vals)
     chance = by_chance(column, vals)
     # Compare in memory only. Never return a value or its digest.
     first_match = {}
@@ -1076,6 +1082,25 @@ def scan_database(
         for c, ty in cl:
             cat_n = by_name.get(c)
             vh = (found or {}).get(c, {}).get("hits", {})
+            if _VID_FIELD.fullmatch(c) and "DB-UID-001" in rulepack.load()["rules"]:
+                n_vid = (found or {}).get(c, {}).get("vid_count", 0)
+                why = f"A Virtual ID field has {n_vid} format matches in {rows_read[key]} sampled rows, but its use is unverified."
+                signals.append(
+                    {
+                        "rule_id": "DB-UID-001",
+                        "confidence": "Possible",
+                        "evidence": {
+                            "file": f"{label}/{name}",
+                            "table": name,
+                            "column": c,
+                            "categories": [],
+                            "count": n_vid,
+                            "weak": True,
+                            "snippet": why,
+                            "reason": why,
+                        },
+                    }
+                )
             link = links.get(((s, t), c)) or {}
             related = " → ".join(".".join(filter(None, k)) for k in link.get("path", []))
             extra = (found or {}).get(c, {}).get("inventory", {})
@@ -1789,6 +1814,14 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             how = f"{len(tb.get('columns', []))} personal-data columns, about {rows:,} rows"
         else:
             how = f"about {rows:,} rows" if rows else "row count not known"
+        if "rows_read" in tb and rid not in ("DB-CON-001", "DB-RET-002"):
+            read = tb["rows_read"]
+            total = f"{rows:,}" if rows else "an unknown number of"
+            how += f" ({read:,} of {total} rows read)"
+        if "CARD" in cats:
+            ev["why"] = (
+                "For online payments, verify issuer or network status. Other merchants should remove the full number and keep only a token or the last four digits."
+            )
         ev.update(
             database=label,
             what=what,

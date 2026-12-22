@@ -394,3 +394,38 @@ def test_unclear_age_does_not_hide_missing_consent(tmp_path, age, other):
     raw, checks = sample(tmp_path, "age", [age, other], table="pupils")
     assert checks["DB-CHD-001"] == "Needs Review"
     assert next(s for s in raw["signals"] if s["rule_id"] == "DB-CHD-001")["evidence"]["count"] == 1
+
+
+@pytest.mark.parametrize(
+    "field,match",
+    [
+        ("aadhaar_vid", True),
+        ("aadhaar_virtual_id", True),
+        ("video_id", False),
+        ("provider_id", False),
+        ("virtual_order_id", False),
+    ],
+)
+def test_virtual_id_requires_context(tmp_path, field, match, monkeypatch):
+    from dpdp_guard import rulepack
+
+    values = [str(8800000000000000 + i) for i in range(4)]
+    raw, _ = sample(tmp_path, field, values)
+    assert not any(s["rule_id"] == "DB-UID-001" for s in raw["signals"])
+    assert "DB-UID-001" in database.PENDING_RULES
+    rules = rulepack.load()["rules"]
+    monkeypatch.setitem(rules, "DB-UID-001", {**rules["DB-SEC-001"], "id": "DB-UID-001", "confidence": "Possible"})
+    raw, checks = sample(tmp_path, field, values)
+    assert (checks["DB-UID-001"] == "Needs Review") == match
+    if match:
+        ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-UID-001")
+        assert ev["weak"] and ev["count"] == 4
+        assert all(v not in str(raw) for v in values)
+
+
+@pytest.mark.parametrize("size", [5, 8, 15])
+def test_sampling_counts_in_evidence(tmp_path, size):
+    rng = random.Random(315)
+    raw, _ = sample(tmp_path, "aadhaar", [aadhaar(rng) for _ in range(size)])
+    ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-SEC-001")
+    assert f"{size} of {size} rows" in ev["how_much"]
