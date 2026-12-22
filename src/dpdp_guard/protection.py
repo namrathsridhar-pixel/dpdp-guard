@@ -219,6 +219,9 @@ def verdict(
     main = strict(hits) if hits else col.get("category") or (strict(seen) if seen else None)
     if not main and col.get("possible"):
         maybe = max(col["possible"], key=lambda k: col["possible"][k])
+        if maybe == "FILE":
+            why = "Images or PDF files are stored here and may be ID scans. The scan never opens them: confirm and declare"
+            return {"tier": "", "required": "", "observed": "Stored files", "state": "review", "reason": why}
         if maybe == "IDENTIFIER":  # an unnamed identifier: no type, so no required protection yet
             why = "Nearly every value is different, in a table about people: confirm whether it identifies them"
             return {"tier": "", "required": "", "observed": STATE_LABEL["readable"], "state": "review", "reason": why}

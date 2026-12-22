@@ -12,6 +12,7 @@ low concurrency, and a stop flag. Raw values never leave this module; only maske
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -21,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .. import datatypes, gazetteer, protection
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities
-from . import linkage
+from . import jsonwalk, linkage, sampling
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
@@ -30,6 +31,10 @@ TIME_BUDGET_S = int(os.environ.get("DPDP_DB_TIME_BUDGET", "600"))
 STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_MS = 1000
 CONCURRENCY = 2
+MAX_COUNTED = 40  # flagged columns whose matching rows are counted by the database
+FILE_COLUMN = re.compile(
+    r"(photo|scan|image|picture|selfie|signature|kyc|document|proof|aadhaar|aadhar|passport|certificate)", re.I
+)
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
 TIME_WORDS = ("created", "updated", "modified", "timestamp", "_at", "date", "time", "expires", "retention", "deleted")
 CONSENT_WORDS = ("consent",)  # a guardian's name is not a consent record
@@ -141,7 +146,10 @@ def _engine(url: str):
         def _my(dbapi_conn, _):
             cur = dbapi_conn.cursor()
             cur.execute("SET SESSION TRANSACTION READ ONLY")
-            cur.execute(f"SET SESSION max_execution_time = {STATEMENT_TIMEOUT_MS}")
+            try:
+                cur.execute(f"SET SESSION max_execution_time = {STATEMENT_TIMEOUT_MS}")
+            except Exception:  # MariaDB has its own name for the statement time limit, in seconds
+                cur.execute(f"SET SESSION max_statement_time = {STATEMENT_TIMEOUT_MS / 1000}")
             cur.execute(f"SET SESSION innodb_lock_wait_timeout = {max(1, LOCK_TIMEOUT_MS // 1000)}")
             cur.close()
     else:
@@ -178,21 +186,6 @@ def _row_estimates(conn, backend, insp, tables):
     except Exception:
         pass
     return est
-
-
-def _sample_sql(backend, schema, table, cols, est_rows, q, rows=None, spread=False):
-    """Bounded read: no ORDER BY RANDOM(). PostgreSQL uses TABLESAMPLE on large tables; Deep mode on SQLite spreads the
-    sample across the table by rowid stride instead of reading only the first rows."""
-    rows = rows or SAMPLE_ROWS
-    sel = ", ".join(q(c) for c in cols)
-    fq = f"{q(schema)}.{q(table)}" if schema else q(table)
-    if backend == "sqlite" and spread and est_rows > rows * 10:
-        return f"SELECT {sel} FROM {fq} WHERE rowid % {max(2, est_rows // rows)} = 0 LIMIT {rows}"
-    if backend == "postgresql" and est_rows > rows * 100:
-        # SYSTEM samples whole pages: ask for ~20x the rows needed so small tables never return an empty sample
-        pct = max(0.0001, min(100.0, rows * 20 * 100.0 / est_rows))
-        return f"SELECT {sel} FROM {fq} TABLESAMPLE SYSTEM ({pct:.4f}) LIMIT {rows}"
-    return f"SELECT {sel} FROM {fq} LIMIT {rows}"
 
 
 CREDENTIAL_NAME = re.compile(r"(passw|passwd|pwd|secret|token|otp|pin$|^pin|api_?key|private_?key|salt|hash)", re.I)
@@ -283,6 +276,94 @@ def is_credential(column: str, category: str | None = None) -> bool:
     if not CREDENTIAL_NAME.search(column or ""):
         return False
     return not (category and category != "CREDENTIAL" and not SECRET_NAME.search(column or ""))
+
+
+BINARY_TYPES = ("BLOB", "BYTEA", "BINARY", "IMAGE")
+
+
+def _file_types(conn, backend, table, column) -> dict:
+    try:
+        return sampling.file_types(conn, backend, table, column)
+    except Exception:
+        conn.rollback()
+        return {}
+
+
+def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
+    """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
+    show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
+    proven = proven_entities()
+    vals = [json.dumps(v, default=str) if isinstance(v, dict | list) else str(v) for v in values if v is not None]
+    docs = {v: doc for v in vals if (doc := jsonwalk.parse(v)) is not None}
+    json_keys = jsonwalk.key_counts(list(docs.values())) if docs else {}
+    out: dict = {"sampled": len(vals), "profile": linkage.profile(vals, len(values)), "minors": 0, "json": {}}
+    hits, inventory, states, possible = {}, {}, {}, {}
+    chance = by_chance(column, vals)
+
+    def look(text, name, words, whole, seen):
+        """Count each type once per row; returns the types seen in this text."""
+        here = set()
+        for cat, raw, _s, _e, entity, certain in detect_all(text[:4096], words):
+            if not column_supports(name, cat, text, raw):
+                continue
+            if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
+                continue
+            if not certain and entity in CONTEXT:
+                continue  # the format alone: an invoice number shaped like a licence is not a licence
+            here.add(cat)
+            if cat in seen:
+                continue
+            seen.add(cat)
+            if entity not in proven or not certain:  # inventory: listed, never a failed check on its own
+                inventory[cat] = inventory.get(cat, 0) + 1
+            else:
+                hit = hits.setdefault(cat, {"count": 0, "inside": 0})
+                hit["count"] += 1
+                hit["inside"] += raw.strip() != whole.strip()  # part of a longer text, as in a log message
+        return here
+
+    for v in vals:
+        if expired():
+            return None
+        seen, looks = set(), protection.shape(v[:4096], column, named or "")
+        if looks in ("hashed", "encrypted", "token"):  # the whole value is cipher text: nothing to read
+            states[looks] = states.get(looks, 0) + 1
+            continue
+        if v in docs:
+            for path, leaf in jsonwalk.leaves(docs[v]):
+                key = next((k for k in reversed(path) if k != "[]"), column)
+                kind = clf.classify(key)
+                if is_credential(key, kind):
+                    continue  # a password or token inside JSON is not read either
+                types = look(leaf, key, context_words(key), v, seen)
+                if kind and leaf.strip() and not types and not protection.shape(leaf[:4096], key, kind):
+                    types = {kind}  # known by its field name: listed
+                    if kind not in seen:
+                        seen.add(kind)
+                        inventory[kind] = inventory.get(kind, 0) + 1
+                if types:
+                    place = out["json"].setdefault(jsonwalk.shown(path, json_keys, clf.classify), [])
+                    place += [t for t in sorted(types) if t not in place]
+        else:
+            look(v, column, ctx, v, seen)
+        age = datatypes.age_shown(column, v) if named == "DOB" else None
+        if age is not None and "DATE_OF_BIRTH" in proven:
+            seen.add("DOB")
+            out["minors"] += age < 18
+            hits.setdefault("DOB", {"count": 0, "inside": 0})["count"] += 1
+        for own, rx in own_patterns.items():
+            if datatypes.own_match(rx, v):
+                seen.add(own)
+                inventory[own] = inventory.get(own, 0) + 1
+        if free_text and not v.isdigit() and v not in docs:  # no format to check: a small offline list
+            for cat, test in (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address)):
+                if test(v):
+                    possible[cat] = possible.get(cat, 0) + 1
+        state = "readable" if seen else looks or ("unclear" if v.strip() else "")
+        if state:
+            states[state] = states.get(state, 0) + 1
+    possible = {k: n for k, n in possible.items() if n >= 2}  # one hit is too little to ask about
+    return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
 
 def issued_identifier(column: str, coltype: str) -> bool:
@@ -510,7 +591,7 @@ def scan_database(
     from .. import live
 
     live_cb = live.current()  # sampling runs in worker threads: pass the callback explicitly
-    from sqlalchemy import inspect, text
+    from sqlalchemy import inspect
 
     stop = stop or threading.Event()
     t0 = time.monotonic()
@@ -558,7 +639,7 @@ def scan_database(
 
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
 
-        counts = {}
+        counts, methods, files = {}, {}, {}
         budget_s = min(TIME_BUDGET_S, time_budget_s) if time_budget_s else TIME_BUDGET_S
         cells = {"used": 0, "capped": False}
 
@@ -586,6 +667,14 @@ def scan_database(
                 and not is_credential(c, types_by_name[c])
             ]  # never read password, token or secret values (spec DB-02)
             bank_table = any("ifsc" in c.lower() for c, _ in cl)  # an account number next to an IFSC is a bank account
+            blobs = [
+                c
+                for c, ty in cl
+                if any(w in ty.upper() for w in BINARY_TYPES) and not is_credential(c, types_by_name[c])
+            ]
+            if blobs:  # stored files: only the first bytes of a few rows
+                with eng.connect() as c2:
+                    files.update({(key, c): _file_types(c2, backend, _fq(q, key), q(c)) for c in blobs})
             if not text_cols:
                 return key, {}, None
             # Reserve before SELECT, including NULLs. No second fetch outside the budget.
@@ -602,86 +691,65 @@ def scan_database(
                 cells["used"] += nrows * len(text_cols)
             try:
                 with eng.connect() as c2:
-                    rows = c2.execute(
-                        text(
-                            _sample_sql(
-                                backend, s, t, text_cols, est.get(key, 0), q, nrows, spread=max_values > MAX_VALUES
-                            )
-                        )
-                    ).fetchall()
+                    pk = keys.get(key) or []
+                    jump = q(pk[0]) if len(pk) == 1 else "rowid" if backend == "sqlite" else None
+                    rows, methods[key] = sampling.fetch(
+                        c2, backend, _fq(q, key), [q(c) for c in text_cols], est.get(key, 0), nrows, jump
+                    )
                 with reserve:
                     cells["used"] -= (nrows - len(rows)) * len(text_cols)
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
             counts[key] = 0
-            proven = proven_entities()
             for i, col in enumerate(text_cols):
-                vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
-                ctx = context_words(col) + (["ifsc"] if bank_table else [])  # the column name helps read each value
-                counts[key] += len(vals)
                 named = types_by_name[col]
-                hits, inventory, states, possible, minors = {}, {}, {}, {}, 0
-                free_text = not named and not gazetteer.reads_as_place_or_thing(col, t)
-                chance = by_chance(col, vals)
-                for v in vals:
-                    if stop.is_set() or time.monotonic() - t0 > budget_s:
-                        return key, None, "budget"
-                    seen, looks = set(), protection.shape(v[:4096], col, named or "")
-                    if looks in ("hashed", "encrypted", "token"):  # the whole value is cipher text: nothing to read
-                        states[looks] = states.get(looks, 0) + 1
-                        continue
-                    for cat, raw, _s, _e, entity, certain in detect_all(v[:4096], ctx):
-                        if cat in seen or not column_supports(col, cat, v, raw):
-                            continue
-                        if cat in chance and (cat != "PHONE" or LUCK["PHONE"][0].match(v)):
-                            continue
-                        if not certain and entity in CONTEXT:
-                            continue  # the format alone: an invoice number shaped like a licence is not a licence
-                        seen.add(cat)
-                        if entity not in proven or not certain:  # inventory: listed, never a failed check on its own
-                            inventory[cat] = inventory.get(cat, 0) + 1
-                        else:
-                            hit = hits.setdefault(cat, {"count": 0, "inside": 0})
-                            hit["count"] += 1
-                            hit["inside"] += raw.strip() != v.strip()  # part of a longer text, as in a log message
-                    age = datatypes.age_shown(col, v) if named == "DOB" else None
-                    if age is not None and "DATE_OF_BIRTH" in proven:
-                        seen.add("DOB")
-                        minors += age < 18
-                        hits.setdefault("DOB", {"count": 0, "inside": 0})["count"] += 1
-                    for own, rx in own_patterns.items():
-                        if datatypes.own_match(rx, v):
-                            seen.add(own)
-                            inventory[own] = inventory.get(own, 0) + 1
-                    if free_text and not v.isdigit():  # names and addresses have no format: a small offline list
-                        for cat, test in (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address)):
-                            if test(v):
-                                possible[cat] = possible.get(cat, 0) + 1
-                    state = "readable" if seen else looks or ("unclear" if v.strip() else "")
-                    if state:
-                        states[state] = states.get(state, 0) + 1
-                found[col] = {
-                    "sampled": len(vals),
-                    "profile": linkage.profile(vals, len(rows[:max_values])),
-                    "hits": hits,
-                    "inventory": inventory,
-                    "states": states,
-                    "possible": {k: n for k, n in possible.items() if n >= 2},  # one hit is too little to ask about
-                    "minors": minors,
-                }
+                values = [r[i] for r in rows[:max_values]]
+                got = read_column(
+                    col,
+                    named,
+                    values,
+                    context_words(col) + (["ifsc"] if bank_table else []),  # the column name helps read each value
+                    clf,
+                    own_patterns,
+                    free_text=not named and not gazetteer.reads_as_place_or_thing(col, t),
+                    expired=lambda: stop.is_set() or time.monotonic() - t0 > budget_s,
+                )
+                if got is None:
+                    return key, None, "budget"
+                counts[key] += got["sampled"]
+                found[col] = got
                 elsewhere = protection.place(t) != "app"
-                if hits and (elsewhere or any(protection.tier(c, tiers) != "C" for c in hits)):
+                if got["hits"] and (elsewhere or any(protection.tier(c, tiers) != "C" for c in got["hits"])):
                     live.emit(
                         "DB-SEC-003" if elsewhere else "DB-SEC-001",
-                        f"{t}.{col}: {sum(h['count'] for h in hits.values())} of {len(vals)} sampled values",
+                        f"{t}.{col}: {sum(h['count'] for h in got['hits'].values())} of {got['sampled']} sampled values",
                         "database",
                         cb=live_cb,
                     )
             return key, found, None
 
+        def count_exactly():
+            """Ask the database how many rows of each flagged column match, within a quarter of the time left."""
+            end = time.monotonic() + max(0, t0 + budget_s - time.monotonic()) / 4
+            flagged = [(k, c, d) for k, (f, _) in sampled.items() for c, d in (f or {}).items() if d["hits"]]
+            for key, col, d in flagged[:MAX_COUNTED]:
+                for cat, hit in d["hits"].items():
+                    if methods.get(key) == "all":
+                        hit["exact"] = hit["count"]  # every row was read
+                        continue
+                    left = min(end - time.monotonic(), STATEMENT_TIMEOUT_MS / 1000)
+                    if stop.is_set() or left <= 0:
+                        return
+                    with eng.connect() as c2:
+                        n = sampling.exact_count(c2, backend, _fq(q, key), q(col), cat, left)
+                    hit["exact"] = n if n is not None and n >= hit["count"] else None
+
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
             sampled = {k: (f, err) for k, f, err in ex.map(sample, tables)}
+        if max_values and not stop.is_set():
+            progress("Counting matching rows")
+            count_exactly()
         aggregates = None
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
@@ -720,6 +788,7 @@ def scan_database(
             possible = dict((found or {}).get(c, {}).get("possible", {}))
             stats = (found or {}).get(c, {}).get("profile", {})
             n_sampled = (found or {}).get(c, {}).get("sampled", 0)
+            kinds = files.get((key, c)) or {}
             about_a_person = key in person or any(k[0] == key and len(v["path"]) == 1 for k, v in links.items())
             if (
                 not (cat_n or vh or extra or possible or related)
@@ -729,6 +798,8 @@ def scan_database(
                 and linkage.possible_identifier(c, ty, stats, n_sampled)
             ):
                 possible["IDENTIFIER"] = n_sampled
+            if kinds and (about_a_person or related or FILE_COLUMN.search(c)):
+                possible["FILE"] = sum(kinds.values())
             if not cat_n and not vh and not related and not extra and not possible:
                 continue
             protected = any(h in c.lower().split("_") or c.lower().endswith(h) for h in ENCRYPTED_HINTS)
@@ -744,7 +815,10 @@ def scan_database(
                     "label": meta.get(cat_n, {}).get("label") if cat_n else None,
                     "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
                     "child": bool(cat_n and meta[cat_n].get("child")),
-                    "values": {k: {"count": v["count"]} for k, v in vh.items()},  # counts only, never values
+                    # counts only, never values; exact is None when the database could not count in time
+                    "values": {k: {"count": v["count"], "exact": v.get("exact")} for k, v in vh.items()},
+                    "json": (found or {}).get(c, {}).get("json", {}),  # field paths and types only
+                    "files": kinds,
                     "inside": sum(v["inside"] for v in vh.values()),
                     "sampled": (found or {}).get(c, {}).get("sampled", 0),
                     "states": (found or {}).get(c, {}).get("states", {}),
@@ -761,7 +835,15 @@ def scan_database(
             continue
         pii_cols += len(columns)
         rows = est.get(key, 0)
-        inv_tables.append({"name": name, "rows_estimate": rows, "columns": columns, "place": place})
+        inv_tables.append(
+            {
+                "name": name,
+                "rows_estimate": rows,
+                "columns": columns,
+                "place": place,
+                "sampling": sampling.METHODS.get(methods.get(key, ""), ""),
+            }
+        )
         where = {"file": f"{label}/{name}", "table": name}
         issued = [c["name"] for c in columns if c["category"] == "ISSUED_ID"]
         if issued:
@@ -780,13 +862,16 @@ def scan_database(
         for c in columns:
             for cat, n in c["possible"].items():
                 kind = {"NAME": "a person's name", "ADDRESS": "a postal address"}.get(cat)
+                stored = " and ".join(sorted(f"{k}s" for k in c["files"]))
                 signals.append(
                     {
                         "rule_id": "DB-INV-003",
                         "evidence": {
                             **where,
                             "column": c["name"],
-                            "snippet": f"{c['name']}: {n} of {c['sampled']} sampled values seem to contain {kind}"
+                            "snippet": f"{c['name']} stores {stored}, which may be scans of ID documents. Files are never opened"
+                            if cat == "FILE"
+                            else f"{c['name']}: {n} of {c['sampled']} sampled values seem to contain {kind}"
                             if kind
                             else f"{c['name']}: {c['profile']['unique']}% of {n} sampled values are different and share one "
                             f"shape ({c['profile']['shape']}), in a table about people: it may identify a person",
@@ -1105,6 +1190,11 @@ def scan_database(
         "stats": {
             "mode_values_per_column": max_values,
             "sampling": "metadata only" if not max_values else "bounded sample",
+            "sampling_methods": {
+                label: n for m, label in sampling.METHODS.items() if (n := sum(1 for x in methods.values() if x == m))
+            },
+            "binary_columns": len(files),
+            "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
             "cells_capped": cells["capped"],
             "scope_hash": digest(
@@ -1180,8 +1270,8 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             where = [f"{table}.{c['name']}" for c in cols[:12]]
         else:
             where = [table] if table else []
-        what = ", ".join(dict.fromkeys(plain(c) for c in cats if c != "IDENTIFIER")) or (
-            "an identifier" if cats else "personal data"
+        what = ", ".join(dict.fromkeys(plain(c) for c in cats if c not in ("IDENTIFIER", "FILE"))) or (
+            {"IDENTIFIER": "an identifier", "FILE": "documents or images"}.get(cats[0]) if cats else "personal data"
         )
         rows = tb.get("rows_estimate") or 0
         if ev.get("count") is not None:
@@ -1190,6 +1280,11 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             col = next((c for c in tb.get("columns", []) if c["name"] == column), {})
             n = sum(v.get("count", 0) for k, v in (col.get("values") or {}).items() if not cats or k in cats)
             how = f"{n:,} of {col.get('sampled', 0):,} sampled values matched"
+            exact = [
+                v["exact"] for k, v in (col.get("values") or {}).items() if v.get("exact") and (not cats or k in cats)
+            ]
+            if exact and tb.get("sampling") != sampling.METHODS["all"]:
+                how += f"; {max(exact):,} rows in the whole table have this format"
         elif rid == "DB-INV-001":
             how = f"{len(tb.get('columns', []))} personal-data columns, about {rows:,} rows"
         else:

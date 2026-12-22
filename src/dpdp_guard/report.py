@@ -809,7 +809,7 @@ def personal_data_view(report: dict) -> dict:
             sampled = c.get("sampled") or 0
             vals = {k: v for k, v in (c.get("values") or {}).items() if (v or {}).get("count")}
             observed = {k: n for k, n in (c.get("observed") or {}).items() if n}
-            cat = c.get("category") or ""
+            cat, exact = c.get("category") or "", ""
             labels = [c["label"]] if c.get("label") else []
             found = [(types.get(k) or {}).get("label") or k.replace("_", " ").title() for k in [*vals, *observed]]
             labels += [x for x in dict.fromkeys(found) if x not in labels]
@@ -820,6 +820,14 @@ def personal_data_view(report: dict) -> dict:
                 how, conf = "Values checked (format and checksum)", "High"
                 n = sum(v["count"] for v in vals.values())
                 rows = f"{n} of {sampled} sampled values"
+                top = max(vals.values(), key=lambda v: v["count"])
+                total = t.get("rows_estimate") or 0
+                if t.get("sampling") == "every row":
+                    exact = "every row was read"
+                elif top.get("exact"):
+                    exact = f"{top['exact']:,} rows match in the whole table"
+                elif "exact" in top and total > sampled:
+                    exact = f"about {round(total * top['count'] / sampled):,} rows (estimated from the sample)"
             elif observed:
                 how, conf = "Values match the format", "High"
                 n = max(observed.values())
@@ -830,6 +838,9 @@ def personal_data_view(report: dict) -> dict:
                 how, conf = "Offline name and place list", "Medium"
                 if maybe == "IDENTIFIER":
                     how, conf = "Column statistics", "Low"
+                if maybe == "FILE":
+                    label = "Documents or images (may be ID scans)"
+                    how, conf = "File type from the first bytes: " + ", ".join(sorted(c.get("files") or {})), "Medium"
                 rows = f"{c['possible'][maybe]} of {sampled} sampled values"
             elif c.get("related") and not cat:
                 how, conf, rows = f"Joins {c['related']}", "Medium", "linked table"
@@ -878,6 +889,11 @@ def personal_data_view(report: dict) -> dict:
                     "how": how,
                     "confidence": conf,
                     "rows": rows,
+                    "exact": exact,
+                    "json": [
+                        f"{path}: {', '.join((types.get(k) or {}).get('label') or k for k in kinds)}"
+                        for path, kinds in (c.get("json") or {}).items()
+                    ],
                     "protection": prot,
                     "required": p.get("required", ""),
                     "verdict": VERDICT[p["state"]] if p else "",

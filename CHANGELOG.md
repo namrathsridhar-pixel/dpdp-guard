@@ -9,7 +9,12 @@ dates the work landed, not release dates.
 
 ## [Unreleased] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
 
+### Fixed
+- MariaDB databases can be scanned: the connection used a time-limit setting that only MySQL has, so every scan failed.
+
 ### Changed
+- **Random sampling** replaces reading the first rows, so a problem that starts late in a table is seen. The method used
+  is recorded and shown under "How this was checked". When a database refuses, the first rows are read and that is said.
 - **Protection tiers.** A database column is judged by what its type needs and where it is, not only by whether it is
   readable. Aadhaar, card numbers, passwords and biometrics are never readable (critical). PAN, passport, voter ID,
   driving licence, bank, UPI, health and child data must be protected (major). Names, phone numbers, emails, addresses
@@ -40,6 +45,11 @@ dates the work landed, not release dates.
   from declared foreign keys first and column names second.
 - **Column statistics** (percent different, percent empty, length, shape such as "2 letters, 4 digits"): a nearly unique column in a
   table about people is Needs review. **Combinations** such as date of birth + address + gender are named.
+- **Exact counts:** for a flagged column the database counts the matching rows itself and returns one number. If it cannot
+  in time, an estimate from the sample is shown and labelled as such.
+- **JSON columns** are read field by field and reported by path (`profile.contact.phone`). A key that may itself be
+  personal data is shown as `*`. **Stored files** (JPEG, PNG, PDF and others) are recognised from their first bytes and
+  need review as possible ID scans; they are never opened.
 - **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
   never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
 - **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.

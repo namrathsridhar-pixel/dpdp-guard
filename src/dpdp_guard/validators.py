@@ -209,6 +209,13 @@ def luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+def verhoeff_ok(digits: str) -> bool:
+    """The Aadhaar checksum (Verhoeff), as Presidio checks it."""
+    from presidio_analyzer.predefined_recognizers import InAadhaarRecognizer
+
+    return len(digits) == 12 and bool(InAadhaarRecognizer._is_verhoeff_number(int(digits)))
+
+
 def _indian_recognizers():
     """Presidio pattern recognisers for Indian identifiers it does not ship: each with a strict pattern, a validation
     step where the format allows one, and context words. Inventory only (see INVENTORY_ONLY)."""
