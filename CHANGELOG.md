@@ -37,7 +37,8 @@ dates the work landed, not release dates.
 ### Added
 - **Personal data tab:** Required → Observed protection and one verdict per column, with the reason and the law.
   Observed protection is read from the shape of the values: masked, hashed, encrypted, token or readable.
-- **Policy profile → Protection policy:** make a type stricter than the default. It cannot be made looser.
+- **Policy profile → Protection by data type:** a step of the questionnaire. Make a type stricter than the default; it
+  cannot be made looser.
 - **More data is noticed:** Hindi and short column names (`pita_naam`, `pata`, `janm_tithi`, `cust_mob`), ration card and
   MGNREGA numbers by column name, bank account numbers next to a bank word or an IFSC, and dates of birth by value. A
   column that shows people under 18 is treated as child data.

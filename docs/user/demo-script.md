@@ -47,7 +47,7 @@ hidden in v3; set `$env:DPDP_SHOW_PRODUCTS="1"`, `$env:DPDP_SHOW_LEARN="1"` or `
 | Organisation | Academy Learning Platform |
 | People | Asha Rao (Admin), Priya Menon (Compliance manager / DPO), Ravi Kumar (Engineer), Dev Singh (Contributor), Meera Iyer (Viewer / director) |
 | Products | **Learner portal**: the website and its API. **Training records**: the databases |
-| Sources | Academy website (before fix), Academy website (after fix), Learner portal API (demo repository), Academy database (SQLite demo copy), Academy database (PostgreSQL, 127.0.0.1:55432) |
+| Sources | Academy website (before fix), Academy website (after fix), Learner portal API (demo repository), Academy database (reporting copy), Academy database (PostgreSQL, 127.0.0.1:55432) |
 | Data register and policy | **Empty after the seed** (v3). Press **Load demo data** on the Data register and on the Policy profile to fill them; it asks first and keeps anything already saved. The demo values: 12 register categories (DOB and Address without retention; issued identifiers and device identifiers left undeclared on purpose). 6 processors, one with no contract and one in negotiation. DPO and grievance contacts (30 days). Breach plan (72 hours) and its document. 3 consent purposes, one without a notice version. Children: No. Significant Data Fiduciary: No. The breach plan document is always seeded |
 | History | 3 scans each of the repository, the SQLite database and both website versions, over the last two months |
 | Shared with viewers | The latest Learner portal API, SQLite database and (when Chromium is installed) after-fix website reports: 2 or 3. Everything else starts unshared |
@@ -66,7 +66,7 @@ scans, which gives the second column.
 | Source, latest scan | As seeded (empty register) | Seeded with `--demo-data` | What the app shows |
 |---|---|---|---|
 | Learner portal API | 3 of 10 areas met · 1 major issue · gate Insufficient evidence | 6 of 10 met · 1 major, 2 minor · gate Pass | Hard-coded secret and Aadhaar removed; consent, rights, grievance, erasure and masked logging added: every code check passes. With the demo data, REG-002 (DOB and Address have no retention), POL-005 (HelpDesk Cloud has no contract) and POL-006 (the diversity survey has no notice version) fail |
-| Academy database (SQLite demo copy) | 1 of 10 met · 1 major · Insufficient evidence | 4 of 10 met · 2 major, 2 minor · Insufficient evidence | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose. The **Personal data found** table lists each type, table.column and count, never a value |
+| Academy database (reporting copy) | 1 of 10 met · 1 major · Insufficient evidence | 4 of 10 met · 2 major, 2 minor · Insufficient evidence | Card patterns removed from claims, audit logs and errors; queued recommendations after withdrawal cancelled (DB-CON-001 Failed → Passed). DB-SEC-002 (an `otp` column) and DB-RET-001 (legacy contacts with no dates) stay Needs review on purpose. The **Personal data found** table lists each type, table.column and count, never a value |
 | Academy website (after fix) | 1 of 10 met · 1 critical, 1 major · Fail | 4 of 10 met · 1 critical, 1 major, 2 minor · Fail | Trackers wait for consent; Reject, withdrawal and preferences work; the notice is complete. The one critical issue is plain HTTP, because the demo runs on your laptop without TLS |
 | Academy website (before fix) | 0 of 10 met · 1 critical, 4 major · Fail | 2 of 10 met · 1 critical, 4 major, 2 minor · Fail | Google Analytics and Meta Pixel load before any choice; no Reject button; a pre-ticked recommendations box; the notice lacks rights, withdrawal, Board and grievance wording (Needs review) |
 
@@ -109,7 +109,7 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
 0. **Load the demo data first.** Open **Data register** and press **Load demo data**, confirm, then do the same on
    **Policy profile**. Both start empty, so without this step the steps below have nothing to show. Rescan a source
    afterwards to see its register and policy checks.
-1. Open the latest scan of **Academy database (SQLite demo copy)**. Read the top of the report: areas met, issues to
+1. Open the latest scan of **Academy database (reporting copy)**. Read the top of the report: areas met, issues to
    fix, how many checks gave a clear result, and the release gate. Then the **Personal data found** table.
 2. Open the criteria cards: **Consent and lawful use** (DB-CON-001), **Retention and deletion**, **Security safeguards**.
 3. **Data register.** The issued identifiers and device identifiers were found but not declared: use **Declare**.

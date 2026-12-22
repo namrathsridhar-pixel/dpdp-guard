@@ -1,4 +1,4 @@
-"""Protection policy section, non-production sources, and Required → Observed in the Personal data tab."""
+"""Protection by data type step, non-production sources, and Required → Observed in the Personal data tab."""
 
 import sqlite3
 
@@ -18,16 +18,30 @@ def owner(env):
 
 def test_protection_policy_can_be_tightened_but_not_loosened(owner):
     c, storage = owner
-    html = c.get("/policy").text
-    assert (
-        '<section class="card pol-sec" id="protection"' in html and "you can make a type stricter, never looser" in html
-    )
+    html = c.get("/policy?step=protection").text
+    assert "Step 8 of 13" in html and "Protection by data type" in html and "You can make a type stricter" in html
     assert 'name="tier_PHONE"' in html and 'name="tier_AADHAAR"' not in html  # Aadhaar is already the strictest
-    assert "RBI (Digital Payments" in html  # the sector rule behind the card tier
-    c.post("/policy/protection", data={"tier_PHONE": "B", "tier_PAN": "C", "tier_EMAIL": "C"})
-    assert storage.policy_get("default")["protection"] == {"PHONE": "B"}
-    assert "Stricter than default" in c.get("/policy").text
+    assert 'data-show="stricter" data-when="Yes" hidden' in html  # the list opens only after Yes
+    answers = {"stricter": "Yes", "tier_PHONE": "B", "tier_PAN": "C", "tier_EMAIL": "C", "tier_AADHAAR": "C"}
+    r = c.post("/policy/protection", data={**answers, "next": "breach"}, follow_redirects=False)
+    assert r.headers["location"] == "/policy?step=breach&saved=protection"
+    assert storage.policy_get("default")["protection"] == {"stricter": "Yes", "tier_PHONE": "B"}
     assert policy.database_policy({"settings": {"non_production": True}})["protection"] == {"PHONE": "B"}
+    review = c.get("/policy?step=review").text.split('id="rv-protection"')[1].split('id="rv-breach"')[0]
+    assert "Complete" in review and "<dt>Phone number</dt><dd>Protect</dd>" in review
+    assert "<dt>Every other type</dt><dd>Default</dd>" in review and "<dt>Email</dt>" not in review
+    c.post("/policy/protection", data={**answers, "stricter": "No"})  # back to the default for every type
+    assert storage.policy_get("default")["protection"] == {"stricter": "No"}
+    assert policy.database_policy({"settings": {}})["protection"] == {}
+
+
+def test_both_demo_fills_answer_the_protection_step():
+    from dpdp_guard import demo, scenarios
+
+    for profile in (demo.POLICY, *scenarios.POLICY.values()):
+        assert policy.step_state("protection", profile, {}) == "done"
+    assert policy.stricter_tiers(scenarios.POLICY["positive"]) == {"PAN": "A"}
+    assert policy.stricter_tiers(scenarios.POLICY["negative"]) == policy.stricter_tiers(demo.POLICY) == {}
 
 
 def test_scan_inputs_come_from_the_register_and_the_source(owner):

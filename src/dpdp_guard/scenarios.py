@@ -31,12 +31,12 @@ DATA_VERSION = 2  # raise when the tables change, so a database built by an earl
 SCENARIOS = {
     "positive": {
         "label": "Positive: well-protected organisation",
-        "source": "Scenario database: positive (well protected)",
+        "source": "Learner records DB (positive scenario)",
         "summary": "Everything declared and protected. The database checks should pass.",
     },
     "negative": {
         "label": "Negative: organisation with gaps",
-        "source": "Scenario database: negative (gaps planted)",
+        "source": "Learner records DB (negative scenario)",
         "summary": "Readable identifiers, overdue rows, use after withdrawal and policy gaps. The checks should fail.",
     },
 }
@@ -437,6 +437,63 @@ POLICY = {
 }
 
 
+# v5 questionnaire answers: the positive organisation answers every duty Yes; the negative one has the gaps a
+# compliance officer would really report (they match what its database shows: readable identifiers, overdue rows,
+# messages after withdrawal).
+_ORG = {
+    "principals": ["Customers or users", "Employees"],
+    "sector": "Online learning platform",
+    "third_schedule": "No",
+    "consent_manager": "No",
+}
+_YES = {
+    "notice": [
+        "before_consent",
+        "standalone",
+        "itemised",
+        "withdraw_link",
+        "rights_link",
+        "board",
+        "languages",
+        "earlier_consent",
+    ],
+    "consent": [
+        "affirmative",
+        "necessary_only",
+        "clear_request",
+        "easy_withdrawal",
+        "stop_on_withdrawal",
+        "legitimate_use",
+        "records",
+    ],
+    "rights": ["means_published", "access", "correction_erasure", "nomination"],
+    "security": ["encryption", "access_control", "monitoring", "continuity", "logs_one_year", "measures", "accuracy"],
+    "retention": ["erase_when_done", "processors_erase", "keep_logs"],
+    "vendor_terms": ["contract_safeguards", "transfers_checked"],
+}
+_GAPS = {  # negative scenario: anything not listed is Yes
+    "notice": {"languages": "No", "earlier_consent": "Not sure"},
+    "consent": {"easy_withdrawal": "No", "stop_on_withdrawal": "No", "records": "Not sure"},
+    "rights": {"nomination": "No"},
+    "security": {"encryption": "No", "logs_one_year": "Not sure"},
+    "retention": {"erase_when_done": "No", "processors_erase": "Not sure"},
+    "vendor_terms": {"contract_safeguards": "No", "transfers_checked": "No"},
+}
+for _name in ("positive", "negative"):
+    _p = POLICY[_name]
+    _p["organisation"] = dict(_ORG)
+    for _sec, _ids in _YES.items():
+        _p[_sec] = {q: (_GAPS.get(_sec, {}).get(q, "Yes") if _name == "negative" else "Yes") for q in _ids}
+    # the prepared organisation never keeps a readable or hashed PAN; the other one stays with the defaults
+    _p["protection"] = {"stricter": "Yes", "tier_PAN": "A"} if _name == "positive" else {"stricter": "No"}
+    _p["rights"]["id_check"] = "One-time code to the registered email or phone"
+    _p["contacts"].update({"published": "Yes", "in_responses": "Yes" if _name == "positive" else "No"})
+    _p["breach"].update(
+        {"board_without_delay": "Yes", "notify_principals": "Yes" if _name == "positive" else "Not sure"}
+    )
+    _p["children"].update({"disability": "No"})
+
+
 def register_rows(scenario: str) -> list[dict]:
     return [dict(zip(_KEYS, row, strict=True)) for row in REGISTER[scenario]]
 
@@ -482,7 +539,8 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
     for section, value in POLICY[scenario].items():
         storage.policy_save(section, value, actor, org_id)
     name = SCENARIOS[scenario]["source"]
-    existing = next((s for s in storage.list_sources() if s.get("name") == name), None)
+    target = f"sqlite:///{path.name}"  # matched by its database file, so a renamed source is updated, not duplicated
+    existing = next((s for s in storage.list_sources() if s.get("target") == target), None)
     settings = {
         "db_kind": "sqlite",
         "database": path.name,
@@ -491,15 +549,13 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
         "user": "",
         "consent_links": [CONSENT_LINK],
     }
-    sid = storage.save_source(
-        existing["id"] if existing else None, "database", name, f"sqlite:///{path.name}", settings, actor
-    )
+    sid = storage.save_source(existing["id"] if existing else None, "database", name, target, settings, actor)
     storage.set_source_enabled(sid, True, actor, org_id)
-    for other, meta in SCENARIOS.items():  # one scenario at a time: the other one's database is switched off
+    for other in SCENARIOS:  # one scenario at a time: the other one's database is switched off
         if other == scenario:
             continue
         for src in storage.list_sources(org_id):
-            if src.get("name") == meta["source"] and src.get("enabled"):
+            if src.get("target") == f"sqlite:///{db_file(other).name}" and src.get("enabled"):
                 storage.set_source_enabled(src["id"], False, actor, org_id)
     storage.audit(
         actor, "demo.scenario", scenario, f"{len(REGISTER[scenario])} register entries, policy, source {name}"

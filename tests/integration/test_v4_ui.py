@@ -62,16 +62,33 @@ def test_register_page_to_do_panels_and_export(env):
 
 
 def test_policy_page_sections_status_and_save_bar(env):
+    """v5: the policy profile is a guided questionnaire: a task list of steps, one step at a time, Save and
+    continue, and Check your answers at the end."""
     _, _, storage = env
     member(storage, "asha", [])  # the first person to sign in becomes Admin
     cm = member(storage, "cara", ["compliance_manager"])
     c = as_user(env, cm["id"])
     html = c.get("/policy").text
-    for sec in ("contacts", "breach", "children", "processors", "purposes", "sdf"):
-        assert f'data-sec="{sec}"' in html and f'<section class="card pol-sec" id="{sec}"' in html
-    assert "sections complete" in html and "No vendors yet" in html and "data-savebar" in html
+    for sec in (
+        "organisation",
+        "contacts",
+        "notice",
+        "consent",
+        "purposes",
+        "rights",
+        "security",
+        "breach",
+        "retention",
+        "children",
+        "processors",
+        "sdf",
+        "review",
+    ):
+        assert f'data-step="{sec}"' in html
+    assert "steps complete" in html and "Step 1 of 13" in html and "Not started" in html
     assert "Retention schedule" not in html.split("<nav")[0]  # the schedule lives on the register page now
-    c.post(
+    assert "No vendors yet" in c.get("/policy?step=processors").text
+    r = c.post(
         "/policy/processors",
         data={
             "name": ["Mailer"],
@@ -80,11 +97,19 @@ def test_policy_page_sections_status_and_save_bar(env):
             "contract": ["No contract"],
             "expires": [""],
             "categories": ["Email"],
+            "contract_safeguards": "No",
+            "next": "sdf",
         },
+        follow_redirects=False,
     )
+    assert r.headers["location"].startswith("/policy?step=sdf")  # Save and continue goes to the next step
+    assert storage.policy_get()["vendor_terms"]["contract_safeguards"] == "No"
     c.post(
-        "/policy/breach", data={"owner": "CISO", "board_report_hours": "72", "plan": "BR v1", "tested": "2026-03-09"}
+        "/policy/breach",
+        data={"owner": "CISO", "board_report_hours": "72", "plan": "BR v1", "tested": "2026-03-09", "next": "breach"},
     )
-    html = c.get("/policy").text
+    html = c.get("/policy?step=processors").text
     assert "Mailer: No contract" in html and 'chip bad">No contract' in html and "What to do:" in html
+    assert "No: Contracts require safeguards and erasure" in html  # the honest No fails POL-014
+    html = c.get("/policy?step=breach").text
     assert "9 Mar 2026" in html  # dates shown the Indian way

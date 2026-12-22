@@ -1,39 +1,51 @@
-{# Demo data card for the data register and the policy profile. part: "register" or "policy".
-   Demo mode: a whole scenario (positive or negative: register, policy and a 340,000-row database, scanned on request).
-   Always: the older one-page fill with the Academy values, kept as a secondary option. #}
+{# "Load demo data": a button for the top-right of the data register and the policy profile, opening a dialog.
+   part: "register" or "policy". Demo mode: a whole scenario (positive or negative: register, policy and a
+   340,000-row database, scanned on request) fills both pages at once. Always: the one-page Academy fill. #}
+{% from "_ico.html" import ico %}
 {% set what = 'data register' if part == 'register' else 'policy profile' %}
 {% set unit = 'entries' if part == 'register' else 'sections' %}
-{% if can('register.edit') %}<div class="card section demo-card" id="demo">
-<div class="demo-h"><div><h2 class="h2">Demo data</h2>
-<p class="muted small" style="margin-top:2px">Try DPDP Guard with a complete, fictional organisation. Everything is synthetic: no real person's data.</p></div></div>
-{% set sc = request.query_params.get('scenario') if request else none %}
-{% if sc %}<p class="small" role="status" style="margin:8px 0 0"><b>{{ 'Positive' if sc == 'positive' else 'Negative' }} scenario loaded</b>{% if request.query_params.get('rows') %}: register, policy and a database of {{ "{:,}".format(request.query_params.get('rows')|int) }} rows{% endif %}. The change is in the audit log.</p>{% endif %}
+{% if can('register.edit') %}
+<button type="button" class="btn btn-sm demo-btn" id="demo-open" aria-haspopup="dialog" aria-controls="demo">{{ ico('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>', 15) }}Load demo data</button>
+<dialog class="panel demo-dlg" id="demo" aria-labelledby="demo-h">
+<div class="panel-h"><div><h2 id="demo-h">Load demo data</h2><p class="muted small" style="margin:2px 0 0">A complete, fictional organisation. Everything is synthetic: no real person's data.</p></div>
+<button type="button" class="btn-link" data-close aria-label="Close">✕</button></div>
+<div class="panel-b">
 {% if demo_mode %}
-<form method="post" action="/demo/scenario" class="demo-form" data-confirm="This replaces your data register and policy profile with the scenario's. Continue?">
+<form method="post" action="/demo/scenario" class="demo-form" data-confirm="This replaces your data register and policy profile with the scenario's answers. Continue?">
 <input type="hidden" name="back" value="/{{ part }}">
 <div class="demo-opts" role="radiogroup" aria-label="Scenario">
-<label class="demo-opt"><input type="radio" name="scenario" value="positive" checked><span><b>Positive: well-protected organisation</b><span class="xs muted">Every type declared, identifiers tokenised or hashed, nothing kept too long, nothing used after withdrawal, vendors under contract. The checks should pass.</span></span></label>
-<label class="demo-opt"><input type="radio" name="scenario" value="negative"><span><b>Negative: organisation with gaps</b><span class="xs muted">Readable card, Aadhaar and phone numbers (also in logs), an OTP column, overdue rows, messages after withdrawal, undeclared data and policy gaps. The checks should fail.</span></span></label>
+<label class="demo-opt"><input type="radio" name="scenario" value="positive" checked><span><b>Positive: well-protected organisation</b><span class="xs muted">Every type declared, every questionnaire answer Yes, identifiers tokenised or hashed, nothing kept too long, vendors under contract. The checks should pass.</span></span></label>
+<label class="demo-opt"><input type="radio" name="scenario" value="negative"><span><b>Negative: organisation with gaps</b><span class="xs muted">Readable card, Aadhaar and phone numbers (also in logs), overdue rows, messages after withdrawal, undeclared data and honest No answers in the questionnaire. The checks should fail.</span></span></label>
 </div>
+<p class="xs muted" style="margin:10px 0 0">Fills the data register and every step of the policy profile, and adds the scenario's database as an organisation source.</p>
 <div class="demo-run"><label class="small"><input type="checkbox" name="scan" value="1" checked> Scan the scenario's database now (about 340,000 rows)</label>
 <button class="btn btn-primary btn-sm">Load demo data</button></div>
 </form>
 {% endif %}
 <details class="demo-more"{% if not demo_mode %} open{% endif %}><summary class="xs">{{ 'Or fill only this page with the Academy example' if demo_mode else 'Fill this page with the Academy example' }}</summary>
-{% if demo %}<p class="small" role="status" style="margin-top:6px"><b>{{ demo.added }} {{ unit }} loaded.</b>{% if demo.kept %} {{ demo.kept }} already existed and {{ 'were' if demo.kept != 1 else 'was' }} kept.{% endif %}</p>{% endif %}
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
 <form method="post" action="/{{ part }}/demo"><button class="btn btn-sm" data-confirm="Fill the {{ what }} with the fictional Academy values? Your existing {{ unit }} are kept.">Load demo data (this page only)</button></form>
 {% if demo and demo.kept %}<form method="post" action="/{{ part }}/demo"><input type="hidden" name="replace" value="1"><button class="btn-link danger" data-confirm="Replace your {{ demo.kept }} existing {{ unit }} with the demo values?">Replace my {{ demo.kept }} with demo values</button></form>{% endif %}
 </div></details>
 </div>
+</dialog>
+{% set sc = request.query_params.get('scenario') if request else none %}
+{% if sc or demo %}<div class="toast demo-toast" role="status">{% if sc %}<b>{{ 'Positive' if sc == 'positive' else 'Negative' }} scenario loaded</b>{% if request.query_params.get('rows') %}: register, policy and a database of {{ "{:,}".format(request.query_params.get('rows')|int) }} rows{% endif %}. The change is in the audit log.{% else %}<b>{{ demo.added }} {{ unit }} loaded.</b>{% if demo.kept %} {{ demo.kept }} already existed and {{ 'were' if demo.kept != 1 else 'was' }} kept.{% endif %}{% endif %}</div>{% endif %}
 <style>
+.demo-btn{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.demo-dlg{width:min(720px,94vw)}
 .demo-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .demo-opt{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .demo-opt>span{display:flex;flex-direction:column;gap:2px}.demo-opt:has(input:checked){border-color:var(--brand);background:var(--brand-50)}
 .demo-run{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
-.demo-more{margin-top:12px}.demo-more>summary{cursor:pointer;color:var(--brand-600)}
+.demo-more{margin-top:14px;border-top:1px solid var(--line-2);padding-top:10px}.demo-more>summary{cursor:pointer;color:var(--brand-600)}
 @media (max-width:760px){.demo-opts{grid-template-columns:1fr}}
 </style>
 <script>
-for (const b of document.querySelectorAll('#demo [data-confirm]')) { if (b.tagName === 'FORM') b.onsubmit = () => confirm(b.dataset.confirm); else b.onclick = () => confirm(b.dataset.confirm); }
+(() => {
+  const d = document.getElementById('demo'), o = document.getElementById('demo-open');
+  if (o && d) { o.onclick = () => d.showModal(); d.querySelector('[data-close]').onclick = () => d.close(); d.addEventListener('click', e => { if (e.target === d) d.close(); }); }
+  for (const b of document.querySelectorAll('#demo [data-confirm]')) { if (b.tagName === 'FORM') b.onsubmit = () => confirm(b.dataset.confirm); else b.onclick = () => confirm(b.dataset.confirm); }
+  const t = document.querySelector('.demo-toast'); if (t) setTimeout(() => t.remove(), 6000);
+})();
 </script>{% endif %}

@@ -1,6 +1,6 @@
 # DPDP Guard: handoff
 
-## Handover: personal-data detection, branch `feat/pii-complete` (not pushed)
+## Handover: personal-data detection, branch `feat/pii-complete` (pushed, not merged)
 
 Built from `DPDP-PII-detection-brief.md`, parts A to G and I, one commit each. Part H (optional local AI) is not built: it
 needs the owner's approval for a model download. The full list is in `CHANGELOG.md` under Unreleased.
@@ -19,6 +19,10 @@ needs the owner's approval for a model download. The full list is in `CHANGELOG.
 Rules for the next change: a type goes into `identifiers.proven` only with 50 or more look-alikes at 0 false alarms over
 several random sets; row locators never enter the report dictionary; `found_by` in `protection.yaml` is what the page, the
 report and the documentation say, so change it with the recogniser.
+
+`main` (v5 forms) was merged into this branch on 22 Dec 2026. The protection settings are now step 8 of the Policy profile
+questionnaire, "Protection by data type" (`policy._protection_step`): the types, defaults and choices come from the rule
+pack, answers are stored as `tier_<TYPE>`, and only choices stricter than the default are kept.
 
 ### Decisions and checks for the owner
 1. UIDAI's site could not be opened from the build machine, so nothing cites UIDAI. Someone should read its rules on storing

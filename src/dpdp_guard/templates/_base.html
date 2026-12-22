@@ -18,7 +18,7 @@
 
 
 
-{% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a><a href="/policy" data-nav="/policy">{{ ico('<path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6z"/><path d="M9 12h6M9 15h4"/>') }}Policy profile</a>{% endif %}
+{% if can and can('register.view') %}<div class="side-h">Comply</div><a href="/readiness" data-nav="/readiness">{{ ico('<path d="M4 19h16"/><path d="M7 16V9M12 16V5M17 16v-4"/>') }}DPDP readiness</a><a href="/register" data-nav="/register">{{ ico('<path d="M8 3h8l4 4v14H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/>') }}Data register</a><a href="/policy" data-nav="/policy">{{ ico('<path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6z"/><path d="M9 12h6M9 15h4"/>') }}Policy profile</a>{% endif %}
 <div class="side-h">Standards</div><a href="/controls" data-nav="/controls">{{ ico('<path d="M4 4h16v16H4z"/><path d="M8 9l2 2 4-4M8 15h8"/>') }}DPDP controls</a>
 {% if show.learn %}<div class="side-h">Learn</div>
 <a href="/what-we-check" data-nav="/what-we-check">{{ ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') }}What we check</a>
@@ -31,7 +31,7 @@
 {% set rname = (role_names or {}).get(user.roles[0], (user.roles[0] or '')|replace('_',' ')|title) if user.roles else 'No role' %}
 <div class="side-user">
 <span class="avatar" aria-hidden="true">{{ (user.name or '?')[:1]|upper }}</span>
-<div class="side-user-t"><b class="wrap">{{ user.name }}</b><span>{{ 'Full access' if user.full_demo or user.owner else rname }}{% if not user.full_demo and not user.owner and user.roles|length > 1 %} +{{ user.roles|length - 1 }}{% endif %}</span></div>
+<div class="side-user-t"><b class="wrap">{{ user.name }}</b><span{% if user.owner %} title="Single-user installation: there is no sign-in, so anyone who can reach this server can use it. Keep it on a trusted computer or switch on single sign-on."{% endif %}>{{ ('Full access · single user' if user.owner else 'Full access') if user.full_demo or user.owner else rname }}{% if not user.full_demo and not user.owner and user.roles|length > 1 %} +{{ user.roles|length - 1 }}{% endif %}</span></div>
 {% if auth_mode == 'oidc' or user.persona %}<a class="side-out" href="/logout" title="{{ 'Switch role' if user.persona and not user.full_demo else 'Sign out' }}" aria-label="{{ 'Switch role' if user.persona and not user.full_demo else 'Sign out' }}">{{ ico('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/>') }}</a>{% endif %}
 </div>{% endif %}
 </aside>
@@ -45,8 +45,7 @@
 {% block crumbs %}{% endblock %}
 {% if not printable %}<nav class="topnav">{% block nav %}{% if can and can('source.manage') %}<a href="/#scan" class="btn btn-sm btn-primary">{{ ico('<path d="M12 5v14M5 12h14"/>') }}New scan</a>{% endif %}{% endblock %}</nav>{% endif %}
 </div></header>
-{% if user and user.owner and not printable %}<div class="container local-note" id="local-note" role="note">Local mode: there is no sign-in. Anyone who can reach this server can use DPDP Guard. Keep it on a trusted computer.</div>
-<style>.local-note{margin-top:10px;padding:8px 12px;border:1px solid var(--warn-line);border-left:4px solid var(--warn);border-radius:var(--r);background:var(--warn-bg);color:#78350f;font-size:12.5px}</style>{% endif %}
+
 <main id="main" class="{% block mainclass %}container{% endblock %}">{% block content %}{% endblock %}</main>
 <footer class="foot container">DPDP Guard reports technical indicators mapped to the DPDP Act, 2023 and DPDP Rules, 2025. Not legal advice and not a certification of compliance.</footer>
 </div>

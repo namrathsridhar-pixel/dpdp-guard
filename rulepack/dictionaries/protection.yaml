@@ -8,7 +8,7 @@
 # The Act does not list protections by type. Rule 6(1)(a) asks for "appropriate data security measures, such as securing
 # of personal data through encryption, obfuscation, masking or the use of virtual tokens mapped to that personal data".
 # The tier is this product's reading of "appropriate" for each type; the organisation can only make it stricter
-# (Policy profile > Protection policy). Every legal reference here was read in the official text.
+# (Policy profile > Protection by data type). Every legal reference here was read in the official text.
 tiers:
   A: {label: Never readable, severity: CRITICAL, required: "Token, masked or encrypted", rank: 3}
   B: {label: Protect, severity: MAJOR, required: "Encrypted, masked or tokenised", rank: 2}

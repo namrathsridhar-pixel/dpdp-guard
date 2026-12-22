@@ -1,0 +1,103 @@
+"""v5: the policy profile is a guided questionnaire and the data register a guided record of processing.
+
+Asked by the owner (22 Dec 2026): a step-by-step questionnaire a compliance officer fills, covering every DPDP duty,
+with Load demo data in the top-right corner that fills it all for a scenario.
+"""
+
+import importlib
+
+import pytest
+
+from dpdp_guard import demo, policy, rulepack, scenarios
+
+
+@pytest.fixture
+def local(tmp_path, monkeypatch):
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("DPDP_SCHEDULER", "0")
+    from fastapi.testclient import TestClient
+
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+    return TestClient(app_mod.app), storage
+
+
+def test_every_dpdp_duty_is_asked_or_checked():
+    duties = {o["id"] for o in rulepack.load()["obligations"]}
+    asked = {o for st in policy.STEPS for q in st["questions"] for o in q.get("ob", [])}
+    assert asked <= duties  # every question cites a real, gazette-verified duty
+    assert duties - asked == set(), "a duty no questionnaire step asks about"
+    for st in policy.STEPS:
+        for q in st["questions"]:
+            if q["kind"] == "yn" and not q.get("info"):
+                assert q.get("short") and q.get("ob"), q["id"]  # shown in results and linked to the law
+    assert all(rid in policy.CHECKS for st in policy.STEPS for rid in st["checks"])
+
+
+def test_scenarios_answer_the_whole_questionnaire():
+    def outcome(p):
+        return {c["rule_id"]: c["outcome"] for c in policy.checks(p)}
+
+    good = outcome(scenarios.POLICY["positive"])
+    assert set(good.values()) <= {"Passed", "Not Applicable"}, good
+    bad = outcome(scenarios.POLICY["negative"])
+    for rid in ("POL-008", "POL-009", "POL-010", "POL-011", "POL-012", "POL-014"):
+        assert bad[rid] == "Failed", rid
+    academy = outcome(demo.POLICY)  # the Academy: mostly prepared, a few honest gaps
+    assert academy["POL-011"] == "Failed" and academy["POL-010"] == "Needs Review" and academy["POL-009"] == "Passed"
+
+
+def test_follow_up_questions_and_not_applicable():
+    retention = {q["id"]: q for q in policy.questions("retention")}
+    assert not policy.applies(retention["notice_48h"], {}, {"organisation": {"third_schedule": "No"}})
+    assert policy.applies(retention["notice_48h"], {}, {"organisation": {"third_schedule": "Yes"}})
+    base = {"retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"}}
+    ok = {c["rule_id"]: c["outcome"] for c in policy.checks(base)}
+    third = {c["rule_id"]: c["outcome"] for c in policy.checks({**base, "organisation": {"third_schedule": "Yes"}})}
+    assert ok["POL-012"] == "Passed" and third["POL-012"] == "Needs Review"  # the 48-hour warning now applies
+    sdf = {c["rule_id"]: c["outcome"] for c in policy.checks({"sdf": {"status": "Yes", "dpo_india": "No"}})}
+    assert sdf["POL-015"] == "Failed"
+
+
+def test_policy_steps_save_and_continue_and_review(local):
+    c, storage = local
+    html = c.get("/policy").text
+    assert "Step 1 of 13" in html and "About your organisation" in html and 'id="demo-open"' in html
+    r = c.post(
+        "/policy/security",
+        data={"encryption": "Yes", "access_control": "No", "monitoring": "Maybe", "next": "breach"},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == "/policy?step=breach&saved=security"
+    saved = storage.policy_get()["security"]
+    assert saved["encryption"] == "Yes" and saved["access_control"] == "No" and saved["monitoring"] == ""
+    page = c.get("/policy?step=security").text
+    assert "No: Access control" in page and "Needs attention" in page and 'href="/controls#S2"' in page
+    review = c.get("/policy?step=review").text
+    assert "Check your answers" in review and 'href="/policy?step=security"' in review and "Not answered" in review
+    assert "Policy profile, step 7" in c.get("/controls").text  # every duty says where it is answered
+
+
+def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch):
+    c, storage = local
+    monkeypatch.setenv("DPDP_DEMO_SITE", "1")
+    for page in ("/register", "/policy"):
+        html = c.get(page).text
+        head = html.split('class="guide"')[0] if page == "/register" else html.split('class="pq"')[0]
+        assert 'id="demo-open"' in head  # in the page header, not further down
+    r = c.post("/demo/scenario", data={"scenario": "negative", "back": "/policy"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/policy?scenario=negative")
+    prof = storage.policy_get()
+    assert prof["security"]["encryption"] == "No" and prof["organisation"]["sector"] == "Online learning platform"
+    assert "Negative scenario loaded" in c.get(r.headers["location"]).text
+
+
+def test_register_is_guided(local):
+    c, _ = local
+    html = c.get("/register").text
+    assert "Declare what scans found" in html and "Complete every entry" in html and "Add what scans cannot see" in html
+    assert "Step 1 of 4" in html and "Step 4 of 4" in html and "data-wz-next" in html  # the Add data type wizard
+    assert "Your record of processing" in html

@@ -82,9 +82,13 @@ def test_the_organisation_can_only_make_a_type_stricter():
     assert protection.default_tier("AADHAAR") == "A" and protection.default_tier("PHONE") == "C"
     assert protection.tier("PHONE", {"PHONE": "B"}) == "B" and protection.tier("AADHAAR", {"AADHAAR": "C"}) == "A"
     assert protection.allowed_tiers("PAN") == ["B", "A"] and protection.allowed_tiers("CARD") == ["A"]
-    saved = policy.normalise("protection", {"tier_PHONE": "B", "tier_PAN": "C", "tier_AADHAAR": "C", "tier_NAME": "C"})
-    assert saved == {"PHONE": "B"}  # loosening a type, or repeating its default, is not kept
-    assert policy.stricter_tiers({"protection": {"PAN": "C", "NOPE": "A", "EMAIL": "A"}}) == {"EMAIL": "A"}
+    form = {"tier_PHONE": "B", "tier_PAN": "C", "tier_AADHAAR": "C", "tier_NAME": "C"}
+    saved = policy.normalise("protection", {"stricter": "Yes", **form})
+    assert saved == {"stricter": "Yes", "tier_PHONE": "B"}  # loosening a type, or repeating its default, is not kept
+    assert policy.normalise("protection", {"stricter": "No", **form}) == {"stricter": "No"}
+    kept = {"stricter": "Yes", "tier_PAN": "C", "tier_NOPE": "A", "tier_EMAIL": "A"}  # an older or edited record
+    assert policy.stricter_tiers({"protection": kept}) == {"EMAIL": "A"}
+    assert policy.stricter_tiers({"protection": {**kept, "stricter": "No"}}) == {}
 
 
 def test_every_type_has_a_tier():

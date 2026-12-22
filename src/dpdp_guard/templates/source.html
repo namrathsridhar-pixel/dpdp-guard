@@ -3,7 +3,7 @@
 {% block title %}{{ s.name }} · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/sources">Data sources</a><span>›</span><span>{{ s.name }}</span></div>{% endblock %}
 {% block content %}
-<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }} · {{ s.target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
+<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }} · {{ s.target|shown_target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
 {% if can_run and s.enabled %}<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-primary">{{ 'Rescan' if runs else 'Run scan' }}</button></form>{% endif %}</div>
 {% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
 {% if can_run and s.enabled and s.kind == 'database' %}
@@ -58,9 +58,7 @@ document.getElementById('probe').addEventListener('click', async function() {
 <div class="callout {{ 'warn' if s.every and not schedules_on else '' }} small" style="margin-top:10px;display:block">
 {% if schedules_on %}<b>Scheduled rescans are on</b> for this installation. A daily or weekly source is rescanned automatically, as the person who chose the schedule.
 {% else %}<b>Scheduled rescans are off</b> for this installation, so a daily or weekly choice is saved but does not run yet. Scans run only when someone selects Run scan.
-To switch scheduling on, stop the app and start it again with <code>DPDP_SCHEDULES=1</code>.
-Windows PowerShell: <code>$env:DPDP_SCHEDULES="1"; python -m uvicorn dpdp_guard.app:app</code> ·
-macOS or Linux: <code>DPDP_SCHEDULES=1 python -m uvicorn dpdp_guard.app:app</code>.{% endif %}</div>
+Your administrator can switch scheduling on in the server configuration (see the installation guide).{% endif %}</div>
 {% if show.products and not products %}<p class="xs muted" style="margin-top:6px"><a href="/products">Create a product</a> to group this source with its website, repository and databases.</p>{% endif %}{% endif %}
 </div>
 

@@ -22,7 +22,7 @@
 <form method="get" action="/history" class="hist-f" id="hist-filter">
 <div class="field"><label for="f-source" class="xs">Source</label><select class="input" id="f-source" name="source">
 <option value="">All sources</option>{% for s in sources %}<option value="{{ s.id }}"{% if f_source == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
-<option value="none"{% if f_source == 'none' %} selected{% endif %}>Not a saved source</option></select></div>
+<option value="none"{% if f_source == 'none' %} selected{% endif %}>External checks</option></select></div>
 <div class="field"><label for="f-kind" class="xs">Type</label><select class="input" id="f-kind" name="kind">
 <option value="">All types</option>{% for k in ('website','repo','database') %}<option value="{{ k }}"{% if f_kind == k %} selected{% endif %}>{{ KIND[k] }}</option>{% endfor %}</select></div>
 <button class="btn btn-sm" type="submit">Filter</button>{% if f_source or f_kind %} <a class="small" href="/history">Clear</a>{% endif %}
@@ -30,7 +30,7 @@
 </form>
 {% if rows %}<div class="table-wrap"><table class="table" id="history"><thead><tr><th>Source</th><th>Type</th><th class="hide-sm">Mode</th><th>Result</th><th class="hide-sm">Started</th></tr></thead><tbody>
 {% for s in rows %}<tr data-scan="{{ s.id }}">
-<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(s.kind, MIX), 16) }}</span><span><a href="/scan/{{ s.id }}"><b>{{ s.source_name or s.name }}</b></a><small>{% if s.source_name %}{{ s.name }}{% else %}Not a saved source{% endif %}</small></span></span></td>
+<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(s.kind, MIX), 16) }}</span><span><a href="/scan/{{ s.id }}"><b>{{ s.source_name or s.name }}</b></a><small>{% if s.source_name %}{{ s.name }}{% else %}External check{% endif %}</small></span></span></td>
 <td class="small">{{ KIND.get(s.kind, 'Scan') }}</td>
 <td class="small hide-sm">{{ mode_label(s.scan_mode, s.kind) }}</td>
 <td class="small">{% if s.status == 'done' %}{% if s.areas_met is not none and s.areas_met is defined %}<b>{{ s.areas_met }} of {{ s.areas_total }}</b> areas met · {{ s.issues_total }} open issue{{ 's' if s.issues_total != 1 }}{% else %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% endif %}

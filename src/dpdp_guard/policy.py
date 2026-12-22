@@ -55,21 +55,622 @@ def own_types(org_id: str = "default") -> list[dict]:
 
 
 def stricter_tiers(profile: dict) -> dict[str, str]:
-    """The types this organisation protects more strictly than the default ({CATEGORY: tier}); never looser."""
+    """The types this organisation protects more strictly than the default ({CATEGORY: tier}), from the answers of the
+    "Protection by data type" step; never looser."""
     from . import protection
 
-    chosen = profile.get("protection") or {}
-    return {
-        k: v
-        for k, v in chosen.items()
-        if k in protection.types() and protection.tighten(k, v) != protection.default_tier(k)
-    }
+    given = profile.get("protection") or {}
+    if given.get("stricter") != "Yes":
+        return {}
+    chosen = {k: given.get(TIER_Q + k) for k in protection.types()}
+    return {k: v for k, v in chosen.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
 
 
 # ---------------------------------------------------------------- the policy profile (brief §9)
 CONTRACT = ["Signed", "In negotiation", "No contract"]
 YESNO = ["Yes", "No", "Not sure"]
-SECTIONS = ("processors", "purposes", "contacts", "breach", "children", "sdf", "protection")
+YN = ("Yes", "No", "Not sure")
+
+# ---------------------------------------------------------------- the guided questionnaire (v5)
+# Built like the records-of-processing and readiness assessments in privacy tools (sections, one topic per step,
+# conditional follow-ups, a check-your-answers summary) and like GOV.UK question pages. Every question names the DPDP
+# duties it evidences (rulepack/obligations.yaml ids, verified against the gazette). Answers are statements about the
+# organisation, never personal data about customers.
+#   kind: yn (Yes / No / Not sure), text, email, url, number, date, select, multi, list (processors, purposes)
+#   show: (question id, value) the question applies only when that answer is given (in this step or "organisation")
+STEPS = [
+    {
+        "key": "organisation",
+        "title": "About your organisation",
+        "intro": "A few facts that decide which duties apply to you.",
+        "checks": [],
+        "questions": [
+            {
+                "id": "principals",
+                "kind": "multi",
+                "text": "Whose personal data do you process?",
+                "options": [
+                    "Customers or users",
+                    "Employees",
+                    "Children (under 18)",
+                    "Persons with disability",
+                    "Business contacts",
+                ],
+                "help": "Tick all that apply. Children and persons with disability bring extra duties (s.9).",
+            },
+            {
+                "id": "sector",
+                "kind": "text",
+                "text": "What does your organisation do?",
+                "help": "One line, for example: online learning platform.",
+                "max": 160,
+            },
+            {
+                "id": "third_schedule",
+                "kind": "yn",
+                "short": "Third Schedule class",
+                "text": "Are you in a class listed in the Third Schedule of the DPDP Rules (large e-commerce, online "
+                "gaming or social media platforms)?",
+                "help": "These classes must erase personal data after a set period of inactivity and warn the person "
+                "48 hours before (Rule 8).",
+                "ob": ["R2"],
+                "info": True,
+            },
+            {
+                "id": "consent_manager",
+                "kind": "yn",
+                "short": "Consent Manager used",
+                "text": "Do people give or withdraw consent to you through a registered Consent Manager?",
+                "help": "If yes, you must accept consent and withdrawals made through it (s.6(7)-(9), Rule 4).",
+                "ob": ["C6"],
+                "info": True,
+            },
+        ],
+    },
+    {
+        "key": "contacts",
+        "title": "Privacy contact and grievances",
+        "intro": "Who answers people's questions about their data, and how fast grievances are answered.",
+        "checks": ["POL-001", "POL-002"],
+        "questions": [
+            {
+                "id": "dpo_name",
+                "kind": "text",
+                "text": "Privacy contact or Data Protection Officer",
+                "help": "Name or role people can contact. DPDP s.8(9).",
+                "max": 120,
+            },
+            {"id": "dpo_email", "kind": "email", "text": "Their business email", "max": 120},
+            {"id": "grievance_email", "kind": "email", "text": "Grievance email", "max": 120, "ob": ["D2"]},
+            {
+                "id": "grievance_url",
+                "kind": "url",
+                "text": "Grievance page",
+                "max": 200,
+                "placeholder": "https://…/grievance",
+            },
+            {
+                "id": "response_days",
+                "kind": "number",
+                "text": "Grievances are answered within (days)",
+                "help": "90 days or less. Rule 14(3).",
+                "ob": ["P3"],
+            },
+            {
+                "id": "published",
+                "kind": "yn",
+                "short": "Contact published on website or app",
+                "text": "Is this contact published prominently on your website or app?",
+                "ob": ["D1"],
+            },
+            {
+                "id": "in_responses",
+                "kind": "yn",
+                "short": "Contact named in every reply",
+                "text": "Do you name this contact in every reply to a request from a person?",
+                "ob": ["D1"],
+            },
+        ],
+    },
+    {
+        "key": "notice",
+        "title": "Privacy notice",
+        "intro": "What your notice tells people before or when you ask for their data.",
+        "checks": ["POL-008"],
+        "questions": [
+            {
+                "id": "before_consent",
+                "kind": "yn",
+                "short": "Notice before or with every consent request",
+                "text": "Is the notice shown before, or at the same time as, every request for consent?",
+                "ob": ["N1"],
+            },
+            {
+                "id": "standalone",
+                "kind": "yn",
+                "short": "Standalone, plain-language notice",
+                "text": "Is your notice standalone and understandable on its own, in clear and plain language?",
+                "ob": ["N7", "N2"],
+            },
+            {
+                "id": "itemised",
+                "kind": "yn",
+                "short": "Data and purposes itemised",
+                "text": "Does it list each type of personal data and the specific purpose it is used for?",
+                "ob": ["N2"],
+            },
+            {
+                "id": "withdraw_link",
+                "kind": "yn",
+                "short": "How to withdraw consent",
+                "text": "Does it explain how to withdraw consent, with a link to do it?",
+                "ob": ["N3"],
+            },
+            {
+                "id": "rights_link",
+                "kind": "yn",
+                "short": "How to use rights and complain",
+                "text": "Does it explain how to use their rights and raise a grievance, with a link?",
+                "ob": ["N4"],
+            },
+            {
+                "id": "board",
+                "kind": "yn",
+                "short": "How to complain to the Board",
+                "text": "Does it explain how to complain to the Data Protection Board?",
+                "ob": ["N5"],
+            },
+            {
+                "id": "languages",
+                "kind": "yn",
+                "short": "English or a Schedule 8 language",
+                "text": "Can people read it in English or any language of the Eighth Schedule to the Constitution?",
+                "ob": ["N6"],
+            },
+            {
+                "id": "earlier_consent",
+                "kind": "yn",
+                "short": "Notice to people who consented earlier",
+                "text": "Have people who gave consent before the Act been sent this notice, or is it being sent?",
+                "help": "Section 5(2): as soon as reasonably practicable.",
+                "ob": ["N8"],
+            },
+        ],
+    },
+    {
+        "key": "consent",
+        "title": "Consent",
+        "intro": "How you ask for consent, keep proof of it, and honour a withdrawal.",
+        "checks": ["POL-009"],
+        "questions": [
+            {
+                "id": "affirmative",
+                "kind": "yn",
+                "short": "Clear affirmative action, nothing pre-ticked",
+                "text": "Is consent given by a clear action (no pre-ticked boxes, no consent by silence)?",
+                "ob": ["C1"],
+            },
+            {
+                "id": "necessary_only",
+                "kind": "yn",
+                "short": "Only data needed for the purpose",
+                "text": "Do you ask only for the personal data needed for the stated purpose?",
+                "ob": ["C2"],
+            },
+            {
+                "id": "clear_request",
+                "kind": "yn",
+                "short": "Clear request with your contact",
+                "text": "Is each consent request in clear and plain language, with your contact details?",
+                "ob": ["C5"],
+            },
+            {
+                "id": "easy_withdrawal",
+                "kind": "yn",
+                "short": "Withdrawal as easy as consent",
+                "text": "Can people withdraw consent as easily as they gave it?",
+                "ob": ["C3"],
+            },
+            {
+                "id": "stop_on_withdrawal",
+                "kind": "yn",
+                "short": "Processing stops after withdrawal",
+                "text": "After a withdrawal, do you and your vendors stop processing within a reasonable time?",
+                "ob": ["C4"],
+            },
+            {
+                "id": "legitimate_use",
+                "kind": "yn",
+                "short": "Without consent only for a legitimate use",
+                "text": "Where you process without consent, is it only for a legitimate use listed in section 7?",
+                "ob": ["L1"],
+            },
+            {
+                "id": "records",
+                "kind": "yn",
+                "short": "Proof of notice and consent kept",
+                "text": "Do you keep records that prove which notice was shown and when consent was given?",
+                "ob": ["C7"],
+            },
+        ],
+    },
+    {
+        "key": "purposes",
+        "title": "Consent purposes",
+        "intro": "Each purpose you ask people to agree to, and the notice version it was collected under.",
+        "checks": ["POL-006"],
+        "questions": [{"id": "purposes", "kind": "list"}],
+    },
+    {
+        "key": "rights",
+        "title": "Rights requests",
+        "intro": "How people see, correct, erase and nominate, and how you check who is asking.",
+        "checks": ["POL-010"],
+        "questions": [
+            {
+                "id": "means_published",
+                "kind": "yn",
+                "short": "How to make a request is published",
+                "text": "Do you publish on your website or app how people can make a request about their data?",
+                "ob": ["P5"],
+            },
+            {
+                "id": "access",
+                "kind": "yn",
+                "short": "Summary of data on request",
+                "text": "Can you give a person a summary of their personal data and who you shared it with?",
+                "ob": ["P1"],
+            },
+            {
+                "id": "correction_erasure",
+                "kind": "yn",
+                "short": "Correction and erasure",
+                "text": "Can you correct, complete, update and erase a person's data when asked?",
+                "ob": ["P2"],
+            },
+            {
+                "id": "nomination",
+                "kind": "yn",
+                "short": "Nomination",
+                "text": "Can a person nominate someone to act for them on death or incapacity?",
+                "ob": ["P4"],
+            },
+            {
+                "id": "id_check",
+                "kind": "text",
+                "text": "How do you check who is making a request?",
+                "help": "For example: one-time code to the registered email. Rule 14(1)(b).",
+                "max": 200,
+            },
+        ],
+    },
+    {
+        "key": "security",
+        "title": "Security safeguards",
+        "intro": "The reasonable security safeguards Rule 6 lists. Scans check some of this in your systems.",
+        "checks": ["POL-011"],
+        "questions": [
+            {
+                "id": "encryption",
+                "kind": "yn",
+                "short": "Encryption, masking or tokens",
+                "text": "Is personal data protected by encryption, obfuscation, masking or virtual tokens?",
+                "ob": ["S1"],
+            },
+            {
+                "id": "access_control",
+                "kind": "yn",
+                "short": "Access control",
+                "text": "Is access to systems holding personal data limited to people who need it?",
+                "ob": ["S2"],
+            },
+            {
+                "id": "monitoring",
+                "kind": "yn",
+                "short": "Logs, monitoring and review",
+                "text": "Do logs, monitoring and review show who accessed personal data?",
+                "ob": ["S3"],
+            },
+            {
+                "id": "continuity",
+                "kind": "yn",
+                "short": "Backups and continuity",
+                "text": "Can you keep processing after an incident (backups, recovery)?",
+                "ob": ["S4"],
+            },
+            {
+                "id": "logs_one_year",
+                "kind": "yn",
+                "short": "Security logs kept one year",
+                "text": "Are those logs kept for at least one year?",
+                "ob": ["S5"],
+            },
+            {
+                "id": "measures",
+                "kind": "yn",
+                "short": "Policies, training and review",
+                "text": "Do you have written security measures that staff follow and that are reviewed?",
+                "ob": ["S7", "G4"],
+            },
+            {
+                "id": "accuracy",
+                "kind": "yn",
+                "short": "Accuracy for decisions",
+                "text": "Where data is used for a decision about a person or shared, do you keep it complete and "
+                "accurate?",
+                "ob": ["G3"],
+            },
+        ],
+    },
+    {
+        "key": "breach",
+        "title": "Breach response",
+        "intro": "Who leads a personal data breach and how fast the Board and people are told.",
+        "checks": ["POL-003"],
+        "questions": [
+            {
+                "id": "owner",
+                "kind": "text",
+                "text": "Breach owner (role or team)",
+                "placeholder": "e.g. Head of Security",
+                "max": 120,
+            },
+            {
+                "id": "board_report_hours",
+                "kind": "number",
+                "text": "Detailed report to the Board within (hours)",
+                "help": "72 hours or less. Rule 7(2)(b).",
+                "ob": ["B3"],
+            },
+            {"id": "plan", "kind": "text", "text": "Plan document (title or ID)", "max": 200},
+            {"id": "tested", "kind": "date", "text": "Plan last tested"},
+            {
+                "id": "board_without_delay",
+                "kind": "yn",
+                "short": "Board told without delay",
+                "text": "Will you tell the Board without delay, before the detailed report?",
+                "ob": ["B2"],
+            },
+            {
+                "id": "notify_principals",
+                "kind": "yn",
+                "short": "Each affected person told",
+                "text": "Will you tell each affected person without delay, in plain language?",
+                "ob": ["B1"],
+            },
+        ],
+    },
+    {
+        "key": "retention",
+        "title": "Retention and erasure",
+        "intro": "When data is erased. Set each type's retention period in the Data register.",
+        "checks": ["POL-012"],
+        "questions": [
+            {
+                "id": "erase_when_done",
+                "kind": "yn",
+                "short": "Erased when purpose served or consent withdrawn",
+                "text": "Do you erase personal data when consent is withdrawn or the purpose is served?",
+                "ob": ["R1"],
+            },
+            {
+                "id": "processors_erase",
+                "kind": "yn",
+                "short": "Vendors erase too",
+                "text": "Do your vendors erase it too when you ask?",
+                "ob": ["R1"],
+            },
+            {
+                "id": "notice_48h",
+                "kind": "yn",
+                "short": "48-hour warning before erasure",
+                "text": "Do you warn the person at least 48 hours before erasing their data for inactivity?",
+                "ob": ["R3"],
+                "show": ["third_schedule", "Yes"],
+            },
+            {
+                "id": "keep_logs",
+                "kind": "yn",
+                "short": "Processing logs kept one year",
+                "text": "Do you keep processing logs and related data for at least one year?",
+                "ob": ["R4"],
+            },
+        ],
+    },
+    {
+        "key": "children",
+        "title": "Children and guardians",
+        "intro": "Extra duties for children's data and for persons with disability who have a lawful guardian.",
+        "checks": ["POL-004", "POL-013"],
+        "questions": [
+            {
+                "id": "processes_children",
+                "kind": "select",
+                "options": list(YN),
+                "text": "Do you process personal data of children (under 18)?",
+                "ob": ["K1"],
+            },
+            {
+                "id": "method",
+                "kind": "text",
+                "text": "How is a parent's identity and age verified?",
+                "placeholder": "e.g. DigiLocker virtual token for the parent's age and identity",
+                "help": "Rule 10.",
+                "max": 300,
+                "show": ["processes_children", "Yes"],
+            },
+            {
+                "id": "no_tracking",
+                "kind": "yn",
+                "short": "No tracking or targeted ads for children",
+                "text": "Do you avoid tracking, behavioural monitoring and targeted advertising directed at children?",
+                "ob": ["K4"],
+                "show": ["processes_children", "Yes"],
+            },
+            {
+                "id": "no_detriment",
+                "kind": "yn",
+                "short": "No processing harmful to a child",
+                "text": "Have you checked that no processing is likely to harm a child's well-being?",
+                "ob": ["K3"],
+                "show": ["processes_children", "Yes"],
+            },
+            {
+                "id": "disability",
+                "kind": "select",
+                "options": list(YN),
+                "text": "Do you process data of persons with disability through a lawful guardian?",
+            },
+            {
+                "id": "guardian_check",
+                "kind": "yn",
+                "short": "Guardian appointment verified",
+                "text": "Do you verify that the guardian was appointed by a court or designated authority?",
+                "ob": ["K2"],
+                "show": ["disability", "Yes"],
+            },
+        ],
+    },
+    {
+        "key": "processors",
+        "title": "Vendors and transfers",
+        "intro": "Every service that processes personal data for you, its contract, and where it is.",
+        "checks": ["POL-005", "POL-014"],
+        "questions": [
+            {"id": "processors", "kind": "list"},
+            {
+                "id": "contract_safeguards",
+                "kind": "yn",
+                "short": "Contracts require safeguards and erasure",
+                "text": "Do your vendor contracts require Rule 6 safeguards, breach notice and erasure?",
+                "ob": ["S6", "G2", "G1"],
+                "section": "vendor_terms",
+            },
+            {
+                "id": "transfers_checked",
+                "kind": "yn",
+                "short": "Transfers checked against restrictions",
+                "text": "For vendors outside India, have you checked that no transfer goes to a country the Central "
+                "Government has restricted?",
+                "ob": ["X1"],
+                "section": "vendor_terms",
+            },
+        ],
+    },
+    {
+        "key": "sdf",
+        "title": "Significant Data Fiduciary",
+        "intro": "Only if the Central Government has notified you as a Significant Data Fiduciary.",
+        "checks": ["POL-007", "POL-015"],
+        "questions": [
+            {
+                "id": "status",
+                "kind": "select",
+                "options": list(YN),
+                "text": "Has the Central Government notified you as a Significant Data Fiduciary?",
+            },
+            {"id": "notified_on", "kind": "date", "text": "Notified on", "show": ["status", "Yes"]},
+            {
+                "id": "dpo_india",
+                "kind": "yn",
+                "short": "DPO based in India",
+                "text": "Have you appointed a Data Protection Officer based in India?",
+                "ob": ["F1"],
+                "show": ["status", "Yes"],
+            },
+            {
+                "id": "auditor",
+                "kind": "yn",
+                "short": "Independent data auditor",
+                "text": "Have you appointed an independent data auditor?",
+                "ob": ["F2"],
+                "show": ["status", "Yes"],
+            },
+            {
+                "id": "dpia",
+                "kind": "yn",
+                "short": "DPIA every 12 months",
+                "text": "Do you carry out a Data Protection Impact Assessment every 12 months?",
+                "ob": ["F3"],
+                "show": ["status", "Yes"],
+            },
+            {
+                "id": "audit_report",
+                "kind": "yn",
+                "short": "Audit findings reported to the Board",
+                "text": "Are significant observations of the DPIA and audit reported to the Board?",
+                "ob": ["F4"],
+                "show": ["status", "Yes"],
+            },
+            {
+                "id": "algorithms",
+                "kind": "yn",
+                "short": "Algorithms checked",
+                "text": "Do you check that algorithmic software does not put people's rights at risk?",
+                "ob": ["F5"],
+                "show": ["status", "Yes"],
+            },
+            {
+                "id": "localisation",
+                "kind": "yn",
+                "short": "Localisation as directed",
+                "text": "Is personal data the Government specifies kept in India as directed?",
+                "ob": ["F6"],
+                "show": ["status", "Yes"],
+            },
+        ],
+    },
+]
+TIER_Q = "tier_"  # the question id of a type's tier in the protection step: tier_PHONE
+
+
+def _protection_step() -> dict:
+    """How strictly each data type must be protected, as a questionnaire step. The types, the defaults and the choices
+    come from the rule pack; a type can be made stricter, never looser, so the default is the first choice offered."""
+    from . import protection, rulepack
+
+    cats = rulepack.load()["pii"]["categories"]
+    label = lambda k: (cats.get(k) or {}).get("label", k)
+    choices = {k: protection.allowed_tiers(k) for k in protection.types()}
+    fixed = sorted(label(k) for k, tiers in choices.items() if len(tiers) == 1)
+    return {
+        "key": "protection",
+        "title": "Protection by data type",
+        "intro": "How each type of personal data must be stored. Every database scan compares this with what it sees.",
+        "checks": [],
+        "questions": [
+            {
+                "id": "stricter",
+                "kind": "yn",
+                "short": "Stricter than the default",
+                "text": "Do you protect any type of personal data more strictly than the default?",
+                "help": "The defaults are our reading of s.8(5) and Rule 6(1)(a). You can make a type stricter, never "
+                f"looser. Already the strictest: {', '.join(fixed)}.",
+                "ob": ["S1"],
+                "info": True,
+            },
+            *(
+                {
+                    "id": TIER_Q + k,
+                    "kind": "select",
+                    "row": True,
+                    "text": label(k),
+                    "help": f"Default: {protection.required_text(k, tiers[0])}",
+                    "options": tiers,
+                    "labels": {t: protection.tier_label(t) for t in tiers},
+                    "default": tiers[0],
+                    "show": ["stricter", "Yes"],
+                }
+                for k, tiers in choices.items()
+                if len(tiers) > 1
+            ),
+        ],
+    }
+
+
+STEPS.insert([s["key"] for s in STEPS].index("security") + 1, _protection_step())
+STEP = {s["key"]: s for s in STEPS}
+SECTIONS = tuple(s["key"] for s in STEPS) + ("vendor_terms",)
 
 CHECKS = {
     "POL-001": {
@@ -138,7 +739,175 @@ CHECKS = {
         "If yes, the DPIA, audit and DPO duties apply.",
         "reason": "Additional duties apply to a Significant Data Fiduciary (s.10, Rule 13).",
     },
+    "POL-008": {
+        "title": "The privacy notice gives every item the Act and Rule 3 require",
+        "severity": "MAJOR",
+        "criterion": "notice",
+        "issue": "Privacy notice is missing items the Act requires",
+        "ref": ["s.5", "Rule 3"],
+        "remediation": "Make the notice standalone and itemised, with links to withdraw consent, use rights and "
+        "complain to the Board, in English or an Eighth Schedule language; send it to people who consented earlier.",
+        "reason": "A notice must accompany or precede every consent request and contain what Rule 3 lists.",
+    },
+    "POL-009": {
+        "title": "Consent is clear, limited, provable and as easy to withdraw as to give",
+        "severity": "MAJOR",
+        "criterion": "consent",
+        "issue": "Consent practice falls short of section 6",
+        "ref": ["s.6(1)", "s.6(3)", "s.6(4)", "s.6(6)", "s.6(10)"],
+        "remediation": "Ask by a clear action for only the data needed, keep proof of notice and consent, and let "
+        "people withdraw as easily as they agreed; stop processing (and your vendors) after a withdrawal.",
+        "reason": "Consent must be free, specific, informed, unconditional and unambiguous, and the Data Fiduciary "
+        "must be able to prove it (s.6(10)).",
+    },
+    "POL-010": {
+        "title": "People can see, correct, erase and nominate, and know how to ask",
+        "severity": "MAJOR",
+        "criterion": "rights",
+        "issue": "Rights requests cannot all be handled",
+        "ref": ["s.11", "s.12", "s.14", "Rule 14(1)"],
+        "remediation": "Publish how to make a request, and be able to give a summary, correct, erase and record a "
+        "nomination.",
+        "reason": "Sections 11 to 14 give these rights; Rule 14(1) requires the means to be published.",
+    },
+    "POL-011": {
+        "title": "The security safeguards Rule 6 lists are in place",
+        "severity": "MAJOR",
+        "criterion": "security",
+        "issue": "Security safeguards declared missing or unknown",
+        "ref": ["s.8(5)", "Rule 6(1)"],
+        "remediation": "Put in place encryption or masking, access control, access logs with monitoring kept one "
+        "year, backups, and written measures that are reviewed.",
+        "reason": "Reasonable security safeguards must prevent a personal data breach (s.8(5)); Rule 6 lists the "
+        "minimum.",
+    },
+    "POL-012": {
+        "title": "Personal data is erased on time, by you and your vendors",
+        "severity": "MAJOR",
+        "criterion": "retention",
+        "issue": "Erasure practice falls short of section 8(7) and Rule 8",
+        "ref": ["s.8(7)", "Rule 8"],
+        "remediation": "Erase data when consent is withdrawn or the purpose is served, have vendors erase too, keep "
+        "processing logs one year, and give the 48-hour warning where Rule 8(1) applies.",
+        "reason": "Personal data must be erased once its purpose is served, unless the law requires it to be kept.",
+    },
+    "POL-013": {
+        "title": "Children and persons with disability are protected as section 9 requires",
+        "severity": "CRITICAL",
+        "criterion": "children",
+        "issue": "Children's or guardians' protections not in place",
+        "ref": ["s.9(1)", "s.9(2)", "s.9(3)", "Rule 11"],
+        "remediation": "Stop any tracking, behavioural monitoring or targeted advertising directed at children, check "
+        "no processing harms a child, and verify that each guardian was lawfully appointed.",
+        "reason": "Section 9(3) prohibits tracking, behavioural monitoring and targeted advertising directed at "
+        "children.",
+    },
+    "POL-014": {
+        "title": "Vendor contracts require safeguards and transfers are checked",
+        "severity": "MAJOR",
+        "criterion": "sharing",
+        "issue": "Vendor contracts or transfers not checked",
+        "ref": ["s.8(2)", "Rule 6(1)(f)", "s.16"],
+        "remediation": "Put Rule 6 safeguards, breach notice and erasure in every vendor contract, and check transfers "
+        "abroad against any restriction the Central Government notifies.",
+        "reason": "A processor may act only under a valid contract with the safeguards; transfers can be restricted "
+        "by notification (s.16).",
+    },
+    "POL-015": {
+        "title": "Significant Data Fiduciary duties are met",
+        "severity": "MAJOR",
+        "criterion": "governance",
+        "issue": "Significant Data Fiduciary duties not met",
+        "ref": ["s.10(2)", "Rule 13"],
+        "remediation": "Appoint a DPO in India and an independent auditor, run a DPIA and audit every 12 months, "
+        "report significant observations to the Board, and check algorithms and localisation.",
+        "reason": "A notified Significant Data Fiduciary has these additional duties (s.10, Rule 13).",
+    },
 }
+
+# Which step's yes/no answers each new check reads.
+ANSWER_CHECKS = {
+    "POL-008": "notice",
+    "POL-009": "consent",
+    "POL-010": "rights",
+    "POL-011": "security",
+    "POL-012": "retention",
+    "POL-013": "children",
+    "POL-014": "vendor_terms",
+    "POL-015": "sdf",
+}
+
+
+def questions(section: str) -> list[dict]:
+    """The questions stored in a section (a step's questions, or the vendor terms asked on the vendors step)."""
+    if section == "vendor_terms":
+        return [q for q in STEP["processors"]["questions"] if q.get("section") == "vendor_terms"]
+    step = STEP.get(section)
+    return [q for q in (step["questions"] if step else []) if not q.get("section")]
+
+
+def applies(q: dict, answers: dict, profile: dict | None = None) -> bool:
+    """A question shown only after a given answer (in its own step, or in About your organisation)."""
+    if not q.get("show"):
+        return True
+    key, value = q["show"]
+    org = (profile or {}).get("organisation") or {}
+    return (answers.get(key) if key in answers else org.get(key)) == value
+
+
+def answers(section: str, form) -> dict:
+    """Yes / No / Not sure, text, number, date and multi-choice answers of one section, cleaned."""
+    get = form.get
+    out: dict = {}
+    for q in questions(section):
+        k, qid = q["kind"], q["id"]
+        if k == "list":
+            continue
+        if k in ("yn", "select"):
+            v = _clean(get(qid), 10)
+            out[qid] = v if v in (q.get("options") or YN) else ""
+            if v and v == q.get("default"):
+                out[qid] = ""  # not stored, so a later change of the default applies
+        elif k == "multi":
+            vals = form.getlist(qid) if hasattr(form, "getlist") else (get(qid) or [])
+            out[qid] = [v for v in vals if v in q["options"]]
+        elif k == "number":
+            v = _clean(get(qid), 4)
+            out[qid] = int(v) if v.isdigit() else None
+        elif k == "date":
+            v = _clean(get(qid), 10)
+            out[qid] = v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else ""
+        else:
+            out[qid] = _clean(get(qid), q.get("max", 200))
+    return out
+
+
+def step_state(key: str, profile: dict, by_id: dict) -> str:
+    """Task-list status of a step: not_started, in_progress, done, or attention (one of its checks fails)."""
+    step = STEP[key]
+    states = [by_id[c]["state"] for c in step["checks"] if c in by_id]
+    data = profile.get(key)
+    extra = profile.get("vendor_terms") if key == "processors" else None
+    if not data and not extra:
+        return "not_started"
+    if "fix" in states:
+        return "attention"
+    qs = [
+        q
+        for q in step["questions"]
+        if q["kind"] != "list" and applies(q, data if isinstance(data, dict) else {}, profile)
+    ]
+    if key == "processors":
+        qs = [q for q in qs if q.get("section") != "vendor_terms" or (profile.get("processors") or [])]
+    missing = []
+    for q in qs:
+        src = (extra or {}) if q.get("section") == "vendor_terms" else (data if isinstance(data, dict) else {})
+        v = src.get(q["id"])
+        if q["kind"] in ("yn", "select") and (v or q.get("default")) not in (q.get("options") or YN):
+            missing.append(q["id"])
+    if missing or "review" in states:
+        return "in_progress"
+    return "done"
 
 
 def _clean(v, n=200):
@@ -147,6 +916,19 @@ def _clean(v, n=200):
 
 def normalise(section: str, form) -> object:
     """Form fields to a stored section. Only labels and contacts: never personal data about customers."""
+    if section in ("organisation", "notice", "consent", "rights", "security", "retention", "vendor_terms"):
+        return answers(section, form)
+    if section == "protection":  # only stricter choices are kept: the default can never be loosened
+        given = answers(section, form)
+        kept = {k: v for k, v in given.items() if v and given["stricter"] == "Yes"}
+        return {**kept, "stricter": given["stricter"]}
+    core = _normalise_core(section, form)
+    if isinstance(core, dict):  # the earlier fields keep their own parsing; the questionnaire adds its answers
+        return {**answers(section, form), **core}
+    return core
+
+
+def _normalise_core(section: str, form) -> object:
     get = form.get
     if section == "processors":
         names = form.getlist("name") if hasattr(form, "getlist") else form.get("name", [])
@@ -210,35 +992,7 @@ def normalise(section: str, form) -> object:
     if section == "sdf":
         v = _clean(get("status"), 10)
         return {"status": v if v in YESNO else "Not sure", "notified_on": _clean(get("notified_on"), 10)}
-    if section == "protection":  # only stricter choices are kept: the default can never be loosened
-        from . import protection
-
-        picked = {k: _clean(get(f"tier_{k}"), 1).upper() for k in protection.types()}
-        return {k: v for k, v in picked.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
     raise ValueError(section)
-
-
-def protection_rows(profile: dict) -> list[dict]:
-    """The Protection policy section: each type, the default tier, the tier that applies and what may be chosen."""
-    from . import protection, rulepack
-
-    cats = rulepack.load()["pii"]["categories"]
-    chosen = stricter_tiers(profile)
-    out = []
-    for k, spec in protection.types().items():
-        t = protection.tier(k, chosen)
-        out.append(
-            {
-                "key": k,
-                "label": (cats.get(k) or {}).get("label", k),
-                "default": protection.default_tier(k),
-                "tier": t,
-                "required": protection.required_text(k, t),
-                "options": [(o, protection.tier_label(o)) for o in protection.allowed_tiers(k)],
-                "sector": spec.get("sector", ""),
-            }
-        )
-    return out
 
 
 def checks(profile: dict, today=None) -> list[dict]:
@@ -280,14 +1034,16 @@ def checks(profile: dict, today=None) -> list[dict]:
         )
     has_contact = bool(contacts.get("dpo_email") or contacts.get("dpo_name"))
     has_route = bool(contacts.get("grievance_email") or contacts.get("grievance_url"))
+    hidden = [q["short"] for q in questions("contacts") if q["kind"] == "yn" and contacts.get(q["id"]) == "No"]
     out.append(
         item(
             "POL-002",
-            "Passed" if has_contact and has_route else "Failed" if contacts else "Needs Review",
+            "Failed" if hidden else "Passed" if has_contact and has_route else "Failed" if contacts else "Needs Review",
             [
                 f"Privacy contact: {'declared' if has_contact else 'missing'} · grievance route: "
                 f"{'declared' if has_route else 'missing'}"
-            ],
+            ]
+            + [f"No: {h}" for h in hidden],
         )
     )
     breach = profile.get("breach") or {}
@@ -295,7 +1051,8 @@ def checks(profile: dict, today=None) -> list[dict]:
         out.append(item("POL-003", "Needs Review", ["No breach plan declared"]))
     else:
         hours = breach.get("board_report_hours")
-        ok = bool(breach.get("owner")) and hours is not None and hours <= 72
+        late = [q["short"] for q in questions("breach") if q["kind"] == "yn" and breach.get(q["id"]) == "No"]
+        ok = bool(breach.get("owner")) and hours is not None and hours <= 72 and not late
         out.append(
             item(
                 "POL-003",
@@ -303,7 +1060,8 @@ def checks(profile: dict, today=None) -> list[dict]:
                 [
                     f"Owner: {'named' if breach.get('owner') else 'missing'} · detailed Board report within "
                     f"{hours if hours is not None else '?'} hours (limit 72)"
-                ],
+                ]
+                + [f"No: {x}" for x in late],
             )
         )
     kids = profile.get("children") or {}
@@ -359,7 +1117,44 @@ def checks(profile: dict, today=None) -> list[dict]:
             [f"Significant Data Fiduciary: {sdf or 'not declared'}"],
         )
     )
+    for rid, section in ANSWER_CHECKS.items():  # v5: the questionnaire's yes/no answers, one check per step
+        outcome, evidence = answered(rid, section, profile)
+        out.append(item(rid, outcome, evidence))
     return out
+
+
+def answered(rid: str, section: str, profile: dict) -> tuple[str, list[str]]:
+    """Passed when every question that applies is answered Yes; Failed on any No; Needs Review while any is
+    unanswered or Not sure; Not Applicable when none applies (no children, no vendors, not a Significant Data
+    Fiduciary)."""
+    data = profile.get(section) or {}
+    if rid == "POL-013":
+        kids = (profile.get("children") or {}).get("processes_children")
+        guardian = (profile.get("children") or {}).get("disability")
+        if kids == "No" and guardian == "No":
+            return "Not Applicable", ["You declared no children's data and no guardians"]
+    if rid == "POL-014":
+        procs = profile.get("processors") or []
+        if not procs:
+            return "Not Applicable", ["No vendors declared"]
+        abroad = [p for p in procs if (p.get("country") or "India").lower() != "india"]
+    if rid == "POL-015" and data.get("status") != "Yes":  # an undeclared status is already POL-007's question
+        return "Not Applicable", ["Applies only to a notified Significant Data Fiduciary"]
+    qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("info") and applies(q, data, profile)]
+    if rid == "POL-014" and not abroad:
+        qs = [q for q in qs if q["id"] != "transfers_checked"]
+    if rid == "POL-002":
+        qs = []
+    if not qs:
+        return "Not Applicable", ["No question applies"]
+    no = [q["short"] for q in qs if data.get(q["id"]) == "No"]
+    open_ = [q["short"] for q in qs if data.get(q["id"]) not in ("Yes", "No")]
+    refs = sorted({o for q in qs for o in q.get("ob", [])})
+    if no:
+        return "Failed", [f"No: {x}" for x in no] + ([f"Not answered or not sure: {', '.join(open_)}"] if open_ else [])
+    if open_:
+        return "Needs Review", [f"Not answered or not sure: {', '.join(open_)}"]
+    return "Passed", [f"All {len(qs)} answered Yes ({', '.join(refs)})"]
 
 
 def processor_names(profile: dict) -> list[str]:

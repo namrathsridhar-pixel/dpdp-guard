@@ -50,6 +50,7 @@ def test_menu_has_the_v3_items_in_order(owner):
         "History",
         "Data sources",
         "Database hosts",
+        "DPDP readiness",
         "Data register",
         "Policy profile",
         "DPDP controls",
