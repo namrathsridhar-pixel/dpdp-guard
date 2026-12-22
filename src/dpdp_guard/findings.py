@@ -317,9 +317,16 @@ def _unread(report):
     scope = ((report.get("website") or {}).get("observations") or {}).get("scope") or {}
     late = scope.get("time_cut") or 0
     over = len(scope.get("omitted") or []) - late
-    return [f"{_plural(late, 'page')} that did not fit in the time limit"] * bool(late) + [
-        f"{_plural(over, 'more page')} on this website, beyond the {scope.get('attempted')} this scan reads"
-    ] * (over > 0)
+    pages = ((report.get("website") or {}).get("observations") or {}).get("pages") or []
+    lost = [p for p in pages if not p.get("ok") and p.get("error_kind") not in ("not_html", "budget")]
+    names = ", ".join(p.get("path") or "/" for p in lost[:3]) + (" and others" if len(lost) > 3 else "")
+    shut = [f"{_plural(len(lost), 'page')} that did not open: {names}"] * bool(lost)
+    return (
+        shut
+        + [f"{_plural(late, 'page')} that did not fit in the time limit"] * bool(late)
+        + [f"{_plural(over, 'more page')} on this website, beyond the {scope.get('attempted')} this scan reads"]
+        * (over > 0)
+    )
 
 
 # How a column looked, worst first: (state in the Personal data view, words, tone)

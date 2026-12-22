@@ -15,6 +15,10 @@ so the dates below are the dates the work landed, not release dates.
   users the page and its rules are unchanged.
 
 ### Fixed
+- One ordinary page that did not open no longer takes the overall result of a website away. The page is asked for again,
+  then listed under "Not checked", and never closes a gap. The result is held back only when a kind of key page (such as
+  the privacy notice) was never read, a quarter of the pages failed, or a main cookie test could not run. The report
+  names the reason in plain words.
 - A website that could not be opened now says what happened, the most likely reason and what to do, with the browser's own
   code, instead of "Page request failed (network)" three times. The scan also asks once more before it gives up.
 

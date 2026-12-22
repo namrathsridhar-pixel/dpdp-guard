@@ -67,7 +67,9 @@ def entry(report: dict) -> dict:
         "v": VERSION,
         "mode": meta.get("scan_mode") or "standard",
         "state": meta.get("run_state") or "complete",
-        "short": bool(scope.get("time_cut")),  # pages were left out by the time limit
+        "short": bool(
+            scope.get("time_cut") or _lost(report)
+        ),  # some pages were not read, so a pass here closes nothing
         "pack": report.get("rulepack_version") or "",
         "tool": meta.get("tool_version") or "",
         "read": {k: v for k, v in read.items() if v},
@@ -132,6 +134,14 @@ def target(row: dict) -> str:
 
 
 # ---------------------------------------------------------------- the life of a gap
+def _lost(report: dict) -> bool:
+    """True when a page the scan asked for did not open: what it held may still be there. A broken link does not count."""
+    pages = ((report.get("website") or {}).get("observations") or {}).get("pages") or []
+    return any(
+        not p.get("ok") and p.get("error_kind") != "not_html" and p.get("status") not in (404, 410) for p in pages
+    )
+
+
 def _closes(gap: dict, e: dict) -> bool:
     """A pass closes a gap only when this scan would have seen it: complete, and as deep as the scans that did."""
     return e["state"] == "complete" and not e["short"] and DEPTH.get(e["mode"], 1) >= gap["depth"]

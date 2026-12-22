@@ -190,11 +190,11 @@ def test_exclusions_are_reported(local, tmp_path):
     assert "/p2.html" not in res["website"]["inspected_paths"] and obs["excluded"]
 
 
-def test_secondary_http_500_is_partial(local, tmp_path):
+def test_one_broken_page_is_listed_and_the_result_stands(local, tmp_path):
     root = _many_pages(tmp_path, 3)
     s = local(root, {"/p2.html": (500, {}, "oops")}, tracker=False)
     res = scan_website(s.url)
-    assert res["website"]["run_state"] == "Partial"
+    assert res["website"]["run_state"] == "Completed"
     failed = [p for p in res["website"]["observations"]["pages"] if not p["ok"]]
     assert failed and failed[0]["error_kind"] == "http_error"
 

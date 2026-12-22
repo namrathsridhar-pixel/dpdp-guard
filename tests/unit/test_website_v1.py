@@ -284,12 +284,13 @@ def test_start_page_error_makes_every_rule_error_and_run_failed_ac06():
     assert run_state(o)[0] == "Failed"
 
 
-def test_secondary_failure_is_partial_ac06():
+def test_one_ordinary_page_that_did_not_open_does_not_take_the_result_away():
     o = obs()
+    o["pages"][2].update(path="/news/3", link_text="Story")
     o["pages"][2].update(ok=False, error="HTTP 500", error_kind="http_error")
     o["scope"]["failed"] = 1
     o["scope"]["inspected"] = 3
-    assert run_state(o)[0] == "Partial"
+    assert run_state(o) == ("Completed", "")
 
 
 # ---------------------------------------------------------------- AC-18: minimum evidence only

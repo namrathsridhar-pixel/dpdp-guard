@@ -724,6 +724,14 @@ class Collector:
         """One page attempt. Returns the observation; never raises."""
         return self._visit_all([(page, url, kind, link_text)], rec)[0]
 
+    def _visit_again(self, page, url, rec, kind):
+        """As _visit, and asks once more after a short pause when the fault may be a passing one."""
+        o, tries = self._visit(page, url, rec, kind), 1
+        if _too_busy(o) and self._left_ms() > 5000:
+            page.wait_for_timeout(2000)
+            o, tries = self._visit(page, url, rec, kind), 2
+        return {**o, "tries": tries}
+
     def _visit_all(self, wanted, rec):
         """Open each (tab, url, kind, link text) side by side, wait once for all of them, then read them in order.
         Returns one observation per page; never raises."""
@@ -1079,11 +1087,8 @@ class Collector:
         try:
             page = ctx.new_page()
             rec["media"] = bool(self.picture)
-            start = self._visit(page, self.url, rec, "start")
-            tries = 1
-            if _too_busy(start) and self._left_ms() > 5000:  # a passing fault: ask once more, politely
-                page.wait_for_timeout(2000)
-                start, tries = self._visit(page, self.url, rec, "start"), 2
+            start = self._visit_again(page, self.url, rec, "start")
+            tries = start.pop("tries")
             rec["media"] = False
             self.obs["scope"]["attempted"] = 1
             self.obs["start"] = {k: start.get(k) for k in ("url", "ok", "status", "error", "error_kind", "error_code")}
@@ -1160,7 +1165,7 @@ class Collector:
                     self.progress(f"Inspecting {i + n + 2} of {min(self.page_limit, 1 + len(queue))} allowed pages")
                 wanted = [(tab, x["href"], x["from"], x["text"]) for tab, x in zip(tabs, batch, strict=False)]
                 seen_pages = self._visit_all(wanted, rec)
-                if len(batch) > 1 and any(_too_busy(o) for o in seen_pages):
+                if any(_too_busy(o) for o in seen_pages):
                     # The site or this computer could not keep up: pause, ask again one by one, and go on more slowly.
                     page.wait_for_timeout(3000)
                     again = [
@@ -1306,7 +1311,7 @@ class Collector:
         ctx, rec = self._context(browser, name)
         try:
             page = ctx.new_page()
-            o = self._visit(page, self.url, rec, "start")
+            o = self._visit_again(page, self.url, rec, "start")
             if not o["ok"]:
                 j.update(state="error", reason=o["error"])
                 return
@@ -1334,7 +1339,7 @@ class Collector:
                 j.update(reason="Banner still visible after the click")
                 return
             rec["phase"] = "reload"
-            o2 = self._visit(page, self.url, rec, "start")
+            o2 = self._visit_again(page, self.url, rec, "start")
             if not o2["ok"]:
                 j.update(state="error", reason=f"Reload failed: {o2['error']}")
                 return
@@ -1384,7 +1389,7 @@ class Collector:
             rec["phase"] = "revisit"
             n0 = len(rec["requests"])
             p2 = ctx.new_page()
-            o = self._visit(p2, self.url, rec, "start")
+            o = self._visit_again(p2, self.url, rec, "start")
             if not o["ok"]:
                 return r.update(state="error", reason=f"Revisit failed: {o['error']}")
             p2.wait_for_timeout(self.lim["observe_ms"])
@@ -1420,7 +1425,7 @@ class Collector:
         ctx, rec = self._context(browser, "withdraw")
         try:
             page = ctx.new_page()
-            o = self._visit(page, self.url, rec, "start")
+            o = self._visit_again(page, self.url, rec, "start")
             if not o["ok"]:
                 return j.update(state="error", reason=o["error"])
             b = self._find_banner(page)
@@ -1446,7 +1451,7 @@ class Collector:
                 return j.update(reason="The refusal control could not be clicked safely")
             page.wait_for_timeout(self.lim["observe_ms"])
             rec["phase"] = "reload"
-            o2 = self._visit(page, self.url, rec, "start")
+            o2 = self._visit_again(page, self.url, rec, "start")
             if not o2["ok"]:
                 return j.update(state="error", reason=f"Reload failed: {o2['error']}")
             page.wait_for_timeout(500)
@@ -1474,7 +1479,7 @@ class Collector:
         ctx, rec = self._context(browser, "preferences")
         try:
             page = ctx.new_page()
-            o = self._visit(page, self.url, rec, "start")
+            o = self._visit_again(page, self.url, rec, "start")
             b = self._find_banner(page) if o["ok"] else None
             if not b:
                 j.update(reason="The consent interface did not appear in a fresh session")
@@ -1507,7 +1512,7 @@ class Collector:
             rec["phase"] = "immediate"
             page.wait_for_timeout(self.lim["observe_ms"])
             rec["phase"] = "reload"
-            o2 = self._visit(page, self.url, rec, "start")
+            o2 = self._visit_again(page, self.url, rec, "start")
             services, _ = self._services(rec)
             j.update(
                 state="completed" if o2["ok"] else "error",
@@ -1550,9 +1555,30 @@ def _key_page(text: str) -> str:
     return next((w for w in REQUIRED_FLOWS if w in low), "")
 
 
+UNSTABLE_PAGES = 3  # fewer lost pages than this never take the result away
+# The cookie tests an overall result rests on. The others (accept, withdraw, preferences) leave their own checks open.
+COOKIE_TESTS = {"before_choice": "The test before any cookie choice", "reject": "The Reject test"}
+
+
+def _page_kind(p: dict) -> str:
+    return _key_page(p.get("link_text", "") + " " + p.get("path", ""))
+
+
+def _did_not_answer(p: dict) -> bool:
+    """The website or the network failed, as opposed to a broken link, a file or an address we do not follow."""
+    return p.get("error_kind") in ("timeout", "network", "inspection") or (
+        p.get("error_kind") == "http_error" and ((p.get("status") or 500) >= 500 or p.get("status") in (403, 429))
+    )
+
+
+def _why_not(p: dict) -> str:
+    text = p.get("error") or p.get("error_kind") or "it did not open"
+    return text[:1].lower() + text[1:]
+
+
 def _too_busy(o: dict) -> bool:
-    """A page that may only have failed because several were asked for at the same time."""
-    return o["error_kind"] in ("timeout", "network") or o["status"] in (403, 429, 503)
+    """A page that may open when it is asked for again: a passing fault, not a broken link."""
+    return o["error_kind"] in ("timeout", "network", "inspection") or o["status"] in (403, 429, 500, 502, 503, 504)
 
 
 def run_state(obs: dict) -> tuple[str, str]:
@@ -1562,36 +1588,32 @@ def run_state(obs: dict) -> tuple[str, str]:
     if not st.get("ok"):
         return "Failed", st.get("error") or "The start page could not be opened"
     gaps = []
-    if not any(p.get("ok") for p in obs.get("pages", [])):
+    pages = obs.get("pages", [])
+    if not any(p.get("ok") for p in pages):
         return "Failed", "No inspected pages"
-    if obs.get("scope", {}).get("failed") and not any(not p["ok"] for p in obs["pages"]):
+    if obs.get("scope", {}).get("failed") and not any(not p["ok"] for p in pages):
         gaps.append("Page coverage incomplete")
-    # Spec RUN-02: a required stage that failed makes a run partial - a privacy-notice, contact, registration or
-    # preferences page, a timeout, a network error or a server error. A broken ordinary link (404) is counted and
-    # shown, but the run stays complete.
-    words = rulepack.load()["website_v1"].get("notice_link", []) + list(REQUIRED_FLOWS)
-
-    def required(p):
-        text = (p.get("link_text", "") + " " + p.get("path", "")).lower()
-        attempted_failed = p.get("error_kind") in ("timeout", "budget", "network", "inspection") or (
-            p.get("error_kind") == "http_error" and (p.get("status") or 500) >= 500
-        )  # 404/410 is a broken link, not a failed observation
-        return p.get("kind") == "settings" or any(w in text for w in words) or attempted_failed
-
-    failed = [p for p in obs["pages"] if not p["ok"] and required(p)]
-    if failed:
-        gaps.append(
-            f"{len(failed)} required page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})"
-        )
-    read = {_key_page(p.get("link_text", "") + " " + p.get("path", "")) for p in obs["pages"] if p.get("ok")}
+    # What takes the overall result away is only what the result rests on: a kind of key page that was never read, a
+    # website that mostly did not answer, or a cookie test that could not run. One ordinary page that did not open is
+    # counted, shown under "Not checked" and never closes a gap (record.py), but every other result stands.
+    read = {_page_kind(p) for p in pages if p.get("ok")}
+    for p in pages:
+        kind = "the page you chose" if p.get("kind") == "settings" else _page_kind(p)
+        if not p["ok"] and kind and kind not in read:
+            read.add(kind)  # named once
+            gaps.append(f"{kind[:1].upper()}{kind[1:]} page: {_why_not(p)}")
+    lost = [p for p in pages if not p["ok"] and _did_not_answer(p)]
+    if len(lost) >= UNSTABLE_PAGES and len(lost) * 4 >= len(pages):
+        gaps.append(f"{len(lost)} of {len(pages)} pages did not open, so the website was not stable enough to judge")
     missed = [n for n in dict.fromkeys(obs.get("scope", {}).get("time_cut_key") or []) if n not in read]
     if missed:
         gaps.append(f"Time limit reached before these key pages: {', '.join(missed[:4])}")
     for name, j in obs.get("journeys", {}).items():
-        if j.get("state") == "error":
-            gaps.append(f"{name.replace('_', ' ')} journey failed: {j.get('reason')}")
+        label = COOKIE_TESTS.get(name)
+        if j.get("state") == "error" and label:
+            gaps.append(f"{label} could not be completed: {j.get('reason')}")
         elif j.get("state") == "not_run" and j.get("reason") == "Time budget reached":
-            gaps.append(f"Time limit reached before the {name.replace('_', ' ')} journey")
+            gaps.append(f"Time limit reached before the {name.replace('_', ' ')} test")
     if gaps:
         return "Partial", "; ".join(gaps)
     return "Completed", ""

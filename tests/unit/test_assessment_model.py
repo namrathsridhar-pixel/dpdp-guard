@@ -217,7 +217,7 @@ def test_broken_ordinary_link_keeps_run_complete_but_failed_notice_makes_it_part
     }
     notice = {**dead, "path": "/privacy", "link_text": "Privacy policy"}
     slow = {**dead, "error_kind": "budget"}
-    assert run_state(obs({**dead, "status": 500}))[0] == "Partial"  # a server error is a failed observation
+    assert run_state(obs({**dead, "status": 500}))[0] == "Completed"  # listed under "Not checked", never a pass
     assert run_state(obs(dead))[0] == "Completed"
-    assert run_state(obs(notice))[0] == "Partial" and "required" in run_state(obs(notice))[1]
-    assert run_state(obs(slow))[0] == "Partial"
+    assert run_state(obs(notice))[0] == "Partial" and "Privacy notice page" in run_state(obs(notice))[1]
+    assert run_state(obs(slow))[0] == "Completed"
