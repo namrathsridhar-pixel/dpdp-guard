@@ -1,7 +1,7 @@
 [project]
 name = "dpdp-guard"
-version = "1.9.0"
-description = "DPDP Act 2023 readiness scanner for code and websites"
+version = "5.0.0"
+description = "DPDP Act 2023 and Rules 2025 readiness scanner for websites, code repositories and databases"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "pyyaml>=6", "python-multipart>=0.0.9", "playwright>=1.45",

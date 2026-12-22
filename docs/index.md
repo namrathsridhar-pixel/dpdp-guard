@@ -8,7 +8,8 @@ certification**.
 
 | Page | For |
 |---|---|
-| [User guide](user/guide.md) | Running the app locally, in Docker or on a host; scanning; reading reports; exports. |
+| [User guide](user/guide.md) | Running the app; scanning; reading reports; your organisation's records; exports; sign-in. |
+| [How DPDP Guard works](user/how-it-works.md) | Every stage of a website, code and database scan, how findings map to the law, how reports are classified. |
 | [Demo script](user/demo-script.md) | A guided walk through the demo organisation, screen by screen. |
 | [Website journeys](user/website-journeys.md) | What the website scanner clicks, crawls and revisits. |
 | [Scanner limitations](user/scanner-limitations.md) | What each scanner cannot see, and what that means for a result. |
@@ -37,7 +38,8 @@ certification**.
 
 ## Strategy and decisions (`docs/strategy/`)
 
-Background analysis kept for the record. These shaped the product; the specs and code are the current truth.
+Background analysis from 17 December 2026, kept for the record. These shaped the product; the specs (especially 12) and
+the code are the current truth.
 
 | Page | Topic |
 |---|---|
@@ -62,11 +64,12 @@ Each spec starts with its status (Draft, Implemented or Superseded) and dates.
 | [03 Build plan](../specs/03-tasks.md) | Implemented |
 | [04 RBAC](../specs/04-rbac.md) | Implemented |
 | [05 Website scan v1](../specs/05-website-v1.md) | Implemented |
-| [06 Assessment model 4.0](../specs/06-points.md) | Superseded in part by 08 |
+| [06 Assessment model 4.0](../specs/06-points.md) | Superseded by 08 and 12 (no score is shown) |
 | [07 Repository scan v2](../specs/07-repo-scan.md) | Implemented |
-| [08 Criteria report](../specs/08-criteria.md) | Implemented |
+| [08 Criteria report](../specs/08-criteria.md) | Implemented; area counting and the policy profile superseded by 12 |
 | [09 Product v2 brief](../specs/09-product-v2-brief.md) | Implemented |
 | [10 Research](../specs/10-research.md) | Implemented |
 | [11 v2 build plan](../specs/11-plan.md) | Implemented |
+| [12 Product v3 to v5](../specs/12-v5.md) | Implemented: the current truth for results, organisation sources and the questionnaire |
 
 Older specs keep the file paths that were current when they were written; `docs/` was reorganised on 2026-12-20.

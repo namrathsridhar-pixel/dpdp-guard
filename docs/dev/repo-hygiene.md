@@ -1,5 +1,8 @@
 # Repository hygiene audit
 
+> **Audit record from 19 December 2026** (branch `chore/repo-hygiene`, merged). The items it left for later are done:
+> HANDOFF.md now starts with the current state.
+
 Branch `chore/repo-hygiene`, based on `feat/scanner-reliability-v2` at `55d08f9`. No history was rewritten, no branch was deleted, and nothing was merged.
 
 ## Removed

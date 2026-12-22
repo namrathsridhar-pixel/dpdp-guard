@@ -1,7 +1,8 @@
 # 10 · Market research for DPDP Guard v2
 
 > **Status:** Implemented · **Created:** 2026-12-20 · **Last updated:** 2026-12-20  
-> Research input to 11-plan.md; findings were applied in product v2.
+> Research input to 11-plan.md; findings were applied in product v2.  
+> Written before v3: where it mentions a score, grade or the Overview page, see 12-v5.md for what is shown today.
 
 Status: research for `09-product-v2-brief.md` §2–§3, December 2026. The sources are public product pages,
 documentation and independent write-ups, listed at the end. Most comparison material comes from the vendors

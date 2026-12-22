@@ -1,9 +1,7 @@
 # Website scanner: link depth, withdrawal and revisit journeys, Hindi and Kannada fixtures
 
-Branch `feat/website-journeys-v2`, based on `feat/scanner-reliability-v2` at `55d08f9`. Files changed:
-- `scanners/website.py` and `scanners/website_rules.py`
-- the website fixtures and `tests/e2e/test_website_journeys.py`
-- this document
+How the website scanner follows links and replays a visitor's consent choices. Built in `scanners/website.py` and
+`scanners/website_rules.py`; tested in `tests/e2e/test_website_journeys.py` against local fixtures.
 
 ## Link depth
 
@@ -32,7 +30,7 @@ After a confirmed Reject, the scanner opens a new tab in the same browser profil
 
 ## Withdrawal after an approved Accept (`journeys.withdraw`)
 
-The withdrawal journey runs **only** when the Accept journey is approved (the existing `accept_journey` opt-in). Otherwise it is recorded as `not_run` and adds nothing to the score.
+The withdrawal journey runs **only** when the Accept journey is approved (the existing `accept_journey` opt-in). Otherwise it is recorded as `not_run` and adds no result.
 
 Steps, in a fresh, isolated browser context:
 1. Click Accept inside the banner.

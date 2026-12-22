@@ -1,7 +1,8 @@
 # DPDP Guard — Build Plan (step by step)
 
 > **Status:** Implemented · **Created:** 2026-12-17 · **Last updated:** 2026-12-18  
-> Build plan for v1 (steps 1-22), completed.
+> Build plan for v1 (steps 1-22), completed.  
+> Written before v3: where it mentions a score, grade or the Overview page, see 12-v5.md for what is shown today.
 
 This is the plan written **before** building. Follow the steps in order. Do not start a step until the one before it is closed.
 

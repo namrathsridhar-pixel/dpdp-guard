@@ -1,5 +1,8 @@
 # Verification against the v2 brief
 
+> **Verification record.** Each section is dated; results are as the app showed them then. Since v3 no score or
+> grade is shown, and since v5 a "Public check" is called an External check. Current results: [demo script](../user/demo-script.md).
+
 Branch `feat/product-v2`. Each row says what was run and what was seen. Nothing is marked "Pass" without being
 observed. Screenshots are kept outside the repository (owner's rule); this page lists them.
 

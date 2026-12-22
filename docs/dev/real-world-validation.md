@@ -1,5 +1,8 @@
 # Real-world validation
 
+> **Validation record from 20 December 2026**, kept as history. The scores and "Public check" wording below are as
+> the app showed them then; the check results are what matters and still hold for the same rule pack.
+
 Scans of public repositories and public websites on the owner's Windows laptop (20 Dec 2026), run through the app in
 a real Chromium browser (New scan form, Engineer persona, Standard mode). Every **Failed** result was reviewed by
 hand against the evidence the report shows. Screenshots are kept outside the repository

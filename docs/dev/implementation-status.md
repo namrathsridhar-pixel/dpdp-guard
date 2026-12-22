@@ -1,3 +1,6 @@
+> **Record of the v1 engine iteration (18 December 2026).** Kept as history: the score shown here was hidden in v3.
+> What is built today is in the [changelog](../../CHANGELOG.md) and [specs/12-v5.md](../../specs/12-v5.md).
+
 # Implementation status
 
 - **Branch:** `feat/unified-compliance-engine-v1`, from `main` (`a3eb4c8`) with PR #3 (`fix/evidence-based-scoring-v3`, `4be3912`) merged in.

@@ -1,7 +1,8 @@
 # 08 · Criteria report and data register
 
-> **Status:** Implemented · **Created:** 2026-12-19 · **Last updated:** 2026-12-20  
-> Supersedes 06-points.md where they disagree.
+> **Status:** Implemented, partly superseded · **Created:** 2026-12-19 · **Last updated:** 2026-12-22  
+> Supersedes 06-points.md where they disagree. Superseded by 12-v5.md on how areas are counted (out of the areas a scan
+> tests) and on the policy profile (now a questionnaire).
 
 Status: implemented. It supersedes 06-points.md where the two disagree (owner decision 2: the score is no longer hidden).
 

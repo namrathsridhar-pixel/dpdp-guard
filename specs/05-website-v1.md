@@ -1,7 +1,8 @@
 # Website Scan V1 — implementation record
 
 > **Status:** Implemented · **Created:** 2026-12-18 · **Last updated:** 2026-12-18  
-> Implementation record.
+> Implementation record.  
+> Written before v3: where it mentions a score, grade or the Overview page, see 12-v5.md for what is shown today.
 
 Source requirement: *DPDP Guard Website Scan V1* (WS-01 to WS-10, AC-01 to AC-20).
 Code: `src/dpdp_guard/scanners/website.py` (collector), `src/dpdp_guard/scanners/website_rules.py` (pure evaluator),

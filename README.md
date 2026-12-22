@@ -6,7 +6,7 @@ colorTo: indigo
 sdk: docker
 app_port: 8000
 pinned: false
-short_description: DPDP Act 2023 readiness scanner for code and websites
+short_description: DPDP Act readiness scanner for websites, code and databases
 ---
 
 # DPDP Guard
@@ -18,13 +18,13 @@ short_description: DPDP Act 2023 readiness scanner for code and websites
 DPDP Guard scans **websites, GitHub repositories and databases** and checks what it finds against India's
 **Digital Personal Data Protection Act, 2023** and the **DPDP Rules, 2025**. A real browser tests the consent banner,
 the code is read structurally (never run), and databases are sampled read-only. Every result carries masked evidence,
-the Act section and Rules clause with the Gazette text, and a fix. It also compares what your organisation declares
-(data register and policy profile) with what the scans find. Everything runs on your own network.
+the Act section and Rules clause with the Gazette text, and a fix. A guided questionnaire covers the duties a scan
+cannot see, and your data register is compared with what the scans find. Everything runs on your own network.
 
 > **Not legal advice and not a certification.** DPDP Guard reports technical indicators mapped to the Act and Rules.
 > Mappings are text-verified against the bundled Gazette PDFs and still need review by privacy counsel.
 
-![DPDP Guard overview: readiness, what changed, top risks and sources](docs/assets/overview.png)
+![A database scan report: the verdict, issues to fix by severity, and the DPDP areas with the law and the fix](docs/assets/report.png)
 
 ## Features
 
@@ -33,31 +33,37 @@ the Act section and Rules clause with the Gazette text, and a fix. It also compa
 - **Repository:** validated Aadhaar, PAN, card and phone values; personal data in logs; committed secrets (Gitleaks);
   weak hashing; consent, rights, grievance and erasure endpoints; data flows (field → log, third party, storage) for
   Python, JavaScript/TypeScript, Java and Go; PR mode for changed files only.
-- **Database:** four read-only passes (catalogue, statistics, bounded sample, aggregate counts) on PostgreSQL and
-  MySQL/MariaDB; data used after consent is withdrawn; rows kept past the declared retention period.
-- **Results:** the 10 DPDP areas in a fixed order, each Met, Not met, Needs review, Partly checked, Not checked or Not
-  covered by this scan type, with a reason; the issues to fix by severity; how many checks gave a clear result; trend
-  and "what changed"; board PDF, findings CSV, JSON, SARIF and a signed evidence pack; a CI release gate. No score is
-  shown (`DPDP_SHOW_SCORE=1` brings the old score display back). Database findings carry counts only, never values.
-- **Time limits:** Quick finishes within 45 seconds and In-depth within 2 minutes, for websites and code.
-- **Your sources or anyone's:** scans of your saved sources are compared with your data register and policy profile;
-  any other site or repository is a Public check on DPDP rules only. Finished reports can be shared with Viewers.
-- **Accuracy you can check:** per-rule results on a labelled tuning set and a blind set, on the **How we test** page.
+- **Database:** read-only passes (catalogue, statistics, bounded sample, aggregate counts) on PostgreSQL and
+  MySQL/MariaDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
+  no AI model); a **Personal data** tab per table and column; data used after consent is withdrawn; rows kept past the
+  declared retention period; children's data without parental consent. Counts only, never values.
+- **Live scans:** a progress page shows each stage, what is happening and the issues found so far.
+- **Results:** the 10 DPDP areas, each Met, Not met, Needs review or Not checked, counted out of the areas that scan
+  can test ("2 of the 4 areas this scan tests"); the issues to fix by severity; board PDF, findings CSV, JSON, SARIF and
+  a signed evidence pack; a CI release gate. No score is shown.
+- **Organisation source or external check:** tick **Owned by our organisation** in New scan (website, code or
+  database) to add the target to Data sources. Organisation sources are compared with your data register and policy
+  profile and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
+  check** on DPDP rules only, visible to whoever ran it.
+- **Policy profile:** a 13-step guided questionnaire for the compliance officer (notice, consent, rights, security,
+  protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
+  answer is linked to the duty it evidences; with the scans, all 52 duties in the rule pack are asked or checked.
+- **Data register:** your record of processing (what, why, legal basis, how long, who receives it), with what the scans
+  found but nobody declared listed as a to-do.
+- **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
+- **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
+  from **Load demo data** on the Data register or Policy profile, and can be scanned straight away.
+- **Accuracy you can check:** 1,818 benchmark cases, 100% precision, no false failures and no false passes.
 
 ## Quick start
 
 Python 3.11–3.13. Optional: [Gitleaks](https://github.com/gitleaks/gitleaks) on the `PATH` for secret scanning.
 
-**Windows (PowerShell)**
+**Windows (PowerShell)**: one command updates, installs and starts the app with fresh demo data
+(`-SkipWebsite` makes the reset take under a minute):
 
 ```bash
-python -m pip install -e .
-```
-```bash
-python -m playwright install chromium
-```
-```bash
-.\scripts\demo.ps1 -Reset
+.\scripts\start-local.ps1 -Reset -SkipWebsite
 ```
 
 **Linux or macOS**
@@ -72,9 +78,9 @@ python -m playwright install chromium
 scripts/demo.sh --reset
 ```
 
-Then open http://127.0.0.1:8000. The demo seeds a fictional organisation with sources and scan history. The Data
-register and Policy profile start empty: press **Load demo data** on each page to fill them. The walk-through per
-persona is in [docs/user/demo-script.md](docs/user/demo-script.md). Command-line scans:
+Then open http://127.0.0.1:8000. The demo seeds a fictional organisation with sources and scan history. To fill the
+Data register and Policy profile, press **Load demo data** (top-right on either page) and pick the positive or negative
+scenario. The walk-through is in [docs/user/demo-script.md](docs/user/demo-script.md). Command-line scans:
 
 ```bash
 dpdp-guard scan --repo . --url https://www.example.in --out dpdp-report
@@ -89,7 +95,8 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_DB` | `data/dpdp-guard.db` | The app's own SQLite store (history, register, policy). Never a scanned database |
 | `DPDP_SECRET_KEY` | generated file next to `DPDP_DB` | Key that seals saved credentials (write-only) |
 | `DPDP_SIGNING_KEY` | generated file next to `DPDP_DB` | Key that signs evidence packs |
-| `DPDP_LOCAL_LOGIN` | `1` | Local sign-in screen when no SSO or password is set |
+| `DPDP_SINGLE_USER` | `1` | With no SSO or password: one Administrator with full access and no sign-in screen (`0` brings back local sign-in) |
+| `DPDP_LOCAL_LOGIN` | `1` | Local sign-in screen when single-user mode is off and no SSO or password is set |
 | `DPDP_DEMO_ROLES` | off | With local sign-in, offer each role instead of one "Full access" persona |
 | `DPDP_PASSWORD` | unset | One shared password (HTTP Basic) for a small deployment |
 | `DPDP_OIDC_ISSUER`, `DPDP_OIDC_CLIENT_ID`, `DPDP_OIDC_CLIENT_SECRET` | unset | Single sign-on (OIDC). Turns local sign-in off |
@@ -104,10 +111,13 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_CHROMIUM_ARGS` | unset | Extra Chromium flags, separated by `\|\|` |
 | `DPDP_MAX_REPO_MB` | `500` | Largest repository download |
 | `DPDP_WORKERS` / `DPDP_RATE_PER_HOUR` / `DPDP_MAX_SCANS_PER_DAY` | `2` / `20` / `0` (no limit) | Scan concurrency and limits |
+| `DPDP_REPO_WORKERS` | `0` (up to 4 cores) | Processes that read repository files (`1` switches parallel reading off) |
 | `DPDP_SCHEDULES` | `0` | `1` runs daily or weekly rescans of saved sources |
 | `DPDP_TICKET_WEBHOOK_URL` | unset | HTTPS webhook for breach-case tickets |
+| `DPDP_SHOW_SCORE` / `DPDP_SHOW_PRODUCTS` / `DPDP_SHOW_LEARN` | `0` | Bring back the earlier score display, the Products page, or the learning pages |
+| `DPDP_SHOW_USERS` | `1` with SSO, else `0` | The Users and access page |
 | `DPDP_RULEPACK` | bundled | Path to an alternative rule pack |
-| `DPDP_ROW_LOCATORS` | `1` | Primary keys of rows to fix (In-depth database scans), encrypted for 30 days. `0` turns it off and deletes what was kept |
+| `DPDP_ROW_LOCATORS` | `1` | Primary keys of rows to fix (In-depth scans of an organisation's database only, never an external check), encrypted for 30 days. `0` turns it off and deletes what was kept |
 | `DPDP_SCAN_DB_URL` | unset | CLI only: database to scan when `--db` is not given |
 | `DPDP_DEMO_SITE` / `DPDP_DEMO_PORT` | off / `8000` | Demo mode: serve the demo website and allow only that path on the app's own port |
 | `DPDP_DEMO_PG_PASSWORD` | unset | Demo seed only: password for the Academy PostgreSQL saved connection (sealed, never printed) |
@@ -125,8 +135,9 @@ flowchart LR
   WS --> E[Rule engine<br/>rule pack: rules, obligations, citations]
   RS --> E
   DS --> E
-  P[(Data register<br/>policy profile)] --> E
+  P[(Data register<br/>policy questionnaire)] --> E
   E --> S[10 areas, issues, release gate]
+  S --> RD[DPDP readiness<br/>all organisation sources]
   S --> R[Reports: web, PDF, CSV, JSON, SARIF, evidence pack]
   S --> DB[(App store: SQLite)]
 ```

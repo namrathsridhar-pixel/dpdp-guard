@@ -1,7 +1,9 @@
 # Found during cleanup
 
-Issues noticed while bringing the repository up to standard on `chore/repo-standards`, redone on `chore/repo-standards-2` after the product v2 merge (2026-12-21). None is fixed
-here, because that branch must not change behaviour. Each needs its own small change and test.
+Issues noticed while bringing the repository up to standard on `chore/repo-standards`, redone on `chore/repo-standards-2` after the product v2 merge (2026-12-21). None was fixed
+on that branch, because it must not change behaviour. Each needs its own small change and test. **Update 2026-12-22:**
+3 and 4 are fixed (version 5.0.0 for product v5; the description names databases) and 10 no longer applies (no score
+is shown since v3).
 
 | # | Where | What | Impact | Suggested fix |
 |---|---|---|---|---|
