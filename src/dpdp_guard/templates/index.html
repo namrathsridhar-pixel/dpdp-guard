@@ -86,6 +86,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 .hero-facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:16px;color:#dcdcff;font-size:14.5px}
 .scope-h{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:flex-end;margin:32px 0 16px}.scope-h h2{font-size:23px;letter-spacing:-.01em}.scope-h p{margin:3px 0 0;color:var(--muted)}
 .picks{display:flex;flex-wrap:wrap;gap:8px}.picks button{height:42px;padding:0 16px;border-radius:99px;border:1px solid #c7c9ee;background:#fff;color:#3730a3;font:600 14.5px var(--font);cursor:pointer}.picks button:hover{background:#eef0ff}.picks button[aria-pressed=true]{background:#3730a3;color:#fff;border-color:#3730a3}
+.also{grid-column:1/-1;margin:2px 2px 0;color:var(--muted);font-size:14.5px;line-height:1.6}.also b{color:var(--ink-2)}
+.look{border:1px solid var(--line);border-radius:16px;background:#fff;padding:16px 20px;margin-bottom:12px}.look h3,.look summary{font-size:16.5px;font-weight:650;line-height:1.4}.look summary{cursor:pointer;color:var(--ink)!important}.look .on{display:inline-block;font-size:12.5px;font-weight:650;background:var(--pass-bg);color:var(--pass);border-radius:6px;padding:2px 8px;margin-left:6px;vertical-align:1px}
+.look dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 26px;margin:14px 0 10px}.look dt{font-weight:650;font-size:14px;color:#3730a3}.look dd{margin:3px 0 0;line-height:1.6}.look p{margin:8px 0 0;color:var(--muted);line-height:1.6}
 .asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
 .ask{border:1px solid #c7c9ee;border-radius:16px;background:#fff;padding:16px 18px}.ask.off{background:var(--surface-2);border-color:var(--line)}.ask.off h3{color:var(--muted)}
 .ask-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}.ask-h h3{font-size:16.5px;line-height:1.35}
@@ -104,7 +107,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% macro scanform() %}
 {% set ASK = {'website':'Is your website ready for the DPDP Act?','repo':'Does your code protect people’s data?','database':'Is personal data safe in your database?','source':'Check a saved source again'} %}
 {% set FACTS = {'website':['Reads public pages only','Never submits a form'],'repo':['Reads the latest version only','Never runs your code'],'database':['Read-only','Values are never kept'],'source':['Uses its saved settings and password']} %}
-{% set QUICK = {'website':[('Cookies only',['consent']),('Privacy notice only',['notice','rights'])],'repo':[('Security only',['security'])],'database':[('Readable numbers only',['security'])]} %}
+{% set QUICK = {'website':[('Cookies only',['consent']),('Privacy notice only',['notice','rights'])],'repo':[('Security only',['security'])],'database':[('Protection only',['security'])]} %}
 <form method="post" action="/scan" id="scanform" novalidate>
 <input type="hidden" name="idem" value="{{ idem }}"><input type="hidden" name="scoped" value="1">
 {% if not org_scan %}<input type="hidden" name="mode" value="website"><input type="hidden" name="scan_type" value="public">{% endif %}
@@ -156,11 +159,16 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="hero-facts">{% for k, facts in FACTS.items() %}{% for x in facts %}<span data-for="{{ k }}"{% if k != 'website' %} hidden{% endif %}>{{ x }}</span>{% endfor %}{% endfor %}</div>
 </div>
 
-<div class="scope-h"><div><h2>What we will check</h2><p>Switch off what you do not need today.</p></div>
+<div class="scope-h"><div><h2>What we will check</h2><p>Each question is a group of checks. Open it to see them, or switch off what you do not need today.</p></div>
 {% for k, picks in QUICK.items() %}<div class="picks" role="group" aria-label="Quick choices" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}><button type="button" data-pick="*">Everything</button>{% for name, keys in picks %}<button type="button" data-pick="{{ keys|join(' ') }}">{{ name }}</button>{% endfor %}</div>{% endfor %}</div>
+{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% if k == 'database' %}<h3>We look for {{ N }} types of personal data in {{ place }} <span class="on">Always on</span></h3>
+<dl>{% for g in looked_for %}<div><dt>{{ g.rule }}</dt><dd>{{ g.types|join(' · ') }}</dd></div>{% endfor %}</dl><p>Plus the types you added yourself. The report lists every column where one was found.</p>
+{% else %}<details><summary>We look for {{ N }} types of personal data in {{ place }} <span class="on">Always on</span></summary><p>{% for g in looked_for %}{{ g.types|join(' · ') }}{{ ' · ' if not loop.last }}{% endfor %}</p></details>{% endif %}</div>{% endfor %}
 {% for k, groups in scopes.items() %}<div class="asks" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
 {% for g in groups %}<div class="ask" data-key="{{ g.key }}"><div class="ask-h"><h3 id="ask-{{ k }}-{{ g.key }}">{{ g.ask }}</h3><input type="checkbox" role="switch" class="sw" checked aria-labelledby="ask-{{ k }}-{{ g.key }}"></div>
-<details><summary><span data-count>{{ g.checks|length }} check{{ 's' if g.checks|length != 1 }}</span></summary><ul>{% for c in g.checks %}<li><label><input type="checkbox" name="check" value="{{ c.id }}"{% if c.id not in (form.left_out or []) %} checked{% endif %}><span>{{ c.label }}</span></label></li>{% endfor %}</ul></details></div>{% endfor %}</div>{% endfor %}
+<details><summary><span data-count>{{ g.checks|length }} check{{ 's' if g.checks|length != 1 }}</span></summary><ul>{% for c in g.checks %}<li><label><input type="checkbox" name="check" value="{{ c.id }}"{% if c.id not in (form.left_out or []) %} checked{% endif %}><span>{{ c.label }}</span></label></li>{% endfor %}</ul></details></div>{% endfor %}
+<p class="also"><b>Also listed, for information only:</b> {{ also[k]|join('; ') }}.</p></div>{% endfor %}
 
 {% set opened = form.scan_type == 'org' or errors.get('scan_type') or errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %}
 <details class="more" id="more"{% if opened %} open{% endif %}><summary>More options</summary><div class="more-b">
@@ -173,7 +181,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>{% endif %}
 <fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan mode</legend>
 {# Website and code: Quick and In-depth (In-depth runs the engine's standard mode). Database keeps its own three. #}
-<div class="mode-opts">{% for key, label, hint in [('quick','Quick','About 30 seconds'),('standard','In-depth','Up to 2 minutes'),('deep','In-depth','')] %}
+<div class="mode-opts">{% for key, label, hint in [('quick','Quick','About 30 seconds'),('standard','In-depth','Usually 1 to 2 minutes, up to 5'),('deep','In-depth','')] %}
 <label class="owner-opt mode-opt" data-mode="{{ key }}" {% if key == 'deep' %}hidden{% endif %}>
 <input type="radio" name="scan_mode" value="{{ key }}" {% if (form.scan_mode or 'standard') == key %}checked{% endif %}>
 <span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
@@ -291,7 +299,8 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   if (k) k.addEventListener('change', () => { f.db_port.placeholder = k.value === 'mysql' ? '3306' : '5432'; });
   // v3: website and code offer Quick and In-depth only, with no page or file counts; a database keeps its own options.
   const LABELS = {
-    web: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Up to 2 minutes']},
+    website: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Usually 1 to 2 minutes, up to 5']},
+    repo: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Up to 2 minutes']},
     database: {standard: ['Standard', 'Samples columns that look personal · stops at 5 minutes'],
                deep: ['In-depth', 'Samples more of each column · stops at 30 minutes · asks you to confirm'],
                quick: ['Schema only', 'Names and types only · under 1 minute']},
@@ -300,7 +309,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   const kindNow = () => { const m = f.mode.value;
     if (m === 'source') { const o = src?.selectedOptions[0]; return o ? o.dataset.kind : 'website'; }
     return m; };
-  const plan = () => { const kind = kindNow(), set = LABELS[kind === 'database' ? 'database' : 'web'];
+  const plan = () => { const kind = kindNow(), set = LABELS[kind] || LABELS.website;
     if (src && srcT) srcT.value = src.selectedOptions[0]?.dataset.target || '';
     f.querySelectorAll('.mode-opt').forEach(o => { const key = o.dataset.mode, on = key in set; o.hidden = !on;
       o.querySelector('input').disabled = !on;

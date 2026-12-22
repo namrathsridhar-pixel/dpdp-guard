@@ -125,7 +125,7 @@ def test_the_summary_opens_first_and_every_finding_has_its_page(env, people):  #
     env[2].update_scan("o1", report=r)
     c = as_user(env, people["admin"]["id"])
     html = c.get("/scan/o1").text
-    assert html.index('id="p-summary"') < html.index('id="p-overview"') and "possible" in html
+    assert html.index('id="p-summary"') < html.index('id="p-overview"') and "to check" in html
     links = re.findall(r'class="sm-row \w+" href="(/scan/o1/finding/[A-Z0-9-]+)"', html)
     assert "/scan/o1/finding/WEB-SEC-001" == links[0] and "/scan/o1/finding/WEB-DPR-004" in links
     for n, link in enumerate(links, 1):

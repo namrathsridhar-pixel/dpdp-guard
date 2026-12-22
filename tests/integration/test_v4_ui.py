@@ -113,3 +113,15 @@ def test_policy_page_sections_status_and_save_bar(env):
     assert "No: Contracts require safeguards and erasure" in html  # the honest No fails POL-014
     html = c.get("/policy?step=breach").text
     assert "9 Mar 2026" in html  # dates shown the Indian way
+
+
+def test_summary_names_the_personal_data_found(shop_report):
+    from dpdp_guard import engine, findings, points
+
+    r = engine.reviewed(shop_report, {})
+    s = findings.build(r, points.compute(r))
+    cols = [c for t in personal_data_view(shop_report)["tables"] for c in t["columns"]]
+    assert {x["label"] for x in s["found"]} == {c["label"] for c in cols} - {"Link to a person"}
+    assert all(x["columns"] == sum(c["label"] == x["label"] for c in cols) for x in s["found"])
+    html = render_html(shop_report, scan_id="x")
+    assert "Personal data found" in html

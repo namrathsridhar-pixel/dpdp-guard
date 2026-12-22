@@ -24,7 +24,7 @@ MODES = {
         "label": "Standard",
         "web_pages": 50,
         "web_depth": 4,
-        "web_seconds": 110,  # v3: an In-depth scan finishes within 2 minutes
+        "web_seconds": 300,  # it stops when its pages are read, usually in 1 to 2 minutes; this is for slow sites
         "journeys": ("before_choice", "reject", "accept", "preferences"),
         "repo_files": 10_000,
         "repo_seconds": 110,
@@ -84,7 +84,11 @@ def label(mode: str | None, kind: str = "website") -> str:
 
 
 # Time, never a page or file count, is what the New scan form promises (v3).
-WEB_TIME = {"quick": "about 30 seconds", "standard": "up to 2 minutes", "deep": "longer: it needs your confirmation"}
+WEB_TIME = {
+    "quick": "about 30 seconds",
+    "standard": "usually 1 to 2 minutes, up to 5",
+    "deep": "longer: it needs your confirmation",
+}
 
 
 def plan(

@@ -54,7 +54,7 @@
 
 <h2>Found so far</h2>
 <ul id="finds" class="finds"><li class="none" id="nofinds">Nothing yet. Gaps appear here the moment they are seen.</li></ul>
-<p class="sm-note" style="margin-top:14px"><b id="n-fail">0</b> to fix · <b id="n-rev">0</b> possible · first signs only: the report decides after every check has run. You can leave this page; the scan keeps running and the report opens here when it is ready.</p>
+<p class="sm-note" style="margin-top:14px"><b id="n-fail">0</b> to fix · <b id="n-rev">0</b> to check · first signs only: the report decides after every check has run. You can leave this page; the scan keeps running and the report opens here when it is ready.</p>
 {% if job.db_label %}<p style="margin-top:14px"><button type="button" class="btn" id="stopbtn">Stop this scan</button> <span class="sm-note" id="stopmsg"></span></p>{% endif %}
 <details><summary>Show every step (<span id="n-steps">0</span> done)</summary><p class="sm-note" style="margin-bottom:10px">{{ ABOUT[kind] }}</p>
 <ul class="feed" id="feed"><li class="step"><span class="t">0:00</span><span class="k">●</span><span class="x">Scan started</span></li></ul></details>
@@ -97,7 +97,7 @@ function addFinds(list, now){ if(!list||!list.length) return; document.getElemen
  for(const f of list){ seen=Math.max(seen,f.n); const bad=f.result==='Failed', g=GAP[f.rule_id]||{}, title=(bad?g.gap:g.maybe||g.gap)||f.title;
   let r=rows[f.rule_id];
   if(!r){ const li=document.createElement('li'); const t=document.createElement('span'), b=document.createElement('b'), s=document.createElement('small'); li.append(t,b,s); ul.append(li); r=rows[f.rule_id]={li,t,b,s,n:0,where:f.where,bad:false}; }
-  r.n++; r.bad=r.bad||bad; r.t.className='sm-tag '+(r.bad?'bad':'warn'); r.t.textContent=r.bad?'To fix':'Possible'; r.b.textContent=r.bad&&!bad?r.b.textContent:title;
+  r.n++; r.bad=r.bad||bad; r.t.className='sm-tag '+(r.bad?'bad':'warn'); r.t.textContent=r.bad?'To fix':'To check'; r.b.textContent=r.bad&&!bad?r.b.textContent:title;
   r.s.textContent=(SRC[f.source]||f.source)+' · '+r.where+(r.n>1?' and '+(r.n-1)+' more place'+(r.n>2?'s':''):'');
   feedLine(bad?'fail':'warn', (now||Date.now()/1000)-t0/1000, bad?'!':'?', title, f.where); } }
 function eta(pct, el){ if(pct<5) return 'Estimating time left…'; const left=Math.max(0,Math.round(el*(100-pct)/pct));

@@ -625,6 +625,8 @@ def _home(request: Request, form=None, errors=None, status=200):
         request,
         "index.html",
         plans=plans,
+        looked_for=scope.looked_for(),
+        also={k: scope.information(k) for k in ("website", "repo", "database")},
         scopes={k: scope.groups(k) for k in ("website", "repo", "database")},
         mode_defs=modes.MODES,
         recent=scans,

@@ -6,7 +6,7 @@ disappear: every screen and export still lists it.
 
 from __future__ import annotations
 
-from . import criteria, findings, rulepack
+from . import criteria, datatypes, findings, rulepack
 
 KINDS = {"website": ["website"], "repo": ["repo"], "database": ["database"], "both": ["website", "repo"]}
 REASON = "left_out"
@@ -26,10 +26,27 @@ def groups(kind: str) -> list[dict]:
     words = findings.words()
     by: dict[str, list] = {}
     for rid in checks(kind):
-        label = words["rules"][rid]["check"].removeprefix("Whether ")
-        by.setdefault(criteria.criterion_of(rid), []).append({"id": rid, "label": label[0].upper() + label[1:]})
+        by.setdefault(criteria.criterion_of(rid), []).append({"id": rid, "label": words["rules"][rid]["pick"]})
     asked = words["scope"][kind]
     return [{"key": k, "ask": asked[k], "checks": by[k]} for k in asked if k in by]
+
+
+def looked_for() -> list[dict]:
+    """Every type of personal data the scans look for, always: [{rule, types}], by the protection it needs."""
+    said = {
+        "A": "Must never be readable",
+        "B": "Must be protected",
+        "C": "Fine in your app, a gap in logs, analytics and test copies",
+    }
+    every = datatypes.catalogue()
+    return [{"rule": said[t], "types": [x["label"] for x in every if x["tier"] == t]} for t in said]
+
+
+def information(kind: str) -> list[str]:
+    """What else a scan of this kind lists, for information only."""
+    rules = rulepack.load()["rules"]
+    said = findings.words()["info"]
+    return [said[rid] for rid, r in rules.items() if r["target"] in KINDS.get(kind, []) and r["severity"] == "INFO"]
 
 
 def left_out(kind: str, chosen) -> list[str]:

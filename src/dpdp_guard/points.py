@@ -87,6 +87,11 @@ def rating(score: Fraction) -> str:
     return next(name for floor, name in RATINGS if score >= floor)
 
 
+def pages_unread(report) -> int:
+    """Pages within the page limit that the time limit left out."""
+    return (((report.get("website") or {}).get("observations") or {}).get("scope") or {}).get("time_cut") or 0
+
+
 def scope(report, technical):
     """Comparable-scope key. Only like-for-like scans may show a delta. No observed values in the key."""
     meta = report.get("meta", {})
@@ -230,6 +235,7 @@ def assess_controls(
     new_major=False,
     comparable_baseline=None,
     stale=False,
+    unread_pages=0,
 ):
     """The §10 arithmetic over control items. Deterministic for any order of items."""
     items = sorted(
@@ -287,6 +293,8 @@ def assess_controls(
         gate = ("Insufficient evidence", "Quick mode is a screening scan. Run Standard for a release decision.")
     elif new_major:
         gate = ("Fail", "A new confirmed Major failure since the comparable scan.")
+    elif unread_pages:  # the result stands for the pages that were read; a release decision needs all of them
+        gate = ("Insufficient evidence", f"{unread_pages} pages were not read within the time limit. Scan again.")
     elif frac is None or limited:
         gate = ("Insufficient evidence", reason or note)
     elif scope_pending:
@@ -555,6 +563,7 @@ def compute(report, assessment=None, guide=None, public=None):
         unknown=unknown,
         new_major=new_major,
         comparable_baseline=comp.get("comparable"),
+        unread_pages=pages_unread(report),
     )
     if public:
         manual = []

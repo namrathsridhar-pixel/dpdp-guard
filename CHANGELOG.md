@@ -22,6 +22,14 @@ so the dates below are the dates the work landed, not release dates.
 
 ### Changed
 - The start screen asks one question and has one box. Everything else is under More options.
+- **What we will check** says, for website, code and database, every type of personal data the scan looks for (always on),
+  every check in plain words, and what is listed for information only. A test keeps it in step with the rule pack.
+- **An In-depth website scan reads all its 50 pages.** Four pages load side by side, and it goes on until they are read,
+  usually in 1 to 2 minutes and at most 5. A site that refuses fast visitors is asked again, one page at a time.
+- Ordinary pages that do not fit in the time limit no longer take the result away. The report says how many were read and
+  gives no release decision. A run is partial only when a key page (notice, contact, sign-up, cookies) or a cookie test
+  was not reached.
+- The Summary lists the types of personal data found, with the number of columns for a database.
 - The scanning screen shows one large current step and groups the gaps found so far by check.
 - The former Findings tab is now All checks. The 10 areas, the release gate, exports and the PDF are unchanged.
 

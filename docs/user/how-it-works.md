@@ -51,8 +51,8 @@ why it matters and the fix; the report shows all four next to the evidence.
 
 ## 4. Website scan
 
-You give the address. **Quick** takes about 30 seconds and **In-depth** up to 2 minutes; the scan stops at its limit
-and marks what it did not reach as Not checked.
+You give the address. **Quick** takes about 30 seconds. **In-depth** reads up to 50 pages, four side by side, usually in 1
+to 2 minutes and at most 5; the scan stops at its limit and marks what it did not reach as Not checked.
 
 | Stage | What happens | Checks it feeds |
 |---|---|---|

@@ -50,6 +50,9 @@
 {% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/policy' if i.rule_id.startswith('POL-') else '/register' }}">Open the {{ 'policy profile' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</section>
 <section><h2>Check it yourself</h2><ol class="by-hand">{% for s in i.steps %}<li>{{ s }}</li>{% endfor %}</ol></section>
 
+{% if i.state == 'review' %}<section class="box" id="decide"><h2>Is this a real gap?</h2><p>The scan saw a warning sign but cannot be certain. Someone who knows this system decides.</p>
+{% if can('finding.not_issue') %}<p style="margin-top:14px"><a class="btn" href="/scan/{{ scan_id }}#f-{{ i.rule_id }}">Record your answer</a></p>{% endif %}</section>{% endif %}
+
 <details class="tech"><summary>Technical details</summary>
 <p>Check {{ i.rule_id }} · {{ i.severity|title }}{% if i.area %} · {{ i.area }}{% endif %}{% if i.law and i.law.also %} · Also {{ i.law.also|join(', ') }}{% endif %}</p>
 {% if E.kind == 'website' and E.picture %}{% for f in E.facts %}<p>{{ f }}</p>{% endfor %}{% endif %}

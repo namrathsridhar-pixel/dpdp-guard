@@ -165,10 +165,10 @@ def _tag(item, reasons):
             "tone": "bad",
         }
     if UNCLEAR & set(reasons):
-        return {"text": "Unclear: please confirm", "tone": "warn"}
+        return {"text": "Unclear: please check", "tone": "warn"}
     if LOOKS & set(reasons):
-        return {"text": "Not found: please confirm", "tone": "warn"}
-    return {"text": "Please confirm", "tone": "warn"}
+        return {"text": "Not found: please check", "tone": "warn"}
+    return {"text": "Please check", "tone": "warn"}
 
 
 def _plural(n, one, many=None):
@@ -199,13 +199,14 @@ def _headline(items, areas, ran):
         )
     where = " in " + " and ".join(SPOKEN.get(a, a.lower()) for a in areas) if 0 < len(areas) <= 2 else ""
     if fix and ask:
-        return f"{_plural(fix, 'gap')} to fix, {ask} possible", (
-            f"The scan saw clear evidence for {fix}. A person should confirm the other {ask if ask > 1 else 'one'}."
+        return f"{_plural(fix, 'gap')} to fix, {ask} to check", (
+            f"We are sure about {fix}. For the other {ask if ask > 1 else 'one'}, the scan saw a warning sign but cannot "
+            f"be certain, so please look at {'them' if ask > 1 else 'it'} once."
         )
     if fix:
-        return f"{_plural(fix, 'gap')} to fix{where}", "The scan saw clear evidence for each one."
+        return f"{_plural(fix, 'gap')} to fix{where}", "We are sure about each one: the scan saw clear evidence."
     return f"{_plural(ask, 'possible gap')}{where}", (
-        "The scan cannot be sure on its own. Each one shows what it saw, so a person can confirm it quickly."
+        "The scan saw a warning sign for each, but cannot be certain. Open one to see what it saw, and decide."
     )
 
 
@@ -265,13 +266,42 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "good": list(dict.fromkeys(good)),
         "unseen": list(dict.fromkeys(unseen)),
         "left_out": [text(rid, "check", rid) for rid in missed if rid in off],
-        "blind": [x for k in kinds for x in BLIND[k]],
+        "blind": [*_unread(report), *(x for k in kinds for x in BLIND[k])],
         "advice": _advice(report),
+        "found": _found(report),
         "policy_open": len(unanswered),
         "kinds": kinds,
         "areas": areas,
         "home": "home" in (pictures or {}),
     }
+
+
+def _unread(report):
+    """How many pages of a website were found but not read, and why."""
+    scope = ((report.get("website") or {}).get("observations") or {}).get("scope") or {}
+    late = scope.get("time_cut") or 0
+    over = len(scope.get("omitted") or []) - late
+    return [f"{_plural(late, 'page')} that did not fit in the time limit"] * bool(late) + [
+        f"{_plural(over, 'more page')} on this website, beyond the {scope.get('attempted')} this scan reads"
+    ] * (over > 0)
+
+
+def _found(report):
+    """The types of personal data this scan saw, most common first: [{label, columns}]. Names and counts only."""
+    from collections import Counter
+
+    from . import datatypes, register
+
+    if (report.get("inventory") or {}).get("database"):
+        from .report import personal_data_view
+
+        seen = Counter(c["label"] for t in personal_data_view(report)["tables"] for c in t["columns"])
+        seen.pop("Link to a person", None)  # a key between tables: shown in the Personal data tab, not a type of data
+        return [{"label": k, "columns": n} for k, n in seen.most_common()]
+    own = (report.get("meta") or {}).get("own_types") or {}
+    labels = {k: v["label"] for k, v in datatypes.categories().items()} | own
+    cats, _ = register.observed(report)
+    return [{"label": " or ".join(labels.get(x, x) for x in k.split("|")), "columns": 0} for k in cats]
 
 
 def _advice(report):

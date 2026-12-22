@@ -18,7 +18,7 @@ def test_every_check_that_can_need_work_has_plain_words():
     for rid, w in WORDS.items():
         assert w.get("gap") and w.get("say") and w.get("good"), rid
         if rid in RULES:
-            assert w.get("check") and w.get("why") and w.get("fix"), rid
+            assert w.get("check") and w.get("why") and w.get("fix") and w.get("pick"), rid
 
 
 def test_the_words_never_overclaim():
@@ -75,7 +75,7 @@ def summary(*todo, passed=(), left_out=()):
 
 def test_a_gap_is_claimed_only_on_clear_evidence():
     s = summary(item("WEB-CON-001", "review"))
-    assert s["title"] == "1 possible gap in consent" and "cannot be sure" in s["sub"]
+    assert s["title"] == "1 possible gap in consent" and "cannot be certain" in s["sub"]
     assert s["items"][0]["gap"] == WORDS["WEB-CON-001"]["maybe"]["gap"]  # never "Trackers load before people choose"
     s = summary(item("WEB-CON-001", "fix"))
     assert s["title"] == "1 gap to fix in consent" and s["items"][0]["gap"] == "Trackers load before people choose"
@@ -84,7 +84,7 @@ def test_a_gap_is_claimed_only_on_clear_evidence():
 def test_clear_gaps_come_first_and_are_counted_apart():
     s = summary(item("WEB-CON-005", "review"), item("WEB-CON-001", "fix"), item("WEB-CON-002", "fix"))
     assert [i["rule_id"] for i in s["items"]] == ["WEB-CON-001", "WEB-CON-002", "WEB-CON-005"]
-    assert s["title"] == "2 gaps to fix, 1 possible"
+    assert s["title"] == "2 gaps to fix, 1 to check"
 
 
 def test_unanswered_policy_questions_are_not_gaps_of_the_scan():
@@ -109,6 +109,31 @@ def test_the_start_screen_offers_every_counted_check_once(kind):
     shown = [c["id"] for g in scope.groups(kind) for c in g["checks"]]
     assert sorted(shown) == sorted(rid for rid in COUNTED if RULES[rid]["target"] == kind)
     assert all(g["ask"].endswith("?") for g in scope.groups(kind))
+
+
+def test_the_start_screen_names_everything_a_scan_looks_at():
+    from dpdp_guard import datatypes
+
+    info = {rid for rid, r in RULES.items() if r["severity"] == "INFO"}
+    assert set(findings.words()["info"]) == info
+    assert sum(len(scope.information(k)) for k in ("website", "repo", "database")) == len(info)
+    shown = [t for g in scope.looked_for() for t in g["types"]]
+    assert sorted(shown) == sorted(x["label"] for x in datatypes.catalogue()) and "Name" in shown
+
+
+def test_pages_left_out_are_named_and_hold_back_only_the_release_decision():
+    from dpdp_guard import points
+
+    seen = {"attempted": 33, "omitted": ["x"] * 57, "time_cut": 17}
+    report = {"website": {"observations": {"scope": seen}}}
+    assert findings._unread(report) == [
+        "17 pages that did not fit in the time limit",
+        "40 more pages on this website, beyond the 33 this scan reads",
+    ]
+    done = [points.control("WEB-SEC-001", "website", "Passed", "MAJOR", evidence=["x"])]
+    assert points.assess_controls(done, unread_pages=0)["gate"]["status"] == "Pass"
+    held = points.assess_controls(done, unread_pages=17)
+    assert held["gate"]["status"] == "Insufficient evidence" and held["score"] is not None
 
 
 def test_left_out_needs_one_check_and_ignores_unknown_ones():
