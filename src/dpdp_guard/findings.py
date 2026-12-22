@@ -22,7 +22,11 @@ KIND = {"website": "website", "code": "code", "database": "database"}
 BLIND = {
     "website": ["Pages behind a login", "What happens to data after a form is sent"],
     "code": ["What your running systems really hold", "Settings kept outside this repository"],
-    "database": ["Tables the scanning user cannot open", "Who can open the database, and backups"],
+    "database": [
+        "Tables the scanning user cannot open",
+        "Who can open the database, and backups",
+        "What a column with a vague name stands for, when it holds only tokens, hashes or masked values",
+    ],
 }
 HIDDEN = "Email addresses and long numbers are hidden."
 NOTES = {  # what a picture shows, under it
@@ -291,23 +295,49 @@ def _unread(report):
     ] * (over > 0)
 
 
-def _found(report):
-    """The types of personal data this scan saw, most common first: [{label, columns}]. Names and counts only."""
-    from collections import Counter
+# How a column looked, worst first: (state in the Personal data view, words, tone)
+LOOKED = [
+    ("readable", "Readable: fix this", "bad"),
+    ("review", "Please check", "warn"),
+    ("inventory", "Readable, which is fine here", "ok"),
+    ("protected", "Protected", "ok"),
+    ("not_sampled", "Not looked at", "none"),
+]
 
+
+def _found(report):
+    """The types of personal data this scan saw: [{label, columns, says, tone}]. Names and counts only. For a database
+    each one says whether it is protected, so that finding it can never be mistaken for a gap."""
     from . import datatypes, register
 
-    if (report.get("inventory") or {}).get("database"):
-        from .report import personal_data_view
+    if not (report.get("inventory") or {}).get("database"):
+        own = (report.get("meta") or {}).get("own_types") or {}
+        labels = {k: v["label"] for k, v in datatypes.categories().items()} | own
+        cats, _ = register.observed(report)
+        names = [" or ".join(labels.get(x, x) for x in k.split("|")) for k in cats]
+        return [{"label": n, "columns": 0, "says": "", "tone": ""} for n in names]
+    from .report import personal_data_view
 
-        labels = [c["label"] for t in personal_data_view(report)["tables"] for c in t["columns"]]
-        seen = Counter(x for label in labels for x in label.split(", "))  # a column can hold more than one type
-        seen.pop("Link to a person", None)  # a key between tables: shown in the Personal data tab, not a type of data
-        return [{"label": k, "columns": n} for k, n in seen.most_common()]
-    own = (report.get("meta") or {}).get("own_types") or {}
-    labels = {k: v["label"] for k, v in datatypes.categories().items()} | own
-    cats, _ = register.observed(report)
-    return [{"label": " or ".join(labels.get(x, x) for x in k.split("|")), "columns": 0} for k in cats]
+    may_be_read = {x["label"] for x in datatypes.catalogue() if x["tier"] == "C"}
+    rank = [k for k, _, _ in LOOKED]
+    seen: dict[str, list] = {}
+    for c in (c for t in personal_data_view(report)["tables"] for c in t["columns"]):
+        types = [x for x in c["label"].split(", ") if x != "Link to a person"]  # a key between tables is not a type
+        for x in types:
+            state = c["state"]
+            if state == "readable" and len(types) > 1 and x in may_be_read:
+                # "Phone number, UPI ID" fails for the UPI ID; the phone number only where it may not be read at all
+                state = "readable" if any(i["rule_id"] != "DB-SEC-001" for i in c["issues"]) else "inventory"
+            seen.setdefault(x, []).append((rank.index(state), c["protection"]))
+    out = []
+    for label, columns in seen.items():
+        worst = min(r for r, _ in columns)
+        how = {h.lower() for r, h in columns if r == worst}
+        state, says, tone = LOOKED[worst]
+        if state == "protected" and len(how) == 1 and next(iter(how)) in ("token", "hashed", "encrypted", "masked"):
+            says = f"Protected: {next(iter(how))}"
+        out.append({"label": label, "columns": len(columns), "says": says, "tone": tone, "rank": worst})
+    return sorted(out, key=lambda x: x["rank"])
 
 
 def _advice(report):

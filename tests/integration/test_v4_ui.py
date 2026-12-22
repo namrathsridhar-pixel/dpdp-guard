@@ -124,4 +124,4 @@ def test_summary_names_the_personal_data_found(shop_report):
     assert {x["label"] for x in s["found"]} == {x for c in cols for x in c["label"].split(", ")} - {"Link to a person"}
     assert all(x["columns"] == sum(x["label"] in c["label"].split(", ") for c in cols) for x in s["found"])
     html = render_html(shop_report, scan_id="x")
-    assert "Personal data found" in html
+    assert "Personal data in this database, and how safe it is" in html

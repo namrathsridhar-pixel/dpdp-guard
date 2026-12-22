@@ -92,6 +92,10 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 
 ## Database
 
+- **Hidden values:** a token, hash or masked value cannot be read, so its type comes from the column's name and its
+  protection from the shape of the values. A misleading name does not help or harm: readable values are always checked
+  (`pan_encrypted` with readable PANs fails, and so does an Aadhaar number in `note_code`). A column with a vague name that
+  holds only hidden values is not identified. Declare it in the data register.
 - **Engines:** PostgreSQL and MySQL/MariaDB in the app; SQLite from the command line and for the bundled samples. SQL
   Server and MongoDB are not supported yet.
 - **Access:** a scan sees only what the read-only user sees. Dynamic masking for that user can make readable storage

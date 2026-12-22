@@ -27,6 +27,9 @@ def test_both_demo_databases_are_served_read_only_and_the_server_stops(tmp_path,
     try:
         ready = {s: demo_db.prepare(s, "tester") for s in ("negative", "positive")}
         assert all(r["where"].startswith("PostgreSQL") and not r["note"] for r in ready.values()), ready
+        for r in ready.values():
+            assert r["fields"]["host"] == "127.0.0.1" and r["fields"]["user"] == demo_db.READER
+            assert demo_db._password("reader") not in str(r)
         outcomes = {}
         for s, r in ready.items():  # the first one still works after the second was prepared
             src = storage.get_source(r["source_id"])

@@ -101,8 +101,12 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
     filled = _records(scenario, actor, org_id) if records else False
     storage.audit(actor, "demo.database", NAMES[scenario], where)
     tables, rows = _size(file)
+    shown = {k: settings[k] for k in ("db_kind", "host", "port", "database", "user")}
+    if not secret:  # a file has no server or user: say what stands in for them
+        shown |= {"host": "This computer", "port": "-", "user": "read-only"}
     return {
         "source_id": sid,
+        "fields": shown,  # to show in the form; the password is never sent to the page
         "name": NAMES[scenario],
         "where": where,
         "tables": tables,

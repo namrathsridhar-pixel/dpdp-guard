@@ -36,6 +36,8 @@ def test_without_postgresql_the_same_data_comes_from_a_file_and_the_page_says_so
     client, storage = demo
     s = load(client)
     assert s["state"] == "ready" and "not installed" in s["note"] and s["where"] == "Built-in database file"
+    assert s["fields"]["database"].endswith(".db") and s["fields"]["host"] == "This computer"
+    assert "password" not in str(s).lower()  # the page shows dots; the password itself never leaves the server
     src = storage.get_source(s["source_id"])
     assert src["name"] == demo_db.NAMES["negative"] and src["settings"]["db_kind"] == "sqlite"
     import dpdp_guard.app as app_mod
@@ -97,3 +99,64 @@ def test_only_in_demo_mode_and_only_for_people_who_may_add_sources(env, monkeypa
 def test_values_are_escaped_for_the_copy_into_postgresql():
     assert demo_db._text(None) == r"\N" and demo_db._text(b"\x01\xff") == r"\\x01ff"
     assert demo_db._text("a\tb\nc\\d") == "a\\tb\\nc\\\\d" and demo_db._text(5) == "5"
+
+
+@pytest.mark.parametrize("scenario", ["positive", "negative"])
+def test_personal_data_found_always_says_whether_it_is_safe(tmp_path, scenario):
+    """ "No gaps found" next to "Aadhaar found" read like a contradiction: each type now says how it is protected."""
+    from dpdp_guard import engine, findings, points, report
+
+    path = scenarios.write_database(tmp_path / "x.db", scenario)
+    r = report.run_scan(db_url=f"sqlite:///{path}", mode="standard")
+    found = {x["label"]: x for x in findings.build(engine.reviewed(r, {}), points.compute(r))["found"]}
+    assert all(x["says"] and x["columns"] for x in found.values())
+    assert found["Name"]["tone"] == "ok" or scenario == "negative"
+    if scenario == "positive":
+        assert {x["tone"] for x in found.values()} == {"ok"}
+        assert (
+            found["Aadhaar number"]["says"] == "Protected: token"
+            and found["Phone number"]["says"] == "Protected: hashed"
+        )
+        assert found["Email"]["says"] == "Readable, which is fine here"
+    else:
+        for bad in ("Aadhaar number", "PAN", "Payment card", "UPI ID", "Phone number"):  # the phone is in a log table
+            assert found[bad]["tone"] == "bad", bad
+        assert found["Email"]["tone"] == "ok"
+
+
+def test_hidden_values_are_named_by_their_column_and_readable_ones_by_what_they_are(tmp_path):
+    import hashlib
+    import random
+    import sqlite3
+
+    from dpdp_guard import report
+
+    rng, path = random.Random(3), tmp_path / "q.db"
+    c = sqlite3.connect(path)
+    c.execute(
+        "CREATE TABLE people(id INTEGER PRIMARY KEY, pan_token TEXT, aadhaar_masked TEXT, mobile_hash TEXT, "
+        "pan_encrypted TEXT, note_code TEXT, ref1 TEXT, created_at DATE)"
+    )
+    for i in range(200):
+        aadhaar, pan = scenarios.aadhaar_like(rng), scenarios.pan_like(rng)
+        code = hashlib.sha256(pan.encode()).hexdigest()
+        row = (
+            i,
+            "tok_" + code[:24],
+            "XXXX XXXX " + aadhaar[-4:],
+            code,
+            pan,
+            aadhaar,
+            "tok_" + code[24:48],
+            "2026-01-01",
+        )
+        c.execute("INSERT INTO people VALUES(?,?,?,?,?,?,?,?)", row)
+    c.commit()
+    c.close()
+    r = report.run_scan(db_url=f"sqlite:///{path}", mode="standard")
+    seen = {x["name"]: (x["label"], x["state"]) for t in report.personal_data_view(r)["tables"] for x in t["columns"]}
+    assert seen["pan_token"] == ("PAN", "protected") and seen["mobile_hash"] == ("Phone number", "protected")
+    assert seen["aadhaar_masked"] == ("Aadhaar number", "protected")
+    assert seen["pan_encrypted"] == ("PAN", "readable")  # the name says encrypted, the values say otherwise
+    assert seen["note_code"] == ("Aadhaar number", "readable")  # an innocent name does not hide it
+    assert "ref1" not in seen  # hidden values under a vague name: nothing can say what they stand for

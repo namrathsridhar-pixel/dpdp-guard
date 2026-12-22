@@ -23,7 +23,8 @@ so the dates below are the dates the work landed, not release dates.
 - **Load demo** on the Database tab (demo mode): one press starts a private PostgreSQL server on this computer, fills it
   with a fictional Academy database of about 340,000 rows, with problems or well protected, and has it ready to scan. A
   server you run yourself is never touched. Without PostgreSQL the same data comes from a file, and the page says so. The
-  data register and policy profile are filled to match only when they are empty or hold demo entries.
+  data register and policy profile are filled to match only when they are empty or hold demo entries. The form shows the
+  connection that was filled in, with dots for the password, which never reaches the page.
 
 ### Changed
 - The Summary counts only what this scan found. Gaps from your policy profile, the same in every report, have their own
@@ -37,7 +38,8 @@ so the dates below are the dates the work landed, not release dates.
 - Ordinary pages that do not fit in the time limit no longer take the result away. The report says how many were read and
   gives no release decision. A run is partial only when a key page (notice, contact, sign-up, cookies) or a cookie test
   was not reached.
-- The Summary lists the types of personal data found, with the number of columns for a database.
+- The Summary lists the types of personal data found. For a database each one says how safe it is (protected, readable and
+  fine there, to check, or to fix), so that holding data is never read as a gap.
 - The scanning screen shows one large current step and groups the gaps found so far by check.
 - The former Findings tab is now All checks. The 10 areas, the release gate, exports and the PDF are unchanged.
 

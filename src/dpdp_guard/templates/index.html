@@ -84,6 +84,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 .hero-box .btn{height:54px;padding:0 26px;font-size:16.5px;border-radius:11px;box-shadow:none}.hero .ferr{color:#ffd9b0;font-size:14.5px;margin-top:10px}
 .hero-panel{background:#fff;color:var(--ink);border-radius:16px;padding:20px 22px}.hero-panel .ferr{color:var(--fail)}
 .demo-db{border:1px solid #c7c9ee;background:#eef0ff;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:14.5px}.demo-db p{margin:3px 0 0;color:var(--ink-2)}.demo-db b{font-size:15.5px}.demo-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.demo-b .btn{border-color:#c7c9ee;color:#3730a3;box-shadow:none}
+#dbbox .filled{background:#f3fbf6;border-color:var(--pass-line);color:var(--ink);font-weight:600}
 .demo-db.ready{background:var(--pass-bg);border-color:var(--pass-line)}.spin{display:inline-block;width:15px;height:15px;border:2.5px solid #c7c9ee;border-top-color:var(--brand);border-radius:50%;vertical-align:-2px;margin-right:6px;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
 .hero-facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:16px;color:#dcdcff;font-size:14.5px}
 .scope-h{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:flex-end;margin:32px 0 16px}.scope-h h2{font-size:23px;letter-spacing:-.01em}.scope-h p{margin:3px 0 0;color:var(--muted)}
@@ -152,7 +153,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <option value="postgresql">PostgreSQL</option><option value="mysql"{% if form.db_kind == 'mysql' %} selected{% endif %}>MySQL / MariaDB</option></select>{{ fe('db_kind') }}</div>
 <div><label for="db_host">Host</label><input class="input" id="db_host" name="db_host" list="hostlist" value="{{ form.db_host or '' }}" placeholder="{{ db_hosts[0] if db_hosts else 'db.internal' }}" autocomplete="off" data-db>
 <datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist>{{ fe('db_host') }}</div>
-<div><label for="db_port">Port <span class="faint">(optional)</span></label><input class="input" id="db_port" name="db_port" inputmode="numeric" value="{{ form.db_port or '' }}" placeholder="5432">{{ fe('db_port') }}</div>
+<div><label for="db_port">Port <span class="faint">(optional)</span></label><input class="input" id="db_port" name="db_port" inputmode="numeric" value="{{ form.db_port or '' }}" placeholder="5432" autocomplete="off">{{ fe('db_port') }}</div>
 <div><label for="db_name">Database name</label><input class="input" id="db_name" name="db_name" value="{{ form.db_name or '' }}" placeholder="shop" autocomplete="off" data-db>{{ fe('db_name') }}</div>
 <div><label for="db_user">Read-only user</label><input class="input" id="db_user" name="db_user" value="{{ form.db_user or '' }}" placeholder="reader" autocomplete="off" data-db>{{ fe('db_user') }}</div>
 <div><label for="db_password">Password</label><input class="input" type="password" id="db_password" name="db_password" autocomplete="new-password">{% if errors %}<div class="hint">Enter the password again — it is never kept.</div>{% endif %}</div>
@@ -160,7 +161,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div id="db_urlbox" {% if form.db_input != 'url' %}hidden{% endif %}><label for="db_url">Connection string</label>
 <input class="input" type="password" id="db_url" name="db_url" placeholder="postgresql://reader:password@db.internal:5432/shop" autocomplete="off">{{ fe('db_url') }}</div>
 <button type="button" class="btn-link small" id="db_toggle" style="margin-top:6px">{% if form.db_input == 'url' %}Use separate fields instead{% else %}Paste a connection string instead{% endif %}</button>
-<div><button class="btn btn-sm" type="button" id="db-test">Test connection</button> <span class="small" role="status" id="db-result"></span></div>
+<div style="margin-top:12px"><button class="btn btn-sm" type="button" id="db-test">Test connection</button> <span class="small" role="status" id="db-result"></span></div>
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
 </div>
 </div>{% endif %}
@@ -286,6 +287,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   const resetTest = () => { revision++; if (result) result.textContent = ''; };
   f.addEventListener('input', resetTest);
   test?.addEventListener('click', async () => {
+    const saved = document.getElementById('demo_source')?.value;
     const version = ++revision;
     const fields = new FormData();
     for (const [key,value] of new FormData(f)) {
@@ -293,7 +295,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     }
     test.disabled = true; result.textContent = 'Connecting…';
     try {
-      const response = await fetch('/database/test', {method:'POST',body:fields});
+      const response = await fetch(saved ? '/sources/' + saved + '/test' : '/database/test', {method:'POST',body:fields});
       const data = await response.json();
       if (version === revision) result.textContent = data.message || data.detail || 'Could not verify connection';
     } catch { if (version === revision) result.textContent = 'Connection test unavailable'; }
@@ -369,20 +371,33 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   // The demo database: prepared on the server, then scanned like any saved source. The password never reaches this page.
   const demo = document.getElementById('demo-db');
   if (demo) {
-    const el = id => document.getElementById(id), own = el('db-own'), field = el('demo_source');
+    const el = id => document.getElementById(id), field = el('demo_source'), DOTS = '•'.repeat(14);
+    const inputs = {db_kind: 'db_kind', host: 'db_host', port: 'db_port', database: 'db_name', user: 'db_user'};
+    let ready = null;
+    // The connection is shown in the form so people can see what is scanned. The dots stand for the saved password.
+    const fill = s => { ready = s;
+      if (s && f.db_input.value === 'url') el('db_toggle').click();
+      if (s && s.fields.db_kind === 'sqlite' && !f.db_kind.querySelector('[value=sqlite]')) f.db_kind.add(new Option('Built-in database file', 'sqlite'));
+      for (const [k, n] of [...Object.entries(inputs), ['', 'db_password']]) { const i = f.elements[n];
+        i.value = s ? (k ? s.fields[k] : DOTS) : (n === 'db_kind' ? 'postgresql' : '');
+        if (n === 'db_kind') i.style.pointerEvents = s ? 'none' : ''; else i.readOnly = !!s;
+        i.classList.toggle('filled', !!s); }
+      el('db_toggle').hidden = !!s; field.value = s ? s.source_id : ''; demo.classList.toggle('ready', !!s); plan(); count(); };
     const part = p => ['demo-ask', 'demo-run', 'demo-ok'].forEach(x => el(x).hidden = x !== p);
     const show = s => {
       if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }
-      if (s.state === 'ready') { part('demo-ok'); demo.classList.add('ready'); own.hidden = true; field.value = s.source_id;
-        el('demo-name').textContent = '✓ ' + s.name + ' is ready. Press Start scan.';
-        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows · read-only' + (s.records ? ' · data register and policy profile filled to match' : '');
-        el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note; plan(); count(); return; }
+      if (s.state === 'ready') { part('demo-ok'); fill(s);
+        el('demo-name').textContent = '✓ ' + s.name + ' is ready and filled in below. Press Start scan.';
+        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and policy profile filled to match' : '');
+        el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note; return; }
       part('demo-ask'); if (s.state === 'failed') alert(s.step); };
     const poll = () => fetch('/demo/database').then(r => r.json()).then(show).catch(() => setTimeout(poll, 1500));
     demo.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => { part('demo-run'); el('demo-step').textContent = 'Preparing…';
       const d = new FormData(); d.append('scenario', b.dataset.demo);
       fetch('/demo/database', {method: 'POST', body: d}).then(r => r.ok ? r.json() : Promise.reject()).then(show).catch(() => part('demo-ask')); }));
-    el('demo-own').addEventListener('click', () => { field.value = ''; own.hidden = false; demo.classList.remove('ready'); part('demo-ask'); plan(); count(); });
+    el('demo-own').addEventListener('click', () => { fill(null); resetTest(); part('demo-ask'); });
+    f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { if (ready && f.mode.value === 'database') fill(ready); }));
+    addEventListener('pageshow', () => { if (!ready && f.db_password.value === DOTS) fill(null); });  // the browser kept the dots, not the demo
   }
   addEventListener('pageshow', count);  // coming back with the browser's Back button
   sync(); plan(); count();
