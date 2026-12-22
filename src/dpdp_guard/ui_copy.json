@@ -312,6 +312,11 @@
    "review_hint": "Confirm the purpose, owner and retention period.",
    "review_reason": "This table holds personal data; its purpose, owner and retention period are not in the data."
   },
+  "DB-INV-003": {
+   "title": "Possible personal data to confirm",
+   "review_hint": "Look at the column named. If it holds personal data, declare it in the data register.",
+   "review_reason": "There is no format that proves it, for example a person's name inside a comment, so a person must look."
+  },
   "DB-CON-001": {
    "title": "Personal data used after consent was withdrawn",
    "review_hint": "Open the processing table with its owner: confirm the rows were sent or are still queued for the withdrawn purpose, then confirm the link on the saved connection so the next scan is exact.",

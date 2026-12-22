@@ -37,14 +37,21 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     """Inputs for the database scan of one saved connection (organisation scans only)."""
     settings = (src or {}).get("settings") or {}
     links = [l for l in settings.get("consent_links") or [] if isinstance(l, dict)]
-    rows = storage.register_rows(org_id)
+    rows, own = storage.register_rows(org_id), own_types(org_id)
     return {
         "retention_days": declared_retention(rows),
         "consent_links": links[:10],
         "declared": sorted({r["category"] for r in rows}) if rows else None,
-        "protection": stricter_tiers(storage.policy_get(org_id)),
+        # a type of your own marked sensitive is protected like a PAN; it can need review but never fails a check
+        "protection": {**stricter_tiers(storage.policy_get(org_id)), **{t["key"]: "B" for t in own if t["sensitive"]}},
+        "custom_types": own,
         "non_production": bool(settings.get("non_production")),
     }
+
+
+def own_types(org_id: str = "default") -> list[dict]:
+    """The organisation's own data types, as the scanners need them."""
+    return [{k: t[k] for k in ("key", "name", "sensitive", "pattern", "words")} for t in storage.custom_types(org_id)]
 
 
 def stricter_tiers(profile: dict) -> dict[str, str]:

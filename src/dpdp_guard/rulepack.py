@@ -43,6 +43,8 @@ def load():
         "pii": y("dictionaries/pii_fields.yaml"),
         "patterns": y("dictionaries/code_patterns.yaml"),
         "protection": y("dictionaries/protection.yaml"),
+        "columns": y("dictionaries/columns.yaml"),
+        "gazetteer": y("dictionaries/gazetteer.yaml"),
         "sdks": y("dictionaries/sdks.yaml"),
         "website": y("dictionaries/website.yaml"),
         "website_v1": y("dictionaries/website_v1.yaml"),

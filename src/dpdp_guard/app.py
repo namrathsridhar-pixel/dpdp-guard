@@ -1108,7 +1108,7 @@ def org_checks(row, report):
         org = row.get("org_id", "default")
         profile = storage.policy_get(org)
         report["register_checks"] = register.compare(
-            report, storage.register_rows(org), policy.processor_names(profile)
+            report, storage.register_rows(org), policy.processor_names(profile), storage.custom_types(org)
         )
         report["register_checks"] += policy.checks(profile)
         meta.pop("public_check", None)
@@ -2872,11 +2872,16 @@ def _register_found(user):
 
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request, edit: str = ""):
+    return _register_page(request, edit)
+
+
+def _register_page(request: Request, edit: str = "", draft: dict | None = None, own_problems=()):
+    """draft and own_problems: the "Add your own type" form again, with what to correct. Examples are not repeated."""
     from . import register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
-    rows = storage.register_rows(org)
+    rows, own = storage.register_rows(org), storage.custom_types(org)
     cats, services = _register_found(u)
     declared = {r["category"] for r in rows}
     from . import policy
@@ -2886,11 +2891,18 @@ def register_page(request: Request, edit: str = ""):
         + " "
         + " ".join(policy.processor_names(storage.policy_get(org)))
     ).lower()  # processors count as declared (REG-003)
-    labels = {k: v for k, v, _ in register.options()}
+    labels = {k: v for k, v, _ in register.options(own)}
     todo = [
         {
             "key": k,
-            "label": labels.get(k) or ("Government ID" if "AADHAAR" in k else "Financial details"),
+            "label": labels.get(k)
+            or (
+                "Removed type"
+                if k.startswith("CUSTOM_")
+                else "Government ID"
+                if "AADHAAR" in k
+                else "Financial details"
+            ),
             "choices": k.split("|"),
             "where": w,
         }
@@ -2914,13 +2926,16 @@ def register_page(request: Request, edit: str = ""):
         rows=rows,
         todo=todo,
         svc_todo=svc_todo,
-        options=register.options(),
+        options=register.options(own),
         bases=register.BASES,
         edit=edit,
         services=sorted(services),
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         problems=problems,
+        own_types=own,
+        draft=draft or {},
+        own_problems=list(own_problems),
         demo=_demo_loaded(request),
         vendors=policy.processor_names(storage.policy_get(org)),
     )
@@ -2935,7 +2950,7 @@ def register_export(request: Request):
     from . import register
 
     u = _need(request, "register.view")
-    labels = {k: v for k, v, _ in register.options()}
+    labels = {k: v for k, v, _ in register.options(storage.custom_types(u.get("org_id", "default")))}
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
@@ -2985,7 +3000,7 @@ def register_save(
 
     u = _need(request, "register.edit")
     org = u.get("org_id", "default")
-    if category not in {k for k, _, _ in register.options()}:
+    if category not in {k for k, _, _ in register.options(storage.custom_types(org))}:
         raise HTTPException(400, "Choose a type of personal data from the list")
     if not rid and any(r["category"] == category for r in storage.register_rows(org)):
         rid = next(r["id"] for r in storage.register_rows(org) if r["category"] == category)
@@ -3020,7 +3035,7 @@ async def register_import(request: Request):
     if len(data) > 2_000_000:
         raise HTTPException(413, "The file is larger than 2 MB")
     try:
-        rows, problems = register.parse_rows(register.read_table(f.filename, data))
+        rows, problems = register.parse_rows(register.read_table(f.filename, data), storage.custom_types(org))
     except Exception:
         raise HTTPException(400, "The file could not be read. Save it as CSV (UTF-8) or .xlsx and try again") from None
     existing = {r["category"]: r["id"] for r in storage.register_rows(org)}
@@ -3034,6 +3049,28 @@ async def register_import(request: Request):
     return RedirectResponse(
         f"/register?imported={len(rows)}&problems=" + quote(" | ".join(problems)[:1500]), status_code=303
     )
+
+
+@app.post("/register/types", response_class=HTMLResponse)
+async def own_type_add(request: Request):
+    """Add your own data type. The example values check the pattern now and are then dropped: never stored or logged."""
+    from . import datatypes
+
+    u = _need(request, "register.edit")
+    org, form = u.get("org_id", "default"), dict(await request.form())
+    rec, problems = datatypes.check_own_type(form, storage.custom_types(org))
+    if problems:
+        draft = {k: str(form.get(k) or "")[:400] for k in ("name", "words", "pattern", "sensitive")}
+        return _register_page(request, draft=draft, own_problems=problems)
+    storage.custom_type_save(rec, u.get("name", "user"), org)
+    return RedirectResponse("/register#saved", status_code=303)
+
+
+@app.post("/register/types/{tid}/delete")
+def own_type_delete(request: Request, tid: str):
+    u = _need(request, "register.edit")
+    storage.custom_type_delete(tid, u.get("name", "user"), u.get("org_id", "default"))
+    return RedirectResponse("/register#saved", status_code=303)
 
 
 @app.get("/register/template.csv")
@@ -3057,7 +3094,7 @@ def policy_page(request: Request):
     org = u.get("org_id", "default")
     prof = storage.policy_get(org)
     rows = storage.register_rows(org)
-    labels = {k: v for k, v, _ in register.options()}
+    labels = {k: v for k, v, _ in register.options(storage.custom_types(org))}
     schedule = [
         {
             "label": labels.get(r["category"], r["category"]),

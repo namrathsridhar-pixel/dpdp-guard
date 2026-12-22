@@ -1,0 +1,53 @@
+# Offline list used to notice names and addresses in free text without AI. A hit is Medium confidence and only ever asks a
+# person to look ("Needs review"); it can never fail a check. Common words that are also names (e.g. "asha", "hope") need a
+# known surname or a title next to them.
+first_names: [aarav, aarti, abdul, abhay, abhijit, abhinav, abhishek, aditi, aditya, ajay, ajit, akash, akhil, akshay, alok, aman, amar,
+  amit, amita, amitabh, amol, amrita, anand, ananya, anil, anita, anjali, anjana, ankit, ankita, ankur, anup, anupama, anuradha, aparna, archana,
+  arjun, arnav, arpita, arun, aruna, arvind, asha, ashish, ashok, ashwin, atul, ayesha, ayush, babita, balaji, bhavana, bhavna, bhuvan, brijesh,
+  chandan, chetan, chitra, daksh, darshan, deepa, deepak, deepika, dev, dhananjay, dharmendra, dhruv, dilip, dinesh, divya, durga, ekta, faisal,
+  farhan, farida, fatima, gajendra, ganesh, gaurav, gauri, gayatri, geeta, girish, gita, gopal, gurpreet, hardik, hari, harish, harpreet, harsh,
+  harsha, hemant, hema, hitesh, imran, indira, irfan, ishaan, isha, ishita, jagdish, jaspreet, jatin, jaya, jayesh, jitendra, joseph, jyoti,
+  kailash, kajal, kalpana, kamal, kamala, karan, kartik, karthik, kavita, kavitha, kavya, ketan, kiran, kishore, komal, krishna, kumar, kunal,
+  lakshmi, lalit, lalita, lata, latha, laxmi, lokesh, madhav, madhu, madhuri, mahesh, manish, manisha, manjeet, manju, manoj, mayank, meena, meera,
+  megha, milind, mithun, mohammad, mohammed, mohan, mohit, mukesh, mukul, nandini, naresh, narendra, naveen, navin, neelam, neeraj, neeta, neha,
+  nidhi, nikhil, nikita, nilesh, nisha, nitin, nithya, omkar, padma, pallavi, pankaj, parvati, pavan, pawan, pooja, prabha, pradeep, prakash, pranav,
+  prasad, prashant, pratik, pratibha, praveen, preeti, prem, priya, priyanka, purnima, rachna, radha, raghav, rahul, raj, raja, rajan, rajani, rajat,
+  rajeev, rajendra, rajesh, rajiv, raju, rakesh, ram, ramesh, rani, ranjit, rashmi, ravi, ravindra, reena, rekha, renu, revathi, riya, ritu, rohan,
+  rohit, roshni, rupa, sachin, sadhana, sahil, salim, sameer, sandeep, sandhya, sangeeta, sanjana, sanjay, sanjeev, santosh, sarita, saroj, satish,
+  savita, seema, shalini, shankar, sharad, shashi, shilpa, shivam, shobha, shreya, shruti, shubham, shweta, siddharth, simran, sita, smita, sneha,
+  sonal, sonali, sonia, srinivas, subhash, sudha, sudhir, sujata, suman, sumit, sunil, sunita, suraj, suresh, surya, sushma, swati, tanvi, tarun,
+  tejas, uday, uma, umesh, urmila, usha, vandana, varsha, varun, vasudha, venkatesh, vidya, vijay, vijaya, vikas, vikram, vimala, vinay, vineet,
+  vinod, vipin, vishal, vishnu, vivek, yash, yogesh, zainab, zoya]
+surnames: [acharya, agarwal, agrawal, ahmed, ahuja, akhtar, ali, ansari, arora, arya, babu, bajaj, bakshi, balakrishnan, banerjee, bansal, basu,
+  bedi, bhagat, bhandari, bhardwaj, bhargava, bhat, bhatia, bhatt, bhattacharya, bhosale, biswas, bora, bose, chakraborty, chandra, chatterjee,
+  chaturvedi, chaudhary, chauhan, chavan, chawla, chopra, choudhary, choudhury, das, dasgupta, datta, dave, desai, deshmukh, deshpande, dey, dhar,
+  dhawan, dixit, dsouza, dubey, dutta, fernandes, gandhi, ganguly, garg, ghosh, gill, goel, goswami, gowda, goyal, grover, guha, gulati, gupta, hegde,
+  hussain, iyengar, iyer, jadhav, jain, jaiswal, jha, johar, joshi, kadam, kale, kamath, kapoor, kapur, kaul, kaur, khan, khandelwal, khanna, khatri,
+  khurana, kohli, krishnan, krishnamurthy, kulkarni, kumar, kumari, lal, mahajan, malhotra, malik, mathur, mehra, mehrotra, mehta, menon, mishra, misra,
+  mitra, modi, more, mukherjee, murthy, murugan, nadar, naidu, naik, nair, nambiar, narang, narayan, nath, nayak, nayar, oberoi, pai, pal, pandey,
+  pandit, pandya, parekh, parikh, pathak, patel, patil, pawar, pereira, pillai, prabhu, prasad, puri, qureshi, raghavan, rai, raj, rajan, rajput,
+  raman, ramachandran, rana, ranganathan, rao, rastogi, rathi, rathod, rathore, rawat, ray, reddy, roy, sahni, sahoo, saini, saxena, sen, sengupta,
+  seth, sethi, shah, shaikh, sharma, sheikh, shenoy, shetty, shinde, shukla, siddiqui, singh, singhal, sinha, solanki, soni, srinivasan, srivastava,
+  subramaniam, subramanian, sundaram, suri, swamy, talwar, tandon, taneja, thakur, thapar, thomas, tiwari, tripathi, trivedi, tyagi, upadhyay, varghese,
+  varma, venkataraman, verma, vyas, wadhwa, yadav]
+titles: [mr, mrs, ms, miss, dr, shri, shrimati, smt, kumari, prof, sri, adv]
+# "Kumar Traders" and "Gandhi Nagar" are not people.
+not_a_person: [traders, trading, stores, store, enterprise, enterprises, industries, industry, sarees, textiles, foods, sweets, jewellers, medicals,
+  pharmacy, hospital, clinic, school, college, university, institute, academy, foundation, trust, bank, pvt, private, ltd, limited, llp, inc, motors,
+  electronics, constructions, builders, agency, agencies, services, solutions, technologies, associates, brothers, sons, bros, group, company, road,
+  marg, nagar, street, chowk, colony, layout, park, garden, bhavan, bhawan, stadium, airport, station, temple, mandir, hall, circle, market, express]
+cities: [agra, ahmedabad, ajmer, aligarh, allahabad, prayagraj, amravati, amritsar, aurangabad, bareilly, belagavi, bengaluru, bangalore, bhagalpur,
+  bhavnagar, bhilai, bhopal, bhubaneswar, bikaner, chandigarh, chennai, coimbatore, cuttack, dehradun, delhi, dhanbad, durgapur, erode, faridabad,
+  gandhinagar, gaya, ghaziabad, gorakhpur, guntur, gurgaon, gurugram, guwahati, gwalior, howrah, hubballi, hyderabad, imphal, indore, jabalpur, jaipur,
+  jalandhar, jammu, jamnagar, jamshedpur, jhansi, jodhpur, kakinada, kanpur, kochi, kolhapur, kolkata, kota, kozhikode, kurnool, lucknow, ludhiana,
+  madurai, mangaluru, mathura, meerut, moradabad, mumbai, mysuru, mysore, nagpur, nanded, nashik, nellore, noida, patiala, patna, pondicherry,
+  puducherry, pune, raipur, rajahmundry, rajkot, ranchi, rourkela, salem, shimla, siliguri, solapur, srinagar, surat, thane, thiruvananthapuram,
+  thrissur, tiruchirappalli, tirunelveli, tirupati, udaipur, ujjain, vadodara, varanasi, vijayawada, visakhapatnam, warangal]
+states: [andhra pradesh, arunachal pradesh, assam, bihar, chhattisgarh, goa, gujarat, haryana, himachal pradesh, jharkhand, karnataka, kerala,
+  madhya pradesh, maharashtra, manipur, meghalaya, mizoram, nagaland, odisha, punjab, rajasthan, sikkim, tamil nadu, telangana, tripura, uttar pradesh,
+  uttarakhand, west bengal]
+address_words: [nagar, colony, road, street, sector, marg, lane, layout, gali, chowk, mohalla, village, gram, taluk, tehsil, district, dist, mandal, block,
+  phase, apartment, apartments, society, enclave, vihar, puram, bazaar, bazar, main, cross, post, opp, near, behind]
+# Columns about things and organisations: names and addresses in them are not a person's.
+skip_columns: [product, item, brand, company, vendor, supplier, branch, store, shop, organisation, organization, org, school, college, hospital, bank,
+  office, venue, warehouse, merchant, partner, department, category, event, course, title, sku, model, url, path, file, station, manufacturer]

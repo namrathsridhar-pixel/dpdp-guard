@@ -23,6 +23,7 @@ types:
   PASSPORT:        {tier: B}
   VOTER_ID:        {tier: B}
   DRIVING_LICENSE: {tier: B}
+  GOV_ID:          {tier: B}
   BANK:            {tier: B}
   UPI:             {tier: B}
   HEALTH:          {tier: B}

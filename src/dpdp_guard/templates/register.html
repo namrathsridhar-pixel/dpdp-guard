@@ -69,6 +69,7 @@
 </form>
 <div class="divider"></div><a class="small" href="/register/export.csv">Export the register (CSV)</a>
 </div></details>
+<button type="button" class="btn btn-sm" data-open="p-own">Add your own type</button>
 <button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Add data type</button>
 </div>{% endif %}
 </div>
@@ -116,7 +117,33 @@
 {% else %}<div class="empty"><div class="big">Nothing declared yet</div>{% if can('register.edit') %}Use <b>Add data type</b>, declare what your scans found under <b>To do</b>, import an Excel file, or press <b>Load demo data</b>.{% endif %}</div>{% endif %}
 </div>
 
+{% if own_types or can('register.edit') %}<div class="card section" id="own-types">
+<div class="card-h"><h2>Your own data types</h2></div>
+<p class="muted small" style="margin-top:2px">For data only you know about, such as a loan reference. Every scan looks for the column names and the pattern. A type of your own is listed or needs review; it never fails a check by itself.</p>
+{% if own_types %}<div class="table-wrap"><table class="table"><thead><tr><th>Type</th><th>Sensitive</th><th>Column names</th><th>Pattern</th><th></th></tr></thead><tbody>
+{% for t in own_types %}<tr><td><b>{{ t.name }}</b></td><td>{{ 'Yes' if t.sensitive else 'No' }}</td><td class="small">{{ t.words|join(', ') or '—' }}</td><td class="small mono">{{ t.pattern or '—' }}</td>
+<td>{% if can('register.edit') %}<form method="post" action="/register/types/{{ t.id }}/delete" data-confirm="Remove the type {{ t.name }}? Its line in the register is removed too."><button class="btn-link danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="small muted" style="margin-top:8px">None yet.</p>{% endif %}
+</div>{% endif %}
+
 {% if can('register.edit') %}
+<dialog class="panel" id="p-own" aria-labelledby="p-own-h">
+<form method="post" action="/register/types" style="display:contents" autocomplete="off">
+<div class="panel-h"><div><h2 id="p-own-h">Add your own type</h2><p class="xs muted" style="margin:4px 0 0">Tell the scans how to recognise it: by column name, by a pattern, or both.</p></div>
+<button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
+<div class="panel-b">{% if own_problems %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for p in own_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="f-grid">
+<div class="fld full"><label for="own-name">Name<span class="req">*</span></label><input class="input" id="own-name" name="name" maxlength="60" required value="{{ draft.name or '' }}" placeholder="e.g. Loan reference"></div>
+<div class="fld full"><label class="small" style="display:flex;gap:8px"><input type="checkbox" name="sensitive" {{ 'checked' if draft.sensitive }}> Sensitive: it should be encrypted, masked or tokenised</label></div>
+<div class="fld full"><label for="own-words">Column names</label><input class="input" id="own-words" name="words" maxlength="400" value="{{ draft.words or '' }}" placeholder="e.g. loan_ref, loan_number">
+<div class="help">Separate them with commas.</div></div>
+<div class="fld full"><label for="own-pattern">Pattern (regular expression)</label><input class="input mono" id="own-pattern" name="pattern" maxlength="200" value="{{ draft.pattern or '' }}" placeholder="e.g. LN-\d{6}">
+<div class="help">Optional. Leave it empty to use column names only.</div></div>
+<div class="fld full"><label for="own-examples">Made-up examples</label><textarea class="input mono" id="own-examples" name="examples" rows="3" maxlength="1500" placeholder="LN-123456&#10;LN-654321"></textarea>
+<div class="help">Needed with a pattern: two or more, one per line. They check the pattern now and are not saved. Do not paste real data.</div></div>
+</div></div>
+<div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Check and save</button></span></div>
+</form></dialog>
 <datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
 {{ reg_panel('p-new', 'Add data type') }}
 {% for t in todo %}{{ reg_panel('p-t' ~ loop.index, 'Declare ' ~ t.label, cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}{% endfor %}
@@ -134,6 +161,7 @@
   for (const f of document.querySelectorAll('form[data-confirm]')) f.onsubmit = () => confirm(f.dataset.confirm);
   const focus = {{ (focus or '')|tojson }};
   if (focus) { const t = document.getElementById('declare-' + focus.replace('|', '-')); const b = t && t.querySelector('[data-open]'); if (b) open(b.dataset.open); }
+  if ({{ (own_problems|length > 0)|tojson }}) open('p-own');
   if (location.hash === '#saved') { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = 'Saved ✓'; document.body.append(t); setTimeout(() => t.remove(), 2500); history.replaceState(null, '', location.pathname); }
 })();
 </script>

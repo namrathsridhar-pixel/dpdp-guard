@@ -549,6 +549,15 @@ rules:
     ref: [s.8(7), Rule 8(1)]
     rationale: Rows older than the period your data register declares for this category suggest erasure is not running. The age column (last activity, update or creation time) may not mark the end of the purpose, so a person confirms.
     remediation: Run a scheduled erasure or anonymisation job for rows past the declared period, or correct the retention period in the data register if a longer one is lawful.
+  - id: DB-INV-003
+    target: database
+    title: Possible personal data to confirm
+    severity: MINOR
+    confidence: Possible
+    obligations: []
+    ref: [s.2(t), s.8(4)]
+    rationale: Some personal data has no format to check, such as a name in a comment. The scan noticed a sign of it (an offline name list, a link to a person, or a combination of fields that can single someone out). Only a person can say whether it is personal data.
+    remediation: Look at the column named. If it holds personal data, declare it in the data register with its purpose and retention; if not, record that decision on the finding.
   - id: DB-INV-002
     target: database
     title: Identifiers you issue to people (employee code, enrolment ID, application number)

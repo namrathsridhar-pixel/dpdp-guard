@@ -44,6 +44,8 @@ def test_only_proven_types_can_fail_and_a_bank_branch_code_cannot(results):
 
 def test_look_alikes_and_true_values_are_different_values():
     for name, spec in cases().items():
+        if name == "Date of birth":
+            continue  # a date is a date: only the column says whether it is a birth date
         true = {v for vs in spec["true"].values() for v in vs}
         assert not true & {v for vs in spec["alike"].values() for v in vs}, name
 

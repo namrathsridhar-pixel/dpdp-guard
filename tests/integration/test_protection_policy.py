@@ -37,6 +37,7 @@ def test_scan_inputs_come_from_the_register_and_the_source(owner):
         "consent_links": [],
         "declared": None,  # an empty register: nothing is compared
         "protection": {},
+        "custom_types": [],
         "non_production": False,
     }
     c.post(

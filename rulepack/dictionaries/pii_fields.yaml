@@ -6,6 +6,8 @@ categories:
   PASSPORT:  {sensitive: true,  label: Passport number, terms: [passport, passport_no, passport_number]}
   VOTER_ID:  {sensitive: true,  label: Voter ID, terms: [voter_id, epic_no, voterid]}
   DRIVING_LICENSE: {sensitive: true, label: Driving licence, terms: [driving_license, driving_licence, dl_no, dl_number]}
+  # By column name only (dictionaries/columns.yaml): there is no public checksum to test a value against.
+  GOV_ID:    {sensitive: true,  label: "Other government ID (ration card, MGNREGA job card)", terms: []}
   BANK:      {sensitive: true,  label: Bank account, terms: [account_number, bank_account, acc_no, account_no, ifsc, ifsc_code]}
   CARD:      {sensitive: true,  label: Payment card, terms: [card_number, cardno, credit_card, debit_card, cvv, card_expiry]}
   UPI:       {sensitive: true,  label: UPI ID, terms: [upi, upi_id, vpa]}

@@ -31,6 +31,13 @@ dates the work landed, not release dates.
 - **Personal data tab:** Required → Observed protection and one verdict per column, with the reason and the law.
   Observed protection is read from the shape of the values: masked, hashed, encrypted, token or readable.
 - **Policy profile → Protection policy:** make a type stricter than the default. It cannot be made looser.
+- **More data is noticed:** Hindi and short column names (`pita_naam`, `pata`, `janm_tithi`, `cust_mob`), ration card and
+  MGNREGA numbers by column name, bank account numbers next to a bank word or an IFSC, and dates of birth by value. A
+  column that shows people under 18 is treated as child data.
+- **Names and addresses in free text**, noticed with a small offline list (no AI, no network). They only ever ask a
+  person to look: check DB-INV-003, Needs review.
+- **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
+  never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
 - **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.
 
 ## Merged — Product v3 (branch `feat/simplify-v3`, rule pack unchanged)

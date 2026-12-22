@@ -217,6 +217,17 @@ def verdict(
     seen = [k for k, n in (col.get("observed") or {}).items() if n]
     strict = lambda ks: max(ks, key=lambda k: TIERS.index(tier(k, policy)))
     main = strict(hits) if hits else col.get("category") or (strict(seen) if seen else None)
+    if not main and col.get("possible"):
+        maybe = max(col["possible"], key=lambda k: col["possible"][k])
+        label = ((meta.get(maybe) or {}).get("label") or maybe).lower()
+        return {
+            "type": maybe,
+            "tier": tier(maybe, policy),
+            "required": required_text(maybe, tier(maybe, policy)),
+            "observed": STATE_LABEL["readable"],
+            "state": "review",
+            "reason": f"May contain a {label} in free text: confirm and declare it",
+        }
     if not main:
         return {"tier": "", "required": "", "observed": "Link only", "state": "info", "reason": "Points to a person"}
     t = tier(main, policy)
@@ -263,6 +274,10 @@ def verdict(
             unsure = ambiguous and not col.get("inside")
             kind = {"log": "a log", "audit": "an audit", "error": "an error", "analytics": "an analytics"}[place_kind]
             return say("failed" if sure and not unsure else "review", f"Readable in {kind} table")
+        if main == "DOB" and col.get("minors") and not col.get("guarded"):
+            return say(
+                "review", f"{col['minors']} of {col['sampled']} sampled are under 18, with no parental-consent record"
+            )
         return fine("allowed readable here, with access controls")
     if weak(main, looks) or (looks == "none" and weak(main, "hashed") and "hash" in col.get("name", "").lower()):
         return say("review", "A plain hash of a 12-digit number can be reversed: use a vault token")

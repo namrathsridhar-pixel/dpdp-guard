@@ -1,0 +1,54 @@
+# Extra names for database columns and form fields: Hindi and regional words in Latin letters, and common short forms.
+# They are kept apart from pii_fields.yaml because they are too short or too ordinary to look for in source code.
+# A name only lists a column; whether it can fail a check depends on its values and tier.
+terms:
+  NAME: [pura_naam, pita_naam, pita_ka_naam, mata_naam, mata_ka_naam, pati_naam, patni_naam, upnaam, grahak_naam, cust_name,
+    emp_name, employee_name, user_full_name, applicant_name, beneficiary_name, patient_name, member_name, contact_name, nominee_name,
+    spouse_name, husband_name, wife_name, mother_name, father_name, middle_name, maiden_name, surname, fname, lname, given_name,
+    family_name, account_holder, holder_name, cardholder]
+  AADHAAR: [aadhar_no, aadhar_num, aadhaar_num, aadhar_sankhya, aadhaar_sankhya, aadhar_card, aadhaar_card, adhar, adhar_no, uid_no]
+  PAN: [pan_num, pan_sankhya, pan_card_no]
+  PASSPORT: [passport_num, ppt_no]
+  VOTER_ID: [voter_card, voter_card_no, epic_number, epic_num, matdata_sankhya, matdata_card]
+  DRIVING_LICENSE: [dl_num, driving_lic, driving_lic_no, driving_licence_no]
+  BANK: [bank_acct, bank_acc, acct_no, acct_num, acct_number, account_num, khata_sankhya, khata_no, bank_khata, beneficiary_account,
+    bank_account_no, iban]
+  CARD: [card_no, card_num, cc_number, cc_num]
+  UPI: [upi_address, upi_handle, vpa_id]
+  HEALTH: [abha, abha_no, abha_number, abha_id, health_id, bimari, rakt_samuh, blood_grp, disability, viklang, medical_condition]
+  GOV_ID: [ration_card, ration_card_no, ration_no, ration_sankhya, rashan_card, rashan_card_no, nrega_id, nrega_card, nrega_job_card,
+    mgnrega_id, mgnrega_card, job_card_no, job_card_number, jobcard_no, apaar_id, eshram_id, uan_no, uan_number]
+  PHONE: [mobile_sankhya, mob_sankhya, phone_sankhya, doorbhash, dur_bhash, cust_mob, cust_mobile, mob_num, contact_num, contact_number, telephone,
+    tel_no, alt_mobile, alt_phone, cell_no, cell_phone, ph_no, msisdn, landline]
+  EMAIL: [e_mail, email_addr, emailid, mail_address, user_mail]
+  ADDRESS: [addr, addr_line, address_line, sthayi_pata, sthai_pata, ghar_ka_pata, makan_no, makaan_no, house_no, flat_no, door_no,
+    mohalla, tehsil, taluka, zipcode, zip_code, postcode, landmark, pin_kod]
+  DOB: [dob_dt, birth_dt, birth_day, birthday, birth_year, janm_tithi, janam_tithi, janma_tithi, janm_din, janam_din, janm_dinank,
+    janma_dinank]
+  GENDER: [ling, linga]
+  CHILD: [abhibhavak, abhibhavak_naam, palak_naam, sanrakshak_naam, guardian_mobile, guardian_email, ward_name]
+  LOCATION: [geo_lat, geo_lng, lat_long, latlng, home_location]
+  DEVICE_ID: [ip_addr, client_ip, remote_ip, user_ip, login_ip, last_ip, mac_address, mac_addr, device_serial_id, android_id]
+# Whole column names: too short to match inside a longer name.
+exact:
+  naam: NAME
+  pata: ADDRESS
+  gaon: ADDRESS
+  zila: ADDRESS
+  jila: ADDRESS
+  age: DOB
+  umar: DOB
+  umra: DOB
+  aayu: DOB
+  ip: DEVICE_ID
+  mail: EMAIL
+  lat: LOCATION
+  lng: LOCATION
+  khata: BANK
+  tel: PHONE
+  mob: PHONE
+# A plain "name" column is a person's name only in a table about people.
+person_tables: [customer, user, employee, emp, patient, student, learner, member, citizen, applicant, beneficiary, passenger, guest,
+  tenant, borrower, donor, contact, lead, staff, teacher, doctor, driver, volunteer, candidate, subscriber, nominee, guardian,
+  grahak, karmchari, vidyarthi, chhatra, nagrik, mareez]
+person_name: [name, username_full, display_name]

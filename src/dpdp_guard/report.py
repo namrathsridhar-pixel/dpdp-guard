@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, criteria, dashboard, engine, modes, points, protection, rulepack
+from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
 
@@ -767,6 +767,7 @@ _SEC_RULES = {
     "DB-SEC-003",
     "DB-SEC-004",
     "DB-CON-001",
+    "DB-INV-003",
     "DB-RET-001",
     "DB-RET-002",
     "DB-CHD-001",
@@ -800,7 +801,7 @@ def personal_data_view(report: dict) -> dict:
                 named = issues.setdefault((table, column), [])
                 if table and rid not in {i["rule_id"] for i in named}:
                     named.append(item)
-    types = rulepack.load()["pii"]["categories"]
+    types = datatypes.categories([{"key": k, "name": v} for k, v in (inv.get("types") or {}).items()])
     tables, summary = [], {"readable": 0, "protected": 0, "review": 0, "inventory": 0, "not_sampled": 0, "columns": 0}
     for t in inv.get("tables") or []:
         cols = []
@@ -823,6 +824,12 @@ def personal_data_view(report: dict) -> dict:
                 how, conf = "Values match the format", "High"
                 n = max(observed.values())
                 rows = f"{n} of {sampled} sampled values"
+            elif c.get("possible") and not cat:
+                maybe = max(c["possible"], key=c["possible"].get)
+                labels = [f"{(types.get(maybe) or {}).get('label', maybe)} (possible)"]
+                label = labels[0]
+                how, conf = "Offline name and place list", "Medium"
+                rows = f"{c['possible'][maybe]} of {sampled} sampled values"
             elif c.get("related") and not cat:
                 how, conf, rows = f"Joins {c['related']}", "Medium", "linked table"
             elif sampled:

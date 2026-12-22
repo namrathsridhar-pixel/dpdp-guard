@@ -844,7 +844,7 @@ def entities():
     for name, spec in cases().items():
         if name == "IFSC code":  # names a bank branch, not a person: inventory only
             continue
-        test_copy = spec["category"] in ("PHONE", "EMAIL", "DEVICE_ID", "LOCATION")
+        test_copy = spec["category"] in ("PHONE", "EMAIL", "DEVICE_ID", "LOCATION", "DOB")
         for side, expected in (("true", "Failed"), ("alike", "Passed")):
             out.append(
                 Scenario(

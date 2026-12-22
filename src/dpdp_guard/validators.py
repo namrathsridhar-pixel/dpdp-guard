@@ -281,6 +281,26 @@ def _phones(text: str):
             yield m.start, m.end, m.raw_string
 
 
+_ACCOUNT = re.compile(
+    r"(?:\ba/?c\b|\bacct\b|\baccount\b|\bkhata\b)\s*(?:no|num|number|sankhya)?\s*[.#:=-]*\s*(\d{9,18})(?![\d-])", re.I
+)
+_IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
+_BANK_WORDS = {"bank", "ifsc", "beneficiary", "neft", "rtgs", "imps", "khata"}
+
+
+def _accounts(text: str, ctx: set[str]):
+    """Bank account numbers: 9 to 18 digits with no checksum, so only where the words around them say so. A cell needs an
+    account column and a bank word (or an IFSC column in the same table); in text the number must follow "account" or
+    "A/c" and the text must name a bank or show an IFSC."""
+    bare = text.strip()
+    if ctx & {"account", "acct", "acc", "khata"} and ctx & _BANK_WORDS and re.fullmatch(r"\d{9,18}", bare):
+        yield text.index(bare), text.index(bare) + len(bare)
+        return
+    for m in _ACCOUNT.finditer(text):
+        if _IFSC.search(text) or _BANK_WORDS & set(re.findall(r"[a-z]+", text.lower())):
+            yield m.start(1), m.end(1)
+
+
 def placeholder(value: str) -> bool:
     """Synthetic placeholders: one repeated digit (9999999999) or a plain ascending/descending run (1234567890)."""
     d = re.sub(r"\D", "", value or "")
@@ -357,10 +377,14 @@ def detect_all(text: str, context: list[str] | None = None):
             hits.append((r.score, cat, r.start, r.end, r.entity_type))
     for s, e, _raw in _phones(text):
         hits.append((0.9, "PHONE", s, e, "PHONE"))
+    for s, e in _accounts(text, ctx):  # the words around it decide, so it wins over a checksum passed by luck
+        hits.append((1.1, "BANK", s, e, "IN_BANK_ACCOUNT"))
     for _score, cat, s, e, entity in sorted(hits, key=lambda h: (-h[0], h[2], h[2] - h[3])):
         if any(s < te and e > ts for ts, te in taken):  # overlapping match: keep the stronger one
             continue
-        if cat in ("PHONE", "AADHAAR", "CARD") and (placeholder(text[s:e]) or _glued(text, s)):
+        if (cat in ("PHONE", "AADHAAR", "CARD") or entity == "IN_BANK_ACCOUNT") and (
+            placeholder(text[s:e]) or _glued(text, s)
+        ):
             continue
         taken.append((s, e))
         yield cat, text[s:e], s, e, entity, _certain(entity, text, s, e, ctx)

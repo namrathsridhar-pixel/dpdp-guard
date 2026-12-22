@@ -63,6 +63,9 @@ CREATE TABLE IF NOT EXISTS resolutions(
 CREATE TABLE IF NOT EXISTS data_register(
   id TEXT PRIMARY KEY, org_id TEXT, category TEXT, purpose TEXT, basis TEXT, retention TEXT, shared_with TEXT,
   collected_at TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS custom_types(
+  id TEXT PRIMARY KEY, org_id TEXT, key TEXT, name TEXT, sensitive INTEGER, pattern TEXT, words TEXT, updated_by TEXT,
+  updated_at REAL);
 CREATE TABLE IF NOT EXISTS policy_profile(
   org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL, PRIMARY KEY(org_id, section));
 CREATE TABLE IF NOT EXISTS policy_history(
@@ -1089,6 +1092,48 @@ def register_delete(rid: str, actor: str, org_id="default"):
     """Delete a data-register row."""
     _exec("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
     audit(actor, "register.delete", rid, "")
+
+
+def custom_types(org_id="default") -> list[dict]:
+    """The organisation's own data types: name, column names and pattern. Example values are never stored."""
+    rows = db().execute("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,)).fetchall()
+    return [
+        {**dict(r), "sensitive": bool(r["sensitive"]), "words": [w for w in (r["words"] or "").split(",") if w]}
+        for r in rows
+    ]
+
+
+def custom_type_save(rec: dict, actor: str, org_id="default") -> str:
+    """Add one own data type (already validated by datatypes.check_own_type)."""
+    import uuid
+
+    tid = uuid.uuid4().hex[:12]
+    _exec(
+        "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, updated_by, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (
+            tid,
+            org_id,
+            rec["key"],
+            rec["name"],
+            int(rec["sensitive"]),
+            rec["pattern"],
+            ",".join(rec["words"]),
+            actor,
+            time.time(),
+        ),
+    )
+    audit(actor, "datatype.add", tid, rec["name"])
+    return tid
+
+
+def custom_type_delete(tid: str, actor: str, org_id="default"):
+    """Remove one own data type, and its line in the data register."""
+    row = db().execute("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
+    if row:
+        _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
+        _exec("DELETE FROM data_register WHERE category=? AND org_id=?", (row["key"], org_id))
+        audit(actor, "datatype.delete", tid, row["name"])
 
 
 # ---------------------------------------------------------------- policy profile (brief §9)

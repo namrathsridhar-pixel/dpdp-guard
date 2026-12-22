@@ -18,10 +18,9 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import protection, rulepack
+from .. import datatypes, gazetteer, protection
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities
-from .repo import Classifier
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
@@ -38,8 +37,9 @@ ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "mas
 # application reference, customer identification file number, licence number ...). Text columns only: an integer
 # foreign key named enrolment_id points at a row, it is not issued to a person.
 ISSUED_ID = re.compile(
-    r"^(employee|emp|staff|enrol?ment|enrollment|application|applicant|customer_file|cif|member|membership|"
-    r"roll|registration|licen[cs]e|learner|student|candidate|beneficiary)_?(code|no|num|number|ref|reference|id)$",
+    r"^(?:(employee|emp|staff|enrol?|enrol?ment|enrollment|application|applicant|customer_file|cif|member|membership|"
+    r"roll|registration|licen[cs]e|learner|student|candidate|beneficiary|admission|matriculation|hall_ticket|"
+    r"karmchari|vidyarthi|chhatra|panjikaran|namankan)_?(code|no|num|number|ref|reference|id|sankhya|kramank)|anukramank)$",
     re.I,
 )
 TEXT_TYPES = ("CHAR", "TEXT", "CLOB", "STRING")
@@ -514,8 +514,10 @@ def scan_database(
     stop = stop or threading.Event()
     t0 = time.monotonic()
     errors, signals = [], []
-    clf = Classifier(rulepack.load()["pii"])
-    meta = rulepack.load()["pii"]["categories"]
+    custom = policy.get("custom_types") or []  # the organisation's own types: listed or Needs review, never Failed
+    clf = datatypes.ColumnClassifier(custom)
+    meta = datatypes.categories(custom)
+    own_patterns = datatypes.own_patterns(custom)
     progress("Connecting to database")
     eng, backend = _engine(url)
     label = safe_label(url)
@@ -572,12 +574,17 @@ def scan_database(
             if stop.is_set() or time.monotonic() - t0 > budget_s:
                 return key, None, "budget"
             cl = cols.get(key) or []
+            types_by_name = {c: clf.classify(c, t) for c, _ in cl}
             text_cols = [
                 c
                 for c, ty in cl
-                if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
-                and not is_credential(c, clf.classify(c))
+                if (
+                    any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
+                    or (types_by_name[c] == "DOB" and "DATE" in ty.upper())  # to see whether children are included
+                )
+                and not is_credential(c, types_by_name[c])
             ]  # never read password, token or secret values (spec DB-02)
+            bank_table = any("ifsc" in c.lower() for c, _ in cl)  # an account number next to an IFSC is a bank account
             if not text_cols:
                 return key, {}, None
             # Reserve before SELECT, including NULLs. No second fetch outside the budget.
@@ -610,10 +617,11 @@ def scan_database(
             proven = proven_entities()
             for i, col in enumerate(text_cols):
                 vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
-                ctx = context_words(col)  # the column name helps read each value (Presidio context words)
+                ctx = context_words(col) + (["ifsc"] if bank_table else [])  # the column name helps read each value
                 counts[key] += len(vals)
-                named = clf.classify(col)
-                hits, inventory, states = {}, {}, {}
+                named = types_by_name[col]
+                hits, inventory, states, possible, minors = {}, {}, {}, {}, 0
+                free_text = not named and not gazetteer.reads_as_place_or_thing(col, t)
                 chance = by_chance(col, vals)
                 for v in vals:
                     if stop.is_set() or time.monotonic() - t0 > budget_s:
@@ -636,10 +644,30 @@ def scan_database(
                             hit = hits.setdefault(cat, {"count": 0, "inside": 0})
                             hit["count"] += 1
                             hit["inside"] += raw.strip() != v.strip()  # part of a longer text, as in a log message
+                    age = datatypes.age_shown(col, v) if named == "DOB" else None
+                    if age is not None and "DATE_OF_BIRTH" in proven:
+                        seen.add("DOB")
+                        minors += age < 18
+                        hits.setdefault("DOB", {"count": 0, "inside": 0})["count"] += 1
+                    for own, rx in own_patterns.items():
+                        if datatypes.own_match(rx, v):
+                            seen.add(own)
+                            inventory[own] = inventory.get(own, 0) + 1
+                    if free_text and not v.isdigit():  # names and addresses have no format: a small offline list
+                        for cat, test in (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address)):
+                            if test(v):
+                                possible[cat] = possible.get(cat, 0) + 1
                     state = "readable" if seen else looks or ("unclear" if v.strip() else "")
                     if state:
                         states[state] = states.get(state, 0) + 1
-                found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory, "states": states}
+                found[col] = {
+                    "sampled": len(vals),
+                    "hits": hits,
+                    "inventory": inventory,
+                    "states": states,
+                    "possible": {k: n for k, n in possible.items() if n >= 2},  # one hit is too little to ask about
+                    "minors": minors,
+                }
                 elsewhere = protection.place(t) != "app"
                 if hits and (elsewhere or any(protection.tier(c, tiers) != "C" for c in hits)):
                     live.emit(
@@ -674,7 +702,8 @@ def scan_database(
         cl = cols.get(key, [])
         place = protection.place(t)
         lower = [c.lower() for c, _ in cl]
-        by_name = {c: clf.classify(c) for c, _ in cl}
+        by_name = {c: clf.classify(c, t) for c, _ in cl}
+        guarded = parental_link(key, cols) or any(w in c for w in CONSENT_WORDS for c in [*lower, t.lower()])
         columns = []
         for c, ty in cl:
             cat_n = by_name.get(c)
@@ -683,7 +712,10 @@ def scan_database(
             extra = (found or {}).get(c, {}).get("inventory", {})
             if not cat_n and issued_identifier(c, ty):
                 cat_n = "ISSUED_ID"  # Rule 14(5): issued to the person, so personal data; inventory only
-            if not cat_n and not vh and not related and not extra:
+            if not cat_n:
+                cat_n = next((k for k in extra if k in own_patterns), None)  # one of your own types, by its pattern
+            possible = (found or {}).get(c, {}).get("possible", {})
+            if not cat_n and not vh and not related and not extra and not possible:
                 continue
             protected = any(h in c.lower().split("_") or c.lower().endswith(h) for h in ENCRYPTED_HINTS)
             columns.append(
@@ -700,6 +732,9 @@ def scan_database(
                     "inside": sum(v["inside"] for v in vh.values()),
                     "sampled": (found or {}).get(c, {}).get("sampled", 0),
                     "states": (found or {}).get(c, {}).get("states", {}),
+                    "possible": possible if not cat_n and not vh else {},
+                    "minors": (found or {}).get(c, {}).get("minors", 0),
+                    "guarded": guarded,
                     "protected": protected,
                 }
             )
@@ -726,6 +761,20 @@ def scan_database(
                     },
                 }
             )
+        for c in columns:
+            for cat, n in c["possible"].items():
+                kind = {"NAME": "a person's name", "ADDRESS": "a postal address"}[cat]
+                signals.append(
+                    {
+                        "rule_id": "DB-INV-003",
+                        "evidence": {
+                            **where,
+                            "column": c["name"],
+                            "snippet": f"{c['name']}: {n} of {c['sampled']} sampled values seem to contain {kind}",
+                            "categories": [cat],
+                        },
+                    }
+                )
         if not any((c["category"] and c["category"] != "ISSUED_ID") or c["values"] for c in columns):
             continue  # inventory-only additions never create retention or exposure findings
         # Rule: identifiers that must be protected are stored readable (values validated in the sample). Tier C types
@@ -857,17 +906,18 @@ def scan_database(
                 }
             )
         # Rule: child data without a consent / guardian marker in the same table
-        if (
-            any(col["child"] for col in columns)
-            and not any(any(w in c for w in CONSENT_WORDS) for c in lower + [t.lower()])
-            and not parental_link(key, cols)
-        ):
+        if any(col["child"] for col in columns) and not guarded:
+            young = next((c for c in columns if c["minors"]), None)
             signals.append(
                 {
                     "rule_id": "DB-CHD-001",
                     "evidence": {
                         **where,
-                        "snippet": f"{name} has a child-related field and no parental-consent record linked to it",
+                        "column": young["name"] if young else "",
+                        "snippet": f"{young['name']}: {young['minors']} of {young['sampled']} sampled dates of birth or ages are "
+                        "under 18, and no parental-consent record is linked to the table"
+                        if young
+                        else f"{name} has a child-related field and no parental-consent record linked to it",
                         "categories": ["CHILD"],
                     },
                 }
@@ -954,9 +1004,12 @@ def scan_database(
         logs = sum(n for (_, t), n in counts.items() if protection.place(t) != "app")
         if logs:
             executed["DB-SEC-003"] = f"No validated identifiers in {logs} log-table values"
+        executed["DB-INV-003"] = f"Every column with personal data in {n_values} sampled values has a clear type"
         if test_copy:
             executed["DB-SEC-004"] = f"No validated identifiers in {n_values} sampled values of this test copy"
-    skipped = set() if max_values else {"DB-SEC-001", "DB-SEC-003", "DB-SEC-004", "DB-CON-001", "DB-RET-002"}
+    skipped = (
+        set() if max_values else {"DB-INV-003", "DB-SEC-001", "DB-SEC-003", "DB-SEC-004", "DB-CON-001", "DB-RET-002"}
+    )
     inapplicable, inapplicable_reasons = set(), {}
     if not test_copy:
         skipped.add("DB-SEC-004")
@@ -1010,6 +1063,7 @@ def scan_database(
             "label": label,
             "backend": backend,
             "tables": inv_tables,
+            "types": {t["key"]: t["name"] for t in custom},  # names of your own types, for the report
             "personal_data_found": personal_data_found(signals, inv_tables, meta),
         },
         "stats": {
@@ -1019,7 +1073,8 @@ def scan_database(
             "cells_capped": cells["capped"],
             "scope_hash": digest(
                 [
-                    "tiers-v1",
+                    "tiers-v2",
+                    [[t["key"], t.get("pattern"), t.get("words")] for t in custom],
                     sorted(tiers.items()),
                     test_copy,
                     row_cap,
@@ -1057,6 +1112,7 @@ WHY = {
     "DB-RET-002": "These rows are older than the retention period declared for this data.",
     "DB-CHD-001": "Child-related data has no linked parental-consent record.",
     "DB-CON-001": "These rows were processed after the person withdrew consent.",
+    "DB-INV-003": "This looks like {what}, but there is no format to prove it, so a person must confirm and declare it.",
     "DB-INV-001": "Listed for your data inventory; this is not a failed check.",
     "DB-INV-002": "An identifier you issue to people is personal data; listed for your data inventory.",
 }

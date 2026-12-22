@@ -249,6 +249,34 @@ def cases(seed: int = 20261222) -> dict[str, dict]:
                 "ledger_id": many(lambda: digits(r, 10), 30),
             },
         },
+        "Date of birth": {
+            "category": "DOB",
+            "true": {
+                "dob": many(lambda: f"{r.randint(1945, 2015)}-{r.randint(1, 12):02d}-{r.randint(1, 28):02d}", 10),
+                "janm_tithi": many(
+                    lambda: f"{r.randint(1, 28):02d}/{r.randint(1, 12):02d}/{r.randint(1945, 2015)}", 10
+                ),
+                "age": many(lambda: str(r.randint(5, 90)), 5),
+            },
+            "alike": {
+                "joined_on": many(lambda: f"{r.randint(1990, 2026)}-{r.randint(1, 12):02d}-{r.randint(1, 28):02d}", 18),
+                "dob_verified_at": many(lambda: f"2026-{r.randint(1, 11):02d}-{r.randint(1, 28):02d}", 12),
+                "dob_status": ["verified", "pending", "missing"] * 4,
+                "page_age": many(lambda: str(r.randint(1, 90)), 12),
+            },
+        },
+        "Bank account": {
+            "category": "BANK",
+            "true": {
+                "bank_account_no": many(lambda: digits(r, r.choice((11, 12, 14, 16))), 15),
+                "note": many(lambda: f"refund to bank A/c no {digits(r, r.choice((11, 12, 14)))} by NEFT", 10),
+            },
+            "alike": {
+                "ledger_account": many(lambda: digits(r, 9), 18),
+                "meter_account_no": many(lambda: digits(r, 13), 18),
+                "note": many(lambda: f"account {digits(r, 11)} opened for the electricity board", 18),
+            },
+        },
         "Passport": {
             "category": "PASSPORT",
             "true": {"passport_no": many(lambda: f"{r.choice('JKLMNPRSTUVZ')}{digits(r, 7)}", N_TRUE)},
