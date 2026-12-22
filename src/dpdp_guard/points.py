@@ -110,6 +110,7 @@ def scope(report, technical):
             mode_of(report),
             meta.get("site_url"),
             meta.get("repo_url"),
+            *([meta["left_out"]] if meta.get("left_out") else []),
             meta.get("db_label"),
             resources,
             pages,
@@ -181,13 +182,20 @@ def _technical(report):
     checks = report.get("checks") or {}
     # With no privacy notice at all, what the notice should say is missing too: that is a gap, not a gap in coverage.
     no_notice = (checks.get("WEB-NOT-001") or {}).get("outcome") == "Failed"
+    left_out = set((report.get("meta") or {}).get("left_out") or ())
     for rid, check in checks.items():
         rule = rules.get(rid)
         if not rule:
             continue
         outcome = check["outcome"]
         evidence = check.get("evidence") or []
-        if no_notice and rid != "WEB-NOT-001" and rid.startswith(NOTICE_DEPENDENT) and outcome == "Not Tested":
+        if (
+            no_notice
+            and rid not in left_out
+            and rid != "WEB-NOT-001"
+            and rid.startswith(NOTICE_DEPENDENT)
+            and outcome == "Not Tested"
+        ):
             outcome, evidence = "Failed", ["No privacy notice was found, so this is not disclosed anywhere"]
         if outcome in ("Passed", "Failed") and not evidence:
             outcome = "Not Tested"  # missing evidence never passes and never fails

@@ -85,14 +85,15 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set tabs = [('overview','Findings',none),('evidence','Personal data' if not web else 'Site evidence',none)] %}
+{% set tabs = ([('summary','Summary',none)] if summary and live else []) + [('overview','All checks' if summary and live else 'Findings',none),('evidence','Personal data' if not web else 'Site evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>
 <label class="sr" for="secsel">Report section</label><select id="secsel" class="secsel noprint">{% for id, label, n in tabs %}<option value="{{ id }}">{{ label }}{% if n is not none %} ({{ n }}){% endif %}</option>{% endfor %}</select>
 {% else %}<div style="height:16px"></div>{% endif %}
 
-<section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+{% if summary and live %}<section class="panel" id="p-summary" role="tabpanel" aria-labelledby="t-summary">{% set S = summary %}{% include "_summary.html" %}</section>{% endif %}
+<section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview"{% if summary and live %} hidden{% endif %}>
 {% include "_score.html" %}
 </section>
 
@@ -295,13 +296,14 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
     document.querySelectorAll('[data-ev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ev === w)); });
   const show = (h, push) => { let id = ALIAS[h] || h;
     if (h in FILTER) { id = 'overview'; setTimeout(() => filt(FILTER[h]), 0); }
+    if (h.startsWith('c-') && document.getElementById(h)) id = 'overview';
     if (h.startsWith('f-') && document.getElementById(h)) { id = 'overview'; const d = document.getElementById(h); setTimeout(() => { filt(''); d.open = true; d.scrollIntoView({block: 'start'}); }, 0); }
     if (!document.getElementById('p-' + id)) id = 'overview';
     if (['website', 'code', 'database'].includes(h) && document.getElementById('ev-' + h)) showEv(h);
     tabs.forEach(t => { const on = t.dataset.tab === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
     if (sel) sel.value = id;
     document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + id);
-    if (!(h in FILTER) && !h.startsWith('f-')) history.replaceState(null, '', '#' + id); };
+    if (!(h in FILTER) && !h.startsWith('f-') && !h.startsWith('c-')) history.replaceState(null, '', '#' + id); };
   const filt = v => { let n = 0; document.querySelectorAll('#tf .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.s === v));
     document.querySelectorAll('#todo .act').forEach(d => { const term = document.getElementById('find-query')?.value.trim().toLowerCase() || '';
       const matches = v === 'urgent' ? d.dataset.urgent === '1' : !v || d.dataset.s === v;
@@ -317,7 +319,6 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
     d.scrollIntoView({behavior: 'smooth', block: 'start'}); };
   document.querySelectorAll('.v-chip').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openCrit('c-' + a.dataset.crit); }));
   if (document.querySelector('#cf [data-c="attn"]') && !location.hash.startsWith('#c-') && !location.hash.startsWith('#f-')) cfilt('attn');
-  if (location.hash.startsWith('#c-')) openCrit(location.hash.slice(1));
   if (location.hash.startsWith('#f-')) { const f = document.getElementById(location.hash.slice(1)); const c = f?.closest('.crit'); if (c) { c.open = true; f.open = true; f.scrollIntoView({block: 'start'}); } }
   document.querySelectorAll('[data-open-f]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show('f-' + a.dataset.openF); }));
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { filt(b.dataset.filter); document.getElementById('todo').scrollIntoView({behavior: 'smooth'}); }));
@@ -338,8 +339,10 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
   document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { show(b.dataset.goto); if (!b.dataset.rule) document.querySelector('.tabs').scrollIntoView({behavior: 'smooth'}); }));
   document.querySelector('.tabs')?.addEventListener('keydown', e => { const i = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); show(n.dataset.tab); } });
-  show(location.hash.slice(1) || 'overview');
-  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  const first = tabs[0]?.dataset.tab || 'overview';
+  show(location.hash.slice(1) || first);
+  addEventListener('hashchange', () => show(location.hash.slice(1) || first));
+  if (location.hash.startsWith('#c-')) openCrit(location.hash.slice(1));
   const fb = document.getElementById('fbtn'); fb?.addEventListener('click', () => { const on = fb.getAttribute('aria-expanded') !== 'true';
     fb.setAttribute('aria-expanded', on); document.getElementById('fbox').classList.toggle('on', on); });
 

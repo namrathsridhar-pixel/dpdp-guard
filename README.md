@@ -118,6 +118,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SHOW_USERS` | `1` with SSO, else `0` | The Users and access page |
 | `DPDP_RULEPACK` | bundled | Path to an alternative rule pack |
 | `DPDP_ROW_LOCATORS` | `1` | Primary keys of rows to fix (In-depth scans of an organisation's database only, never an external check), encrypted for 30 days. `0` turns it off and deletes what was kept |
+| `DPDP_PAGE_PICTURES` | `1` | Masked pictures of public pages beside website findings, for the latest 3 scans of a website. `0` turns them off and deletes what was kept |
 | `DPDP_SCAN_DB_URL` | unset | CLI only: database to scan when `--db` is not given |
 | `DPDP_DEMO_SITE` / `DPDP_DEMO_PORT` | off / `8000` | Demo mode: serve the demo website and allow only that path on the app's own port |
 | `DPDP_DEMO_PG_PASSWORD` | unset | Demo seed only: password for the Academy PostgreSQL saved connection (sealed, never printed) |

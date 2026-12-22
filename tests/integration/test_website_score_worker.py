@@ -22,7 +22,7 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     storage.create_scan("joined", "", url, "Test")
     events = []
 
-    def visit(target, detail, settings):
+    def visit(target, detail, settings, picture=None):
         assert target == url and settings["page_limit"] == 5
         detail("Testing Reject on the homepage")
         events.append(storage.get_scan("joined"))
@@ -36,5 +36,10 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert row["status"] == "done" and row["score"] == 100
     assert "website_readiness" not in row["report"] and len(row["report"]["website"]["rules"]) == 28
     html = client.get("/scan/joined").text
-    assert "Findings" in html and "areas met" in html and "checks gave a clear result" in html  # v3: no score
+    assert (
+        ">Summary</button>" in html
+        and ">All checks</button>" in html
+        and "areas met" in html
+        and "checks gave a clear result" in html
+    )  # v3: no score
     assert ">Scans</a>" in client.get("/").text  # v3: the home page is Scans

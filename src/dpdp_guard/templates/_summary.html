@@ -1,0 +1,36 @@
+{# The answer first, in plain words: how many gaps, what to fix, what is in place and what nobody checked. #}
+{% include "_plain_css.html" %}
+<style>
+.sm-top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center;padding:14px 0 34px}
+.sm-top.one{grid-template-columns:minmax(0,1fr)}
+.sm-title{font-size:clamp(28px,4vw,42px)!important;line-height:1.1;letter-spacing:-.025em!important;font-weight:750;text-wrap:balance;margin:0 0 12px!important}
+.sm-sub{font-size:18px;color:var(--ink-2);max-width:34em}.sm-act{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.sm-top .sm-pic img{max-height:300px;object-fit:cover;object-position:top}
+.sm-list{border-top:1px solid var(--line);margin-bottom:34px}
+.sm-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto 20px;gap:4px 14px;align-items:center;padding:18px 6px;border-bottom:1px solid var(--line);color:inherit}
+a.sm-row:hover{background:#fff;text-decoration:none}.sm-row .n{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;background:#fef1dc;color:#8a4207}
+.sm-row.bad .n{background:#fee2e2;color:#991b1b}.sm-row b{font-size:18px;font-weight:650;letter-spacing:-.005em;line-height:1.35;display:block}.sm-row small{display:block;font-size:15px;color:var(--soft);margin-top:3px;line-height:1.45}
+.sm-row .go{color:var(--faint);font-size:20px}
+.sm-two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,4vw,48px);padding-top:4px}
+.sm-no summary{cursor:pointer;font-weight:600}
+.sm-more{margin-top:34px;padding-top:26px;border-top:1px solid var(--line)}.sm-more ul{margin:8px 0 0;padding-left:20px}.sm-more li{margin:4px 0}
+.sm-foot{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between}
+@media(max-width:760px){.sm-top,.sm-two{grid-template-columns:minmax(0,1fr)}.sm-row{grid-template-columns:34px minmax(0,1fr)}.sm-row .go{display:none}.sm-row>.sm-law{grid-column:2;justify-self:start;margin-top:6px}.sm-act .btn{width:100%}}
+</style>
+{% macro row(i) %}<a class="sm-row {{ i.tag.tone }}" href="/scan/{{ scan_id }}/finding/{{ i.rule_id }}"><span class="n" aria-hidden="true">{{ i.n }}</span><span><b>{{ i.gap }}</b><small>{{ i.say }}</small></span>{% if i.law %}<span class="sm-law">{{ i.law.short }}</span>{% else %}<span></span>{% endif %}<span class="go" aria-hidden="true">›</span></a>{% endmacro %}
+{% set fix = S['items']|selectattr('state','equalto','fix')|list %}{% set ask = S['items']|selectattr('state','equalto','review')|list %}
+<div class="sm" id="summary-body">
+<div class="sm-top{{ ' one' if not S.home }}"><div>
+<h2 class="sm-title" id="sm-title">{{ S.title }}</h2><p class="sm-sub">{{ S.sub }}</p>
+<div class="sm-act">{% if S['items'] %}<a class="btn btn-primary" href="/scan/{{ scan_id }}/finding/{{ S['items'][0].rule_id }}">Start with the first one</a>{% endif %}{% if can('report.pdf') %}<a class="btn" href="/scan/{{ scan_id }}/report.pdf">Export report</a>{% endif %}</div></div>
+{% if S.home %}<figure class="sm-pic"><img src="/scan/{{ scan_id }}/picture/home" alt="The website as a first-time visitor saw it during the scan" loading="lazy"><figcaption>The website as a first-time visitor saw it</figcaption></figure>{% endif %}</div>
+{% if fix %}<h2>Fix these first</h2><div class="sm-list" id="sm-fix">{% for i in fix %}{{ row(i) }}{% endfor %}</div>{% endif %}
+{% if ask %}<h2>{{ 'Then confirm these' if fix else 'Confirm these' }}</h2>{% if fix %}<p class="sm-note" style="margin:-6px 0 12px">The scan saw a sign of a gap but cannot be sure. A person should look once.</p>{% endif %}<div class="sm-list" id="sm-ask">{% for i in ask %}{{ row(i) }}{% endfor %}</div>{% endif %}
+<div class="sm-two">
+<div><h2>What is in place</h2>{% if S.good %}<ul class="sm-ok">{% for x in S.good %}<li>{{ x }}</li>{% endfor %}</ul>{% else %}<p class="sm-note">No check passed on clear evidence.</p>{% endif %}</div>
+<div><h2>Not checked</h2><ul class="sm-no" id="sm-unseen">{% macro off() %}{% for x in S.left_out %}<li>{{ x }} <span class="sm-note">(left out by you)</span></li>{% endfor %}{% endmacro %}{% if S.left_out|length > 4 %}<li><details><summary>{{ S.left_out|length }} checks you left out</summary><ul class="sm-no">{{ off() }}</ul></details></li>{% else %}{{ off() }}{% endif %}{% for x in S.unseen + S.blind %}<li>{{ x }}</li>{% endfor %}</ul></div>
+</div>
+{% if S.policy_open %}<div class="sm-more" id="sm-policy"><h2>Your policy profile</h2><p>{{ S.policy_open }} question{{ 's have' if S.policy_open != 1 else ' has' }} no clear answer yet. A scan cannot see these, so they are not counted above.</p>{% if can('register.view') %}<p style="margin-top:12px"><a class="btn" href="/policy">Open the policy profile</a></p>{% endif %}</div>{% endif %}
+{% if S.advice %}<div class="sm-more"><h2>Good to have</h2><p class="sm-note">The law does not ask for these, so they are not counted as gaps.</p><ul>{% for x in S.advice %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="sm-foot sm-note"><span>A scan shows signs of gaps. It cannot certify that you follow the law.</span><a href="#overview" data-goto="overview">See every check and its evidence</a></div>
+</div>

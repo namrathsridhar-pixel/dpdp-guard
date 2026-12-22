@@ -17,7 +17,18 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import assurance, auth, engine, jobs, points, rulepack, storage, vault
-from .report import SHOW_SCORE, env, public_json, render_html, render_pdf, run_scan, scan_summary, steps_for, to_sarif
+from .report import (
+    SHOW_SCORE,
+    env,
+    public_json,
+    render_finding,
+    render_html,
+    render_pdf,
+    run_scan,
+    scan_summary,
+    steps_for,
+    to_sarif,
+)
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
@@ -439,13 +450,15 @@ def test_source_connection(request: Request, sid: str):
 
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
-    from . import policy
+    from . import policy, scope
 
     row = storage.get_scan(scan_id) or {}
     mode = mode or row.get("scan_mode") or None
     if db_policy is None and row.get("scan_type") != "public":
         db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
+    off = scope.parse(row.get("left_out"))
     to_fix: list = []  # primary keys only; stored encrypted, never in the report
+    pictures: list = []  # masked pictures of public pages; stored apart, never in the report
     try:
         storage.update_scan(scan_id, step="Validating")
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
@@ -461,9 +474,11 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             stop=stop,
             site_settings=site_settings,
             db_policy=db_policy,
-            found=lambda item: storage.live_add(scan_id, item),
+            found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
             # which rows to fix: In-depth scans of an organisation source only, never an external check
             locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
+            picture=pictures.append if storage.pictures_on() else None,
+            left_out=off,
             mode=mode,
             detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
             progress=lambda m: (
@@ -494,6 +509,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         points.snapshot(report, _assess(report))
         if (report.get("inventory") or {}).get("database"):
             storage.locators_save(scan_id, to_fix)
+        storage.pictures_save(scan_id, pictures)
         storage.update_scan(
             scan_id,
             status="done",
@@ -588,7 +604,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         if x["enabled"] and auth.can_source(u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])
     ]
     dash = _dashboard(scans, u, visible, runnable)
-    from . import modes
+    from . import modes, scope
     from .scanners.website import limits as web_limits
 
     cap = web_limits()["page_cap"]
@@ -609,6 +625,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         request,
         "index.html",
         plans=plans,
+        scopes={k: scope.groups(k) for k in ("website", "repo", "database")},
         mode_defs=modes.MODES,
         recent=scans,
         db_hosts=sorted(allowed_db_hosts()),
@@ -824,6 +841,8 @@ def start(
     confirm_deep: str = Form(""),
     source_id: str = Form(""),
     source_name: str = Form(""),
+    scoped: str = Form(""),
+    check: list[str] = Form([]),
 ):
     from . import modes
 
@@ -832,8 +851,9 @@ def start(
         if not src or not src.get("enabled", True):
             raise HTTPException(400, "Choose one of your saved sources")
         run_mode = _source_mode({"scan_mode": scan_mode or scan_depth, "confirm_deep": confirm_deep})
+        off = _left_out(src["kind"], scoped, check)
         try:
-            ids = launch(_user(request), [src], mode=run_mode)
+            ids = launch(_user(request), [src], mode=run_mode, left_out=off)
         except RunRefused as e:
             _refused(e)
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
@@ -847,6 +867,7 @@ def start(
         "depth": depth,
         "scan_type": scan_type,
     }
+    off = _left_out(mode, scoped, check)
     scan_mode = modes.normalise(scan_mode or scan_depth)
     form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
@@ -881,6 +902,7 @@ def start(
             "db_name": db_name.strip(),
             "db_user": db_user.strip(),
             "db_input": db_input,
+            "left_out": off,
         }
         errors = {}
         if db_input == "url":
@@ -924,7 +946,7 @@ def start(
             errors = {names.get(k, k): v for k, v in errs.items()}
             keep["scan_type"] = "org"
             if src:
-                return _launch_saved(user, src, scan_mode, idem)
+                return _launch_saved(user, src, scan_mode, idem, off)
         if errors:
             keep["source_name"] = source_name
             return _home(request, keep, errors, 400)
@@ -946,6 +968,7 @@ def start(
             idem=idem,
             scan_type="public",
             scan_mode=scan_mode,
+            left_out=",".join(off),
         )
         storage.audit(user["name"], "scan.start", label, f"external check, mode {scan_mode}")
         _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
@@ -973,6 +996,7 @@ def start(
             "site_url": site_url,
             "repo_url": repo_url,
             "scan_type": scan_type,
+            "left_out": off,
             **{
                 k: form.get(k, "")
                 for k in ("page_limit", "notice_url", "exclude_paths", "accept_journey", "skip_preferences", "depth")
@@ -1021,6 +1045,7 @@ def start(
                 "repo_url": repo_url,
                 "scan_type": "org",
                 "source_name": source_name,
+                "left_out": off,
             }
             for key in ("site_url", "repo_url"):
                 if any(char in keep.get(key, "") for char in "?@#"):
@@ -1031,7 +1056,7 @@ def start(
                 {("site_url" if mode == "website" else "repo_url") if k == "url" else k: v for k, v in errs.items()},
                 400,
             )
-        return _launch_saved(user, src, scan_mode, idem)
+        return _launch_saved(user, src, scan_mode, idem, off)
     elif scan_type == "org":
         _need(request, "source.manage")
     if _rate_limited(request.client.host if request.client else "?"):
@@ -1044,6 +1069,7 @@ def start(
         and auth.can_view_scan(user, drow)
         and (drow.get("scan_type") or "org") == scan_type
         and (drow.get("scan_mode") or "standard") == scan_mode
+        and (drow.get("left_out") or "") == ",".join(off)
     ):  # the same job already running: join it
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     scan_id = uuid.uuid4().hex[:10]
@@ -1060,6 +1086,7 @@ def start(
         scan_mode=scan_mode,
         config_version=json.dumps(web_settings) if web_settings else "",
         source_id=matched["id"] if matched else "",
+        left_out=",".join(off),
         matched_source=matched["name"] if matched else "",
     )
     storage.audit(
@@ -1149,9 +1176,22 @@ def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
     return storage.get_source(sid), {}
 
 
-def _launch_saved(user: dict, src: dict, scan_mode: str, idem: str):
+def _left_out(kind: str, scoped: str, chosen: list[str]) -> list[str]:
+    """The checks this person switched off on the start screen. A request without the choice runs every check."""
+    from . import scope
+
+    if not scoped:
+        return []
     try:
-        ids = launch(user, [src], mode=_source_mode({"scan_mode": scan_mode, "confirm_deep": "on"}), idem=idem)
+        return scope.left_out(kind, chosen)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+def _launch_saved(user: dict, src: dict, scan_mode: str, idem: str, left_out=()):
+    run_mode = _source_mode({"scan_mode": scan_mode, "confirm_deep": "on"})
+    try:
+        ids = launch(user, [src], mode=run_mode, idem=idem, left_out=left_out)
     except RunRefused as e:
         _refused(e)
     return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
@@ -1184,6 +1224,13 @@ def _done(scan_id, request: Request):
     return row
 
 
+def plain_words() -> dict:
+    """The plain wording of every check (plain.yaml), for the live list while a scan runs."""
+    from . import findings
+
+    return findings.words()["rules"]
+
+
 def _targets(row):
     return {
         "repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
@@ -1209,6 +1256,7 @@ def view(request: Request, scan_id: str):
             percent=progress_pct(row),
             steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))),
             targets=_targets(row),
+            gaps={k: {"gap": v["gap"], "maybe": (v.get("maybe") or {}).get("gap")} for k, v in plain_words().items()},
         )
     u = _user(request)
     r = _reviewed(row)
@@ -1221,8 +1269,30 @@ def view(request: Request, scan_id: str):
             auth_mode=AUTH_MODE,
             expand=request.query_params.get("matches"),
             rows_to_fix=_rows_to_fix(u, scan_id),
+            pictures=storage.pictures_list(scan_id),
         )
     )
+
+
+@app.get("/scan/{scan_id}/finding/{rule_id}", response_class=HTMLResponse)
+def finding(request: Request, scan_id: str, rule_id: str):
+    """One finding on its own page: what was seen, what the law asks, how to fix it and how to check it by hand."""
+    row = _done(scan_id, request)
+    u = _user(request)
+    html = render_finding(
+        _reviewed(row),
+        scan_id,
+        rule_id,
+        env.filters["shown_target"](row["label"]).removeprefix("https://").rstrip("/") or "Report",
+        rows_to_fix=_rows_to_fix(u, scan_id),
+        pictures=storage.pictures_list(scan_id),
+        user=u,
+        can=lambda p: auth.can(u, p),
+        auth_mode=AUTH_MODE,
+    )
+    if html is None:  # fixed, dismissed or never found: the summary says so
+        return RedirectResponse(f"/scan/{scan_id}", status_code=303)
+    return HTMLResponse(html)
 
 
 def _rows_to_fix(user, scan_id: str) -> dict:
@@ -1236,6 +1306,16 @@ def _rows_to_fix(user, scan_id: str) -> dict:
         "consent": [x for x in rows if x["check"] == "DB-CON-001"],
         "until": datetime.fromtimestamp(until).strftime("%d %b %Y"),
     }
+
+
+@app.get("/scan/{scan_id}/picture/{key}")
+def scan_picture(request: Request, scan_id: str, key: str):
+    """A masked picture of a public page, for whoever may see the scan."""
+    _done(scan_id, request)
+    jpeg = storage.picture_get(scan_id, key)
+    if not jpeg:
+        raise HTTPException(404, "No picture is kept for this scan")
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.post("/scan/{scan_id}/share")
@@ -2154,15 +2234,18 @@ def _today_start():
     return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
-def launch(user, sources, kind="run", parent=None, mode=None, idem=""):
+def launch(user, sources, kind="run", parent=None, mode=None, idem="", left_out=()):
     """Validate every target first, then queue. All-or-nothing (AC-08), duplicate-safe and limited (AC-09)."""
     for s in sources:
         _check_run(user, s)
 
-    def joinable(s):  # a run of the same source in the same mode already going: join it, never mix modes
+    off = ",".join(left_out or ())
+
+    def joinable(s):  # a run of the same source with the same mode and checks already going: join it, never mix
         dup = storage.running_scan(s["id"])
         row = storage.get_scan(dup) if dup else None
-        return dup if row and (row.get("scan_mode") or "standard") == modes_normalise(mode) else None
+        same = row and (row.get("scan_mode") or "standard") == modes_normalise(mode)
+        return dup if same and (row.get("left_out") or "") == off else None
 
     fresh = [s for s in sources if not joinable(s)]
     if MAX_PER_DAY and storage.scans_since(_today_start()) + len(fresh) > MAX_PER_DAY:
@@ -2187,6 +2270,7 @@ def launch(user, sources, kind="run", parent=None, mode=None, idem=""):
             initiator=user["name"],
             config_version=s["version"],
             scan_mode=modes_normalise(mode),
+            left_out=off,
             idem=idem,
         )
         storage.audit(
@@ -2631,6 +2715,8 @@ async def source_run(request: Request, sid: str):
 @app.post("/scan/{scan_id}/{kind}")
 def rerun(request: Request, scan_id: str, kind: str):
     """Rescan a finished run or retry a failed one; the new run links to the original (AC-09)."""
+    from . import scope
+
     if kind not in ("rescan", "retry"):
         raise HTTPException(404)
     row = _scan(request, scan_id)
@@ -2642,7 +2728,8 @@ def rerun(request: Request, scan_id: str, kind: str):
     mode = row.get("scan_mode") or "standard"
     if row.get("source_id"):
         try:
-            ids = launch(user, [storage.get_source(row["source_id"])], kind, parent=scan_id, mode=mode)
+            src = storage.get_source(row["source_id"])
+            ids = launch(user, [src], kind, parent=scan_id, mode=mode, left_out=scope.parse(row.get("left_out")))
         except RunRefused as e:
             _refused(e)
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
@@ -2661,6 +2748,7 @@ def rerun(request: Request, scan_id: str, kind: str):
         and auth.can_view_scan(user, active)
         and (active.get("scan_mode") or "standard") == mode
         and (active.get("scan_type") or "org") == ("public" if public else "org")
+        and (active.get("left_out") or "") == (row.get("left_out") or "")
     ):
         return RedirectResponse(f"/scan/{dup}", status_code=303)
     new = uuid.uuid4().hex[:10]
@@ -2676,6 +2764,7 @@ def rerun(request: Request, scan_id: str, kind: str):
         config_version=row.get("config_version") or "",
         scan_type="public" if public else "org",
         scan_mode=mode,
+        left_out=row.get("left_out") or "",
     )
     storage.audit(user["name"], "scan.start", row["label"], f"{kind} · parent {scan_id}")
     try:

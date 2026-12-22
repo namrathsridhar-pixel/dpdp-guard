@@ -32,6 +32,9 @@ is shown as **Not checked**, never counted as a pass.
   saves, and reports that refusing takes two clicks. A panel it cannot read is left alone and needs review.
 - **Open-ended lists** ("examples of data that might be collected") need review; they never fail. How long cookies last is
   advice only: the Act and Rules do not ask a notice to say it.
+- **Pictures** show public pages as a first-time visitor sees them. Email addresses, long numbers and PANs are masked;
+  names and faces that a site publishes on those pages are not. A PDF notice has no picture. A picture is an aid: no check
+  is decided from it.
 - **PDF notices:** read locally, up to 60 pages and 10 MiB. Image-only, encrypted or malformed PDFs are reported as
   unreadable, with a reason; there is no OCR.
 - **Form fields** are matched to the types below by autocomplete token, name or label. This is an inventory: it does not

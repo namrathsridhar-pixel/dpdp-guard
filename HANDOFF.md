@@ -3,7 +3,28 @@
 The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
 them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
 
-## Handover: personal-data detection, branch `feat/pii-complete` (pushed, not merged)
+## Handover: simple screens, branches `fix/website-policy-reading` and `feat/simple-screens`
+
+`feat/simple-screens` is built on `fix/website-policy-reading`; both start from `main` at `3efa620`. The full list is in
+`CHANGELOG.md` under Unreleased.
+
+| Part | Where |
+|---|---|
+| Plain words for every check, and the questions on the start screen | `plain.yaml` (a test requires an entry for every counted check) |
+| Summary and finding pages | `findings.py`, `templates/_summary.html`, `templates/finding.html`, `/scan/{id}/finding/{rule}` |
+| What to check | `scope.py`, column `scans.left_out`, `meta.left_out` in the report |
+| Page pictures | `Collector._take` and `PREPARE_PICTURE_JS` in `scanners/website.py`, table `page_pictures`, `/scan/{id}/picture/{key}` |
+
+Rules for the next change: `findings.py` never judges, it only words what the checks decided; a Needs review result uses
+the `maybe` or `by` words, never a clear failure; a picture is taken only after `_prepare` succeeded, and never enters
+the report dictionary.
+
+### Decisions for the owner
+1. An earlier security decision kept screenshots off. Masked pictures of public pages are now on by default. Names and
+   faces that a site itself publishes are not masked. Set `DPDP_PAGE_PICTURES=0` where that is not wanted.
+2. The wording to copy in `plain.yaml` is a draft. Have counsel read it once.
+
+## Handover: personal-data detection, branch `feat/pii-complete` (in `main` since 22 Dec 2026)
 
 Built from `DPDP-PII-detection-brief.md`, parts A to G and I, one commit each. Part H (optional local AI) is not built: it
 needs the owner's approval for a model download. The full list is in `CHANGELOG.md` under Unreleased.

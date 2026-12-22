@@ -435,6 +435,47 @@ INLINE_NOTICE_JS = r"""(heads) => [...document.querySelectorAll('section,aside,d
 }).map(el => (el.innerText || '').slice(0, 20000)).slice(0, 2)"""
 
 
+# ---------------------------------------------------------------- pictures of the public pages
+# A picture is taken only of a public page as a first-time visitor sees it, after the page was read. Before it, every
+# email address, long number and PAN in the text is masked and every form field is emptied, so none can be in a picture.
+PREPARE_PICTURE_JS = r"""(keepFixed) => {
+  document.documentElement.style.scrollBehavior = 'auto';
+  const mask = t => t.replace(/([\w])[\w.+-]*@([\w-]+\.[\w.-]+)/g, '$1…@$2').replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, '••••••••••')
+    .replace(/\+?\d[\d ()-]{7,}\d/g, m => m.replace(/\D/g, '').length < 10 ? m : m.replace(/\d(?=(?:\D*\d){2})/g, '•'));
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { const t = mask(n.data); if (t !== n.data) n.data = t; }
+  for (const e of document.querySelectorAll('input,textarea,select')) {
+    if (['checkbox', 'radio', 'submit', 'button'].includes(e.type)) continue;
+    e.value = ''; e.placeholder = mask(e.placeholder || '');
+  }
+  if (!keepFixed) for (const e of document.querySelectorAll('body *')) {
+    if (['fixed', 'sticky'].includes(getComputedStyle(e).position)) e.style.visibility = 'hidden';
+  }
+}"""
+# The smallest visible element that holds the words (or matches the selector), marked and scrolled into view.
+PLACE_PICTURE_JS = r"""([words, selector, mark]) => {
+  const norm = t => t.replace(/\s+/g, ' ').trim().toLowerCase(), want = norm(words || '');
+  let best = null;
+  for (const e of document.querySelectorAll(selector || 'body *')) {
+    if (!selector && (!norm(e.textContent || '').includes(want) || e.matches('script,style,noscript,title'))) continue;
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (r.width < 40 || r.height < 8 || s.visibility === 'hidden' || s.display === 'none') continue;
+    if (!best || r.width * r.height <= best.a) best = {e, a: r.width * r.height};
+    if (selector) break;
+  }
+  if (!best) return null;
+  let e = best.e;
+  while (!selector && getComputedStyle(e).display.startsWith('inline') && e.parentElement) e = e.parentElement;
+  if (mark) { e.style.background = '#fde68a'; e.style.color = '#1f2937'; }
+  window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + scrollY - 90));
+  const r = e.getBoundingClientRect();
+  return {x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight};
+}"""
+READING_WIDTH = 760  # window width for a picture of a passage in a notice
+MASKED_IN_PICTURE = r"\S*@\S*|\+?\d[\d ()-]{7,}\d|\b[A-Z]{5}\d{4}[A-Z]\b"  # what PREPARE_PICTURE_JS hides
+PICTURE_MAX = 300_000  # bytes for one picture; a larger one is not kept
+
+
 # ---------------------------------------------------------------- PDF notices (spec WEB-05)
 PDF_MAX_BYTES = 10 * 1024 * 1024
 PDF_MAX_PAGES = 60
@@ -501,9 +542,11 @@ FIND_WITHDRAW_JS = """(labels) => {
 class Collector:
     """Visit a website with Chromium and collect the observations the rules need."""
 
-    def __init__(self, url, settings=None, progress=lambda m: None):
+    def __init__(self, url, settings=None, progress=lambda m: None, picture=None):
         self.cfg, self.cfg1, self.lim = rulepack.load()["website"], rulepack.load()["website_v1"], limits()
         s = settings or {}
+        self.cookie_choices = s.get("cookie_choices", True)  # False: every check that needs them was left out
+        self.picture, self.pictured = picture, set()  # callback for pictures of public pages; None: none are taken
         self.page_limit = max(1, min(int(s.get("page_limit") or self.lim["default_pages"]), self.lim["page_cap"]))
         self.run_accept = bool(s.get("accept_journey"))
         self.run_prefs = s.get("preferences_journey", True) is not False
@@ -617,7 +660,8 @@ class Collector:
             # The site's own pictures, video and fonts carry no consent or tracking evidence and only slow the
             # crawl, so they are recorded and then not downloaded. Other hosts load as before: whether a known
             # service "loaded" or "was requested" is evidence.
-            if req.resource_type in SKIPPED_MEDIA and rec["requests"][-1]["host"] in self.approved:
+            wanted = rec.get("media") and req.resource_type in ("image", "font")  # the first page's picture
+            if req.resource_type in SKIPPED_MEDIA and rec["requests"][-1]["host"] in self.approved and not wanted:
                 return route.abort()
             return route.continue_()
 
@@ -864,6 +908,79 @@ class Collector:
             return "not a web page"
         return None
 
+    # ----- pictures of public pages
+    def _take(self, page, key, url, words="", selector="", mark=True, height=330):
+        """One picture, once per key. A picture is an extra: any problem leaves it out and never touches the scan."""
+        if not self.picture or key in self.pictured or time.monotonic() > self.deadline - self.reserve_s:
+            return
+        try:
+            clip = None
+            if words or selector:
+                # the page is masked by now, so look for the longest part of the passage that has nothing to mask
+                part = max(re.split(MASKED_IN_PICTURE, words), key=len).strip()
+                r = page.evaluate(PLACE_PICTURE_JS, [part[:70], selector, mark])
+                if not r:
+                    return
+                x = max(0, min(r["x"] - 24, r["vw"] - 480))
+                y = max(0, r["y"] - 20)
+                clip = {
+                    "x": x,
+                    "y": y,
+                    "width": min(r["vw"] - x, max(640, min(r["w"] + 48, 1280))),
+                    "height": max(120, min(max(height, r["h"] + 40 if selector else 0), 560, r["vh"] - y)),
+                }
+            jpeg = page.screenshot(
+                type="jpeg", quality=68, timeout=4000, animations="disabled", **({"clip": clip} if clip else {})
+            )
+            if len(jpeg) <= PICTURE_MAX:
+                self.pictured.add(key)
+                self.picture({"key": key, "page": safe_url(url), "jpeg": jpeg})
+        except Exception:
+            return
+
+    def _prepare(self, page, keep_fixed=False) -> bool:
+        try:
+            page.evaluate(PREPARE_PICTURE_JS, keep_fixed)
+            return True
+        except Exception:
+            return False  # not masked: no picture
+
+    def _picture_start(self, page, start, banner):
+        """The page as a first-time visitor sees it, and the cookie banner."""
+        if self.picture and self._prepare(page, keep_fixed=True):
+            self._take(page, "home", start["url"])
+            if banner and banner["location"] == "main":
+                self._take(page, "banner", start["url"], selector="[data-dpdp-banner]", mark=False)
+            self._picture_form(page, start)
+
+    def _picture_page(self, page, o):
+        """A notice page: the passages the checks are about. A page with a form that asks for personal data: the form."""
+        if not self.picture:
+            return
+        words = (o.get("link_text", "") + " " + o["path"] + " " + (o.get("title") or "")).lower()
+        notice = any(k in words for k in [*self.cfg1["notice_link"], *self.cfg1["notice_heading"]])
+        form = any(f.get("fields") for f in o.get("forms", []))
+        if not (notice and "top" not in self.pictured) and not form:
+            return
+        if self._prepare(page):
+            if notice:
+                self._take(page, "top", o["url"], selector="h1,h2,main,body", mark=False)
+                try:  # a narrower window wraps the text, so a whole sentence fits in a picture and stays readable
+                    page.set_viewport_size({"width": READING_WIDTH, "height": 800})
+                    for key, sentence in website_rules.passages(o["text"]).items():
+                        self._take(page, key, o["url"], words=sentence)
+                finally:
+                    page.set_viewport_size({"width": 1280, "height": 800})
+            self._picture_form(page, o)
+
+    def _picture_form(self, page, o):
+        for n, f in enumerate(o.get("forms", [])):
+            if f.get("fields"):
+                key = "form" if "form" not in self.pictured else "form2"
+                page.evaluate("n => document.forms[n] && document.forms[n].setAttribute('data-dpdp-form', '1')", n)
+                self._take(page, key, o["url"], selector="[data-dpdp-form]", mark=False, height=380)
+                return
+
     # ----- run
     def run(self, browser):
         """Run the crawl and journeys in the given browser and return the observations."""
@@ -873,7 +990,9 @@ class Collector:
         ctx, rec = self._context(browser, "before_choice")
         try:
             page = ctx.new_page()
+            rec["media"] = bool(self.picture)
             start = self._visit(page, self.url, rec, "start")
+            rec["media"] = False
             self.obs["scope"]["attempted"] = 1
             self.obs["start"] = {k: start.get(k) for k in ("url", "ok", "status", "error", "error_kind")}
             self.obs["start"]["https"] = bool(start.get("https"))
@@ -888,6 +1007,7 @@ class Collector:
                 "location": banner["location"] if banner else None,
                 "buttons": banner["buttons"][:10] if banner else [],
             }
+            self._picture_start(page, start, banner)
             # discovery: rendered links, then bounded sitemap traversal
             seen, queue = {safe_url(start["url"])}, []
 
@@ -942,6 +1062,7 @@ class Collector:
                 self.obs["scope"]["attempted"] += 1
                 o["depth"] = link.get("depth", 1)
                 if o["ok"]:
+                    self._picture_page(page, o)
                     n_before = len(queue)
                     for l2 in o.get("links", []):
                         offer(l2["href"], l2["text"], "link", o["depth"] + 1)
@@ -977,7 +1098,10 @@ class Collector:
         sc["inspected"] = sum(p["ok"] for p in self.obs["pages"])
         sc["failed"] = sum(not p["ok"] for p in self.obs["pages"])
         self._notices()
-        if banner:
+        if banner and not self.cookie_choices:
+            for j in ("reject", "accept", "preferences"):
+                self.obs["journeys"][j] = {"state": "not_run", "reason": "Left out by you before the scan"}
+        elif banner:
             self._consent_journey(browser, "reject", cfg1["reject_labels"])
             if self.run_accept:
                 self._consent_journey(browser, "accept", cfg1["accept_labels"])
@@ -1426,11 +1550,13 @@ def persistable(obs: dict) -> dict:
     return {**out, "pages": pages, "notice_docs": notices}
 
 
-def scan_website(url: str, progress=lambda m: None, settings: dict | None = None) -> dict:
-    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section."""
+def scan_website(url: str, progress=lambda m: None, settings: dict | None = None, picture=None) -> dict:
+    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section.
+
+    picture: optional callback that receives {key, page, jpeg} for a few public pages. They are never in the result."""
     from playwright.sync_api import sync_playwright
 
-    col = Collector(url, settings, progress)
+    col = Collector(url, settings, progress, picture)
     with sync_playwright() as p:
         browser = _launch(p, demo=col.demo)
         try:

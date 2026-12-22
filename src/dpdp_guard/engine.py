@@ -99,6 +99,8 @@ def _checks(results, rules, findings, muted):
                 outcome = "Not Tested"
             if outcome == "Not Applicable" and res.get("inapplicable_reasons", {}).get(rid):
                 evidence = [res["inapplicable_reasons"][rid]]  # e.g. a library: consent and rights belong to its users
+            if rid in res.get("left_out", ()):
+                outcome, evidence = "Not Tested", ["Left out by you before the scan. Not checked."]
             if not evidence:
                 if rid == "CODE-SEC-003":
                     evidence = ["Gitleaks did not return a usable result."]

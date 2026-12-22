@@ -56,7 +56,13 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 
 ## Run a scan
 
-In **New scan**, choose **Website**, **Code repository**, **Database** or **Saved source**.
+On **Scans**, choose **Website**, **Code repository**, **Database** or **Saved source**, and type the address.
+
+**What we will check** lists the checks as plain questions. Everything is on; switch off a question, or open it and
+untick single checks. What you switch off appears in the report as "Left out by you", never as passed, and counts as not
+checked in DPDP readiness until the next full scan. "Cookies only" and "Privacy notice only" are quick choices.
+
+Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
@@ -70,11 +76,21 @@ In **New scan**, choose **Website**, **Code repository**, **Database** or **Save
 | Website and code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
 | Database | **Schema only** (names and types, under a minute), **Standard** (samples columns that look personal, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
 
-"What this scan reads, and what it never does" shows the plan before anything runs. While it runs, a live page shows
-each stage, what is happening and the issues found so far. When a time limit is reached, the report lists what was not
+"What this scan can and cannot see" shows the plan before anything runs. While it runs, a live page shows the current
+step and the gaps found so far. When a time limit is reached, the report lists what was not
 reached as Not checked: missing evidence is never a pass.
 
 ## Read a report
+
+A report opens on **Summary**: how many gaps, in plain words, and what to do first.
+
+- **Gap to fix** means the scan saw clear evidence. **Possible gap** means a person should look once.
+- Open a gap to see, side by side, **what was found** (a picture of the page, the file and line, or the table and
+  column) and **what the law asks** (the official words, with a link to that page of the Gazette). Below: why it
+  matters, how to fix it with wording to copy, and how to check it yourself.
+- **What is in place**, **Not checked** and **Good to have** complete the picture.
+
+**All checks** holds the full detail for a compliance team:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
   tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
@@ -224,7 +240,10 @@ python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
 - Private-repository tokens are used once to download the code and never stored, unless an Admin saves one on a
   source, where it is sealed like a password.
 - Clones are deleted after each scan. Code is never run.
-- Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings, field values
-  or screenshots.
+- Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings or field
+  values.
+- Pictures of public pages are kept beside a website scan for its latest 3 scans. Email addresses, long numbers and PANs
+  are masked and form fields emptied before the picture is taken. They open only for people who may see the scan and are
+  never in a report file or export. `DPDP_PAGE_PICTURES=0` turns them off and deletes them.
 - Database scans connect only to allowed hosts, prove the session is read-only first, and keep counts, never values.
 - Identifier values are masked in every output and export.

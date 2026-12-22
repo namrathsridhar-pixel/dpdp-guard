@@ -64,8 +64,8 @@ and marks what it did not reach as Not checked.
 | Privacy notice | Reads the notice (HTML or PDF) for what Rule 3 and the Act require: data and purpose, withdrawal, rights, complaint to the Board, grievance and contact, language | WEB-NOT-001 to 014, WEB-DPO-001, WEB-GRV-001, WEB-DPR-004 |
 | Security basics | HTTPS on the landing page and personal-data forms; security headers | WEB-SEC-001, WEB-SEC-002 |
 
-Kept: service and cookie names, page links, field types, counts. Never kept: cookie values, typed values, query strings,
-page content. A website alone tests 4 areas: privacy notice, consent, security, user rights and grievance.
+Kept: service and cookie names, page links, field types, counts, and a few masked pictures of the public pages a finding is
+about. Never kept: cookie values, typed values, query strings, page text. A website alone tests 4 areas: privacy notice, consent, security, user rights and grievance.
 
 ## 5. Code repository scan
 
@@ -143,6 +143,7 @@ An honest **No** fails that check; **Not sure** or no answer needs review.
 | Level | Rule |
 |---|---|
 | Each check | **Passed** ran and found no problem (a lead, not proof) · **Failed** clear evidence of a problem · **Needs review** a person must decide · **Not checked** could not run, never counted as passed |
+| Summary | The same results in plain words (`plain.yaml`): "gap to fix" for Failed, "possible gap" for Needs review; checks you switched off are listed as left out by you |
 | Each area | Takes the worst result of its checks: Not met, Needs review, Met, or Not checked |
 | Each scan | Counted out of the areas that scan tests, for example "Not met in 2 of the 4 areas this scan tests"; the other areas are named, with where they are tested |
 | Headline | Issues to fix by severity, and how many checks gave a clear result |

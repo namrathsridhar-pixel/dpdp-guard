@@ -1,0 +1,293 @@
+"""One finding in plain words: the Summary of a report and the page of each finding.
+
+Everything here is chosen from what the scan already stored: the result of each check, its evidence (names, places and
+counts, never a value), the wording in plain.yaml and the law as quoted in the rule pack. Nothing is judged again, so
+the Summary can never disagree with the detailed report.
+"""
+
+from __future__ import annotations
+
+import re
+import textwrap
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from . import criteria, rulepack
+
+KIND = {"website": "website", "code": "code", "database": "database"}
+# What each kind of scan can never see, for the "Not checked" list.
+BLIND = {
+    "website": ["Pages behind a login", "What happens to data after a form is sent"],
+    "code": ["What your running systems really hold", "Settings kept outside this repository"],
+    "database": ["Tables the scanning user cannot open", "Who can open the database, and backups"],
+}
+HIDDEN = "Email addresses and long numbers are hidden."
+NOTES = {  # what a picture shows, under it
+    "home": f"The first view of the website. {HIDDEN}",
+    "banner": "The cookie banner a first-time visitor saw.",
+    "form": f"The form, before anything was typed. {HIDDEN}",
+    "form2": f"The form, before anything was typed. {HIDDEN}",
+    "top": f"The start of the notice. {HIDDEN}",
+    "data": f"The closest passage in the notice, highlighted by us. {HIDDEN}",
+    "rights": f"The closest passage in the notice, highlighted by us. {HIDDEN}",
+    "withdraw": f"The closest passage in the notice, highlighted by us. {HIDDEN}",
+    "contact": f"The closest passage in the notice, highlighted by us. {HIDDEN}",
+}
+LOOKS = {"no_phrase_match", "right_not_matched", "no_notice_at_collection"}  # nothing was found
+UNCLEAR = {"statement_without_route", "board_named_only", "right_without_route"}  # it is there, but not how to use it
+
+
+@lru_cache(maxsize=1)
+def words() -> dict:
+    """plain.yaml: the wording of every check."""
+    return yaml.safe_load((Path(__file__).parent / "plain.yaml").read_text(encoding="utf-8"))
+
+
+def law(rule_id: str, refs=()) -> dict | None:
+    """The one provision to show beside a finding: its name, the official words and the page of the Gazette PDF."""
+    from .report import cite
+
+    rp = rulepack.load()
+    duties = {o["id"]: o for o in rp["obligations"]}
+    rule = rp["rules"].get(rule_id) or {}
+    refs = list(rule.get("ref") or refs)
+    lead = (words()["rules"].get(rule_id) or {}).get("duty")  # the closest of the check's duties, when it has several
+    for oid in [*([lead] if lead else []), *(rule.get("obligations") or [])]:
+        o = duties.get(oid) or {}
+        if o.get("quote"):
+            ref = o["source"].rsplit(", ", 1)[1]  # "DPDP Rules 2025, …, Rule 3(b)": the provision the quote is from
+            return _law(cite([ref])[0], o["quote"], o.get("effective"), [r for r in refs if r != ref])
+    for ref in refs:
+        o = next((d for d in rp["obligations"] if d["source"].rsplit(", ", 1)[1].startswith(ref)), None)
+        c = cite([ref])[0]
+        if o or c["url"]:
+            return _law(c, (o or {}).get("quote", ""), (o or {}).get("effective"), [r for r in refs if r != ref])
+    return None
+
+
+def _law(c, quote, effective, also):
+    name = c["label"].replace("Act Section", "Section").replace("Rules, Rule", "Rule")
+    return {
+        "name": name,
+        "short": re.sub(r"\(.*", "", name),
+        "doc": c["doc"],
+        "quote": textwrap.shorten(quote, 640, placeholder=" …"),
+        "url": c["url"],
+        "page": c["page"],
+        "applies": f"{date.fromisoformat(str(effective)):%d %B %Y}".lstrip("0") if effective else "",
+        "also": also,
+    }
+
+
+def _website(report, rid):
+    """The instances of one website check that need work, worst first."""
+    xs = (((report.get("website") or {}).get("rules") or {}).get(rid) or {}).get("instances") or []
+    return [i for o in ("Failed", "Needs Review") for i in xs if i["outcome"] == o]
+
+
+def _copy(rid, reasons, state):
+    """The words for this result. A result the scan could not settle never uses the words of a clear failure."""
+    w = words()["rules"].get(rid) or {}
+    by = w.get("by") or {}
+    reason = next((r for r in by if r in reasons), "")  # the order in plain.yaml says which reason leads
+    unsure = (w.get("maybe") or {}) if state == "review" else {}
+    return {**w, **unsure, **(by.get(reason) or {})}, reason
+
+
+def _picture(shows, pages, pictures):
+    """The best picture for a finding: the form of the page it is about, else the first passage that was found."""
+    for key in shows or []:
+        for k in ("form", "form2") if key == "form" else (key,):
+            if k in pictures and (key != "form" or not pages or pictures[k] in pages):
+                return {"key": k, "page": pictures[k], "note": NOTES.get(k, NOTES["top"])}
+    return None
+
+
+def _evidence(report, item, instances, pictures, copy, rows, columns):
+    """What the finding rests on, in the shape that suits the kind of scan."""
+    rid, section = item["rule_id"], item["section"]
+    if section == "website":
+        pages = [p for p in dict.fromkeys(i.get("page") for i in instances) if p]
+        return {
+            "kind": "website",
+            "picture": _picture(copy.get("shows"), pages if rid in ("WEB-NOT-013", "WEB-CON-003") else [], pictures),
+            "facts": list(dict.fromkeys(i["observed"] for i in instances))[:4],
+            "pages": pages[:4],
+        }
+    found = [f["evidence"] for f in report.get("findings") or [] if f.get("rule_id") == rid]
+    if section == "database":
+        places = [w for e in found for w in (e.get("where") if isinstance(e.get("where"), list) else [])]
+        places = list(dict.fromkeys(places or [x for e in found if (x := _place(e))]))
+        return {
+            "kind": "database",
+            "columns": [{"place": p, **columns.get(p, {}), "rows": (rows or {}).get(p)} for p in places[:8]],
+            "more": max(0, len(places) - 8),
+            # the count of each column says it already, when there is one
+            "facts": []
+            if any(columns.get(p, {}).get("count") for p in places)
+            else list(dict.fromkeys(e["how_much"] for e in found if e.get("how_much")))[:3],
+        }
+    if section == "code":
+        return {"kind": "code", "places": found[:5], "more": max(0, len(found) - 5), "facts": []}
+    return {"kind": "text", "facts": list(item.get("evidence") or [])[:6]}
+
+
+def _place(e):
+    return f"{e['table']}.{e['column']}" if e.get("table") and e.get("column") else e.get("table") or ""
+
+
+def _columns(report):
+    """{table.column: what it holds, needs and showed} from the Personal data view."""
+    if not (report.get("inventory") or {}).get("database"):
+        return {}
+    from .report import personal_data_view
+
+    return {
+        f"{t['name']}.{c['name']}": {
+            "label": c["label"],
+            "count": c["exact"] or c["rows"],
+            "required": c["required"],
+            "observed": c["protection"],
+            "state": c["state"],
+        }
+        for t in personal_data_view(report)["tables"]
+        for c in t["columns"]
+    }
+
+
+def _tag(item, reasons):
+    if item["state"] == "fix":
+        return {
+            "text": "To fix" if item["severity"] not in ("CRITICAL", "BLOCKER") else "Critical: fix first",
+            "tone": "bad",
+        }
+    if UNCLEAR & set(reasons):
+        return {"text": "Unclear: please confirm", "tone": "warn"}
+    if LOOKS & set(reasons):
+        return {"text": "Not found: please confirm", "tone": "warn"}
+    return {"text": "Please confirm", "tone": "warn"}
+
+
+def _plural(n, one, many=None):
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+SPOKEN = {  # the 10 areas, as said in a headline
+    "Privacy notice": "the privacy notice",
+    "Consent and lawful use": "consent",
+    "User rights and grievance": "people's rights",
+    "Security safeguards": "security",
+    "Retention and deletion": "deleting old data",
+    "Children's data": "children's data",
+    "Personal data inventory": "your data register",
+    "Sharing, vendors and transfers": "sharing with vendors",
+}
+
+
+def _headline(items, areas, ran):
+    """One line a manager can repeat. "Gap" only for clear evidence; anything the scan cannot settle is "possible"."""
+    fix = sum(i["state"] == "fix" for i in items)
+    ask = len(items) - fix
+    if not items:
+        if not ran:
+            return "Nothing could be checked", "The scan did not finish, so this means nothing. Please run it again."
+        return "No gaps found in the checks that ran", (
+            "This is not proof that everything is in order: a scan sees only part of the picture."
+        )
+    where = " in " + " and ".join(SPOKEN.get(a, a.lower()) for a in areas) if 0 < len(areas) <= 2 else ""
+    if fix and ask:
+        return f"{_plural(fix, 'gap')} to fix, {ask} possible", (
+            f"The scan saw clear evidence for {fix}. A person should confirm the other {ask if ask > 1 else 'one'}."
+        )
+    if fix:
+        return f"{_plural(fix, 'gap')} to fix{where}", "The scan saw clear evidence for each one."
+    return f"{_plural(ask, 'possible gap')}{where}", (
+        "The scan cannot be sure on its own. Each one shows what it saw, so a person can confirm it quickly."
+    )
+
+
+def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | None = None) -> dict | None:
+    """The Summary of a report. None for a report made with an older rule pack: it is shown as scanned, not re-judged.
+
+    pictures: {key: page} kept for this scan. rows: {table.column: rows to fix} the reader may see."""
+    if pts.get("legacy"):
+        return None
+    copy_all, columns = words(), _columns(report)
+    labels = {c["key"]: c["label"] for c in pts["criteria"]["criteria"]}
+    items = []
+    open_ = [x for x in pts["todo"] if x["state"] in ("fix", "review")]
+    # A policy question nobody has answered is not something this scan saw: one line links to the profile instead.
+    unanswered = [x for x in open_ if x["rule_id"].startswith("POL-") and x["state"] == "review"]
+    for i in sorted((x for x in open_ if x not in unanswered), key=lambda x: x["state"] != "fix"):
+        rid = i["rule_id"]
+        instances = _website(report, rid) if i["section"] == "website" else []
+        reasons = [x["reason"] for x in instances]
+        copy, reason = _copy(rid, reasons, i["state"])
+        lead = [x for x in instances if x["reason"] == reason] or instances
+        kind = i["section"] if i["section"] in KIND else "register"
+        items.append(
+            {
+                "n": len(items) + 1,
+                "rule_id": rid,
+                "state": i["state"],
+                "severity": i["severity"],
+                "section": i["section"],
+                "tag": _tag(i, reasons),
+                "gap": copy.get("gap") or i["issue"],
+                "say": copy.get("say") or i["issue"],
+                "why": copy.get("why") or i["reason"],
+                "fix": copy.get("fix") or i["remediation"],
+                "wording": copy.get("wording") or "",
+                "steps": copy.get("steps") or copy_all["steps"][kind],
+                "law": law(rid, i["ref"]),
+                "area": labels.get(criteria.criterion_of(rid), ""),
+                "evidence": _evidence(report, i, lead, pictures or {}, copy, rows, columns),
+                "limits": list(dict.fromkeys(x["limitation"] for x in lead if x.get("limitation")))[:2],
+            }
+        )
+    text = lambda rid, field, default: (copy_all["rules"].get(rid) or {}).get(field) or default
+    kinds = [
+        k for k, x in (("website", "website"), ("code", "repo"), ("database", "database")) if report["inventory"].get(x)
+    ]
+    good = [text(i["rule_id"], "good", i["title"]) for i in pts["passed"]]
+    off = set((report.get("meta") or {}).get("left_out") or [])
+    missed = [i["rule_id"] for i in pts["untested"]]
+    unseen = [text(i["rule_id"], "check", i["title"]) for i in pts["untested"] if i["rule_id"] not in off]
+    areas = list(dict.fromkeys(i["area"] for i in items if i["area"]))
+    title, sub = _headline(items, areas, bool(pts["passed"] or items))
+    return {
+        "title": title,
+        "sub": sub,
+        "items": items,
+        "good": list(dict.fromkeys(good)),
+        "unseen": list(dict.fromkeys(unseen)),
+        "left_out": [text(rid, "check", rid) for rid in missed if rid in off],
+        "blind": [x for k in kinds for x in BLIND[k]],
+        "advice": _advice(report),
+        "policy_open": len(unanswered),
+        "kinds": kinds,
+        "areas": areas,
+        "home": "home" in (pictures or {}),
+    }
+
+
+def _advice(report):
+    """Good practice the law does not ask for: shown as an idea, never as a gap."""
+    seen = {
+        (rid, i["reason"]): i
+        for rid, x in ((report.get("website") or {}).get("rules") or {}).items()
+        for i in x.get("instances") or []
+    }
+    out = []
+    if ("WEB-NOT-012", "no_variants") in seen and ("WEB-NOT-001", "notice_linked") in seen:
+        out.append("Offer the notice in the Indian languages your visitors read, with a visible language choice.")
+    if ("WEB-CON-005", "reject_in_two_steps") in seen:
+        out.append("Refusing cookies takes 2 clicks. Make it one, as easy as accepting.")
+    if ("WEB-NOT-008", "cookie_lifetime_not_located") in seen:
+        out.append("Say in the notice how long cookies stay on a visitor's device.")
+    if any(k == ("WEB-NOT-006", "language_read_as_english") for k in seen):
+        out.append("Set the page language, so that screen readers read the notice correctly.")
+    return out

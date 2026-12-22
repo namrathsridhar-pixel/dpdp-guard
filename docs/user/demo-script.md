@@ -104,9 +104,10 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
 0. **Load the demo data first.** On **Data register**, press **Load demo data** (top-right) and choose "Fill only this
    page with the Academy example"; do the same on **Policy profile**. Both start empty, so without this step the steps
    below have nothing to show. Rescan a source afterwards to see its register and questionnaire checks.
-1. Open the latest scan of **Academy database (reporting copy)**. Read the top of the report: areas met, issues to
-   fix, how many checks gave a clear result, and the release gate. Then the **Personal data** tab.
-2. Open the criteria cards: **Consent and lawful use** (DB-CON-001), **Retention and deletion**, **Security safeguards**.
+1. Open the latest scan of **Academy database (reporting copy)**. Read the **Summary**, then open its first gap: the
+   column, what it needs, and the law beside it.
+2. **All checks** shows the areas met, how many checks gave a clear result and the release gate; **Personal data** lists
+   every column. Open the criteria cards: **Consent and lawful use** (DB-CON-001), **Retention and deletion**, **Security safeguards**.
 3. **Data register.** The issued identifiers and device identifiers were found but not declared: use **Declare**.
    Import `data-register.csv` (download the template) to see a bulk update.
 4. **Policy profile.** The task list shows which steps need attention. In **Vendors and transfers**, HelpDesk Cloud

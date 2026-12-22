@@ -7,6 +7,28 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Unreleased] — Simple screens (branch `feat/simple-screens`)
+
+### Added
+- **Summary**, the first tab of every report: how many gaps, what to fix, what is in place, what was not checked, and
+  what is good to have but not asked by the law. "Gap to fix" only on clear evidence; anything else is a "possible gap".
+- **One page per finding** for websites, code, databases and your records: what was seen, the words of the law beside it
+  with a link to the page of the Gazette, why it matters, how to fix it with wording to copy, and how to check it by hand.
+- **Choose what to check** before a scan, in plain questions. What you switch off is reported as "Left out by you", never
+  as passed, and a scan is never compared with one that had a different choice.
+- **Pictures of public pages** beside website findings, with the passage highlighted. Email addresses, long numbers and
+  PANs are masked and form fields emptied before the picture. Kept beside the scan, never in a report or export, for the
+  latest 3 scans of a website. `DPDP_PAGE_PICTURES=0` turns them off and deletes them.
+
+### Changed
+- The start screen asks one question and has one box. Everything else is under More options.
+- The scanning screen shows one large current step and groups the gaps found so far by check.
+- The former Findings tab is now All checks. The 10 areas, the release gate, exports and the PDF are unchanged.
+
+### Fixed
+- Links to the law open the right page for clauses printed after their section starts: Rule 3(c), Rule 14(1)(a) to (5),
+  sections 2(t), 5(3), 6(10) and 8(8) to 8(10) opened one page too early.
+
 ## [Unreleased] — Website reading (branch `fix/website-policy-reading`, rule pack 1.12.0 → 1.13.0)
 
 Found by reading one real notice line by line next to the scan's own result.

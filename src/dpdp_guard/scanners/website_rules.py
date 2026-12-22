@@ -1815,6 +1815,29 @@ class _Eval:
             )
 
 
+def passages(text: str) -> dict[str, str]:
+    """The sentences of a notice that the checks are about, for a picture of each: {rights, contact, withdraw, data}."""
+    e = _Eval({})
+    c = e.c
+    first = lambda xs: next((x for x in xs if len(x) > 3), "")
+    rights = [x for k in ("access", "correction", "erasure") for x in e.right_sentences(k, text)]
+    rights += e.find_all(["your rights"], text)
+    contact = [e.with_route(e.find_all(c[k], text), text) for k in ("grievance", "dpo_role")]
+    write = [
+        x
+        for x in re.split(r"(?<=[.!?।])\s+|\n+", text or "")
+        if re.search(c["request_contact"], x, re.I) and re.search(c["request_intent"], x, re.I) and e.route_near(x, x)
+    ]
+    out = {
+        "data": e.find(c["open_ended_data"], text, regex=True)
+        or first(e.find_all(["data we collect", "information we collect", "we collect"], text)),
+        "rights": first(rights),
+        "withdraw": e.with_route(e.find_all(c["withdrawal"], text), text)[0],
+        "contact": first(write) or next((x for x, route in contact if route), ""),
+    }
+    return {k: v.strip() for k, v in out.items() if v}
+
+
 def _dedupe(services):
     seen, out = set(), []
     for s in services:

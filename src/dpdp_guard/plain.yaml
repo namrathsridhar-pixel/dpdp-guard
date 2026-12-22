@@ -1,0 +1,545 @@
+# Plain wording for the Summary and the page of one finding (findings.py). One entry per check that can need work.
+#   good     what is in place, when the check passes
+#   check    what was not checked, when it could not run
+#   gap      the finding as a short heading
+#   say      the finding in one or two sentences a manager can read out
+#   why      why it matters to the person whose data it is
+#   fix      what to change; wording: text to copy (drafts: the reader's lawyer reviews them)
+#   steps    how to check it by hand, without this product
+#   shows    pictures that can stand beside a website finding, best first (scanners/website.py)
+#   maybe    the words when the scan is not sure (needs review), where `gap` states a clear failure
+#   by       other words for one reason code of the check; the first one listed that was seen leads
+#   duty     the duty whose words to quote, when a check has several
+# Rules: no codes, no score, no penalty amounts, never "compliant". Say "the scan did not find", not "there is no", when
+# the check rests on wording. The law itself is quoted from rulepack/obligations.yaml, never written here.
+
+steps:                       # used when a check has none of its own
+  website: [Open the page named above in a private window, Look for what the finding describes, Ask the page's owner if you are not sure]
+  code: [Open the file and line named above, Check what the code really does with the value, Rescan after the change]
+  database: [Ask the table's owner what the column holds, Look at a few rows with a read-only account, Rescan after the change]
+  register: [Open the data register, Compare it with what the scan found, Save the missing entry]
+
+scope:                       # the start screen: one question per area of checks a person can switch off (scope.py)
+  website:
+    consent: Can people say no to cookies?
+    notice: Does the privacy notice say what it should?
+    rights: Can people use their rights?
+    security: Is the connection secure?
+  repo:
+    security: Is personal data safe in the code?
+    consent: Is consent recorded, and can it be taken back?
+    rights: Can people see, correct and delete their data?
+    children: Are children protected?
+    retention: Is old data deleted?
+    governance: Does data go to other companies?
+  database:
+    security: Can anyone read ID or payment numbers?
+    retention: Is old data deleted on time?
+    consent: Is data used after people say stop?
+    children: Do children's records have a parent's consent?
+    inventory: Is there personal data nobody noticed?
+
+rules:
+  # ------------------------------------------------------------------ website: notice
+  WEB-NOT-001:
+    maybe:
+      gap: Check that people can find the privacy notice
+      say: The scan did not find a readable privacy notice on the pages it could visit.
+    good: A privacy notice is easy to find
+    check: Whether the site has a privacy notice
+    gap: No privacy notice was found
+    say: The site asks people for personal data, but the scan found no privacy notice on the pages it visited.
+    why: People must be told what you collect and why, before or when you ask for it.
+    fix: Publish a privacy notice and link it from every page and every form.
+    steps: [Open the home page in a private window, "Look for a “Privacy” link at the top and bottom of the page", Open a form and look for the same link beside it]
+    shows: [form, home]
+  WEB-NOT-002:
+    good: The notice says what data is collected and why
+    check: Whether the notice lists the data and its purpose
+    gap: The notice does not clearly say what is collected and why
+    say: The scan could not match the personal data you collect to a purpose in the notice.
+    why: People can only agree to something they can see. A notice should list the data item by item, with the purpose.
+    fix: List each item of personal data with the reason you need it.
+    wording: "We collect your [name, email address and mobile number] to [contact you about your request]. We collect [next item] to [its purpose]."
+    steps: [Open the privacy notice, Open each form on the site beside it, Check that every field on a form is named in the notice with a purpose]
+    shows: [data, top]
+    by:
+      data_listed_as_examples:
+        gap: The list of data collected is only “examples”
+        say: The notice gives examples of data that may be collected, not the full list. A reader cannot tell what is really collected.
+        fix: Replace the examples with the full list, and give the purpose of each item.
+      no_match_in_inspected_text:
+        gap: A form asks for something the notice does not name
+        say: The scan found a form field that it could not match to any wording in the privacy notice.
+        fix: Name each form field in the notice, with the reason you need it.
+      generic_category_only:
+        gap: The notice is too general about what a form collects
+        say: "A form asks for specific details. The notice only speaks of personal or contact information in general."
+        fix: Name each form field in the notice, with the reason you need it.
+  WEB-NOT-003:
+    good: The notice explains how to withdraw consent
+    check: Whether the notice explains how to withdraw consent
+    gap: The notice does not say how to withdraw consent
+    say: The scan did not find instructions for taking back consent.
+    why: Taking back consent must be as easy as giving it. People need to know where to do it.
+    fix: Say how to withdraw consent, with a link or an address next to the sentence.
+    wording: "You can withdraw your consent at any time at [link to your privacy settings] or by writing to [your privacy email]."
+    steps: [Open the privacy notice, "Search for “withdraw”", Check that the same sentence or the next one gives a link or an address]
+    shows: [withdraw, rights, top]
+    by:
+      statement_without_route:
+        gap: People can withdraw consent, but the notice does not say how
+        say: The notice says consent can be withdrawn. It gives no link, address or form next to that sentence.
+  WEB-NOT-004:
+    good: Access, correction and deletion are explained
+    check: Whether the notice explains people's rights
+    gap: The notice does not fully explain people's rights
+    say: The scan did not find how a person can see, correct or delete their data.
+    why: People can use these rights only if the notice names them and says how to ask.
+    fix: Name each right and say how to use it.
+    wording: "You can ask to see, correct or delete your personal data. Write to [your privacy email]. We will reply within [your time limit]."
+    steps: [Open the privacy notice, "Search for “rights”, “access”, “correct” and “delete”", Check that each one says how to make the request]
+    shows: [rights, top]
+  WEB-NOT-005:
+    good: The notice explains how to complain to the Data Protection Board
+    check: Whether the notice explains how to complain to the Board
+    gap: No way to complain to the Data Protection Board
+    say: The scan did not find how a person can complain to the Data Protection Board of India.
+    why: People need somewhere to go if you do not resolve their problem.
+    fix: Add how to complain to the Board, below your own contact details.
+    wording: "If we do not resolve your concern, you may complain to the Data Protection Board of India: [the Board's official link]."
+    steps: [Open the privacy notice, "Search for “Board” and “complain”", Check that a working link or address follows]
+    shows: [contact, rights, top]
+    by:
+      board_named_only:
+        gap: The Board is named, but not how to complain to it
+        say: The notice mentions the Data Protection Board. It does not say how a person can complain.
+  WEB-NOT-006:
+    good: The notice is in English or an Indian language in the Eighth Schedule
+    check: The language of the notice
+    gap: The language of the notice could not be confirmed
+    say: The page does not declare a language the scan recognises, and its text was too short to tell.
+    why: People must be able to read the notice in English or a language listed in the Eighth Schedule.
+    fix: Set the page language, and offer the notice in English or an Eighth Schedule language.
+    steps: [Open the privacy notice, Check which language it is written in, Look for a language choice at the top or bottom]
+    shows: [top]
+  WEB-NOT-013:
+    good: Every form page links to the privacy notice
+    check: Whether each form links to the privacy notice
+    gap: A form asks for personal data without a link to the notice
+    say: The scan found a page with a form, but no link to the privacy notice and no short notice beside the form.
+    why: The notice must come with the request for data, not only somewhere else on the site.
+    fix: Put a link to the notice next to the form, with one line on what the data is for.
+    wording: "We use these details only to [purpose]. Read our privacy notice: [link]."
+    steps: [Open the form page, Look for a privacy link next to the form and at the bottom of the page]
+    shows: [form]
+  WEB-DPO-001:
+    good: A privacy contact is published
+    check: Whether a privacy contact is published
+    gap: No clear contact for privacy questions
+    say: The scan did not find who answers questions about personal data, with a way to reach them.
+    why: A person with a question or a problem needs a named place to write to.
+    fix: Publish the name or role of the contact, with an email address or phone number.
+    wording: "Questions about your personal data: [name or role], [your privacy email]."
+    steps: [Open the privacy notice, "Search for “contact”, “officer” and “@”", Check that the address is for privacy questions]
+    shows: [contact, top]
+  WEB-GRV-001:
+    duty: P3
+    good: The notice explains how to raise a grievance
+    check: Whether the notice explains how to raise a grievance
+    gap: No grievance process is described
+    say: The scan did not find how a person can raise a grievance, or when they will get an answer.
+    why: People have a right to an easy way to raise a grievance, and to an answer within 90 days at most.
+    fix: Name the route and the time limit you can keep.
+    wording: "To raise a grievance about your personal data, write to [your grievance email]. We will respond within [your time limit, up to 90 days]."
+    steps: [Open the privacy notice, "Search for “grievance”", Check that a contact and a response time are given]
+    shows: [contact, rights, top]
+  WEB-DPR-004:
+    duty: P4
+    good: The right to nominate is explained
+    check: Whether the notice explains the right to nominate
+    gap: The right to nominate is not mentioned
+    say: The scan did not find that a person can nominate someone to use their rights if they die or can no longer act.
+    why: People can only use a right they know about. This one is specific to India, so notices written for other laws often miss it.
+    fix: Add a sentence to the section on people's rights.
+    wording: "You may nominate another person to exercise your rights if you die or become unable to act. To do this, write to [your privacy email]."
+    steps: [Open the privacy notice, "Search for “nominat”", No match means the gap is real]
+    shows: [rights, top]
+    by:
+      statement_without_route:
+        gap: The right to nominate is named, but not how to use it
+        say: The notice mentions nominating another person. It does not say how to do it.
+  # ------------------------------------------------------------------ website: cookies and consent
+  WEB-CON-001:
+    maybe:
+      gap: Something may load before people choose
+      say: The scan could not watch everything that loads before the visitor makes a choice.
+    good: Nothing optional loads before a choice
+    check: What loads before anyone makes a cookie choice
+    gap: Trackers load before people choose
+    say: Analytics or advertising services were contacted before the visitor touched the cookie banner.
+    why: By then the visitor's data has already gone to another company, whatever they choose next.
+    fix: Hold back analytics and advertising until the visitor agrees.
+    steps: [Open the site in a private window, "Open the browser's developer tools (F12) and choose Network", Reload without touching the banner and look for the services named above]
+    shows: [banner, home]
+    by:
+      incomplete_classification:
+        gap: Some services load before people choose
+        say: The scan saw requests before the visitor made a choice, but could not tell what all of them are for.
+        fix: Check what each one is for. Hold back everything that is not strictly necessary.
+  WEB-CON-002:
+    maybe:
+      gap: The scan could not tell whether people are asked first
+      say: The scan saw services it does not know, and no banner that asks before they load.
+    good: A cookie banner is shown
+    check: Whether a cookie banner is shown
+    gap: Trackers are used without a cookie banner
+    say: Optional services load on the site, but the scan found no banner that asks first.
+    why: Without a question there is no choice, and without a choice there is no consent.
+    fix: Add a banner with an equal choice to accept or refuse.
+    steps: [Open the site in a private window, Look for a cookie message, Check that it offers a way to refuse]
+    shows: [home]
+  WEB-CON-003:
+    maybe:
+      gap: Check whether a box is ticked in advance
+      say: A form has tick boxes, but the scan could not tell whether one of them gives consent.
+    good: No consent box is ticked in advance
+    check: Whether any consent box is ticked in advance
+    gap: A consent box is already ticked
+    say: A form has a consent box that is ticked before the person touches it.
+    why: Consent needs a clear action by the person. A box ticked for them is not one.
+    fix: Leave every consent box empty until the person ticks it.
+    steps: [Open the form in a private window, Look at each tick box before touching anything]
+    shows: [form]
+  WEB-CON-004:
+    maybe:
+      gap: Check that refusing cookies really works
+      say: The refusal was clicked, but the scan could not confirm that it is kept and that nothing optional loads.
+    good: Refusing cookies works, and is remembered
+    check: What still loads after someone refuses cookies
+    gap: Trackers still load after people refuse
+    say: After the visitor refused, optional services were still contacted.
+    why: A refusal that changes nothing is worse than no question at all.
+    fix: Connect the refusal to every analytics and advertising tag, and test it after a reload.
+    steps: [Open the site in a private window and refuse cookies, "Open the developer tools (F12), choose Network and reload", Look for the services named above]
+    shows: [banner, home]
+    by:
+      reject_unconfirmed:
+        gap: The scan could not confirm that refusing works
+        say: The visitor's refusal was clicked, but the site gave no clear sign that it took effect.
+      unclassified_after_reject:
+        gap: Some services still load after people refuse
+        say: After the refusal, the scan still saw requests and could not tell what all of them are for.
+      optional_after_withdrawal:
+        gap: Trackers still load after people withdraw consent
+        say: After the visitor took back their cookie consent, optional services were still contacted.
+      optional_on_revisit:
+        gap: Trackers load when people come back after refusing
+        say: The visitor refused and returned later. Optional services were contacted again.
+      choice_not_remembered:
+        gap: The site may not remember a refusal
+        say: The cookie banner came back when the visitor returned after refusing.
+      withdraw_control_missing:
+        gap: No visible way to change a cookie choice later
+        say: The scan did not find a control for changing or withdrawing a cookie choice.
+  WEB-CON-005:
+    maybe:
+      gap: Check that people can refuse cookies
+      say: The scan did not see a button that clearly refuses optional cookies.
+    good: The cookie banner lets people refuse
+    check: Whether the cookie banner lets people refuse
+    gap: The cookie banner has no clear way to refuse
+    say: The scan did not find a button that refuses optional cookies.
+    why: If accepting is the only easy button, the choice is not free.
+    fix: Add “Reject all” or “Necessary only”, as easy to see as “Accept”.
+    steps: [Open the site in a private window, Read every button on the cookie banner, Count the clicks to refuse and the clicks to accept]
+    shows: [banner, home]
+    by:
+      refusal_not_confirmed:
+        gap: The scan could not confirm that refusing works
+        say: The cookie banner offers a way to refuse, but it was still showing after the scan used it.
+        fix: Refuse once by hand and check that the banner closes and stays closed after a reload.
+  WEB-CON-006:
+    maybe:
+      gap: Check how the optional purposes start
+      say: The cookie preferences could not be read fully, so the scan could not tell which purposes start switched on.
+    good: Optional purposes start switched off
+    check: Whether optional purposes start switched off
+    gap: Optional purposes are switched on in advance
+    say: In the cookie preferences, a purpose that is not necessary was already on.
+    why: Consent needs a clear action by the person. A switch turned on for them is not one.
+    fix: Start every optional purpose switched off.
+    steps: [Open the site in a private window, Open the cookie preferences, Look at each switch before touching anything]
+    shows: [banner, home]
+  WEB-CON-007:
+    good: Consent can be withdrawn as easily as it was given
+    check: Whether consent can be withdrawn as easily as it was given
+    gap: Withdrawing consent may be harder than giving it
+    say: After accepting cookies, the scan did not find a quick way to change that choice.
+    why: Taking back consent must be as easy as giving it.
+    fix: Keep a “Cookie settings” link on every page that opens the choices again.
+    steps: [Accept cookies in a private window, Look for a cookie or privacy settings link on any page, Count the clicks to refuse]
+    shows: [banner, home]
+  WEB-CON-008:
+    good: No session recording was seen on pages with forms
+    check: Whether visits to form pages are recorded
+    gap: A service that records visits runs on this site
+    say: A session-recording service was seen on a site that asks for personal data. It can capture what people type.
+    why: People do not expect their typing to be watched before they press Send.
+    fix: Remove it from pages with forms, or load it only after consent with every field hidden.
+    steps: [Ask who added the service named above, Check in its settings whether form fields are hidden, Check that it waits for consent]
+    shows: [form, home]
+  WEB-SEC-001:
+    maybe:
+      gap: Check where a form sends its data
+      say: The scan could not confirm that a form sends its data over a secure connection.
+    good: The connection is secure (HTTPS)
+    check: Whether the connection is secure
+    gap: A page or form does not use a secure connection
+    say: Data sent from this page can be read on the way, because it does not use HTTPS.
+    why: Anyone on the same network could read or change what a person sends.
+    fix: Serve every page over HTTPS, and send every form to an HTTPS address.
+    steps: [Open the page, "Look at the address: it must start with https://", Check the form's destination with your developer]
+    shows: [form, home]
+  # ------------------------------------------------------------------ code
+  CODE-SEC-001:
+    maybe:
+      gap: Check a number in the code that looks like an ID
+      say: A number that looks like a real ID, card or phone number is in the source code. It may be made up.
+    good: No real-looking ID numbers are written in the code
+    check: Whether ID numbers are written in the code
+    gap: ID numbers are written in the code
+    say: A number that passes the checks for a real ID, card or phone number is saved in the source code.
+    why: Everyone who can open the code can copy it, and it stays in the history after you delete it.
+    fix: Remove the number. If it belongs to a real person, clean the history too. Use made-up numbers for tests.
+  CODE-SEC-002:
+    good: Personal data is not written to logs
+    check: Whether personal data is written to logs
+    gap: Personal data may be written to logs
+    say: The code sends a field that looks like personal data to a log.
+    why: Logs are copied widely and kept for a long time, so one line can expose many people.
+    fix: Leave the field out of the log, or show only its last few characters.
+  CODE-SEC-003:
+    maybe:
+      gap: Check something that looks like a password or key
+      say: The code contains text that looks like a password, token or key. It may be an example.
+    good: No passwords or keys were found in the code
+    check: Whether passwords or keys are in the code
+    gap: A password or key is saved in the code
+    say: The code contains something that looks like a password, token or key.
+    why: Whoever finds it may get straight into your systems and the personal data in them.
+    fix: Cancel and replace the key first. Then move it to a secret store and clean the history.
+  CODE-SEC-004:
+    good: No weak hashing was found near sensitive fields
+    check: Whether weak hashing is used
+    gap: A weak method is used to scramble sensitive data
+    say: The code uses MD5 or SHA-1 near a sensitive field. Both can be broken quickly.
+    why: If the data leaks, the original values can be guessed.
+    fix: Use bcrypt or Argon2 for passwords, and a keyed hash or tokens for ID numbers.
+  CODE-SEC-005:
+    good: The code can mask or encrypt sensitive data
+    check: Whether the code can mask or encrypt sensitive data
+    gap: No masking or encryption was found for sensitive data
+    say: The code handles sensitive fields, but the scan found nothing that masks or encrypts them.
+    why: Without protection, one leak exposes the full numbers.
+    fix: Encrypt or tokenise ID, bank and health data, and show only part of it on screen.
+  CODE-SEC-006:
+    good: Access to personal data is logged
+    check: Whether access to personal data is logged
+    gap: No record of who looked at personal data
+    say: The scan found nothing in the code that records who opened which record.
+    why: After a breach you must be able to say what was seen, and by whom.
+    fix: Record who opened or changed a person's record, and when.
+  CODE-SEC-007:
+    good: Logs are kept for a set time
+    check: How long logs are kept
+    gap: Nothing says how long logs are kept
+    say: The scan found no setting for how long logs are kept.
+    why: Logs must be kept for one year so that a breach can be investigated.
+    fix: Set log retention to at least one year, here or in your logging service.
+  CODE-CON-001:
+    good: Consent is recorded
+    check: Whether consent is recorded
+    gap: No record of consent was found
+    say: The scan found no place in the code where a person's consent is saved.
+    why: If anyone asks, you must be able to show who agreed, to what, and when.
+    fix: Save the person, the purpose, the notice version and the time for each consent.
+  CODE-CON-002:
+    good: Consent can be withdrawn
+    check: Whether consent can be withdrawn
+    gap: No way to withdraw consent was found
+    say: The scan found no route in the code for taking back consent.
+    why: Taking back consent must be as easy as giving it, and processing must then stop.
+    fix: Add a withdraw action, and make it stop the processing for that purpose.
+  CODE-RET-001:
+    good: Personal data is deleted when it is no longer needed
+    check: Whether personal data is deleted on time
+    gap: Nothing was found that deletes old personal data
+    say: The scan found no job or rule that deletes personal data when it is no longer needed.
+    why: Data kept for ever is data that can leak for ever.
+    fix: Add a scheduled job that deletes or anonymises data after its retention period.
+  CODE-DPR-001:
+    good: People can get a copy of their data
+    check: Whether people can get a copy of their data
+    gap: No way for people to see their data was found
+    say: The scan found no route that gives a person a summary or copy of their data.
+    why: People have a right to know what you hold about them.
+    fix: Add a page or request route that returns the person's data and what it is used for.
+  CODE-DPR-002:
+    good: People can correct or delete their data
+    check: Whether people can correct or delete their data
+    gap: No way for people to correct or delete their data was found
+    say: The scan found no route for changing a profile or deleting an account.
+    why: People have a right to have wrong data corrected and unneeded data erased.
+    fix: Add “edit my details” and “delete my account”, and make deletion reach every copy.
+  CODE-DPR-003:
+    good: People can raise a grievance
+    check: Whether people can raise a grievance
+    gap: No way to raise a grievance was found
+    say: The scan found no route for sending a grievance.
+    why: People have a right to an easy way to raise a grievance.
+    fix: Add a form or address that opens a tracked request, answered within 90 days.
+  CODE-DPR-004:
+    good: People can nominate someone
+    check: Whether people can nominate someone
+    gap: No way to nominate another person was found
+    say: The scan found no route for nominating someone to act if the person dies or cannot act.
+    why: The Act gives every person this right.
+    fix: Let people name a nominee in their account or by a request.
+  CODE-CHD-001:
+    good: Children's data has an age or parent check
+    check: Whether children's data has an age or parent check
+    gap: Children's data without an age or parent check
+    say: The code has fields about children, but the scan found no age check or parental consent.
+    why: A parent's verifiable consent is needed before a child's data is used.
+    fix: Check age first, and get a parent's verifiable consent before anything else happens.
+  CODE-CHD-002:
+    good: No tracking was found beside children's data
+    check: Whether tracking sits beside children's data
+    gap: Tracking is used in code that handles children's data
+    say: The same code has fields about children and an analytics or advertising library.
+    why: Tracking children and advertising to them is not allowed.
+    fix: Remove the library, or make sure it never loads for anyone under 18.
+  CODE-TP-002:
+    good: No personal data was seen going to outside services
+    check: Whether personal data goes to outside services
+    gap: Personal data is sent to an outside service
+    say: A field that looks like personal data reaches an outside company's service in the code.
+    why: Once it leaves, you still answer for it. You need a contract, and people must know.
+    fix: Send only what is needed, sign a contract with the company, and declare it in your data register.
+  # ------------------------------------------------------------------ database
+  DB-SEC-001:
+    maybe:
+      gap: Check columns that may hold readable ID or payment numbers
+      say: Some values in the columns below look like personal numbers in plain text.
+    good: No ID, card or bank numbers were found readable
+    check: Whether ID, card and bank numbers are protected
+    gap: Personal ID or payment numbers can be read in plain text
+    say: The columns below hold numbers that anyone with access to the database can read.
+    why: One leaked copy of this table is enough to misuse people's identity or money.
+    fix: Encrypt or mask the column, or replace the numbers with tokens and keep the originals in a vault.
+  DB-SEC-002:
+    good: Sensitive columns are protected or hold no readable values
+    check: Whether sensitive columns are protected
+    gap: Check that a sensitive column is protected
+    say: These columns are named like sensitive data. The scan could not see how they are protected.
+    why: A password or ID number that is stored without protection is exposed by any leak.
+    fix: Confirm the protection with the table's owner. Hash passwords and one-time codes; encrypt ID and bank data.
+  DB-SEC-003:
+    maybe:
+      gap: Check a log table that may hold personal data
+      say: A log, audit or analytics table may hold personal data in plain text.
+    good: No personal data was found readable in logs
+    check: Whether logs hold readable personal data
+    gap: Personal data can be read in log tables
+    say: A log, audit or analytics table holds personal data in plain text.
+    why: Logs are read by many people and kept for a long time.
+    fix: Store a reference or a masked value instead, and clean the rows already there.
+  DB-SEC-004:
+    maybe:
+      gap: Check that this test copy holds no real people's data
+      say: This database is marked as a test or development copy, and its columns are named like personal data.
+    good: The test copy holds no readable personal data
+    check: Whether the test copy holds real data
+    gap: A test copy holds readable personal data
+    say: This database is marked as a test or development copy, and real-looking personal data can be read in it.
+    why: More people can open a test copy, and it is rarely protected like the live one.
+    fix: Mask or generate the data when a copy is made.
+  DB-RET-001:
+    good: Tables with personal data have a date to delete by
+    check: Whether tables have a date to delete by
+    gap: No date shows when this data should be deleted
+    say: These tables hold personal data, but have no date column that shows how old a row is.
+    why: Without a date nobody can tell which rows are due for deletion.
+    fix: Add a created or last-used date, and a job that deletes rows after the retention period.
+  DB-RET-002:
+    maybe:
+      gap: Check whether some data is kept too long
+      say: Some rows look older than the period in your data register.
+    good: Nothing is kept longer than you declared
+    check: Whether data is kept longer than you declared
+    gap: Personal data is kept longer than you declared
+    say: Some rows are older than the period in your data register.
+    why: Data must be erased when its purpose is over.
+    fix: Delete or anonymise the old rows, or correct the period in the register if a longer one is lawful.
+  DB-CON-001:
+    maybe:
+      gap: Check whether data was used after people withdrew consent
+      say: Some rows seem to be processed after the same person took back their consent. The scan worked out the link between the tables itself.
+    good: No data was used after consent was withdrawn
+    check: Whether data is used after consent is withdrawn
+    gap: Data was used after people withdrew consent
+    say: Some rows were processed after the same person took back their consent.
+    why: When consent is withdrawn, processing for that purpose must stop.
+    fix: Cancel queued work for that person and purpose, and check consent again before each send.
+  DB-CHD-001:
+    good: Children's data has a parental-consent record
+    check: Whether children's data has a parental-consent record
+    gap: Children's data without a parental-consent record
+    say: The table shows people under 18, but the scan found no record of a parent's consent.
+    why: A parent's verifiable consent is needed before a child's data is used.
+    fix: Record the parent's consent for each child, with how and when it was checked.
+  DB-INV-003:
+    good: No other column showed signs of personal data
+    check: Whether other columns hold personal data
+    gap: Some columns may hold personal data
+    say: The scan noticed signs of personal data here, but cannot be sure.
+    why: You can only protect data you know about.
+    fix: Look at the column. If it holds personal data, declare it in the data register.
+  # ------------------------------------------------------------------ your records
+  REG-001:
+    good: All personal data found is in your register
+    check: Whether all personal data found is in your register
+    gap: Personal data was found that is not in your register
+    say: The scan found types of personal data that your data register does not list.
+    why: Data nobody has declared usually has no purpose, notice or deletion date.
+    fix: Add each type to the data register, or stop collecting it.
+  REG-002:
+    good: Every register entry is complete
+    check: Whether every register entry is complete
+    gap: Some register entries are incomplete
+    say: Some entries have no purpose, legal basis or retention period.
+    why: Without them you cannot show that you may keep the data, or when it must go.
+    fix: Complete the missing fields in the data register.
+  REG-003:
+    good: Every outside service is in your register
+    check: Whether every outside service is in your register
+    gap: Outside services receive data but are not in your register
+    say: The scan saw services that your records do not list.
+    why: You may share personal data with a company only under a valid contract.
+    fix: Add each service with its contract, or remove it.
+  POL-001: {good: Grievances are answered within 90 days, gap: Your grievance time limit is missing or too long, say: The policy profile has no response time of 90 days or less.}
+  POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your policy profile, say: The policy profile does not name who answers privacy questions.}
+  POL-003: {good: The breach plan has an owner and a 72-hour report, gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}
+  POL-004: {good: Parents' consent can be verified, gap: No way to verify a parent's consent, say: "You process children's data, but have not said how a parent is verified."}
+  POL-005: {good: Every vendor has a signed contract, gap: Some vendors have no signed contract, say: At least one vendor that handles personal data has no signed or current contract.}
+  POL-006: {good: Every consent purpose has a notice version, gap: Some purposes have no notice version, say: You cannot show which notice people saw when they agreed.}
+  POL-007: {good: Your Significant Data Fiduciary status is recorded, gap: Your Significant Data Fiduciary status is not recorded, say: The policy profile does not say whether the Government has notified you.}
+  POL-008: {good: Your notice covers what the Act asks for, gap: Your privacy notice misses something the Act asks for, say: "In the policy profile, one or more notice questions are answered No or not sure."}
+  POL-009: {good: Your consent practice is sound, gap: Your consent practice falls short, say: "In the policy profile, one or more consent questions are answered No or not sure."}
+  POL-010: {good: You can handle every rights request, gap: You cannot handle every rights request yet, say: "In the policy profile, one or more rights questions are answered No or not sure."}
+  POL-011: {good: The required security safeguards are in place, gap: Some required security safeguards are missing, say: "In the policy profile, one or more safeguards are answered No or not sure."}
+  POL-012: {good: Data is erased on time, gap: Data is not always erased on time, say: "In the policy profile, one or more erasure questions are answered No or not sure."}
+  POL-013: {good: Children and guardians are protected, gap: Protection for children or guardians is incomplete, say: "In the policy profile, one or more of these questions are answered No or not sure."}
+  POL-014: {good: Vendor contracts and transfers are checked, gap: Vendor contracts or transfers are not checked, say: "In the policy profile, one or more vendor questions are answered No or not sure."}
+  POL-015: {good: Significant Data Fiduciary duties are met, gap: Significant Data Fiduciary duties are not all met, say: "In the policy profile, one or more of these duties are answered No or not sure."}

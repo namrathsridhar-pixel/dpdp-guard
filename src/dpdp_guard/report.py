@@ -59,9 +59,12 @@ def _page(table: dict, n: int):
 
 
 def _sub(table, n: str, rest: str):
-    """Page for a sub-clause such as 10(2) or 14(3) when it starts on a later page."""
-    first = re.match(r"\(\w+\)", rest or "")
-    return (table or {}).get(f"{n}{first.group(0)}") if first else None
+    """Page for a sub-clause such as 10(2) or 3(c)(iii) when it starts on a later page; the closest one listed."""
+    parts = re.findall(r"\(\w+\)", rest or "")
+    for k in range(len(parts), 0, -1):
+        if page := (table or {}).get(n + "".join(parts[:k])):
+            return page
+    return None
 
 
 def cite(ref) -> list[dict]:
@@ -199,10 +202,15 @@ def run_scan(
     changed_since=None,
     found=None,
     locate=None,
+    picture=None,
+    left_out=None,
 ) -> dict:
     """found: optional callback receiving masked previews as scanners find them (live progress).
     locate: optional callback receiving the primary keys of rows to fix (In-depth database scans). They are never part
-    of the returned report; the caller must keep them encrypted."""
+    of the returned report; the caller must keep them encrypted.
+    picture: optional callback receiving {key, page, jpeg} for a few public pages of a website, masked. Never part of
+    the returned report either.
+    left_out: checks the person switched off (scope.py); they are reported as Not Tested."""
     from . import live
 
     with live.capture(found):
@@ -224,6 +232,8 @@ def run_scan(
             db_policy,
             changed_since,
             locate,
+            picture,
+            left_out,
         )
 
 
@@ -245,10 +255,12 @@ def _run_scan(
     db_policy,
     changed_since,
     locate=None,
+    picture=None,
+    left_out=None,
 ) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
-    from . import modes
+    from . import modes, scope
 
     mode = modes.normalise(mode or (site_settings or {}).get("scan_mode"))
     M = modes.MODES[mode]
@@ -330,7 +342,10 @@ def _run_scan(
             if "page_limit" in ws:  # an explicit, smaller page limit narrows the mode; it never widens it
                 mw["page_limit"] = min(int(ws["page_limit"]), mw["page_limit"])
             ws.update(mw)
-            w = scan_website(site_url, website_event, {**ws, "own_types": (db_policy or {}).get("custom_types")})
+            ws["cookie_choices"] = not scope.JOURNEYS <= set(left_out or ())
+            ws["own_types"] = (db_policy or {}).get("custom_types")
+            extra = {"picture": picture} if picture else {}
+            w = scan_website(site_url, website_event, ws, **extra)
             inventory["website"] = w["inventory"]
             errors += w["errors"]
             website_section = w["website"]
@@ -353,8 +368,8 @@ def _run_scan(
             errors.append(f"Website scan failed: {type(e).__name__}")
             status["website"] = {"state": "failed", "reason": type(e).__name__}
         site_state = status["website"]["state"]
-        scope = inventory.get("website", {}).get("scope", {})
-        crawl = "failed" if site_state == "failed" else ("partial" if scope.get("failed") else "done")
+        crawled = inventory.get("website", {}).get("scope", {})
+        crawl = "failed" if site_state == "failed" else ("partial" if crawled.get("failed") else "done")
         outcome(WEB_STEPS[0], crawl)
         journeys = (website_section or {}).get("observations", {}).get("journeys", {})
         states = {journeys.get(k, {}).get("state") for k in ("reject", "preferences", "accept")}
@@ -402,6 +417,7 @@ def _run_scan(
         for st in DB_STEPS:
             outcome(st, "done" if status["database"]["state"] == "complete" else status["database"]["state"])
     progress("Applying DPDP rules")
+    scope.apply(results, left_out)
     ev = engine.evaluate(results, targets, suppressed or {})
     outcome("Applying DPDP rules", "done")
     incomplete = [k for k, v in status.items() if v["state"] != "complete"]
@@ -440,6 +456,7 @@ def _run_scan(
             "target_status": status,
             "schema": "dpdp-guard-report/3.0",
             "scan_mode": mode,
+            **({"left_out": sorted(left_out)} if left_out else {}),
             "mode_limits": {k: M[k] for k in M if k not in ("label", "summary")} | {"journeys": list(M["journeys"])},
         },
         **({"website": website_section} if website_section else {}),
@@ -472,9 +489,11 @@ def render_html(
     auth_mode=None,
     expand=None,
     rows_to_fix=None,
+    pictures=None,
 ) -> str:
-    """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only."""
-    from . import assurance, points
+    """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only.
+    pictures: {key: page} of the page pictures kept for the scan."""
+    from . import assurance, findings, points
     from .auth import ROLES
 
     rules = rulepack.load()["rules"]
@@ -499,6 +518,7 @@ def render_html(
     return env.get_template("report.html").render(
         r=report,
         rtf=rows_to_fix or {},
+        summary=None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by")),
         scan_id=scan_id,
         printable=printable,
         rules=rules,
@@ -513,6 +533,47 @@ def render_html(
         dismiss_reasons=points.DISMISS_REASONS,
         fix_snippets=fix_examples(),
         expand=expand,
+    )
+
+
+def _snippets(rule_id, places) -> dict:
+    """The fix example in the language of the file the finding is in; every language when that is not known."""
+    known = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
+    known |= {"java": "java", "kt": "java"}
+    examples = fix_examples().get(rule_id) or {}
+    files = {known.get((e.get("file") or "").rsplit(".", 1)[-1]) for e in places}
+    return {k: v for k, v in examples.items() if k in files} or examples
+
+
+def render_finding(
+    report, scan_id, rule_id, name, assessment=None, rows_to_fix=None, pictures=None, **who
+) -> str | None:
+    """The page of one finding, or None when the check needs no work. who: user, can and auth_mode for the frame."""
+    from . import assurance, findings, points
+    from .auth import ROLES
+
+    if "review_items" not in report:
+        report = engine.reviewed(report, {})
+    a = assessment or report.get("assessment") or assurance.assess(report)
+    pts = points.compute(report, a, UI_COPY.get("manual_review", {}))
+    s = findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    ids = [i["rule_id"] for i in s["items"]] if s else []
+    if rule_id not in ids:
+        return None
+    n = ids.index(rule_id)
+    return env.get_template("finding.html").render(
+        r=report,
+        i=s["items"][n],
+        total=len(ids),
+        prev=ids[n - 1] if n else None,
+        next=ids[n + 1] if n + 1 < len(ids) else None,
+        name=name,
+        scan_id=scan_id,
+        printable=False,
+        snippets=_snippets(rule_id, s["items"][n]["evidence"].get("places") or []),
+        rows_ready=bool(rows_to_fix),
+        role_names=ROLES,
+        **who,
     )
 
 

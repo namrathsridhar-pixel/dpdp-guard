@@ -63,8 +63,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% set returning = recent|length > 0 %}
 {% set W = D.worst %}
 
-<div class="scans-h"><div><h1>Scans</h1>
-<p class="muted small">Start a scan, then see the latest result of every source. Every scan you ran is in <a href="/history">History</a>.</p></div></div>
+{% if not can_scan %}<div class="scans-h"><h1>Scans</h1></div>{% endif %}
 {% if not can_scan %}<p class="small" id="viewer-note" style="margin-top:12px">Read-only: you see the reports your Compliance manager or Admin shared with viewers.{% if not recent %} <b>None is shared yet.</b>{% endif %} Ask them to share a report.</p>{% endif %}
 <style>.scans-h h1{font-size:26px;letter-spacing:-.02em}.scans-h p{margin:4px 0 0}
 .iss-c{white-space:nowrap}.iss-c .n{font-weight:700;color:var(--ink)}.iss-c .n.z{color:var(--faint);font-weight:500}
@@ -74,14 +73,42 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 .ns-own:has(input:checked){border-color:var(--brand);background:var(--brand-50)}
 .ns-ours .ns-what{margin-top:12px}
 .ns-run{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px}
-#scanform details>summary{color:var(--brand-600)}</style>
+#scanform details>summary{color:var(--brand-600)}
+/* The start screen: one question, one box, then what will be checked. */
+.scan-card{padding:0!important;font-size:15px}
+.hero{background:#2e2a8f;color:#fff;border-radius:22px;padding:clamp(24px,4vw,48px)}
+.hero h1{font-size:clamp(28px,4.4vw,44px);line-height:1.1;letter-spacing:-.025em;font-weight:750;color:#fff;max-width:17em;text-wrap:balance;margin:22px 0 22px}
+.scan-card .hero .seg{display:inline-flex!important;width:auto!important;flex-wrap:wrap;background:#4540b8;border:0;border-radius:12px;padding:4px;gap:2px;margin:0}
+.scan-card .hero .seg label{height:42px;padding:0 16px;color:#e4e3ff;font-size:14.5px;border-radius:9px}.scan-card .hero .seg label:has(input:checked){background:#fff;color:#2e2a8f}.hero .seg label:has(input:focus-visible){outline:3px solid #a5a0ff}
+.hero .field{margin:0}.hero-box{display:flex;gap:8px;background:#fff;border-radius:16px;padding:8px}.hero-box input{flex:1;min-width:0;border:0;border-radius:10px;min-height:54px;padding:0 16px;font:18px var(--font);color:var(--ink);background:#fff}
+.hero-box .btn{height:54px;padding:0 26px;font-size:16.5px;border-radius:11px;box-shadow:none}.hero .ferr{color:#ffd9b0;font-size:14.5px;margin-top:10px}
+.hero-panel{background:#fff;color:var(--ink);border-radius:16px;padding:20px 22px}.hero-panel .ferr{color:var(--fail)}
+.hero-facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:16px;color:#dcdcff;font-size:14.5px}
+.scope-h{display:flex;flex-wrap:wrap;gap:14px 24px;justify-content:space-between;align-items:flex-end;margin:32px 0 16px}.scope-h h2{font-size:23px;letter-spacing:-.01em}.scope-h p{margin:3px 0 0;color:var(--muted)}
+.picks{display:flex;flex-wrap:wrap;gap:8px}.picks button{height:42px;padding:0 16px;border-radius:99px;border:1px solid #c7c9ee;background:#fff;color:#3730a3;font:600 14.5px var(--font);cursor:pointer}.picks button:hover{background:#eef0ff}.picks button[aria-pressed=true]{background:#3730a3;color:#fff;border-color:#3730a3}
+.asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
+.ask{border:1px solid #c7c9ee;border-radius:16px;background:#fff;padding:16px 18px}.ask.off{background:var(--surface-2);border-color:var(--line)}.ask.off h3{color:var(--muted)}
+.ask-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}.ask-h h3{font-size:16.5px;line-height:1.35}
+.sw{appearance:none;width:46px;height:27px;border-radius:99px;background:#8d97aa;position:relative;cursor:pointer;margin:0;flex:none}.sw::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw:checked{background:var(--brand)}.sw:checked::after{transform:translateX(19px)}.sw:indeterminate{background:#8f8ae6}.sw:indeterminate::after{transform:translateX(10px)}
+.ask summary{cursor:pointer;font-weight:600;font-size:14.5px;padding-top:8px}.ask ul{list-style:none;margin:6px 0 0;padding:0}.ask li label{display:flex;gap:10px;padding:7px 0;cursor:pointer;line-height:1.4}.ask li input{width:17px;height:17px;margin:2px 0 0;accent-color:var(--brand);flex:none}
+.more{margin-top:18px}.more>summary,.scan-card .plan>summary{cursor:pointer;font-weight:600;padding:8px 0}.more-b{border:1px solid var(--line);border-radius:16px;background:#fff;padding:6px 20px 20px}
+.scan-card .plan{border:0;background:none;padding:0;margin:0}.scan-card .plan .plan-b{border:1px solid var(--line);border-radius:16px;background:#fff;padding:8px 20px 14px}
+.scan-card .ns-run{position:sticky;bottom:0;z-index:5;justify-content:space-between;flex-wrap:nowrap;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 -4px 18px #1822380f;padding:12px 14px 12px 20px;margin-top:16px}
+.ns-run p{margin:0;min-width:0}.ns-run b{display:block;font-size:15.5px}.ns-run span{color:var(--muted);font-size:13.5px}.ns-run .btn{border-radius:12px}
+@media(prefers-reduced-motion:reduce){.sw::after{transition:none}}
+@media(max-width:640px){.hero{border-radius:18px;padding:20px 16px}.hero-box{flex-direction:column}.scan-card .hero .seg label{padding:0 12px;font-size:14px}.hero-panel{padding:16px}.scan-card .ns-run{border-radius:14px;padding:10px 10px 10px 14px}}</style>
 
 {# ---------- Start a scan ---------- #}
 {% if can_scan %}
 {% macro scanform() %}
+{% set ASK = {'website':'Is your website ready for the DPDP Act?','repo':'Does your code protect people’s data?','database':'Is personal data safe in your database?','source':'Check a saved source again'} %}
+{% set FACTS = {'website':['Reads public pages only','Never submits a form'],'repo':['Reads the latest version only','Never runs your code'],'database':['Read-only','Values are never kept'],'source':['Uses its saved settings and password']} %}
+{% set QUICK = {'website':[('Cookies only',['consent']),('Privacy notice only',['notice','rights'])],'repo':[('Security only',['security'])],'database':[('Readable numbers only',['security'])]} %}
 <form method="post" action="/scan" id="scanform" novalidate>
-<input type="hidden" name="idem" value="{{ idem }}">
+<input type="hidden" name="idem" value="{{ idem }}"><input type="hidden" name="scoped" value="1">
 {% if not org_scan %}<input type="hidden" name="mode" value="website"><input type="hidden" name="scan_type" value="public">{% endif %}
+<div class="hero">
 <div{% if not org_scan %} hidden{% endif %}><span class="sr" id="mode-l">What do you want to scan?</span>
 <div class="seg" role="radiogroup" aria-labelledby="mode-l">
 <label><input type="radio" name="mode" value="website"{% if not form.mode or form.mode == 'website' %} checked{% endif %}>{{ ico(GLOBE, 16) }}Website</label>
@@ -90,36 +117,22 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if runnable %}<label><input type="radio" name="mode" value="source"{% if form.mode == 'source' %} checked{% endif %}>{{ ico(MIX, 16) }}Saved source</label>{% endif %}
 
 </div></div>
-<div class="sb-main"><div class="sb-in">
-<p class="ns-what" data-for="website both">Opens the site like a first-time visitor: trackers before and after each cookie choice, forms, and the privacy notice.</p>
-<p class="ns-what" data-for="repo">Reads your code: committed secrets, personal data in code and logs, and whether consent, rights and deletion are built in.</p>
-<p class="ns-what" data-for="database">Read-only: what personal data is stored, whether it is protected, kept too long, or used after consent was withdrawn.</p>
-<p class="ns-what" data-for="source">Rescans one of your saved sources with its saved settings.</p>
-{% if runnable %}<div data-for="source" class="field" id="srcbox">
+<h1 id="ask">{% for k, q in ASK.items() %}<span data-for="{{ k }}"{% if k != 'website' %} hidden{% endif %}>{{ q }}</span>{% endfor %}</h1>
+<div data-for="website both" class="field"><label class="sr" for="site_url">Website address</label>
+<div class="hero-box"><input type="text" id="site_url" name="site_url" value="{{ form.site_url or '' }}" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"><button class="btn btn-primary" type="submit">Check website</button></div>
+<div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div></div>
+<div data-for="repo both" class="field"><label class="sr" for="repo_url">GitHub repository</label>
+<div class="hero-box"><input type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"><button class="btn btn-primary" type="submit">Check code</button></div>
+<div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div></div>
+{% if runnable %}<div data-for="source" class="field hero-panel" id="srcbox">
 <label for="source_id">Saved source</label>
 <select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target|shown_target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
 <label for="source_target" class="xs" style="margin-top:8px">Target</label>
 <input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target }}">
 <div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/sources">Data sources</a>.</div>
 </div>{% endif %}
-<div data-for="website both" class="field">
-<label for="site_url">Website address</label>
-<div class="input-icon">{{ ico(GLOBE, 16) }}
-<input class="input" type="text" id="site_url" name="site_url" value="{{ form.site_url or '' }}" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"></div>
-<div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div>
-</div>
-<div data-for="repo both" class="field"{% if org_scan %} style="margin-top:12px"{% endif %}>
-<label for="repo_url">GitHub repository</label>
-<div class="input-icon">{{ ico(CODE, 16) }}
-<input class="input" type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"></div>
-<div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div>
-<details id="priv" style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:600">Private repository</summary>
-<div class="field" style="margin-top:8px"><label for="token">Access token</label>
-<input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
-<div class="hint">Read-only token. Used once to download the code, then discarded. Never stored or logged.</div></div></details>
-</div>
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
-<div data-for="database" class="field" id="dbbox">
+<div data-for="database" class="field hero-panel" id="dbbox">
 {% if not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed hosts: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
 <input type="hidden" name="db_input" id="db_input" value="{{ form.db_input or 'fields' }}">
@@ -140,9 +153,17 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div><button class="btn btn-sm" type="button" id="db-test">Test connection</button> <span class="small" role="status" id="db-result"></span></div>
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
 </div>{% endif %}
-</div>
+<div class="hero-facts">{% for k, facts in FACTS.items() %}{% for x in facts %}<span data-for="{{ k }}"{% if k != 'website' %} hidden{% endif %}>{{ x }}</span>{% endfor %}{% endfor %}</div>
 </div>
 
+<div class="scope-h"><div><h2>What we will check</h2><p>Switch off what you do not need today.</p></div>
+{% for k, picks in QUICK.items() %}<div class="picks" role="group" aria-label="Quick choices" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}><button type="button" data-pick="*">Everything</button>{% for name, keys in picks %}<button type="button" data-pick="{{ keys|join(' ') }}">{{ name }}</button>{% endfor %}</div>{% endfor %}</div>
+{% for k, groups in scopes.items() %}<div class="asks" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% for g in groups %}<div class="ask" data-key="{{ g.key }}"><div class="ask-h"><h3 id="ask-{{ k }}-{{ g.key }}">{{ g.ask }}</h3><input type="checkbox" role="switch" class="sw" checked aria-labelledby="ask-{{ k }}-{{ g.key }}"></div>
+<details><summary><span data-count>{{ g.checks|length }} check{{ 's' if g.checks|length != 1 }}</span></summary><ul>{% for c in g.checks %}<li><label><input type="checkbox" name="check" value="{{ c.id }}"{% if c.id not in (form.left_out or []) %} checked{% endif %}><span>{{ c.label }}</span></label></li>{% endfor %}</ul></details></div>{% endfor %}</div>{% endfor %}
+
+{% set opened = form.scan_type == 'org' or errors.get('scan_type') or errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %}
+<details class="more" id="more"{% if opened %} open{% endif %}><summary>More options</summary><div class="more-b">
 {% if org_scan %}<div data-for="website repo database" class="ns-ours">
 {% if can('source.manage') %}<label class="ns-own small"><input type="checkbox" name="scan_type" value="org" id="ours" {% if form.scan_type == 'org' %}checked{% endif %}><span><b>Owned by our organisation: add to Data sources (in scope)</b><span class="xs muted">Saved as an organisation source, compared with your data register and policy profile, and counted in DPDP readiness. <span data-for="database">The password is sealed and never shown again.</span></span></span></label>
 <div class="field" id="ours-name" style="margin-top:8px"{% if form.scan_type != 'org' %} hidden{% endif %}><label for="source_name">Name in Data sources <span class="faint">(optional)</span></label><input class="input" id="source_name" name="source_name" value="{{ form.source_name or '' }}" placeholder="For example: Customer website"></div>
@@ -158,16 +179,13 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
 <label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of our source.</label>
 </fieldset>
-<details class="plan" id="plan"><summary class="small" style="cursor:pointer;font-weight:600">What this scan reads, and what it never does</summary>
-{% for mkey, byk in plans.items() %}{% for kkey, P in byk.items() %}<div class="plan-b" data-plan="{{ mkey }}:{{ kkey }}" hidden>
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
-<div><b class="xs lbl">Reads</b><ul class="small">{% for x in P.read %}<li>{{ x }}</li>{% endfor %}</ul></div>
-<div><b class="xs lbl">Never does</b><ul class="small">{% for x in P.skip %}<li>{{ x }}</li>{% endfor %}</ul></div>
-<div><b class="xs lbl">Keeps and shows</b><ul class="small"><li>{{ P.compared }}</li><li>{{ P.kept }}</li><li>Visible to: {{ P.who }}</li><li>{{ P.credentials }}</li>{% if not P.gate %}<li>No rating or release decision in Quick mode</li>{% endif %}</ul></div>
-</div></div>{% endfor %}{% endfor %}</details>
+<div data-for="repo both"><details id="priv" style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:600">Private repository</summary>
+<div class="field" style="margin-top:8px"><label for="token">Access token</label>
+<input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
+<div class="hint">Read-only token. Used once to download the code, then discarded. Never stored or logged.</div></div></details></div>
 <div data-for="website both">
 
-<details id="webopts" style="margin-top:10px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Advanced website settings</summary>
+<details id="webopts" style="margin-top:14px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Advanced website settings</summary>
 {% if errors.get('page_limit') %}<div class="ferr" id="page_limit_err" role="alert">{{ errors.page_limit }}</div>{% endif %}
 <p class="xs muted" style="margin:8px 0 0">We open public pages over HTTPS like a first-time visitor and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</p>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:4px">
@@ -181,13 +199,18 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="accept_journey"{% if form.accept_journey %} checked{% endif %}> I approve clicking Accept in a separate session (off by default; it can register a test consent with the site)</label>
 <label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="skip_preferences"{% if form.skip_preferences %} checked{% endif %}> Skip the preferences panel test</label>
 </details></div>
-<div class="ns-run"><button class="btn btn-primary btn-lg" type="submit">Run scan</button><span class="xs muted">You can watch it live. Values are never stored: only names, places and counts.</span></div></form>
+</div></details>
+<details class="plan" id="plan"><summary >What this scan can and cannot see</summary>
+{% for mkey, byk in plans.items() %}{% for kkey, P in byk.items() %}<div class="plan-b" data-plan="{{ mkey }}:{{ kkey }}" hidden>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
+<div><b class="xs lbl">Reads</b><ul class="small">{% for x in P.read %}<li>{{ x }}</li>{% endfor %}</ul></div>
+<div><b class="xs lbl">Never does</b><ul class="small">{% for x in P.skip %}<li>{{ x }}</li>{% endfor %}</ul></div>
+<div><b class="xs lbl">Keeps and shows</b><ul class="small"><li>{{ P.compared }}</li><li>{{ P.kept }}</li><li>Visible to: {{ P.who }}</li><li>{{ P.credentials }}</li>{% if not P.gate %}<li>No rating or release decision in Quick mode</li>{% endif %}</ul></div>
+</div></div>{% endfor %}{% endfor %}</details>
+<div class="ns-run"><p><b id="sum-n">Everything</b><span id="sum-t">DPDP Act and Rules</span></p><button class="btn btn-primary btn-lg" type="submit">Start scan</button></div></form>
 {% endmacro %}
 
-<div class="card scan-card section" id="scan">
-<h2 style="margin-bottom:16px">New scan</h2>
-{{ scanform() }}
-</div>
+<div class="scan-card section" id="scan">{{ scanform() }}</div>
 {% endif %}
 
 {% if schedules and can("scan.schedule") %}<p class="small muted">Scheduled scans are switched off.</p>{% endif %}
@@ -239,7 +262,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
   document.getElementById('priv').addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });
   f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
-    else { const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Starting scan…'; } });
+    else { scopeOff(); f.querySelectorAll('button[type=submit]').forEach(b => { b.disabled = true; b.textContent = 'Starting…'; }); } });
   f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
   const test = document.getElementById('db-test');
   const result = document.getElementById('db-result');
@@ -306,7 +329,28 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     f.querySelector('[name=scan_mode][value=standard]').checked = true;
     plan();
   }));
-  sync(); plan();
+  // What to check: one switch per group, single checks inside, quick choices and a line that always says what is on.
+  const boxes = d => [...d.querySelectorAll('input[name=check]')];
+  const block = () => f.querySelector('.asks[data-scope="' + kindNow() + '"]');
+  const scopeOff = () => f.querySelectorAll('.asks').forEach(d => { if (d !== block()) boxes(d).forEach(b => b.disabled = true); });
+  const count = () => { const kind = kindNow(), now = block(); if (!now) return;
+    f.querySelectorAll('[data-scope]').forEach(d => d.hidden = d.dataset.scope !== kind);
+    now.querySelectorAll('.ask').forEach(g => { const all = boxes(g), n = all.filter(b => b.checked).length, sw = g.querySelector('.sw');
+      sw.checked = n === all.length; sw.indeterminate = n > 0 && n < all.length; g.classList.toggle('off', !n);
+      g.querySelector('[data-count]').textContent = n === all.length ? n + (n === 1 ? ' check' : ' checks') : n ? n + ' of ' + all.length + ' checks' : 'Left out'; });
+    const all = boxes(now), n = all.filter(b => b.checked).length, off = all.length - n;
+    const picked = [...now.querySelectorAll('.ask')].filter(g => boxes(g).every(b => b.checked)).map(g => g.dataset.key).join(' ');
+    f.querySelectorAll('.picks[data-scope="' + kind + '"] button').forEach(b => b.setAttribute('aria-pressed',
+      b.dataset.pick === '*' ? !off : !!off && picked === b.dataset.pick && n === [...now.querySelectorAll('.ask')].filter(g => b.dataset.pick.split(' ').includes(g.dataset.key)).reduce((t, g) => t + boxes(g).length, 0)));
+    document.getElementById('sum-n').textContent = !n ? 'Nothing selected' : off ? n + ' of ' + all.length + ' checks' : 'Everything: ' + n + ' checks';
+    const time = f.querySelector('.mode-opt:not([hidden]) input[name=scan_mode]:checked')?.closest('.mode-opt').querySelector('[data-budget]').textContent || '';
+    document.getElementById('sum-t').textContent = !n ? 'Switch on at least one question' : off ? off + ' will show as “Left out by you”, never as passed' : 'DPDP Act and Rules' + (time ? ' · ' + time.split(' · ').pop().replace('stops at', 'up to').replace('asks you to confirm', 'up to 30 minutes') : '');
+    f.querySelectorAll('button[type=submit]').forEach(b => b.disabled = !n); };
+  f.addEventListener('change', e => { if (e.target.classList.contains('sw')) boxes(e.target.closest('.ask')).forEach(b => b.checked = e.target.checked); setTimeout(count, 0); });
+  f.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (!b) return; const want = b.dataset.pick;
+    block().querySelectorAll('.ask').forEach(g => boxes(g).forEach(x => x.checked = want === '*' || want.split(' ').includes(g.dataset.key))); count(); });
+  addEventListener('pageshow', count);  // coming back with the browser's Back button
+  sync(); plan(); count();
 })();
 </script>
 {% endblock %}
