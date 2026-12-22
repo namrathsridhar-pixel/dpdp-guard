@@ -20,13 +20,18 @@ def test_scanners_emit_masked_previews(tmp_path):
     assert "4987" not in repr(seen)  # where and title only, never the value
     db = tmp_path / "d.db"
     c = sqlite3.connect(db)
-    c.executescript("CREATE TABLE customers (id INTEGER, mobile TEXT, created_at TEXT);")
-    c.executemany("INSERT INTO customers VALUES (?,?,?)", [(i, f"98765{i:05d}", "2026-01-01") for i in range(20)])
+    c.executescript("""CREATE TABLE customers (id INTEGER, pan_number TEXT, mobile TEXT, created_at TEXT);
+                       CREATE TABLE app_logs (id INTEGER, message TEXT, created_at TEXT);""")
+    rows = [(i, f"ABCPE{1000 + i}F", f"98765{i:05d}", "2026-01-01") for i in range(20)]
+    c.executemany("INSERT INTO customers VALUES (?,?,?,?)", rows)
+    c.executemany("INSERT INTO app_logs VALUES (?,?,?)", [(i, f"called 98765{i:05d}", "2026-01-01") for i in range(20)])
     c.commit()
     seen.clear()
     run_scan(db_url=f"sqlite:///{db}", found=seen.append)
-    assert any(i["rule_id"] == "DB-SEC-001" and i["where"].startswith("customers.mobile") for i in seen)
-    assert "98765" not in repr(seen)
+    assert any(i["rule_id"] == "DB-SEC-001" and i["where"].startswith("customers.pan_number") for i in seen)
+    assert any(i["rule_id"] == "DB-SEC-003" and i["where"].startswith("app_logs.message") for i in seen)
+    assert not any("customers.mobile" in i["where"] for i in seen)  # readable phone in an application table: allowed
+    assert "98765" not in repr(seen) and "ABCPE" not in repr(seen)
 
 
 def test_status_feed_streams_new_findings_only(env):

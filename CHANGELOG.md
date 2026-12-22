@@ -7,7 +7,26 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20. No release has been tagged yet, so the dates below are the
 dates the work landed, not release dates.
 
-## [Unreleased] — Product v3 (branch `feat/simplify-v3`, rule pack unchanged)
+## [Unreleased] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
+
+### Changed
+- **Protection tiers.** A database column is judged by what its type needs and where it is, not only by whether it is
+  readable. Aadhaar, card numbers, passwords and biometrics are never readable (critical). PAN, passport, voter ID,
+  driving licence, bank, UPI, health and child data must be protected (major). Names, phone numbers, emails, addresses
+  and similar may be readable in application tables, and fail in log, audit, error and analytics tables and in
+  non-production copies. A readable phone number in a customer table therefore no longer fails.
+- Log tables are recognised by whole words: `product_catalog` and `blog_posts` are no longer treated as logs.
+- A plain hash of an Aadhaar number is Needs review: 12 digits can be reversed by trying every number.
+- Columns such as `aadhaar_vault_token` and `card_token` are sampled, so a "token" column that holds real numbers
+  fails. Passwords, OTPs, keys and session tokens are still never read.
+
+### Added
+- **Personal data tab:** Required → Observed protection and one verdict per column, with the reason and the law.
+  Observed protection is read from the shape of the values: masked, hashed, encrypted, token or readable.
+- **Policy profile → Protection policy:** make a type stricter than the default. It cannot be made looser.
+- **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.
+
+## Merged — Product v3 (branch `feat/simplify-v3`, rule pack unchanged)
 
 A simpler app for one person running scans on their own laptop. The scanner's detection rules and the rule pack are
 unchanged. What changed is how results are shown, the two-minute time limit, and the extra fields in database findings.

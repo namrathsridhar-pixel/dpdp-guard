@@ -168,7 +168,8 @@ def _analyzer():
     return AnalyzerEngine(nlp_engine=engine, registry=reg, supported_languages=["en"])
 
 
-def _luhn_ok(digits: str) -> bool:
+def luhn_ok(digits: str) -> bool:
+    """The card and IMEI checksum (Luhn)."""
     total = 0
     for i, ch in enumerate(reversed(digits)):
         d = int(ch) * (2 if i % 2 else 1)
@@ -192,7 +193,7 @@ def _indian_recognizers():
     class Imei(PatternRecognizer):
         def validate_result(self, pattern_text):
             d = re.sub(r"\D", "", pattern_text)
-            return len(d) == 15 and _luhn_ok(d) and len(set(d)) > 3
+            return len(d) == 15 and luhn_ok(d) and len(set(d)) > 3
 
     class Geo(PatternRecognizer):
         def validate_result(self, pattern_text):

@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, criteria, dashboard, engine, modes, points, rulepack
+from . import __version__, criteria, dashboard, engine, modes, points, protection, rulepack
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
 
@@ -761,7 +761,19 @@ def pr_summary(report: dict) -> str:
 
 
 # ---------------------------------------------------------------- Personal data tab (v4 UI)
-_SEC_RULES = {"DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-CON-001", "DB-RET-001", "DB-RET-002", "DB-CHD-001"}
+_SEC_RULES = {
+    "DB-SEC-001",
+    "DB-SEC-002",
+    "DB-SEC-003",
+    "DB-SEC-004",
+    "DB-CON-001",
+    "DB-RET-001",
+    "DB-RET-002",
+    "DB-CHD-001",
+}
+
+
+VERDICT = {"ok": "OK", "failed": "Failed", "review": "Needs review", "info": "Link"}
 
 
 def personal_data_view(report: dict) -> dict:
@@ -782,6 +794,13 @@ def personal_data_view(report: dict) -> dict:
         bucket = issues.setdefault(key, [])
         if rid not in {i["rule_id"] for i in bucket}:
             bucket.append(item)
+        if rid in ("DB-SEC-003", "DB-SEC-004") and not e.get("column"):  # raised for the table: name it on its columns
+            for w in e.get("where") or []:
+                table, _, column = str(w).rpartition(".")
+                named = issues.setdefault((table, column), [])
+                if table and rid not in {i["rule_id"] for i in named}:
+                    named.append(item)
+    types = rulepack.load()["pii"]["categories"]
     tables, summary = [], {"readable": 0, "protected": 0, "review": 0, "inventory": 0, "not_sampled": 0, "columns": 0}
     for t in inv.get("tables") or []:
         cols = []
@@ -791,11 +810,8 @@ def personal_data_view(report: dict) -> dict:
             observed = {k: n for k, n in (c.get("observed") or {}).items() if n}
             cat = c.get("category") or ""
             labels = [c["label"]] if c.get("label") else []
-            labels += [
-                k.replace("_", " ").title()
-                for k in list(vals) + list(observed)
-                if k.replace("_", " ").title() not in labels
-            ]
+            found = [(types.get(k) or {}).get("label") or k.replace("_", " ").title() for k in [*vals, *observed]]
+            labels += [x for x in dict.fromkeys(found) if x not in labels]
             if not labels and c.get("related"):
                 labels = ["Link to a person"]
             label = ", ".join(labels) or "Personal data"
@@ -834,8 +850,16 @@ def personal_data_view(report: dict) -> dict:
             else:
                 prot, state = "Not sampled", "not_sampled"
             col_issues = issues.get((t.get("name", ""), c.get("name", "")), [])
-            if any(i["rule_id"] in ("DB-SEC-001", "DB-SEC-003") for i in col_issues):
+            if any(i["rule_id"] == "DB-SEC-001" for i in col_issues):
                 state = "readable"
+            p = c.get("protection") or {}  # one verdict per column (absent in reports made before it existed)
+            if p:
+                prot = p["observed"]
+                state = {"failed": "readable", "review": "review", "info": "inventory"}.get(p["state"]) or (
+                    "inventory" if p["observed"] == protection.STATE_LABEL["readable"] else "protected"
+                )
+                if p["observed"] == protection.STATE_LABEL["none"] and p["state"] == "ok":
+                    state = "not_sampled"
             summary[state] += 1
             summary["columns"] += 1
             cols.append(
@@ -847,6 +871,10 @@ def personal_data_view(report: dict) -> dict:
                     "confidence": conf,
                     "rows": rows,
                     "protection": prot,
+                    "required": p.get("required", ""),
+                    "verdict": VERDICT[p["state"]] if p else "",
+                    "reason": p.get("reason", ""),
+                    "law": protection.law(p["type"]) if p.get("type") else [],
                     "state": state,
                     "sensitive": bool(c.get("sensitive")),
                     "child": bool(c.get("child")),
@@ -877,6 +905,7 @@ def personal_data_view(report: dict) -> dict:
             {
                 "name": t.get("name", ""),
                 "rows_estimate": t.get("rows_estimate") or 0,
+                "place": protection.place_label(t["place"]) if t.get("place") else "",
                 "columns": cols,
                 "issues": table_issues,
                 "combo": combo,

@@ -18,7 +18,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import rulepack
+from .. import protection, rulepack
 from ..points import digest
 from ..validators import context_words, find_identifiers, reported_categories
 from .repo import Classifier
@@ -31,17 +31,6 @@ STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_MS = 1000
 CONCURRENCY = 2
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
-LOG_WORDS = (
-    "log",
-    "audit",
-    "event",
-    "history",
-    "trace",
-    "error",
-    "diagnostic",
-    "debug",
-    "exception",
-)  # errors are logs too
 TIME_WORDS = ("created", "updated", "modified", "timestamp", "_at", "date", "time", "expires", "retention", "deleted")
 CONSENT_WORDS = ("consent",)  # a guardian's name is not a consent record
 ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "masked", "digest")
@@ -234,9 +223,22 @@ def column_supports(column: str, category: str, value: str = "", match: str = ""
     return not bare
 
 
-def is_credential(column: str) -> bool:
-    """True for columns that look like passwords, tokens or keys; these are never sampled."""
-    return bool(CREDENTIAL_NAME.search(column or ""))
+# Sign-in secrets: never read, whatever else the name says ("mobile_otp" is a secret, "aadhaar_vault_token" is not).
+SECRET_NAME = re.compile(
+    r"(passw|passwd|pwd|secret|otp|pin$|^pin|api_?key|private_?key|salt|auth|session|refresh|access|csrf|jwt|bearer|"
+    r"reset|login|device_?token|push)",
+    re.I,
+)
+
+
+def is_credential(column: str, category: str | None = None) -> bool:
+    """True for columns that look like passwords, tokens or keys; these are never sampled.
+
+    category: the personal-data type the name shows. "card_token" or "aadhaar_hash" then names a protected identifier,
+    not a sign-in secret: its shape is checked, because a column called "token" that holds real numbers must not pass."""
+    if not CREDENTIAL_NAME.search(column or ""):
+        return False
+    return not (category and category != "CREDENTIAL" and not SECRET_NAME.search(column or ""))
 
 
 def issued_identifier(column: str, coltype: str) -> bool:
@@ -458,6 +460,9 @@ def scan_database(
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
     register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched."""
     policy = policy or {}
+    tiers = policy.get("protection") or {}  # stricter tiers the organisation chose; never looser than the default
+    test_copy = bool(policy.get("non_production"))
+    declared = None if policy.get("declared") is None else set(policy["declared"])
     from .. import live
 
     live_cb = live.current()  # sampling runs in worker threads: pass the callback explicitly
@@ -528,7 +533,7 @@ def scan_database(
                 c
                 for c, ty in cl
                 if any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
-                and not is_credential(c)
+                and not is_credential(c, clf.classify(c))
             ]  # never read password, token or secret values (spec DB-02)
             if not text_cols:
                 return key, {}, None
@@ -564,11 +569,15 @@ def scan_database(
                 vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
                 ctx = context_words(col)  # the column name helps read each value (Presidio context words)
                 counts[key] += len(vals)
-                hits, inventory = {}, {}
+                named = clf.classify(col)
+                hits, inventory, states = {}, {}, {}
                 for v in vals:
                     if stop.is_set() or time.monotonic() - t0 > budget_s:
                         return key, None, "budget"
-                    seen = set()
+                    seen, looks = set(), protection.shape(v[:4096], col, named or "")
+                    if looks in ("hashed", "encrypted", "token"):  # the whole value is cipher text: nothing to read
+                        states[looks] = states.get(looks, 0) + 1
+                        continue
                     for cat, raw in find_identifiers(v[:4096], include_mask_only=True, context=ctx):
                         if cat in seen or not column_supports(col, cat, v, raw):
                             continue
@@ -576,12 +585,17 @@ def scan_database(
                         if cat not in reported:  # inventory: listed, never a failed check on its own
                             inventory[cat] = inventory.get(cat, 0) + 1
                         else:
-                            hit = hits.setdefault(cat, {"count": 0})
+                            hit = hits.setdefault(cat, {"count": 0, "inside": 0})
                             hit["count"] += 1
-                found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory}
-                if hits:
+                            hit["inside"] += raw.strip() != v.strip()  # part of a longer text, as in a log message
+                    state = "readable" if seen else looks or ("unclear" if v.strip() else "")
+                    if state:
+                        states[state] = states.get(state, 0) + 1
+                found[col] = {"sampled": len(vals), "hits": hits, "inventory": inventory, "states": states}
+                elsewhere = protection.place(t) != "app"
+                if hits and (elsewhere or any(protection.tier(c, tiers) != "C" for c in hits)):
                     live.emit(
-                        "DB-SEC-003" if any(w in t.lower() for w in LOG_WORDS) else "DB-SEC-001",
+                        "DB-SEC-003" if elsewhere else "DB-SEC-001",
                         f"{t}.{col}: {sum(h['count'] for h in hits.values())} of {len(vals)} sampled values",
                         "database",
                         cb=live_cb,
@@ -610,6 +624,7 @@ def scan_database(
         elif err:
             errors.append(f"Could not sample {name}: {err}")
         cl = cols.get(key, [])
+        place = protection.place(t)
         lower = [c.lower() for c, _ in cl]
         by_name = {c: clf.classify(c) for c, _ in cl}
         columns = []
@@ -634,15 +649,20 @@ def scan_database(
                     "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
                     "child": bool(cat_n and meta[cat_n].get("child")),
                     "values": {k: {"count": v["count"]} for k, v in vh.items()},  # counts only, never values
+                    "inside": sum(v["inside"] for v in vh.values()),
                     "sampled": (found or {}).get(c, {}).get("sampled", 0),
+                    "states": (found or {}).get(c, {}).get("states", {}),
                     "protected": protected,
                 }
+            )
+            columns[-1]["protection"] = protection.verdict(
+                columns[-1], place, protection.place_is_ambiguous(t), test_copy, tiers, declared, meta
             )
         if not columns:
             continue
         pii_cols += len(columns)
         rows = est.get(key, 0)
-        inv_tables.append({"name": name, "rows_estimate": rows, "columns": columns})
+        inv_tables.append({"name": name, "rows_estimate": rows, "columns": columns, "place": place})
         where = {"file": f"{label}/{name}", "table": name}
         issued = [c["name"] for c in columns if c["category"] == "ISSUED_ID"]
         if issued:
@@ -660,13 +680,16 @@ def scan_database(
             )
         if not any((c["category"] and c["category"] != "ISSUED_ID") or c["values"] for c in columns):
             continue  # inventory-only additions never create retention or exposure findings
-        # Rule: identifiers stored readable (values validated in the sample)
+        # Rule: identifiers that must be protected are stored readable (values validated in the sample). Tier C types
+        # (a phone number, a name) may be readable in an application table: they are judged by place below.
         for col in columns:
             for cat, v in col["values"].items():
-                if v["count"]:  # a column name cannot outweigh observed readable values
+                tier = protection.tier(cat, tiers)
+                if v["count"] and tier != "C":  # a column name cannot outweigh observed readable values
                     signals.append(
                         {
                             "rule_id": "DB-SEC-001",
+                            "severity": protection.severity(tier),
                             "evidence": {
                                 **where,
                                 "column": col["name"],
@@ -677,14 +700,26 @@ def scan_database(
                     )
         # Rule: sensitive-by-name column, no protection hint, but no readable value was confirmed
         for col in columns:
-            if col["sensitive"] and not col["values"] and not col["protected"] and col["category"] != "CREDENTIAL":
+            must_protect = col["sensitive"] or (
+                col["category"] not in (None, "CHILD") and protection.tier(col["category"], tiers) != "C"
+            )
+            looks = protection.dominant(col["states"])  # what the sampled values themselves show
+            weak = must_protect and (
+                protection.weak(col["category"], looks)
+                or (looks == "none" and protection.weak(col["category"], "hashed") and "hash" in col["name"].lower())
+            )
+            shown = col["protected"] or looks in protection.PROTECTED
+            if must_protect and not col["values"] and col["category"] != "CREDENTIAL" and (weak or not shown):
                 signals.append(
                     {
                         "rule_id": "DB-SEC-002",
                         "evidence": {
                             **where,
                             "column": col["name"],
-                            "snippet": f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection",
+                            "snippet": f"{col['name']} ({col['label']}) is stored as a hash. The number has only 12 digits, "
+                            "so a plain hash can be reversed by trying every number: use a vault token"
+                            if weak
+                            else f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection",
                             "categories": [col["category"]],
                         },
                     }
@@ -701,18 +736,55 @@ def scan_database(
                         },
                     }
                 )
-        # Rule: personal data in log-like tables
-        if any(w in t.lower() for w in LOG_WORDS) and any(col["values"] for col in columns):
-            signals.append(
-                {
-                    "rule_id": "DB-SEC-003",
-                    "evidence": {
-                        **where,
-                        "snippet": f"Log-like table {name} holds readable personal identifiers",
-                        "categories": sorted({k for col in columns for k in col["values"]}),
-                    },
-                }
-            )
+
+        # Rules by place: personal data readable in a log, audit, error or analytics table (DB-SEC-003), or anywhere in
+        # a copy marked non-production (DB-SEC-004). Recognised values are Confirmed; a column name alone needs a person.
+        def plain_label(k):
+            return meta.get(k, {}).get("label") or k.replace("_", " ").lower()
+
+        for rid, on, what in (
+            ("DB-SEC-003", place != "app", f"{'Log-like' if place == 'log' else place.title()} table {name}"),
+            ("DB-SEC-004", test_copy, f"Non-production table {name}"),
+        ):
+            if not on:
+                continue
+            read = [c for c in columns if any(v["count"] for v in c["values"].values())]
+            named = [c for c in columns if c not in read and protection.readable_by_name(c, place, rid == "DB-SEC-004")]
+            if read:
+                kinds = sorted({k for c in read for k in c["values"]})
+                # "events" can be a list of courses: a phone number filling the cell of a plain column needs a person
+                unsure = (
+                    rid == "DB-SEC-003"
+                    and protection.place_is_ambiguous(t)
+                    and all(protection.tier(k, tiers) == "C" for k in kinds)
+                    and not any(c["inside"] for c in read)
+                )
+                signals.append(
+                    {
+                        "rule_id": rid,
+                        "confidence": "Likely" if unsure else "Confirmed",
+                        "evidence": {
+                            **where,
+                            "snippet": f"{what} holds readable personal identifiers",
+                            "categories": kinds,
+                        },
+                    }
+                )
+            elif named:
+                kinds = sorted({c["category"] for c in named})
+                signals.append(
+                    {
+                        "rule_id": rid,
+                        "confidence": "Possible",
+                        "evidence": {
+                            **where,
+                            "column": named[0]["name"] if len(named) == 1 else "",
+                            "snippet": f"{what} has columns named like {', '.join(plain_label(k).lower() for k in kinds)}, "
+                            "with values that are not masked",
+                            "categories": kinds,
+                        },
+                    }
+                )
         # Rule: no timestamp -> retention and erasure cannot be applied
         dob_cols = {col["name"].lower() for col in columns if col["category"] == "DOB"}
         if not any(any(w in c for w in TIME_WORDS) for c in lower if c not in dob_cols and "birth" not in c):
@@ -812,11 +884,28 @@ def scan_database(
     if (
         sum(counts.values()) and not errors and not cells["capped"]
     ):  # a bounded sample: "no matches in N inspected values", never "safe"
-        executed["DB-SEC-001"] = f"No validated identifiers in {sum(counts.values())} sampled values"
-        logs = sum(n for (_, t), n in counts.items() if any(w in t.lower() for w in LOG_WORDS))
+        n_values = sum(counts.values())
+        allowed = sorted(
+            {k for tb in inv_tables if tb["place"] == "app" for c in tb["columns"] for k, v in c["values"].items() if v}
+        )
+        executed["DB-SEC-001"] = (
+            f"No identifier that needs protection is readable in {n_values} sampled values. Readable "
+            f"{', '.join((meta.get(k, {}).get('label') or k).lower() for k in allowed)} is allowed in application "
+            "tables with access controls"
+            if allowed
+            else f"No validated identifiers in {n_values} sampled values"
+        )
+        logs = sum(n for (_, t), n in counts.items() if protection.place(t) != "app")
         if logs:
             executed["DB-SEC-003"] = f"No validated identifiers in {logs} log-table values"
-    skipped = set() if max_values else {"DB-SEC-001", "DB-SEC-003", "DB-CON-001", "DB-RET-002"}
+        if test_copy:
+            executed["DB-SEC-004"] = f"No validated identifiers in {n_values} sampled values of this test copy"
+    skipped = set() if max_values else {"DB-SEC-001", "DB-SEC-003", "DB-SEC-004", "DB-CON-001", "DB-RET-002"}
+    inapplicable, inapplicable_reasons = set(), {}
+    if not test_copy:
+        skipped.add("DB-SEC-004")
+        inapplicable.add("DB-SEC-004")
+        inapplicable_reasons["DB-SEC-004"] = "This source is not marked as a non-production copy."
     if aggregates is not None:
         checked = list(aggregates["withdrawal"])
         if checked and not any(x["count"] for x in checked) and len(checked) == aggregates["links"]:
@@ -859,6 +948,8 @@ def scan_database(
         "signals": signals,
         "errors": errors,
         "skipped": skipped,
+        "inapplicable": inapplicable,
+        "inapplicable_reasons": inapplicable_reasons,
         "inventory": {
             "label": label,
             "backend": backend,
@@ -872,7 +963,9 @@ def scan_database(
             "cells_capped": cells["capped"],
             "scope_hash": digest(
                 [
-                    "bounded-v2",
+                    "tiers-v1",
+                    sorted(tiers.items()),
+                    test_copy,
                     row_cap,
                     max_values,
                     max_cells,
@@ -903,6 +996,7 @@ WHY = {
     "DB-SEC-001": "Values that look like a valid {what} are stored readable, so anyone who can read the table can read them.",
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",
     "DB-SEC-003": "A log-like table holds readable personal identifiers, and logs are copied and kept widely.",
+    "DB-SEC-004": "Test and development copies are seen by more people and protected less, so {what} should be masked there.",
     "DB-RET-001": "The table has no recognised timestamp, so its personal data cannot be erased on time.",
     "DB-RET-002": "These rows are older than the retention period declared for this data.",
     "DB-CHD-001": "Child-related data has no linked parental-consent record.",

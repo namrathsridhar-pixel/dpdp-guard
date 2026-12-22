@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.11.0
+version: 1.12.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -484,7 +484,7 @@ rules:
     confidence: Confirmed
     obligations: [S1]
     ref: [s.8(5), Rule 6(1)(a)]
-    rationale: Readable identifier patterns in a sample can expose people to a reader. Verify access controls and synthetic data.
+    rationale: These types need protection wherever they are stored. A readable Aadhaar or card number is critical; a readable PAN, passport or voter ID is major. Phone numbers, names and emails may be readable in application tables and are checked in logs and test copies instead.
     remediation: Encrypt the column (application-level or database TDE plus column encryption), or replace values with tokens and keep the mapping in a separate vault. Mask in every read path that does not need the full value.
   - id: DB-SEC-002
     target: database
@@ -504,6 +504,15 @@ rules:
     ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(c)]
     rationale: Readable identifiers in log-like tables can spread to broad audiences and long-lived copies.
     remediation: Store a reference ID or masked value in logs instead of the identifier; purge existing rows.
+  - id: DB-SEC-004
+    target: database
+    title: Readable personal data in a non-production copy
+    severity: MAJOR
+    confidence: Confirmed
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(b)]
+    rationale: Test, staging and development copies are open to more people and rarely have the same access controls. Checked only for sources marked as non-production.
+    remediation: Mask or generate the data when a copy is made; never load a production backup unmasked into a test database.
   - id: DB-RET-001
     target: database
     title: Personal data table without a timestamp for retention

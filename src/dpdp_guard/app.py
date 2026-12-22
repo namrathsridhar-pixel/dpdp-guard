@@ -2089,6 +2089,8 @@ def _source_from_form(form, can_secret):
             "port": "",
             "user": "",
         }
+        if form.get("non_production"):
+            settings["non_production"] = True
         if not _demo_path(settings["database"]):
             errors["db_kind"] = (
                 "SQLite is available here only for the demo copy in demo mode. Use the command line for other files."
@@ -2098,6 +2100,8 @@ def _source_from_form(form, can_secret):
     elif kind == "database":
         settings = {k: (form.get(k) or "").strip() for k in ("db_kind", "host", "port", "database", "user")}
         settings["host"] = settings["host"].lower()
+        if form.get("non_production"):
+            settings["non_production"] = True
         if not HOST_RE.match(settings["host"] or "-"):
             errors["host"] = "Use a host name or IP address only"
         if settings["port"] and not (settings["port"].isdigit() and 0 < int(settings["port"]) < 65536):
@@ -3072,6 +3076,7 @@ def policy_page(request: Request):
         contract=policy.CONTRACT,
         yesno=policy.YESNO,
         transfers=policy.transfers(prof),
+        protection=policy.protection_rows(prof),
         saved=request.query_params.get("saved", ""),
         demo=_demo_loaded(request),
     )

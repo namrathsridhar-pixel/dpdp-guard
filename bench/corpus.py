@@ -506,7 +506,10 @@ def database():
                     [(i, aadhaar(rng), ts) for i in range(30)],
                 )
             ],
-            "phone": [
+            # Protection tiers (part A): a phone number is tier C. Readable in an application table it is allowed with
+            # access controls, so "phone" moved from a required failure to a clean case; the same number in a log
+            # table ("logs") or in a non-production copy ("testcopy") must still fail.
+            "testcopy": [
                 (
                     f"CREATE TABLE {who}_contacts (id INTEGER, mobile TEXT, created_at TEXT)",
                     [(i, phone(rng), ts) for i in range(30)],
@@ -525,7 +528,7 @@ def database():
                 [(i, pan(rng), ts) for i in range(30)],
             )
         ]
-        rules = {"aadhaar": "DB-SEC-001", "phone": "DB-SEC-001", "logs": "DB-SEC-003", "pan": "DB-SEC-001"}
+        rules = {"aadhaar": "DB-SEC-001", "testcopy": "DB-SEC-004", "logs": "DB-SEC-003", "pan": "DB-SEC-001"}
         for k, spec in pos.items():
             out.append(
                 Scenario(
@@ -534,12 +537,14 @@ def database():
                     sector,
                     rules[k],
                     "Failed",
-                    "CRITICAL",
+                    "CRITICAL" if k in ("aadhaar", "logs") else "MAJOR",
                     "validated values in sample (count only)",
                     build=_db(spec),
+                    policy={"non_production": True} if k == "testcopy" else None,
                 )
             )
         neg = {
+            "phone": pos["testcopy"],  # the same table in production
             "employee": [
                 (
                     "CREATE TABLE staff (id INTEGER, employee_id TEXT, created_at TEXT)",
@@ -575,6 +580,45 @@ def database():
                     "DB-SEC-001",
                     "Not Tested" if k == "empty" else "Passed",
                     build=_db(spec),
+                )
+            )
+        masked = f"XXXXXX{rng.randint(1000, 9999)}"
+        digest = f"{rng.getrandbits(256):064x}"
+        for k, rule, expected, policy, stmt, value in (
+            # a test copy that was masked is clean
+            (
+                "testcopy-masked",
+                "DB-SEC-004",
+                "Passed",
+                {"non_production": True},
+                f"{who}_contacts (id INTEGER, mobile TEXT",
+                masked,
+            ),
+            # "catalog" contains "log" but is not a log: whole words only
+            ("catalog", "DB-SEC-003", "Not Tested", None, f"{thing}_catalog (id INTEGER, helpline TEXT", phone(rng)),
+            # a phone number filling a cell of "<x>_events" may be an event contact: a person decides
+            (
+                "events",
+                "DB-SEC-003",
+                "Needs Review",
+                None,
+                f"{thing}_events (id INTEGER, contact_mobile TEXT",
+                phone(rng),
+            ),
+            # tokenised identifiers are protected; a plain hash of a 12-digit number is not enough
+            ("token", "DB-SEC-002", "Passed", None, f"{who}_ids (id INTEGER, aadhaar_ref TEXT", f"tok_{digest[:24]}1"),
+            ("hash", "DB-SEC-002", "Needs Review", None, f"{who}_ids (id INTEGER, aadhaar_hash TEXT", digest),
+        ):
+            out.append(
+                Scenario(
+                    f"db-{sector}-{k}",
+                    "database",
+                    sector,
+                    rule,
+                    expected,
+                    limitation="" if expected == "Passed" else "the scanner cannot decide this alone",
+                    build=_db([(f"CREATE TABLE {stmt}, created_at TEXT)", [(i, value, ts) for i in range(30)])]),
+                    policy=policy,
                 )
             )
     return out

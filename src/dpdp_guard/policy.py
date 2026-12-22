@@ -37,13 +37,32 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     """Inputs for the database scan of one saved connection (organisation scans only)."""
     settings = (src or {}).get("settings") or {}
     links = [l for l in settings.get("consent_links") or [] if isinstance(l, dict)]
-    return {"retention_days": declared_retention(storage.register_rows(org_id)), "consent_links": links[:10]}
+    rows = storage.register_rows(org_id)
+    return {
+        "retention_days": declared_retention(rows),
+        "consent_links": links[:10],
+        "declared": sorted({r["category"] for r in rows}) if rows else None,
+        "protection": stricter_tiers(storage.policy_get(org_id)),
+        "non_production": bool(settings.get("non_production")),
+    }
+
+
+def stricter_tiers(profile: dict) -> dict[str, str]:
+    """The types this organisation protects more strictly than the default ({CATEGORY: tier}); never looser."""
+    from . import protection
+
+    chosen = profile.get("protection") or {}
+    return {
+        k: v
+        for k, v in chosen.items()
+        if k in protection.types() and protection.tighten(k, v) != protection.default_tier(k)
+    }
 
 
 # ---------------------------------------------------------------- the policy profile (brief §9)
 CONTRACT = ["Signed", "In negotiation", "No contract"]
 YESNO = ["Yes", "No", "Not sure"]
-SECTIONS = ("processors", "purposes", "contacts", "breach", "children", "sdf")
+SECTIONS = ("processors", "purposes", "contacts", "breach", "children", "sdf", "protection")
 
 CHECKS = {
     "POL-001": {
@@ -184,7 +203,35 @@ def normalise(section: str, form) -> object:
     if section == "sdf":
         v = _clean(get("status"), 10)
         return {"status": v if v in YESNO else "Not sure", "notified_on": _clean(get("notified_on"), 10)}
+    if section == "protection":  # only stricter choices are kept: the default can never be loosened
+        from . import protection
+
+        picked = {k: _clean(get(f"tier_{k}"), 1).upper() for k in protection.types()}
+        return {k: v for k, v in picked.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
     raise ValueError(section)
+
+
+def protection_rows(profile: dict) -> list[dict]:
+    """The Protection policy section: each type, the default tier, the tier that applies and what may be chosen."""
+    from . import protection, rulepack
+
+    cats = rulepack.load()["pii"]["categories"]
+    chosen = stricter_tiers(profile)
+    out = []
+    for k, spec in protection.types().items():
+        t = protection.tier(k, chosen)
+        out.append(
+            {
+                "key": k,
+                "label": (cats.get(k) or {}).get("label", k),
+                "default": protection.default_tier(k),
+                "tier": t,
+                "required": protection.required_text(k, t),
+                "options": [(o, protection.tier_label(o)) for o in protection.allowed_tiers(k)],
+                "sector": spec.get("sector", ""),
+            }
+        )
+    return out
 
 
 def checks(profile: dict, today=None) -> list[dict]:

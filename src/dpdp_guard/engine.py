@@ -80,6 +80,9 @@ def _checks(results, rules, findings, muted):
             executed = res.get("executed", {}).get(rid)
             if matches:
                 outcome = "Failed" if any(f["confidence"] == "Confirmed" for f in matches) else "Needs Review"
+                decided = [f for f in matches if outcome != "Failed" or f["confidence"] == "Confirmed"]
+                # A finding can be less serious than its rule (a readable PAN is major, a readable Aadhaar critical)
+                severity = min((f["severity"] for f in decided), key=SEV_ORDER.index)
             elif any(f["rule_id"] == rid for f in muted):
                 outcome = "Excluded"
             elif rid in res.get("skipped", ()):

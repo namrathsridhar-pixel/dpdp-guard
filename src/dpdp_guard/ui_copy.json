@@ -288,9 +288,14 @@
    "review_reason": "The column name suggests sensitive data, but the sampled values did not confirm readable personal data."
   },
   "DB-SEC-003": {
-   "title": "Personal identifiers may be stored in log tables",
+   "title": "Personal data readable in a log, audit, error or analytics table",
    "review_hint": "Check who can read this table and how long rows are kept.",
    "review_reason": "Personal identifiers may sit in a log table; who reads it and how long rows are kept is not in the data."
+  },
+  "DB-SEC-004": {
+   "title": "Personal data readable in a non-production copy",
+   "review_hint": "Check whether this copy was masked or generated before it was loaded.",
+   "review_reason": "The columns are named like personal data and are not masked; whether the copy holds real people's data needs a person."
   },
   "DB-RET-001": {
    "title": "No retention date identified in this table",

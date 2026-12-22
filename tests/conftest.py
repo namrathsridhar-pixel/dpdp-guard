@@ -7,6 +7,17 @@ import pytest
 from helpers import SECRET
 
 os.environ.setdefault("DPDP_LOCAL_LOGIN", "0")
+_AT_START = {"DPDP_LOCAL_LOGIN": os.environ["DPDP_LOCAL_LOGIN"]}
+
+
+@pytest.fixture(autouse=True)
+def clean_settings(monkeypatch):
+    """No test inherits a DPDP_* setting from the shell or from an earlier test (e.g. DPDP_DEMO_SITE on a laptop)."""
+    for name in [n for n in os.environ if n.startswith("DPDP_")]:
+        if name not in _AT_START:
+            monkeypatch.delenv(name)
+    for name, value in _AT_START.items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture

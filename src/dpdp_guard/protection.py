@@ -1,0 +1,269 @@
+"""Required and observed protection of personal data (rulepack/dictionaries/protection.yaml).
+
+Two questions for each column, answered separately:
+  required   what the type needs: tier A (never readable), B (protect) or C (readable only in application tables)
+  observed   what the sampled values look like: masked, hashed, encrypted, token, readable or unclear
+
+Only the *shape* of a value is looked at, and only the shape's name and a count leave this module: never the value.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+
+from . import rulepack
+
+STATES = ("readable", "masked", "hashed", "encrypted", "token", "unclear")
+STATE_LABEL = {
+    "readable": "Readable",
+    "masked": "Masked",
+    "hashed": "Hashed",
+    "encrypted": "Encrypted",
+    "token": "Token",
+    "unclear": "Not recognised",
+    "none": "No values sampled",
+    "unread": "Not read",
+}
+PROTECTED = ("masked", "hashed", "encrypted", "token")
+TIERS = ("C", "B", "A")  # weakest to strictest
+
+_HEX = re.compile(r"(?:0x|\\x)?[0-9a-fA-F]+\Z")
+_HASH_LEN = {32, 40, 56, 64, 96, 128}  # MD5, SHA-1, SHA-224/256/384/512
+_HASH_PREFIX = re.compile(
+    r"\$(?:2[abxy]?|argon2(?:id?|d)|scrypt|pbkdf2[\w-]*|5|6|y)\$|(?:pbkdf2|argon2|bcrypt|scrypt)[_:$]|\{S?SHA\d*\}|(?:sha\d+|md5):",
+    re.I,
+)
+_ENC_PREFIX = re.compile(r"(?:enc[:(_]|encrypted:|vault:v\d+:|gAAAAA|AQICAH|\{AES|aes\w*:|-----BEGIN PGP|\\xc30)", re.I)
+_TOKEN = re.compile(
+    r"(?:tok|token|tkn|vault|vlt|ref|rk|card|pm|src|cus|psp|pay|cof)[_-](?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{8,}\Z", re.I
+)
+_UUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\Z")
+_MASK = re.compile(r"[*•#●]{2,}|(?<![A-Za-z])[xX]{3,}(?![A-Za-wyzA-WYZ])")
+_B64 = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}\Z")
+LAST4 = re.compile(r"(last|trailing)_?(4|four)|(4|four)_?digits", re.I)
+
+
+def _entropy(s: str) -> float:
+    n = len(s)
+    return -sum(c / n * math.log2(c / n) for c in Counter(s).values()) if n else 0.0
+
+
+def shape(value, column: str = "", category: str = "") -> str:
+    """The protection one value shows by its shape: masked, hashed, encrypted, token, or "" when it shows none.
+
+    "" does not mean readable personal data: only a recogniser (validators.py) decides that."""
+    if isinstance(value, bytes | bytearray | memoryview):
+        return "encrypted" if len(bytes(value)) >= 16 else ""
+    s = str(value if value is not None else "").strip()
+    if not s:
+        return ""
+    if LAST4.search(column or "") and re.fullmatch(r"\d{4}", s):
+        return "masked"  # truncated to the last four digits
+    if _HASH_PREFIX.match(s):
+        return "hashed"
+    if _ENC_PREFIX.match(s):
+        return "encrypted"
+    if _UUID.match(s) or _TOKEN.match(s):
+        return "token"
+    if _HEX.match(s) and not s.isdigit():
+        n = len(s) - (2 if s[:2] in ("0x", "\\x") else 0)
+        if n in _HASH_LEN:
+            return "hashed"
+        if n >= 32 and n % 2 == 0:
+            return "encrypted"
+    if len(s) <= 80 and _MASK.search(s):
+        return "masked"
+    digits = re.sub(r"[\s-]", "", s)
+    if category == "CARD" and digits.isdigit() and 13 <= len(digits) <= 19 and not _luhn(digits):
+        return "token"  # card-shaped but fails the card checksum: a format-preserving token
+    if (
+        _B64.match(s)
+        and re.search(r"[a-z]", s)
+        and re.search(r"[A-Z]", s)
+        and len(re.findall(r"\d+", s)) >= 2  # "IntroductionToPython101ForBeginners" is a name, not a cipher text
+        and _entropy(s) >= 3.7
+    ):
+        return "encrypted"
+    return ""
+
+
+def _luhn(digits: str) -> bool:
+    from .validators import luhn_ok
+
+    return luhn_ok(digits)
+
+
+def _data() -> dict:
+    return rulepack.load()["protection"]
+
+
+def types() -> dict:
+    """Every data type with its default tier."""
+    return _data()["types"]
+
+
+def default_tier(category: str) -> str:
+    """The product's tier for a type; an unknown type counts as C (listed, never failed on its own)."""
+    return (types().get(category) or {}).get("tier", "C")
+
+
+def tighten(category: str, wanted: str | None) -> str:
+    """The tier that applies: the organisation's choice when it is stricter than the default, else the default."""
+    base = default_tier(category)
+    return wanted if wanted in TIERS and TIERS.index(wanted) > TIERS.index(base) else base
+
+
+def tier(category: str, policy: dict | None = None) -> str:
+    """The tier of a type under this organisation's protection policy ({CATEGORY: tier}); it can only be stricter."""
+    return tighten(category, (policy or {}).get(category))
+
+
+def allowed_tiers(category: str) -> list[str]:
+    """The tiers an organisation may choose for a type: its default and anything stricter."""
+    return list(TIERS[TIERS.index(default_tier(category)) :])
+
+
+def required_text(category: str, t: str) -> str:
+    """What the type needs, in plain words."""
+    own = types().get(category) or {}
+    return own["required"] if own.get("required") and own.get("tier") == t else _data()["tiers"][t]["required"]
+
+
+def severity(t: str) -> str:
+    """How serious a readable value of this tier is."""
+    return _data()["tiers"][t]["severity"]
+
+
+def tier_label(t: str) -> str:
+    """The tier's name on screen."""
+    return _data()["tiers"][t]["label"]
+
+
+def law(category: str) -> list[str]:
+    """The legal references for a type: the Act and Rules, and a sector rule where one was read in its official text."""
+    own = types().get(category) or {}
+    return [*_data()["law"], *([own["sector"]] if own.get("sector") else [])]
+
+
+def weak(category: str, state: str) -> bool:
+    """True when a protection does not meet what the type needs (a hash of an Aadhaar number)."""
+    return state in ((types().get(category) or {}).get("weak") or ())
+
+
+def _words(name: str) -> list[str]:
+    split = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name or "")
+    return [w for w in re.split(r"[^a-z0-9]+", split.lower()) if w]
+
+
+def place(table: str) -> str:
+    """What a table is for: app, log, audit, error or analytics. Whole words only."""
+    words = set(_words(table))
+    for kind, names in _data()["places"].items():
+        if words & set(names):
+            return kind
+    return "app"
+
+
+def place_is_ambiguous(table: str) -> bool:
+    """True when only an ordinary business word ("events", "history") made the table look like a log."""
+    words, d = set(_words(table)), _data()
+    named = {w for names in d["places"].values() for w in names} & words
+    return bool(named) and named <= set(d["ambiguous_places"])
+
+
+def place_label(kind: str) -> str:
+    """The table's kind on screen."""
+    return _data()["place_label"].get(kind, kind)
+
+
+def dominant(counts: dict) -> str:
+    """One state for a column: readable as soon as one value is, else the protection most values show (two in three),
+    else unclear."""
+    total = sum(counts.values())
+    if not total:
+        return "none"
+    if counts.get("readable"):
+        return "readable"
+    best = max(PROTECTED, key=lambda s: counts.get(s, 0))
+    return best if counts.get(best, 0) * 3 >= total * 2 else "unclear"
+
+
+def readable_by_name(col: dict, place_kind: str, test_copy: bool = False) -> bool:
+    """A tier C column known only by its name, whose sampled values are not masked, hashed or encrypted.
+
+    Device identifiers may stay readable in logs: Rule 6(1)(c) asks for logs that let you investigate access."""
+    cat = col.get("category")
+    if not cat or cat in ("ISSUED_ID", "CHILD") or default_tier(cat) != "C" or not col.get("sampled"):
+        return False
+    if (types().get(cat) or {}).get("logs_ok") and place_kind != "analytics" and not test_copy:
+        return False
+    return not col.get("protected") and dominant(col.get("states") or {}) in ("unclear", "readable")
+
+
+def verdict(
+    col: dict, place_kind: str, ambiguous: bool, test_copy: bool, policy: dict, declared: set | None, meta: dict
+) -> dict:
+    """One plain answer for a column: what it needs, what was seen and the result. Labels only, never a value.
+
+    state: ok (held and protected, or allowed), failed, review or info (a link to a person)."""
+    hits = [k for k, v in (col.get("values") or {}).items() if v.get("count")]
+    seen = [k for k, n in (col.get("observed") or {}).items() if n]
+    strict = lambda ks: max(ks, key=lambda k: TIERS.index(tier(k, policy)))
+    main = strict(hits) if hits else col.get("category") or (strict(seen) if seen else None)
+    if not main:
+        return {"tier": "", "required": "", "observed": "Link only", "state": "info", "reason": "Points to a person"}
+    t = tier(main, policy)
+    label = (meta.get(main) or {}).get("label") or main.replace("_", " ").lower()
+    looks = dominant(col.get("states") or {})
+    if hits:
+        looks = "readable"
+    elif looks == "unclear" and t == "C":
+        looks = "readable"  # a name or address has no format to check: plain text in its column is readable
+    by_name = ""
+    if main == "CREDENTIAL":
+        looks = "unread"
+    elif looks == "none" and col.get("protected"):
+        looks, by_name = "none", "Protected by name"
+    out = {
+        "type": main,
+        "tier": t,
+        "required": required_text(main, t),
+        "observed": by_name or STATE_LABEL[looks],
+        "states": {k: n for k, n in (col.get("states") or {}).items() if n},
+    }
+
+    def say(state, reason):
+        return {**out, "state": state, "reason": reason}
+
+    undeclared = declared is not None and main not in declared and main not in ("CREDENTIAL", "ISSUED_ID")
+
+    def fine(text):
+        if undeclared:
+            return say("review", f"{label} is not declared in your data register")
+        return say("ok", ("Held as declared and " if declared is not None else "Held and ") + text)
+
+    if main == "CREDENTIAL":
+        if col.get("protected"):
+            return fine("named as hashed; secrets are never read")
+        return say("review", "Secrets are never read: confirm they are hashed")
+    if looks == "readable":
+        sure = bool(hits)
+        if t != "C":
+            return say("failed" if sure else "review", f"{label} is readable" if sure else f"{label} may be readable")
+        logs_ok = (types().get(main) or {}).get("logs_ok") and place_kind != "analytics"
+        if test_copy and main != "ISSUED_ID":
+            return say("failed" if sure else "review", "Readable in a non-production copy")
+        if place_kind != "app" and not logs_ok and main != "ISSUED_ID":
+            unsure = ambiguous and not col.get("inside")
+            kind = {"log": "a log", "audit": "an audit", "error": "an error", "analytics": "an analytics"}[place_kind]
+            return say("failed" if sure and not unsure else "review", f"Readable in {kind} table")
+        return fine("allowed readable here, with access controls")
+    if weak(main, looks) or (looks == "none" and weak(main, "hashed") and "hash" in col.get("name", "").lower()):
+        return say("review", "A plain hash of a 12-digit number can be reversed: use a vault token")
+    if looks in PROTECTED or by_name:
+        return fine("protected")
+    if t == "C":
+        return fine("listed; no values were sampled")
+    return say("review", "No values were sampled" if looks == "none" else "Values do not show how they are protected")

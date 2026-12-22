@@ -8,6 +8,7 @@
   ('processors', 'Vendors (processors)', ['POL-005']),
   ('purposes', 'Consent purposes', ['POL-006']),
   ('sdf', 'Significant Data Fiduciary', ['POL-007']),
+  ('protection', 'Protection policy', []),
 ] %}
 {% set by_id = {} %}{% for c in checks %}{% set _ = by_id.update({c.rule_id: c}) %}{% endfor %}
 {% block head %}<style>
@@ -29,7 +30,7 @@
 @media (max-width:900px){.pol{grid-template-columns:1fr}.pol-nav{position:static}.vrow .f-grid{grid-template-columns:1fr}}
 </style>{% endblock %}
 
-{% macro status(ids) %}{% set st = [] %}{% for i in ids %}{% if by_id.get(i) %}{% set _ = st.append(by_id[i].state) %}{% endif %}{% endfor %}{% if 'fix' in st %}bad{% elif 'review' in st or 'untested' in st %}warn{% elif st and st|reject('in', ['excluded'])|list %}ok{% elif st %}na{% else %}warn{% endif %}{% endmacro %}
+{% macro status(ids) %}{% set st = [] %}{% for i in ids %}{% if by_id.get(i) %}{% set _ = st.append(by_id[i].state) %}{% endif %}{% endfor %}{% if 'fix' in st %}bad{% elif 'review' in st or 'untested' in st %}warn{% elif st and st|reject('in', ['excluded'])|list %}ok{% elif st %}na{% elif not ids %}ok{% else %}warn{% endif %}{% endmacro %}
 {% macro lawbox(ids) %}{% for i in ids %}{% set c = by_id.get(i) %}{% if c %}{% set k = {'done':'ok','fix':'bad','review':'warn'}.get(c.state, '') %}
 <div class="law-box {{ k }}"><b>{{ {'done':'✓ ','fix':'✗ ','review':'? ','excluded':'– '}.get(c.state, '') }}{{ c.title }}</b>
 <div class="xs">{{ c.evidence|join(' · ') }} · <span class="law">{{ c.ref|join(', ') }}</span></div>
@@ -112,6 +113,14 @@
 <div class="fld"><label for="notified_on">Notified on</label><input class="input" id="notified_on" name="notified_on" type="date" value="{{ f.notified_on or '' }}" {{ 'disabled' if not can('register.edit') }}>{% if f.notified_on %}<div class="date-shown">{{ f.notified_on|dmy }}</div>{% endif %}</div>
 <div class="full help">If yes: a DPO based in India, an independent data auditor, and a yearly DPIA and audit also apply (s.10, Rule 13).</div>
 </div>{{ savebar() }}</form></section>
+
+<section class="card pol-sec" id="protection"><div class="card-h"><h2>Protection policy</h2>{{ meta('protection') }}</div>
+<p class="small muted" style="max-width:760px">How each type of personal data must be stored. Every database scan compares this with what it sees. The defaults follow s.8(5) and Rule 6(1)(a); you can make a type stricter, never looser.</p>
+<form method="post" action="/policy/protection" data-track><div class="table-wrap"><table class="table"><thead><tr><th>Personal data</th><th>Required protection</th><th>Your rule</th></tr></thead><tbody>
+{% for p in protection %}<tr><td><b>{{ p.label }}</b>{% if p.tier != p.default %} <span class="chip ok">Stricter than default</span>{% endif %}</td>
+<td class="small">{{ p.required }}{% if p.sector %}<div class="xs muted">{{ p.sector }}</div>{% endif %}</td>
+<td>{% if p.options|length > 1 %}<select class="input" name="tier_{{ p.key }}" aria-label="Rule for {{ p.label }}" {{ 'disabled' if not can('register.edit') }}>{% for o, l in p.options %}<option value="{{ o }}"{% if o == p.tier %} selected{% endif %}>{{ l }}{{ ' (default)' if o == p.default }}</option>{% endfor %}</select>{% else %}<span class="small">{{ p.options[0][1] }}</span> <span class="xs muted">strictest, fixed</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{{ savebar() }}</form></section>
 
 {% if history %}<details class="card section"><summary class="small" style="cursor:pointer;font-weight:600">History of changes ({{ history|length }})</summary><ul class="small" style="margin-top:8px">{% for h in history %}<li>{{ h.section|title }} · previous version by {{ h.updated_by }}</li>{% endfor %}</ul></details>{% endif %}
 </div>

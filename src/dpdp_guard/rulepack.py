@@ -42,6 +42,7 @@ def load():
         "rules": {r["id"]: {"confidence": "Possible", **r} for r in rules},
         "pii": y("dictionaries/pii_fields.yaml"),
         "patterns": y("dictionaries/code_patterns.yaml"),
+        "protection": y("dictionaries/protection.yaml"),
         "sdks": y("dictionaries/sdks.yaml"),
         "website": y("dictionaries/website.yaml"),
         "website_v1": y("dictionaries/website_v1.yaml"),
