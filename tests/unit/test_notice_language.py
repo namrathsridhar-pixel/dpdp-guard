@@ -124,6 +124,7 @@ def test_click_here_counts_only_when_the_link_is_real():
     "lang,text",
     [
         ("ta", "உங்கள் மின்னஞ்சல் முகவரியை ஆர்டர்களை அனுப்ப பயன்படுத்துகிறோம். தகவல் சேவைக்காக சேகரிக்கப்படுகிறது."),
+        ("kn", "ನಿಮ್ಮ ಮಾಹಿತಿಯನ್ನು ಆರ್ಡರ್ ಕಳುಹಿಸುವ ಉದ್ದೇಶದಿಂದ ಸಂಗ್ರಹಿಸುತ್ತೇವೆ."),
         ("bn", "আমরা আপনার অর্ডার পাঠানোর জন্য আপনার ইমেল এবং তথ্য ব্যবহার করি।"),
         ("te", "మీ ఆర్డర్ పంపడం కోసం మీ సమాచారాన్ని ఉపయోగిస్తాము."),
         ("gu", "તમારો ઓર્ડર મોકલવા માટે અમે તમારી માહિતીનો ઉપયોગ કરીએ છીએ."),
@@ -224,3 +225,8 @@ def test_text_beside_a_form_must_cover_everything_it_asks(beside, expected):
         for f in p.get("forms", []):
             f["notice"] = beside
     assert rules.evaluate(obs)["rules"]["WEB-NOT-013"]["summary"]["outcome"] == expected
+
+
+def test_hindi_for_the_purpose_of():
+    text = "हम आपका नाम और ईमेल पता केवल कक्षाएँ उपलब्ध कराने के उद्देश्य से एकत्र करते हैं।"
+    assert outcome(text, "NOT-001", "hi") == "Passed" and outcome(text, "NOT-006", "hi") == "Passed"

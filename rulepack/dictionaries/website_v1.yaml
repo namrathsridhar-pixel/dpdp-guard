@@ -196,7 +196,7 @@ notice_language:
     'उपयोग', 'इस्तेमाल', 'लेते हैं', 'एकत्र', 'वापर', 'ಬಳಸ', 'ಸಂಗ್ರಹ', 'பயன்படுத்த', 'சேகரி', 'ఉపయోగ', 'సేకరి', 'ব্যবহার', 'সংগ্রহ', 'ઉપયોગ', 'એકત્ર', 'ഉപയോഗ', 'ശേഖരി', 'ਵਰਤ', 'ବ୍ୟବହାର']
   purpose: ['\bto (?!(?:the|a|an|our|your|you|us|this|that|any|third|these|those|other|such|each|it|its|them|their|me|my|be)\b)[a-z]{3,}',
     '\bfor (?!(?:more|further|example|any|details|information|a|an|other|all|some|queries|questions|help|you|us|it|them|this|that)\b)[a-z-]{3,}', '\bso (?:that )?we can\b', '\bwhen you (?:sign|create|register|place|order|book|pay|apply)\b',
-    'के लिए', 'साठी', 'ಗಾಗಿ', 'ಲು\b', 'க்காக', 'కోసం', 'জন্য', 'માટે', 'വേണ്ടി', 'ਲਈ', 'ପାଇଁ']
+    'के लिए', 'के उद्देश्य', 'हेतु', 'साठी', 'ಗಾಗಿ', 'ಉದ್ದೇಶ', 'ಲು\b', 'க்காக', 'కోసం', 'জন্য', 'માટે', 'വേണ്ടി', 'ਲਈ', 'ପାଇଁ']
   same_data: ['(?:we|it|this|these|they|the (?:data|information|details)|(?:your|such) (?:data|information|details))\b']
   invites: ['\b(?:contact|write|e-?mail|mail|visit|call|send|submit|reach|use|click|go to|log ?in|open)\b', 'https?:', '@', 'ईमेल', 'लिखें', 'संपर्क']
   call: ['\b(?:call|phone|tel|telephone|helpline|contact|whatsapp|mobile|toll)\b', 'फ़ोन', 'फोन', 'कॉल', 'संपर्क']

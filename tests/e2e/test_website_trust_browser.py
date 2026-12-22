@@ -1,7 +1,5 @@
 """Local Chromium checks. No submission, no public domain resolution."""
 
-import os
-
 import pytest
 from playwright.sync_api import sync_playwright
 
@@ -12,10 +10,10 @@ from dpdp_guard.scanners import website, website_rules
 @pytest.fixture(scope="module")
 def page():
     with sync_playwright() as p:
-        options = {"args": ["--no-sandbox", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"]}
-        if os.environ.get("CHROMIUM_PATH"):
-            options["executable_path"] = os.environ["CHROMIUM_PATH"]
-        browser = p.chromium.launch(**options)
+        no_network = "--no-proxy-server||--host-resolver-rules=MAP * ~NOTFOUND"
+        with pytest.MonkeyPatch.context() as env:
+            env.setenv("DPDP_CHROMIUM_ARGS", no_network)
+            browser = website._launch(p)  # the same browser the scans use
         try:
             yield browser.new_page()
         finally:
