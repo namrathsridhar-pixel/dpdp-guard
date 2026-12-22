@@ -826,9 +826,10 @@ def personal_data_view(report: dict) -> dict:
                 rows = f"{n} of {sampled} sampled values"
             elif c.get("possible") and not cat:
                 maybe = max(c["possible"], key=c["possible"].get)
-                labels = [f"{(types.get(maybe) or {}).get('label', maybe)} (possible)"]
-                label = labels[0]
+                label = f"{(types.get(maybe) or {}).get('label', maybe.capitalize())} (possible)"
                 how, conf = "Offline name and place list", "Medium"
+                if maybe == "IDENTIFIER":
+                    how, conf = "Column statistics", "Low"
                 rows = f"{c['possible'][maybe]} of {sampled} sampled values"
             elif c.get("related") and not cat:
                 how, conf, rows = f"Joins {c['related']}", "Medium", "linked table"
@@ -905,7 +906,7 @@ def personal_data_view(report: dict) -> dict:
                 if c.get("category") == cat or cat in (c.get("observed") or {})
             }
         )
-        combo = quasi if len(quasi) >= 3 else []
+        combo = t["combination"] if "combination" in t else quasi if len(quasi) >= 3 else []
         order = {"readable": 0, "review": 1, "inventory": 2, "protected": 3, "not_sampled": 4}
         cols.sort(key=lambda x: (order.get(x["state"], 9), x["name"]))
         tables.append(

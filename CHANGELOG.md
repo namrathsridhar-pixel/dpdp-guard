@@ -36,6 +36,10 @@ dates the work landed, not release dates.
   column that shows people under 18 is treated as child data.
 - **Names and addresses in free text**, noticed with a small offline list (no AI, no network). They only ever ask a
   person to look: check DB-INV-003, Needs review.
+- **Links across tables:** `order_items → orders → customers` is shown as personal data with its path, up to three steps,
+  from declared foreign keys first and column names second.
+- **Column statistics** (percent different, percent empty, length, shape such as "2 letters, 4 digits"): a nearly unique column in a
+  table about people is Needs review. **Combinations** such as date of birth + address + gender are named.
 - **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
   never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
 - **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.

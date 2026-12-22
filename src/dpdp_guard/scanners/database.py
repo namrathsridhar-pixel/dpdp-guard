@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .. import datatypes, gazetteer, protection
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities
+from . import linkage
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
@@ -532,7 +533,7 @@ def scan_database(
                     tables.append((s, t))
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             tables = tables[:MAX_TABLES]
-            cols, links = {}, {}
+            cols, keys, declared_links = {}, {}, {}
             for s, t in tables:
                 try:
                     cols[(s, t)] = [(c["name"], str(c["type"])) for c in insp.get_columns(t, schema=s)]
@@ -541,17 +542,17 @@ def scan_database(
             # Foreign keys are schema evidence, never proof of identity or a violation.
             for schema, table in cols:
                 try:
-                    keys = insp.get_foreign_keys(table, schema=schema)
+                    keys[(schema, table)] = (
+                        insp.get_pk_constraint(table, schema=schema).get("constrained_columns") or []
+                    )
+                    for fk in insp.get_foreign_keys(table, schema=schema):
+                        parent = (fk.get("referred_schema") or schema, fk.get("referred_table"))
+                        for col in fk["constrained_columns"]:
+                            declared_links[((schema, table), col)] = parent
                 except Exception:
                     continue
-                for fk in keys:
-                    parent = (fk.get("referred_schema") or schema, fk.get("referred_table"))
-                    if any(
-                        clf.classify(col) in {"NAME", "EMAIL", "PHONE", "AADHAAR", "PAN"}
-                        for col, _ in cols.get(parent, [])
-                    ):
-                        for col in fk["constrained_columns"]:
-                            links[(schema, table, col)] = ".".join(filter(None, parent))
+            person = {k for k, cl in cols.items() if {clf.classify(c, k[1]) for c, _ in cl} & linkage.PERSON_TYPES}
+            links = linkage.paths(linkage.edges(cols, declared_links, keys), person)
             est = _row_estimates(conn, backend, insp, tables) if max_values else {}
         q = eng.dialect.identifier_preparer.quote
 
@@ -662,6 +663,7 @@ def scan_database(
                         states[state] = states.get(state, 0) + 1
                 found[col] = {
                     "sampled": len(vals),
+                    "profile": linkage.profile(vals, len(rows[:max_values])),
                     "hits": hits,
                     "inventory": inventory,
                     "states": states,
@@ -708,13 +710,25 @@ def scan_database(
         for c, ty in cl:
             cat_n = by_name.get(c)
             vh = (found or {}).get(c, {}).get("hits", {})
-            related = links.get((s, t, c))
+            link = links.get(((s, t), c)) or {}
+            related = " → ".join(".".join(filter(None, k)) for k in link.get("path", []))
             extra = (found or {}).get(c, {}).get("inventory", {})
             if not cat_n and issued_identifier(c, ty):
                 cat_n = "ISSUED_ID"  # Rule 14(5): issued to the person, so personal data; inventory only
             if not cat_n:
                 cat_n = next((k for k in extra if k in own_patterns), None)  # one of your own types, by its pattern
-            possible = (found or {}).get(c, {}).get("possible", {})
+            possible = dict((found or {}).get(c, {}).get("possible", {}))
+            stats = (found or {}).get(c, {}).get("profile", {})
+            n_sampled = (found or {}).get(c, {}).get("sampled", 0)
+            about_a_person = key in person or any(k[0] == key and len(v["path"]) == 1 for k, v in links.items())
+            if (
+                not (cat_n or vh or extra or possible or related)
+                and about_a_person
+                and c not in keys.get(key, [])
+                and not {"hashed", "encrypted", "token", "masked"} & set((found or {}).get(c, {}).get("states", {}))
+                and linkage.possible_identifier(c, ty, stats, n_sampled)
+            ):
+                possible["IDENTIFIER"] = n_sampled
             if not cat_n and not vh and not related and not extra and not possible:
                 continue
             protected = any(h in c.lower().split("_") or c.lower().endswith(h) for h in ENCRYPTED_HINTS)
@@ -722,7 +736,9 @@ def scan_database(
                 {
                     "name": c,
                     "type": ty,
-                    "related": related,
+                    "related": related or None,
+                    "link_declared": bool(link.get("declared")),
+                    "profile": stats,  # statistics only: percentages, lengths and a shape such as "2 letters, 4 digits"
                     "observed": extra,
                     "category": cat_n,
                     "label": meta.get(cat_n, {}).get("label") if cat_n else None,
@@ -763,18 +779,38 @@ def scan_database(
             )
         for c in columns:
             for cat, n in c["possible"].items():
-                kind = {"NAME": "a person's name", "ADDRESS": "a postal address"}[cat]
+                kind = {"NAME": "a person's name", "ADDRESS": "a postal address"}.get(cat)
                 signals.append(
                     {
                         "rule_id": "DB-INV-003",
                         "evidence": {
                             **where,
                             "column": c["name"],
-                            "snippet": f"{c['name']}: {n} of {c['sampled']} sampled values seem to contain {kind}",
+                            "snippet": f"{c['name']}: {n} of {c['sampled']} sampled values seem to contain {kind}"
+                            if kind
+                            else f"{c['name']}: {c['profile']['unique']}% of {n} sampled values are different and share one "
+                            f"shape ({c['profile']['shape']}), in a table about people: it may identify a person",
                             "categories": [cat],
                         },
                     }
                 )
+        together = linkage.combination(columns)
+        inv_tables[-1]["combination"] = together
+        if together:
+            signals.append(
+                {
+                    "rule_id": "DB-INV-003",
+                    "evidence": {
+                        **where,
+                        "snippet": f"{name}: {' + '.join(together)} are kept together and can single out one person",
+                        "categories": sorted(
+                            {c["category"] for c in columns if c["name"] in together and c["category"]}
+                        ),
+                        "why": "Each field alone is ordinary, but together they can point to one person even without a name "
+                        "or an ID number, so a person must confirm that all of them are needed.",
+                    },
+                }
+            )
         if not any((c["category"] and c["category"] != "ISSUED_ID") or c["values"] for c in columns):
             continue  # inventory-only additions never create retention or exposure findings
         # Rule: identifiers that must be protected are stored readable (values validated in the sample). Tier C types
@@ -1144,7 +1180,9 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             where = [f"{table}.{c['name']}" for c in cols[:12]]
         else:
             where = [table] if table else []
-        what = ", ".join(dict.fromkeys(plain(c) for c in cats)) or "personal data"
+        what = ", ".join(dict.fromkeys(plain(c) for c in cats if c != "IDENTIFIER")) or (
+            "an identifier" if cats else "personal data"
+        )
         rows = tb.get("rows_estimate") or 0
         if ev.get("count") is not None:
             how = f"{int(ev['count']):,} row{'s' if int(ev['count']) != 1 else ''}"
@@ -1161,7 +1199,7 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             what=what,
             where=where,
             how_much=how,
-            why=WHY.get(rid, "This check did not pass on the evidence found.").format(what=what),
+            why=ev.get("why") or WHY.get(rid, "This check did not pass on the evidence found.").format(what=what),
         )
     return signals
 
