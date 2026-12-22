@@ -7,7 +7,7 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased]
+## [Merged 2026-12-22] — What you said and what we found, and the database reading order
 
 ### Fixed
 - Database scans read the most personal tables first (IDs, money, health and children, then other personal data, then
