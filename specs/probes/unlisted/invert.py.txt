@@ -1,0 +1,167 @@
+"""(c) and (d): the inverted logic. Reads schema + a sample of 100 values per column. Keeps no value.
+Every column ends in one state:
+ proven   a value format proves the type            likely   the name (or values) name a type
+ about    in a table about a person, type unknown   link     points at a person's row
+ ask      the table could not be placed: one question for the whole table
+ not      not personal, with a reason"""
+import re,sqlite3,sys
+from collections import Counter,deque
+from dpdp_guard import datatypes,gazetteer
+from dpdp_guard.scanners.repo import split_ident
+from dpdp_guard.scanners import linkage
+PERSON=set("""person people human individual customer cust client consumer user usr member subscriber employee emp staff worker labour labourer student
+pupil learner patient applicant candidate beneficiary borrower debtor debitor guarantor nominee tenant occupant resident guest visitor passenger driver rider donor donee voter
+elector citizen farmer teacher doctor nurse agent officer contact lead prospect participant attendee player artist author survivor victim
+inmate accused witness child children kid parent guardian family household profile account subject insured policyholder holder owner
+grahak karmchari vidyarthi chhatra chhatr nagrik mareez marij bimar rogi kisan karzdar sadasya labharthi yatri matdata bacche shramik majdoor bhakt devotee""".split())
+# things: a table whose last noun is one of these describes a thing, even when a person is mentioned in it
+THING=set("""product item sku stock inventory catalog catalogue menu dish category genre brand model plan scheme tariff band rule config configuration setting option
+flag feature translation country state district city pincode holiday calendar currency rate fx warehouse branch store shop department dept
+location site building room ward bed bus vehicle truck machine device server host rack tower station node port deployment job queue release
+template lesson course chapter book movie film song club team company vendor supplier manufacturer brand ledger gl trial_balance budget grant
+log metric weather reading sensor question form page icon sticker lift fridge drug medicine post title""".split())
+EDITOR=re.compile(r"(created|updated|modified|approved|deleted|assigned|reviewed|uploaded|deployed|entered|added)_?by$|^(owner|author|editor|reviewer|approver|maker|checker)(_id)?$",re.I)
+ROLE=set("contact manager owner incharge director president head author reporter signatory representative poc deployed created approved".split())  # "contact_person" of a supplier
+TECH=[  # (reason, pattern on the snake_case name)
+ ("row version or sync marker",r"^(row_?)?version$|^row_?ver(sion)?$|(^|_)(sync|synced|etl|batch|shard|partition|checksum|row_hash|rowhash|hash_?key|lsn|seq_?no|tenant_?db|schema_ver|loaded_at|load_dt|migrat\w*|replicat\w*|is_test|is_deleted|deleted_flag|soft_delete)(_|$)"),
+ ("time the row was written",r"^(created|updated|modified|inserted|changed|last_updated|last_modified)(_?(at|on|dt|date|ts|time))?$|^(row_)?(ins|upd|crt|mod)_(dt|ts)$|^lst_upd_(dt|ts)$|^rec(ord)?_(stat|status)$"),
+]
+def words(n): return split_ident(re.sub(r"[^A-Za-z0-9]+","_",n or ""))
+def sing(w):
+    a=w[:-1] if w.endswith("s") and not w.endswith("ss") else w
+    b=linkage._singular(w); return a if a in THING|PERSON else b
+CTX={"ADDRESS","LOCATION","DOB","GENDER","DEVICE_ID","BANK","CREDENTIAL"}  # these words also describe things: a shop has a city, a machine has an age
+def snake(n): return "_".join(words(n))
+RX={"EMAIL":re.compile(r"^[\w.+-]+@[\w-]+\.[\w.]+$"),"PHONE":re.compile(r"^(\+?91|0)?[6-9]\d{9}$"),"PAN":re.compile(r"^[A-Z]{3}P[A-Z]\d{4}[A-Z]$")}
+def values_of(con,t,cols):
+    q=",".join(f'"{c}"' for c,_ in cols); rows=con.execute(f'SELECT {q} FROM "{t}" LIMIT 100').fetchall()
+    return {c:[r[i] for r in rows if r[i] is not None and str(r[i])!=""] for i,(c,_) in enumerate(cols)}
+def share(rx,vs): 
+    d={str(v) for v in vs}; return sum(bool(rx.match(x)) for x in d)/len(d) if d else 0
+NAMEISH=re.compile(r"^[A-Z][A-Za-z']+ [A-Z][A-Za-z']+$")
+SENS=[set("hindu muslim sikh christian jain parsi buddhist isai".split()),set("obc sc st gen general ews".split()),set("a+ b+ o+ ab+ a- b- o- ab-".split()),
+      set("m f o male female other t".split()),set("single married divorced widowed widow unmarried".split()),set("veg nonveg non-veg egg jain".split())]
+def vocab(vs):
+    d={str(v).strip().lower() for v in vs}
+    if not 2<=len(d)<=10: return False
+    return any(len(d&s)>=min(3,len(d)) and len(d&s)/len(d)>=.75 for s in SENS)
+def json_person(vs,clf):
+    """A JSON column whose field names or values name a person."""
+    import json
+    def leaves(d,key=""):
+        if isinstance(d,dict):
+            for a,b in d.items(): yield from leaves(b,a)
+        elif isinstance(d,list):
+            for b in d: yield from leaves(b,key)
+        else: yield key,d
+    for v in vs[:20]:
+        if not str(v).lstrip().startswith(("{","[")): return False
+        try: d=json.loads(v)
+        except ValueError: return False
+        for key,x in leaves(d):
+            if clf.classify(key) in linkage.PERSON_TYPES or RX["EMAIL"].match(str(x)): return True
+    return False
+def scan(path,stats=True,model=None,off=(),aside=False,name_only=False):
+    con=sqlite3.connect(f"file:{path}?mode=ro",uri=True); clf=datatypes.ColumnClassifier()
+    tabs=[r[0] for r in con.execute("select name from sqlite_master where type='table'")]
+    cols={(None,t):[(r[1],r[2]) for r in con.execute(f'PRAGMA table_info("{t}")')] for t in tabs}
+    pks={(None,t):[r[1] for r in con.execute(f'PRAGMA table_info("{t}")') if r[5]] for t in tabs}
+    decl={((None,t),r[3]):(None,r[2]) for t in tabs for r in con.execute(f'PRAGMA foreign_key_list("{t}")')}
+    V={k:values_of(con,k[1],c) for k,c in cols.items()}
+    U={k:{c for c in v if len(v[c])>=20 and len(set(v[c]))>=.99*len(v[c])} for k,v in V.items()}
+    # ---- step 1: who is a person table
+    named,typ={},{}
+    for k,cl in cols.items():
+        for c,ty in cl:
+            typ[k,c]=clf.classify(c,k[1])
+            vs=V[k][c]
+            for kind,rx in RX.items():
+                if 'values' not in off and share(rx,vs)>=.7: named.setdefault(k,{})[c]=kind
+    for k,cl in cols.items():
+        for c,ty in cl:
+            if typ[k,c] in("PHONE","EMAIL","PAN","AADHAAR") and len(V[k][c])>=20 and max(len(str(v)) for v in V[k][c])<=2: typ[k,c]=None
+    kindof={}
+    why={}
+    for k,cl in cols.items():
+        w=[sing(x) for x in words(k[1]) if x not in linkage._TABLE_NOISE and x not in("tbl","mst","mstr")]
+        thing=bool(w) and (w[-1] in THING or "_".join(w) in THING); pers=any(x in PERSON for x in w) and not thing
+        anchors=[]; roles=[]
+        for c,ty in cl:
+            cw=[sing(x) for x in words(c)]
+            hit=named.get(k,{}).get(c)
+            strong=typ[k,c] in linkage.PERSON_TYPES|{"DOB"} and typ[k,c]!="DOB" or hit
+            nameish=not hit and "CHAR" in ty and sum(gazetteer.has_name(str(v)) or bool(NAMEISH.match(str(v))) for v in V[k][c])>=.7*len(V[k][c]) and len(set(V[k][c]))>=20
+            if EDITOR.search(c) : roles.append(c); continue
+            col_noun=cw and cw[-1] in PERSON-{"account","profile","subject","contact","household","family","card"}
+            if strong or json_person(V[k][c],clf) or (nameish and stats) or (col_noun and "CHAR" in ty and len(set(V[k][c]))>=20):
+                (roles if set(cw)&ROLE and (len(cw)>1 or thing) else anchors).append(c)
+        if thing and anchors: roles+=anchors; anchors=[]
+        why[k]=(pers,thing,anchors,roles)
+        kindof[k]="person" if pers or anchors else "mentions" if roles else None
+    # ---- step 2: links to a person table: declared, by name, by value overlap
+    links=linkage.edges(cols if 'name' not in off else {k:[] for k in cols},{} if 'decl' in off else decl,pks)
+    if 'name' in off and 'decl' not in off:
+        for (k,c),p in decl.items(): links[k][c]=(p,True)
+    link_from={(k,c):p for k,m in links.items() for c,(p,_) in m.items()}
+    for k,cl in cols.items():
+        for c,ty in cl:
+            if (k,c) in link_from or 'overlap' in off: continue
+            mine={str(v) for v in V[k][c]}
+            if len(mine)<5 or snake(c)=="id" or (c in U[k] and all(x.isdigit() for x in mine)): continue
+            best=None
+            for p,pc in ((p,pc) for p in cols if p!=k for pc in U[p]):
+                full={str(r[0]) for r in con.execute(f'SELECT "{pc}" FROM "{p[1]}" LIMIT 5000')}
+                inc=len(mine&full)/len(mine)
+                if inc<.95: continue
+                numeric=all(re.fullmatch(r"\d+",x) for x in mine) and max(map(len,mine))<=5
+                same=snake(c)==snake(pc) or set(words(c))&set(sing(x) for x in words(p[1])) or (words(c)[-1:]==["id"] and words(pc)[-1:]==["id"] and set(words(c))&set(words(pc))-{"id"})
+                if numeric and not same: continue        # 1,2,3 overlaps with every counter
+                best=p; break
+            if best: link_from[k,c]=best
+    person={k for k,v in kindof.items() if v=="person"}
+    dist={k:0 for k in person}; dq=deque(person); linkcol={}
+    children={}
+    for (k,c),p in link_from.items(): children.setdefault(p,[]).append((k,c))
+    while dq:
+        p=dq.popleft()
+        for k,c in children.get(p,[]):
+            if EDITOR.search(c): continue
+            thing=why[k][1]
+            if k not in dist and not (thing and dist[p]>0 ):
+                dist[k]=dist[p]+1
+                if dist[k]<=3: dq.append(k)
+    pointed={p for p in link_from.values()}
+    out={}
+    for k,cl in cols.items():
+        pers,thing,anchors,roles=why[k]; t=k[1]
+        # a table is "not about a person" only for a positive reason; otherwise it is asked about
+        reason=None
+        sens=[c for c,_ in cl if stats and vocab(V[k][c])]
+        weak=[c for c,_ in cl if typ[k,c] and typ[k,c] not in CTX]+[c for c in sens if typ[k,c]!="GENDER"]
+        if k in dist: state="about"
+        else:
+            if thing and not weak: reason="the table name describes a thing"
+            elif model and not weak and not sens:
+                pr=model.table(t,[c for c,_ in cl])
+                if pr<model.low: reason="the local model reads it as a thing"
+            state="not" if reason else "ask"
+            if reason and aside: state="aside"   # shown in one bulk question, never silent
+        for c,ty in cl:
+            n=snake(c); vs=V[k][c]; s,r=None,None
+            if named.get(k,{}).get(c): s,r="proven",named[k][c]
+            elif (k,c) in link_from and dist.get(link_from[k,c])==0 or (k,c) in link_from and EDITOR.search(c): s,r="link","points at "+link_from[k,c][1]
+            elif typ[k,c]: s,r=("likely",typ[k,c]) if (k in dist or typ[k,c] not in CTX) else (state,reason)
+            elif c in roles: s,r="likely","a person named in a table about something else"
+            elif c in sens and state!="not": s,r="likely","values are a known personal word list"
+            elif k in dist:
+                tech=next((why_ for why_,rx in TECH if re.search(rx,n)),None)
+                if tech: s,r="not",tech
+                elif dist[k]==0 and (c in pks[k] or c==cl[0][0]) and c in U[k]: s,r="link","the person's own row number"
+                elif c in pks[k] and c in U[k]: s,r="about","row number of a record about a person"
+                elif (k,c) in link_from and link_from[k,c] not in dist and stats: s,r="about","which "+link_from[k,c][1]+" row belongs to the person"
+                elif stats and vs and len({str(v) for v in vs})==1 and len(vs)>=50: s,r="about","same value in every row"
+                elif stats and vs and all(re.fullmatch(r"[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}",str(v)) for v in vs) and ("hash" in n or "checksum" in n or "sha" in n): s,r="not","hash of a row"
+                else: s,r="about",f"in a table about a person ({dist[k]} steps)"
+            else: s,r=state,reason
+            out[f"{t}.{c}"]=(s,r)
+    con.close(); return out,{k[1]:(kindof[k],dist.get(k)) for k in cols}

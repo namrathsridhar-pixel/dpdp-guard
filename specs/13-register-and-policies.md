@@ -1,7 +1,7 @@
 # Requirements: data register by activity, and the organisation's own policies
 
 Date: 22 December 2026. Status: agreed scope, ready to build. Work package B. Build it **after** `14-trustworthy-checks.md`
-(work package A). A reviewer works on the law texts, the result states and the other screens at the same time.
+and `16-every-column.md`. A reviewer works on the law texts, the result states and the other screens at the same time.
 
 ## 1. Read this first
 
@@ -17,14 +17,14 @@ Read `HANDOFF.md`, `docs/user/guide.md` and `specs/` first. The Gazette texts ar
 ### Set-up
 ```bash
 git fetch origin
-git switch -c fix/register-and-policy-faults origin/fix/database-checks
+git switch -c fix/register-and-policy-faults origin/feat/every-field
 pip install -e ".[dev]"
 ```
 
 ### Three stages. Stop after each one, push it and report
 | Stage | Content | Branch |
 |---|---|---|
-| **B0** | Fix today's faults (section 3). No redesign | `fix/register-and-policy-faults`, from the last branch of package A |
+| **B0** | Fix today's faults (section 3). No redesign | `fix/register-and-policy-faults`, from the last stage of file 16 |
 | **B1** | Data register by activity (section 4) | `feat/register-by-activity`, from B0 |
 | **B2** | Our own policies (section 5) | `feat/own-policies`, from B1 |
 
@@ -52,7 +52,7 @@ Put new routes in a new `APIRouter` module so `app.py` changes by one line.
 3. **Retention.** `policy.database_policy()` keeps returning `retention_days` as today. From B1, also return
    `retention_rules`: a list of `{source_id, table, types, days, start_event, date_column, activity_id, status}`. Make
    `DB-RET-002` in `scanners/database.py` use it, table by table.
-4. **Unknown columns.** A later work package will add `report["inventory"]["database"]["unknown"]`: a list of
+4. **Unknown columns.** File 16 adds `report["inventory"]["database"]["unknown"]`: a list of
    `{table, column, about_people: bool}` (names only). Read it when present and work without it. Same for
    `inventory["repo"]["unknown"]` and `inventory["website"]["unknown"]`.
 5. **New duty IDs** that the reviewer is adding to `rulepack/obligations.yaml`. Use these IDs in your questions, and keep them in
