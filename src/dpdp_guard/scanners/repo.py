@@ -182,6 +182,142 @@ def repo_kind(root: Path, framework_at: str | None, name_hint: str = "") -> dict
     return {"kind": "library", "reason": "Library or SDK: " + ", ".join(why)}
 
 
+# Comment syntax by file type. A control is never proven by a comment, a docstring or a block comment.
+_HASH_C = {
+    ".py",
+    ".rb",
+    ".sh",
+    ".bash",
+    ".yml",
+    ".yaml",
+    ".conf",
+    ".tf",
+    ".properties",
+    ".env",
+    ".toml",
+    ".cfg",
+    ".ini",
+}
+_SLASH_C = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".go", ".cs", ".kt", ".kts", ".scala", ".swift"}
+_SLASH_C |= {".dart", ".php", ".tf", ".gradle", ".groovy", ".vue", ".svelte", ".c", ".h", ".cpp", ".rs", ".prisma"}
+_DASH_C = {".sql"}
+_TAG_C = {".xml", ".html", ".htm", ".vue", ".svelte"}
+_SPECIAL = re.compile(r"[\"'`#/*<-]")
+_TRIPLE = ('"' * 3, "'" * 3)
+
+
+def strip_lines(lines: list[str], suffix: str) -> tuple[list[str], list[str]]:
+    """(lines without comments, lines without comments or string text), following block comments, docstrings and
+    template strings across lines. Line numbers stay the same."""
+    suffix = suffix.lower()
+    hash_c, slash_c = suffix in _HASH_C or suffix == ".php", suffix in _SLASH_C
+    dash_c, tag_c, py = suffix in _DASH_C, suffix in _TAG_C, suffix == ".py"
+    state: str | None = None  # an open block comment ("/*", "<!--") or the quote of a string spanning lines
+    kept, bare = [], []
+    for line in lines:
+        nc, br = [], []
+        i, n = 0, len(line)
+        while i < n:
+            if state in ("/*", "<!--"):
+                end = "*/" if state == "/*" else "-->"
+                j = line.find(end, i)
+                if j < 0:
+                    break
+                state, i = None, j + len(end)
+                continue
+            if state is not None:  # inside a string that started on an earlier line
+                j = line.find(state, i)
+                if j < 0:
+                    nc.append(line[i:])
+                    break
+                nc.append(line[i : j + len(state)])
+                state, i = None, j + len(state)
+                continue
+            m = _SPECIAL.search(line, i)
+            if not m:
+                nc.append(line[i:])
+                br.append(line[i:])
+                break
+            k = m.start()
+            nc.append(line[i:k])
+            br.append(line[i:k])
+            ch, rest = line[k], line[k:]
+            if ch == "#" and hash_c and (k == 0 or line[k - 1] in " \t;"):
+                break
+            if ch == "/" and slash_c and rest.startswith("//"):
+                break
+            if ch == "-" and dash_c and rest.startswith("--"):
+                break
+            if ch == "/" and (slash_c or dash_c) and rest.startswith("/*"):
+                state, i = "/*", k + 2
+                continue
+            if ch == "<" and tag_c and rest.startswith("<!--"):
+                state, i = "<!--", k + 4
+                continue
+            if ch in "\"'`":
+                q = rest[:3] if py and rest[:3] in _TRIPLE else ch
+                if q == ch and ch != "`":  # an ordinary string ends on its own line
+                    j = k + 1
+                    while j < n and line[j] != ch:
+                        j += 2 if line[j] == "\\" else 1
+                    nc.append(line[k : j + 1])
+                    br.append(" ")
+                    i = j + 1
+                    continue
+                j = line.find(q, k + len(q))
+                if j < 0:
+                    nc.append(line[k:])
+                    state = q
+                    break
+                nc.append(line[k : j + len(q)])
+                br.append(" ")
+                i = j + len(q)
+                continue
+            nc.append(ch)
+            br.append(ch)
+            i = k + 1
+        kept.append("".join(nc))
+        bare.append("".join(br))
+    return kept, bare
+
+
+# A setting that switches a control off, and settings whose value says how long logs are kept (Rule 6(1)(e): a year)
+_OFF = {
+    "masking_crypto": re.compile(r"\b\w*encrypt\w*\s*[:=]\s*(false|no|off|0|disabled|none)\b", re.I),
+    "audit_log": re.compile(
+        r"\baccess_log\s+(off|/dev/null)\b|\b\w*(audit|access_log)\w*\s*[:=]\s*(false|no|off|0|disabled|none)\b", re.I
+    ),
+}
+_DAYS = re.compile(
+    r"\b(retention_in_days|retentionindays|retention_days|log_retention_days|logretentiondays)\b\W?\s*[:=]\s*(\d+)",
+    re.I,
+)
+_HISTORY = re.compile(r"max_?history\b\W{0,3}\s*[:=>]?\s*(\d+)", re.I)
+_ROTATE = re.compile(r"^\s*rotate\s+(\d+)\b", re.I)
+_ROTATE_ANY = re.compile(r"^\s*rotate\s+\d", re.I | re.M)
+_PERIOD = re.compile(r"^\s*(daily|weekly|monthly|yearly)\s*$", re.I | re.M)
+_PERIOD_DAYS = {"daily": 1, "weekly": 7, "monthly": 30, "yearly": 365}
+
+
+def _setting(key: str, line: str, text: str) -> dict | None:
+    """What a line says about a control's value: {'off': True}, {'days': n}, or {'days': None} when the number has
+    no readable unit. None when it says nothing."""
+    if key in _OFF and _OFF[key].search(line):
+        return {"off": True}
+    if key != "log_retention":
+        return None
+    if m := _DAYS.search(line):
+        n = int(m.group(2))
+        return {"days": n if n else 100_000}  # 0 means "never expire" in CloudWatch and Terraform
+    if m := _ROTATE.search(line):
+        periods = {p.lower() for p in _PERIOD.findall(text)}
+        unit = _PERIOD_DAYS[periods.pop()] if len(periods) == 1 else None
+        return {"days": int(m.group(1)) * unit if unit else None}
+    if m := _HISTORY.search(line):
+        return {"days": int(m.group(1)), "assumed": "one file a day"}
+    return {"days": None}
+
+
 def code_only(line: str) -> str:
     """Drop string-literal text but keep interpolated expressions ({x}, ${x}) and comments removed."""
     line = re.sub(r"(^|\s)(#|//).*$", "", line)
@@ -562,6 +698,31 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
 
 
 CONTROL_KEYS = ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate")
+# What a control check still needs when only a word was found (stage A1: a word is never proof)
+CONTROL_NEEDS = {
+    "CODE-SEC-005": "Nothing shows that Aadhaar, PAN or other sensitive fields are encrypted or masked.",
+    "CODE-SEC-006": "Nothing shows that each view or change of personal data is written to an audit log.",
+    "CODE-SEC-007": "No setting was read that keeps logs for at least one year.",
+    "CODE-CON-001": "No consent record with person, purpose, notice version, time and withdrawal was confirmed.",
+    "CODE-RET-001": "No job or route was confirmed that deletes a person's data when it is no longer needed.",
+    "CODE-CHD-001": "No age check together with a parent's consent was confirmed.",
+}
+CONTROL_OFF = {"masking_crypto": "Encryption is switched off", "audit_log": "Audit or access logging is switched off"}
+ROUTE_DOES = {
+    "CODE-CON-002": "withdraws consent",
+    "CODE-DPR-001": "returns a person's own data",
+    "CODE-DPR-002": "corrects or erases a person's data",
+    "CODE-DPR-003": "records a grievance",
+    "CODE-DPR-004": "records a nominee",
+}
+
+
+def _span(days: int) -> str:
+    if days >= 100_000:
+        return "no time limit"
+    return "1 day" if days == 1 else f"{days} days"
+
+
 PARALLEL_MIN = 300  # files: below this, starting worker processes costs more than it saves
 
 
@@ -711,6 +872,9 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         adds.append((rule, evidence, confidence))
 
     is_code = p.suffix.lower() not in {".json", ".xml"}
+    no_comments, bare = strip_lines(lines, p.suffix) if is_code else (lines, lines)
+    whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
+    controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     py_ast = False
     tree = None
     if is_code and syntax.supported(p.suffix):
@@ -777,9 +941,21 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         if line.strip():
             checked_lines += 1
         code = code_only(line) if is_code else line
-        for k in CONTROL_KEYS:
-            if not sample and k not in found_at and (m := pat[k].search(code)):
-                found_at[k] = f"{rel}:{i} (matches '{m.group(0)[:40]}')"
+        if not sample:
+            # Settings are read in code and in JSON or XML configuration; a word counts only in code, never in a
+            # comment, a string, a translation file or a package name.
+            text = bare[i - 1] if is_code else line
+            for k in CONTROL_KEYS:
+                hits = controls.setdefault(k, [])
+                if len(hits) >= 5:
+                    continue
+                m = pat[k].search(text)
+                setting = _setting(k, text, whole or text) if (m or k in _OFF) else None
+                if setting is not None and not is_code and setting.get("days") is None and not setting.get("off"):
+                    setting = None  # a number with no unit in a data file says nothing
+                if setting is None and not (m and is_code):
+                    continue
+                hits.append({"file": rel, "line": i, "word": (m.group(0) if m else "")[:40], **(setting or {})})
         cats = set()
         if is_code and not sample:
             for tok in set(TOKEN.findall(code)):
@@ -826,11 +1002,12 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     "value": mask_value(val),
                 },
             )
-        framework = not sample and is_code and bool(pat["route_def"].search(line) or ROUTE_FRAMEWORK.search(line))
+        live = no_comments[i - 1]  # a route in a comment is no route
+        framework = not sample and is_code and bool(pat["route_def"].search(live) or ROUTE_FRAMEWORK.search(live))
         if framework and not framework_at:
             framework_at = f"{rel}:{i}"
-        if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", line, re.I)):
-            routes.append((line + " " + " ".join(lines[i : i + 2]), f"{rel}:{i}"))
+        if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", live, re.I)):
+            routes.append((live + " " + " ".join(no_comments[i : i + 2]), f"{rel}:{i}"))
     out.update(
         rel=rel,
         sample=sample,
@@ -839,6 +1016,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         parsed=parsed,
         adds=adds,
         found=found_at,
+        controls={k: v for k, v in controls.items() if v},
         inventory={c: (n, sorted(fields)) for c, (n, fields) in inventory.items()},
         more={c: (n, sorted(fields)) for c, (n, fields) in more.items()},
         values=values,
@@ -878,7 +1056,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     values = defaultdict(list)
     own = json.dumps(own_types or [], sort_keys=True)
     found = defaultdict(bool)  # codebase-level pattern presence
-    found_at = {}  # where each control indicator was first seen: "file:line" (evidence for a pass)
+    found_at = {}  # where each control indicator was first seen: "file:line"
+    ctrl = defaultdict(list)  # control -> places where its word or a setting was seen, with values read
     route_ctx = []  # text near route definitions
     route_at = []  # file:line of each route_ctx entry
     files_scanned = 0
@@ -946,6 +1125,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 if not found[k]:
                     found[k] = True
                     found_at[k] = at
+            for k, hits in res.get("controls", {}).items():
+                if len(ctrl[k]) < 20:
+                    ctrl[k] += hits
             for part, whole in ((res["inventory"], inventory), (res["more"], more)):
                 for c, (n, fields) in part.items():
                     inv = whole[c]
@@ -1024,17 +1206,69 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     passes = {}  # rule -> evidence of a found control (code location), shown as the reason a check passed
     unread = set()  # absence cannot be concluded from part of the codebase: Not Tested, never Failed
 
+    def place(h):
+        return f"{h['file']}:{h['line']}"
+
+    def warn(rule, h, reason, weak=False):
+        add(
+            rule,
+            {
+                "file": h["file"],
+                "line": h["line"],
+                "snippet": reason,
+                "reason": reason,
+                **({"weak": True} if weak else {}),
+            },
+        )
+
     def absent(rule, flag, condition=True, msg=""):
+        """A control passes only on a value read (logs kept a year or more). A setting that switches it off is a
+        warning sign; a word alone is a weak sign (Needs Review, never Passed); nothing at all is the usual gap."""
         if not condition:
             skipped.add(rule)
-        elif truncated and not found[flag]:
-            unread.add(rule)
-        elif not found[flag]:
-            add(rule, {"file": "(codebase)", "snippet": msg})
-        else:
-            passes[rule] = (
-                f"Control found in code at {found_at.get(flag, '(codebase)')}. Verify it covers every personal-data flow."
+            return
+        hits = ctrl.get(flag, [])
+        offs = [h for h in hits if h.get("off")]
+        for h in offs[:5]:
+            warn(rule, h, f"{CONTROL_OFF[flag]} at {place(h)}.")
+        if offs:
+            return
+        if flag == "log_retention":
+            read = [h for h in hits if h.get("days") is not None]
+            short = [h for h in read if h["days"] < 365]
+            for h in short[:5]:
+                assumed = f" (assuming {h['assumed']})" if h.get("assumed") else ""
+                warn(
+                    rule,
+                    h,
+                    f"Logs are kept for {_span(h['days'])} at {place(h)}{assumed}. "
+                    "Rule 6(1)(e) asks for at least one year.",
+                )
+            if short:
+                return
+            if read and truncated:
+                unread.add(rule)
+                return
+            if read:
+                passes[rule] = (
+                    "Logs are kept for at least one year: "
+                    + ", ".join(f"{_span(h['days'])} at {place(h)}" for h in read[:3])
+                    + "."
+                )
+                return
+        if hits:
+            h = hits[0]
+            said = (
+                f"The word '{h['word']}' appears at {place(h)}."
+                if h.get("word")
+                else f"A setting at {place(h)} has a number with no unit that could be read."
             )
+            warn(rule, h, f"{said} {CONTROL_NEEDS[rule]}", weak=True)
+            return
+        if truncated:
+            unread.add(rule)
+        else:
+            add(rule, {"file": "(codebase)", "snippet": msg})
 
     absent(
         "CODE-SEC-005",
@@ -1059,18 +1293,28 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     else:
         skipped.add("CODE-CHD-002")
 
-    ctx = "\n".join(route_ctx)
     api = found["routes"] and has_pii
     for rule, rx in endpoints.items():
         if not api:
             skipped.add(rule)
-        elif truncated and not rx.search(ctx):
-            unread.add(rule)
-        elif not rx.search(ctx):
-            add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
-        else:
-            at = next((route_at[n] for n, c in enumerate(route_ctx) if rx.search(c)), "(API routes)")
-            passes[rule] = f"Endpoint found in route definitions at {at}"
+            continue
+        n = next((n for n, c in enumerate(route_ctx) if rx.search(c)), None)
+        if n is None:
+            if truncated:
+                unread.add(rule)
+            else:
+                add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
+            continue
+        # A route whose name fits is a weak sign only: its handler may do something else, or nothing (Rule 14)
+        m = rx.search(route_ctx[n])
+        file, _, line = route_at[n].rpartition(":")
+        warn(
+            rule,
+            {"file": file, "line": int(line) if line.isdigit() else None},
+            f"A route at {route_at[n]} matches '{m.group(0)[:40] if m else ''}', but the scan did not confirm "
+            f"that it {ROUTE_DOES[rule]}.",
+            weak=True,
+        )
 
     # A library or SDK: consent, rights and deletion are the services' duty, not the library's (owner rule).
     kind = repo_kind(root, framework_at, name_hint)

@@ -20,7 +20,7 @@ categories:
   ADDRESS:   {sensitive: false, label: Address, terms: [address, street, pincode, pin_code, postal_code, city]}
   LOCATION:  {sensitive: false, label: Location, terms: [latitude, longitude, geo_location, gps, lat_lng]}
   DOB:       {sensitive: false, label: Date of birth / age, child: true, terms: [dob, date_of_birth, birth_date, birthdate, user_age, age_years]}
-  CHILD:     {sensitive: false, label: Child / guardian data, child: true, terms: [guardian, guardian_name, parent_name, parent_email, child_name, is_minor_user, student_name, school_name]}
+  CHILD:     {sensitive: false, label: Child / guardian data, child: true, terms: [guardian, guardian_name, parent_name, parent_email, child_name, is_minor_user, student_name, school_name, kid, kid_name, pupil, pupil_name, child_dob, child_age, minor_name]}
   GENDER:    {sensitive: false, label: Gender, terms: [gender, sex]}
   DEVICE_ID: {sensitive: false, label: Device / online identifier, terms: [device_id, ip_address, imei, advertising_id, gaid, idfa]}
   # Rule 14(5): identifiers the organisation issues (employee code, enrolment ID, application number). Matched only
