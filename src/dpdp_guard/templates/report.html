@@ -5,7 +5,7 @@
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
 {% set col = 'var(--na)' if sc is none else ('var(--pass)' if sc >= 80 else ('var(--warn)' if sc >= 60 else ('#c2410c' if sc >= 40 else 'var(--fail)'))) %}
 {% set live = scan_id and not printable %}
-{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' }}</span></div>{% endblock %}
+{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.get('matched_source') or (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t) }}</span></div>{% endblock %}
 {% block head %}<style>
 .rep-h{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .target{font-size:13.5px;margin-top:6px;color:var(--ink-2);overflow-wrap:anywhere}
@@ -52,6 +52,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="rep-h"><div style="min-width:0;flex:1">
 {% set kind = 'Website' if r.meta.site_url and not r.meta.repo_url and not r.meta.get('db_label') else ('Repository' if r.meta.repo_url and not r.meta.site_url and not r.meta.get('db_label') else ('Database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'Combined')) %}
 {% set host = (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','')|trim('/') %}
+{% if r.meta.repo_url and '://' not in r.meta.repo_url and not r.meta.repo_url.startswith('demo:') %}{% set host = r.meta.repo_url.rstrip('/').split('/')[-1] %}{% endif %}{# a local folder: its name, never the full path #}
 <div class="lbl">{{ kind }} scan · {{ 'Public check' if pts.public else 'Our organisation' }}</div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><h1 class="wrap" style="font-size:26px;letter-spacing:-.02em">{{ host }}</h1>
 {% if incomplete %}<span class="risk {{ 'MODERATE' if pts.score is not none else 'INCOMPLETE' }}">{{ 'Mostly complete' if pts.score is not none else 'Scan ' ~ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
