@@ -7,7 +7,7 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased] — Simple screens (branch `feat/simple-screens`)
+## [Merged 2026-12-22] — Simple screens (branch `feat/simple-screens`)
 
 ### Added
 - **Summary**, the first tab of every report: how many gaps, what to fix, what is in place, what was not checked, and
@@ -29,6 +29,8 @@ so the dates below are the dates the work landed, not release dates.
 ### Changed
 - The Summary counts only what this scan found. Gaps from your policy profile, the same in every report, have their own
   section. All checks says that it is the same result in full, and no longer repeats the first three findings.
+- A clean result reads "All 10 checks passed" with how much was looked at, or "8 checks passed, 2 not checked". It never says
+  ready, safe or compliant; what a scan cannot see stays under Not checked.
 - A report of a saved source is titled with its name, not its address.
 - The start screen asks one question and has one box. Everything else is under More options.
 - **What we will check** says, for website, code and database, every type of personal data the scan looks for (always on),
@@ -47,7 +49,7 @@ so the dates below are the dates the work landed, not release dates.
 - Links to the law open the right page for clauses printed after their section starts: Rule 3(c), Rule 14(1)(a) to (5),
   sections 2(t), 5(3), 6(10) and 8(8) to 8(10) opened one page too early.
 
-## [Unreleased] — Website reading (branch `fix/website-policy-reading`, rule pack 1.12.0 → 1.13.0)
+## [Merged 2026-12-22] — Website reading (branch `fix/website-policy-reading`, rule pack 1.12.0 → 1.13.0)
 
 Found by reading one real notice line by line next to the scan's own result.
 

@@ -96,13 +96,30 @@ def test_policy_answers_are_listed_apart_and_never_counted_as_found_by_the_scan(
     ok = [{"rule_id": "WEB-SEC-001", "title": "x"}, {"rule_id": "POL-011", "title": "y"}]
     only = summary(item("POL-001", "fix", "register"), passed=ok)
     assert only["good"] == [WORDS["WEB-SEC-001"]["good"]] and only["policy_ok"] == 1  # an answer is not evidence
-    assert only["title"] == "No gaps found in the checks that ran" and len(only["items"]) == 1
+    assert only["title"] == "The check passed" and len(only["items"]) == 1
 
 
 def test_no_gaps_is_never_called_ready():
-    s = summary(passed=[{"rule_id": "WEB-SEC-001", "title": "x"}])
-    assert s["title"] == "No gaps found in the checks that ran" and "not proof" in s["sub"]
-    assert summary()["title"] == "Nothing could be checked"
+    ok = [{"rule_id": r, "title": r} for r in ("WEB-SEC-001", "WEB-CON-002")]
+    s = summary(passed=ok)
+    assert s["title"] == "All 2 checks passed" and s["clean"]
+    assert s["sub"] == "Nothing needs fixing in what we checked."
+    part = summary(item("WEB-CON-003", "untested"), passed=ok)  # "all" only when every check ran
+    assert part["title"] == "2 checks passed, 1 not checked" and not part["clean"]
+    left = summary(item("WEB-CON-003", "untested"), passed=ok, left_out=["WEB-CON-003"])
+    assert left["title"] == "2 checks passed, 1 not checked" and not left["clean"]
+    assert summary()["title"] == "Nothing could be checked" and not summary()["clean"]
+    for x in (s, part, left):
+        assert not re.search(r"complian|ready|safe|secure", x["title"] + x["sub"], re.I)
+
+
+def test_a_clean_result_says_how_much_was_looked_at():
+    look = lambda **r: findings._looked_at(r)
+    assert look(stats={"database": {"tables_scanned": 8, "values_sampled": 3200}}) == (
+        "We looked at 8 tables and a sample of 3,200 values. "
+    )
+    assert look(inventory={"website": {"scope": {"inspected": 1}}}) == "We looked at 1 page. "
+    assert look(stats={"repo": {"files_scanned": 1240}}) == "We looked at 1,240 files. " and look() == ""
 
 
 def test_a_check_left_out_is_named_as_left_out():

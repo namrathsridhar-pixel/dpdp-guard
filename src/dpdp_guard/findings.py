@@ -191,16 +191,35 @@ SPOKEN = {  # the 10 areas, as said in a headline
 }
 
 
-def _headline(items, areas, ran):
-    """One line a manager can repeat. "Gap" only for clear evidence; anything the scan cannot settle is "possible"."""
+def _looked_at(report) -> str:
+    """How much a scan read, in one short sentence."""
+    stats, inv = report.get("stats") or {}, report.get("inventory") or {}
+    parts = []
+    if n := ((inv.get("website") or {}).get("scope") or {}).get("inspected"):
+        parts.append(_plural(n, "page"))
+    if n := (stats.get("repo") or {}).get("files_scanned"):
+        parts.append(f"{n:,} file{'s' if n != 1 else ''}")
+    db = stats.get("database") or {}
+    if n := db.get("tables_scanned"):
+        values = db.get("values_sampled")
+        parts.append(_plural(n, "table") + (f" and a sample of {values:,} values" if values else ""))
+    return f"We looked at {' and '.join(parts)}. " if parts else ""
+
+
+def _headline(items, areas, passed, untested, looked=""):
+    """One line a manager can repeat. "Gap" only for clear evidence; anything the scan cannot settle is "possible". A
+    clean result counts what passed and what was not checked; it never says ready, safe or compliant."""
     fix = sum(i["state"] == "fix" for i in items)
     ask = len(items) - fix
     if not items:
-        if not ran:
+        if not passed:
             return "Nothing could be checked", "The scan did not finish, so this means nothing. Please run it again."
-        return "No gaps found in the checks that ran", (
-            "This is not proof that everything is in order: a scan sees only part of the picture."
-        )
+        fine = f"{looked}Nothing needs fixing in what we checked."
+        if untested:
+            return f"{_plural(passed, 'check')} passed, {untested} not checked", (
+                f"{fine} The {untested if untested > 1 else 'one'} not checked {'are' if untested > 1 else 'is'} listed below."
+            )
+        return f"All {passed} checks passed" if passed > 1 else "The check passed", fine
     where = " in " + " and ".join(SPOKEN.get(a, a.lower()) for a in areas) if 0 < len(areas) <= 2 else ""
     if fix and ask:
         return f"{_plural(fix, 'gap')} to fix, {ask} to check", (
@@ -266,10 +285,17 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     unseen = [text(i["rule_id"], "check", i["title"]) for i in pts["untested"] if i["rule_id"] not in off]
     scanned = [i for i in items if not i["policy"]]
     areas = list(dict.fromkeys(i["area"] for i in scanned if i["area"]))
-    title, sub = _headline(scanned, areas, bool(pts["passed"] or items))
+    title, sub = _headline(
+        scanned,
+        areas,
+        sum(not ours(i) for i in pts["passed"]),
+        sum(not ours(i) for i in pts["untested"]),
+        _looked_at(report),
+    )
     return {
         "title": title,
         "sub": sub,
+        "clean": not scanned and bool(good) and not unseen and not (off & set(missed)),
         "items": items,
         "good": list(dict.fromkeys(good)),
         "unseen": list(dict.fromkeys(unseen)),

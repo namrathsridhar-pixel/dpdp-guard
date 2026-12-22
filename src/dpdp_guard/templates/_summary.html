@@ -4,6 +4,7 @@
 .sm-top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center;padding:14px 0 34px}
 .sm-top.one{grid-template-columns:minmax(0,1fr)}
 .sm-title{font-size:clamp(28px,4vw,42px)!important;line-height:1.1;letter-spacing:-.025em!important;font-weight:750;text-wrap:balance;margin:0 0 12px!important}
+.sm-tick{display:inline-grid;place-items:center;width:.95em;height:.95em;border-radius:50%;background:var(--pass);vertical-align:.02em;margin-right:.3em}.sm-tick::after{content:"";width:.2em;height:.42em;border:solid #fff;border-width:0 .1em .1em 0;transform:translateY(-.05em) rotate(45deg)}
 .sm-sub{font-size:18px;color:var(--ink-2);max-width:34em}.sm-act{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .sm-top .sm-pic img{max-height:300px;object-fit:cover;object-position:top}
 .sm-list{border-top:1px solid var(--line);margin-bottom:34px}
@@ -23,8 +24,8 @@ a.sm-row:hover{background:#fff;text-decoration:none}.sm-row .n{width:32px;height
 {% set fix = seen|selectattr('state','equalto','fix')|list %}{% set ask = seen|selectattr('state','equalto','review')|list %}
 <div class="sm" id="summary-body">
 <div class="sm-top{{ ' one' if not S.home }}"><div>
-<h2 class="sm-title" id="sm-title">{{ S.title }}</h2><p class="sm-sub">{{ S.sub }}</p>
-<div class="sm-act">{% if S['items'] %}<a class="btn btn-primary" href="/scan/{{ scan_id }}/finding/{{ S['items'][0].rule_id }}">Start with the first one</a>{% endif %}{% if can('report.pdf') %}<a class="btn" href="/scan/{{ scan_id }}/report.pdf">Export report</a>{% endif %}</div></div>
+<h2 class="sm-title" id="sm-title">{% if S.clean %}<span class="sm-tick" aria-hidden="true"></span>{% endif %}{{ S.title }}</h2><p class="sm-sub">{{ S.sub }}</p>
+<div class="sm-act">{% if S['items'] %}<a class="btn btn-primary" href="/scan/{{ scan_id }}/finding/{{ S['items'][0].rule_id }}">Start with the first one</a>{% endif %}{% if can('report.pdf') %}<a class="btn" href="/scan/{{ scan_id }}/report.pdf">Export report</a>{% endif %}{% if not S['items'] %}<a class="btn" href="#overview" data-goto="overview">See every check</a>{% endif %}</div></div>
 {% if S.home %}<figure class="sm-pic"><img src="/scan/{{ scan_id }}/picture/home" alt="The website as a first-time visitor saw it during the scan" loading="lazy"><figcaption>The website as a first-time visitor saw it</figcaption></figure>{% endif %}</div>
 {% if fix %}<h2>Fix these first</h2><div class="sm-list" id="sm-fix">{% for i in fix %}{{ row(i) }}{% endfor %}</div>{% endif %}
 {% if ask %}<h2>{{ 'Then check these' if fix else 'Check these' }}</h2>{% if fix %}<p class="sm-note" style="margin:-6px 0 12px">A warning sign, not proof. Someone who knows this system looks once and decides.</p>{% endif %}<div class="sm-list" id="sm-ask">{% for i in ask %}{{ row(i) }}{% endfor %}</div>{% endif %}

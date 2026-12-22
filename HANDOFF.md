@@ -5,8 +5,11 @@ them may have changed since (for example "Owner" is now "Administrator", "Public
 
 ## Handover: simple screens, branches `fix/website-policy-reading` and `feat/simple-screens`
 
-`feat/simple-screens` is built on `fix/website-policy-reading`; both start from `main` at `3efa620`. The full list is in
-`CHANGELOG.md` under Unreleased.
+In `main` since 22 Dec 2026, merged with the owner's approval. `feat/simple-screens` holds both. The full list is at the top
+of `CHANGELOG.md`.
+
+Open: the demo server ("Load demo") was tested on Linux; the owner tries it on Windows. The mapping to the law and the
+wording to copy have not been read by counsel. Next step for accuracy: 10 to 15 real Indian websites checked by hand.
 
 | Part | Where |
 |---|---|
