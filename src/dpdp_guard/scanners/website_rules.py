@@ -9,6 +9,7 @@ instances. An empty result is never Passed.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from .. import rulepack
 from ..points import digest
@@ -92,6 +93,39 @@ def validate(inst: dict) -> dict:
     return inst
 
 
+# Applied to the original sentence before looking for evidence of a right, route or purpose.
+_NEGATIVE = re.compile(
+    r"\b(?:no|not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['’]t|refus\w*|denied|"
+    r"waiv\w*|forfeit\w*|give up|coming soon|under construction|planned|unavailable|"
+    r"will be available|continue to use|in person|notaris\w*|notariz\w*)\b|नहीं|जल्द ही|ಇಲ್ಲ",
+    re.I,
+)
+_IRRELEVANT = re.compile(
+    r"\b(?:vendors? may access|domain name|company name|file name|product name|email provider|"
+    r"service provider may|award|sales|parcel|late delivery|order form|form of|theme|job application)\b",
+    re.I,
+)
+_SENTENCE = r"(?<=[.!?।])\s+|\n+"
+
+
+def _negative(text):
+    return bool(
+        _NEGATIVE.search(
+            re.sub(r"\b(?:not satisfied|not happy|no later than|not more than|do not hesitate)\b", "", text, flags=re.I)
+        )
+    )
+
+
+def _affirmative(text):
+    return bool(text.strip()) and not _negative(text) and not _IRRELEVANT.search(text)
+
+
+def _same_owner(host, owner):
+    host = (host or "").lower().rstrip(".")
+    owner = (owner or "").lower().removeprefix("www.").rstrip(".")
+    return bool(owner and (host == owner or host.endswith("." + owner)))
+
+
 class _Eval:
     def __init__(self, obs: dict):
         self.obs, self.c = obs, _cfg()
@@ -146,7 +180,7 @@ class _Eval:
         """First sentence containing a phrase (word boundaries), else None."""
         for s in re.split(r"(?<=[.!?।])\s+|\n+", text or ""):
             low = s.lower()
-            if any((re.search(p, low) if regex else self._has(p, low)) for p in phrases):
+            if _affirmative(s) and any((re.search(p, low) if regex else self._has(p, low)) for p in phrases):
                 return s.strip()
         return None
 
@@ -155,7 +189,7 @@ class _Eval:
         return [
             s.strip()
             for s in re.split(r"(?<=[.!?।])\s+|\n+", text or "")
-            if any((re.search(p, s.lower()) if regex else self._has(p, s.lower())) for p in phrases)
+            if _affirmative(s) and any((re.search(p, s.lower()) if regex else self._has(p, s.lower())) for p in phrases)
         ]
 
     def with_route(self, sentences, text):
@@ -176,31 +210,82 @@ class _Eval:
             low = s.lower()
             if all(re.search(p, low) for p in (c["rights_entitlement"], c["rights_action"][right], c["rights_object"])):
                 out.append(s.strip())
-        return [s for s in dict.fromkeys(out) if not re.search(c["rights_denied"], s.lower())]
+        return [
+            s
+            for s in dict.fromkeys(out)
+            if _affirmative(s)
+            and not re.search(c["rights_denied"], s.lower())
+            and not re.search(r"\b(?:staff|vendor|supplier|employees?|partners?|we|they)\s+(?:may|can|will)\b", s, re.I)
+        ]
+
+    def _route(self, window, *, board=False):
+        """Only accept destinations in scope. Never follow, submit or store a contact."""
+        owner = urlsplit(self.obs.get("start", {}).get("url", "")).hostname
+        for token in re.findall(r"https?://[^\s<>()]+|[\w.+-]+@[\w.-]+\.[\w-]+", window, re.I):
+            if "://" in token:
+                try:
+                    parsed = urlsplit(token.rstrip(".,;:।"))
+                    if parsed.username or parsed.password:
+                        continue
+                    host = parsed.hostname
+                except ValueError:
+                    continue
+                if board and _same_owner(host, "dpb.gov.in"):
+                    return "Board link"
+                if (
+                    not board
+                    and _same_owner(host, owner)
+                    and parsed.path.strip("/")
+                    and not re.search(r"\.(?:jpg|css|js|png)$", parsed.path)
+                ):
+                    return "site link"
+            elif not board and _same_owner(token.rsplit("@", 1)[-1], owner):
+                return "organisation address"
+        if board:
+            return None
+        if re.search(r"\b(?:call|phone|tel|helpline|contact)\b", window, re.I) and re.search(
+            r"(?<!\d)\+?\d(?:[ -]?\d){9,12}(?!\d)", window
+        ):
+            return "published telephone contact"
+        for path in re.findall(r"(?<![\w/])/(?!/)[\w./-]+", window):
+            if re.search(r"privacy|account|settings|request|rights|contact|complaint", path, re.I) and ".." not in path:
+                return "published site path"
+        return None
 
     def request_contact(self, text):
-        """A contact the notice gives for any request about personal data: an address, number, link or form in a
-        sentence that is about personal data and invites the person to write."""
-        c, exact = self.c, self.c["route_patterns"][:3]
-        for s in re.split(r"(?<=[.!?।])\s+|\n+", text or ""):
-            if re.search(c["request_contact"], s, re.I) and re.search(c["request_intent"], s, re.I):
-                m = next((m for p in exact if (m := re.search(p, s, re.I))), None)
-                if m:
-                    return m.group(0)
+        for s in re.split(_SENTENCE, text):
+            if (
+                _affirmative(s)
+                and re.search(self.c["request_contact"], s, re.I)
+                and re.search(self.c["request_intent"], s, re.I)
+            ):
+                if route := self._route(s):
+                    return route
         return None
 
+    def _window(self, sentence, text):
+        i = text.find(sentence)
+        after = text[i + len(sentence) : i + len(sentence) + 300].strip() if i >= 0 else ""
+        following = re.split(_SENTENCE, after, maxsplit=1)[0]
+        return (
+            sentence
+            + " "
+            + (
+                following
+                if _affirmative(following)
+                and re.match(
+                    r"(?:contact|write|e-?mail|visit|call|send|submit|we (?:respond|answer|resolve)|response|within|https?://|[\w.+-]+@)",
+                    following,
+                    re.I,
+                )
+                else ""
+            )
+        )
+
     def route_near(self, sentence, text):
-        """A usable route in the sentence or the one after it."""
-        if not sentence:
+        if not sentence or not _affirmative(sentence):
             return None
-        i = (text or "").find(sentence)
-        following = (text or "")[i + len(sentence) : i + len(sentence) + 300].strip() if i >= 0 else ""
-        window = sentence + " " + re.split(r"(?<=[.!?।])\s+|\n+", following, maxsplit=1)[0]
-        for p in self.c["route_patterns"]:
-            m = re.search(p, window, re.I)
-            if m:
-                return m.group(0)
-        return None
+        return self._route(self._window(sentence, text))
 
     # ---------- inputs ----------
     def notices(self):
@@ -250,8 +335,38 @@ class _Eval:
                 )
             return
         for n in docs:
+            for sentence in re.split(_SENTENCE, n["text"]):
+                if _negative(sentence) and any(self._has(p, sentence.lower()) for p in phrases):
+                    self.add(
+                        rid,
+                        "Needs Review",
+                        "denied_or_unavailable",
+                        expected,
+                        f"{label} wording appears to restrict or defer the action. Confirm that it is available.",
+                        page=n["url"],
+                        component=f"notice:{n['kind']}",
+                        confidence="Medium",
+                        evidence=[excerpt(sentence)],
+                    )
+                    return
+        for n in docs:
             s, route = self.with_route(self.find_all(phrases, n["text"], regex), n["text"])
             if s:
+                if rid == "WEB-GRV-001":
+                    days = re.findall(r"\b(\d{1,5})\s*(?:calendar\s+)?days?\b", self._window(s, n["text"]), re.I)
+                    if not days or not all(0 < int(d) <= 90 for d in days):
+                        self.add(
+                            rid,
+                            "Needs Review",
+                            "grievance_period_unverified",
+                            expected,
+                            "The grievance wording does not establish a response period of 1 to 90 days.",
+                            page=n["url"],
+                            component=f"notice:{n['kind']}",
+                            evidence=[excerpt(s)],
+                            confidence="Medium",
+                        )
+                        return
                 route = route if need_route else "n/a"
                 if route:
                     self.add(
@@ -551,8 +666,10 @@ class _Eval:
             for n in docs:
                 for s in re.split(r"(?<=[.!?।])\s+|\n+", n["text"]):
                     low = s.lower()
-                    if any(self._has(t, low) for t in cat_terms) and any(
-                        self._has(p, low) for p in c["purpose_connectors"]
+                    if (
+                        _affirmative(s)
+                        and any(self._has(t, low) for t in cat_terms)
+                        and any(self._has(p, low) for p in c["purpose_connectors"])
                     ):
                         found = (n, s)
                         break
@@ -913,7 +1030,14 @@ class _Eval:
             ((n, self.find(c["board_route"], n["text"])) for n in docs if self.find(c["board_route"], n["text"])), None
         )
         named = next(((n, self.find(c["board"], n["text"])) for n in docs if self.find(c["board"], n["text"])), None)
-        if hit and named and hit[0] is named[0] and self.route_near(hit[1], hit[0]["text"]):
+        if (
+            hit
+            and named
+            and hit[0] is named[0]
+            and self.find(c["board"], hit[1])
+            and re.search(r"complain|approach|escalate|शिकायत", hit[1], re.I)
+            and self._route(self._window(hit[1], hit[0]["text"]), board=True)
+        ):
             self.add(
                 rid,
                 "Passed",
