@@ -180,6 +180,26 @@ These win over anything above that reads differently.
 11. **Check IDs:** the Aadhaar Virtual ID check is now **DB-UID-001**, so DB-SEC-005 to 007 are not used here. Cloud checks are not
     part of this work package: do not mix that branch into these stages.
 
+## 11. Working side by side (22 December 2026)
+Four sessions work at the same time. This wins over the stage order in section 4. **Every branch starts from
+`origin/fix/partial-scans`**, not from another session's branch. The reviewer joins them.
+
+| Session | Work | Branch | Only these files |
+|---|---|---|---|
+| 1 | A1, code checks | `fix/code-checks` | `scanners/repo.py`, `scanners/syntax.py`, `dictionaries/code_patterns.yaml`, `sdks.yaml`, `pii_fields.yaml` |
+| 2 | A2, website checks | `fix/website-checks` | `scanners/website.py`, `website_rules.py`, `dictionaries/website.yaml`, `website_v1.yaml` |
+| 3 | A3, database checks, then C1 of file 16 | `fix/database-checks`, then `feat/every-column` from it | `scanners/database.py`, `linkage.py`, `sampling.py`, `jsonwalk.py`, `rowlocators.py`, `protection.py`, `datatypes.py` (not `check_own_type`), `gazetteer.py`, `dictionaries/columns.yaml`, `protection.yaml`, `gazetteer.yaml`; for C1 also what file 16 section 3 allows |
+| 4 | B0 of file 13 | `fix/register-and-policy-faults` | What file 13 section 2 allows; in `datatypes.py` only `check_own_type` |
+
+- `validators.py` and `masking.py` are shared: **nobody edits them.** Say in your report what you need.
+- New tests go in new files. New benchmark cases go in a new file of your own: `bench/cases_code.py`, `cases_website.py` or
+  `cases_database.py`. The reviewer connects them.
+- **Do not publish `accuracy.json`.** `test_accuracy_benchmark.py` may fail for that reason alone; report the figures.
+- **Push after every finished fix**, so nothing is lost if time runs out. Work through the rows in the order of the audit table:
+  wrong passes first, then false alarms, then the rest.
+- When the time you were given ends: stop, push, and report what is done and what is not. A half-finished fix is left out, never
+  pushed as if it were done. Do not skip a test to save time.
+
 ---
 
 # Appendix 1. The audit: every case that fooled a check
