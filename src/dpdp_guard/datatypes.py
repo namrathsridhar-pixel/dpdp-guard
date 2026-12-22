@@ -15,6 +15,15 @@ from . import rulepack
 from .scanners.repo import Classifier, split_ident
 
 CUSTOM = "CUSTOM_"
+WEB_CATEGORY = {  # the website checks' own groups -> the types they stand for
+    "email": ["EMAIL"],
+    "phone": ["PHONE"],
+    "name": ["NAME"],
+    "address": ["ADDRESS"],
+    "date_of_birth": ["DOB"],
+    "government_id": ["AADHAAR", "PAN", "PASSPORT", "VOTER_ID", "DRIVING_LICENSE"],
+    "financial": ["BANK", "CARD", "UPI"],
+}
 MAX_TYPES, MAX_PATTERN, MAX_SCANNED = 30, 200, 512
 
 
@@ -50,6 +59,53 @@ class ColumnClassifier(Classifier):
             words = {w for p in split_ident(table or "") for w in (p, p.rstrip("s"))}
             found = "NAME" if words & self.person_tables else None
         return found
+
+
+class CodeClassifier(Classifier):
+    """The extra names (Hindi, short forms) for source code: names of two words or more only, because single words such
+    as addr or ling mean other things there. custom: the organisation's own types, by the names it gave."""
+
+    def __init__(self, custom=(), built_in=True):
+        pack = rulepack.load()
+        skip = set(pack["columns"]["not_in_code"])
+        extra = pack["columns"]["terms"] if built_in else {}
+        own = {t["key"]: t.get("words") or [] for t in custom or ()}
+        cats = {
+            k: {**v, "terms": [t for t in extra.get(k, []) if "_" in t and t not in skip] + own.get(k, [])}
+            for k, v in categories(custom).items()
+        }
+        super().__init__({**pack["pii"], "categories": cats})
+
+
+def field_type(name: str, autocomplete: str, label: str, names: ColumnClassifier) -> str | None:
+    """The type a form field asks for, from its autocomplete token, its name, then its label. Never its value."""
+    tokens = rulepack.load()["columns"]["autocomplete"]
+    for word in reversed((autocomplete or "").lower().split()):
+        if word in tokens:
+            return tokens[word]
+    found = names.classify((name or "")[:60])
+    if found:
+        return found
+    words = [w for w in split_ident(re.sub(r"[^A-Za-z0-9]+", "_", (label or "")[:80])) if w not in _POLITE]
+    return names.classify("_".join(words[:5])) if words else None
+
+
+_POLITE = {
+    "enter",
+    "your",
+    "please",
+    "the",
+    "a",
+    "an",
+    "optional",
+    "required",
+    "type",
+    "provide",
+    "in",
+    "full",
+    "as",
+    "per",
+}
 
 
 # ---------------------------------------------------------------- date of birth and age by value

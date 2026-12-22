@@ -14,15 +14,7 @@ from typing import Any
 from . import datatypes, points
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
-WEB_CATEGORY = {
-    "email": ["EMAIL"],
-    "phone": ["PHONE"],
-    "name": ["NAME"],
-    "address": ["ADDRESS"],
-    "date_of_birth": ["DOB"],
-    "government_id": ["AADHAAR", "PAN", "PASSPORT", "VOTER_ID", "DRIVING_LICENSE"],
-    "financial": ["BANK", "CARD", "UPI"],
-}
+WEB_CATEGORY = datatypes.WEB_CATEGORY
 NOT_REGISTERED = {"CREDENTIAL"}  # sign-in secrets are a security matter, not a purpose to declare
 BASES = ["Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"]
 
@@ -80,9 +72,14 @@ def observed(report):
     inv = report.get("inventory") or {}
     web = inv.get("website") or {}
     for f in web.get("forms") or []:
+        exact = set(f.get("types") or [])  # each field in the shared list of types; absent in older reports
+        for t in sorted(exact):
+            add(t, "Website form · " + _short(f.get("url", "")))
         for c in f.get("pii") or []:
             group = WEB_CATEGORY.get(c)
-            if group:  # a form asking for "government ID" is declared if any ID type is declared
+            if group and not exact & set(
+                group
+            ):  # a form asking for "government ID" is declared if any ID type is declared
                 add(group[0] if len(group) == 1 else "|".join(group), "Website form · " + _short(f.get("url", "")))
     for t in web.get("trackers") or []:
         services.setdefault(t["name"], "Website · " + (t.get("host") or ""))

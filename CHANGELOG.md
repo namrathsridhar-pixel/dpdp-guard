@@ -53,6 +53,10 @@ dates the work landed, not release dates.
 - **Rows to fix (In-depth):** the primary keys of up to 100 rows for each flagged column, and of rows processed after a
   withdrawal, with **Export fix list (CSV)**. Encrypted, for the Compliance and Engineering Managers only, deleted after 30
   days or by the next scan. Never in the report, JSON, SARIF, PDF, logs or audit log. `DPDP_ROW_LOCATORS=0` turns it off.
+- **One list of data types for all three scans.** Code scans use the variable name to read a value, as the database uses the
+  column name; they recognise the extra Hindi and short names, list UPI, licence, ABHA, IMEI and bank numbers written in
+  code, and look for every type in log statements except an IP address or device ID, which a log may hold. Website forms
+  are listed by exact type from the field's autocomplete token, name or label. Your own types work in all three.
 - **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
   never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
 - **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.

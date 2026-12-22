@@ -29,6 +29,32 @@ terms:
   CHILD: [abhibhavak, abhibhavak_naam, palak_naam, sanrakshak_naam, guardian_mobile, guardian_email, ward_name]
   LOCATION: [geo_lat, geo_lng, lat_long, latlng, home_location]
   DEVICE_ID: [ip_addr, client_ip, remote_ip, user_ip, login_ip, last_ip, mac_address, mac_addr, device_serial_id, android_id]
+# Names above that mean something else in source code. There, only names of two words or more are used.
+not_in_code: [member_name, family_name, holder_name]
+# HTML autocomplete tokens of form fields (HTML standard, "autofill field names").
+autocomplete:
+  name: NAME
+  given-name: NAME
+  additional-name: NAME
+  family-name: NAME
+  email: EMAIL
+  tel: PHONE
+  tel-national: PHONE
+  street-address: ADDRESS
+  address-line1: ADDRESS
+  address-line2: ADDRESS
+  address-level1: ADDRESS
+  address-level2: ADDRESS
+  postal-code: ADDRESS
+  bday: DOB
+  sex: GENDER
+  cc-name: CARD
+  cc-number: CARD
+  cc-csc: CARD
+  cc-exp: CARD
+  current-password: CREDENTIAL
+  new-password: CREDENTIAL
+  one-time-code: CREDENTIAL
 # Whole column names: too short to match inside a longer name.
 exact:
   naam: NAME

@@ -406,6 +406,27 @@ def proven_entities() -> set[str]:
     }
 
 
+# Listed when found in source code. Addresses of servers, mailboxes and map points are settings there, not people.
+IN_CODE = {"IN_UPI", "IN_DRIVING_LICENCE", "IN_ABHA", "IMEI", "IBAN_CODE", "IN_BANK_ACCOUNT"}
+
+
+def in_code_line(line: str, names) -> tuple[list[tuple[str, str]], list[str]]:
+    """Identifiers written into a line of code: (reported [(category, value)], listed [category]).
+
+    names: the variable and field names on the line; they give a value its meaning, as a column name does."""
+    if not line or not _MAYBE.search(line):
+        return [], []
+    ctx = [w for n in list(names)[:20] for w in context_words(n)]
+    report, listed, seen = reported_categories(), [], []
+    for cat, raw, _s, _e, entity, certain in detect_all(line, ctx):
+        if cat in report:
+            if (cat, raw) not in seen:
+                seen.append((cat, raw))
+        elif entity in IN_CODE and certain:
+            listed.append(cat)
+    return seen, listed
+
+
 def reported_categories() -> set[str]:
     """Categories whose readable values are findings (the rule pack's report list). Everything else is inventory."""
     return set(_cfg()["report"])

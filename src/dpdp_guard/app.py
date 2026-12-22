@@ -435,6 +435,10 @@ def test_source_connection(request: Request, sid: str):
 
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
+    from . import policy
+
+    if db_policy is None and (storage.get_scan(scan_id) or {}).get("scan_type") != "public":
+        db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
     to_fix: list = []  # primary keys only; stored encrypted, never in the report
     try:
         storage.update_scan(scan_id, step="Validating")

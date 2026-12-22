@@ -282,6 +282,7 @@ def _run_scan(
                 max_files=M["repo_files"],
                 time_budget_s=M["repo_seconds"],
                 changed_since=changed_since,
+                own_types=(db_policy or {}).get("custom_types"),
             )
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
@@ -328,7 +329,7 @@ def _run_scan(
             if "page_limit" in ws:  # an explicit, smaller page limit narrows the mode; it never widens it
                 mw["page_limit"] = min(int(ws["page_limit"]), mw["page_limit"])
             ws.update(mw)
-            w = scan_website(site_url, website_event, ws)
+            w = scan_website(site_url, website_event, {**ws, "own_types": (db_policy or {}).get("custom_types")})
             inventory["website"] = w["inventory"]
             errors += w["errors"]
             website_section = w["website"]
@@ -418,6 +419,12 @@ def _run_scan(
         ] + ev["summary"]
     report = {
         "meta": {
+            # names of the organisation's own types, so the report can label what a scan listed
+            **(
+                {"own_types": {t["key"]: t["name"] for t in own}}
+                if (own := (db_policy or {}).get("custom_types"))
+                else {}
+            ),
             "scan_id": scan_id,
             "repo_commit": stats.get("repo", {}).get("commit"),
             "repo_branch": stats.get("repo", {}).get("branch"),
@@ -948,6 +955,10 @@ def personal_data_view(report: dict) -> dict:
     return {"tables": tables, "summary": summary, "label": inv.get("label", "")}
 
 
+env.globals["type_labels"] = lambda keys, own=None: [
+    (datatypes.categories([{"key": k, "name": v} for k, v in (own or {}).items()]).get(k) or {}).get("label") or k
+    for k in keys
+]
 env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
 
 
