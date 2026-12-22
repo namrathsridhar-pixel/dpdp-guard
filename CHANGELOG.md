@@ -7,6 +7,22 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Merged 2026-12-22] — The scan record (branch `feat/scan-record`)
+
+### Added
+- **A record of every scan**, written once when it ends and never changed: when, who, how deep, and what was found then.
+  Scans from before are added from their stored reports. History used to work out old rows with today's register and
+  policy answers, so they could change.
+- **The life of every gap** (History, Gaps): first seen, last seen, open for how long, fixed when, and whether it came
+  back, with one square per scan. A gap closes only when a complete scan, at least as deep as any that saw it, checked it
+  again and it passed. A quick scan, a scan that ran out of time or a check that was left out never closes one.
+- What was new and what was fixed at each scan, and a note when our own checks changed in between.
+- Filters by source, type, status and dates, and a spreadsheet of either view for an auditor. Each download is audited.
+- The Summary and the page of a finding say when it was first seen, that it is new, or that it came back.
+
+### Fixed
+- "Identifier you issue (employee code, enrolment ID)" is one type on the Summary, not two halves.
+
 ## [Merged 2026-12-22] — Simple screens (branch `feat/simple-screens`)
 
 ### Added

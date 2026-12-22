@@ -103,6 +103,6 @@ def test_old_standard_scans_read_as_in_depth_in_history(app):
     storage.create_scan("w1", "", "https://acme.example/", "acme.example", scan_mode="standard", scan_type="org")
     storage.create_scan("d1", "", "", "shop", db_label="shop", scan_mode="standard", scan_type="org")
     html = c.get("/history").text
-    row = dict(re.findall(r'<tr data-scan="([^"]+)">(.*?)</tr>', html, re.S))
+    row = dict(re.findall(r'data-scan="([^"]+)">(.*?)(?=data-scan=|</main>)', html, re.S))
     assert "In-depth" in row["w1"] and "Standard" not in row["w1"]
     assert "Standard" in row["d1"]  # a database keeps its own mode names

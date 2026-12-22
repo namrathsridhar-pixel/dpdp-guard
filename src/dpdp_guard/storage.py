@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS scans(
 CREATE INDEX IF NOT EXISTS scans_target ON scans(repo_url, site_url, created_at);
 CREATE TABLE IF NOT EXISTS row_locators(
   scan_id TEXT PRIMARY KEY, target TEXT, created_at REAL, expires_at REAL, sealed TEXT);
+CREATE TABLE IF NOT EXISTS scan_record(
+  scan_id TEXT PRIMARY KEY, written_at REAL, body TEXT);
 CREATE TABLE IF NOT EXISTS page_pictures(
   scan_id TEXT, key TEXT, target TEXT, page TEXT, jpeg BLOB, created_at REAL, PRIMARY KEY(scan_id, key));
 CREATE TABLE IF NOT EXISTS profile(
@@ -285,6 +287,24 @@ def locators_wanted(scan: dict | None) -> bool:
     return (
         locators_on() and s.get("scan_mode") == "deep" and s.get("scan_type") != "public" and bool(s.get("source_id"))
     )
+
+
+# ---------------------------------------------------------------- the scan record (record.py)
+def record_add(scan_id: str, body: dict):
+    """Write the record entry of a scan. An entry that exists is never changed: that is what makes it a record."""
+    _exec("INSERT OR IGNORE INTO scan_record VALUES(?,?,?)", (scan_id, time.time(), json.dumps(body, sort_keys=True)))
+
+
+def record_get(scan_ids: list[str]) -> dict[str, dict]:
+    """{scan id: entry} for the scans that have one."""
+    out = {}
+    with _lock:
+        for i in range(0, len(scan_ids), 500):
+            part = scan_ids[i : i + 500]
+            marks = ",".join("?" * len(part))
+            for r in db().execute(f"SELECT scan_id, body FROM scan_record WHERE scan_id IN ({marks})", part):
+                out[r["scan_id"]] = json.loads(r["body"])
+    return out
 
 
 # ---------------------------------------------------------------- pictures of public pages, for a website finding

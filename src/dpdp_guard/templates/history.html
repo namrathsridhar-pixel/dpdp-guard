@@ -1,43 +1,56 @@
 {% extends "_base.html" %}
 {% block title %}History · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><span>History</span></div>{% endblock %}
-{% block head %}<style>
-.hist-h h1{font-size:26px;letter-spacing:-.02em}.hist-h p{margin:4px 0 0}
-.hist-f{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:14px 0 12px}.hist-f .field{margin:0}
-.tgt{display:inline-flex;align-items:center;gap:10px;color:var(--ink);min-width:0}.tgt-i{width:30px;height:30px;border-radius:8px;background:var(--brand-50);color:var(--brand);display:grid;place-items:center;flex:none}
-.tgt b{display:block;overflow-wrap:anywhere}.tgt small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
-.pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}
-@media (max-width:640px){.hide-sm{display:none}}
+{% block head %}{% include "_plain_css.html" %}<style>
+.hs{max-width:none}.hs h1{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.025em;font-weight:750;line-height:1.12}.hs .lead{font-size:17px;color:var(--ink-2);margin:8px 0 0;max-width:42em}
+.hs-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0}.hs-cards div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}.hs-cards b{display:block;font-size:30px;line-height:1.1;font-weight:750;letter-spacing:-.02em}.hs-cards span{font-size:14.5px;color:var(--soft)}.hs-cards .bad b{color:#991b1b}.hs-cards .ok b{color:var(--pass)}
+.hs-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}.hs-tabs a{padding:11px 14px;font-size:16px;font-weight:600;color:var(--soft);border-bottom:2px solid transparent;margin-bottom:-1px}.hs-tabs a[aria-current]{color:var(--brand-600);border-color:var(--brand)}.hs-tabs a:hover{text-decoration:none;color:var(--ink)}
+.hs-f{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}.hs-f label{display:block;font-size:13.5px;font-weight:600;margin-bottom:4px;color:var(--ink-2)}.hs-f .input{height:42px;font-size:15px;min-width:0;width:158px}.hs-f select#f-source{width:230px}.hs-f select#f-status{width:130px}.hs-f .btn{min-height:42px;font-size:15px;padding:0 16px}
+.hs .hs-count{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:space-between;font-size:15px;color:var(--soft);margin:0 2px 10px}.hs-count a{font-weight:600}
+.hs-list{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.hs-row{display:grid;gap:4px 18px;padding:16px 20px;border-top:1px solid var(--line);align-items:center;color:inherit}.hs-row:first-child{border-top:0}.hs-row:hover{background:#fafbff}
+.hs-row.scan{grid-template-columns:150px minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,1.5fr)}.hs-row.gap{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr) 180px minmax(0,1.1fr)}
+.hs-row b{font-weight:650}.hs-row .t{font-size:16.5px;line-height:1.35;overflow-wrap:anywhere}.hs-row small{display:block;font-size:14px;color:var(--soft);line-height:1.45;overflow-wrap:anywhere}
+.hs-n{display:flex;flex-wrap:wrap;gap:6px}.hs-n span{font-size:14px;font-weight:600;border-radius:7px;padding:3px 9px;background:#eef0f4;color:var(--ink-2)}.hs-n .fix{background:#fee2e2;color:#991b1b}.hs-n .check{background:#fef1dc;color:#8a4207}.hs-n .pass{background:var(--pass-bg);color:var(--pass)}
+.hs-c{font-size:14.5px;line-height:1.5}.hs-c .new{color:#991b1b}.hs-c .good{color:var(--pass)}.hs-c details summary{cursor:pointer;font-weight:600}.hs-c ul{margin:4px 0 0;padding-left:18px}
+.sq{display:inline-flex;gap:3px;vertical-align:middle}.sq i{width:12px;height:18px;border-radius:3px;background:#e3e7ef}.sq .fix{background:#dc2626}.sq .check{background:#f0a83a}.sq .pass{background:#22a35a}.sq .decided{background:#8f8ae6}.sq .untested{background:repeating-linear-gradient(135deg,#e3e7ef 0 3px,#fff 3px 6px);border:1px solid #cfd5e1}
+.hs-key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin:12px 2px 0}.hs-key .sq{margin-right:6px}
+.st{font-weight:650}.st.open,.st.unchecked{color:#991b1b}.st.may{color:#8a4207}.st.fixed{color:var(--pass)}.st.other{color:var(--ink-2)}
+.pager{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:14px;font-size:15px}
+@media(max-width:900px){.hs-cards{grid-template-columns:1fr 1fr}.hs-row.scan,.hs-row.gap{grid-template-columns:minmax(0,1fr)}.hs-f>div,.hs-f .input,.hs-f select#f-source,.hs-f select#f-status{width:100%}}
 </style>{% endblock %}
-{% block content %}
-{% from "_ico.html" import ico %}
-{% set GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>' %}
-{% set CODE = '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>' %}
-{% set DB = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>' %}
-{% set MIX = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>' %}
-{% set ICON = {'website': GLOBE, 'repo': CODE, 'database': DB, 'mixed': MIX} %}
-{% set KIND = {'website':'Website','repo':'Code repository','database':'Database','mixed':'Website + code'} %}
-<div class="hist-h"><h1>History</h1><p class="muted small">Every scan, newest first. Open a row to see its full report, exactly as it was scanned.</p></div>
-<div class="card section">
-<form method="get" action="/history" class="hist-f" id="hist-filter">
-<div class="field"><label for="f-source" class="xs">Source</label><select class="input" id="f-source" name="source">
-<option value="">All sources</option>{% for s in sources %}<option value="{{ s.id }}"{% if f_source == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
-<option value="none"{% if f_source == 'none' %} selected{% endif %}>External checks</option></select></div>
-<div class="field"><label for="f-kind" class="xs">Type</label><select class="input" id="f-kind" name="kind">
-<option value="">All types</option>{% for k in ('website','repo','database') %}<option value="{{ k }}"{% if f_kind == k %} selected{% endif %}>{{ KIND[k] }}</option>{% endfor %}</select></div>
-<button class="btn btn-sm" type="submit">Filter</button>{% if f_source or f_kind %} <a class="small" href="/history">Clear</a>{% endif %}
-<span class="muted small" style="margin-left:auto">{{ total }} scan{{ 's' if total != 1 }}</span>
+{% block content %}{% set KIND = {'website':'Website','repo':'Code','database':'Database','mixed':'Website and code'} %}
+{% macro names(ids, kind) %}{% if ids|length > 3 %}<details><summary>{{ caller() }}</summary><ul>{% for r in ids %}<li>{{ gap_words(r, kind) }}</li>{% endfor %}</ul></details>{% else %}{{ caller() }}: {% for r in ids %}{{ gap_words(r, kind) }}{{ '; ' if not loop.last }}{% endfor %}{% endif %}{% endmacro %}
+<div class="sm hs"><h1>History</h1><p class="lead">What each scan found at that time, and what happened to every gap since. Entries are written once and never changed.</p>
+<div class="hs-cards" id="totals"><div{% if T.open_fix %} class="bad"{% endif %}><b>{{ T.open }}</b><span>open now{% if T.open %}: {{ T.open_fix }} to fix, {{ T.open - T.open_fix }} to check{% endif %}</span></div><div{% if T.fixed %} class="ok"{% endif %}><b>{{ T.fixed }}</b><span>fixed, and confirmed by a scan</span></div><div><b>{{ T.back }}</b><span>came back after a fix</span></div><div><b>{% if T.days is none %}–{% else %}{{ T.days }} day{{ 's' if T.days != 1 }}{% endif %}</b><span>usual time until a fix is confirmed</span></div></div>
+
+{% set keep = {'source': f_source, 'kind': f_kind, 'since': f_since, 'until': f_until} %}
+<nav class="hs-tabs" aria-label="History views"><a href="/history?{{ keep|query }}"{% if view == 'scans' %} aria-current="page"{% endif %}>Scans</a><a href="/history?{{ dict(keep, view='gaps')|query }}"{% if view == 'gaps' %} aria-current="page"{% endif %}>Gaps</a></nav>
+<form method="get" action="/history" class="hs-f" id="hist-filter">{% if view == 'gaps' %}<input type="hidden" name="view" value="gaps">{% endif %}
+<div><label for="f-source">Source</label><select class="input" id="f-source" name="source"><option value="">All sources</option>{% for s in sources %}<option value="{{ s.id }}"{% if f_source == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}<option value="none"{% if f_source == 'none' %} selected{% endif %}>External checks</option></select></div>
+<div><label for="f-kind">Type</label><select class="input" id="f-kind" name="kind"><option value="">All types</option>{% for k in ('website','repo','database') %}<option value="{{ k }}"{% if f_kind == k %} selected{% endif %}>{{ KIND[k] }}</option>{% endfor %}</select></div>
+{% if view == 'gaps' %}<div><label for="f-status">Status</label><select class="input" id="f-status" name="status">{% for k, l in (('','All'),('open','Open'),('fixed','Fixed'),('back','Came back')) %}<option value="{{ k }}"{% if f_status == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>{% endif %}
+<div><label for="f-since">From</label><input class="input" type="date" id="f-since" name="since" value="{{ f_since }}"></div><div><label for="f-until">To</label><input class="input" type="date" id="f-until" name="until" value="{{ f_until }}"></div>
+<button class="btn" type="submit">Show</button>{% if f_source or f_kind or f_since or f_until or f_status %}<a href="/history{{ '?view=gaps' if view == 'gaps' }}" style="padding:10px 4px">Clear</a>{% endif %}
 </form>
-{% if rows %}<div class="table-wrap"><table class="table" id="history"><thead><tr><th>Source</th><th>Type</th><th class="hide-sm">Mode</th><th>Result</th><th class="hide-sm">Started</th></tr></thead><tbody>
-{% for s in rows %}<tr data-scan="{{ s.id }}">
-<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(s.kind, MIX), 16) }}</span><span><a href="/scan/{{ s.id }}"><b>{{ s.source_name or s.name }}</b></a><small>{% if s.source_name %}{{ s.name }}{% else %}External check{% endif %}</small></span></span></td>
-<td class="small">{{ KIND.get(s.kind, 'Scan') }}</td>
-<td class="small hide-sm">{{ mode_label(s.scan_mode, s.kind) }}</td>
-<td class="small">{% if s.status == 'done' %}{% if s.areas_met is not none and s.areas_met is defined %}<b>{{ s.areas_met }} of {{ s.areas_total }}</b> areas met · {{ s.issues_total }} open issue{{ 's' if s.issues_total != 1 }}{% else %}<span class="badge st-PASS"><span class="dot"></span>Done</span>{% endif %}
-{% elif s.status == 'error' %}<span class="badge st-FAIL"><span class="dot"></span>Could not finish</span>{% else %}<span class="badge st-MANUAL"><span class="dot"></span>Running</span>{% endif %}</td>
-<td class="muted nowrap small hide-sm" title="{{ s.date }}">{{ s.date }}<span class="xs" style="display:block">{{ s.when }}</span></td></tr>{% endfor %}
-</tbody></table></div>
-{% if pages > 1 %}{% set q = ('&source=' ~ f_source if f_source else '') ~ ('&kind=' ~ f_kind if f_kind else '') %}<nav class="pager small" aria-label="History pages">{% if page_no > 1 %}<a href="/history?p={{ page_no - 1 }}{{ q }}">← Newer</a>{% endif %}<span class="muted">Page {{ page_no }} of {{ pages }}</span>{% if page_no < pages %}<a href="/history?p={{ page_no + 1 }}{{ q }}">Older →</a>{% endif %}</nav>{% endif %}
-{% else %}<div class="empty"><div class="big">{{ 'No scans match these filters' if f_source or f_kind else 'No scans yet' }}</div>{% if f_source or f_kind %}<a href="/history">Show every scan</a>{% else %}Start one on the <a href="/">Scans</a> page.{% endif %}</div>{% endif %}
-</div>
-{% endblock %}
+<p class="hs-count"><span>{{ total }} {{ 'gap' if view == 'gaps' else 'scan' }}{{ 's' if total != 1 }}</span>{% if can('report.pdf') and total %}<a href="/history.csv?{{ dict(keep, view=view, status=f_status)|query }}">Download {{ 'these gaps' if view == 'gaps' else 'these scans' }} for an auditor (spreadsheet)</a>{% endif %}</p>
+
+{% if view == 'scans' and rows %}<div class="hs-list" id="history">
+{% for s in rows %}{% set c = s.then %}<div class="hs-row scan" data-scan="{{ s.id }}">
+<div><b>{{ s.date }}</b><small>{{ s.clock }}{% if s.when[-4:] != s.date[-4:] %} · {{ s.when }}{% endif %}</small></div>
+<div><a class="t" href="/scan/{{ s.id }}"><b>{{ s.source_name or s.name }}</b></a><small>{{ KIND.get(s.kind, 'Scan') }} · {{ mode_label(s.scan_mode, s.kind) }}{% if s.initiator %} · by {{ s.initiator }}{% endif %}{% if not s.source_name %} · external check{% endif %}</small></div>
+{% if c %}<div><div class="hs-n">{% if c.fix %}<span class="fix">{{ c.fix }} to fix</span>{% endif %}{% if c.check %}<span class="check">{{ c.check }} to check</span>{% endif %}<span class="pass">{{ c.passed }} passed</span>{% if c.untested %}<span>{{ c.untested }} not checked</span>{% endif %}</div></div>
+<div class="hs-c">{% if c.first %}<span class="sm-note">First scan of this source</span>{% else %}{% if c.new %}<div class="new">{% call names(c.new, 'fix') %}{{ c.new|length }} new{% endcall %}</div>{% endif %}{% if c.fixed %}<div class="good">{% call names(c.fixed, 'fix') %}{{ c.fixed|length }} fixed{% endcall %}</div>{% endif %}{% if not (c.new or c.fixed) %}<span class="sm-note">No change since the scan before</span>{% endif %}{% endif %}{% if c.checks_changed %}<div class="sm-note">Our checks were updated between these two scans.</div>{% endif %}</div>
+{% else %}<div class="hs-c">{% if s.status == 'error' %}<span class="new">Could not finish</span>{% elif s.status == 'done' %}<span class="sm-note">Open the report to see its result</span>{% else %}Running{% endif %}</div><div></div>{% endif %}</div>{% endfor %}</div>
+{% elif view == 'gaps' and rows %}<div class="hs-list" id="gaps">
+{% for g in rows %}<div class="hs-row gap" data-gap="{{ g.rule_id }}" data-status="{{ g.status }}">
+<div><a class="t" href="{{ '/scan/' ~ g.last.id ~ '/finding/' ~ g.rule_id if g.status in ('open', 'unchecked') else '/scan/' ~ (g.end or g.last).id ~ '#f-' ~ g.rule_id }}"><b>{{ gap_words(g.rule_id, g.kind) }}</b></a><small>{{ 'To fix' if g.kind == 'fix' else 'To check' }}{% if g.law %} · {{ g.law }}{% endif %}{% if g.where %} · {{ g.where[0]|replace('https://','') }}{% if g.places > 1 %} and {{ g.places - 1 }} more{% endif %}{% endif %}</small></div>
+<div>{{ g.source }}</div>
+<div><span class="sq" role="img" aria-label="Last {{ g.strip|length }} scans: {% for x in g.strip %}{{ day(x.at) }} {{ SAID[x.s] }}{{ ', ' if not loop.last }}{% endfor %}">{% for x in g.strip %}<i class="{{ x.s }}" title="{{ day(x.at) }}: {{ SAID[x.s] }}"></i>{% endfor %}</span></div>
+<div>{% if g.status == 'open' %}<span class="st {{ 'open' if g.kind == 'fix' else 'may' }}">Open for {{ g.age }} day{{ 's' if g.age != 1 }}</span>{% elif g.status == 'unchecked' %}<span class="st {{ 'unchecked' if g.kind == 'fix' else 'may' }}">Open, not checked since {{ day(g.last.at) }}</span>{% elif g.status == 'fixed' %}<span class="st fixed">Fixed {{ day(g.end.at) }}</span>{% elif g.end %}<span class="st other">{{ STATUS[g.status] }}, {{ day(g.end.at) }}</span>{% else %}<span class="st other">{{ STATUS[g.status] }}</span>{% endif %}
+<small>First seen {{ day(g.first.at) }}{% if g.status == 'fixed' %} · took {{ g.days }} day{{ 's' if g.days != 1 }}{% endif %}{% if g.times %} · <b style="color:#991b1b">came back after a fix</b>{% endif %}</small></div></div>{% endfor %}</div>
+<p class="hs-key"><span><span class="sq"><i class="fix"></i></span>to fix</span><span><span class="sq"><i class="check"></i></span>to check</span><span><span class="sq"><i class="pass"></i></span>passed</span><span><span class="sq"><i class="untested"></i></span>not checked</span><span>One square per scan, newest on the right.</span></p>
+<p class="sm-note" style="margin-top:8px">A gap counts as fixed only when a complete scan, at least as deep as the one that found it, checked it again and it passed. The fix itself may have happened earlier than the date shown.</p>
+{% else %}<div class="hs-list"><div class="empty"><div class="big">{{ 'Nothing matches these filters' if f_source or f_kind or f_since or f_until or f_status else ('No gaps on record' if view == 'gaps' else 'No scans yet') }}</div>{% if f_source or f_kind or f_since or f_until or f_status %}<a href="/history{{ '?view=gaps' if view == 'gaps' }}">Show everything</a>{% elif view == 'scans' %}Start one on the <a href="/">Scans</a> page.{% endif %}</div></div>{% endif %}
+{% if pages > 1 %}{% set q = dict(keep, view=(view if view == 'gaps' else ''), status=f_status) %}<nav class="pager" aria-label="History pages">{% if page_no > 1 %}<a href="/history?{{ dict(q, p=page_no - 1)|query }}">← Newer</a>{% endif %}<span class="sm-note">Page {{ page_no }} of {{ pages }}</span>{% if page_no < pages %}<a href="/history?{{ dict(q, p=page_no + 1)|query }}">Older →</a>{% endif %}</nav>{% endif %}
+</div>{% endblock %}

@@ -331,6 +331,12 @@ LOOKED = [
 ]
 
 
+def types_in(label: str) -> list[str]:
+    """The types in a column's label. A comma inside brackets belongs to the name: "Identifier you issue (employee code,
+    enrolment ID)" is one type."""
+    return re.split(r", (?![^(]*\))", label)
+
+
 def _found(report):
     """The types of personal data this scan saw: [{label, columns, says, tone}]. Names and counts only. For a database
     each one says whether it is protected, so that finding it can never be mistaken for a gap."""
@@ -348,7 +354,7 @@ def _found(report):
     rank = [k for k, _, _ in LOOKED]
     seen: dict[str, list] = {}
     for c in (c for t in personal_data_view(report)["tables"] for c in t["columns"]):
-        types = [x for x in c["label"].split(", ") if x != "Link to a person"]  # a key between tables is not a type
+        types = [x for x in types_in(c["label"]) if x != "Link to a person"]  # a key between tables is not a type
         for x in types:
             state = c["state"]
             if state == "readable" and len(types) > 1 and x in may_be_read:

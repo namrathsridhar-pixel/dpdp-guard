@@ -45,7 +45,7 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 | Menu | What it is for |
 |---|---|
 | **Scans** | Start a scan; the latest scan of each source |
-| **History** | Every scan, filtered by source or type; each report exactly as it was scanned |
+| **History** | What every scan found at that time, and the life of every gap: first seen, fixed, came back |
 | **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
 | **Database hosts** | The only database hosts scans may connect to |
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
@@ -110,6 +110,23 @@ Summary lists apart:
 - **Export**: board PDF, findings CSV, JSON, SARIF and a signed evidence pack.
 
 No score, grade or points are shown. Results are technical indicators mapped to the Act and Rules, not a certification.
+
+## History: what was found, and when it was fixed
+
+**Scans** lists every scan with its date, who ran it, what it found **at that time**, and what was new or fixed since the
+scan before. Entries are written once. Later changes to your register, policy answers or our checks never alter them.
+
+**Gaps** lists every gap with its life, and one square per scan (red to fix, amber to check, green passed, striped not
+checked).
+
+- **Fixed** means a complete scan, at least as deep as the one that found it, checked it again and it passed. The date is
+  when a scan confirmed it; the work may have been done earlier.
+- **Open, not checked since** means later scans were lighter, stopped early or left the check out. It is not a fix.
+- **Came back after a fix** means the same gap was seen again on the same source.
+- **Passed after the check changed** means our own check was updated in between, so nobody can call it a fix.
+
+Filter by source, type, status or dates, and press **Download** for a spreadsheet an auditor can read. It holds names,
+dates, results and places, never a value. You see only the record of scans you may see.
 
 ## Your organisation's records
 

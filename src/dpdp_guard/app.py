@@ -460,7 +460,7 @@ def test_source_connection(request: Request, sid: str):
 
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
-    from . import policy, scope
+    from . import policy, record, scope
 
     row = storage.get_scan(scan_id) or {}
     mode = mode or row.get("scan_mode") or None
@@ -529,6 +529,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             report=report,
             summary=json.dumps(scan_summary(report)),
         )
+        record.save(scan_id, report)
     except Exception as e:  # never leak token or database password
         import logging
 
@@ -551,19 +552,29 @@ def index(request: Request):
 HISTORY_PAGE = 50
 
 
-@app.get("/history", response_class=HTMLResponse)
-def history(request: Request, source: str = "", kind: str = "", p: int = 1):
-    """Every scan the person may see, newest first, filterable by saved source and type. Each row opens its report.
-    Areas met and open issues are worked out only for the rows on this page."""
-    from . import dashboard
+def _day_start(text: str) -> float | None:
+    """A date from a filter as a time, or None when it is not a date."""
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").timestamp()
+    except ValueError:
+        return None
+
+
+def _history(request: Request, view, source, kind, status, since, until) -> dict:
+    """The record behind the History page and its download: scans, or gaps, after the filters. Only what this person
+    may see; unknown filters are ignored and never echoed."""
+    from . import dashboard, findings, record
 
     u = _user(request)
     rows = [s for s in storage.list_scans(1_000_000) if auth.can_view_scan(u, s)]
     sources = {s["id"]: s for s in _visible_sources(u)}
-    if source not in sources and source != "none":
-        source = ""  # only known filters are echoed back into the page
-    if kind not in ("website", "repo", "database"):
-        kind = ""
+    view = "gaps" if view == "gaps" else "scans"
+    source = source if source in sources or source == "none" else ""
+    kind = kind if kind in ("website", "repo", "database") else ""
+    status = status if view == "gaps" and status in ("open", "fixed", "back") else ""
+    begin, end = _day_start(since), _day_start(until)
+    since, until = since if begin else "", until if end else ""
+    end = end + 86400 if end else None  # the last day counts in full
     for s in rows:
         s["kind"], s["name"] = dashboard.kind(s), dashboard.name(s)
         s["source_name"] = sources.get(s.get("source_id") or "", {}).get("name")
@@ -571,32 +582,124 @@ def history(request: Request, source: str = "", kind: str = "", p: int = 1):
         rows = [s for s in rows if not s["source_name"]]
     elif source:
         rows = [s for s in rows if s.get("source_id") == source]
-    if kind in ("website", "repo", "database"):
+    if kind:
         rows = [s for s in rows if s["kind"] == kind]
-    total = len(rows)
+    # Lives are worked out from the whole record of a source; dates choose what is shown, never what is known.
+    lives: dict[str, list] = defaultdict(list)
+    for e in record.entries(rows):
+        lives[e["target"]].append(e)
+    label = {record.target(s): s["source_name"] or s["name"] for s in rows}
+    then, all_gaps, now = {}, [], time.time()
+    for key, seen in lives.items():
+        then |= record.changes(seen)
+        decided = _decided(seen[-1]["id"], u)
+        for g in record.gaps(seen):
+            if g["status"] == "open" and g["last"] is seen[-1] and g["rule_id"] in decided:
+                g["status"] = "decided"
+            g |= {"source": label[key], "strip": record.strip(seen, g["rule_id"])}
+            g["age"] = record._days(g["first"]["at"], now)
+            all_gaps.append(g)
+    inside = lambda a, b: (not begin or b >= begin) and (not end or a < end)
+    if view == "gaps":
+        out = [g for g in all_gaps if inside(g["first"]["at"], (g.get("end") or g["last"])["at"])]
+        is_open = lambda g: g["status"] in ("open", "unchecked")
+        want = {"open": is_open, "fixed": lambda g: g["status"] == "fixed", "back": lambda g: g["times"] > 0}
+        out = [g for g in out if not status or want[status](g)]
+        out.sort(key=lambda g: (not is_open(g), g["kind"] != "fix", -g["age"]) if is_open(g) else (True, False, 0))
+        for g in out:
+            law = findings.law(g["rule_id"], _own_refs(g["rule_id"]))
+            g["law"] = law["short"] if law else ""
+    else:
+        out = [s | {"then": then.get(s["id"])} for s in rows if inside(s["created_at"] or 0, s["created_at"] or 0)]
+    return {
+        "view": view,
+        "rows": out,
+        "T": record.totals(all_gaps),
+        "sources": sorted(sources.values(), key=lambda x: x["name"].lower()),
+        "f_source": source,
+        "f_kind": kind,
+        "f_status": status,
+        "f_since": since,
+        "f_until": until,
+    }
+
+
+def _own_refs(rule_id: str) -> list[str]:
+    from . import register
+
+    return (register.CHECKS.get(rule_id) or {}).get("ref") or []
+
+
+def _decided(scan_id: str, u: dict) -> set[str]:
+    """Checks of the latest scan that a reviewer has settled as not an issue. Decisions are kept beside the scan, so
+    they never change the record itself."""
+    org = u.get("org_id", "default")
+    if not storage.reviews(scan_id, org) and not storage.resolutions(scan_id, org):
+        return set()
+    p = _points(storage.get_scan(scan_id))
+    still = {i["rule_id"] for i in p["todo"] if i["state"] in ("fix", "review") and not i.get("dismissed")}
+    return {i["rule_id"] for i in p["checks"]} - still
+
+
+@app.get("/history", response_class=HTMLResponse)
+def history(
+    request: Request,
+    view: str = "",
+    source: str = "",
+    kind: str = "",
+    status: str = "",
+    since: str = "",
+    until: str = "",
+    p: int = 1,
+):
+    """Two views of the record: every scan with what it found at that time, and every gap with its life."""
+    from . import dashboard, record
+
+    H = _history(request, view, source, kind, status, since, until)
+    total = len(H["rows"])
     pages = max(1, -(-total // HISTORY_PAGE))
     page_no = min(max(1, p), pages)
-    shown = rows[(page_no - 1) * HISTORY_PAGE : page_no * HISTORY_PAGE]
+    H["rows"] = H["rows"][(page_no - 1) * HISTORY_PAGE : page_no * HISTORY_PAGE]
     now = time.time()
-    for s in shown:
-        s["when"] = dashboard.ago(s.get("created_at"), now)
-        s["date"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M") if s.get("created_at") else ""
-        if s["status"] == "done":
-            try:
-                full = _tag(storage.get_scan(s["id"]))
-                s.update(dashboard.areas_and_issues(_points(full["report"] or {})))
-            except Exception:  # an unreadable old report still gets its row; it opens as stored
-                s["areas_met"] = None
-    return page(
-        request,
-        "history.html",
-        rows=shown,
-        total=total,
-        page_no=page_no,
-        pages=pages,
-        sources=sorted(sources.values(), key=lambda x: x["name"].lower()),
-        f_source=source,
-        f_kind=kind,
+    if H["view"] == "scans":
+        for s in H["rows"]:
+            at = datetime.fromtimestamp(s.get("created_at") or 0)
+            s |= {"when": dashboard.ago(s.get("created_at"), now), "date": f"{at:%d %b %Y}", "clock": f"{at:%H:%M}"}
+    said = {"fix": "to fix", "check": "to check", "pass": "passed", "untested": "not checked", "na": "does not apply"}
+    words = {
+        "gap_words": record.gap_words,
+        "day": record.day,
+        "STATUS": record.STATUS,
+        "SAID": said | {"decided": "decided"},
+    }
+    return page(request, "history.html", total=total, page_no=page_no, pages=pages, **H, **words)
+
+
+@app.get("/history.csv")
+def history_csv(
+    request: Request,
+    view: str = "",
+    source: str = "",
+    kind: str = "",
+    status: str = "",
+    since: str = "",
+    until: str = "",
+):
+    """The record as a spreadsheet: names, dates, results and places, never a value."""
+    from . import record
+
+    _need(request, "report.pdf")
+    H = _history(request, view, source, kind, status, since, until)
+    if H["view"] == "gaps":
+        text = record.gaps_csv([g | {"ref": _own_refs(g["rule_id"])} for g in H["rows"]])
+    else:
+        text = record.scans_csv(H["rows"])
+    storage.audit(_user(request)["name"], "history.export", H["view"], f"{len(H['rows'])} lines")
+    name = f"dpdp-guard-{H['view']}-{date.today().isoformat()}.csv"
+    return Response(
+        "\ufeff" + text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 
@@ -1287,8 +1390,18 @@ def view(request: Request, scan_id: str):
             expand=request.query_params.get("matches"),
             rows_to_fix=_rows_to_fix(u, scan_id),
             pictures=storage.pictures_list(scan_id),
+            since=_since(row, u),
         )
     )
+
+
+def _since(row: dict, u: dict) -> dict:
+    """When each gap of this scan was first seen on this source, from the scans this person may see."""
+    from . import record
+
+    key = record.target(row)
+    same = [s for s in storage.list_scans(1_000_000) if record.target(s) == key and auth.can_view_scan(u, s)]
+    return record.seen_since(record.entries(same), row["id"]) if len(same) > 1 else {}
 
 
 @app.get("/scan/{scan_id}/finding/{rule_id}", response_class=HTMLResponse)
@@ -1303,6 +1416,7 @@ def finding(request: Request, scan_id: str, rule_id: str):
         env.filters["shown_target"](row["label"]).removeprefix("https://").rstrip("/") or "Report",
         rows_to_fix=_rows_to_fix(u, scan_id),
         pictures=storage.pictures_list(scan_id),
+        since=_since(row, u),
         user=u,
         can=lambda p: auth.can(u, p),
         auth_mode=AUTH_MODE,
