@@ -20,6 +20,13 @@ dates the work landed, not release dates.
 - Columns such as `aadhaar_vault_token` and `card_token` are sampled, so a "token" column that holds real numbers
   fails. Passwords, OTPs, keys and session tokens are still never read.
 
+- **More identifiers can fail a check:** UPI ID, driving licence, ABHA number, IMEI, IP and MAC address, IBAN, GPS
+  position and email, each after 0 false alarms on 50 or more look-alikes (`python -m bench.entity_corpus`). An IFSC
+  names a bank branch, not a person, so it stays in the inventory. Role mailboxes (`noreply@`, `support@`) and example
+  domains are listed but never fail a check.
+- Numbers that pass a checksum by luck (about one random 12 or 16 digit number in ten) are no longer reported when the
+  rest of the column shows they are references. This removes false alarms that existed before.
+
 ### Added
 - **Personal data tab:** Required → Observed protection and one verdict per column, with the reason and the law.
   Observed protection is read from the shape of the values: masked, hashed, encrypted, token or readable.

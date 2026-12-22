@@ -190,6 +190,11 @@ def dominant(counts: dict) -> str:
     return best if counts.get(best, 0) * 3 >= total * 2 else "unclear"
 
 
+def expected_in(category: str, place_kind: str) -> bool:
+    """True for a type that may stay readable in this kind of table: an IP address in an access log (Rule 6(1)(c))."""
+    return bool((types().get(category) or {}).get("logs_ok")) and place_kind != "analytics"
+
+
 def readable_by_name(col: dict, place_kind: str, test_copy: bool = False) -> bool:
     """A tier C column known only by its name, whose sampled values are not masked, hashed or encrypted.
 
@@ -197,7 +202,7 @@ def readable_by_name(col: dict, place_kind: str, test_copy: bool = False) -> boo
     cat = col.get("category")
     if not cat or cat in ("ISSUED_ID", "CHILD") or default_tier(cat) != "C" or not col.get("sampled"):
         return False
-    if (types().get(cat) or {}).get("logs_ok") and place_kind != "analytics" and not test_copy:
+    if expected_in(cat, place_kind) and not test_copy:
         return False
     return not col.get("protected") and dominant(col.get("states") or {}) in ("unclear", "readable")
 
@@ -252,10 +257,9 @@ def verdict(
         sure = bool(hits)
         if t != "C":
             return say("failed" if sure else "review", f"{label} is readable" if sure else f"{label} may be readable")
-        logs_ok = (types().get(main) or {}).get("logs_ok") and place_kind != "analytics"
         if test_copy and main != "ISSUED_ID":
             return say("failed" if sure else "review", "Readable in a non-production copy")
-        if place_kind != "app" and not logs_ok and main != "ISSUED_ID":
+        if place_kind != "app" and not expected_in(main, place_kind) and main != "ISSUED_ID":
             unsure = ambiguous and not col.get("inside")
             kind = {"log": "a log", "audit": "an audit", "error": "an error", "analytics": "an analytics"}[place_kind]
             return say("failed" if sure and not unsure else "review", f"Readable in {kind} table")

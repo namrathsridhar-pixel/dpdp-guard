@@ -19,6 +19,10 @@ endpoints:
 identifiers:
   # Reported as CODE-SEC-001 (personal identifier literal in code)
   report: [AADHAAR, PAN, CARD, PHONE, PASSPORT, VOTER_ID]
+  # Also allowed to fail a database check, by the tier of their type (dictionaries/protection.yaml). Each one raised no
+  # false alarm on 50 or more look-alikes: python -m bench.entity_corpus. IN_IFSC is left out on purpose: an IFSC names
+  # a bank branch, not a person, so on its own it is inventory and only supports an account number.
+  proven: [EMAIL_ADDRESS, IN_UPI, IN_DRIVING_LICENCE, IN_ABHA, IMEI, IP_ADDRESS, MAC_ADDRESS, IBAN_CODE, GEO_COORDINATES]
   # Masked in every output, but not reported on their own (often business or sample data)
   mask_only: [GSTIN, VEHICLE_REG, EMAIL]
   # Minimum Presidio score per type. Passport and voter ID only pass with context words (e.g. "passport", "epic")

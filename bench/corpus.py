@@ -24,6 +24,8 @@ SECTORS = {
     "blind": ["insurance", "travel", "telecom", "logistics", "media", "agritech"],
     # patterns seen in public repositories (razorpay-python, frappe/hrms), added with the fix: not blind
     "realworld": ["opensource"],
+    # each identifier type recognised by value, with its look-alikes (bench/entity_corpus.py)
+    "entities": ["identifiers"],
 }
 SPLIT = {s: k for k, v in SECTORS.items() for s in v}
 WORDS = {
@@ -833,5 +835,30 @@ def realworld():
     ]
 
 
+def entities():
+    """One table set per type: true values must fail where the type needs protection, look-alikes must not.
+    Types that may be readable in application tables (tier C) are tested in a non-production copy."""
+    from bench.entity_corpus import cases, database
+
+    out = []
+    for name, spec in cases().items():
+        if name == "IFSC code":  # names a bank branch, not a person: inventory only
+            continue
+        test_copy = spec["category"] in ("PHONE", "EMAIL", "DEVICE_ID", "LOCATION")
+        for side, expected in (("true", "Failed"), ("alike", "Passed")):
+            out.append(
+                Scenario(
+                    f"db-entity-{name.lower().replace(' ', '-')}-{side}",
+                    "database",
+                    "identifiers",
+                    "DB-SEC-004" if test_copy else "DB-SEC-001",
+                    expected,
+                    build=lambda path, tables=spec[side]: database(path, tables),
+                    policy={"non_production": True} if test_copy else None,
+                )
+            )
+    return out
+
+
 def all_scenarios():
-    return website() + repository() + database() + lifecycle() + syntax_tree() + realworld()
+    return website() + repository() + database() + lifecycle() + syntax_tree() + realworld() + entities()

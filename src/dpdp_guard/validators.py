@@ -92,9 +92,41 @@ DEFAULT_CFG = {
     "mask_only": ["GSTIN", "VEHICLE_REG", "EMAIL"],
     "min_score": {},
 }
+# What must be true besides the format. A type listed here with context words is certain only when one of them appears in
+# the column name or just before the value: "KA01 20190012345" is a driving licence in dl_number and an invoice in invoice_no.
+CONTEXT = {
+    "IN_DRIVING_LICENCE": {"licence", "license", "licences", "dl", "driving"},
+    "IN_ABHA": {"abha", "abdm", "ayushman", "ndhm"},
+    "IMEI": {"imei", "meid", "handset"},
+    "GEO_COORDINATES": {
+        "lat",
+        "lng",
+        "latitude",
+        "longitude",
+        "location",
+        "gps",
+        "geo",
+        "coordinates",
+        "latlng",
+        "latlong",
+    },
+    "IP_ADDRESS": {"ip", "ips", "ipaddress", "ipv4", "ipv6", "host", "remote"},
+}
+VERSION_WORDS = {"version", "ver", "build", "release", "firmware", "clause", "section", "rule", "upgraded", "chapter"}
+# Mailboxes that belong to an organisation, not to a person, and domains reserved for examples (RFC 2606).
+ROLE_MAILBOX = re.compile(
+    r"(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|support|info|help|helpdesk|admin|administrator|root|postmaster|webmaster|"
+    r"mailer-daemon|abuse|security|sales|contact|billing|accounts|alerts?|notifications?|notify|system|git|hr|careers|"
+    r"team|office|service|grievance|privacy|dpo|jobs|feedback|newsletter|marketing)\d*@",
+    re.I,
+)
+EXAMPLE_DOMAIN = re.compile(
+    r"@(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid|localhost))$", re.I
+)
 # Cheap pre-filter: only lines that could hold an identifier go to Presidio (most code lines do not)
 _MAYBE = re.compile(
-    r"\d[\d\s.\-]{5,}\d|@|[A-Za-z]{3,5}\d{4}|\b[A-Z]\d{7}\b|\b\d{2}[A-Z]{5}\d{4}|[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}"
+    r"\d[\d\s.\-]{5,}\d|@|[A-Za-z]{3,5}\d{4}|\b[A-Z]\d{7}\b|\b\d{2}[A-Z]{5}\d{4}|[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\1[0-9A-Fa-f]{2}){4}"
+    r"|[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{0,4}){3,7}|\d{1,3}(?:\.\d{1,3}){3}"
 )
 
 
@@ -206,7 +238,7 @@ def _indian_recognizers():
     return [
         Upi(
             supported_entity="IN_UPI",
-            patterns=[Pattern("upi", r"\b[a-zA-Z0-9.\-_]{2,64}@[a-zA-Z]{2,32}\b", 0.6)],
+            patterns=[Pattern("upi", r"\b[a-zA-Z0-9.\-_]{2,64}@[a-zA-Z]{2,32}\b(?![.\-]?\w)", 0.6)],
             context=["upi", "vpa", "payment", "pay"],
         ),
         PatternRecognizer(
@@ -262,8 +294,37 @@ def _glued(text: str, s: int) -> bool:
     return s > 0 and (text[s - 1].isalnum() or text[s - 1] in "-_#/")
 
 
+def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
+    """Whether a match is certain enough to make a check fail, beyond its format and checksum."""
+    raw = text[s:e]
+    near = ctx | set(re.findall(r"[a-z][a-z0-9]*", text[max(0, s - 40) : s].lower()))
+    if entity == "IP_ADDRESS":
+        if near & VERSION_WORDS or re.fullmatch(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){7}", raw):
+            return False  # a software version, or eight byte pairs: a key fingerprint that also reads as IPv6
+        octets = [int(x) for x in re.findall(r"\d+", raw)] if ":" not in raw else [255]
+        return bool(near & CONTEXT[entity]) or (raw.strip() == text.strip() and max(octets) > 63)
+    if entity == "IN_ABHA":
+        return bool(near & CONTEXT[entity]) or {"health", "id"} <= ctx
+    if entity in CONTEXT:
+        return bool(near & CONTEXT[entity])
+    if entity == "MAC_ADDRESS":  # not a slice of a longer fingerprint, and not a run of clock or date parts
+        around = (text[max(0, s - 1) : s], text[e : e + 1])
+        return not set(around) & {":", "-"} and (bool(re.search(r"[A-Fa-f]", raw)) or "mac" in near)
+    if entity == "EMAIL_ADDRESS":
+        return not ROLE_MAILBOX.match(raw) and not EXAMPLE_DOMAIN.search(raw)
+    return True
+
+
 def detect(text: str, context: list[str] | None = None):
-    """Yield (category, raw_value, start, end) for every identifier found, highest-confidence first.
+    """Yield (category, raw_value, start, end) for every identifier found, highest-confidence first."""
+    for hit in detect_all(text, context):
+        yield hit[:4]
+
+
+def detect_all(text: str, context: list[str] | None = None):
+    """Yield (category, raw_value, start, end, entity, certain) for every identifier found, highest-confidence first.
+
+    certain: the match may count as proof. Everything else is still masked in every output, and listed at most.
 
     context: words from where the value was found (a column or field name, split into words). Presidio raises the
     score of a match whose context words appear, the way a person reads a value in light of its column."""
@@ -283,23 +344,35 @@ def detect(text: str, context: list[str] | None = None):
                 ("34", "37")
             ):  # 15-digit cards are Amex only: else an IMEI or a reference
                 continue
+            if d.startswith("1") or (len(d) == 14 and not re.match(r"3(?:0[0-5]|[689])", d)):
+                continue  # no payment card starts with 1, and only Diners Club issues 14 digits
         if (
             r.entity_type == "IP_ADDRESS"
             and span.strip() != text.strip()
-            and not ctx & {"ip", "host", "client", "remote"}
+            and not (ctx | set(re.findall(r"[a-z]+\d?", text[max(0, r.start - 40) : r.start].lower())))
+            & CONTEXT["IP_ADDRESS"]
         ):
             continue  # "version 1.2.3.4" is not a device identifier
         if cat and r.score >= min_score.get(cat, 0.5):
-            hits.append((r.score, cat, r.start, r.end))
+            hits.append((r.score, cat, r.start, r.end, r.entity_type))
     for s, e, _raw in _phones(text):
-        hits.append((0.9, "PHONE", s, e))
-    for _score, cat, s, e in sorted(hits, key=lambda h: (-h[0], h[2])):
+        hits.append((0.9, "PHONE", s, e, "PHONE"))
+    for _score, cat, s, e, entity in sorted(hits, key=lambda h: (-h[0], h[2], h[2] - h[3])):
         if any(s < te and e > ts for ts, te in taken):  # overlapping match: keep the stronger one
             continue
         if cat in ("PHONE", "AADHAAR", "CARD") and (placeholder(text[s:e]) or _glued(text, s)):
             continue
         taken.append((s, e))
-        yield cat, text[s:e], s, e
+        yield cat, text[s:e], s, e, entity, _certain(entity, text, s, e, ctx)
+
+
+def proven_entities() -> set[str]:
+    """Entities that may make a database check fail: the reported types, and each newer type that raised no false alarm
+    on its look-alikes (bench/entity_corpus.py). The rest is inventory."""
+    return {e for e, c in PRESIDIO_TO_CAT.items() if c in reported_categories()} | {
+        "PHONE",
+        *(_cfg().get("proven") or ()),
+    }
 
 
 def reported_categories() -> set[str]:

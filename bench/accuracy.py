@@ -184,7 +184,7 @@ def published(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="all", choices=["dev", "heldout", "realworld", "all", "blind"])
+    ap.add_argument("--split", default="all", choices=["dev", "heldout", "realworld", "entities", "all", "blind"])
     ap.add_argument("--modes", default="standard")
     ap.add_argument("--json")
     ap.add_argument("--publish", help="write the in-app accuracy report (src/dpdp_guard/accuracy.json)")

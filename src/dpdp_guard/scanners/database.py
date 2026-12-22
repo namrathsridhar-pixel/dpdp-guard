@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import protection, rulepack
 from ..points import digest
-from ..validators import context_words, find_identifiers, reported_categories
+from ..validators import CONTEXT, context_words, detect_all, proven_entities
 from .repo import Classifier
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
@@ -209,6 +209,7 @@ CATEGORY_WORDS = {
     "CARD": ("card",),
     "PASSPORT": ("passport",),
     "VOTER_ID": ("voter", "epic"),
+    "BANK": ("iban", "bank", "account", "acct"),
 }
 
 
@@ -221,6 +222,48 @@ def column_supports(column: str, category: str, value: str = "", match: str = ""
         return True
     bare = re.sub(r"[\s-]", "", value or "") == re.sub(r"[\s-]", "", match or "")
     return not bare
+
+
+# Numbers that pass a checksum by luck: the shape of the number, and how often a random one passes.
+# A mobile number has no checksum, so most numbers of that length must be one; only cells that hold nothing else count.
+LUCK = {
+    "AADHAAR": (re.compile(r"(?<![\d-])\d{4}[ -]?\d{4}[ -]?\d{4}(?![\d-])"), 0.1),
+    "CARD": (re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])"), 0.1),
+    "BANK": (re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b"), 0.01),
+    "PHONE": (re.compile(r"\s*\+?\d(?:[ -]?\d){9}(?:(?:[ -]?\d){2})?\s*\Z"), None),
+}
+
+
+def by_chance(column: str, values: list[str]) -> set[str]:
+    """Number types that a column only seems to hold. One in ten random 12-digit references passes the Aadhaar checksum
+    and one in ten 16-digit keys the card checksum; a counter such as 7000000001, 7000000002 looks like phone numbers.
+    Unless the column name or the words just before a number name the type, a type is believed only when at least half
+    of the numbers of that shape fit it, or clearly more than luck explains."""
+    out, name = set(), (column or "").lower()
+    for cat, (shape, luck) in LUCK.items():
+        words = CATEGORY_WORDS[cat]
+        if any(w in name for w in words):
+            continue
+        same = [
+            m.group()
+            for v in values
+            for m in ([shape.match(v)] if luck is None else shape.finditer(v[:4096]))
+            if m
+            if not any(w in v[max(0, m.start() - 40) : m.start()].lower() for w in words)
+        ]
+        n = len(same)
+        fits = sum(1 for d in same if any(h[0] == cat for h in detect_all(d)))
+        if not fits:
+            continue
+        if luck is None:
+            numbers = sorted({int(re.sub(r"\D", "", d)) for d in same})
+            counter = len(numbers) > 2 and (numbers[-1] - numbers[0]) / len(numbers) < 1000
+            believed = fits >= 0.7 * n and not counter
+        else:
+            believed = fits >= 0.5 * n or fits > 1 + luck * n + 4 * (luck * n) ** 0.5
+        if not believed:
+            out.add(cat)
+    return out
 
 
 # Sign-in secrets: never read, whatever else the name says ("mobile_otp" is a secret, "aadhaar_vault_token" is not).
@@ -564,13 +607,14 @@ def scan_database(
                 return key, None, type(e).__name__
             found = {}
             counts[key] = 0
-            reported = reported_categories()
+            proven = proven_entities()
             for i, col in enumerate(text_cols):
                 vals = [str(r[i]) for r in rows[:max_values] if r[i] is not None]
                 ctx = context_words(col)  # the column name helps read each value (Presidio context words)
                 counts[key] += len(vals)
                 named = clf.classify(col)
                 hits, inventory, states = {}, {}, {}
+                chance = by_chance(col, vals)
                 for v in vals:
                     if stop.is_set() or time.monotonic() - t0 > budget_s:
                         return key, None, "budget"
@@ -578,11 +622,15 @@ def scan_database(
                     if looks in ("hashed", "encrypted", "token"):  # the whole value is cipher text: nothing to read
                         states[looks] = states.get(looks, 0) + 1
                         continue
-                    for cat, raw in find_identifiers(v[:4096], include_mask_only=True, context=ctx):
+                    for cat, raw, _s, _e, entity, certain in detect_all(v[:4096], ctx):
                         if cat in seen or not column_supports(col, cat, v, raw):
                             continue
+                        if cat in chance and (cat != "PHONE" or LUCK["PHONE"][0].match(v)):
+                            continue
+                        if not certain and entity in CONTEXT:
+                            continue  # the format alone: an invoice number shaped like a licence is not a licence
                         seen.add(cat)
-                        if cat not in reported:  # inventory: listed, never a failed check on its own
+                        if entity not in proven or not certain:  # inventory: listed, never a failed check on its own
                             inventory[cat] = inventory.get(cat, 0) + 1
                         else:
                             hit = hits.setdefault(cat, {"count": 0, "inside": 0})
@@ -748,10 +796,18 @@ def scan_database(
         ):
             if not on:
                 continue
-            read = [c for c in columns if any(v["count"] for v in c["values"].values())]
+            here = {
+                c["name"]: {
+                    k
+                    for k, v in c["values"].items()
+                    if v["count"] and (rid == "DB-SEC-004" or not protection.expected_in(k, place))
+                }
+                for c in columns
+            }
+            read = [c for c in columns if here[c["name"]]]
             named = [c for c in columns if c not in read and protection.readable_by_name(c, place, rid == "DB-SEC-004")]
             if read:
-                kinds = sorted({k for c in read for k in c["values"]})
+                kinds = sorted({k for c in read for k in here[c["name"]]})
                 # "events" can be a list of courses: a phone number filling the cell of a plain column needs a person
                 unsure = (
                     rid == "DB-SEC-003"
