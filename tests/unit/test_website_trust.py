@@ -205,3 +205,138 @@ def test_disclosure_has_data_and_purpose(text):
 )
 def test_short_specific_disclosure(text):
     assert outcome(with_form(text), "NOT-001") == "Passed"
+
+
+@pytest.mark.parametrize(
+    "journey,rid",
+    [
+        ("before_choice", "CON-001"),
+        ("reject", "CON-004"),
+        ("revisit", "CON-004"),
+        ("withdraw", "CON-004"),
+        ("withdraw", "CON-007"),
+    ],
+)
+@pytest.mark.parametrize("cookie", ["_ga", "_fbp", "_ga_TEST"])
+def test_cookie_is_evidence(journey, rid, cookie):
+    obs = site()
+    j = obs["journeys"].setdefault(journey, {"state": "completed", "services": [], "requests": 2})
+    j["cookies"] = [{"name": cookie, "category": "known_tracker", "domain": "acme.example"}]
+    assert outcome(obs, rid) == "Needs Review"
+
+
+def test_reject_is_not_a_withdrawal():
+    obs = site()
+    obs["journeys"]["withdraw"]["services"] = [
+        {
+            "name": "Google Analytics",
+            "category": "analytics",
+            "phase": "reload",
+            "host": "analytics.example",
+            "page": "https://acme.example/",
+            "completed": True,
+        }
+    ]
+    assert outcome(obs, "CON-007") != "Passed"
+    assert outcome(obs, "CON-004") == "Failed"
+
+
+@pytest.mark.parametrize("host", ["cdn.quantummetric.com", "recorder.vendor.test", "unknown.example"])
+def test_unclassified_recorder(host):
+    obs = site()
+    obs["journeys"]["before_choice"]["third_party_hosts"] = [host]
+    assert outcome(obs, "CON-008") == "Needs Review"
+
+
+def test_tag_manager_not_exempt():
+    obs = site()
+    obs["banner"] = {"found": False, "buttons": []}
+    obs["journeys"]["before_choice"]["services"] = [
+        {
+            "name": "Google Tag Manager",
+            "category": "unclassified",
+            "phase": "load",
+            "host": "googletagmanager.com",
+            "page": "https://acme.example/",
+            "completed": True,
+        }
+    ]
+    assert outcome(obs, "CON-002") == "Needs Review"
+    assert outcome(obs, "CON-008") == "Needs Review"
+
+
+def test_first_party_measurement_no_query_or_values():
+    from dpdp_guard.scanners import website
+
+    rec = {
+        "requests": [
+            {
+                "url": "https://acme.example/g/collect?v=2&tid=G-TEST&en=page_view",
+                "host": "acme.example",
+                "phase": "reload",
+                "page": "https://acme.example/",
+                "done": True,
+            }
+        ]
+    }
+    services, other = website.Collector("https://acme.example/")._services(rec)
+    assert services and services[0]["category"] == "analytics" and not other
+    assert "G-TEST" not in str(services) and "?" not in str(services)
+    obs = site()
+    obs["journeys"]["reject"]["services"] = services
+    assert outcome(obs, "CON-004") == "Failed"
+
+
+@pytest.mark.parametrize(
+    "base", ["/collection/", "/docs/g/collect", "/g/collect?course=", "/g/collect?tid=", "/g/collect?v=2&en="]
+)
+def test_do_not_flag_ordinary_paths(base):
+    from dpdp_guard.scanners import website
+
+    col = website.Collector("https://acme.example/")
+    for i in range(12):
+        rec = {
+            "requests": [
+                {
+                    "url": "https://acme.example" + base + str(i),
+                    "host": "acme.example",
+                    "phase": "reload",
+                    "page": "https://acme.example/",
+                    "done": True,
+                }
+            ]
+        }
+        assert not any(s["category"] == "analytics" for s in col._services(rec)[0])
+
+
+@pytest.mark.parametrize("name", ["_garden", "_gate", "IDEAS"])
+def test_cookie_name_collision(name):
+    from dpdp_guard.scanners import website
+
+    class Browser:
+        def cookies(self):
+            return [{"name": name, "domain": "acme.example"}]
+
+    assert (
+        website.Collector("https://acme.example/")._cookies(Browser(), "acme.example")[0]["category"] != "known_tracker"
+    )
+
+
+@pytest.mark.parametrize("phase", ["immediate", "reload", "revisit"])
+def test_transmitted_tracker_cookie(phase):
+    from dpdp_guard.scanners import website
+
+    col = website.Collector("https://acme.example/")
+    request = {
+        "host": "acme.example",
+        "phase": phase,
+        "page": "https://acme.example/",
+        "done": True,
+        "tracker_sent": True,
+    }
+    services, _ = col._services({"requests": [request]})
+    assert services and services[0]["phase"] == phase and "cookie" in services[0]["name"].lower()
+    obs = site()
+    key = "revisit" if phase == "revisit" else "reject"
+    obs["journeys"].setdefault(key, {"state": "completed", "requests": 1})["services"] = services
+    assert outcome(obs, "CON-004") != "Passed"

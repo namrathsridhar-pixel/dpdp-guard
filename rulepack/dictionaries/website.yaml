@@ -26,6 +26,7 @@ security_headers: [strict-transport-security, content-security-policy, x-content
 # Curated tracker domains (own list, no third-party licence).
 trackers:
   google-analytics.com: Google Analytics
+  quantummetric.com: Quantum Metric
   googletagmanager.com: Google Tag Manager
   analytics.google.com: Google Analytics
   doubleclick.net: Google Ads (DoubleClick)

@@ -33,28 +33,32 @@ from . import website_rules
 
 log = logging.getLogger("dpdp_guard.website")
 MAX_PAGES = int(os.environ.get("DPDP_MAX_PAGES", "10"))
-TRACKER_COOKIE_PREFIXES = (
-    "_ga",
-    "_gid",
-    "_gat",
-    "_gcl",
-    "_fbp",
-    "_fbc",
-    "_hj",
-    "_clck",
-    "_clsk",
-    "mp_",
-    "ajs_",
-    "_uetsid",
-    "_uetvid",
-    "__utm",
-    "_tt_",
-    "_pin_",
-    "li_",
-    "bcookie",
-    "IDE",
-    "test_cookie",
-)
+
+
+def _tracker_cookie(name):
+    return bool(
+        re.fullmatch(
+            r"(?:_ga|_gid|_gat|_gcl|_fbp|_fbc|_clck|_clsk|_uetsid|_uetvid|bcookie|IDE|test_cookie)(?:_[A-Za-z0-9_-]+)?|(?:_hj|mp_|ajs_|__utm|_tt_|_pin_|li_)[A-Za-z0-9_-]+",
+            name,
+        )
+    )
+
+
+def _measurement(url):
+    """Classify the request while in memory. Keep no path, query or parameter values."""
+    parsed = urlparse(url)
+    if parsed.path.rstrip("/") not in ("/g/collect", "/collect", "/j/collect", "/mp/collect"):
+        return ""
+    params = dict(parse_qsl(parsed.query[:8192], keep_blank_values=False))
+    if (
+        params.get("v") in ("1", "2")
+        and re.fullmatch(r"(?:G|UA)-[\w-]+", params.get("tid", ""))
+        and (params.get("en") or params.get("t"))
+    ):
+        return "Google Analytics"
+    return "Possible measurement endpoint"
+
+
 SKIP_EXT = (
     ".jpg",
     ".jpeg",
@@ -654,7 +658,7 @@ class Collector:
                 return route.abort("blockedbyclient")
             rec["requests"].append(
                 {
-                    "url": req.url,
+                    "measurement": _measurement(req.url),
                     "host": (urlparse(req.url).hostname or "").lower(),
                     "phase": rec["phase"],
                     "page": tab,
@@ -676,6 +680,15 @@ class Collector:
             entry = pending.pop(request, None)
             if entry is not None:
                 entry["done"] = True
+                if entry["phase"] in ("immediate", "reload", "revisit"):
+                    try:
+                        # Discard the header immediately. No cookie values or names leave this callback.
+                        entry["tracker_sent"] = any(
+                            _tracker_cookie(part.partition("=")[0].strip())
+                            for part in (request.header_value("cookie") or "").split(";")
+                        )
+                    except Exception:
+                        entry["cookies_unread"] = True
 
         ctx.on("requestfinished", done)
         ctx.on("requestfailed", lambda request: pending.pop(request, None))
@@ -695,7 +708,34 @@ class Collector:
         out, third = [], set()
         for r in rec["requests"]:
             host = r["host"]
+            for flag, label in (
+                ("tracker_sent", "Tracker cookie transmitted"),
+                ("cookies_unread", "Cookie capture incomplete"),
+            ):
+                if r.get(flag):
+                    out.append(
+                        {
+                            "name": label,
+                            "host": host,
+                            "category": "unclassified",
+                            "phase": r["phase"],
+                            "page": r["page"],
+                            "completed": r["done"],
+                        }
+                    )
             if host in self.approved:
+                name = r.get("measurement") or _measurement(r.get("url", ""))
+                if name:
+                    out.append(
+                        {
+                            "name": name,
+                            "host": host,
+                            "category": cats.get(name, "unclassified"),
+                            "phase": r["phase"],
+                            "page": r["page"],
+                            "completed": r["done"],
+                        }
+                    )
                 continue
             name = next(
                 (
@@ -1250,7 +1290,7 @@ class Collector:
                     "name": c["name"][:60],
                     "domain": dom,
                     "category": "known_tracker"
-                    if c["name"].startswith(TRACKER_COOKIE_PREFIXES)
+                    if _tracker_cookie(c["name"])
                     else "third_party"
                     if _site(dom) != _site(host)
                     else "first_party",
@@ -1399,6 +1439,7 @@ class Collector:
                 banner_reappeared=self._find_banner(p2) is not None,
                 requests=len(rec["requests"]) - n0,
                 services=[s for s in services if s["phase"] == "revisit"],
+                cookies=self._cookies(ctx, urlparse(self.url).hostname),
             )
         except Exception as e:
             r.update(state="error", reason=f"Revisit interrupted ({type(e).__name__})")
@@ -1462,6 +1503,7 @@ class Collector:
                 requests=len(rec["requests"]),
                 services=[s for s in services if s["phase"] in ("immediate", "reload")],
                 third_party_hosts=third[:50],
+                cookies=self._cookies(ctx, urlparse(self.url).hostname),
             )
         except Exception as e:
             j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")

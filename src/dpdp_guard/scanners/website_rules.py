@@ -1217,6 +1217,28 @@ class _Eval:
     def services(self, j, phases=None):
         return [s for s in j.get("services", []) if phases is None or s.get("phase") in phases]
 
+    def tracking_uncertain(self, j):
+        """Presence is a clue, not proof of transmission or purpose."""
+        return bool(
+            j.get("third_party_hosts")
+            or any(c.get("category") in ("known_tracker", "third_party") for c in j.get("cookies", []))
+            or any(s.get("category") not in self.c["optional_categories"] for s in self.services(j))
+        )
+
+    def cookie_review(self, rid, j, journey, exp):
+        count = sum(c.get("category") in ("known_tracker", "third_party") for c in j.get("cookies", []))
+        self.add(
+            rid,
+            "Needs Review",
+            "tracking_unresolved",
+            exp,
+            f"{count} tracker or third-party cookies were visible. Verify cookie use and unclassified requests.",
+            component="network",
+            journey=journey,
+            confidence="Medium",
+            evidence=[f"{count} relevant cookies, {j.get('requests', 0)} requests observed"],
+        )
+
     def con001(self):
         rid, j = "WEB-CON-001", self.journey("before_choice")
         exp = "No optional (analytics or advertising) service before any consent choice"
@@ -1265,6 +1287,8 @@ class _Eval:
             )
         # A page-discovery fetch (sitemap, robots) that was kept out of scope is not a service the page loaded.
         blocked = [b for b in self.obs.get("blocked") or [] if b.get("journey") != "discovery"]
+        if not flagged and not unclear and self.tracking_uncertain(j):
+            return self.cookie_review(rid, j, "before_choice", exp)
         if not flagged and not unclear and (j.get("third_party_hosts") or blocked):
             return self.add(
                 rid,
@@ -1328,6 +1352,8 @@ class _Eval:
             self.add(
                 rid, "Not Tested", "missing_capture", exp, "Banner or network observation unavailable", confidence="Low"
             )
+        elif not opt and self.tracking_uncertain(j):
+            return self.cookie_review(rid, j, "before_choice", exp)
         elif not opt:
             self.add(
                 rid,
@@ -1465,6 +1491,8 @@ class _Eval:
                 evidence=[f"host {s['host']}"],
                 confidence="Medium",
             )
+        if not bad and not unclear and self.tracking_uncertain(j):
+            return self.cookie_review(rid, j, name, exp)
         if not bad and not unclear and (not j.get("requests") or not isinstance(j.get("services"), list)):
             return self.add(
                 rid,
@@ -1542,6 +1570,8 @@ class _Eval:
                 journey="revisit",
                 evidence=[f"host {x['host']}", "choice saved in the same browser profile"],
             )
+        if not bad and self.tracking_uncertain(j):
+            return self.cookie_review(rid, j, "revisit", exp)
         if not bad and j.get("banner_reappeared"):
             self.add(
                 rid,
@@ -1602,6 +1632,8 @@ class _Eval:
                 journey="withdraw",
                 evidence=[f"host {x['host']}", f"route '{j.get('route')}'", f"control '{j.get('control')}'"],
             )
+        if not bad and self.tracking_uncertain(j):
+            return self.cookie_review(rid, j, "withdraw", exp)
         if not bad and j.get("requests"):
             self.add(
                 rid,
@@ -1807,6 +1839,17 @@ class _Eval:
                 limitation="Approve the Accept journey on the source to test withdrawal",
             )
         if j.get("state") == "completed" and j.get("confirmed") is True:
+            if j.get("services") or self.tracking_uncertain(j) or not j.get("requests"):
+                return self.add(
+                    rid,
+                    "Needs Review",
+                    "withdraw_effect_unverified",
+                    exp,
+                    "The control closed but the scan could not confirm that tracking stopped.",
+                    journey="withdraw",
+                    confidence="Medium",
+                    evidence=[f"{len(j.get('services', []))} service requests after withdrawal"],
+                )
             steps = int(j.get("steps") or 0)
             if steps and steps <= limit:
                 return self.add(
@@ -1879,6 +1922,23 @@ class _Eval:
                 evidence=[f"host {x.get('host')}", f"{len(forms)} page(s) with personal-data forms"],
                 confidence="Medium",
                 limitation="The scan never types into forms, so it cannot show which fields are recorded",
+            )
+        if not seen and (
+            any(
+                j.get("third_party_hosts") or any(x.get("category") == "unclassified" for x in j.get("services", []))
+                for j in self.obs.get("journeys", {}).values()
+            )
+            or any(x.get("journey") != "discovery" for x in self.obs.get("blocked", []))
+        ):
+            return self.add(
+                rid,
+                "Needs Review",
+                "recorder_unknown",
+                exp,
+                "An unclassified or blocked request prevented the scan from ruling out session recording.",
+                component="network",
+                confidence="Medium",
+                evidence=["Unknown service on a site with forms"],
             )
         if not seen:
             ran = [n for n, j in (self.obs.get("journeys") or {}).items() if j.get("state") == "completed"]
