@@ -429,3 +429,24 @@ def test_sampling_counts_in_evidence(tmp_path, size):
     raw, _ = sample(tmp_path, "aadhaar", [aadhaar(rng) for _ in range(size)])
     ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-SEC-001")
     assert f"{size} of {size} rows" in ev["how_much"]
+
+
+@pytest.mark.parametrize("ty", ["DATE", "DATETIME", "TIMESTAMP"])
+@pytest.mark.parametrize(
+    "value,expected", [("2026-01-15", "Passed"), ("unavailable", "Needs Review"), ("", "Needs Review")]
+)
+def test_sqlite_affinity_needs_a_usable_date(tmp_path, ty, value, expected):
+    _, checks = inspect_db(
+        tmp_path, f"create table members(email text,created_at {ty})", {"members": [("member@example.test", value)]}
+    )
+    assert checks["DB-RET-001"] == expected
+
+
+@pytest.mark.parametrize("field,table", [("pan_number", "people"), ("details", "audit_log"), ("payload", "people")])
+def test_repeated_explicit_disclosure(tmp_path, field, table):
+    value = pan(random.Random(23))
+    if field == "payload":
+        value = json.dumps({"pan": value})
+    raw, checks = sample(tmp_path, field, [value] * 20, table=table)
+    assert checks["DB-SEC-001"] == "Failed"
+    assert raw["inventory"]["tables"][0]["columns"][0]["protection"]["state"] == "failed"

@@ -929,6 +929,7 @@ def scan_database(
                         w in ty.upper()
                         for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "DECIMAL", "NUMERIC", "BIGINT", "INT")
                     )
+                    or (backend == "sqlite" and c.lower() in AGE_COLS and ty.upper().startswith(("DATE", "TIMESTAMP")))
                     or (types_by_name[c] == "DOB" and "DATE" in ty.upper())  # to see whether children are included
                 )
                 and not is_credential(c, types_by_name[c])
@@ -1143,7 +1144,16 @@ def scan_database(
                         k: {
                             "count": v["count"],
                             "exact": v.get("exact"),
-                            "multiple": v.get("multiple", False) or (v["count"] > 1 and k == cat_n and k in tiers),
+                            "multiple": v.get("multiple", False)
+                            or (
+                                v["count"] > 1
+                                and k != "DOB"
+                                and (
+                                    k == cat_n
+                                    or (place != "app" and not protection.place_is_ambiguous(t))
+                                    or any(k in hints for hints in (found or {})[c]["json"].values())
+                                )
+                            ),
                         }
                         for k, v in vh.items()
                     },
@@ -1384,6 +1394,8 @@ def scan_database(
                         "confidence": "Possible",
                         "evidence": {
                             **where,
+                            "weak": True,
+                            "reason": f"Column names suggest personal data in {rows_read[key]} sampled rows but the contents are unconfirmed.",
                             "column": named[0]["name"] if len(named) == 1 else "",
                             "snippet": f"{what} has columns named like {', '.join(plain_label(k).lower() for k in kinds)}, "
                             "with values that are not masked",
