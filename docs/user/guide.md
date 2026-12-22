@@ -56,7 +56,14 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 
 ## Run a scan
 
-In **New scan**, choose **Website**, **Code repository**, **Database** or **Saved source**.
+On **Scans**, choose **Website**, **Code repository**, **Database** or **Saved source**, and type the address.
+
+**What we will check** first names the types of personal data the scan looks for, which is always on, then lists the checks
+as plain questions. Everything is on; switch off a question, or open it and
+untick single checks. What you switch off appears in the report as "Left out by you", never as passed, and counts as not
+checked in DPDP readiness until the next full scan. "Cookies only" and "Privacy notice only" are quick choices.
+
+Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
@@ -67,14 +74,28 @@ In **New scan**, choose **Website**, **Code repository**, **Database** or **Save
 
 | Kind | Modes |
 |---|---|
-| Website and code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
+| Website | **Quick** (about 30 seconds) or **In-depth** (up to 50 pages, usually 1 to 2 minutes, up to 5 on a slow site) |
+| Code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
 | Database | **Schema only** (names and types, under a minute), **Standard** (samples columns that look personal, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
 
-"What this scan reads, and what it never does" shows the plan before anything runs. While it runs, a live page shows
-each stage, what is happening and the issues found so far. When a time limit is reached, the report lists what was not
-reached as Not checked: missing evidence is never a pass.
+"What this scan can and cannot see" shows the plan before anything runs. While it runs, a live page shows the current
+step and the gaps found so far. When a time limit is reached, the report lists what was not
+reached as Not checked: missing evidence is never a pass. A website result still stands when only ordinary pages were left
+out; without the privacy notice, a contact page or the cookie test there is no overall result.
 
 ## Read a report
+
+A report opens on **Summary**: how many gaps, in plain words, and what to do first.
+
+- **Gap to fix** means the scan saw clear evidence. **To check** (or "possible gap") means it saw a warning sign but cannot
+  be certain: someone who knows the system looks once and presses **Record your answer**.
+- Open a gap to see, side by side, **what was found** (a picture of the page, the file and line, or the table and
+  column) and **what the law asks** (the official words, with a link to that page of the Gazette). Below: why it
+  matters, how to fix it with wording to copy, and how to check it yourself.
+- **What is in place**, **Not checked** and **Good to have** complete the picture.
+
+**All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
+Summary lists apart:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
   tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
@@ -107,6 +128,11 @@ Save each step on its own; **Check your answers** shows every answer and its res
 questionnaire, area by area (each area takes the worst result). External checks never count.
 
 ## Demo data
+
+**To show a database scan:** on **Scans**, choose **Database** and press **Load demo: with problems** or **Load demo: well
+protected**, then **Start scan**. The app starts its own private PostgreSQL server for this, on this computer only, fills
+it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
+same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
 
 Press **Load demo data** (top-right on the Data register or Policy profile) and pick a scenario:
 
@@ -224,7 +250,10 @@ python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
 - Private-repository tokens are used once to download the code and never stored, unless an Admin saves one on a
   source, where it is sealed like a password.
 - Clones are deleted after each scan. Code is never run.
-- Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings, field values
-  or screenshots.
+- Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings or field
+  values.
+- Pictures of public pages are kept beside a website scan for its latest 3 scans. Email addresses, long numbers and PANs
+  are masked and form fields emptied before the picture is taken. They open only for people who may see the scan and are
+  never in a report file or export. `DPDP_PAGE_PICTURES=0` turns them off and deletes them.
 - Database scans connect only to allowed hosts, prove the session is read-only first, and keep counts, never values.
 - Identifier values are masked in every output and export.

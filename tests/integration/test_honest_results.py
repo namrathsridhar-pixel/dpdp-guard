@@ -49,7 +49,10 @@ def test_citation_pages_match_the_gazette():
     assert page("Rule 11") == 28
     assert page("s.10(2)(a)") == 9
     assert page("Rule 14(3)") == 30
-    assert page("Rule 14(1)(a)") == 29
+    assert page("Rule 14(1)") == 29
+    assert page("Rule 14(1)(a)") == 30  # the sentence starts on page 29; its items are printed on the next page
+    assert page("Rule 3(c)(iii)") == 25 and page("Rule 3(b)") == 24
+    assert page("s.8(10)") == 8 and page("s.8(7)") == 7 and page("s.6(10)") == 6 and page("s.5(3)") == 5
     assert page("s.8(5)") == 7
 
 

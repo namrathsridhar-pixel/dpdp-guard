@@ -6,8 +6,9 @@
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
 {% set col = 'var(--na)' if sc is none else ('var(--pass)' if sc >= 80 else ('var(--warn)' if sc >= 60 else ('#c2410c' if sc >= 40 else 'var(--fail)'))) %}
 {% set live = scan_id and not printable %}
-{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.get('matched_source') or (_t|shown_target if _t.startswith('demo:') else (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t)) }}</span></div>{% endblock %}
+{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.get('source_name') or r.meta.get('matched_source') or (_t|shown_target if _t.startswith('demo:') else (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t)) }}</span></div>{% endblock %}
 {% block head %}<style>
+.full-note{margin:0 0 14px;font-size:14.5px;color:var(--ink-2);max-width:900px}
 .rep-h{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .target{font-size:13.5px;margin-top:6px;color:var(--ink-2);overflow-wrap:anywhere}
 .target svg{color:var(--faint);vertical-align:-3px;margin-right:6px}
@@ -54,6 +55,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% set kind = 'Website' if r.meta.site_url and not r.meta.repo_url and not r.meta.get('db_label') else ('Repository' if r.meta.repo_url and not r.meta.site_url and not r.meta.get('db_label') else ('Database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'Combined')) %}
 {% set host = (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','')|trim('/') %}
 {% if r.meta.repo_url and '://' not in r.meta.repo_url %}{% set host = r.meta.repo_url|shown_target if r.meta.repo_url.startswith('demo:') else r.meta.repo_url.rstrip('/').split('/')[-1] %}{% endif %}{# a local folder: its name, never the full path #}
+{% if r.meta.get('source_name') %}{% set host = r.meta.source_name %}{% endif %}
 <div class="lbl">{{ kind }} scan · {{ 'External check · DPDP rules only' if pts.public else 'Organisation source · in scope' }}</div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px"><h1 class="wrap" style="font-size:26px;letter-spacing:-.02em">{{ host }}</h1>
 {% if incomplete %}<span class="risk {{ 'MODERATE' if pts.score is not none else 'INCOMPLETE' }}">{{ 'Mostly complete' if pts.score is not none else 'Scan ' ~ r.meta.get('run_state', 'incomplete') }}</span>{% elif r.meta.get('run_state') == 'complete' %}<span class="risk LOW">Scan complete</span>{% endif %}
@@ -63,7 +65,9 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if r.meta.repo_commit %} · {{ r.meta.repo_branch or "Default branch" }} · Commit <code>{{ r.meta.repo_commit[:10] }}</code>{% endif %}
 {% if dbi and r.stats.database.values_sampled is defined %} · {{ "{:,}".format(r.stats.database.values_sampled) }} values sampled{% endif %}
 </div>
-{% if r.meta.get('run_state') not in (None, 'complete') %}{% if pts.score is not none %}<div class="callout" role="status" style="margin-top:12px;border-color:var(--warn);background:var(--warn-bg)"><div><b>Some parts could not be checked.</b> The results use only what was checked; anything missing is listed under Not checked, never counted as a pass.{% else %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>Scan {{ r.meta.get('run_state') }}: no overall result is given.</b> Too much could not be checked. Missing evidence is never treated as a pass.{% endif %}<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason|replace(' page attempt(s) failed (http_error)',' page(s) did not load (server error)')|replace('(http_error)','(server error)') }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% if r.meta.get('run_state') not in (None, 'complete') %}{% if pts.score is not none %}<div class="callout" role="status" style="margin-top:12px;border-color:var(--warn);background:var(--warn-bg)"><div><b>Some parts could not be checked.</b> The results use only what was checked; anything missing is listed under Not checked, never counted as a pass.{% else %}<div class="callout" role="alert" style="margin-top:12px;border-color:var(--fail);background:var(--fail-bg)"><div><b>An important part could not be checked, so there is no overall result.</b> What the scan did find is still valid. What is missing is never counted as a pass. Scan again to complete it.{% endif %}<ul style="margin:6px 0 0 18px">{% for k, v in r.meta.get('target_status', {}).items() if v.state != 'complete' %}<li>{{ {'repo':'Repository','website':'Website','database':'Database'}.get(k, k) }}: {{ v.reason|replace(' page attempt(s) failed (http_error)',' page(s) did not load (server error)')|replace('(http_error)','(server error)') }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% set wscope = ((r.website or {}).get('observations') or {}).get('scope') or {} %}
+{% if wscope.time_cut and r.meta.get('run_state') == 'complete' %}<div class="callout" role="status" id="time-cut" style="margin-top:12px"><div><b>{{ wscope.inspected }} pages were read; {{ wscope.time_cut }} more did not fit in the time limit.</b> Key pages, such as the privacy notice and contact page, are read first. The result below stands for the pages that were read.</div></div>{% endif %}
 {% if pts.legacy %}<div class="callout warn" role="status" style="margin-top:12px"><div><b>Historical scan.</b> This report was produced by an earlier assessment model or rule pack, so it is shown as scanned and not re-assessed. Rescan to get current results.</div></div>{% endif %}
 
 <details class="about-scan small"{% if printable %} open{% endif %}><summary>About this scan</summary><div class="about-b">
@@ -85,14 +89,16 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set tabs = [('overview','Findings',none),('evidence','Personal data' if not web else 'Site evidence',none)] %}
+{% set tabs = ([('summary','Summary',none)] if summary and live else []) + [('overview','All checks' if summary and live else 'Findings',none),('evidence','Personal data' if not web else 'Site evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>
 <label class="sr" for="secsel">Report section</label><select id="secsel" class="secsel noprint">{% for id, label, n in tabs %}<option value="{{ id }}">{{ label }}{% if n is not none %} ({{ n }}){% endif %}</option>{% endfor %}</select>
 {% else %}<div style="height:16px"></div>{% endif %}
 
-<section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+{% if summary and live %}<section class="panel" id="p-summary" role="tabpanel" aria-labelledby="t-summary">{% set S = summary %}{% include "_summary.html" %}</section>{% endif %}
+<section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview"{% if summary and live %} hidden{% endif %}>
+{% if summary and live %}<p class="full-note" id="full-note"><b>The same result as the Summary, in full.</b> Every check with its evidence and legal reference, for a compliance team or an auditor. "Failed" is a gap to fix, "Needs review" is one to check. Your policy profile is counted here too.</p>{% endif %}
 {% include "_score.html" %}
 </section>
 
@@ -295,13 +301,14 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
     document.querySelectorAll('[data-ev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ev === w)); });
   const show = (h, push) => { let id = ALIAS[h] || h;
     if (h in FILTER) { id = 'overview'; setTimeout(() => filt(FILTER[h]), 0); }
+    if (h.startsWith('c-') && document.getElementById(h)) id = 'overview';
     if (h.startsWith('f-') && document.getElementById(h)) { id = 'overview'; const d = document.getElementById(h); setTimeout(() => { filt(''); d.open = true; d.scrollIntoView({block: 'start'}); }, 0); }
     if (!document.getElementById('p-' + id)) id = 'overview';
     if (['website', 'code', 'database'].includes(h) && document.getElementById('ev-' + h)) showEv(h);
     tabs.forEach(t => { const on = t.dataset.tab === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
     if (sel) sel.value = id;
     document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== 'p-' + id);
-    if (!(h in FILTER) && !h.startsWith('f-')) history.replaceState(null, '', '#' + id); };
+    if (!(h in FILTER) && !h.startsWith('f-') && !h.startsWith('c-')) history.replaceState(null, '', '#' + id); };
   const filt = v => { let n = 0; document.querySelectorAll('#tf .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.s === v));
     document.querySelectorAll('#todo .act').forEach(d => { const term = document.getElementById('find-query')?.value.trim().toLowerCase() || '';
       const matches = v === 'urgent' ? d.dataset.urgent === '1' : !v || d.dataset.s === v;
@@ -317,7 +324,6 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
     d.scrollIntoView({behavior: 'smooth', block: 'start'}); };
   document.querySelectorAll('.v-chip').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openCrit('c-' + a.dataset.crit); }));
   if (document.querySelector('#cf [data-c="attn"]') && !location.hash.startsWith('#c-') && !location.hash.startsWith('#f-')) cfilt('attn');
-  if (location.hash.startsWith('#c-')) openCrit(location.hash.slice(1));
   if (location.hash.startsWith('#f-')) { const f = document.getElementById(location.hash.slice(1)); const c = f?.closest('.crit'); if (c) { c.open = true; f.open = true; f.scrollIntoView({block: 'start'}); } }
   document.querySelectorAll('[data-open-f]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show('f-' + a.dataset.openF); }));
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { filt(b.dataset.filter); document.getElementById('todo').scrollIntoView({behavior: 'smooth'}); }));
@@ -338,8 +344,10 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
   document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { show(b.dataset.goto); if (!b.dataset.rule) document.querySelector('.tabs').scrollIntoView({behavior: 'smooth'}); }));
   document.querySelector('.tabs')?.addEventListener('keydown', e => { const i = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); show(n.dataset.tab); } });
-  show(location.hash.slice(1) || 'overview');
-  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  const first = tabs[0]?.dataset.tab || 'overview';
+  show(location.hash.slice(1) || first);
+  addEventListener('hashchange', () => show(location.hash.slice(1) || first));
+  if (location.hash.startsWith('#c-')) openCrit(location.hash.slice(1));
   const fb = document.getElementById('fbtn'); fb?.addEventListener('click', () => { const on = fb.getAttribute('aria-expanded') !== 'true';
     fb.setAttribute('aria-expanded', on); document.getElementById('fbox').classList.toggle('on', on); });
 

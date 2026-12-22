@@ -7,7 +7,68 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
+## [Merged 2026-12-22] — Simple screens (branch `feat/simple-screens`)
+
+### Added
+- **Summary**, the first tab of every report: how many gaps, what to fix, what is in place, what was not checked, and
+  what is good to have but not asked by the law. "Gap to fix" only on clear evidence; anything else is a "possible gap".
+- **One page per finding** for websites, code, databases and your records: what was seen, the words of the law beside it
+  with a link to the page of the Gazette, why it matters, how to fix it with wording to copy, and how to check it by hand.
+- **Choose what to check** before a scan, in plain questions. What you switch off is reported as "Left out by you", never
+  as passed, and a scan is never compared with one that had a different choice.
+- **Pictures of public pages** beside website findings, with the passage highlighted. Email addresses, long numbers and
+  PANs are masked and form fields emptied before the picture. Kept beside the scan, never in a report or export, for the
+  latest 3 scans of a website. `DPDP_PAGE_PICTURES=0` turns them off and deletes them.
+
+- **Load demo** on the Database tab (demo mode): one press starts a private PostgreSQL server on this computer, fills it
+  with a fictional Academy database of about 340,000 rows, with problems or well protected, and has it ready to scan. A
+  server you run yourself is never touched. Without PostgreSQL the same data comes from a file, and the page says so. The
+  data register and policy profile are filled to match only when they are empty or hold demo entries. The form shows the
+  connection that was filled in, with dots for the password, which never reaches the page.
+
+### Changed
+- The Summary counts only what this scan found. Gaps from your policy profile, the same in every report, have their own
+  section. All checks says that it is the same result in full, and no longer repeats the first three findings.
+- A clean result reads "All 10 checks passed" with how much was looked at, or "8 checks passed, 2 not checked". It never says
+  ready, safe or compliant; what a scan cannot see stays under Not checked.
+- A report of a saved source is titled with its name, not its address.
+- The start screen asks one question and has one box. Everything else is under More options.
+- **What we will check** says, for website, code and database, every type of personal data the scan looks for (always on),
+  every check in plain words, and what is listed for information only. A test keeps it in step with the rule pack.
+- **An In-depth website scan reads all its 50 pages.** Four pages load side by side, and it goes on until they are read,
+  usually in 1 to 2 minutes and at most 5. A site that refuses fast visitors is asked again, one page at a time.
+- Ordinary pages that do not fit in the time limit no longer take the result away. The report says how many were read and
+  gives no release decision. A run is partial only when a key page (notice, contact, sign-up, cookies) or a cookie test
+  was not reached.
+- The Summary lists the types of personal data found. For a database each one says how safe it is (protected, readable and
+  fine there, to check, or to fix), so that holding data is never read as a gap.
+- The scanning screen shows one large current step and groups the gaps found so far by check.
+- The former Findings tab is now All checks. The 10 areas, the release gate, exports and the PDF are unchanged.
+
+### Fixed
+- Links to the law open the right page for clauses printed after their section starts: Rule 3(c), Rule 14(1)(a) to (5),
+  sections 2(t), 5(3), 6(10) and 8(8) to 8(10) opened one page too early.
+
+## [Merged 2026-12-22] — Website reading (branch `fix/website-policy-reading`, rule pack 1.12.0 → 1.13.0)
+
+Found by reading one real notice line by line next to the scan's own result.
+
+### Fixed
+- Rights written in other words are recognised, with one contact for every request as their route.
+- The privacy contact is found when the role is first named in a heading and the address comes later.
+- A refusal that opens a second panel is finished, tested and reported as two clicks. It used to stop there and say that
+  no refusal was offered.
+- A banner that slid out of the window or faded out is no longer read as "the refusal was forgotten".
+- A form page that links to the notice passes WEB-NOT-013. The page's links were dropped before the check, so no real
+  website could pass it.
+- An English notice without a language tag is read as English.
+- "Our staff can access your personal data" no longer counts as the right to access.
+
+### Added
+- A notice that lists personal data only as examples needs review (WEB-NOT-002, Rule 3(b)). Never Failed.
+- Whether the notice says how long cookies last: for information only, not asked by the Act or Rules.
+
+## [Merged] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
 
 ### Fixed
 - In the Policy profile, a follow-up question no longer opens before the question it depends on is answered.

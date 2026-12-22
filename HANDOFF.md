@@ -3,7 +3,32 @@
 The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
 them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
 
-## Handover: personal-data detection, branch `feat/pii-complete` (pushed, not merged)
+## Handover: simple screens, branches `fix/website-policy-reading` and `feat/simple-screens`
+
+In `main` since 22 Dec 2026, merged with the owner's approval. `feat/simple-screens` holds both. The full list is at the top
+of `CHANGELOG.md`.
+
+Open: the demo server ("Load demo") was tested on Linux; the owner tries it on Windows. The mapping to the law and the
+wording to copy have not been read by counsel. Next step for accuracy: 10 to 15 real Indian websites checked by hand.
+
+| Part | Where |
+|---|---|
+| Plain words for every check, and the questions on the start screen | `plain.yaml` (a test requires an entry for every counted check) |
+| Summary and finding pages | `findings.py`, `templates/_summary.html`, `templates/finding.html`, `/scan/{id}/finding/{rule}` |
+| What to check | `scope.py`, column `scans.left_out`, `meta.left_out` in the report |
+| Load demo on the Database tab | `demo_db.py`, `/demo/database`; the real server run is `tests/e2e/test_demo_database_server.py` (skipped as root) |
+| Page pictures | `Collector._take` and `PREPARE_PICTURE_JS` in `scanners/website.py`, table `page_pictures`, `/scan/{id}/picture/{key}` |
+
+Rules for the next change: `findings.py` never judges, it only words what the checks decided; a Needs review result uses
+the `maybe` or `by` words, never a clear failure; a picture is taken only after `_prepare` succeeded, and never enters
+the report dictionary.
+
+### Decisions for the owner
+1. An earlier security decision kept screenshots off. Masked pictures of public pages are now on by default. Names and
+   faces that a site itself publishes are not masked. Set `DPDP_PAGE_PICTURES=0` where that is not wanted.
+2. The wording to copy in `plain.yaml` is a draft. Have counsel read it once.
+
+## Handover: personal-data detection, branch `feat/pii-complete` (in `main` since 22 Dec 2026)
 
 Built from `DPDP-PII-detection-brief.md`, parts A to G and I, one commit each. Part H (optional local AI) is not built: it
 needs the owner's approval for a model download. The full list is in `CHANGELOG.md` under Unreleased.

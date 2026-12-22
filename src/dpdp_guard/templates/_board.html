@@ -28,7 +28,7 @@
 <style>.board{page-break-after:always;break-after:page;padding:6px 2px 0}.board-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
 .board-k{border:1px solid #dfe4ed;border-radius:10px;padding:10px 12px}.board-risk{border-left:3px solid #b91c1c;padding:4px 0 4px 10px;margin-top:8px}
 .board-tbl{width:100%;border-collapse:collapse;font-size:12.5px}.board-tbl td{border-top:1px solid #eef0f3;padding:4px 6px}</style>
-{% elif top %}
+{% elif top and not summary %}
 <div class="card section" id="top-actions"><div class="card-h"><div><h2>Do these first</h2><p class="small muted">The {{ top|length }} most severe open item{{ 's' if top|length != 1 }} in this scan.</p></div></div>
 {% for i in top %}<div class="fixrow"><span class="n">{{ loop.index }}</span><div style="min-width:0"><a class="rowlink" href="#f-{{ i.rule_id }}" data-goto-f="{{ i.rule_id }}"><b>{{ i.issue or i.title }}</b></a> <span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span> <span class="pill pill-{{ 'fail' if i.state == 'fix' else 'warn' }}">{{ 'Failed' if i.state == 'fix' else 'Needs review' }}</span>
 <div class="xs muted">{{ (rules.get(i.rule_id, {}).get('ref') or i.ref or [])|join(', ') }}</div><div class="small">{{ (i.remediation or rules.get(i.rule_id, {}).get('remediation') or '')|truncate(200) }}</div></div></div>{% endfor %}

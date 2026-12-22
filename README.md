@@ -53,7 +53,7 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or Policy profile, and can be scanned straight away.
-- **Accuracy you can check:** 1,818 benchmark cases, 100% precision, no false failures and no false passes.
+- **Accuracy you can check:** 1,938 benchmark cases, 100% precision, no false failures and no false passes.
 
 ## Quick start
 
@@ -118,8 +118,10 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SHOW_USERS` | `1` with SSO, else `0` | The Users and access page |
 | `DPDP_RULEPACK` | bundled | Path to an alternative rule pack |
 | `DPDP_ROW_LOCATORS` | `1` | Primary keys of rows to fix (In-depth scans of an organisation's database only, never an external check), encrypted for 30 days. `0` turns it off and deletes what was kept |
+| `DPDP_PAGE_PICTURES` | `1` | Masked pictures of public pages beside website findings, for the latest 3 scans of a website. `0` turns them off and deletes what was kept |
 | `DPDP_SCAN_DB_URL` | unset | CLI only: database to scan when `--db` is not given |
 | `DPDP_DEMO_SITE` / `DPDP_DEMO_PORT` | off / `8000` | Demo mode: serve the demo website and allow only that path on the app's own port |
+| `DPDP_DEMO_PG_HOME` | found by itself | Demo mode only: folder of an installed PostgreSQL, used by "Load demo" on the Database tab to run its own private server |
 | `DPDP_DEMO_PG_PASSWORD` | unset | Demo seed only: password for the Academy PostgreSQL saved connection (sealed, never printed) |
 | `DPDP_ALLOW_PRIVATE` | off | **Tests only.** Lets the website scanner reach private addresses |
 

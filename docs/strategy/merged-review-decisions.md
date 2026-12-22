@@ -20,7 +20,7 @@ The review's findings are therefore credible. **The score problem is worse than 
 | # | Their recommendation | Decision | Note |
 |---|---|---|---|
 | 1 | Explicit run states. Exit 0 = complete and clean, 1 = finding, 2 = incomplete | **Adopt** | First fix |
-| 2 | Minimise evidence before storage; one redaction allowlist for every output; screenshots off by default | **Adopt** | Security, part of the release gate |
+| 2 | Minimise evidence before storage; one redaction allowlist for every output; screenshots off by default (changed 22 Dec 2026: masked pictures of public pages are on, kept outside the report; `DPDP_PAGE_PICTURES=0` turns them off) | **Adopt** | Security, part of the release gate |
 | 3 | Egress and host allowlist for every request and redirect; reject symlinks that leave the scan root; scoped access | **Adopt** | Merges with our SSO plan (`ai-model-and-sso.md`) |
 | 4 | Reproducible releases (rule pack inside the wheel, pinned tools, safe Action inputs) | **Adopt** | |
 | 5 | Replace the risk grade with evidence counts | **Adopt** | Replaces our "Coverage + Health". Coverage = due applicable items with accepted proof ÷ all due applicable items. **No 0–100 risk score.** Penalty tier is used only to order the urgent queue, not as a weight (Schedule amounts are ceilings, not probabilities) |

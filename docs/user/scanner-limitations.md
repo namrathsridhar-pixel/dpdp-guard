@@ -25,6 +25,16 @@ is shown as **Not checked**, never counted as a pass.
   because absence cannot be proven from button text alone.
 - **Languages:** English wording rules are the most complete. Hindi and Kannada notices have fixtures; other languages
   return Needs review rather than pass or fail.
+- **Notices in other words:** a right is recognised when one sentence gives the person an action on their own data ("You
+  are entitled to review which information we handle about you"). One contact given for every request about personal data
+  counts as the route for access, correction and erasure, not for withdrawal, grievance or the Board.
+- **Refusing cookies:** if "Allow necessary only" opens a second panel, the scan switches the optional purposes off and
+  saves, and reports that refusing takes two clicks. A panel it cannot read is left alone and needs review.
+- **Open-ended lists** ("examples of data that might be collected") need review; they never fail. How long cookies last is
+  advice only: the Act and Rules do not ask a notice to say it.
+- **Pictures** show public pages as a first-time visitor sees them. Email addresses, long numbers and PANs are masked;
+  names and faces that a site publishes on those pages are not. A PDF notice has no picture. A picture is an aid: no check
+  is decided from it.
 - **PDF notices:** read locally, up to 60 pages and 10 MiB. Image-only, encrypted or malformed PDFs are reported as
   unreadable, with a reason; there is no OCR.
 - **Form fields** are matched to the types below by autocomplete token, name or label. This is an inventory: it does not
@@ -82,6 +92,10 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 
 ## Database
 
+- **Hidden values:** a token, hash or masked value cannot be read, so its type comes from the column's name and its
+  protection from the shape of the values. A misleading name does not help or harm: readable values are always checked
+  (`pan_encrypted` with readable PANs fails, and so does an Aadhaar number in `note_code`). A column with a vague name that
+  holds only hidden values is not identified. Declare it in the data register.
 - **Engines:** PostgreSQL and MySQL/MariaDB in the app; SQLite from the command line and for the bundled samples. SQL
   Server and MongoDB are not supported yet.
 - **Access:** a scan sees only what the read-only user sees. Dynamic masking for that user can make readable storage

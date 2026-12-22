@@ -150,6 +150,45 @@ class _Eval:
                 return s.strip()
         return None
 
+    def find_all(self, phrases, text, regex=False):
+        """Every sentence containing a phrase, in order."""
+        return [
+            s.strip()
+            for s in re.split(r"(?<=[.!?।])\s+|\n+", text or "")
+            if any((re.search(p, s.lower()) if regex else self._has(p, s.lower())) for p in phrases)
+        ]
+
+    def with_route(self, sentences, text):
+        """(sentence, route): the first statement with a usable route near it, else the first statement and None.
+        A heading that names the right or the role comes before the sentence that says how to use it."""
+        for s in sentences:
+            route = self.route_near(s, text)
+            if route:
+                return s, route
+        return (sentences[0], None) if sentences else (None, None)
+
+    def right_sentences(self, right, text):
+        """Sentences that give the person this right, by the listed phrases or by an entitlement, an action and their
+        own data in one sentence. A sentence that denies the right is never counted."""
+        c = self.c
+        out = self.find_all([*c["rights"][right], *c["rights_heading"].get(right, [])], text)
+        for s in re.split(r"(?<=[.!?।])\s+|\n+", text or ""):
+            low = s.lower()
+            if all(re.search(p, low) for p in (c["rights_entitlement"], c["rights_action"][right], c["rights_object"])):
+                out.append(s.strip())
+        return [s for s in dict.fromkeys(out) if not re.search(c["rights_denied"], s.lower())]
+
+    def request_contact(self, text):
+        """A contact the notice gives for any request about personal data: an address, number, link or form in a
+        sentence that is about personal data and invites the person to write."""
+        c, exact = self.c, self.c["route_patterns"][:3]
+        for s in re.split(r"(?<=[.!?।])\s+|\n+", text or ""):
+            if re.search(c["request_contact"], s, re.I) and re.search(c["request_intent"], s, re.I):
+                m = next((m for p in exact if (m := re.search(p, s, re.I))), None)
+                if m:
+                    return m.group(0)
+        return None
+
     def route_near(self, sentence, text):
         """A usable route in the sentence or the one after it."""
         if not sentence:
@@ -211,9 +250,9 @@ class _Eval:
                 )
             return
         for n in docs:
-            s = self.find(phrases, n["text"], regex)
+            s, route = self.with_route(self.find_all(phrases, n["text"], regex), n["text"])
             if s:
-                route = self.route_near(s, n["text"]) if need_route else "n/a"
+                route = route if need_route else "n/a"
                 if route:
                     self.add(
                         rid,
@@ -587,6 +626,22 @@ class _Eval:
                 confidence="Low",
                 limitation="Depends on WEB-NOT-001",
             )
+        for n in docs:
+            s = self.find(c["open_ended_data"], n["text"], regex=True)
+            if s:
+                self.add(
+                    rid,
+                    "Needs Review",
+                    "data_listed_as_examples",
+                    "An itemised description of the personal data collected",
+                    "The notice describes the personal data as examples or an open-ended list",
+                    page=n["url"],
+                    component=f"notice:{n['kind']}:list",
+                    evidence=[excerpt(s)],
+                    confidence="Medium",
+                    limitation="A complete list may follow elsewhere in the notice",
+                )
+                break
         self.reconcile()
 
     def reconcile(self):
@@ -709,6 +764,30 @@ class _Eval:
             regex=True,
             generic=c["retention_generic"],
         )
+        self.cookie_lifetime()
+
+    def cookie_lifetime(self):
+        """Good practice only: the Act and Rules do not ask a notice to say how long cookies last."""
+        docs = [
+            n
+            for n in self.notices()
+            if self._has("cookies", n["text"].lower()) or self._has("cookie", n["text"].lower())
+        ]
+        if not docs:
+            return
+        s = next((x for n in docs if (x := self.find([self.c["cookie_lifetime"]], n["text"], regex=True))), None)
+        self.add(
+            "WEB-NOT-008",
+            "Informational",
+            "cookie_lifetime_stated" if s else "cookie_lifetime_not_located",
+            "Locate: how long cookies last",
+            "The notice says how long cookies last" if s else "The notice mentions cookies but not how long they last",
+            page=docs[0]["url"],
+            component="notice:cookies",
+            evidence=[excerpt(s)] if s else [],
+            applicability="advisory",
+            limitation="Good practice; not required in the notice by the Act or the Rules",
+        )
 
     def advisory(self, rid, phrases, label, regex=False, generic=None):
         docs = self.notices()
@@ -763,10 +842,11 @@ class _Eval:
             return self.notice_text_rule(rid, [], [], expected=exp, label="Rights statement")
         any_found = False
         for right, phrases in c["rights"].items():
-            hit = next(((n, self.find(phrases, n["text"])) for n in docs if self.find(phrases, n["text"])), None)
+            hits = [(n, *self.with_route(self.right_sentences(right, n["text"]), n["text"])) for n in docs]
+            hit = next((h for h in hits if h[2]), None) or next((h for h in hits if h[1]), None)
             if hit:
                 any_found = True
-                route = self.route_near(hit[1], hit[0]["text"])
+                route = hit[2] or self.request_contact(hit[0]["text"])
                 if route:
                     self.add(
                         rid,
@@ -878,6 +958,18 @@ class _Eval:
             )
         n = docs[0]
         lang = (n.get("lang") or "").lower()
+        if not lang and self.reads_as_english(n["text"]):
+            return self.add(
+                rid,
+                "Passed",
+                "language_read_as_english",
+                exp,
+                "The page declares no language; its text was read and is in English",
+                page=n["url"],
+                component=f"notice:{n['kind']}",
+                evidence=[f"English text ({len(n['text'])} characters)"],
+                limitation="Add lang to the page so assistive tools read it correctly",
+            )
         if lang and lang.split("-")[0] in langs:
             self.add(
                 rid,
@@ -903,6 +995,13 @@ class _Eval:
                 evidence=[f"lang={lang or 'none'}"],
                 confidence="Low",
             )
+
+    def reads_as_english(self, text):
+        """True for a text of 80 words or more in which one word in eight is a common English word."""
+        words = re.findall(r"[^\W\d_]+", (text or "").lower())
+        common = set(self.c["english_words"])
+        plain = sum(ch.isascii() for ch in text or "") > 0.95 * len(text or "")
+        return len(words) >= 80 and plain and sum(w in common for w in words) * 8 >= len(words)
 
     def not012(self):
         rid = "WEB-NOT-012"
@@ -1353,15 +1452,30 @@ class _Eval:
             )
         rej = self.journey("reject")
         if rej.get("control") and rej.get("state") == "completed" and rej.get("confirmed") is True:
+            two = rej.get("steps") == 2
             return self.add(
                 rid,
                 "Passed",
-                "reject_in_first_layer",
+                "reject_in_two_steps" if two else "reject_in_first_layer",
                 exp,
-                f"Refusal control '{rej['control']}' in the first layer",
+                f"Refusal control '{rej['control']}' in the first layer"
+                + (f", then '{rej.get('save_control')}': refusing takes 2 clicks" if two else ""),
                 page=self.obs["start"]["url"],
                 component="banner:layer1",
                 evidence=[f"control '{rej['control']}'"],
+            )
+        if rej.get("control") and rej.get("state") == "stopped":
+            return self.add(
+                rid,
+                "Needs Review",
+                "refusal_not_confirmed",
+                exp,
+                f"The banner offers '{rej['control']}', but the scan could not confirm that it works",
+                page=self.obs["start"]["url"],
+                component="banner:layer1",
+                evidence=[f"control '{rej['control']}'"],
+                confidence="Medium",
+                limitation=rej.get("reason") or "",
             )
         pref = self.journey("preferences")
         if pref["state"] == "completed":
@@ -1699,6 +1813,29 @@ class _Eval:
                 component="forms",
                 applicability="inventory",
             )
+
+
+def passages(text: str) -> dict[str, str]:
+    """The sentences of a notice that the checks are about, for a picture of each: {rights, contact, withdraw, data}."""
+    e = _Eval({})
+    c = e.c
+    first = lambda xs: next((x for x in xs if len(x) > 3), "")
+    rights = [x for k in ("access", "correction", "erasure") for x in e.right_sentences(k, text)]
+    rights += e.find_all(["your rights"], text)
+    contact = [e.with_route(e.find_all(c[k], text), text) for k in ("grievance", "dpo_role")]
+    write = [
+        x
+        for x in re.split(r"(?<=[.!?।])\s+|\n+", text or "")
+        if re.search(c["request_contact"], x, re.I) and re.search(c["request_intent"], x, re.I) and e.route_near(x, x)
+    ]
+    out = {
+        "data": e.find(c["open_ended_data"], text, regex=True)
+        or first(e.find_all(["data we collect", "information we collect", "we collect"], text)),
+        "rights": first(rights),
+        "withdraw": e.with_route(e.find_all(c["withdrawal"], text), text)[0],
+        "contact": first(write) or next((x for x, route in contact if route), ""),
+    }
+    return {k: v.strip() for k, v in out.items() if v}
 
 
 def _dedupe(services):

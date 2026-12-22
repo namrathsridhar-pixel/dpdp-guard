@@ -1,0 +1,69 @@
+{% extends "_base.html" %}
+{% from "_cite.html" import where with context %}
+{% block title %}{{ i.gap }} · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/scan/{{ scan_id }}">{{ name }}</a><span>›</span><span>Finding {{ i.n }}</span></div>{% endblock %}
+{% block nav %}{% endblock %}
+{% block head %}{% include "_plain_css.html" %}<style>
+.fd{margin:0 auto;max-width:960px;padding:8px 0 24px}.fd h1{font-size:clamp(28px,4.6vw,42px);line-height:1.12;letter-spacing:-.025em;text-wrap:balance;margin:12px 0 12px;max-width:19em;font-weight:750}
+.fd .back{font-weight:600;display:inline-block;margin-bottom:22px}.fd .lead{font-size:19px;color:var(--ink-2);max-width:36em}
+.fd section{margin-top:34px}.fd-two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 20px;align-items:stretch}.fd-two.wide{grid-template-columns:minmax(0,1fr)}
+.fd-two>div{display:flex;flex-direction:column}.fd-two>div>.box,.fd-two .sm-pic{flex:1}
+.box{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px 22px;min-width:0}.box.act-law{border-color:var(--edge)}
+.box.act-law h3{font-size:18px;margin:0 0 10px}.box.act-law blockquote{margin:0 0 12px;font-size:16.5px;line-height:1.55}.box.act-law .btn{margin-top:14px}
+.facts{margin:0;padding-left:20px}.facts li{margin:5px 0}
+.place{padding:14px 0;border-top:1px solid var(--line)}.place:first-child{border-top:0;padding-top:0}.place .where{font-size:15px;font-weight:600;overflow-wrap:anywhere}.place code{display:block;margin-top:8px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cols{width:100%;border-collapse:collapse;font-size:15px}.cols th{text-align:left;font-size:13.5px;color:var(--soft);font-weight:600;padding:0 14px 8px 0}.cols td{border-top:1px solid var(--line);padding:12px 14px 12px 0;vertical-align:top}.cols td:first-child{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+.howto{background:var(--tint);border-radius:18px;padding:24px 26px}.howto .words{background:#fff;border-radius:12px;padding:16px 18px;margin:14px 0 12px}.howto pre{background:#fff;border-radius:12px;padding:14px 16px;overflow:auto;font-size:13.5px;margin:8px 0 0}
+.by-hand{margin:0;padding-left:22px}.by-hand li{margin:6px 0;padding-left:4px}
+.fd-end{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}
+.tech{margin-top:30px}.tech summary{cursor:pointer;font-weight:600;padding:8px 0}.tech p{margin:6px 0;font-size:15px;color:var(--ink-2)}
+@media(max-width:760px){.fd-two{grid-template-columns:minmax(0,1fr)}.fd-end .btn{flex:1}.cols thead{display:none}.cols tr{display:block;border-top:1px solid var(--line);padding:12px 0}.cols td{display:block;border:0;padding:2px 0}.cols td[data-l]::before{content:attr(data-l) ": ";color:var(--soft);font-size:14px}}
+</style>{% endblock %}
+{% block content %}{% set E = i.evidence %}
+{% set HEAD = {'website':'What the website shows','code':'Where it is in the code','database':'Where it is in the database','text':'What we compared'} %}
+<article class="sm fd">
+<a class="back" href="/scan/{{ scan_id }}">← All findings</a><br>
+<span class="sm-tag {{ i.tag.tone }}">{{ i.tag.text }} · {{ i.n }} of {{ total }}</span>
+<h1>{{ i.gap }}</h1><p class="lead">{{ i.say }}</p>
+
+<section class="fd-two{{ ' wide' if E.kind in ('database','code') }}">
+<div><h2>{{ HEAD[E.kind] }}</h2>
+{% if E.kind == 'website' and E.picture %}<figure class="sm-pic"><img src="/scan/{{ scan_id }}/picture/{{ E.picture.key }}" alt="Picture of the part of the page this finding is about, taken during the scan"><figcaption><a href="{{ E.picture.page }}" target="_blank" rel="noopener">{{ E.picture.page|replace('https://','')|trim('/') }} ↗</a><br>{{ E.picture.note }}</figcaption></figure>
+{% elif E.kind == 'website' %}<div class="box"><ul class="facts">{% for f in E.facts %}<li>{{ f }}</li>{% endfor %}</ul>{% if E.pages %}<p class="sm-note" style="margin-top:12px">Seen on {% for p in E.pages %}<a href="{{ p }}" target="_blank" rel="noopener">{{ p|replace('https://','')|trim('/') }} ↗</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}</div>
+{% elif E.kind == 'code' %}<div class="box">{% for e in E.places %}<div class="place">{{ where(r.meta, e) }}{% if e.snippet %}<code>{{ e.snippet|replace(' (syntax tree)','') }}</code>{% endif %}</div>{% else %}<p>No single line: the scan looked through the whole codebase and found nothing that does this.</p>{% endfor %}{% if E.more %}<p class="sm-note" style="margin-top:12px">And {{ E.more }} more. <a href="/scan/{{ scan_id }}#issues">See every place</a></p>{% endif %}</div>
+{% elif E.kind == 'database' %}<div class="box">{% if E.columns %}<table class="cols"><thead><tr><th>Column</th><th>What it holds</th><th>What we found</th><th>What it needs</th></tr></thead><tbody>
+{% for c in E.columns %}<tr><td>{{ c.place }}</td><td data-l="Holds">{{ c.label or '—' }}{% if c.count %}<br><span class="sm-note">{{ c.count }}</span>{% endif %}</td><td data-l="Found">{{ c.observed or '—' }}</td><td data-l="Needs">{{ c.required or '—' }}{% if c.rows %}<br><span class="sm-note">{% if c.rows['keys'] %}Rows to fix ({{ c.rows.pk|join(', ') }}): <span class="mono">{{ c.rows['keys'][:10]|map('join', ' / ')|join(', ') }}</span>{% endif %}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if E.facts %}<ul class="facts"{% if E.columns %} style="margin-top:14px"{% endif %}>{% for f in E.facts %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+<p class="sm-note" style="margin-top:14px">{% if E.more %}And {{ E.more }} more columns. {% endif %}The scan keeps names and counts only, never a value from your database.{% if can('rows.view') and rows_ready %} <a href="/scan/{{ scan_id }}/fix-list.csv">Download the rows to fix</a>{% endif %}</p></div>
+{% else %}<div class="box">{% if E.facts %}<ul class="facts">{% for f in E.facts %}<li>{{ f }}</li>{% endfor %}</ul>{% else %}<p>Your data register and policy profile, against what the law asks for.</p>{% endif %}</div>{% endif %}
+</div>
+{% if i.law %}<div><h2>What the law asks</h2><div class="box act-law"><h3>{{ i.law.name }} · {{ i.law.doc }}</h3>
+{% if i.law.quote %}<blockquote>“{{ i.law.quote }}”</blockquote>{% endif %}
+<p class="sm-note">{% if i.law.page %}Gazette of India, page {{ i.law.page }} of the PDF.{% endif %}{% if i.law.applies %} Applies from {{ i.law.applies }}.{% endif %}</p>
+{% if i.law.url %}<a class="btn" href="{{ i.law.url }}" target="_blank" rel="noopener">Open {{ i.law.short }} ↗</a>{% endif %}</div></div>{% endif %}
+</section>
+
+<section><h2>Why it matters</h2><p style="max-width:40em">{{ i.why }}</p></section>
+<section class="howto"><h2>How to fix it</h2><p>{{ i.fix }}</p>
+{% if i.wording %}<p class="words" id="words">{{ i.wording }}</p><button type="button" class="btn" id="copy">Copy wording</button> <span class="sm-note" role="status" id="copied">Fill in the brackets, and let your lawyer read it once.</span>{% endif %}
+{% for lang, code in (snippets or {}).items() %}<p class="sm-note" style="margin-top:14px">Example in {{ lang|title }}</p><pre class="mono">{{ code }}</pre>{% endfor %}
+{% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/policy' if i.rule_id.startswith('POL-') else '/register' }}">Open the {{ 'policy profile' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</section>
+<section><h2>Check it yourself</h2><ol class="by-hand">{% for s in i.steps %}<li>{{ s }}</li>{% endfor %}</ol></section>
+
+{% if i.state == 'review' %}<section class="box" id="decide"><h2>Is this a real gap?</h2><p>The scan saw a warning sign but cannot be certain. Someone who knows this system decides.</p>
+{% if can('finding.not_issue') %}<p style="margin-top:14px"><a class="btn" href="/scan/{{ scan_id }}#f-{{ i.rule_id }}">Record your answer</a></p>{% endif %}</section>{% endif %}
+
+<details class="tech"><summary>Technical details</summary>
+<p>Check {{ i.rule_id }} · {{ i.severity|title }}{% if i.area %} · {{ i.area }}{% endif %}{% if i.law and i.law.also %} · Also {{ i.law.also|join(', ') }}{% endif %}</p>
+{% if E.kind == 'website' and E.picture %}{% for f in E.facts %}<p>{{ f }}</p>{% endfor %}{% endif %}
+{% for x in i.limits %}<p>Limit of this check: {{ x }}</p>{% endfor %}
+<p><a href="/scan/{{ scan_id }}#f-{{ i.rule_id }}">Open the full record of this check</a>{% if can('finding.not_issue') %}, or mark it as not an issue there{% endif %}</p></details>
+
+<div class="fd-end">{% if prev %}<a class="btn" href="/scan/{{ scan_id }}/finding/{{ prev }}">Previous</a>{% else %}<a class="btn" href="/scan/{{ scan_id }}">All findings</a>{% endif %}
+{% if next %}<a class="btn btn-primary" href="/scan/{{ scan_id }}/finding/{{ next }}">Next finding</a>{% else %}<a class="btn btn-primary" href="/scan/{{ scan_id }}">Back to the summary</a>{% endif %}</div>
+</article>{% endblock %}
+{% block scripts %}<script>
+document.getElementById('copy')?.addEventListener('click', async () => { const t = document.getElementById('words').textContent, s = document.getElementById('copied');
+  try { await navigator.clipboard.writeText(t); s.textContent = 'Copied. Fill in the brackets, and let your lawyer read it once.'; }
+  catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('words')); getSelection().removeAllRanges(); getSelection().addRange(r); s.textContent = 'Selected. Press Ctrl+C to copy.'; } });
+</script>{% endblock %}

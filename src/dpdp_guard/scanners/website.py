@@ -330,7 +330,14 @@ def _launch(p, demo=False):
 # ---------------------------------------------------------------- page scripts (read-only)
 BANNER_JS = r"""(phrases) => {
   const vis = el => { const st = getComputedStyle(el); const r = el.getBoundingClientRect();
-    return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+    if (st.display === 'none' || st.visibility === 'hidden' || !r.width || !r.height) return false;
+    // a banner that faded out or slid out of the window after a choice is still in the page, but nobody can see it
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const s = getComputedStyle(e), b = e.getBoundingClientRect();
+      if (+s.opacity < 0.05) return false;
+      if (s.position === 'fixed' && (b.bottom <= 1 || b.top >= innerHeight - 1 || b.right <= 1 || b.left >= innerWidth - 1)) return false;
+    }
+    return true; };
   let fallback = null;  // a matching container without controls, used only if nothing better exists
   for (const el of document.querySelectorAll('body *')) {
     if (el.matches('button,a,input,select,textarea,[role=button],[role=link]')) continue;  // a footer "Cookie settings" control is not a banner
@@ -428,6 +435,48 @@ INLINE_NOTICE_JS = r"""(heads) => [...document.querySelectorAll('section,aside,d
 }).map(el => (el.innerText || '').slice(0, 20000)).slice(0, 2)"""
 
 
+# ---------------------------------------------------------------- pictures of the public pages
+# A picture is taken only of a public page as a first-time visitor sees it, after the page was read. Before it, every
+# email address, long number and PAN in the text is masked and every form field is emptied, so none can be in a picture.
+PREPARE_PICTURE_JS = r"""(keepFixed) => {
+  document.documentElement.style.scrollBehavior = 'auto';
+  const mask = t => t.replace(/([\w])[\w.+-]*@([\w-]+\.[\w.-]+)/g, '$1…@$2').replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, '••••••••••')
+    .replace(/\+?\d[\d ()-]{7,}\d/g, m => m.replace(/\D/g, '').length < 10 ? m : m.replace(/\d(?=(?:\D*\d){2})/g, '•'));
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { const t = mask(n.data); if (t !== n.data) n.data = t; }
+  for (const e of document.querySelectorAll('input,textarea,select')) {
+    if (['checkbox', 'radio', 'submit', 'button'].includes(e.type)) continue;
+    e.value = ''; e.placeholder = mask(e.placeholder || '');
+  }
+  if (!keepFixed) for (const e of document.querySelectorAll('body *')) {
+    if (['fixed', 'sticky'].includes(getComputedStyle(e).position)) e.style.visibility = 'hidden';
+  }
+}"""
+# The smallest visible element that holds the words (or matches the selector), marked and scrolled into view.
+PLACE_PICTURE_JS = r"""([words, selector, mark]) => {
+  const norm = t => t.replace(/\s+/g, ' ').trim().toLowerCase(), want = norm(words || '');
+  let best = null;
+  for (const e of document.querySelectorAll(selector || 'body *')) {
+    if (!selector && (!norm(e.textContent || '').includes(want) || e.matches('script,style,noscript,title'))) continue;
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (r.width < 40 || r.height < 8 || s.visibility === 'hidden' || s.display === 'none') continue;
+    if (!best || r.width * r.height <= best.a) best = {e, a: r.width * r.height};
+    if (selector) break;
+  }
+  if (!best) return null;
+  let e = best.e;
+  while (!selector && getComputedStyle(e).display.startsWith('inline') && e.parentElement) e = e.parentElement;
+  if (mark) { e.style.background = '#fde68a'; e.style.color = '#1f2937'; }
+  window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + scrollY - 90));
+  const r = e.getBoundingClientRect();
+  return {x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight};
+}"""
+PAGES_AT_ONCE = 4  # pages opened side by side while crawling
+READING_WIDTH = 760  # window width for a picture of a passage in a notice
+MASKED_IN_PICTURE = r"\S*@\S*|\+?\d[\d ()-]{7,}\d|\b[A-Z]{5}\d{4}[A-Z]\b"  # what PREPARE_PICTURE_JS hides
+PICTURE_MAX = 300_000  # bytes for one picture; a larger one is not kept
+
+
 # ---------------------------------------------------------------- PDF notices (spec WEB-05)
 PDF_MAX_BYTES = 10 * 1024 * 1024
 PDF_MAX_PAGES = 60
@@ -494,9 +543,11 @@ FIND_WITHDRAW_JS = """(labels) => {
 class Collector:
     """Visit a website with Chromium and collect the observations the rules need."""
 
-    def __init__(self, url, settings=None, progress=lambda m: None):
+    def __init__(self, url, settings=None, progress=lambda m: None, picture=None):
         self.cfg, self.cfg1, self.lim = rulepack.load()["website"], rulepack.load()["website_v1"], limits()
         s = settings or {}
+        self.cookie_choices = s.get("cookie_choices", True)  # False: every check that needs them was left out
+        self.picture, self.pictured = picture, set()  # callback for pictures of public pages; None: none are taken
         self.page_limit = max(1, min(int(s.get("page_limit") or self.lim["default_pages"]), self.lim["page_cap"]))
         self.run_accept = bool(s.get("accept_journey"))
         self.run_prefs = s.get("preferences_journey", True) is not False
@@ -580,7 +631,7 @@ class Collector:
             ignore_https_errors=False,
             user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.10 Chrome/130 Safari/537.36",
         )
-        rec = {"requests": [], "phase": "load", "page": "", "count": 0, "blocked": []}
+        rec = {"requests": [], "phase": "load", "page": "", "count": 0, "blocked": [], "tabs": {}}
 
         pending = {}
 
@@ -590,6 +641,10 @@ class Collector:
                 nav = req.is_navigation_request() and req.frame == req.frame.page.main_frame
             except Exception:
                 nav = False
+            try:  # several tabs load at the same time: a request belongs to the page in its own tab
+                tab = rec["tabs"].get(req.frame.page, rec["page"])
+            except Exception:  # a service worker has no tab
+                tab = rec["page"]
             why = destination_decision(req.url, self.approved, nav, self.demo)
             rec["count"] += 1
             if why is None and rec["count"] > self.max_requests:
@@ -602,7 +657,7 @@ class Collector:
                     "url": req.url,
                     "host": (urlparse(req.url).hostname or "").lower(),
                     "phase": rec["phase"],
-                    "page": rec["page"],
+                    "page": tab,
                     "done": False,
                 }
             )
@@ -610,7 +665,8 @@ class Collector:
             # The site's own pictures, video and fonts carry no consent or tracking evidence and only slow the
             # crawl, so they are recorded and then not downloaded. Other hosts load as before: whether a known
             # service "loaded" or "was requested" is evidence.
-            if req.resource_type in SKIPPED_MEDIA and rec["requests"][-1]["host"] in self.approved:
+            wanted = rec.get("media") and req.resource_type in ("image", "font")  # the first page's picture
+            if req.resource_type in SKIPPED_MEDIA and rec["requests"][-1]["host"] in self.approved and not wanted:
                 return route.abort()
             return route.continue_()
 
@@ -666,26 +722,52 @@ class Collector:
 
     def _visit(self, page, url, rec, kind, link_text=""):
         """One page attempt. Returns the observation; never raises."""
+        return self._visit_all([(page, url, kind, link_text)], rec)[0]
+
+    def _visit_all(self, wanted, rec):
+        """Open each (tab, url, kind, link text) side by side, wait once for all of them, then read them in order.
+        Returns one observation per page; never raises."""
         from playwright.sync_api import Error as PlaywrightError
 
-        try:
-            return self._inspect_page(page, url, rec, kind, link_text)
-        except (PlaywrightError, ValueError):
-            # Navigation during DOM extraction can invalidate the execution context.
-            return {
-                "url": safe_url(url),
-                "path": safe_path(urlparse(url).path),
-                "kind": kind,
-                "link_text": link_text[:80],
-                "ok": False,
-                "status": None,
-                "error_kind": "inspection",
-                "error": "The page could not be inspected after navigation. Retry with the final page address.",
-            }
+        if len(wanted) > 1 and self._left_ms() >= 1000:
+            open_ = self._open_together(wanted, rec)
+        else:
+            open_ = [(page, *self._open(page, url, rec, kind, text)) for page, url, kind, text in wanted]
+        self._settle([(page, o) for page, o, _ in open_ if not o["error"]])
+        for page, o, resp in open_:
+            if o["error"]:
+                continue
+            try:
+                self._read(page, o, resp)
+            except (PlaywrightError, ValueError):
+                # Navigation during DOM extraction can invalidate the execution context.
+                o.update(
+                    ok=False,
+                    error_kind="inspection",
+                    error="The page could not be inspected after navigation. Retry with the final page address.",
+                )
+        return [o for _, o, _ in open_]
 
-    def _inspect_page(self, page, url, rec, kind, link_text):
-        rec["page"] = safe_url(url)
-        o = {
+    def _left_ms(self):
+        return (self.deadline - time.monotonic()) * 1000
+
+    def _open(self, page, url, rec, kind, link_text):
+        """Ask for a page and return as soon as the site answers; it goes on loading in its tab."""
+        rec["page"] = rec["tabs"][page] = safe_url(url)
+        o = self._blank(url, kind, link_text)
+        if self._left_ms() < 1000:
+            o.update(error="Time budget reached before this page", error_kind="budget")
+            return o, None
+        try:  # no page runs past the scan's deadline
+            timeout = min(self.lim["page_timeout_ms"], self._left_ms())
+            return o, page.goto(url, wait_until="commit", timeout=timeout)
+        except Exception as e:
+            self._load_failed(o, e, rec["blocked"])
+            return o, None
+
+    @staticmethod
+    def _blank(url, kind, link_text):
+        return {
             "url": safe_url(url),
             "path": safe_path(urlparse(url).path),
             "kind": kind,
@@ -695,39 +777,96 @@ class Collector:
             "error": None,
             "error_kind": None,
         }
-        left_ms = int((self.deadline - time.monotonic()) * 1000)
-        if left_ms < 1000:
-            o.update(error="Time budget reached before this page", error_kind="budget")
-            return o
-        timeout_ms = min(self.lim["page_timeout_ms"], left_ms)  # no page runs past the scan's deadline
-        try:
-            resp = page.goto(url, wait_until="load", timeout=timeout_ms)
+
+    def _open_together(self, wanted, rec):
+        """Ask for several pages at the same moment, one per tab, and return when each has answered or failed. A tab
+        counts as open only once its new document is in place, so the page before it can never be read by mistake."""
+        jobs = []
+        for page, url, kind, text in wanted:
+            rec["tabs"][page] = safe_url(url)
+            jobs.append(job := {"page": page, "o": self._blank(url, kind, text), "resp": None, "in": False, "why": ""})
+            main = page.main_frame
+            own = lambda r, main=main: r.is_navigation_request() and r.frame == main
+
+            def answered(r, job=job, own=own):
+                if own(r.request):
+                    job["resp"] = r
+
+            def failed(r, job=job, own=own):
+                if own(r):
+                    job["why"] = r.failure or "failed"
+
+            def in_place(frame, job=job, main=main):
+                job["in"] = job["in"] or (frame == main and not frame.url.startswith("chrome-error:"))
+
+            job["on"] = {
+                "response": answered,
+                "requestfailed": failed,
+                "framenavigated": in_place,
+                "download": lambda d, job=job: job.update(why="Download is starting"),
+            }
+            for name, handler in job["on"].items():
+                page.on(name, handler)
             try:
-                page.wait_for_load_state("networkidle", timeout=min(6000, timeout_ms))
+                page.evaluate("u => { setTimeout(() => location.assign(u), 0) }", url)
+            except Exception as e:
+                job["why"] = str(e)
+        until = time.monotonic() + min(self.lim["page_timeout_ms"], self._left_ms()) / 1000
+        while any(not j["in"] and not j["why"] for j in jobs) and time.monotonic() < until:
+            wanted[0][0].wait_for_timeout(40)
+        for j in jobs:
+            for name, handler in j["on"].items():
+                j["page"].remove_listener(name, handler)
+            if not j["in"]:
+                self._load_failed(j["o"], j["why"] or "Timeout", rec["blocked"])
+        return [(j["page"], j["o"], j["resp"]) for j in jobs]
+
+    def _settle(self, tabs):
+        """Wait until every tab has loaded and gone quiet. They load side by side, so a site that never goes quiet
+        costs six seconds for the whole group, not for each page."""
+        opened = time.monotonic()
+        for page, o in tabs:
+            try:
+                left = self.lim["page_timeout_ms"] - (time.monotonic() - opened) * 1000
+                page.wait_for_load_state("load", timeout=max(1, min(left, self._left_ms())))
+            except Exception as e:
+                self._load_failed(o, e, [])
+                continue
+            try:
+                loaded = page.evaluate("Date.now() - (performance.timing.loadEventEnd || Date.now())")
+                quiet = min(6000 - loaded, self._left_ms())
+                page.wait_for_load_state("networkidle", timeout=max(1, quiet))
             except Exception:
                 pass
-            page.wait_for_timeout(600)
-        except Exception as e:
-            msg = str(e).partition("\n")[0][:160]
-            if "Download is starting" in msg:  # the link serves a file, not a page: not a failed observation
-                o.update(error="Not a web page (file download)", error_kind="not_html")
-                return o
-            kind_ = (
-                "tls"
-                if "CERT" in msg or "SSL" in msg
-                else "timeout"
-                if "Timeout" in msg
-                else "blocked"
-                if "ERR_BLOCKED_BY_CLIENT" in msg
-                else "dns"
-                if "NAME_NOT_RESOLVED" in msg
-                else "network"
-            )
-            if kind_ == "blocked":
-                b = rec["blocked"][-1] if rec["blocked"] else None
-                msg = f"Blocked: {b['reason'] if b else 'destination not allowed'}"
-            o.update(error=msg if kind_ == "blocked" else f"Page request failed ({kind_})", error_kind=kind_)
-            return o
+        rest = [page for page, o in tabs if not o["error"]]
+        if rest:
+            rest[0].wait_for_timeout(600)
+
+    @staticmethod
+    def _load_failed(o, e, blocked):
+        msg = str(e).partition("\n")[0][:160]
+        if "Download is starting" in msg:  # the link serves a file, not a page: not a failed observation
+            o.update(error="Not a web page (file download)", error_kind="not_html")
+            return
+        kind = (
+            "tls"
+            if "CERT" in msg or "SSL" in msg
+            else "timeout"
+            if "Timeout" in msg
+            else "blocked"
+            if "ERR_BLOCKED_BY_CLIENT" in msg
+            else "dns"
+            if "NAME_NOT_RESOLVED" in msg
+            else "network"
+        )
+        error = f"Page request failed ({kind})"
+        if kind == "blocked":
+            mine = [b for b in blocked if b["url"] == o["url"]] or blocked
+            error = f"Blocked: {mine[-1]['reason'] if mine else 'destination not allowed'}"
+        o.update(error=error, error_kind=kind)
+
+    def _read(self, page, o, resp):
+        """What the rules need from a loaded page. Never a value typed into it."""
         o["url"] = safe_url(page.url)
         o["status"] = resp.status if resp else None
         hops, r = 0, resp.request if resp else None
@@ -735,17 +874,17 @@ class Collector:
             hops, r = hops + 1, r.redirected_from
         if hops > self.lim["max_redirects"]:
             o.update(error=f"Too many redirects ({hops})", error_kind="redirects")
-            return o
+            return
         if (urlparse(page.url).hostname or "").lower() not in self.approved:
             o.update(error=f"Redirected outside approved hosts to {urlparse(page.url).hostname}", error_kind="scope")
-            return o
+            return
         ctype = ((resp.headers or {}).get("content-type", "") if resp else "").lower()
         if o["status"] and o["status"] >= 400:
             o.update(error=f"HTTP {o['status']} error page", error_kind="http_error")
-            return o
+            return
         if ctype and "html" not in ctype:
             o.update(error="Unsupported document type", error_kind="not_html")
-            return o
+            return
         try:
             text = page.inner_text("body")
         except Exception:
@@ -753,7 +892,7 @@ class Collector:
         low = text.lower()
         if len(low) < 1500 and any(ph in low for ph in self.cfg1["challenge_phrases"]):
             o.update(error="Bot challenge or access-denied page instead of content", error_kind="challenge")
-            return o
+            return
         hdrs = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}
         keep = set(self.cfg1["security_headers"]) | {"content-security-policy"}
         o.update(
@@ -774,7 +913,16 @@ class Collector:
         o["language_variants"] = page.evaluate(LANG_JS, self.cfg["indian_language_names"])
         o["inline_notices"] = page.evaluate(INLINE_NOTICE_JS, self.cfg1["notice_heading"])
         o["links"] = page.evaluate(LINKS_JS)
-        return o
+
+    def _keep_notice_links(self, page):
+        """Links are dropped after discovery, except those to a privacy notice: WEB-NOT-013 asks whether a form page
+        has one. They are used by the rules and never stored (persistable)."""
+        terms = self.cfg1["notice_link"]
+        page["links"] = [
+            {"text": x["text"], "href": safe_url(x["href"])}
+            for x in page.get("links") or []
+            if any(t in (x["text"] + " " + urlparse(x["href"]).path).lower() for t in terms)
+        ][:5]
 
     def _asks_for(self, ask) -> str | None:
         """The data type one form field asks for, in the shared list of types (datatypes.py)."""
@@ -847,6 +995,79 @@ class Collector:
             return "not a web page"
         return None
 
+    # ----- pictures of public pages
+    def _take(self, page, key, url, words="", selector="", mark=True, height=330):
+        """One picture, once per key. A picture is an extra: any problem leaves it out and never touches the scan."""
+        if not self.picture or key in self.pictured or time.monotonic() > self.deadline - self.reserve_s:
+            return
+        try:
+            clip = None
+            if words or selector:
+                # the page is masked by now, so look for the longest part of the passage that has nothing to mask
+                part = max(re.split(MASKED_IN_PICTURE, words), key=len).strip()
+                r = page.evaluate(PLACE_PICTURE_JS, [part[:70], selector, mark])
+                if not r:
+                    return
+                x = max(0, min(r["x"] - 24, r["vw"] - 480))
+                y = max(0, r["y"] - 20)
+                clip = {
+                    "x": x,
+                    "y": y,
+                    "width": min(r["vw"] - x, max(640, min(r["w"] + 48, 1280))),
+                    "height": max(120, min(max(height, r["h"] + 40 if selector else 0), 560, r["vh"] - y)),
+                }
+            jpeg = page.screenshot(
+                type="jpeg", quality=68, timeout=4000, animations="disabled", **({"clip": clip} if clip else {})
+            )
+            if len(jpeg) <= PICTURE_MAX:
+                self.pictured.add(key)
+                self.picture({"key": key, "page": safe_url(url), "jpeg": jpeg})
+        except Exception:
+            return
+
+    def _prepare(self, page, keep_fixed=False) -> bool:
+        try:
+            page.evaluate(PREPARE_PICTURE_JS, keep_fixed)
+            return True
+        except Exception:
+            return False  # not masked: no picture
+
+    def _picture_start(self, page, start, banner):
+        """The page as a first-time visitor sees it, and the cookie banner."""
+        if self.picture and self._prepare(page, keep_fixed=True):
+            self._take(page, "home", start["url"])
+            if banner and banner["location"] == "main":
+                self._take(page, "banner", start["url"], selector="[data-dpdp-banner]", mark=False)
+            self._picture_form(page, start)
+
+    def _picture_page(self, page, o):
+        """A notice page: the passages the checks are about. A page with a form that asks for personal data: the form."""
+        if not self.picture:
+            return
+        words = (o.get("link_text", "") + " " + o["path"] + " " + (o.get("title") or "")).lower()
+        notice = any(k in words for k in [*self.cfg1["notice_link"], *self.cfg1["notice_heading"]])
+        form = any(f.get("fields") for f in o.get("forms", []))
+        if not (notice and "top" not in self.pictured) and not form:
+            return
+        if self._prepare(page):
+            if notice:
+                self._take(page, "top", o["url"], selector="h1,h2,main,body", mark=False)
+                try:  # a narrower window wraps the text, so a whole sentence fits in a picture and stays readable
+                    page.set_viewport_size({"width": READING_WIDTH, "height": 800})
+                    for key, sentence in website_rules.passages(o["text"]).items():
+                        self._take(page, key, o["url"], words=sentence)
+                finally:
+                    page.set_viewport_size({"width": 1280, "height": 800})
+            self._picture_form(page, o)
+
+    def _picture_form(self, page, o):
+        for n, f in enumerate(o.get("forms", [])):
+            if f.get("fields"):
+                key = "form" if "form" not in self.pictured else "form2"
+                page.evaluate("n => document.forms[n] && document.forms[n].setAttribute('data-dpdp-form', '1')", n)
+                self._take(page, key, o["url"], selector="[data-dpdp-form]", mark=False, height=380)
+                return
+
     # ----- run
     def run(self, browser):
         """Run the crawl and journeys in the given browser and return the observations."""
@@ -856,7 +1077,9 @@ class Collector:
         ctx, rec = self._context(browser, "before_choice")
         try:
             page = ctx.new_page()
+            rec["media"] = bool(self.picture)
             start = self._visit(page, self.url, rec, "start")
+            rec["media"] = False
             self.obs["scope"]["attempted"] = 1
             self.obs["start"] = {k: start.get(k) for k in ("url", "ok", "status", "error", "error_kind")}
             self.obs["start"]["https"] = bool(start.get("https"))
@@ -871,6 +1094,7 @@ class Collector:
                 "location": banner["location"] if banner else None,
                 "buttons": banner["buttons"][:10] if banner else [],
             }
+            self._picture_start(page, start, banner)
             # discovery: rendered links, then bounded sitemap traversal
             seen, queue = {safe_url(start["url"])}, []
 
@@ -903,43 +1127,64 @@ class Collector:
 
             if self.notice_url and self._in_scope(self.notice_url):
                 offer(self.notice_url, "privacy notice", "settings")
-            for link in start.pop("links", []):
+            for link in start.get("links", []):
                 offer(link["href"], link["text"], "link")
+            self._keep_notice_links(start)
             for u in self._sitemap(ctx, page.url):
                 offer(u, "", "sitemap")
             order = lambda l: (l["from"] != "settings", self._rank(l), l.get("depth", 1))
             queue.sort(key=order)
             budget = self.page_limit - 1
+            tabs, at_once = [page], PAGES_AT_ONCE
             i = 0
             while i < len(queue):  # breadth-first by priority, bounded by depth, page budget and time
-                link = queue[i]
                 if i >= budget or time.monotonic() > self.deadline - self.reserve_s:
-                    self.obs["scope"]["omitted"].append(safe_url(link["href"]))  # skipped, not failed
-                    if i < budget:  # left out by the time limit, not the page limit: the run is Partly checked
+                    left = queue[i]
+                    self.obs["scope"]["omitted"].append(safe_url(left["href"]))  # skipped, not failed
+                    if i < budget:  # left out by the time limit, not by the page limit
                         self.obs["scope"]["time_cut"] = self.obs["scope"].get("time_cut", 0) + 1
+                        if name := _key_page(left["text"] + " " + urlparse(left["href"]).path):
+                            self.obs["scope"].setdefault("time_cut_key", []).append(name)
                     i += 1
                     continue
-                self.progress(f"Inspecting {i + 2} of {min(self.page_limit, 1 + len(queue))} allowed pages")
-                o = self._visit(page, link["href"], rec, link["from"], link["text"])
-                self.obs["scope"]["attempted"] += 1
-                o["depth"] = link.get("depth", 1)
-                if o["ok"]:
-                    n_before = len(queue)
-                    for l2 in o.get("links", []):
-                        offer(l2["href"], l2["text"], "link", o["depth"] + 1)
-                    if len(queue) > n_before:
-                        queue[i + 1 :] = sorted(queue[i + 1 :], key=order)
-                o.pop("links", None)
-                i += 1
-                self.obs["pages"].append(o)
-                if (
-                    not o["ok"]
-                    and o["error_kind"] == "not_html"
-                    and any(k in (link["text"] + link["href"]).lower() for k in cfg1["notice_link"])
-                ):
-                    self.obs["notice_docs"].append(
-                        {"url": o["url"], "kind": "pdf", "inspected": False, "reason": o["error"]}
-                    )
+                batch = queue[i : min(i + at_once, budget)]
+                while len(tabs) < len(batch):
+                    tabs.append(ctx.new_page())
+                for n in range(len(batch)):
+                    self.progress(f"Inspecting {i + n + 2} of {min(self.page_limit, 1 + len(queue))} allowed pages")
+                wanted = [(tab, x["href"], x["from"], x["text"]) for tab, x in zip(tabs, batch, strict=False)]
+                seen_pages = self._visit_all(wanted, rec)
+                if len(batch) > 1 and any(_too_busy(o) for o in seen_pages):
+                    # The site or this computer could not keep up: pause, ask again one by one, and go on more slowly.
+                    page.wait_for_timeout(3000)
+                    again = [
+                        self._visit(w[0], w[1], rec, w[2], w[3]) if _too_busy(o) else o
+                        for w, o in zip(wanted, seen_pages, strict=True)
+                    ]
+                    if any(new["ok"] and not old["ok"] for old, new in zip(seen_pages, again, strict=True)):
+                        at_once = max(1, at_once // 2)
+                    seen_pages = again
+                i += len(batch)
+                n_before = len(queue)
+                for tab, link, o in zip(tabs, batch, seen_pages, strict=False):
+                    self.obs["scope"]["attempted"] += 1
+                    o["depth"] = link.get("depth", 1)
+                    if o["ok"]:
+                        self._picture_page(tab, o)
+                        for l2 in o.get("links", []):
+                            offer(l2["href"], l2["text"], "link", o["depth"] + 1)
+                    self._keep_notice_links(o)
+                    self.obs["pages"].append(o)
+                    if (
+                        not o["ok"]
+                        and o["error_kind"] == "not_html"
+                        and any(k in (link["text"] + link["href"]).lower() for k in cfg1["notice_link"])
+                    ):
+                        self.obs["notice_docs"].append(
+                            {"url": o["url"], "kind": "pdf", "inspected": False, "reason": o["error"]}
+                        )
+                if len(queue) > n_before:
+                    queue[i:] = sorted(queue[i:], key=order)
             self.obs["scope"]["discovered"] = 1 + len(queue)
             self.obs["scope"]["beyond_depth"] = beyond["n"]
             services, third = self._services(rec)
@@ -959,7 +1204,10 @@ class Collector:
         sc["inspected"] = sum(p["ok"] for p in self.obs["pages"])
         sc["failed"] = sum(not p["ok"] for p in self.obs["pages"])
         self._notices()
-        if banner:
+        if banner and not self.cookie_choices:
+            for j in ("reject", "accept", "preferences"):
+                self.obs["journeys"][j] = {"state": "not_run", "reason": "Left out by you before the scan"}
+        elif banner:
             self._consent_journey(browser, "reject", cfg1["reject_labels"])
             if self.run_accept:
                 self._consent_journey(browser, "accept", cfg1["accept_labels"])
@@ -1071,7 +1319,12 @@ class Collector:
                 j.update(reason="Control could not be clicked safely")
                 return
             page.wait_for_timeout(self.lim["observe_ms"])
-            if self._find_banner(page):
+            j["steps"] = 1
+            again = self._find_banner(page)
+            if again and name == "reject" and self._finish_refusal(again, j):
+                page.wait_for_timeout(self.lim["observe_ms"])
+                again = self._find_banner(page)
+            if again:
                 j.update(reason="Banner still visible after the click")
                 return
             rec["phase"] = "reload"
@@ -1100,6 +1353,20 @@ class Collector:
         finally:
             self.obs["blocked"] += rec["blocked"]
             ctx.close()
+
+    def _finish_refusal(self, panel, j) -> bool:
+        """The refusal opened a second layer: switch every optional purpose off and save, inside that panel only.
+        Anything unclear (no switches, one that stays on, no single save button) is left alone and reported."""
+        words = self.cfg1["necessary_words"]
+        if not panel["frame"].evaluate(PANEL_JS, [words, True]):
+            return False
+        if any(c["initial"] and not c["necessary"] for c in panel["frame"].evaluate(PANEL_JS, [words, False])):
+            return False
+        save = self._pick(panel["buttons"], self.cfg1["save_labels"])
+        if not save or panel["frame"].evaluate(CLICK_IN_BANNER_JS, save) != "clicked":
+            return False
+        j.update(steps=2, save_control=save)
+        return True
 
     def _revisit(self, ctx, rec, after):
         """Revisit after a saved Reject: a new tab in the same browser profile, so the saved choice should apply."""
@@ -1269,8 +1536,22 @@ REQUIRED_FLOWS = (
 )
 
 
+def _key_page(text: str) -> str:
+    """Which kind of key page a link leads to (the notice, contact, sign-up, cookies...), or "" for any other page."""
+    low = text.lower()
+    if any(w in low for w in rulepack.load()["website_v1"].get("notice_link", [])):
+        return "privacy notice"
+    return next((w for w in REQUIRED_FLOWS if w in low), "")
+
+
+def _too_busy(o: dict) -> bool:
+    """A page that may only have failed because several were asked for at the same time."""
+    return o["error_kind"] in ("timeout", "network") or o["status"] in (403, 429, 503)
+
+
 def run_state(obs: dict) -> tuple[str, str]:
-    """Completed / Partial / Failed (WS-05)."""
+    """Completed / Partial / Failed (WS-05). Pages left out by the time limit make a run partial only when a kind of
+    key page was never read: otherwise the report says how many pages were read, and gives its result."""
     st = obs.get("start") or {}
     if not st.get("ok"):
         return "Failed", st.get("error") or "The start page could not be opened"
@@ -1296,8 +1577,10 @@ def run_state(obs: dict) -> tuple[str, str]:
         gaps.append(
             f"{len(failed)} required page attempt(s) failed ({', '.join(sorted({p['error_kind'] for p in failed}))})"
         )
-    if obs.get("scope", {}).get("time_cut"):  # the time limit, not the page limit, left found pages unvisited
-        gaps.append(f"Time limit reached: {obs['scope']['time_cut']} page(s) found were not visited")
+    read = {_key_page(p.get("link_text", "") + " " + p.get("path", "")) for p in obs["pages"] if p.get("ok")}
+    missed = [n for n in dict.fromkeys(obs.get("scope", {}).get("time_cut_key") or []) if n not in read]
+    if missed:
+        gaps.append(f"Time limit reached before these key pages: {', '.join(missed[:4])}")
     for name, j in obs.get("journeys", {}).items():
         if j.get("state") == "error":
             gaps.append(f"{name.replace('_', ' ')} journey failed: {j.get('reason')}")
@@ -1389,11 +1672,13 @@ def persistable(obs: dict) -> dict:
     return {**out, "pages": pages, "notice_docs": notices}
 
 
-def scan_website(url: str, progress=lambda m: None, settings: dict | None = None) -> dict:
-    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section."""
+def scan_website(url: str, progress=lambda m: None, settings: dict | None = None, picture=None) -> dict:
+    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section.
+
+    picture: optional callback that receives {key, page, jpeg} for a few public pages. They are never in the result."""
     from playwright.sync_api import sync_playwright
 
-    col = Collector(url, settings, progress)
+    col = Collector(url, settings, progress, picture)
     with sync_playwright() as p:
         browser = _launch(p, demo=col.demo)
         try:

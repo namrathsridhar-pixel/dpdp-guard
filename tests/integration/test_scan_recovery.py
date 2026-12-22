@@ -50,7 +50,9 @@ def test_page_changed_mid_inspection(monkeypatch):
     from playwright.sync_api import Error
 
     col = website.Collector("https://example.org")
-    monkeypatch.setattr(col, "_inspect_page", Mock(side_effect=Error("secret-canary")))
+    monkeypatch.setattr(col, "_open", lambda page, url, rec, kind, text: (col._blank(url, kind, text), None))
+    monkeypatch.setattr(col, "_settle", lambda tabs: None)
+    monkeypatch.setattr(col, "_read", Mock(side_effect=Error("secret-canary")))
     bad = col._visit(None, "https://example.org/info", {}, "link")
     ok = {"ok": True}
     state, reason = website.run_state({"start": ok, "pages": [ok, bad]})

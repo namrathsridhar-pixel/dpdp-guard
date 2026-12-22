@@ -21,7 +21,14 @@ def test_printable_report_opens_with_a_board_summary():
     )  # v3: the board leads, then the areas (no score panel) and re.search(r"Top \d risks? to act on", html)
     assert "until 13 May 2027" in html and "Areas of the Act and Rules" in html
     live = render_html(r, scan_id="x")
-    assert "Do these first" in live and "Top 1 risk" not in live and "Areas of the Act and Rules" not in live
+    assert (
+        "Fix these first" in live and "Do these first" not in live
+    )  # the Summary leads; All checks does not repeat it
+    assert (
+        "The same result as the Summary, in full." in live
+        and "Top 1 risk" not in live
+        and "Areas of the Act and Rules" not in live
+    )
 
 
 def test_findings_csv(env):

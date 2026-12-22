@@ -131,3 +131,62 @@ def test_kannada_site_is_never_failed_on_wording_it_cannot_read(local):
         assert out[rid] != "Failed", (rid, out[rid])
     assert out["WEB-NOT-001"] in ("Passed", "Needs Review")
     assert out["WEB-NOT-006"] in ("Passed", "Needs Review")
+
+
+TWO_STEP = """b.querySelector('#reject').onclick=()=>{b.innerHTML='<h2>Cookie preferences</h2>'
+  +'<label><input type="checkbox" id="perf" %s> Performance and insights</label>'
+  +'<button id="save">Save preferences</button> <button id="back">Back</button>';
+  b.querySelector('#save').onclick=()=>{store.setItem(KEY, b.querySelector('#perf').checked ? 'all' : 'none');b.remove();};};"""
+
+
+@pytest.mark.parametrize("ticked", ["", "checked"])
+def test_a_refusal_with_a_second_panel_is_finished_and_counted_as_two_clicks(local, tmp_path, ticked):
+    root = site(tmp_path, GOOD)
+    page = (root / "index.html").read_text()
+    one_step = "b.querySelector('#reject').onclick=()=>{store.setItem(KEY,'none');b.remove();};"
+    assert one_step in page
+    (root / "index.html").write_text(
+        page.replace(one_step, TWO_STEP % ticked).replace("Reject all</button>", "Allow necessary only</button>")
+    )
+    res = scan_website(local(root).url)
+    j = res["website"]["observations"]["journeys"]["reject"]
+    assert j["state"] == "completed" and j["steps"] == 2 and j["control"] == "allow necessary only", j
+    assert res["website"]["rules"]["WEB-CON-004"]["summary"]["outcome"] == "Passed"  # nothing optional loaded after it
+    i = res["website"]["rules"]["WEB-CON-005"]["instances"][0]
+    assert i["reason"] == "reject_in_two_steps" and i["outcome"] == "Passed"
+
+
+def test_a_form_page_that_links_to_the_notice_passes(local, tmp_path):
+    """The links of a page were dropped before the rule ran, so a real site could never pass."""
+    root = tmp_path / "f"
+    root.mkdir()
+    form = '<form><label>Email <input name="email" type="email"></label><button>Send</button></form>'
+    (root / "index.html").write_text(
+        '<html lang="en"><body><a href="/a.html">Contact</a> <a href="/b.html">Support</a></body></html>'
+    )
+    (root / "a.html").write_text(
+        f'<html lang="en"><body>{form}<a href="/privacy.html">Privacy notice</a></body></html>'
+    )
+    (root / "b.html").write_text(f'<html lang="en"><body>{form}<a href="/a.html">Contact</a></body></html>')
+    (root / "privacy.html").write_text((FIX / "good" / "privacy.html").read_text())
+    res = scan_website(local(root, tracker=False).url)
+    got = {i["page"].rsplit("/", 1)[1]: i["outcome"] for i in res["website"]["rules"]["WEB-NOT-013"]["instances"]}
+    assert got == {"a.html": "Passed", "b.html": "Needs Review"}
+    assert "links" not in json.dumps(res["website"]["observations"]["pages"])
+
+
+def test_a_banner_that_slid_out_of_the_window_is_gone(local, tmp_path):
+    """Many banners stay in the page after the choice, moved below the window or fully transparent."""
+    for n, hidden in enumerate(("transform:translateY(110%)", "opacity:0;pointer-events:none")):
+        root = tmp_path / str(n)
+        root.mkdir()
+        (root / "index.html").write_text(
+            f"""<html lang="en"><body><h1>Shop</h1>
+<div class="cookiealert" id="b" style="position:fixed;bottom:0;left:0;right:0;height:200px;{hidden}"><p class="cookie-text">We use cookies. <a href="#more">More</a></p>
+<button id="n">Reject all</button> <button>Allow all</button></div>
+<script>const b=document.getElementById('b'), show=()=>{{b.style.transform='none';b.style.opacity=1}};
+if(!document.cookie.includes('choice')) show();
+document.getElementById('n').onclick=()=>{{document.cookie='choice=none;path=/';b.style.cssText+=';{hidden}'}};</script></body></html>"""
+        )
+        j = scan_website(local(root, tracker=False).url)["website"]["observations"]["journeys"]["reject"]
+        assert j["state"] == "completed" and j["persisted"] is True, (hidden, j)

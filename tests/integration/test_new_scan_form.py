@@ -53,7 +53,8 @@ def test_plans_and_form_show_time_never_page_file_or_value_counts(app):
         "Scan depth",
     ):
         assert gone not in html, gone
-    assert "About 30 seconds" in html and "Up to 2 minutes" in html
+    assert "About 30 seconds" in html and "Usually 1 to 2 minutes, up to 5" in html  # website
+    assert "Up to 2 minutes" in html  # code
     assert re.search(r"<b data-label>Quick</b>", html) and re.search(r"<b data-label>In-depth</b>", html)
     assert not re.search(r"<b data-label>Standard</b>", html)  # Standard is not offered for website or code
 

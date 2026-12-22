@@ -2,7 +2,7 @@
 
 ## v3: two-minute scans
 
-**Targets:** a Quick website or code scan finishes within 45 seconds and an In-depth scan within 2 minutes, wall time from start to saved report. `tests/e2e/test_scan_budgets.py` (marked slow, local fixtures only) fails if either budget is broken.
+**Targets:** a Quick website or code scan finishes within 45 seconds and an In-depth scan within 2 minutes, wall time from start to saved report. Since 22 Dec 2026 an In-depth website scan of a large or slow site goes on until its 50 pages are read, at most 5 minutes: www.tarento.com took 73 seconds for 50 pages from a cloud machine, where 33 fitted before. `tests/e2e/test_scan_budgets.py` (marked slow, local fixtures only) fails if either budget is broken.
 
 **Hardware:** a Windows 11 laptop, Python 3.13, the pinned Chromium build, with antivirus scanning on. Each figure is one run. Public repositories were measured by hand, never in tests.
 

@@ -1,18 +1,18 @@
 # Scanner accuracy
 
-## Current results (22 December 2026, rule pack 1.12.0)
+## Current results (22 December 2026, rule pack 1.13.0)
 
 `python -m bench.accuracy --split all --modes quick,standard,deep` (run with `PYTHONPATH=src`, so the checkout and not
 an installed copy is measured): every split (tuning, held-out, real-world, identifiers) in all three modes.
 
 | Source | Cases | Found (TP) | False failures (FP) | Missed (FN) | False passes | Precision | Recall |
 |---|---|---|---|---|---|---|---|
-| Website | 696 | 144 | 0 | 24 | 0 | 100% | 85.7% |
+| Website | 816 | 144 | 0 | 24 | 0 | 100% | 85.7% |
 | Repository | 516 | 123 | 0 | 3 | 0 | 100% | 97.6% |
 | Database | 606 | 114 | 0 | 57 | 0 | 100% | 66.7% |
-| **All** | **1,818** | **381** | **0** | **84** | **0** | **100%** | **81.9%** |
+| **All** | **1,938** | **381** | **0** | **84** | **0** | **100%** | **81.9%** |
 
-Per mode: Standard and Deep find 146 of 155 (94.2%), Quick 89 of 155 (57.4%). Before 82 new cases were added
+Per mode: Standard and Deep find 146 of 155 (94.2%), Quick 89 of 155 (57.4%). Before 122 new cases were added
 (rule pack 1.11.0) it was 129 of 138 (93.5%) and 89 of 138: the older cases give the same results as before. The overall
 figure moved from 83.8% to 81.9% only because the 17 new problems need values, and Quick reads none.
 

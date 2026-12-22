@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS scans(
 CREATE INDEX IF NOT EXISTS scans_target ON scans(repo_url, site_url, created_at);
 CREATE TABLE IF NOT EXISTS row_locators(
   scan_id TEXT PRIMARY KEY, target TEXT, created_at REAL, expires_at REAL, sealed TEXT);
+CREATE TABLE IF NOT EXISTS page_pictures(
+  scan_id TEXT, key TEXT, target TEXT, page TEXT, jpeg BLOB, created_at REAL, PRIMARY KEY(scan_id, key));
 CREATE TABLE IF NOT EXISTS profile(
   key TEXT PRIMARY KEY, value TEXT, note TEXT, updated_by TEXT, updated_at REAL);
 CREATE TABLE IF NOT EXISTS evidence(
@@ -118,6 +120,7 @@ def db():
             "scan_mode",
             "live",
             "shared_viewers",
+            "left_out",
             "matched_source",
         ):
             if c not in scols:  # run history (RBAC phase 2, BR-25)
@@ -172,6 +175,7 @@ def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
             "idem",
             "scan_mode",
             "matched_source",
+            "left_out",
         )
     }
     cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
@@ -281,6 +285,57 @@ def locators_wanted(scan: dict | None) -> bool:
     return (
         locators_on() and s.get("scan_mode") == "deep" and s.get("scan_type") != "public" and bool(s.get("source_id"))
     )
+
+
+# ---------------------------------------------------------------- pictures of public pages, for a website finding
+PICTURES_KEPT = 3  # scans of the same website that keep their pictures
+
+
+def pictures_on() -> bool:
+    """Pictures of public pages are kept unless DPDP_PAGE_PICTURES=0."""
+    import os
+
+    return os.environ.get("DPDP_PAGE_PICTURES", "1") != "0"
+
+
+def pictures_purge():
+    """Delete every picture when the feature is switched off."""
+    if not pictures_on():
+        _exec("DELETE FROM page_pictures", ())
+
+
+def pictures_save(scan_id: str, items: list[dict]):
+    """Keep the pictures of one website scan; the oldest scans of the same website give theirs up."""
+    pictures_purge()
+    row = get_scan(scan_id)
+    if not row or not items or not pictures_on():
+        return
+    target = row.get("site_url") or ""
+    for x in items[:12]:
+        _exec(
+            "INSERT OR REPLACE INTO page_pictures VALUES(?,?,?,?,?,?)",
+            (scan_id, x["key"], target, x["page"], x["jpeg"], time.time()),
+        )
+    _exec(
+        "DELETE FROM page_pictures WHERE target=? AND scan_id NOT IN "
+        "(SELECT scan_id FROM page_pictures WHERE target=? GROUP BY scan_id ORDER BY MAX(created_at) DESC LIMIT ?)",
+        (target, target, PICTURES_KEPT),
+    )
+
+
+def pictures_list(scan_id: str) -> dict[str, str]:
+    """{key: page address} of the pictures kept for a scan."""
+    pictures_purge()
+    return {
+        r["key"]: r["page"] for r in db().execute("SELECT key, page FROM page_pictures WHERE scan_id=?", (scan_id,))
+    }
+
+
+def picture_get(scan_id: str, key: str) -> bytes | None:
+    """One picture as JPEG, or None."""
+    pictures_purge()
+    r = db().execute("SELECT jpeg FROM page_pictures WHERE scan_id=? AND key=?", (scan_id, key)).fetchone()
+    return r["jpeg"] if r else None
 
 
 def locators_purge():

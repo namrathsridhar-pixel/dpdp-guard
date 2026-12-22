@@ -65,6 +65,8 @@ $env:DPDP_DEMO_SITE = "1"
 $env:DPDP_LOCAL_LOGIN = "1"
 $env:DPDP_DB_ALLOWED_HOSTS = "127.0.0.1"
 $env:DPDP_DEMO_ROLES = "1"
+# "Load demo" on the Database tab starts a private demo server with these programs; it never touches your own data folder
+if (Test-Path (Join-Path $PgHome "bin\initdb.exe")) { $env:DPDP_DEMO_PG_HOME = $PgHome }
 if ($Reset) {
     if ($SkipWebsite) {
         Step "Loading fresh demo data without the website history (under a minute)"
