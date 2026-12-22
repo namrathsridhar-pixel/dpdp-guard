@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 
 from .. import rulepack
 from ..points import digest
+from . import notice_language as said
 
 OUTCOMES = ["Passed", "Failed", "Needs Review", "Not Applicable", "Not Tested", "Error", "Informational"]
 PRECEDENCE = ["Failed", "Error", "Not Tested", "Needs Review", "Passed"]
@@ -93,44 +94,17 @@ def validate(inst: dict) -> dict:
     return inst
 
 
-# Applied to the original sentence before looking for evidence of a right, route or purpose.
-_NEGATIVE = re.compile(
-    r"\b(?:no|not|never|cannot|can['’]t|won['’]t|don['’]t|doesn['’]t|refus\w*|denied|"
-    r"waiv\w*|forfeit\w*|give up|coming soon|under construction|planned|unavailable|"
-    r"will be available|continue to use|in person|notaris\w*|notariz\w*)\b|नहीं|जल्द ही|ಇಲ್ಲ",
-    re.I,
-)
-_IRRELEVANT = re.compile(
-    r"\b(?:vendors? may access|domain name|pan india|bank branch name|company name|file name|product name|email provider|"
-    r"service provider may|award|sales|parcel|late delivery|order form|form of|theme|job application)\b",
-    re.I,
-)
-_SENTENCE = r"(?<=[.!?।])\s+|\n+"
-
-
-def _negative(text):
-    return bool(
-        _NEGATIVE.search(
-            re.sub(r"\b(?:not satisfied|not happy|no later than|not more than|do not hesitate)\b", "", text, flags=re.I)
-        )
-    )
-
-
-def _affirmative(text):
-    return bool(text.strip()) and not _negative(text) and not _IRRELEVANT.search(text)
-
-
-def _same_owner(host, owner):
-    host = (host or "").lower().rstrip(".")
-    owner = (owner or "").lower().removeprefix("www.").rstrip(".")
-    return bool(owner and (host == owner or host.endswith("." + owner)))
+# Checks of this scanner that the rule pack does not have yet; they run as soon as it does.
+PENDING_RULES = ("WEB-CON-009", "WEB-CON-010")
 
 
 class _Eval:
     def __init__(self, obs: dict):
         self.obs, self.c = obs, _cfg()
         self.version = rulepack.load()["version"]
-        self.out: dict[str, list] = {r: [] for r in WEB_RULES}
+        self.owner = urlsplit(obs.get("start", {}).get("url", "")).hostname or ""
+        known = rulepack.load()["rules"]
+        self.out: dict[str, list] = {r: [] for r in (*WEB_RULES, *(p for p in PENDING_RULES if p in known))}
 
     def add(
         self,
@@ -177,26 +151,18 @@ class _Eval:
         return re.search(r"(?<![\w])" + re.escape(phr) + r"(?![\w])", text) is not None
 
     def find(self, phrases, text, regex=False):
-        """First sentence containing a phrase (word boundaries), else None."""
-        for s in re.split(r"(?<=[.!?।])\s+|\n+", text or ""):
-            low = s.lower()
-            if _affirmative(s) and any((re.search(p, low) if regex else self._has(p, low)) for p in phrases):
-                return s.strip()
-        return None
+        """First sentence containing a phrase (word boundaries), else None. What the sentence says about it is not judged."""
+        return next((s for s in said.sentences(text) if said.match(s, phrases, regex)), None)
 
     def find_all(self, phrases, text, regex=False):
-        """Every sentence containing a phrase, in order."""
-        return [
-            s.strip()
-            for s in re.split(r"(?<=[.!?।])\s+|\n+", text or "")
-            if _affirmative(s) and any((re.search(p, s.lower()) if regex else self._has(p, s.lower())) for p in phrases)
-        ]
+        """Every sentence that gives what the phrase names, in order. A refusal or "coming soon" is left out."""
+        return [s for s, given in said.statements(text, phrases, regex) if given]
 
-    def with_route(self, sentences, text):
+    def with_route(self, sentences, text, url=""):
         """(sentence, route): the first statement with a usable route near it, else the first statement and None.
         A heading that names the right or the role comes before the sentence that says how to use it."""
         for s in sentences:
-            route = self.route_near(s, text)
+            route = self.route_near(s, text, url)
             if route:
                 return s, route
         return (sentences[0], None) if sentences else (None, None)
@@ -206,144 +172,51 @@ class _Eval:
         own data in one sentence. A sentence that denies the right is never counted."""
         c = self.c
         out = self.find_all([*c["rights"][right], *c["rights_heading"].get(right, [])], text)
-        for s in re.split(r"(?<=[.!?।])\s+|\n+", text or ""):
+        for s in said.sentences(text):
             low = s.lower()
-            if all(re.search(p, low) for p in (c["rights_entitlement"], c["rights_action"][right], c["rights_object"])):
-                out.append(s.strip())
-        return [
-            s
-            for s in dict.fromkeys(out)
-            if _affirmative(s)
-            and not re.search(c["rights_denied"], s.lower())
-            and not re.search(r"\b(?:staff|vendor|supplier|employees?|partners?|we|they)\s+(?:may|can|will)\b", s, re.I)
-        ]
+            action = re.search(c["rights_action"][right], low)
+            if action and re.search(c["rights_entitlement"], low) and re.search(c["rights_object"], low):
+                if not said.refused(s, action.start(), action.end()):
+                    out.append(s)
+        words = [*c["rights"][right], *c["rights_heading"].get(right, [])]
+        theirs = lambda s: (
+            (m := said.match(s, words) or re.search(c["rights_action"][right], s.lower()))
+            and (said.by_someone_else(s, m.start()))
+        )
+        return [s for s in dict.fromkeys(out) if not theirs(s) and not re.search(c["rights_denied"], s.lower())]
 
-    def _route(self, window, *, board=False):
-        """Only accept destinations in scope. Never follow, submit or store a contact."""
-        owner = urlsplit(self.obs.get("start", {}).get("url", "")).hostname
-        for token in re.findall(r"https?://[^\s<>()]+|[\w.+-]+@[\w.-]+\.[\w-]+", window, re.I):
-            if "://" in token:
-                try:
-                    parsed = urlsplit(token.rstrip(".,;:।"))
-                    if parsed.username or parsed.password:
-                        continue
-                    host = parsed.hostname
-                except ValueError:
-                    continue
-                if board and _same_owner(host, "dpb.gov.in"):
-                    return "Board link"
-                if (
-                    not board
-                    and _same_owner(host, owner)
-                    and parsed.path.strip("/")
-                    and not re.search(r"\.(?:jpg|css|js|png)$", parsed.path)
-                ):
-                    return "site link"
-            elif not board and _same_owner(token.rsplit("@", 1)[-1], owner):
-                return "organisation address"
-        if board:
-            return None
-        if re.search(r"\b(?:call|phone|tel|helpline|contact)\b", window, re.I) and re.search(
-            r"(?<!\d)\+?\d(?:[ -]?\d){9,12}(?!\d)", window
-        ):
-            return "published telephone contact"
-        for path in re.findall(r"(?<![\w/])/(?!/)[\w./-]+", window):
-            if re.search(r"privacy|account|settings|request|rights|contact|complaint", path, re.I) and ".." not in path:
-                return "published site path"
-        return None
-
-    def request_contact(self, text):
-        for s in re.split(_SENTENCE, text):
+    def request_contact(self, text, url=""):
+        """A contact the notice gives for any request about personal data: an address, page or number in a sentence that is
+        about personal data and invites the person to write."""
+        for s in said.sentences(text):
+            about = re.search(self.c["request_contact"], s, re.I)
             if (
-                _affirmative(s)
-                and re.search(self.c["request_contact"], s, re.I)
+                about
                 and re.search(self.c["request_intent"], s, re.I)
+                and not said.refused(s, about.start(), about.end())
             ):
-                if route := self._route(s):
+                if route := said.way_to_act(s, self.owner, said.links_of(url, self.pages())):
                     return route
         return None
 
-    def _window(self, sentence, text):
-        i = text.find(sentence)
-        after = text[i + len(sentence) : i + len(sentence) + 300].strip() if i >= 0 else ""
-        following = re.split(_SENTENCE, after, maxsplit=1)[0]
+    def route_near(self, sentence, text, url=""):
+        """A real way to act in the sentence or the one after it."""
         return (
-            sentence
-            + " "
-            + (
-                following
-                if _affirmative(following)
-                and re.match(
-                    r"(?:contact|write|e-?mail|visit|call|send|submit|we (?:respond|answer|resolve)|response|within|https?://|[\w.+-]+@)",
-                    following,
-                    re.I,
-                )
-                else ""
-            )
+            said.way_to_act(said.around(sentence, text), self.owner, said.links_of(url, self.pages()))
+            if sentence
+            else None
         )
-
-    def route_near(self, sentence, text):
-        if not sentence or not _affirmative(sentence):
-            return None
-        return self._route(self._window(sentence, text))
 
     # ---------- inputs ----------
     def notices(self):
-        owner = urlsplit(self.obs.get("start", {}).get("url", "")).hostname
+        """The notices of this organisation that were read. Another company's policy, linked from a form, is not one."""
         return [
             n
             for n in self.obs.get("notice_docs", [])
             if n.get("inspected")
             and (n.get("text") or "").strip()
-            and _same_owner(urlsplit(n.get("url", "")).hostname, owner)
+            and (not self.owner or said.is_own(urlsplit(n.get("url", "")).hostname or "", self.owner))
         ]
-
-    def disclosure(self, text):
-        """A collection label, a title or a consent checkbox alone is not a disclosure."""
-        for sentence in re.split(_SENTENCE, text):
-            if not _affirmative(sentence):
-                continue
-            data = re.search(
-                r"\b(?:personal (?:data|information)|your (?:information|data|details|name)|email|phone|mobile|address|cookies?|identifiers?)\b|ईमेल|डेटा|मोबाइल|ಹೆಸರು|ಮಾಹಿತಿ",
-                sentence,
-                re.I,
-            )
-            use = re.search(
-                r"\b(?:we |our (?:site|company) |app |platform )?(?:collect(?:ed|s)?|use[ds]?|process(?:es|ed)?|retain(?:s|ed)?|share[ds]?|store[ds]?|protect(?:s|ed)?)\b|के लिए|ಬಳಸ",
-                sentence,
-                re.I,
-            )
-            purpose = re.search(
-                r"\b(?:to (?:deliver|send|process|provide|contact|verify|create|manage|fulfil|protect|improve|confirm|register|complete|authenticate|prevent)\w*|for (?:the purpose of |your |our )?[a-z-]{3,}|so (?:that )?we can|when you (?:sign|create|register))\b|के लिए|ಗಾಗಿ",
-                sentence,
-                re.I,
-            )
-            if len(sentence.strip()) >= 24 and data and use and purpose:
-                return True
-        return False
-
-    def _language_supported(self, text, lang):
-        if not self.disclosure(text):
-            return False
-        if lang == "en":
-            words = re.findall("[a-z]+", text.lower())
-            common = set(self.c["english_words"]) | {"we", "our", "your", "you", "use", "collect", "send", "is", "to"}
-            return len(words) >= 5 and sum(w in common for w in words) * 6 >= len(words)
-        ranges = {
-            "hi": 0x900,
-            "mr": 0x900,
-            "ta": 0xB80,
-            "te": 0xC00,
-            "kn": 0xC80,
-            "ml": 0xD00,
-            "bn": 0x980,
-            "as": 0x980,
-            "gu": 0xA80,
-            "pa": 0xA00,
-            "or": 0xB00,
-        }
-        block = ranges.get(lang)
-        return bool(block and sum(block <= ord(ch) < block + 128 for ch in text) >= 10)
 
     def full_notice(self):
         """A linked notice page that was fully read in a language we can analyse: absence there is meaningful."""
@@ -356,11 +229,25 @@ class _Eval:
         return None
 
     def notice_text_rule(
-        self, rid, phrases, generic, *, need_route=True, regex=False, fail=True, expected="", label=""
+        self,
+        rid,
+        phrases,
+        generic,
+        *,
+        need_route=True,
+        regex=False,
+        fail=True,
+        expected="",
+        label="",
+        max_days=0,
+        easy=False,
     ):
         """Shared logic for notice statements: explicit statement + route passes; generic wording needs review;
-        a phrase search cannot prove absence."""
+        a phrase search cannot prove absence. A refusal anywhere in the notice outweighs a promise elsewhere.
+
+        max_days: the longest reply time the notice may state. easy: acting must not need a visit or a notary."""
         docs = self.notices()
+        hard = (lambda s: said.hard_to_do(s)) if easy else (lambda s: False)
         if not docs:
             cand = [n for n in self.obs.get("notice_docs", []) if not n.get("inspected")]
             if cand:
@@ -389,32 +276,37 @@ class _Eval:
                 )
             return
         for n in docs:
-            for sentence in re.split(_SENTENCE, n["text"]):
-                if _negative(sentence) and any(self._has(p, sentence.lower()) for p in phrases):
-                    self.add(
-                        rid,
-                        "Needs Review",
-                        "denied_or_unavailable",
-                        expected,
-                        f"{label} wording appears to restrict or defer the action. Confirm that it is available.",
-                        page=n["url"],
-                        component=f"notice:{n['kind']}",
-                        confidence="Medium",
-                        evidence=[excerpt(sentence)],
-                    )
-                    return
+            against = [s for s, given in said.statements(n["text"], phrases, regex) if not given or hard(s)]
+            if against:
+                refused = not hard(against[0])
+                self.add(
+                    rid,
+                    "Needs Review",
+                    "denied_or_unavailable" if refused else "harder_than_consent",
+                    expected,
+                    f"{label}: the notice refuses it, limits it or says it comes later"
+                    if refused
+                    else f"{label}: it takes a visit or paper, while consent takes a click (Rule 3(c)(i))",
+                    page=n["url"],
+                    component=f"notice:{n['kind']}",
+                    confidence="Medium",
+                    evidence=[excerpt(against[0])],
+                )
+                return
         for n in docs:
-            s, route = self.with_route(self.find_all(phrases, n["text"], regex), n["text"])
+            s, route = self.with_route(self.find_all(phrases, n["text"], regex), n["text"], n["url"])
             if s:
-                if rid == "WEB-GRV-001":
-                    days = re.findall(r"\b(\d{1,5})\s*(?:calendar\s+)?days?\b", self._window(s, n["text"]), re.I)
-                    if not days or not all(0 < int(d) <= 90 for d in days):
+                if max_days:
+                    days = said.reply_days(n["text"], phrases)
+                    if not days or max(days) > max_days or min(days) <= 0:
                         self.add(
                             rid,
                             "Needs Review",
-                            "grievance_period_unverified",
+                            "reply_time_too_long" if days else "no_reply_time",
                             expected,
-                            "The grievance wording does not establish a response period of 1 to 90 days.",
+                            f"The notice gives a reply time of {max(days):g} days; the longest allowed is {max_days}"
+                            if days
+                            else f"The notice does not say how fast a grievance is answered (at most {max_days} days, Rule 14(3))",
                             page=n["url"],
                             component=f"notice:{n['kind']}",
                             evidence=[excerpt(s)],
@@ -491,7 +383,7 @@ class _Eval:
     def run(self):
         st = self.obs.get("start", {})
         if not st.get("ok") or not self.pages():
-            for rid in WEB_RULES:
+            for rid in self.out:
                 self.add(
                     rid,
                     "Error",
@@ -523,7 +415,56 @@ class _Eval:
         self.not013()
         self.not014()
         self.inv001()
+        self.terms(
+            "WEB-CON-009",
+            said.consent_by_use,
+            "Consent needs a clear action of its own (s.6(1))",
+            "The site takes a visit or use as consent to the use of personal data",
+        )
+        self.terms(
+            "WEB-CON-010",
+            said.right_given_up,
+            "No term takes away a right under the Act (s.6(2))",
+            "A term seems to make people give up a right under the Act; such a term has no effect",
+        )
         return self.out
+
+    def terms(self, rid, look, exp, found):
+        """A sentence on any page that was read. Always for a person to judge: the words can stand in a quotation."""
+        if rid not in self.out:
+            return
+        read = [(p["url"], p.get("text") or "") for p in self.pages()]
+        read += [(n["url"], n["text"]) for n in self.notices()]
+        hits = {url: s for url, text in reversed(read) if (s := look(text))}
+        for url, s in list(hits.items())[:5]:
+            self.add(
+                rid,
+                "Needs Review",
+                "sentence_found",
+                exp,
+                found,
+                page=url,
+                component="page text",
+                confidence="Medium",
+                evidence=[excerpt(s)],
+            )
+        if hits:
+            return
+        scope = self.obs.get("scope") or {}
+        n, whole = len(self.pages()), not (scope.get("omitted") or scope.get("failed") or scope.get("beyond_depth"))
+        if whole and any(text for _, text in read):
+            text = f"No such sentence on the {n} page(s) of this site"
+            self.add(rid, "Passed", "all_pages_read", exp, text, component="page text", evidence=[f"{n} page(s) read"])
+        else:
+            self.add(
+                rid,
+                "Not Tested",
+                "part_of_site_read",
+                exp,
+                f"No such sentence on the {n} page(s) that were read; other pages were not",
+                component="page text",
+                confidence="Low",
+            )
 
     def pages(self):
         return [p for p in self.obs.get("pages", []) if p.get("ok")]
@@ -645,7 +586,7 @@ class _Eval:
 
     def not001(self):
         rid, exp = "WEB-NOT-001", "A reachable notice or a visible inline disclosure"
-        docs = [n for n in self.notices() if self.disclosure(n["text"])]
+        docs = [n for n in self.notices() if said.says_what_and_why(n["text"])]
         all_docs = self.obs.get("notice_docs", [])
         if docs:
             for n in docs[:3]:
@@ -719,10 +660,10 @@ class _Eval:
         if docs:
             found = None
             for n in docs:
-                for s in re.split(r"(?<=[.!?।])\s+|\n+", n["text"]):
-                    low = s.lower()
+                for s in said.sentences(n["text"]):
+                    low = said.without_lookalikes(s).lower()
                     if (
-                        self.disclosure(s)
+                        said.says_what_and_why(s)
                         and any(self._has(t, low) for t in cat_terms)
                         and any(self._has(p, low) for p in c["purpose_connectors"])
                     ):
@@ -850,7 +791,7 @@ class _Eval:
                         continue
                     hit = gen = None
                     for n in docs:
-                        hit = hit or self.find(c["category_terms"].get(cat, []), n["text"])
+                        hit = hit or said.names(n["text"], c["category_terms"].get(cat, []))
                         gen = gen or self.find(c["generic_category_terms"], n["text"])
                     if hit:
                         self.add(
@@ -862,7 +803,7 @@ class _Eval:
                             page=p["url"],
                             component=comp,
                             journey="form-notice",
-                            evidence=[excerpt(hit)],
+                            evidence=[f"'{cat}' is named in the notice"],
                         )
                     elif gen:
                         self.add(
@@ -898,6 +839,7 @@ class _Eval:
             c["withdrawal_generic"],
             expected="A withdrawal instruction with an identifiable route",
             label="Withdrawal instruction",
+            easy=True,
         )
         self.rights()
         self.board()
@@ -912,8 +854,9 @@ class _Eval:
             "WEB-GRV-001",
             c["grievance"],
             c["grievance_generic"],
-            expected="Grievance instructions with a contact or submission route",
+            expected="Grievance instructions with a contact or submission route, and a reply within 90 days",
             label="Grievance route",
+            max_days=90,
         )
         self.notice_text_rule(
             "WEB-DPR-004",
@@ -1014,11 +957,11 @@ class _Eval:
             return self.notice_text_rule(rid, [], [], expected=exp, label="Rights statement")
         any_found = False
         for right, phrases in c["rights"].items():
-            hits = [(n, *self.with_route(self.right_sentences(right, n["text"]), n["text"])) for n in docs]
+            hits = [(n, *self.with_route(self.right_sentences(right, n["text"]), n["text"], n["url"])) for n in docs]
             hit = next((h for h in hits if h[2]), None) or next((h for h in hits if h[1]), None)
             if hit:
                 any_found = True
-                route = hit[2] or self.request_contact(hit[0]["text"])
+                route = hit[2] or self.request_contact(hit[0]["text"], hit[0]["url"])
                 if route:
                     self.add(
                         rid,
@@ -1081,18 +1024,13 @@ class _Eval:
         rid, c = "WEB-NOT-005", self.c
         exp = "Instructions to complain to the Data Protection Board with a usable route"
         docs = self.notices()
-        hit = next(
-            ((n, self.find(c["board_route"], n["text"])) for n in docs if self.find(c["board_route"], n["text"])), None
-        )
-        named = next(((n, self.find(c["board"], n["text"])) for n in docs if self.find(c["board"], n["text"])), None)
-        if (
-            hit
-            and named
-            and hit[0] is named[0]
-            and self.find(c["board"], hit[1])
-            and re.search(r"complain|approach|escalate|शिकायत", hit[1], re.I)
-            and self._route(self._window(hit[1], hit[0]["text"]), board=True)
-        ):
+        hit = named = None
+        for n in docs:
+            for s, given in said.statements(n["text"], c["board"]):
+                named = named or (n, s)
+                if given and re.search(c["board_complaint"], s, re.I) and said.board_link(said.around(s, n["text"])):
+                    hit = hit or (n, s)
+        if hit:
             self.add(
                 rid,
                 "Passed",
@@ -1109,7 +1047,7 @@ class _Eval:
                 "Needs Review",
                 "board_named_only",
                 exp,
-                "The Board is named, without complaint instructions",
+                "The Board is named, but there is no link where people can complain (Rule 3(c)(iii))",
                 page=named[0]["url"],
                 component=f"notice:{named[0]['kind']}",
                 evidence=[excerpt(named[1])],
@@ -1135,9 +1073,23 @@ class _Eval:
                 confidence="Low",
                 limitation="Depends on WEB-NOT-001",
             )
+        docs = [n for n in docs if said.says_what_and_why(n["text"])] or docs[:1]
+        if not said.says_what_and_why(docs[0]["text"]):
+            return self.add(
+                rid,
+                "Needs Review",
+                "no_real_notice",
+                exp,
+                "The text found does not say which data is used and why, so there is no notice whose language can be judged",
+                page=docs[0]["url"],
+                component=f"notice:{docs[0]['kind']}",
+                confidence="Medium",
+                evidence=[excerpt(docs[0]["text"])],
+                limitation="Depends on WEB-NOT-001",
+            )
         n = docs[0]
         lang = (n.get("lang") or "").lower()
-        if not lang and self.reads_as_english(n["text"]) and self.disclosure(n["text"]):
+        if not lang and self.reads_as_english(n["text"]) and said.is_written_in(n["text"], "en"):
             return self.add(
                 rid,
                 "Passed",
@@ -1149,7 +1101,7 @@ class _Eval:
                 evidence=[f"English text ({len(n['text'])} characters)"],
                 limitation="Add lang to the page so assistive tools read it correctly",
             )
-        if lang and lang.split("-")[0] in langs and self._language_supported(n["text"], lang.split("-")[0]):
+        if lang and lang.split("-")[0] in langs and said.is_written_in(n["text"], lang):
             self.add(
                 rid,
                 "Passed",
@@ -1168,7 +1120,7 @@ class _Eval:
                 exp,
                 "No language declared on the notice"
                 if not lang
-                else "The declared language could not be verified against the notice text",
+                else f"The page says its language is '{lang}', but the notice text does not read like it",
                 page=n["url"],
                 component=f"notice:{n['kind']}",
                 evidence=[f"lang={lang or 'none'}"],
@@ -1226,13 +1178,23 @@ class _Eval:
         )
 
     def cookie_review(self, rid, j, journey, exp):
-        count = sum(c.get("category") in ("known_tracker", "third_party") for c in j.get("cookies", []))
+        """Something that may track people is there, and the scan cannot tell what it does."""
+        count = sum(c.get("category") in ("known_tracker", "third_party") for c in j.get("cookies") or [])
+        hosts = len({*(j.get("third_party_hosts") or []), *(x.get("host") for x in self.services(j))})
         self.add(
             rid,
             "Needs Review",
             "tracking_unresolved",
             exp,
-            f"{count} tracker or third-party cookies were visible. Verify cookie use and unclassified requests.",
+            "; ".join(
+                part
+                for part in (
+                    f"{count} tracker or third-party cookies are set" if count else "",
+                    f"requests go to {hosts} other compan{'y' if hosts == 1 else 'ies'}" if hosts else "",
+                )
+                if part
+            )
+            + ". The scan cannot tell what they are used for",
             component="network",
             journey=journey,
             confidence="Medium",
@@ -1967,6 +1929,17 @@ class _Eval:
                 limitation="Only the observed journeys were watched",
             )
 
+    def is_own_page(self, page, link):
+        """True when a link on a page stays with this organisation."""
+        target = urlsplit(urljoin(page["url"], str(link.get("href") or "")))
+        return said.is_own(target.hostname or "", self.owner)
+
+    def covers(self, form, texts):
+        """True when a text beside the form says why it is needed, for every kind of data the form asks for."""
+        good = [x for x in texts if said.says_what_and_why(x)]
+        kinds = {f["category"] for f in form["fields"]}
+        return bool(good) and all(any(said.names(x, self.c["category_terms"].get(k, [])) for x in good) for k in kinds)
+
     def not013(self):
         """s.5(1): the notice accompanies or precedes a request for personal data, on every form page."""
         rid = "WEB-NOT-013"
@@ -1993,12 +1966,10 @@ class _Eval:
                 if isinstance(p.get("links"), list)
                 else []
             )
-            docs = [n for n in self.notices() if self.disclosure(n["text"])]
-            targets = {n["url"].split("#")[0] for n in docs if n["kind"] == "linked"}
-            links = [l for l in links if urljoin(p["url"], l.get("href", "")).split("#")[0] in targets]
-            inline = any(self.disclosure(t) for t in p.get("inline_notices") or []) or all(
-                self.disclosure(f.get("notice") or "") for f in p["forms"] if f.get("fields")
-            )
+            docs = [n for n in self.notices() if said.says_what_and_why(n["text"])]
+            links = [l for l in links if self.is_own_page(p, l)] if any(n["kind"] == "linked" for n in docs) else []
+            shown = p.get("inline_notices") or []
+            inline = all(self.covers(f, [f.get("notice") or "", *shown]) for f in p["forms"] if f.get("fields"))
             if links or inline:
                 self.add(
                     rid,

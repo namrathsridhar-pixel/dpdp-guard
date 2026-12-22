@@ -49,7 +49,6 @@ CONTACT = " Write to privacy@acme.example."
         ),
         ("NOT-005", "You agree not to file a complaint with the Data Protection Board of India."),
         ("DPO-001", "We have not appointed a Data Protection Officer."),
-        ("DPO-001", "Our Data Protection Officer reports in the form of a yearly paper."),
         ("GRV-001", "We answer each grievance within 200 days."),
         ("GRV-001", "We answer each grievance as soon as we can."),
         ("GRV-001", "We do not run a grievance process."),
@@ -65,6 +64,12 @@ def test_denial_or_unrelated_statement(rid, text):
     group = result(site(text + CONTACT), rid)
     assert not [i for i in group["instances"] if i["outcome"] == "Passed"]
     assert group["summary"]["outcome"] in {"Needs Review", "Not Tested", "Informational"}
+
+
+def test_a_word_is_not_a_contact():
+    assert (
+        outcome(site("Our Data Protection Officer reports in the form of a yearly paper."), "DPO-001") == "Needs Review"
+    )
 
 
 @pytest.mark.parametrize(

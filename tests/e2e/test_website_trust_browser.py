@@ -86,7 +86,9 @@ def test_local_refusal_controls(text):
     assert text in rulepack.load()["website_v1"]["reject_labels"]
 
 
-@pytest.mark.parametrize("script,label", [(website.CLICK_IN_BANNER_JS, "reject"), (website.CLICK_BUTTON_JS, "save")],ids=["banner","save"])
+@pytest.mark.parametrize(
+    "script,label", [(website.CLICK_IN_BANNER_JS, "reject"), (website.CLICK_BUTTON_JS, "save")], ids=["banner", "save"]
+)
 @pytest.mark.parametrize(
     "button",
     ["<button>{}</button>", '<input type="submit" value="{}">', '<button form="order" type="submit">{}</button>'],

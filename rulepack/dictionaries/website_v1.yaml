@@ -70,16 +70,14 @@ open_ended_data: ['\bexamples? of\b[^.]{0,40}\b(data|information)\b[^.]{0,40}\b(
 cookie_lifetime: '\bcookies?\b[^.]{0,160}\b(\d+\s*(minutes?|hours?|days?|months?|years?)|session ends|close your browser|expires?)\b'
 english_words: ['the', 'and', 'of', 'to', 'your', 'we', 'you', 'for', 'in', 'is', 'our', 'that', 'this', 'or', 'with']
 board: ['डेटा संरक्षण बोर्ड', 'data protection board']
-board_route: ['बोर्ड को शिकायत', 'complain to the data protection board', 'complaint with the data protection board', 'approach the data protection board',
-              'file a complaint', 'dpb.gov.in', 'register a complaint with the board']
+# A complaint to the Board, in the sentence that names it. The link must lead to a government site.
+board_complaint: '\b(?:complain\w*|approach|escalate\w*)\b|शिकायत'
 dpo_role: ['data protection officer', 'grievance officer', 'privacy officer', 'dpo', 'शिकायत अधिकारी']
 contact_generic: ['contact us', 'get in touch', 'reach us']
 grievance: ['grievance redressal', 'grievance officer', 'raise a grievance', 'submit a grievance', 'grievance', 'शिकायत']
 grievance_generic: ['complaint', 'complaints', 'feedback']
-nomination: ['नामित कर सकते हैं', 'nominate another individual', 'nominate another person', 'nominate someone', 'nominate a person', 'nominate an individual', 'right to nominate', 'nomination']
-nomination_generic: ['nominee']
-# A usable route near the statement: an e-mail address, a phone number, a link, or a named form or settings page.
-route_patterns: ['[\w.+-]+@[\w-]+\.[\w.]+', '\+?\d[\d -]{8,}\d', 'https?://\S+', '\bform\b', '\bsettings\b', '\bportal\b', '\bwrite to\b', '\bemail us\b', '\bclick\b']
+nomination: ['नामित कर सकते हैं', 'nominate another individual', 'nominate another person', 'nominate someone', 'nominate a person', 'nominate an individual', 'nominate one or more', 'right to nominate', 'right of nomination']
+nomination_generic: ['nominee', 'nomination']
 sharing: ['share your personal data', 'share your data', 'we share', 'partners', 'disclose your personal data', 'third parties', 'service providers', 'data processors', 'processors']
 retention_specific: ['\b\d+\s*(day|days|month|months|year|years)\b', 'until you withdraw', 'until your account is closed', 'as long as your account']
 retention_generic: ['retain', 'retention', 'how long', 'stored for']
@@ -168,3 +166,47 @@ security_headers:
   content-security-policy: []
   x-content-type-options: []
   x-frame-options: ['content-security-policy:frame-ancestors']   # supported equivalent
+
+# How a sentence of a notice is read (scanners/notice_language.py). Each entry is a list of patterns, matched without regard
+# to capital letters. Add words here, never in the code.
+notice_language:
+  # where one thought ends inside a sentence: "you may withdraw at any time, and this does not affect earlier use"
+  clause: [';', ':\s', ',\s*(?:and|but|or|so|then)?\s*(?=(?:you|we|this|it|they|please|our|the|that)\b)', '\s[–—-]\s',
+    '\b(?:but|however|although|though|unless|except|if|when|because|while|which|where|even)\b']
+  # words with "not" that refuse nothing
+  harmless_not: ['\bnot only\b', '\bdo not hesitate\b', '\bnot limited to\b', '\bno later than\b', '\bnot (?:more|later|less|longer) than\b',
+    '\bnot exceed\w*\b', '\bwhether or not\b', '\b(?:do|does|will) not charge\b', '\bno (?:charge|fee|cost)s?\b', '\bnot (?:satisfied|happy|resolved|answered|content)\b',
+    '\b(?:do|does|will) not affect\b', '\bnot (?:keep|retain|store|hold)\b[^.]{0,60}\b(?:longer|beyond|more) than\b',
+    '\bnot (?:share|disclose|sell|transfer)\b[^.]{0,80}\b(?:except|other than|unless|without)\b']
+  refused_before: ['\b(?:cannot|can ?not|can[''’]t|may not|must not|shall not|should not|do not|does not|don[''’]t|doesn[''’]t|did not|have not|has not|haven[''’]t|will not|won[''’]t|is not|are not|never|no longer|not able|unable|not entitled|not allowed|agree not to|no right|no (?:option|way|possibility)|refuses? (?:to|any|all|requests)|declines? to|waives? (?:any|all|your|the)|forfeits?|give up|surrender|instead of)\b[^.]{0,60}$']
+  refused_after: ['[^.;]{0,60}?\b(?:(?:not|never|no longer)\s+(?:yet\s+)?(?:be\s+)?(?:available|possible|accepted|permitted|allowed|provided|offered|honou?red|appointed|processed|considered|supported|relevant)|coming soon|under construction|refused|denied|rejected|declined|disabled|unavailable|planned|will (?:soon )?be (?:available|appointed|introduced|added)|has no say)\b']
+  used_anyway: ['\bcontinue to (?:use|process|keep|retain)\b(?!.*\b(?:law|legal|legally|required|obligat\w*)\b)[^.]{0,80}\b(?:after|despite|even)\b']
+  indian_not: ['नहीं', 'जल्द ही', 'ಇಲ್ಲ', 'இல்லை', 'முடியாது', 'లేదు', 'కాదు', 'নয়', 'নেই', 'नाही', 'નથી', 'ഇല്ല', 'ਨਹੀਂ', 'ନାହିଁ']
+  burden: ['\bin person\b', '\bnotar\w+', '\baffidavit\b', '\bstamp paper\b', '\bregistered post\b', '\bby courier\b', '\bvisit (?:our|the) (?:\w+ )?(?:office|branch)\b']
+  easier: ['\bor\b[^.]{0,60}\b(?:online|e-?mail|website|app|account|https?:)', '\b(?:online|e-?mail|website|app|account)\b[^.]{0,60}\bor\b']
+  other_actor: ['\b(?:we|they|vendors?|suppliers?|staff|employees?|partners?|providers?|processors?|authorities|third parties|affiliates|teams?)\b(?!.*\b(?:on|at|upon) (?:your )?request\b)[^.]{0,30}$']
+  person_asks: ['\b(?:asks?|request|require|right|entitled|want|instruct)\b']
+  # names of things that hold a word such as "name" or "address"
+  not_personal_data: ['\b(?:domain|brand|company|product|file|business|branch|trade|host|app|site|package|model|event) names?\b',
+    '\be-?mail (?:provider|client|server|service|template|software|system)s?\b', '\bpan[- ]india\b', '\b(?:under|above|over|below|of) the age of \w+\b', '\b(?:web|url) address(?:es)?\b']
+  data: ['\bpersonal (?:data|information|details)\b', '\byour (?:[\w,/&’''-]+ ){0,8}?(?:information|data|details|name|e-?mail|phone|mobile|numbers?|address|photo\w*|location|age|gender|documents?)\b',
+    '\be-?mail address(?:es)?\b', '\b(?:mobile|phone|telephone|contact) (?:numbers?|details)\b', '\bfull names?\b', '\bdates? of birth\b', '\bcookies?\b', '\b(?:device )?identifiers?\b', '\bip address(?:es)?\b',
+    'ईमेल', 'डेटा', 'मोबाइल', 'जानकारी', 'आपका नाम', 'माहिती', 'ಹೆಸರು', 'ಮಾಹಿತಿ', 'தரவு', 'தகவல்', 'மின்னஞ்சல்', 'డేటా', 'సమాచార', 'তথ্য', 'ইমেল', 'માહિતી', 'വിവര', 'ਜਾਣਕਾਰੀ', 'ତଥ୍ୟ']
+  use: ['\b(?:collect(?:s|ed)?|use[sd]?|using|process(?:es|ed)?|retain(?:s|ed)?|share[sd]?|store[sd]?|protect(?:s|ed)?|need|ask for|require|receive|gather)\b',
+    'उपयोग', 'इस्तेमाल', 'लेते हैं', 'एकत्र', 'वापर', 'ಬಳಸ', 'ಸಂಗ್ರಹ', 'பயன்படுத்த', 'சேகரி', 'ఉపయోగ', 'సేకరి', 'ব্যবহার', 'সংগ্রহ', 'ઉપયોગ', 'એકત્ર', 'ഉപയോഗ', 'ശേഖരി', 'ਵਰਤ', 'ବ୍ୟବହାର']
+  purpose: ['\bto (?!(?:the|a|an|our|your|you|us|this|that|any|third|these|those|other|such|each|it|its|them|their|me|my|be)\b)[a-z]{3,}',
+    '\bfor (?!(?:more|further|example|any|details|information|a|an|other|all|some|queries|questions|help|you|us|it|them|this|that)\b)[a-z-]{3,}', '\bso (?:that )?we can\b', '\bwhen you (?:sign|create|register|place|order|book|pay|apply)\b',
+    'के लिए', 'साठी', 'ಗಾಗಿ', 'ಲು\b', 'க்காக', 'కోసం', 'জন্য', 'માટે', 'വേണ്ടി', 'ਲਈ', 'ପାଇଁ']
+  same_data: ['(?:we|it|this|these|they|the (?:data|information|details)|(?:your|such) (?:data|information|details))\b']
+  invites: ['\b(?:contact|write|e-?mail|mail|visit|call|send|submit|reach|use|click|go to|log ?in|open)\b', 'https?:', '@', 'ईमेल', 'लिखें', 'संपर्क']
+  call: ['\b(?:call|phone|tel|telephone|helpline|contact|whatsapp|mobile|toll)\b', 'फ़ोन', 'फोन', 'कॉल', 'संपर्क']
+  reply: ['\b(?:respond|response|reply|replies|resolved?|resolution|redress|acknowledge|address(?:ed)?|answer(?:ed)?|get back|within)\b', 'जवाब', 'उत्तर', 'के भीतर']
+  # s.6(1): consent is a clear affirmative action. Visiting a site is not one.
+  consent_by_use: ['\bby (?:visiting|using|accessing|browsing|continuing|entering)\b[^.]{0,80}\b(?:you|user)\b(?:(?!\bnot\b)[^.]){0,40}\b(?:consent|agree|accept)\b[^.]{0,120}\b(?:privacy|personal|data|information|cookies?|collection|processing)\b',
+    '\b(?:use|usage) of (?:this|our|the) (?:web)?(?:site|app|platform|services?)\b[^.]{0,60}\b(?:constitutes?|signif\w+|means|implies|is deemed)\b[^.]{0,60}\b(?:consent|acceptance|agreement)\b']
+  # s.6(2): consent cannot take away a right under the Act.
+  right_given_up: ['\b(?:you|user|customer)\b(?:(?!\bnot\b)[^.]){0,30}\b(?:waives?|give up|forfeits?|surrenders?|renounces?|agree not to)\b[^.]{0,100}\b(?:complain\w*|data protection board|withdraw\w*|consent|erasure|delet\w+|personal data|do not disturb|dnd|ndnc)\b',
+    '\b(?:override|overrides|overriding)\b[^.]{0,60}\b(?:do not disturb|dnd|ndnc|do not call)\b', '\bconsent\b[^.]{0,40}\b(?:cannot be withdrawn|is irrevocable)\b', '\birrevocabl[ey]\b[^.]{0,60}\bconsent\b']
+  english: [the, and, of, to, your, we, you, for, in, is, our, that, this, or, with, a, are, by, on, use, collect, send, us, as, be, may, when]
+  scripts: {hi: 0x0900, mr: 0x0900, ne: 0x0900, sa: 0x0900, kok: 0x0900, doi: 0x0900, mai: 0x0900, brx: 0x0900, sd: 0x0600, ur: 0x0600, ks: 0x0600,
+    bn: 0x0980, as: 0x0980, mni: 0x0980, pa: 0x0A00, gu: 0x0A80, or: 0x0B00, ta: 0x0B80, te: 0x0C00, kn: 0x0C80, ml: 0x0D00, sat: 0x1C50}
