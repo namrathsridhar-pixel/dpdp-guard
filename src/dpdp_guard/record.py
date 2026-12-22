@@ -216,7 +216,7 @@ def seen_since(history: list[dict], scan_id: str) -> dict[str, dict]:
             "at": g["first"]["at"],
             "scans": g["scans"],
             "back": bool(g["times"]),
-            "new": g["first"] is upto[-1],
+            "new": len(upto) > 1 and g["first"] is upto[-1],  # the first scan has nothing to compare with
         }
         for g in gaps(upto)
         if g["status"] == "open" and g["last"] is upto[-1]

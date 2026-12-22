@@ -75,6 +75,7 @@ def test_changes_say_what_was_new_and_fixed_at_each_scan():
 def test_first_seen_is_told_as_it_was_known_at_that_scan():
     history = [scan(1, "fix"), scan(4, "fix"), scan(5, "pass"), scan(9, "fix")]
     assert record.seen_since(history, "s4")["DB-SEC-001"] == {"at": DAY, "scans": 2, "back": False, "new": False}
+    assert not record.seen_since(history, "s1")["DB-SEC-001"]["new"]  # nothing came before the first scan
     assert record.seen_since(history, "s9")["DB-SEC-001"]["back"] and record.seen_since(history, "s5") == {}
     assert record.seen_since(history, "unknown") == {}
 

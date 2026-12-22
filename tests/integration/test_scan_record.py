@@ -104,7 +104,8 @@ def test_the_report_says_when_a_gap_was_first_seen(three):
     )
     page = client.get("/scan/d2/finding/WEB-CON-001").text
     assert 'id="seen"' in page and "found in 2 scans since" in page
-    assert 'id="seen"' in client.get("/scan/d1/finding/WEB-CON-001").text
+    first = client.get("/scan/d1").text + client.get("/scan/d1/finding/WEB-CON-001").text
+    assert "First seen" in first and "New since the scan before" not in first and "in 1 scans" not in first
 
 
 def test_the_download_has_the_same_rows_and_is_audited(three, env):

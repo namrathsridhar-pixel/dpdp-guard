@@ -3,6 +3,47 @@
 A fictional public-sector training provider, seeded by `dpdp-guard demo seed`. Everything is synthetic: no real
 people, no real company's branding, no real personal data. Each persona's walk-through takes about 10 minutes.
 
+## The client demo, about 20 minutes
+
+One story: we find the problem, show the law beside it, and prove the fix. Every number below was measured with fresh demo
+data on 22 Dec 2026.
+
+**The day before:** start with `-Reset` (it deletes the scans and entries in your local app), then walk through once. **Ten
+minutes before:** start the app, press Ctrl+F5, close other tabs, keep a printed copy of this page. Do not press **Load
+demo: well protected** before the closing step: it also fills the policy profile with perfect answers.
+
+| Step | Do | Say | Expect |
+|---|---|---|---|
+| 1. Opening, 1 min | Stay on **Scans** | "The main duties of the DPDP Act start on 13 May 2027. Most companies do not know where they stand. I will show you how to find out, in 20 minutes, with proof." | |
+| 2. Website, 5 min | Paste `http://127.0.0.1:8000/demo-site/before/`, press **Check website** | "We open the site like a first-time visitor. We never fill in a form." Point at "What we will check" while it runs. | 5 gaps to fix, 8 to check, in 10 to 30 seconds |
+| | Open **Trackers load before people choose** | "Google and Meta were contacted before the visitor chose anything. On the right are the words of the law, and this button opens that page of the Gazette." | Picture of the banner, Section 6(1) |
+| | Open **The right to nominate is not mentioned**, press **Copy wording** | "This right exists only in India, so notices copied from Europe miss it. Here is a sentence to start from; your lawyer approves it." | Section 14(1) |
+| 3. Code, 3 min | **History**, type **Code**, open the oldest row | "The same for code. In October this app had a password and ID numbers in its code." | 4 to fix, 11 to check |
+| | Open **ID numbers are written in the code**, then go back to **History** | "The exact file and line, so a developer can fix it today. Each row is one scan: 5 fixed in November, 8 in December." | 15 gaps, then 10, then 1 |
+| 4. Database, 4 min | **Scans**, **Database**, **Load demo: with problems**, **Test connection**, **Start scan** | "This is a database with 3.5 lakh made-up rows. We sign in read-only and never keep a value." | 4 to fix, 5 to check |
+| | Open the first gap | "40,000 Aadhaar numbers and 30,000 card numbers that anyone with access can read. We show the column and the count, never the number." | `learners.aadhaar_number`, `payments.card_number` |
+| 5. Data sources, 2 min | **Data sources** | "You add each website, repository and database once, with an owner. Passwords are sealed and never shown again. From then on it is one click to scan again." | Do not run **Academy database (PostgreSQL)**: it has no password |
+| 6. Policies, 3 min | **Policy profile**, step 2 | "Half of the law cannot be scanned. Nobody can see from outside how fast you answer a complaint, so we ask." | 3 of 13 steps complete |
+| | Change 120 days to 30 and **Contact named in every reply** to Yes, **Save and continue** | "The Rules allow 90 days at most. This company said 120. I correct it, and the step turns green." | Step 2 Complete, 4 of 13 |
+| | Open step 9, **Breach response** | "They planned 96 hours for the detailed report to the Board. The limit is 72. Better to learn that today than during a breach." | Limit 72 hours |
+| 7. DPDP controls, 2 min | **DPDP controls**, search `nominat`, open **Read the law** | "This is the whole law as 52 duties. 26 are checked by a scan, the other 26 by your answers and documents. Nothing is hidden." | 52 requirements |
+| 8. Closing, 2 min | **Scans**, **Database**, **Load demo: well protected**, **Start scan** | "And this is the same kind of company after the fixes." | All 10 checks passed |
+| | **History**, **Gaps** | "Every problem, the day we first saw it, and the day a scan confirmed the fix. If the Board asks what you knew and when, this is your answer. Which of your systems shall we look at first?" | |
+
+**Questions you will get**
+
+| Question | Answer |
+|---|---|
+| Does this make us compliant? | "No tool can promise that. It shows the gaps with proof, and your lawyer confirms." |
+| Do you see our data? | "It can run on your own computers. From a database it keeps names of columns and counts, never a value." |
+| How do you know it is Aadhaar if it is masked? | "From the column's name. We never unmask. If a column is called encrypted but can be read, we catch that." |
+| Can it be wrong? | "In our own tests it raised no false alarm. What it cannot be sure of is marked 'to check', never as a fault." |
+| Has a lawyer approved the mapping? | Tell the truth: "The quotes are checked against the Gazette. The mapping is ours, and a legal review is planned." |
+
+**If something goes wrong:** a scan that does not finish: open the last good one from **History**. The green box says "Built-in
+database file": carry on, the data is the same. A website of the client: scan it only after they agree, and never as the
+first thing you show.
+
 ## 1. Set up (Windows PowerShell)
 
 From the project folder, one command updates `main`, installs, seeds the demo and starts the app:
