@@ -7,7 +7,7 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased] — The scan record (branch `feat/scan-record`)
+## [Merged 2026-12-22] — The scan record (branch `feat/scan-record`)
 
 ### Added
 - **A record of every scan**, written once when it ends and never changed: when, who, how deep, and what was found then.

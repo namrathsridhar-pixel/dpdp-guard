@@ -3,7 +3,7 @@
 The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
 them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
 
-## Handover: the scan record, branch `feat/scan-record`
+## Handover: the scan record, branch `feat/scan-record` (in `main` since 22 Dec 2026)
 
 `record.py` writes one entry per scan (`scan_record`, `INSERT OR IGNORE`: never changed) and works out the life of each gap
 from the entries; nothing about a gap is stored. `record._closes` is the one rule for calling something fixed. Entries hold
