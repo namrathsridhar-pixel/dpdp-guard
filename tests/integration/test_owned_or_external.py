@@ -1,5 +1,6 @@
-"""New scan, v5: "This is ours" decides, for a website, a repository and a database alike, whether the target is saved
-as a data source and compared with the register and policy, or is a one-off check with DPDP rules only.
+"""New scan, v5: "Owned by our organisation" decides, for a website, a repository and a database alike, whether the
+target is added to Data sources (in scope, compared with the register and policy) or is an external check with DPDP
+rules only.
 
 Found by the owner (22 Dec 2026): only websites asked "is this ours?", so a typed repository or database could never be
 compared with the register and policy without first going to Data sources.
@@ -55,7 +56,7 @@ def test_ticked_website_and_repository_are_saved_and_compared(local):
     assert any(a["action"] == "source.create" for a in storage.audit_log(50))
 
 
-def test_not_ticked_is_a_one_off_check_for_every_kind(local):
+def test_not_ticked_is_an_external_check_for_every_kind(local):
     c, storage, _ = local
     for form in (
         {"mode": "website", "site_url": "other.example.in"},
@@ -84,7 +85,7 @@ def test_not_ticked_is_a_one_off_check_for_every_kind(local):
         scan_mode="deep",
         confirm_deep="on",
     )
-    assert r.status_code == 400 and "This is ours" in r.text
+    assert r.status_code == 400 and "Owned by our organisation" in r.text
 
 
 def test_ticked_database_is_saved_with_a_sealed_password(local):
@@ -126,8 +127,20 @@ def test_ticked_database_is_saved_with_a_sealed_password(local):
 def test_new_scan_explains_both_choices(local):
     c, *_ = local
     html = c.get("/").text
-    assert "This is ours" in html and "Save it as a data source" in html
+    assert "Owned by our organisation: add to Data sources (in scope)" in html
     assert 'data-for="website repo database"' in html  # one tick box for every kind
-    assert "a one-off check with dpdp rules only" in html.lower()
-    assert "Saved as a data source and compared with your data register and policy profile" in html
-    assert "One-off check: DPDP rules only, not compared" in html
+    assert "External check · DPDP rules only" in html
+    assert "Organisation source · in scope: compared with your data register and policy profile" in html
+    assert "External check · DPDP rules only: not compared" in html
+
+
+def test_pages_say_what_they_do(local):
+    """Found in the v5 label audit: text that promised more than the app does."""
+    c, storage, _ = local
+    hosts = c.get("/settings/databases").text
+    assert "typed at scan time" not in hosts and "sealed in the vault" in hosts
+    assert "External checks</option>" in c.get("/history").text
+    reg = c.get("/register").text
+    assert "Every scan is compared" not in reg and "external checks never are" in reg
+    assert "External checks never count here" in c.get("/readiness").text
+    assert "requirements checked on websites" in c.get("/controls").text

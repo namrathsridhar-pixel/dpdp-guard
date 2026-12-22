@@ -183,7 +183,7 @@ def test_a_new_scan_of_another_target_is_a_public_check_with_no_register_or_poli
     assert r["register_checks"] == [] and r["meta"]["public_check"]
     as_role(monkeypatch, app_mod, "compliance_manager")
     page = c.get("/scan/third").text
-    assert "One-off check" in page and 'id="public-check"' in page
+    assert "External check · DPDP rules only" in page and 'id="public-check"' in page
     assert not re.search(r'id="f-(REG|POL)-', page)
     assert "Needs your documents" not in page
     csv = c.get("/scan/third/findings.csv").text
@@ -199,7 +199,7 @@ def test_a_scan_of_our_own_saved_source_compares_with_our_register(app, website,
     assert any(i["rule_id"] == "REG-001" and i["state"] == "fix" for i in r["register_checks"])  # nothing declared yet
     as_role(monkeypatch, app_mod, "compliance_manager")
     page = c.get("/scan/ours").text
-    assert "Our organisation" in page and 'id="public-check"' not in page and 'id="f-REG-001"' in page
+    assert "Organisation source · in scope" in page and 'id="public-check"' not in page and 'id="f-REG-001"' in page
 
 
 def test_a_source_of_another_organisation_or_a_deleted_source_is_not_ours(app, website):

@@ -35,9 +35,9 @@
 <div><b>{{ M.count }}</b><span>legal requirements</span></div>
 <div><b>{{ M.automated }}</b><span>with an automated check</span></div>
 <div><b>{{ M.rules }}</b><span>automated checks</span></div>
-<div><b>{{ M.totals['Website scan'] }}</b><span>checked on websites</span></div>
-<div><b>{{ M.totals['Repository scan'] }}</b><span>checked in code</span></div>
-<div><b>{{ M.totals['Database scan'] }}</b><span>checked in databases</span></div>
+<div><b>{{ M.totals['Website scan'] }}</b><span>requirements checked on websites</span></div>
+<div><b>{{ M.totals['Repository scan'] }}</b><span>requirements checked in code</span></div>
+<div><b>{{ M.totals['Database scan'] }}</b><span>requirements checked in databases</span></div>
 </div></div>
 <div class="ctl-bar"><label class="sr" for="ctl-q">Search controls</label><input class="input" id="ctl-q" placeholder="Search a section, rule or topic (e.g. s.6, consent, children)" autocomplete="off">
 <div class="seg" role="group" aria-label="Checked by">{% for k, l in [('all','All'),('web','Website'),('code','Code'),('db','Database'),('doc','Your documents')] %}<button type="button" class="seg-b{{ ' on' if k == 'all' }}" data-v="{{ k }}">{{ l }}</button>{% endfor %}</div></div>

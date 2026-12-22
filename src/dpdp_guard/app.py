@@ -835,7 +835,7 @@ def start(
     scan_mode = modes.normalise(scan_mode or scan_depth)
     form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
-    # "This is ours" (v5, every kind): ticked saves the target as a data source and compares it with our register and
+    # "Owned by our organisation" (v5, every kind): ticked saves the target as a data source and compares it with our register and
     # policy; not ticked is a one-off check with DPDP rules only, visible to whoever ran it. A typed address of a
     # saved source still runs as that source (matched below).
     scan_type = "org" if scan_type == "org" else "public"
@@ -849,7 +849,7 @@ def start(
         user = _need(request, "scan.run")  # saving it as a source is checked below, after matching
     if not modes.allowed(scan_mode, scan_type):
         raise HTTPException(
-            400, "In-depth is for your own sources. Tick 'This is ours', or choose a shorter mode for a one-off check."
+            400, "In-depth is for organisation sources. Tick 'Owned by our organisation', or choose a shorter mode."
         )
     if scan_mode == "deep" and confirm_deep not in ("on", "1", "true"):
         raise HTTPException(
@@ -932,7 +932,7 @@ def start(
             scan_type="public",
             scan_mode=scan_mode,
         )
-        storage.audit(user["name"], "scan.start", label, f"one-off check, mode {scan_mode}")
+        storage.audit(user["name"], "scan.start", label, f"external check, mode {scan_mode}")
         _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
@@ -984,7 +984,7 @@ def start(
     if matched:
         scan_type = "org"
     elif scan_type == "org" and mode in ("website", "repo"):
-        # "This is ours": save it as a data source (its settings, and a token only if an Admin gives one), then run it
+        # "Owned by our organisation": save it as a data source (its settings, and a token only if an Admin gives one), then run it
         # exactly as a saved source runs, so it is compared with our register and policy.
         src, errs = _save_typed_source(
             request,
@@ -1103,7 +1103,7 @@ def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name:
 
 
 def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
-    """Save a target typed in New scan as a data source ("This is ours"). Returns (source, errors)."""
+    """Save a target typed in New scan as a data source ("Owned by our organisation"). Returns (source, errors)."""
     _need(request, "source.manage")  # the tick box is shown only to Admins and Engineers
     form = dict(form)
     form["name"] = (form.get("name") or "").strip() or _typed_name(kind, form)
@@ -1111,7 +1111,7 @@ def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
     if secret_given and not auth.can(user, "source.credentials"):
         what = "a database password" if kind == "database" else "an access token"
         return None, {
-            "scan_type": f"Only an Admin can save {what}. Untick 'This is ours' for a one-off check, "
+            "scan_type": f"Only an Admin can save {what}. Untick 'Owned by our organisation' for an external check, "
             "or ask an Admin to add it in Data sources."
         }
     kind_, name, target, settings, secret, errors = _source_from_form(form, auth.can(user, "source.credentials"))
@@ -1130,7 +1130,7 @@ def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
                 "scan_type": f"This database is already saved as '{same[0]['name']}'. Choose it under Saved source."
             }
     sid = storage.save_source(None, kind_, name, target, settings, user["name"], secret)
-    storage.audit(user["name"], "source.create", name, "saved from New scan (This is ours)")
+    storage.audit(user["name"], "source.create", name, "added from New scan (owned by our organisation)")
     return storage.get_source(sid), {}
 
 
@@ -1218,7 +1218,7 @@ def share_scan(request: Request, scan_id: str, on: str = Form("")):
     if row.get("org_id", "default") != user.get("org_id", "default"):
         raise HTTPException(404, "Scan not found")
     if (row.get("scan_type") or "org") == "public":
-        raise HTTPException(400, "A one-off check is visible only to whoever ran it and cannot be shared")
+        raise HTTPException(400, "An external check is visible only to whoever ran it and cannot be shared")
     storage.set_shared(scan_id, bool(on))
     storage.audit(user["name"], "scan.shared" if on else "scan.unshared", scan_id, row.get("label") or "")
     return RedirectResponse(f"/scan/{scan_id}#share", status_code=303)
@@ -2080,6 +2080,7 @@ def launch(user, sources, kind="run", parent=None, mode=None, idem=""):
     """Validate every target first, then queue. All-or-nothing (AC-08), duplicate-safe and limited (AC-09)."""
     for s in sources:
         _check_run(user, s)
+
     def joinable(s):  # a run of the same source in the same mode already going: join it, never mix modes
         dup = storage.running_scan(s["id"])
         row = storage.get_scan(dup) if dup else None
@@ -2568,8 +2569,8 @@ def rerun(request: Request, scan_id: str, kind: str):
     if row.get("db_label"):
         raise HTTPException(
             409,
-            "This database scan used a typed password, which is never kept. "
-            "Register the database as a data source to rescan it.",
+            "This external database check used a typed password, which is never kept. Scan it again from New scan "
+            "with 'Owned by our organisation' ticked to save it as an organisation source.",
         )
     dup = storage.running_scan("", row["label"])
     active = storage.get_scan(dup) if dup else None
