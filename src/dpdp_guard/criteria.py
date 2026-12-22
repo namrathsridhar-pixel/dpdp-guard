@@ -176,7 +176,7 @@ def area_state(c: dict, kinds: tuple[str, ...] = ()) -> tuple[str, str]:
     """The one state shown for an area (v3, no score) and the plain reason for it."""
     st = c.get("status")
     if st == "Met":
-        return st, "Every check that applies passed"
+        return st, "No problem found in the checks we ran"
     if st == "Not met":
         return st, _plural(c["failed"], "check failed", "checks failed")
     if st == "Needs review":

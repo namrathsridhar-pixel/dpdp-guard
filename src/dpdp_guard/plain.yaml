@@ -62,7 +62,7 @@ rules:
     maybe:
       gap: Check that people can find the privacy notice
       say: The scan did not find a readable privacy notice on the pages it could visit.
-    good: A privacy notice is easy to find
+    good: "We found a page or text that looks like a privacy notice"
     check: Whether the site has a privacy notice
     gap: No privacy notice was found
     say: The site asks people for personal data, but the scan found no privacy notice on the pages it visited.
@@ -72,7 +72,7 @@ rules:
     shows: [form, home]
   WEB-NOT-002:
     pick: "The notice lists the data and why you need it"
-    good: The notice says what data is collected and why
+    good: "The notice names data and a purpose in words we recognise"
     check: Whether the notice lists the data and its purpose
     gap: The notice does not clearly say what is collected and why
     say: The scan could not match the personal data you collect to a purpose in the notice.
@@ -96,7 +96,7 @@ rules:
         fix: Name each form field in the notice, with the reason you need it.
   WEB-NOT-003:
     pick: "The notice says how to withdraw consent"
-    good: The notice explains how to withdraw consent
+    good: "The notice has words on taking back consent. Check that they are clear and work"
     check: Whether the notice explains how to withdraw consent
     gap: The notice does not say how to withdraw consent
     say: The scan did not find instructions for taking back consent.
@@ -111,7 +111,7 @@ rules:
         say: The notice says consent can be withdrawn. It gives no link, address or form next to that sentence.
   WEB-NOT-004:
     pick: "The notice explains access, correction and deletion"
-    good: Access, correction and deletion are explained
+    good: "The notice has words on access, correction and deletion"
     check: Whether the notice explains people's rights
     gap: The notice does not fully explain people's rights
     say: The scan did not find how a person can see, correct or delete their data.
@@ -122,9 +122,9 @@ rules:
     shows: [rights, top]
   WEB-NOT-005:
     pick: "The notice says how to complain to the Data Protection Board"
-    good: The notice explains how to complain to the Data Protection Board
+    good: "The notice has words on complaining to the Data Protection Board"
     check: Whether the notice explains how to complain to the Board
-    gap: No way to complain to the Data Protection Board
+    gap: "The notice does not say how to complain to the Data Protection Board"
     say: The scan did not find how a person can complain to the Data Protection Board of India.
     why: People need somewhere to go if you do not resolve their problem.
     fix: Add how to complain to the Board, below your own contact details.
@@ -137,7 +137,7 @@ rules:
         say: The notice mentions the Data Protection Board. It does not say how a person can complain.
   WEB-NOT-006:
     pick: "The notice is in English or an Indian language"
-    good: The notice is in English or an Indian language in the Eighth Schedule
+    good: "The notice is marked as, or reads like, English or an Eighth Schedule language"
     check: The language of the notice
     gap: The language of the notice could not be confirmed
     say: The page does not declare a language the scan recognises, and its text was too short to tell.
@@ -147,7 +147,7 @@ rules:
     shows: [top]
   WEB-NOT-013:
     pick: "Every form links to the notice"
-    good: Every form page links to the privacy notice
+    good: "Each form page we opened has a privacy link or text"
     check: Whether each form links to the privacy notice
     gap: A form asks for personal data without a link to the notice
     say: The scan found a page with a form, but no link to the privacy notice and no short notice beside the form.
@@ -158,7 +158,7 @@ rules:
     shows: [form]
   WEB-DPO-001:
     pick: "A privacy contact is published"
-    good: A privacy contact is published
+    good: "We found words that look like a privacy contact"
     check: Whether a privacy contact is published
     gap: No clear contact for privacy questions
     say: The scan did not find who answers questions about personal data, with a way to reach them.
@@ -170,7 +170,7 @@ rules:
   WEB-GRV-001:
     pick: "The notice says how to raise a grievance"
     duty: P3
-    good: The notice explains how to raise a grievance
+    good: "The notice has words on raising a grievance. Check the time limit"
     check: Whether the notice explains how to raise a grievance
     gap: No grievance process is described
     say: The scan did not find how a person can raise a grievance, or when they will get an answer.
@@ -182,7 +182,7 @@ rules:
   WEB-DPR-004:
     pick: "The notice explains the right to nominate"
     duty: P4
-    good: The right to nominate is explained
+    good: "The notice has words on nominating someone"
     check: Whether the notice explains the right to nominate
     gap: The right to nominate is not mentioned
     say: The scan did not find that a person can nominate someone to use their rights if they die or can no longer act.
@@ -201,7 +201,7 @@ rules:
     maybe:
       gap: Something may load before people choose
       say: The scan could not watch everything that loads before the visitor makes a choice.
-    good: Nothing optional loads before a choice
+    good: "No tracker on our list loaded before a cookie choice"
     check: What loads before anyone makes a cookie choice
     gap: Trackers load before people choose
     say: Analytics or advertising services were contacted before the visitor touched the cookie banner.
@@ -245,7 +245,7 @@ rules:
     maybe:
       gap: Check that refusing cookies really works
       say: The refusal was clicked, but the scan could not confirm that it is kept and that nothing optional loads.
-    good: Refusing cookies works, and is remembered
+    good: "No tracker on our list loaded after we refused"
     check: What still loads after someone refuses cookies
     gap: Trackers still load after people refuse
     say: After the visitor refused, optional services were still contacted.
@@ -305,7 +305,7 @@ rules:
     shows: [banner, home]
   WEB-CON-007:
     pick: "Consent is as easy to withdraw as to give"
-    good: Consent can be withdrawn as easily as it was given
+    good: "We could take back the cookie choice in about as few steps as giving it."
     check: Whether consent can be withdrawn as easily as it was given
     gap: Withdrawing consent may be harder than giving it
     say: After accepting cookies, the scan did not find a quick way to change that choice.
@@ -342,15 +342,15 @@ rules:
     maybe:
       gap: Check a number in the code that looks like an ID
       say: A number that looks like a real ID, card or phone number is in the source code. It may be made up.
-    good: No real-looking ID numbers are written in the code
+    good: "We found no number in a known ID, card or phone format in the files we read"
     check: Whether ID numbers are written in the code
-    gap: ID numbers are written in the code
+    gap: "Numbers that look like real IDs are written in the code"
     say: A number that passes the checks for a real ID, card or phone number is saved in the source code.
     why: Everyone who can open the code can copy it, and it stays in the history after you delete it.
     fix: Remove the number. If it belongs to a real person, clean the history too. Use made-up numbers for tests.
   CODE-SEC-002:
     pick: "No names, phone numbers or other personal data go to logs"
-    good: Personal data is not written to logs
+    good: "We saw no known logging line that writes personal data"
     check: Whether personal data is written to logs
     gap: Personal data may be written to logs
     say: The code sends a field that looks like personal data to a log.
@@ -377,7 +377,7 @@ rules:
     fix: Use bcrypt or Argon2 for passwords, and a keyed hash or tokens for ID numbers.
   CODE-SEC-005:
     pick: "Sensitive data is masked or encrypted"
-    good: The code can mask or encrypt sensitive data
+    good: "We found code that can mask or encrypt. Check that it covers every sensitive field"
     check: Whether the code can mask or encrypt sensitive data
     gap: No masking or encryption was found for sensitive data
     say: The code handles sensitive fields, but the scan found nothing that masks or encrypts them.
@@ -385,7 +385,7 @@ rules:
     fix: Encrypt or tokenise ID, bank and health data, and show only part of it on screen.
   CODE-SEC-006:
     pick: "Access to personal data is logged"
-    good: Access to personal data is logged
+    good: "We found code that writes an access log. Check what it records"
     check: Whether access to personal data is logged
     gap: No record of who looked at personal data
     say: The scan found nothing in the code that records who opened which record.
@@ -393,7 +393,7 @@ rules:
     fix: Record who opened or changed a person's record, and when.
   CODE-SEC-007:
     pick: "Logs are kept for at least one year"
-    good: Logs are kept for a set time
+    good: "We found a setting for how long logs are kept. Check that it is at least one year"
     check: How long logs are kept
     gap: Nothing says how long logs are kept
     say: The scan found no setting for how long logs are kept.
@@ -401,7 +401,7 @@ rules:
     fix: Set log retention to at least one year, here or in your logging service.
   CODE-CON-001:
     pick: "Consent is recorded"
-    good: Consent is recorded
+    good: "We found code that looks like a consent record. Check what it saves"
     check: Whether consent is recorded
     gap: No record of consent was found
     say: The scan found no place in the code where a person's consent is saved.
@@ -409,23 +409,23 @@ rules:
     fix: Save the person, the purpose, the notice version and the time for each consent.
   CODE-CON-002:
     pick: "Consent can be withdrawn"
-    good: Consent can be withdrawn
+    good: "We found code that looks like a way to take back consent. Check that it works"
     check: Whether consent can be withdrawn
     gap: No way to withdraw consent was found
     say: The scan found no route in the code for taking back consent.
-    why: Taking back consent must be as easy as giving it, and processing must then stop.
+    why: "Taking back consent must be about as easy as giving it. After that you and your vendors must stop within a reasonable time, unless a law requires or allows you to go on (s.6(4), s.6(6))."
     fix: Add a withdraw action, and make it stop the processing for that purpose.
   CODE-RET-001:
     pick: "Old personal data is deleted"
-    good: Personal data is deleted when it is no longer needed
+    good: "We found code that deletes data. Check that it deletes personal data on time"
     check: Whether personal data is deleted on time
     gap: Nothing was found that deletes old personal data
     say: The scan found no job or rule that deletes personal data when it is no longer needed.
     why: Data kept for ever is data that can leak for ever.
-    fix: Add a scheduled job that deletes or anonymises data after its retention period.
+    fix: "Add a job that deletes data when its period ends. The period must respect the one-year minimum in Rule 8(3) and other laws."
   CODE-DPR-001:
     pick: "People can get a copy of their data"
-    good: People can get a copy of their data
+    good: "We found code that looks like a way to get a summary or copy. Check that it works"
     check: Whether people can get a copy of their data
     gap: No way for people to see their data was found
     say: The scan found no route that gives a person a summary or copy of their data.
@@ -433,7 +433,7 @@ rules:
     fix: Add a page or request route that returns the person's data and what it is used for.
   CODE-DPR-002:
     pick: "People can correct or delete their data"
-    good: People can correct or delete their data
+    good: "We found code that looks like a way to correct or delete data. Check that it works"
     check: Whether people can correct or delete their data
     gap: No way for people to correct or delete their data was found
     say: The scan found no route for changing a profile or deleting an account.
@@ -441,7 +441,7 @@ rules:
     fix: Add “edit my details” and “delete my account”, and make deletion reach every copy.
   CODE-DPR-003:
     pick: "People can raise a grievance"
-    good: People can raise a grievance
+    good: "We found code that looks like a way to raise a grievance. Check that it works"
     check: Whether people can raise a grievance
     gap: No way to raise a grievance was found
     say: The scan found no route for sending a grievance.
@@ -449,7 +449,7 @@ rules:
     fix: Add a form or address that opens a tracked request, answered within 90 days.
   CODE-DPR-004:
     pick: "People can nominate someone"
-    good: People can nominate someone
+    good: "We found code that looks like a way to nominate someone. Check that it works"
     check: Whether people can nominate someone
     gap: No way to nominate another person was found
     say: The scan found no route for nominating someone to act if the person dies or cannot act.
@@ -457,11 +457,11 @@ rules:
     fix: Let people name a nominee in their account or by a request.
   CODE-CHD-001:
     pick: "Children's data has an age or parent check"
-    good: Children's data has an age or parent check
+    good: "We found code that looks like an age or parent check. Check that it works"
     check: Whether children's data has an age or parent check
     gap: Children's data without an age or parent check
     say: The code has fields about children, but the scan found no age check or parental consent.
-    why: A parent's verifiable consent is needed before a child's data is used.
+    why: "You need a parent's consent that can be checked (s.9(1)). Some health, school, childcare and transport uses are exempt under conditions (Rule 12)."
     fix: Check age first, and get a parent's verifiable consent before anything else happens.
   CODE-CHD-002:
     pick: "No tracking sits beside children's data"
@@ -469,15 +469,15 @@ rules:
     check: Whether tracking sits beside children's data
     gap: Tracking is used in code that handles children's data
     say: The same code has fields about children and an analytics or advertising library.
-    why: Tracking children and advertising to them is not allowed.
+    why: "Tracking children and ads aimed at them are banned (s.9(3)), apart from the uses in Rule 12 and the Fourth Schedule."
     fix: Remove the library, or make sure it never loads for anyone under 18.
   CODE-TP-002:
     pick: "No personal data goes to outside services unnoticed"
     good: No personal data was seen going to outside services
     check: Whether personal data goes to outside services
-    gap: Personal data is sent to an outside service
+    gap: "The code may send personal data to an outside service"
     say: A field that looks like personal data reaches an outside company's service in the code.
-    why: Once it leaves, you still answer for it. You need a contract, and people must know.
+    why: "You still answer for data that a vendor handles for you, and you need a valid contract with it (s.8(1), 8(2)). A person can ask you who received their data (s.11(1)(b))."
     fix: Send only what is needed, sign a contract with the company, and declare it in your data register.
   # ------------------------------------------------------------------ database
   DB-SEC-001:
@@ -493,7 +493,7 @@ rules:
     fix: Encrypt or mask the column, or replace the numbers with tokens and keep the originals in a vault.
   DB-SEC-002:
     pick: "Passwords, biometrics and other sensitive columns are protected"
-    good: Sensitive columns are protected or hold no readable values
+    good: "Sensitive columns are named as protected, or showed no readable value in our sample"
     check: Whether sensitive columns are protected
     gap: Check that a sensitive column is protected
     say: These columns are named like sensitive data. The scan could not see how they are protected.
@@ -515,7 +515,7 @@ rules:
     maybe:
       gap: Check that this test copy holds no real people's data
       say: This database is marked as a test or development copy, and its columns are named like personal data.
-    good: The test copy holds no readable personal data
+    good: "We saw no known kind of personal data in our sample of this test copy"
     check: Whether the test copy holds real data
     gap: A test copy holds readable personal data
     say: This database is marked as a test or development copy, and real-looking personal data can be read in it.
@@ -523,7 +523,7 @@ rules:
     fix: Mask or generate the data when a copy is made.
   DB-RET-001:
     pick: "Tables with personal data have a date to delete by"
-    good: Tables with personal data have a date to delete by
+    good: "Each table with personal data has a date column. Check that it shows when to delete"
     check: Whether tables have a date to delete by
     gap: No date shows when this data should be deleted
     say: These tables hold personal data, but have no date column that shows how old a row is.
@@ -534,26 +534,26 @@ rules:
     maybe:
       gap: Check whether some data is kept too long
       say: Some rows look older than the period in your data register.
-    good: Nothing is kept longer than you declared
+    good: "We found no row older than your period, in tables with a date we could read"
     check: Whether data is kept longer than you declared
     gap: Personal data is kept longer than you declared
     say: Some rows are older than the period in your data register.
-    why: Data must be erased when its purpose is over.
-    fix: Delete or anonymise the old rows, or correct the period in the register if a longer one is lawful.
+    why: "You must delete data when its purpose is over, unless a law needs it kept (s.8(7)). Rule 8(3) says to keep data and logs of processing for at least one year first."
+    fix: "First ask your lawyer if another law or the one-year rule (Rule 8(3)) needs these rows. If not, delete them. If yes, write the longer period and the reason in your data register."
   DB-CON-001:
     pick: "Nobody's data is used after they withdraw consent"
     maybe:
       gap: Check whether data was used after people withdrew consent
       say: Some rows seem to be processed after the same person took back their consent. The scan worked out the link between the tables itself.
-    good: No data was used after consent was withdrawn
+    good: "We found no use after withdrawal in the tables we could compare"
     check: Whether data is used after consent is withdrawn
     gap: Data was used after people withdrew consent
     say: Some rows were processed after the same person took back their consent.
-    why: When consent is withdrawn, processing for that purpose must stop.
+    why: "After a person takes back consent, you and your vendors must stop within a reasonable time, unless a law requires or allows you to go on (s.6(6))."
     fix: Cancel queued work for that person and purpose, and check consent again before each send.
   DB-CHD-001:
     pick: "Children's records have a parent's consent"
-    good: Children's data has a parental-consent record
+    good: "We found no children's data without a parent-consent column."
     check: Whether children's data has a parental-consent record
     gap: Children's data without a parental-consent record
     say: The table shows people under 18, but the scan found no record of a parent's consent.
@@ -585,22 +585,22 @@ rules:
   REG-003:
     good: Every outside service is in your register
     check: Whether every outside service is in your register
-    gap: Outside services receive data but are not in your register
+    gap: "We saw outside services that are not in your records"
     say: The scan saw services that your records do not list.
-    why: You may share personal data with a company only under a valid contract.
+    why: "A vendor may process personal data for you only under a valid contract (s.8(2))."
     fix: Add each service with its contract, or remove it.
-  POL-001: {good: Grievances are answered within 90 days, gap: Your grievance time limit is missing or too long, say: The policy profile has no response time of 90 days or less.}
+  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your grievance time limit is missing or too long, say: The policy profile has no response time of 90 days or less.}
   POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your policy profile, say: The policy profile does not name who answers privacy questions.}
-  POL-003: {good: The breach plan has an owner and a 72-hour report, gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}
-  POL-004: {good: Parents' consent can be verified, gap: No way to verify a parent's consent, say: "You process children's data, but have not said how a parent is verified."}
-  POL-005: {good: Every vendor has a signed contract, gap: Some vendors have no signed contract, say: At least one vendor that handles personal data has no signed or current contract.}
+  POL-003: {good: "You named a person in charge and a 72-hour report. Stated, not proven", gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}
+  POL-004: {good: "You said how you check that a parent is an adult who can be identified. Stated, not proven", gap: No way to verify a parent's consent, say: "You process children's data, but have not said how a parent is verified."}
+  POL-005: {good: "You said every vendor you listed has a signed contract. Stated, not proven", gap: Some vendors have no signed contract, say: At least one vendor that handles personal data has no signed or current contract.}
   POL-006: {good: Every consent purpose has a notice version, gap: Some purposes have no notice version, say: You cannot show which notice people saw when they agreed.}
   POL-007: {good: Your Significant Data Fiduciary status is recorded, gap: Your Significant Data Fiduciary status is not recorded, say: The policy profile does not say whether the Government has notified you.}
-  POL-008: {good: Your notice covers what the Act asks for, gap: Your privacy notice misses something the Act asks for, say: "In the policy profile, one or more notice questions are answered No or not sure."}
-  POL-009: {good: Your consent practice is sound, gap: Your consent practice falls short, say: "In the policy profile, one or more consent questions are answered No or not sure."}
-  POL-010: {good: You can handle every rights request, gap: You cannot handle every rights request yet, say: "In the policy profile, one or more rights questions are answered No or not sure."}
-  POL-011: {good: The required security safeguards are in place, gap: Some required security safeguards are missing, say: "In the policy profile, one or more safeguards are answered No or not sure."}
-  POL-012: {good: Data is erased on time, gap: Data is not always erased on time, say: "In the policy profile, one or more erasure questions are answered No or not sure."}
-  POL-013: {good: Children and guardians are protected, gap: Protection for children or guardians is incomplete, say: "In the policy profile, one or more of these questions are answered No or not sure."}
-  POL-014: {good: Vendor contracts and transfers are checked, gap: Vendor contracts or transfers are not checked, say: "In the policy profile, one or more vendor questions are answered No or not sure."}
-  POL-015: {good: Significant Data Fiduciary duties are met, gap: Significant Data Fiduciary duties are not all met, say: "In the policy profile, one or more of these duties are answered No or not sure."}
+  POL-008: {good: "You said your notice covers section 5 and Rule 3. Stated, not proven", gap: Your privacy notice misses something the Act asks for, say: "In the policy profile, one or more notice questions are answered No or not sure."}
+  POL-009: {good: "You said yes to every consent question. Stated, not proven", gap: "You said no to one or more consent questions", say: "In the policy profile, one or more consent questions are answered No or not sure."}
+  POL-010: {good: "You said you can handle rights requests. Stated, not proven", gap: "You said you cannot handle some rights requests yet", say: "In the policy profile, one or more rights questions are answered No or not sure."}
+  POL-011: {good: "You said the Rule 6 safeguards are in place. Stated, not proven", gap: "You said some Rule 6 safeguards are missing", say: "In the policy profile, one or more safeguards are answered No or not sure."}
+  POL-012: {good: "You said data is deleted on time. Stated, not proven", gap: "You said data is not always deleted on time", say: "In the policy profile, one or more erasure questions are answered No or not sure."}
+  POL-013: {good: "You said yes to every question on children and guardians. Stated, not proven", gap: Protection for children or guardians is incomplete, say: "In the policy profile, one or more of these questions are answered No or not sure."}
+  POL-014: {good: "You said contracts and transfers are checked. Stated, not proven", gap: Vendor contracts or transfers are not checked, say: "In the policy profile, one or more vendor questions are answered No or not sure."}
+  POL-015: {good: "You said yes to every Significant Data Fiduciary question. Stated, not proven", gap: Significant Data Fiduciary duties are not all met, say: "In the policy profile, one or more of these duties are answered No or not sure."}

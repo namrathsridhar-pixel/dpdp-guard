@@ -97,7 +97,7 @@ def test_left_out_checks_are_shown_as_left_out_never_as_passed(env, admin, monke
     assert all(row["report"]["checks"][rid]["outcome"] == "Not Tested" for rid in off)
     html = admin.get("/scan/w1").text
     assert html.count("(left out by you)") == len(off)
-    place = html.split("What is in place")[1].split("Not checked")[0]
+    place = html.split("<h2>No problem found in these checks</h2>")[1].split("Not checked")[0]
     assert findings.words()["rules"]["WEB-SEC-001"]["good"] not in place
 
 

@@ -214,20 +214,25 @@ def _headline(items, areas, passed, untested, looked=""):
     if not items:
         if not passed:
             return "Nothing could be checked", "The scan did not finish, so this means nothing. Please run it again."
-        fine = f"{looked}Nothing needs fixing in what we checked."
+        fine = f"{looked}A clean scan is a good sign, not proof."
         if untested:
             return f"{_plural(passed, 'check')} passed, {untested} not checked", (
                 f"{fine} The {untested if untested > 1 else 'one'} not checked {'are' if untested > 1 else 'is'} listed below."
             )
-        return f"All {passed} checks passed" if passed > 1 else "The check passed", fine
+        return (
+            f"No problem found in the {passed} checks we ran"
+            if passed > 1
+            else "No problem found in the 1 check we ran",
+            fine,
+        )
     where = " in " + " and ".join(SPOKEN.get(a, a.lower()) for a in areas) if 0 < len(areas) <= 2 else ""
     if fix and ask:
         return f"{_plural(fix, 'gap')} to fix, {ask} to check", (
-            f"We are sure about {fix}. For the other {ask if ask > 1 else 'one'}, the scan saw a warning sign but cannot "
+            f"We saw clear signs of {fix}. For the other {ask if ask > 1 else 'one'}, the scan saw a warning sign but cannot "
             f"be certain, so please look at {'them' if ask > 1 else 'it'} once."
         )
     if fix:
-        return f"{_plural(fix, 'gap')} to fix{where}", "We are sure about each one: the scan saw clear evidence."
+        return f"{_plural(fix, 'gap')} to fix{where}", "We saw clear signs of each one."
     return f"{_plural(ask, 'possible gap')}{where}", (
         "The scan saw a warning sign for each, but cannot be certain. Open one to see what it saw, and decide."
     )

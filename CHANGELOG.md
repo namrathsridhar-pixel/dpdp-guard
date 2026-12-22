@@ -17,6 +17,8 @@ so the dates below are the dates the work landed, not release dates.
 - The access token for a private repository is back under the repository link.
 
 ### Changed
+- Texts that promised too much are corrected: a clean check says what was looked at ("We found code that looks like a consent
+  record. Check what it saves"), a "Yes" is "Stated, not proven", and the duties page shows one clear total.
 - DPDP readiness names a system only where a scan of it can test something. Your answers are shown once, as "Your answers", and
   never prove that a duty is met. An area is not Met while a system that can test it was not checked.
 - "Exclude from future scans" is gone. One click hid every later finding of a check, new ones too. Old exclusions have ended, so

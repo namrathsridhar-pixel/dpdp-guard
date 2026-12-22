@@ -3223,7 +3223,7 @@ def readiness_page(request: Request):
 def controls(request: Request):
     """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
     _user(request)
-    from . import coverage, criteria, datatypes, policy, rulepack
+    from . import coverage, criteria, datatypes, findings, policy, rulepack
 
     rp = rulepack.load()
     asked: dict[str, list[dict]] = {}  # duty id -> the policy profile steps whose questions evidence it
@@ -3238,6 +3238,7 @@ def controls(request: Request):
         types=datatypes.catalogue(),
         how_label=rp["protection"]["how_label"],
         M=coverage.build(),
+        plain=findings.words()["rules"],
         areas=criteria.CRITERIA,
         rules=rp["rules"],
         review=rp.get("legal_review") or {},
