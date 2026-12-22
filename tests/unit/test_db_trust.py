@@ -267,3 +267,34 @@ def test_legalhold_and_missing_purpose(tmp_path):
         raw, checks = withdrawal_fixture(tmp_path, "marketing", configured=cfg, without=True)
         assert checks["DB-CON-001"] == "Not Tested"
         assert raw["unproven"]["DB-CON-001"]
+
+
+@pytest.mark.parametrize(
+    "table,column,text,rule",
+    [
+        ("api_requests", "body", "reply to member@example.test", "DB-SEC-003"),
+        ("sms_outbox", "body", "reply to member@example.test", "DB-SEC-003"),
+        ("app_log", "message", "order for Asha Verma, 12 MG Road, Pune 411001", "DB-SEC-003"),
+        ("visits", "remarks", "Asha Verma has diabetes", "DB-SEC-004"),
+        ("visits", "remarks", "has diabetes, on insulin, pregnant", "DB-INV-003"),
+        ("visits", "hiv_result", "positive", "DB-INV-003"),
+        ("forms", "vivaran", "आशा वर्मा", "DB-INV-003"),
+        ("feedback", "comments", "spoke to Asha Verma", "DB-INV-003"),
+    ],
+)
+def test_text_is_a_clue(tmp_path, table, column, text, rule):
+    raw, checks = sample(
+        tmp_path, column, [text, "queued", "done"], table=table, policy={"non_production": rule == "DB-SEC-004"}
+    )
+    assert checks[rule] == "Needs Review"
+    ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == rule)
+    assert ev["weak"] and ev["reason"]
+    assert text not in json.dumps(raw, default=str, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("value", ["course schedule updated", "insulinpumpitem in catalogue", "office address pending"])
+def test_unstructured_limits(tmp_path, value):
+    raw, checks = sample(tmp_path, "remarks", [value] * 3, table="app_log", policy={"non_production": True})
+    for rule in ("DB-SEC-003", "DB-SEC-004", "DB-INV-003"):
+        assert checks[rule] == "Not Tested"
+        assert "text" in raw["unproven"][rule]

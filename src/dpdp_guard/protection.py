@@ -170,9 +170,15 @@ def _words(name: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9]+", split.lower()) if w]
 
 
+def _delivery_history(words: set[str]) -> bool:
+    return {"api", "requests"} <= words or ("outbox" in words and bool(words & {"sms", "email", "mail"}))
+
+
 def place(table: str) -> str:
     """What a table is for: app, log, audit, error or analytics. Whole words only."""
     words = set(_words(table))
+    if _delivery_history(words):
+        return "log"
     for kind, names in _data()["places"].items():
         if words & set(names):
             return kind
@@ -183,7 +189,7 @@ def place_is_ambiguous(table: str) -> bool:
     """True when only an ordinary business word ("events", "history") made the table look like a log."""
     words, d = set(_words(table)), _data()
     named = {w for names in d["places"].values() for w in names} & words
-    return bool(named) and named <= set(d["ambiguous_places"])
+    return _delivery_history(words) or (bool(named) and named <= set(d["ambiguous_places"]))
 
 
 def place_label(kind: str) -> str:
@@ -288,7 +294,7 @@ def verdict(
         if test_copy and main != "ISSUED_ID":
             return say("failed" if sure else "review", "Readable in a non-production copy")
         if place_kind != "app" and not expected_in(main, place_kind) and main != "ISSUED_ID":
-            unsure = ambiguous and not col.get("inside")
+            unsure = ambiguous and (not col.get("inside") or place_kind == "log")
             kind = {"log": "a log", "audit": "an audit", "error": "an error", "analytics": "an analytics"}[place_kind]
             return say("failed" if sure and not unsure else "review", f"Readable in {kind} table")
         if main == "DOB" and col.get("minors") and not col.get("guarded"):

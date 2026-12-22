@@ -338,6 +338,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         "json": {},
     }
     hits, inventory, states, possible = {}, {}, {}, {}
+    out["prose"] = False
     chance = by_chance(column, vals)
 
     def look(text, name, words, whole, seen):
@@ -395,6 +396,15 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
             if datatypes.own_match(rx, v):
                 seen.add(own)
                 inventory[own] = inventory.get(own, 0) + 1
+        if free_text and not v.isdigit() and v not in docs:
+            if re.search(r"[^\W\d_]{2,}\s+[^\W\d_]", v):
+                out["prose"] = True
+            if "EMAIL" not in seen and re.search(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", v):
+                possible["EMAIL"] = possible.get("EMAIL", 0) + 1
+            if re.search(r"(?i)\b(?:diabetes|insulin|pregnant|diagnosed|hypertension|hiv)\b", v):
+                possible["HEALTH"] = possible.get("HEALTH", 0) + 1
+            if re.search(r"[\u0900-\u097f]{2,}\s+[\u0900-\u097f]{2,}", v):
+                possible["INDIC_TEXT"] = possible.get("INDIC_TEXT", 0) + 1
         if free_text and not v.isdigit() and v not in docs:  # no format to check: a small offline list
             for cat, test in (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address)):
                 if test(v):
@@ -402,7 +412,8 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         state = "readable" if seen else looks or ("unclear" if v.strip() else "")
         if state:
             states[state] = states.get(state, 0) + 1
-    possible = {k: n for k, n in possible.items() if n >= 2}  # one hit is too little to ask about
+    if named == "HEALTH" and vals and states.get("unclear"):
+        possible["HEALTH"] = states["unclear"]
     out |= {"free_text": free_text, "is_json": bool(docs)}
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
@@ -1057,7 +1068,7 @@ def scan_database(
                     "inside": sum(v["inside"] for v in vh.values()),
                     "sampled": (found or {}).get(c, {}).get("sampled", 0),
                     "states": (found or {}).get(c, {}).get("states", {}),
-                    "possible": possible if not cat_n and not vh else {},
+                    "possible": possible,
                     "minors": (found or {}).get(c, {}).get("minors", 0),
                     "guarded": guarded,
                     "protected": protected,
@@ -1097,13 +1108,22 @@ def scan_database(
             )
         for c in columns:
             for cat, n in c["possible"].items():
-                kind = {"NAME": "a person's name", "ADDRESS": "a postal address"}.get(cat)
+                kind = {
+                    "NAME": "a person's name",
+                    "ADDRESS": "a postal address",
+                    "HEALTH": "possible health information",
+                    "EMAIL": "an unverified contact address",
+                    "INDIC_TEXT": "unclassified Devanagari text",
+                }.get(cat)
                 stored = " and ".join(sorted(f"{k}s" for k in c["files"]))
                 signals.append(
                     {
                         "rule_id": "DB-INV-003",
+                        "confidence": "Possible",
                         "evidence": {
                             **where,
+                            "weak": True,
+                            "reason": f"{n} of {c['sampled']} values matched a clue but the data type is unverified.",
                             "column": c["name"],
                             "snippet": f"{c['name']} stores {stored}, which may be scans of ID documents. Files are never opened"
                             if cat == "FILE"
@@ -1132,6 +1152,25 @@ def scan_database(
                     },
                 }
             )
+        clues = [c for c in columns if c["possible"].keys() & {"HEALTH", "ADDRESS", "NAME", "INDIC_TEXT", "EMAIL"}]
+        if clues:
+            for rid, applies in (("DB-SEC-003", place != "app"), ("DB-SEC-004", test_copy)):
+                if applies and not any(c["values"] for c in columns):
+                    reason = f"Unverified personal data clues appeared in {len(clues)} text columns across {rows_read[key]} sampled rows."
+                    signals.append(
+                        {
+                            "rule_id": rid,
+                            "confidence": "Possible",
+                            "evidence": {
+                                **where,
+                                "column": clues[0]["name"],
+                                "weak": True,
+                                "reason": reason,
+                                "snippet": reason,
+                                "categories": sorted({k for c in clues for k in c["possible"]}),
+                            },
+                        }
+                    )
         if not any((c["category"] and c["category"] != "ISSUED_ID") or c["values"] for c in columns):
             continue  # inventory-only additions never create retention or exposure findings
         # Rule: identifiers that must be protected are stored readable (values validated in the sample). Tier C types
@@ -1222,7 +1261,7 @@ def scan_database(
                     rid == "DB-SEC-003"
                     and protection.place_is_ambiguous(t)
                     and all(protection.tier(k, tiers) == "C" for k in kinds)
-                    and not any(c["inside"] for c in read)
+                    and (not any(c["inside"] for c in read) or place == "log")
                 )
                 signals.append(
                     {
@@ -1230,6 +1269,14 @@ def scan_database(
                         "confidence": "Likely" if unsure else "Confirmed",
                         "evidence": {
                             **where,
+                            **(
+                                {
+                                    "weak": True,
+                                    "reason": f"Readable contact details appeared in {rows_read[key]} sampled rows but the table's purpose is uncertain.",
+                                }
+                                if unsure
+                                else {}
+                            ),
                             "snippet": f"{what} holds readable personal identifiers",
                             "categories": kinds,
                         },
@@ -1452,6 +1499,16 @@ def scan_database(
             gaps.append(f"{read:,} rows were sampled but some columns could not be inspected")
     if errors or cells["capped"]:
         gaps.append("The database scan was incomplete")
+    for key, (data, _) in sampled.items():
+        if not any(cell.get("prose") or "HEALTH" in cell.get("possible", {}) for cell in (data or {}).values()):
+            continue
+        for rid in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-SEC-004", "DB-INV-003"):
+            if rid in fired or rid in inapplicable or (rid == "DB-SEC-003" and protection.place(key[1]) == "app"):
+                continue
+            executed.pop(rid, None)
+            unproven[rid] = (
+                f"Free text in {rows_read[key]} sampled rows could contain information with no recognisable format."
+            )
     if gaps:
         for rid in ("DB-SEC-001", "DB-SEC-002", "DB-INV-003", "DB-SEC-003", "DB-SEC-004"):
             if rid not in fired and rid not in inapplicable:

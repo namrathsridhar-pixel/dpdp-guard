@@ -15,7 +15,7 @@ terms:
     bank_account_no, iban]
   CARD: [card_no, card_num, cc_number, cc_num, card_token, card_hash]  # a token column is read to see that it holds tokens
   UPI: [upi_address, upi_handle, vpa_id]
-  HEALTH: [abha, abha_no, abha_number, abha_id, health_id, bimari, rakt_samuh, blood_grp, disability, viklang, medical_condition]
+  HEALTH: [hiv_result, hiv_status, diagnosis_code, abha, abha_no, abha_number, abha_id, health_id, bimari, rakt_samuh, blood_grp, disability, viklang, medical_condition]
   GOV_ID: [ration_card, ration_card_no, ration_no, ration_sankhya, rashan_card, rashan_card_no, nrega_id, nrega_card, nrega_job_card,
     mgnrega_id, mgnrega_card, job_card_no, job_card_number, jobcard_no, apaar_id, eshram_id, uan_no, uan_number]
   PHONE: [mobile_sankhya, mob_sankhya, phone_sankhya, doorbhash, dur_bhash, cust_mob, cust_mobile, mob_num, contact_num, contact_number, telephone,
