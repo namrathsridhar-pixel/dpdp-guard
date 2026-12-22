@@ -129,6 +129,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div></div>
 <div data-for="repo both" class="field"><label class="sr" for="repo_url">GitHub repository</label>
 <div class="hero-box"><input type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"><button class="btn btn-primary" type="submit">Check code</button></div>
+<style>.hero-priv{margin-top:12px;color:#fff}.hero-priv summary{cursor:pointer;font-weight:600;color:#fff!important}.hero-priv label,.hero-priv .hint{color:#e4e4fb}.hero-priv .field{margin-top:10px}.hero-priv input{margin:6px 0}</style>
 <details id="priv" class="hero-priv"><summary>Private repository? Add an access token</summary><div class="field"><label for="token">Read-only access token</label>
 <input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
 <div class="hint">Used once to download the code, then discarded. If you tick “Owned by our organisation”, it is kept encrypted so you can scan again.</div></div></details>
