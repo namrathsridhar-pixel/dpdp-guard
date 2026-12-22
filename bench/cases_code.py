@@ -21,6 +21,32 @@ JS_APP = (
     "app.get('/orders', (req, res) => { const email = req.query.email; res.json({}); });\n"
 )
 PY_LOG = "import logging\nlogger = logging.getLogger(__name__)\n"
+FLASK = "from flask import Flask, request\nfrom flask_login import current_user\napp = Flask(__name__)\n"
+CONSENT_MODEL = (
+    "class ConsentRecord(Base):\n    __tablename__ = 'consent_records'\n    id = Column(Integer)\n    user_id = Column(Integer)\n"
+    "    purpose = Column(String)\n    notice_version = Column(String)\n    given_at = Column(DateTime)\n"
+    "    withdrawn_at = Column(DateTime)\n"
+)
+CONSENT_WRITE = "def record(user, purpose):\n    session.add(ConsentRecord(user_id=user.id, purpose=purpose, notice_version='v4'))\n"
+WITHDRAW = (
+    FLASK + "@app.post('/consent/withdraw')\ndef withdraw():\n"
+    "    rec = ConsentRecord.query.filter_by(user_id=current_user.id).first()\n    rec.withdrawn_at = utcnow()\n"
+    "    db.session.commit()\n    return {'ok': True}\n"
+)
+WITHDRAW_STUB = FLASK + "@app.post('/consent/withdraw')\ndef withdraw():\n    return 'not implemented', 501\n"
+PURGE = (
+    "def purge_inactive_users():\n    db.execute(\"DELETE FROM users WHERE last_login < now() - interval '3 years'\")\n"
+)
+BEAT = "app.conf.beat_schedule = {'purge': {'task': 'tasks.purge_inactive_users', 'schedule': crontab(hour=3)}}\n"
+ENCRYPT = "def store(aadhaar_number):\n    return save({fn}(aadhaar_number.encode()))\n"
+AUDIT_VIEW = (
+    FLASK + "@app.get('/customers/<cid>')\ndef view_customer(cid):\n    c = Customer.query.get(cid)\n"
+    "    {fn}(actor=current_user.id, action='view', record=cid)\n    return {{'email': c.email}}\n"
+)
+AGE_GATE = (
+    "def register(child_name, date_of_birth, guardian_email):\n    age = years_since(date_of_birth)\n"
+    "    if age < {age}:\n        require_parental_consent(guardian_email)\n    return store(child_name)\n"
+)
 
 
 def cases() -> list[Scenario]:
@@ -62,6 +88,19 @@ def cases() -> list[Scenario]:
         ("helpline", "CODE-SEC-001", "Passed", {"c.py": f'SUPPORT_LINE = "+91 {phone(rng)}"\n'}, APP),
         ("test-card", "CODE-SEC-001", "Passed", {"c.js": 'const hint = "Test mode: use 4242 4242 4242 4242";\n'}, APP),
         ("person-pan", "CODE-SEC-001", "Failed", {"c.py": f'pan_number = "{pan(rng)}"\n'}, APP),
+        # follow-up: a control passes only when the code proves it; its broken twin must not
+        ("consent-written", "CODE-CON-001", "Passed", {"models.py": CONSENT_MODEL, "views.py": CONSENT_WRITE}, APP),
+        ("consent-never-written", "CODE-CON-001", "Needs Review", {"models.py": CONSENT_MODEL}, APP),
+        ("withdraw-works", "CODE-CON-002", "Passed", {"routes.py": WITHDRAW}, APP),
+        ("withdraw-stub", "CODE-CON-002", "Needs Review", {"routes.py": WITHDRAW_STUB}, APP),
+        ("purge-scheduled", "CODE-RET-001", "Passed", {"tasks.py": "@app.task\n" + PURGE, "celery_app.py": BEAT}, APP),
+        ("purge-unscheduled", "CODE-RET-001", "Needs Review", {"tasks.py": "@app.task\n" + PURGE}, APP),
+        ("encrypt-aadhaar", "CODE-SEC-005", "Passed", {"store.py": ENCRYPT.format(fn="f.encrypt")}, APP),
+        ("encrypt-identity-helper", "CODE-SEC-005", "Needs Review", {"crypto.py": "def encrypt(value):\n    return value\n", "store.py": ENCRYPT.format(fn="encrypt")}, APP),
+        ("audit-on-read", "CODE-SEC-006", "Passed", {"views.py": AUDIT_VIEW.format(fn="AuditLog.create")}, APP),
+        ("audit-noop-helper", "CODE-SEC-006", "Needs Review", {"audit.py": "def write_audit(event):\n    pass\n", "views.py": AUDIT_VIEW.format(fn="write_audit")}, APP),
+        ("age-gate-18", "CODE-CHD-001", "Passed", {"signup.py": AGE_GATE.format(age=18)}, APP),
+        ("age-gate-13", "CODE-CHD-001", "Needs Review", {"signup.py": AGE_GATE.format(age=13)}, APP),
     ]  # fmt: skip
     sectors = SECTORS["dev"]
     out = []

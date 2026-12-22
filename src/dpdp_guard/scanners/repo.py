@@ -21,6 +21,7 @@ from ..masking import mask_text, mask_value
 from ..points import digest
 from ..validators import in_code_line
 from . import syntax
+from .syntax import CONSENT_WORD
 
 SRC_EXT = {
     ".py",
@@ -504,6 +505,120 @@ def _contacts(line: str) -> list[str]:
     if found or _BIRTH.search(line):
         found += [m.group(0) for m in _DATE.finditer(line)]
     return found
+
+
+# ---------------------------------------------------------------- proofs of controls: facts read across files
+_SQL_TABLE = re.compile(
+    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"\[]?(?:\w+\.)?(\w+)[`\"\]]?\s*\((.*?)\)\s*;", re.I | re.S
+)
+_SQL_SKIP = re.compile(r"^\s*(constraint|primary|foreign|unique|key|index|check)\b", re.I)
+_PRISMA = re.compile(r"^model\s+(\w+)\s*\{(.*?)^\}", re.M | re.S)
+_ENTITY = re.compile(
+    r"@(?:Entity|Table|Document)\b[^\n]*\n(?:\s*@[^\n]*\n)*\s*(?:export\s+)?(?:public\s+)?(?:abstract\s+)?class\s+(\w+)[^{]*\{(.*?)\n\}",
+    re.S,
+)
+_JAVA_FIELD = re.compile(r"(?:private|protected|public)\s+[\w<>,\[\]\s]+?\s+(\w+)\s*(?:=[^;]*)?;")
+_TS_FIELD = re.compile(
+    r"^\s*(?:@\w+\([^)]*\)\s*)*(?:public\s+|private\s+|readonly\s+)*(\w+)\s*[!?]?\s*:\s*[\w<>\[\]| ]+;", re.M
+)
+_SCHEMA_OBJ = re.compile(
+    r"(?:(\w+)\s*=\s*new\s+(?:mongoose\.)?Schema\(|sequelize\.define\(\s*['\"](\w+)['\"]\s*,)\s*\{(.*?)\n\s*\}", re.S
+)
+_OBJ_KEY = re.compile(r"^\s*['\"]?(\w+)['\"]?\s*:", re.M)
+_MONGOOSE_MODEL = re.compile(r"model\(\s*['\"](\w+)['\"]\s*,\s*(\w+)")
+_WRITES = (
+    re.compile(r"\b(\w+)\.objects\.(?:create|get_or_create|update_or_create|bulk_create)\b"),
+    re.compile(r"\bprisma\.(\w+)\.(?:create|createMany|upsert|update)\b"),
+    re.compile(r"(?:INSERT\s+INTO|UPDATE)\s+[`\"\[]?(\w+)", re.I),
+    re.compile(r"\b(?:session|db\.session)\.add\(\s*(\w+)\s*\("),
+    re.compile(r"\b(\w+?)(?:Repository|Repo)\.(?:save|saveAll|insert)\s*\("),
+    re.compile(r"\bgetRepository\(\s*(\w+)\s*\)\.(?:save|insert)\b"),
+    re.compile(r"\b([A-Z]\w*)\.(?:create|insert|insertMany|bulkCreate|upsert)\s*\("),
+)
+_NEW_OBJECT = re.compile(r"\bnew\s+([A-Z]\w*)\s*\(")
+_SCHEDULED = (
+    re.compile(r"schedule\.every\([^)]*\)(?:\.\w+(?:\([^)]*\))?)*\.do\(\s*([\w.]+)"),
+    re.compile(r"\badd_job\(\s*([\w.]+)"),
+    re.compile(r"\badd_periodic_task\([^,]+,\s*([\w.]+)"),
+    re.compile(r"['\"]task['\"]\s*:\s*['\"]([\w.]+)['\"]"),
+    re.compile(r"\bcron\.schedule\(\s*['\"][^'\"]+['\"]\s*,\s*(?:async\s*)?(?:\(\s*\)\s*=>\s*)?([\w.]+)"),
+    re.compile(r"\bnew\s+CronJob\(\s*['\"][^'\"]+['\"]\s*,\s*(?:async\s*)?(?:\(\s*\)\s*=>\s*)?([\w.]+)"),
+)
+_CRON_FILE = re.compile(
+    r"kind:\s*CronJob|^\s*-\s*cron:|^[\d*/,-]+\s+[\d*/,-]+\s+[\d*/,-]+\s+[\d*/,-]+\s+[\d*/,-]+\s", re.M
+)
+_CRON_COMMAND = re.compile(r"(?:manage\.py|python3?\s+-m|python3?|node|npm\s+run|rake)\s+([\w.:/-]+)")
+_AUDIT_REG = re.compile(r"\bauditlog\.register\(\s*(\w+)|@Audited\b[\s\S]{0,200}?class\s+(\w+)")
+_DJANGO_URL = re.compile(r"\b(?:re_)?path\(\s*r?['\"]([^'\"]*)['\"]\s*,\s*([\w.]+)")
+_ENC_FIELD = re.compile(
+    r"@Convert\(\s*converter\s*=\s*\w*(?:Encrypt|Crypt|Cipher)\w*[\s\S]{0,200}?\s(\w+)\s*;|"
+    r"encryptedFields\s*:\s*\[([^\]]*)\]|pgp_sym_encrypt\(\s*[:$@]?(\w+)",
+    re.I,
+)
+_COMMAND_FILE = re.compile(r"management/commands/(\w+)\.py$")
+
+
+def _norm(name: str) -> str:
+    """A table or model name for matching across files: ConsentRecord, consent_records and consentRecordRepository
+    all become 'consentrecord'."""
+    n = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    n = re.sub(r"(repository|repo|model|entity|schema|table)$", "", n)
+    return n[:-1] if len(n) > 3 and n.endswith("s") else n
+
+
+def _file_proof_facts(text: str, path: str) -> dict:
+    """Tables (with their fields), writes to tables, scheduled job names, audit registrations, Django routes and
+    encrypted fields in one file. text: the file without comments (strings kept: SQL lives in strings)."""
+    schemas = []
+
+    def table(name, fields_text, pos, key=_SQL_SKIP):
+        fields = []
+        for part in re.split(r",\s*\n|\n", fields_text):
+            part = part.strip().strip(",")
+            if part and not key.match(part):
+                m = re.match(r"[`\"\[]?(\w+)", part)
+                if m:
+                    fields.append(m.group(1))
+        if len(fields) >= 2:
+            schemas.append({"name": name, "table": None, "fields": fields[:60], "line": text.count("\n", 0, pos) + 1})
+
+    for m in _SQL_TABLE.finditer(text):
+        table(m.group(1), m.group(2), m.start())
+    for m in _PRISMA.finditer(text):
+        table(m.group(1), "\n".join(x for x in m.group(2).splitlines() if not x.strip().startswith("@@")), m.start())
+    for m in _ENTITY.finditer(text):
+        fields = _JAVA_FIELD.findall(m.group(2)) or _TS_FIELD.findall(m.group(2))
+        if len(fields) >= 2:
+            schemas.append(
+                {"name": m.group(1), "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
+            )
+    models = {v: k for k, v in _MONGOOSE_MODEL.findall(text)}
+    for m in _SCHEMA_OBJ.finditer(text):
+        name = m.group(2) or models.get(m.group(1) or "", m.group(1) or "")
+        fields = _OBJ_KEY.findall(m.group(3))
+        if name and len(fields) >= 2:
+            schemas.append(
+                {"name": name, "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
+            )
+    writes = []  # an INSERT in a .sql file is setup or seed data, not the application writing records
+    for rx in _WRITES if not path.endswith(".sql") else ():
+        for m in rx.finditer(text):
+            writes.append([m.group(1), text.count("\n", 0, m.start()) + 1])
+    if ".save(" in text:
+        writes += [[m.group(1), text.count("\n", 0, m.start()) + 1] for m in _NEW_OBJECT.finditer(text)]
+    scheduled = [m.group(1).split(".")[-1].replace(".s", "") for rx in _SCHEDULED for m in rx.finditer(text)]
+    if _CRON_FILE.search(text):
+        scheduled += [re.split(r"[/:]", m.group(1))[-1].rsplit(".", 1)[0] for m in _CRON_COMMAND.finditer(text)]
+    command = _COMMAND_FILE.search(path)
+    return {
+        "schemas": schemas[:50],
+        "writes": writes[:200],
+        "scheduled": sorted({x.lower() for x in scheduled if x})[:100],
+        "audit_reg": [a or b for a, b in _AUDIT_REG.findall(text)][:20],
+        "urls": [[u, h.split(".")[-1]] for u, h in _DJANGO_URL.findall(text)][:200],
+        "encrypted": [w for g in _ENC_FIELD.findall(text) for x in g if x for w in re.findall(r"\w+", x)][:50],
+        "command": command.group(1) if command else None,
+    }
 
 
 _SQL_TEXT = re.compile(r"\b(select\s.+\sfrom|insert\s+into|update\s+\w+\s+set|create\s+table|alter\s+table)\b", re.I)
@@ -1012,6 +1127,223 @@ def _sentry_major(root: Path) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
+PERSON_TABLE = re.compile(
+    r"^(user|customer|member|account|profile|patient|student|employee|applicant|candidate|lead|contact|subscriber|"
+    r"people|person|client|guest|visitor|borrower|citizen|beneficiary|learner|pupil|child|parent|guardian|voter|"
+    r"tenant|resident|passenger|driver|rider|donor|nominee)s?$",
+    re.I,
+)
+CONSENT_FIELDS = {
+    "the person": re.compile(r"user|customer|principal|subject|person|member|patient|student|employee|account|profile|"
+                             r"client|individual", re.I),
+    "the purpose": re.compile(r"purpose", re.I),
+    "the notice version": re.compile(r"notice|policy_?version|terms_?version|version", re.I),
+    "the time": re.compile(r"(given|granted|consented|created|recorded|accepted|collected|captured)_?(at|on|time|date)|"
+                           r"timestamp|^time$|^date$", re.I),
+    "the withdrawal": re.compile(r"withdraw|revoke|status|state|active|valid_?until", re.I),
+}  # fmt: skip
+ROUTE_NEEDS = {  # rule -> (what the handler must do, the facts it needs)
+    "CODE-CON-002": ("changes the signed-in person's consent record", ("person", "writes", "consent")),
+    "CODE-DPR-001": ("reads the signed-in person's own data", ("person", "reads")),
+    "CODE-DPR-002": ("changes or erases the signed-in person's data", ("person", "writes")),
+    "CODE-DPR-003": ("stores the complaint", ("writes",)),
+    "CODE-DPR-004": ("records a nominee for the signed-in person", ("person", "writes")),
+}
+_FACT_SAYS = {
+    "person": "does not use the signed-in person",
+    "writes": "does not change any record",
+    "reads": "does not read any data",
+    "consent": "does not touch consent",
+}
+
+
+def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
+    """{rule: (proof sentence or None, (missing-part sentence, file, line) or None)} from the facts of every file.
+    A proof is structure that does the job, read in code; a name or a keyword is never one (stage A1 follow-up)."""
+    from .. import rulepack
+
+    out: dict = {}
+    noops = {f["name"].lower() for f in pf["functions"] if f.get("noop")}
+    written = defaultdict(list)
+    for name, at in pf["writes"]:
+        written[_norm(name)].append(at)
+    schemas = pf["schemas"]
+    by_norm = {_norm(x["name"]): x for x in schemas} | {_norm(x["table"]): x for x in schemas if x.get("table")}
+
+    def person_table(name: str) -> bool:
+        """A table about people: its noun (the last word) names people, or its known fields hold personal data."""
+        x = by_norm.get(_norm(name))
+        words = split_ident(name or "")
+        return bool(words and PERSON_TABLE.match(words[-1])) or bool(x and any(classify(f) for f in x["fields"]))
+
+    # Consent records: a consent table with the person, purpose, notice version, time and withdrawal, written to
+    best = None
+    for x in schemas:
+        if "consent" not in _norm(x["name"]) + _norm(x.get("table") or ""):
+            continue
+        missing = [g for g, rx in CONSENT_FIELDS.items() if not any(rx.search(f) for f in x["fields"])]
+        at = written.get(_norm(x["name"])) or written.get(_norm(x.get("table") or ""))
+        where = f"{x['file']}:{x['line']}"
+        if not missing and at:
+            out["CODE-CON-001"] = (
+                f"A consent table {x['name']} ({where}) stores the person, purpose, notice version, time and "
+                f"withdrawal, and is written at {at[0]}.",
+                None,
+            )
+            break
+        said = (
+            f"A consent table {x['name']} was found at {where}, but it does not store " + ", ".join(missing) + "."
+            if missing
+            else f"A consent table {x['name']} was found at {where}, but nothing in the code writes to it."
+        )
+        best = best or (said, x["file"], x["line"])
+    else:
+        if best:
+            out["CODE-CON-001"] = (None, best)
+
+    # Rights routes: a route whose handler does the job (not a stub) for the signed-in person
+    handlers = {f["name"]: f for f in pf["functions"] if f["file"].endswith(".py")}
+    routes = list(pf["routes"]) + [
+        {"method": "ANY", "path": "/" + u, "line": 0, "handler": handlers.get(h), "file": file}
+        for u, h, file in pf["urls"]
+    ]
+    endpoints = {k: re.compile(v, re.I) for k, v in rulepack.load()["patterns"]["endpoints"].items()}
+    for rule, rx in endpoints.items():
+        what, needs = ROUTE_NEEDS[rule]
+        partial = None
+        for r in routes:
+            h = r.get("handler") or {}
+            text = f'{r["method"]} {r["path"]} .{str(r["method"]).lower()}("{r["path"]}") {h.get("name", "")}'
+            if not rx.search(text):
+                continue
+            where = f"{r['file']}:{r['line'] or h.get('line', '')}"
+            lacks = [
+                _FACT_SAYS[k] for k in needs if not (h.get(k) or (k == "consent" and CONSENT_WORD.search(r["path"])))
+            ]
+            if h and not h.get("stub") and not lacks:
+                out[rule] = (f"The route {r['method']} {r['path']} ({where}) {what}.", None)
+                break
+            why = (
+                "its handler could not be found"
+                if not h
+                else ("its handler does nothing or answers 'not implemented'" if h.get("stub") else " and ".join(lacks))
+            )
+            partial = partial or (
+                f"A route {r['method']} {r['path']} at {where} fits, but {why}.",
+                r["file"],
+                r["line"] or None,
+            )
+        else:
+            if partial:
+                out[rule] = (None, partial)
+
+    # Erasure: a scheduled job that deletes personal data older than a set age
+    scheduled = pf["scheduled"]
+    partial = None
+    for f in pf["functions"]:
+        command = pf["commands"].get(f["file"])
+        runs = f.get("scheduled") or f["name"].lower() in scheduled or (command and command.lower() in scheduled)
+        for d in f.get("deletes", ()):
+            where = f"{f['file']}:{f['line']}"
+            personal = person_table(d["target"])
+            if personal and d["aged"] and runs:
+                out["CODE-RET-001"] = (
+                    f"{f['name']} ({where}) deletes rows of {d['target']} older than a set age, and runs on a schedule.",
+                    None,
+                )
+                break
+            lacks = [
+                s
+                for s, ok in (
+                    (f"{d['target'] or 'the rows'} is not a table about people", personal),
+                    ("it has no age rule", d["aged"]),
+                    (f"nothing was found that runs {f['name']} on a schedule", runs),
+                )
+                if not ok
+            ]
+            partial = partial or (f"{f['name']} at {where} deletes data, but {'; '.join(lacks)}.", f["file"], f["line"])
+        if "CODE-RET-001" in out:
+            break
+    else:
+        if partial:
+            out["CODE-RET-001"] = (None, partial)
+
+    # Encryption: every sensitive type found is encrypted, tokenised or masked (a password: hashed for passwords)
+    covered: dict = {}
+    for p in pf["protections"]:
+        if p["callee"].split(".")[-1].lower() in noops:
+            continue  # a helper named encrypt that returns its input unchanged protects nothing
+        for c in p["categories"]:
+            if c == "CREDENTIAL" or not p.get("password_only"):
+                covered.setdefault(c, f"{p['file']}:{p['line']} ({p['callee']})")
+    for x in schemas:
+        for field in x.get("encrypted", ()):
+            if c := classify(field):
+                covered.setdefault(c, f"{x['file']}:{x['line']} (encrypted field {field})")
+    for field in pf["encrypted"]:
+        if c := classify(field):
+            covered.setdefault(c, f"encrypted field {field}")
+    if sensitive:
+        done = {c: covered[c] for c in sorted(sensitive) if c in covered}
+        left = sorted(c for c in sensitive if c not in covered)
+        if not left:
+            out["CODE-SEC-005"] = (
+                "Every sensitive type found is encrypted or masked: "
+                + "; ".join(f"{c} at {w}" for c, w in done.items())
+                + ".",
+                None,
+            )
+        elif done:
+            first = next(iter(done.values())).split(" ")[0]
+            file, _, line = first.rpartition(":")
+            out["CODE-SEC-005"] = (
+                None,
+                (
+                    f"Encryption or masking is applied to {', '.join(done)}, but not to {', '.join(left)}.",
+                    file or None,
+                    int(line) if line.isdigit() else None,
+                ),
+            )
+
+    # Audit: an audit record written where personal data is read or changed, or a whole table kept under audit
+    for f in pf["functions"]:
+        calls = [
+            a for a in f.get("audit", ()) if re.split(r"[.\s]", a)[-1].lower() not in noops and a.lower() not in noops
+        ]
+        if calls and f.get("pii") and not f.get("noop"):
+            out["CODE-SEC-006"] = (
+                f"An audit record is written at {f['file']}:{f['line']} ({calls[0]}) in {f['name']}, which handles "
+                f"personal data ({', '.join(f['pii'][:3])}).",
+                None,
+            )
+            break
+    else:
+        for name in pf["audit_reg"] + [x["name"] for x in schemas if x.get("history")]:
+            if person_table(name):
+                out["CODE-SEC-006"] = (
+                    f"Every change to {name}, a table about people, is kept in an audit history.",
+                    None,
+                )
+                break
+
+    # Age gate: the age is checked against 18, and the same code asks for a parent's or guardian's consent
+    for f in pf["functions"]:
+        if f.get("age") and f.get("parent"):
+            out["CODE-CHD-001"] = (
+                f"{f['name']} ({f['file']}:{f['line']}) checks the age against 18 and asks for a parent's or "
+                "guardian's consent.",
+                None,
+            )
+            break
+        if f.get("age") and "CODE-CHD-001" not in out:
+            out["CODE-CHD-001"] = (
+                None,
+                (f"{f['name']} at {f['file']}:{f['line']} checks the age against 18, but does not ask for a "
+                 "parent's or guardian's consent.", f["file"], f["line"]),
+            )  # fmt: skip
+    return out
+
+
 def _count(n: int, what: str) -> str:
     return f"{n} {what} file{'s' if n != 1 else ''}"
 
@@ -1186,6 +1518,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     no_comments, bare = strip_lines(lines, p.suffix) if is_code else (lines, lines)
     whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
+    proofs: dict = {"functions": [], "protections": [], "schemas": [], "routes": []}  # what can prove a control
     py_ast = False
     tree = None
     script = (
@@ -1224,6 +1557,10 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         for r in tree["routes"] if not sample else ():
             routes.append((r["text"], f"{rel}:{r['line']}"))
             framework_at = framework_at or f"{rel}:{r['line']}"
+            proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler")})
+        if not sample:
+            proofs["functions"] += tree.get("functions", [])
+            proofs["protections"] += tree.get("protections", [])
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
     if suffix == ".py" and not big:
@@ -1264,6 +1601,12 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                 )
         if not sample:
             sentry += [{**x, "file": rel} for x in (py or {}).get("sentry", ())]
+            for f in (py or {}).get("functions", ()):
+                proofs["functions"].append(f)
+                if f.get("route"):
+                    proofs["routes"].append({**f["route"], "line": f["line"], "handler": f})
+            proofs["protections"] += (py or {}).get("protections", [])
+            proofs["schemas"] += (py or {}).get("schemas", [])
 
     header = lines[0] if suffix in (".csv", ".tsv") and lines else ""  # a CSV header names every row's columns
 
@@ -1378,6 +1721,12 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             framework_at = f"{rel}:{i}"
         if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", live, re.I)):
             routes.append((live + " " + " ".join(no_comments[i : i + 2]), f"{rel}:{i}"))
+    if not sample and not big and suffix not in DATA_EXT:
+        facts = _file_proof_facts("\n".join(no_comments), out["path"])
+        proofs["schemas"] += facts.pop("schemas")
+        proofs.update(facts)
+        keep = ("route", "deletes", "audit", "age", "parent", "noop", "scheduled", "writes", "person")
+        proofs["functions"] = [f for f in proofs["functions"] if any(f.get(k) for k in keep)][:300]
     if len(contacts) >= 3:
         add(
             "CODE-SEC-001",
@@ -1399,6 +1748,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         found=found_at,
         controls={k: v for k, v in controls.items() if v},
         sentry=sentry,
+        proofs=proofs,
         inventory={c: (n, sorted(fields)) for c, (n, fields) in inventory.items()},
         more={c: (n, sorted(fields)) for c, (n, fields) in more.items()},
         values=values,
@@ -1486,6 +1836,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
 
     framework_at = None  # first route-framework location outside test and sample files
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
+    pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
+    pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
     sentry_hits: list = []
 
     not_read: list = []  # files of the organisation's own that could not be read (too big, or a format not read)
@@ -1545,6 +1897,16 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             framework_at = framework_at or res["framework_at"]
             flows += res["flows"]
             sentry_hits += res.get("sentry", [])
+            got = res.get("proofs") or {}
+            for k in ("functions", "protections", "schemas", "routes"):
+                pf[k] += [{**x, "file": rel} for x in got.get(k, ())]
+            pf["writes"] += [(n, f"{rel}:{ln}") for n, ln in got.get("writes", ())]
+            pf["audit_reg"] += got.get("audit_reg", [])
+            pf["urls"] += [(u, h, rel) for u, h in got.get("urls", ())]
+            pf["encrypted"] += got.get("encrypted", [])
+            pf["scheduled"].update(got.get("scheduled", ()))
+            if got.get("command"):
+                pf["commands"][rel] = got["command"]
             if not res["sample"] and (lang := UNPARSED.get(Path(res["path"]).suffix.lower())):
                 unparsed[lang] += 1
 
@@ -1657,8 +2019,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         )
 
     def absent(rule, flag, condition=True, msg=""):
-        """A control passes only on a value read (logs kept a year or more). A setting that switches it off is a
-        warning sign; a word alone is a weak sign (Needs Review, never Passed); nothing at all is the usual gap."""
+        """A control passes only on proof in the code (see _control_proofs) or a value read (logs kept a year or
+        more). A setting that switches it off is a warning sign; a word or a partial proof is a weak sign (Needs
+        Review, never Passed), with what is missing; nothing at all is the usual gap."""
         if not condition:
             skipped.add(rule)
             return
@@ -1667,6 +2030,13 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         for h in offs[:5]:
             warn(rule, h, f"{CONTROL_OFF[flag]} at {place(h)}.")
         if offs:
+            return
+        proof, partial = proven.get(rule, (None, None))
+        if proof:
+            passes[rule] = proof
+            return
+        if partial:
+            warn(rule, {"file": partial[1], "line": partial[2]}, partial[0], weak=True)
             return
         if flag == "log_retention":
             read = [h for h in hits if h.get("days") is not None]
@@ -1705,6 +2075,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         else:
             add(rule, {"file": "(codebase)", "snippet": msg})
 
+    proven = _control_proofs(pf, {c for c in inventory if meta[c].get("sensitive")}, _file_rules()[1].classify)
     absent(
         "CODE-SEC-005",
         "masking_crypto",
@@ -1733,7 +2104,14 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         if not api:
             skipped.add(rule)
             continue
+        proof, partial = proven.get(rule, (None, None))
+        if proof:
+            passes[rule] = proof
+            continue
         n = next((n for n, c in enumerate(route_ctx) if rx.search(c)), None)
+        if partial:
+            warn(rule, {"file": partial[1], "line": partial[2]}, partial[0], weak=True)
+            continue
         if n is None:
             if truncated:
                 unread.add(rule)

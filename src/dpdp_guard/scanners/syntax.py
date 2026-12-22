@@ -213,6 +213,22 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     tree = p.parse(src)
     out = {"language": lang, "logs": [], "hashes": [], "routes": [], "flows": [], "errors": tree.root_node.has_error}
     sdk_objs, http_objs, consts, taint, wtaint = _js_bindings(src, tree, lang)
+    out["functions"], out["protections"] = [], []
+    fn_facts = _tree_functions(src, tree, lang, classify)
+    by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
+    out["functions"] = list(fn_facts.values())
+
+    def handler_of(args_node):
+        """The facts of a route's handler: the last function or function name among the route's arguments."""
+        for a in reversed(args_node.named_children[1:] if args_node is not None else []):
+            if a.id in fn_facts:
+                return fn_facts[a.id]
+            if a.type == "identifier" and _text(src, a) in by_name:
+                return by_name[_text(src, a)]
+            if a.type in ("member_expression", "selector_expression"):
+                return by_name.get(_text(src, a).split(".")[-1])
+        return None
+
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
@@ -229,7 +245,13 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     else None
                 )
                 out["routes"].append(
-                    {"line": line, "text": f"{_text(src, name)} {path} {_text(src, handler) if handler else ''}"}
+                    {
+                        "line": line,
+                        "text": f"{_text(src, name)} {path} {_text(src, handler) if handler else ''}",
+                        "method": _text(src, name).replace("Mapping", "").upper(),
+                        "path": path,
+                        "handler": fn_facts.get(method.id) if method is not None else None,
+                    }
                 )
             continue
         if node.type not in CALLS:
@@ -251,7 +273,15 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     for a in (args.named_children[1:] if args is not None else [])
                     if a.type in IDENTS or a.type in ("member_expression", "selector_expression")
                 ]
-                out["routes"].append({"line": line, "text": f"{last.upper()} {path} {' '.join(handler)[:80]}"})
+                out["routes"].append(
+                    {
+                        "line": line,
+                        "text": f"{last.upper()} {path} {' '.join(handler)[:80]}",
+                        "method": last.upper(),
+                        "path": path,
+                        "handler": handler_of(args),
+                    }
+                )
             continue
         is_log = (
             LOG_METHOD.search(last) and (LOGGER.search(obj) or obj in ("System.out", "System.err", "fmt", "log"))
@@ -287,6 +317,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             continue
         if args is None:
             continue
+        if prot := protection_of(callee, _classify(_names(src, args, []), classify)[0]):
+            out["protections"].append({**prot, "line": line})
         third = (
             bool(THIRD_PARTY.search(callee)) or head in sdk_objs or head in http_objs or bool(SDK_GLOBAL.match(head))
         )
@@ -619,13 +651,18 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
                     if wholes(v):
                         whole_taint.add(t)
 
-    out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": []}
+    out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": [], "protections": [], "functions": [], "schemas": []}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         d = dotted(node.func)
         args = [*node.args, *[k.value for k in node.keywords]]
         line = node.lineno
+        callee = d or getattr(node.func, "attr", "")
+        if callee and (
+            prot := protection_of(callee, sorted({c for a in args for n in names(a) if (c := classify(n))}))
+        ):
+            out["protections"].append({**prot, "line": line})
         if d == "sentry_sdk.init":
             kw = {k.arg: k.value for k in node.keywords if k.arg}
             pii = kw.get("send_default_pii")
@@ -681,7 +718,86 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             out["flows"].append(
                 {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": d[:60]}
             )
+    _python_proofs(tree, source, classify, out)
     return out
+
+
+_PY_ROUTE = re.compile(r"@[\w.]+\.(get|post|put|patch|delete|route|api_route)\(\s*['\"]([^'\"]+)['\"]", re.I)
+_PY_MODEL_BASE = re.compile(r"Model|Base|SQLModel|Document|Entity|Table|DeclarativeBase", re.I)
+
+
+def _python_proofs(tree, source: str, classify, out: dict) -> None:
+    """Functions (what each one does, and the route it serves) and table classes (fields, encrypted fields, history)."""
+    import ast
+
+    lines = source.splitlines()
+    adult = ("18", *(m.group(1) for m in ADULT_CONST.finditer(source)))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = list(node.body)
+            first = body[0] if body else None
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                body = body[1:]  # a docstring says nothing about what the code does
+            if body:
+                start, end = body[0].lineno, max(getattr(b, "end_lineno", b.lineno) or b.lineno for b in body)
+                text = "\n".join(lines[start - 1 : end])
+                if start == node.lineno:  # one-line function: keep only what follows the colon
+                    text = text.split(":", 1)[-1] if text.lstrip().startswith(("def ", "async def ")) else text
+            else:
+                text = ""
+            head = "\n".join("@" + (ast.get_source_segment(source, d) or "") for d in node.decorator_list)
+            head += "\n" + (lines[node.lineno - 1] if node.lineno <= len(lines) else "")
+            facts = function_facts(node.name, node.lineno, head, _strip_comments(text, "python"), classify, adult)
+            if m := _PY_ROUTE.search(head):
+                facts["route"] = {"method": m.group(1).upper(), "path": m.group(2)}
+            elif "frappe.whitelist" in head:
+                facts["route"] = {"method": "POST", "path": "/" + node.name}
+            out["functions"].append(facts)
+        elif isinstance(node, ast.ClassDef):
+            fields, encrypted, table, history = [], [], None, False
+            for st in node.body:
+                target = (
+                    st.targets[0]
+                    if isinstance(st, ast.Assign) and len(st.targets) == 1
+                    else getattr(st, "target", None)
+                )
+                value = getattr(st, "value", None)
+                if not isinstance(target, ast.Name):
+                    continue
+                if target.id == "__tablename__" and isinstance(value, ast.Constant):
+                    table = str(value.value)
+                    continue
+                code = ast.unparse(value) if value is not None else ""
+                if "HistoricalRecords(" in code:
+                    history = True
+                    continue
+                fields.append(target.id)
+                calls = [x for x in ast.walk(value) if isinstance(x, ast.Call)] if value is not None else []
+                if any(
+                    _words(ast.unparse(c.func).replace(".", "_")) & {"encrypted", "encrypt", "encryptedtype"}
+                    or any(
+                        k.arg == "encrypted" and isinstance(k.value, ast.Constant) and k.value.value is True
+                        for k in c.keywords
+                    )
+                    for c in calls
+                ):
+                    encrypted.append(target.id)
+            bases = " ".join(ast.unparse(b) for b in node.bases)
+            if len(fields) >= 2 and (table or _PY_MODEL_BASE.search(bases)):
+                out["schemas"].append(
+                    {
+                        "name": node.name,
+                        "table": table,
+                        "fields": fields[:60],
+                        "line": node.lineno,
+                        "encrypted": encrypted,
+                        "history": history,
+                    }
+                )
 
 
 # ---------------------------------------------------------------- JavaScript: imports, instances and assignments
@@ -774,3 +890,197 @@ def _wholes(src: bytes, node, wtaint=frozenset()) -> list[str]:
     ):
         return [w for ch in node.named_children for w in _wholes(src, ch, wtaint)]
     return []
+
+
+# ---------------------------------------------------------------- proofs of controls (A1 follow-up)
+# A control passes only when the code proves it. These read what one function does; repo.py joins them across files.
+# A write to stored data: SQL, a database or ORM call, an instance saved or deleted, or a field set and then committed.
+# Setting a field on a response, or updating a dictionary, is not a write.
+_STORE = (
+    r"(?:db|session|repo|repository|cursor|cur|conn|connection|prisma|knex|em|entityManager|collection|manager|tx|trx)"
+)
+WRITE_CALL = re.compile(
+    r"(?i:\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b)|"
+    rf"(?i:\b{_STORE}\b)[\w.]*\.\s*(?i:save|update|update_one|updateOne|updateMany|delete|deleteOne|deleteMany|"
+    r"delete_many|destroy|remove|insert|insertOne|insert_one|create|upsert|add|execute|executeUpdate|exec|commit|persist|"
+    r"merge|flush)\s*\(|"
+    r"\b[A-Z]\w*(?:\.objects)?\.(?:create|update|delete|destroy|insert|upsert|bulk_create|update_or_create|"
+    r"get_or_create|remove|deleteMany|updateMany|updateOne|insertMany|save)\s*\(|"
+    r"\b\w+(?:Repository|Repo)\.(?:save|saveAll|delete|deleteById|update|insert)\s*\(|"
+    r"\.(?:save|delete|destroy)\(\s*\)"
+)
+_FIELD_SET = re.compile(
+    r"\b(?!res\b|response\b|resp\b|reply\b|ctx\b|request\b|req\b|this\b|self\b)\w+(?:\.\w+)+\s*=(?!=)\s*\S"
+)
+_COMMIT = re.compile(r"\.(commit|save|flush|saveChanges|SaveChanges)\s*\(")
+READ_CALL = re.compile(
+    r"(?i:\bSELECT\b)|\bget_object_or_404\s*\(|"
+    rf"(?i:\b{_STORE}\b)[\w.]*\.\s*(?i:get|filter|filter_by|find|findOne|find_one|findById|findUnique|findFirst|"
+    r"findMany|query|select|execute|fetch|fetchall|fetchone)\s*\(|"
+    r"\b[A-Z]\w*(?:\.objects|\.query)?\.(?:get|filter|filter_by|find|findOne|findById|findAll|findByPk|findUnique|"
+    r"findFirst|findMany|all|first|where)\s*\(|\b\w+(?:Repository|Repo)\.find\w*\s*\("
+)
+RETURNS_PERSON = re.compile(
+    r"(return|res\.json|res\.send|jsonify|JsonResponse|ResponseEntity\.ok)\s*\(?\s*"
+    r"(current_user|request\.user|req\.user|g\.user|currentUser)\b",
+    re.I,
+)
+_DATE_WORD = re.compile(
+    r"_at\b|date|time|login|seen|created|updated|closed|expir|cutoff|threshold|\bago\b|before|last_", re.I
+)
+_STRING_TEXT = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(?:\\.|(?!\1).)*?\1", re.S)
+STUB = re.compile(
+    r"\b501\b|not[ _]?implemented|NotImplemented|HttpStatus\.NOT_IMPLEMENTED|unimplemented!\(|todo!\(", re.I
+)
+PERSON_REF = re.compile(
+    r"current_user|currentUser|request\.user|req\.user|\bg\.user|get_current_user|getCurrentUser|AuthenticationPrincipal|"
+    r"req\.auth|ctx\.state\.user|session\[\s*['\"]user|frappe\.session\.user|get_jwt_identity|Auth::user|"
+    r"request\.auth|SecurityContextHolder|User\.Identity|authenticated_user",
+    re.I,
+)
+CONSENT_WORD = re.compile(r"consent|subscri|marketing|preference|opt[_-]?(out|in)\b|newsletter", re.I)
+SELF_SCHEDULE = re.compile(
+    r"@(periodic_task|scheduled_job|repeat_every|Scheduled|Cron|crontab|db_periodic_task|huey\.periodic_task|"
+    r"\w+\.scheduled_job|\w+\.periodic_task|\w+\.cron)\b",
+    re.I,
+)
+AUDIT_CALL = re.compile(
+    r"\b([\w.]*(?:audit|access_?log|activity_?log)[\w.]*\.\s*(?:create|insert|insert_one|insertOne|save|log|record|"
+    r"write|emit|info|track|objects\.create))\s*\(|\b(\w*(?:audit|log_access|record_access)\w*)\s*\(|"
+    r"\b(INSERT\s+INTO\s+\w*audit\w*)",
+    re.I,
+)
+PARENT_CONSENT = re.compile(
+    r"(parent|parental|guardian)\w*?[_ ]?(consent|approval|permission|verif)|"
+    r"(consent|approval|permission)\w*?[_ ]?(of[_ ]?)?(parent|guardian)",
+    re.I,
+)
+AGE_NAME = r"\w*(?:age|years|dob|birth)\w*"
+ADULT_CONST = re.compile(r"\b(MIN_?AGE|ADULT_?AGE|AGE_?OF_?MAJORITY|MAJORITY_?AGE|LEGAL_?AGE)\s*=\s*18\b", re.I)
+TIME_REF = re.compile(
+    r"\bnow\b|timedelta|interval|\bdays?\b|DATE_SUB|CURRENT_DATE|CURRENT_TIMESTAMP|datetime|Date\.now|\bago\b|"
+    r"subtract|minus(Days|Months|Years)|relativedelta|dayjs|moment\(",
+    re.I,
+)
+OLDER_THAN = re.compile(r"__lte?\s*=|\$lte?\b|\blte?\s*:|Op\.lte?\b|<=?|LessThan|isBefore|\bbefore\b", re.I)
+DELETE_LINE = re.compile(
+    r"DELETE\s+FROM|\.\s*(delete|destroy|deleteMany|delete_many|remove|anonymi[sz]e|purge|erase)\s*\(", re.I
+)
+DELETE_TARGET = (
+    re.compile(r"DELETE\s+FROM\s+[`\"\[]?(\w+)", re.I),
+    re.compile(r"\bprisma\.(\w+)\.(?:deleteMany|delete)\b"),
+    re.compile(r"\bsession\.query\(\s*(\w+)"),
+    re.compile(r"\bdelete\(\s*([A-Z]\w*)\s*\)"),
+    re.compile(r"\b([A-Z]\w*)\.(?:objects|query|filter|where|delete|destroy|deleteMany|delete_many|remove)\b"),
+    re.compile(r"\bdb\.(\w+)\.(?:deleteMany|delete_many|remove|delete)\b"),
+)
+ENCRYPT_WORDS = {
+    "encrypt", "encrypted", "encryption", "seal", "tokenise", "tokenize", "tokenised", "tokenized",
+    "pseudonymise", "pseudonymize", "mask", "masked", "redact", "hmac",
+}  # fmt: skip
+PASSWORD_HASH_WORDS = {"bcrypt", "hashpw", "argon2", "scrypt", "pbkdf2", "make_password", "hashsync", "password_hash"}
+PASSWORD_HASH_WORDS |= {"generate_password_hash", "set_password", "passlib"}
+_NOOP = re.compile(r"^(pass|\.\.\.|return|returnNone|returnnull|return\w+|\{\}|\{return\w*\})*$")
+
+
+def _strip_comments(text: str, lang: str) -> str:
+    if lang == "python":
+        return re.sub(r"(?m)(^|\s)#[^\n]*", r"\1", text)
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    return re.sub(r"(?m)(^|[^:'\"\\])//[^\n]*", r"\1", text)
+
+
+def function_facts(name: str, line: int, head: str, body: str, classify, adult=("18",)) -> dict:
+    """What one function does, for the control proofs: whether it reads, writes, returns, uses the signed-in person or
+    consent, deletes old rows (and of which table), writes an audit record, checks an age against 18 together with a
+    parent's consent, or does nothing at all. head: decorators and signature; body: the body without comments."""
+    flat = re.sub(r"[\s;]+", "", body)
+    code = _STRING_TEXT.sub('""', body)  # string text says nothing about what the code does (SQL is read from body)
+    ages = "|".join(re.escape(a) for a in adult)
+    age = re.search(rf"\b{AGE_NAME}\s*(?:\)\s*)?(<|<=)\s*({ages})\b|\b({ages})\s*(>|>=)\s*{AGE_NAME}", code, re.I)
+    deletes = []
+    for ln in body.splitlines():
+        if not DELETE_LINE.search(ln):
+            continue
+        target = next((m.group(1) for rx in DELETE_TARGET if (m := rx.search(ln))), "")
+        aged = bool(OLDER_THAN.search(ln)) and bool(_DATE_WORD.search(ln)) and bool(TIME_REF.search(body))
+        deletes.append({"target": target, "aged": aged})
+    audit = [next(g for g in m.groups() if g) for m in AUDIT_CALL.finditer(code)]
+    audit += [m.group(3) for m in AUDIT_CALL.finditer(body) if m.group(3)]  # INSERT INTO audit_log ... (SQL text)
+    words = {w for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body) for w in [t]}
+    return {
+        "name": name,
+        "line": line,
+        "stub": bool(STUB.search(body)) or bool(_NOOP.match(flat)),
+        "noop": bool(_NOOP.match(flat)),
+        "writes": bool(
+            WRITE_CALL.search(code) or re.search(r"\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b", body, re.I)
+        )
+        or bool(_FIELD_SET.search(code) and _COMMIT.search(code)),
+        "reads": bool(READ_CALL.search(code) or re.search(r"\bSELECT\b", body)) or bool(RETURNS_PERSON.search(code)),
+        "person": bool(PERSON_REF.search(head + "\n" + code)),
+        "consent": bool(CONSENT_WORD.search(head + "\n" + body)),
+        "scheduled": bool(SELF_SCHEDULE.search(head)),
+        "deletes": deletes[:5],
+        "audit": [a.strip()[:60] for a in audit][:5],
+        "pii": sorted({c for w in words if (c := classify(w))})[:8],
+        "age": bool(age),
+        "parent": bool(PARENT_CONSENT.search(code)),
+    }
+
+
+def protection_of(callee: str, categories: list[str]) -> dict | None:
+    """An encryption, tokenisation or masking call on personal data, or a password hash on a password."""
+    words = _words(callee.replace(".", "_"))
+    if not categories:
+        return None
+    if words & ENCRYPT_WORDS or (words & PASSWORD_HASH_WORDS and "CREDENTIAL" in categories):
+        return {"callee": callee[:60], "categories": categories, "password_only": not (words & ENCRYPT_WORDS)}
+    return None
+
+
+FUNCTION_NODES = {
+    "function_declaration",
+    "generator_function_declaration",
+    "function_expression",
+    "arrow_function",
+    "method_definition",
+    "method_declaration",
+    "constructor_declaration",
+    "func_literal",
+}
+
+
+def _tree_functions(src: bytes, tree, lang: str, classify) -> dict:
+    """{node id: facts} for every function in a JavaScript, TypeScript, Java or Go file."""
+    text = src.decode("utf-8", "ignore")
+    adult = ("18", *(m.group(1) for m in ADULT_CONST.finditer(text)))
+    out = {}
+    stack = [tree.root_node]
+    while stack:
+        nd = stack.pop()
+        stack.extend(nd.children)
+        if nd.type not in FUNCTION_NODES:
+            continue
+        name_node = nd.child_by_field_name("name")
+        if name_node is None and nd.parent is not None and nd.parent.type == "variable_declarator":
+            name_node = nd.parent.child_by_field_name("name")
+        if name_node is None and nd.parent is not None and nd.parent.type == "pair":
+            name_node = nd.parent.child_by_field_name("key")
+        body = nd.child_by_field_name("body")
+        body_text = _text(src, body) if body is not None else ""
+        head = src[nd.start_byte : body.start_byte if body is not None else nd.end_byte].decode("utf-8", "ignore")
+        if body is not None and body.type not in ("statement_block", "block"):
+            body_text = "return " + body_text  # an arrow function with an expression body returns it
+        inner = body_text.strip()
+        if inner.startswith("{") and inner.endswith("}"):
+            inner = inner[1:-1]
+        out[nd.id] = function_facts(
+            _text(src, name_node) if name_node is not None else "<anonymous>",
+            nd.start_point[0] + 1,
+            head,
+            _strip_comments(inner, lang),
+            classify,
+            adult,
+        )
+    return out
