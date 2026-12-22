@@ -313,7 +313,12 @@ class _Eval:
                 sentence,
                 re.I,
             )
-            if data and use:
+            purpose = re.search(
+                r"\b(?:to (?:deliver|send|process|provide|contact|verify|create|manage|fulfil|protect|improve|confirm|register|complete|authenticate|prevent)\w*|for (?:the purpose of |your |our )?[a-z-]{3,}|so (?:that )?we can|when you (?:sign|create|register))\b|के लिए|ಗಾಗಿ",
+                sentence,
+                re.I,
+            )
+            if len(sentence.strip()) >= 24 and data and use and purpose:
                 return True
         return False
 
@@ -717,7 +722,7 @@ class _Eval:
                 for s in re.split(r"(?<=[.!?।])\s+|\n+", n["text"]):
                     low = s.lower()
                     if (
-                        _affirmative(s)
+                        self.disclosure(s)
                         and any(self._has(t, low) for t in cat_terms)
                         and any(self._has(p, low) for p in c["purpose_connectors"])
                     ):

@@ -183,3 +183,25 @@ def test_hindi_meaning_and_language():
 def test_no_misleading_category_match(phrase):
     group = result(with_form(phrase), "NOT-002")
     assert all(i["outcome"] != "Passed" for i in group["instances"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We use email.",
+        "We collect your personal data. Contact us.",
+        "We store your email address. Privacy policy.",
+        "We use email and mobile. Terms and conditions apply.",
+    ],
+)
+def test_disclosure_has_data_and_purpose(text):
+    obs = with_form(text)
+    for rid in ("NOT-001", "NOT-013", "NOT-002"):
+        assert outcome(obs, rid) != "Passed"
+
+
+@pytest.mark.parametrize(
+    "text", ["We use your email address to verify your identity.", "We collect mobile numbers for order delivery."]
+)
+def test_short_specific_disclosure(text):
+    assert outcome(with_form(text), "NOT-001") == "Passed"
