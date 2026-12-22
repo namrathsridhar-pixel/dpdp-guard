@@ -105,7 +105,7 @@ triggers:
     reason: Processor contract duties apply only when processors handle personal data for you.
     ref: s.8(2), Rule 6(1)(f)
   - id: transfers
-    duties: [X1]
+    duties: [X1, X2]
     applies_if: {transfers_abroad: yes}
     reason: Transfer restrictions matter only when personal data leaves India. No country is restricted yet; this is monitored.
     ref: s.16, Rule 15

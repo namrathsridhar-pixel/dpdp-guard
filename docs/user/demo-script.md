@@ -26,7 +26,7 @@ demo: well protected** before the closing step: it also fills the policy profile
 | 6. Policies, 3 min | **Policy profile**, step 2 | "Half of the law cannot be scanned. Nobody can see from outside how fast you answer a complaint, so we ask." | 3 of 13 steps complete |
 | | Change 120 days to 30 and **Contact named in every reply** to Yes, **Save and continue** | "The Rules allow 90 days at most. This company said 120. I correct it, and the step turns green." | Step 2 Complete, 4 of 13 |
 | | Open step 9, **Breach response** | "They planned 96 hours for the detailed report to the Board. The limit is 72. Better to learn that today than during a breach." | Limit 72 hours |
-| 7. DPDP controls, 2 min | **DPDP controls**, search `nominat`, open **Read the law** | "This is the whole law as 52 duties. 26 are checked by a scan, the other 26 by your answers and documents. Nothing is hidden." | 52 requirements |
+| 7. DPDP controls, 2 min | **DPDP controls**, search `nominat`, open **Read the law** | "These are the 58 duties we track. 26 are tested by a scan, the other 32 by your answers and documents." | 58 requirements |
 | 8. Closing, 2 min | **Scans**, **Database**, **Load demo: well protected**, **Start scan** | "And this is the same kind of company after the fixes." | All 10 checks passed |
 | | **History**, **Gaps** | "Every problem, the day we first saw it, and the day a scan confirmed the fix. If the Board asks what you knew and when, this is your answer. Which of your systems shall we look at first?" | |
 

@@ -99,6 +99,9 @@ def _checks(results, rules, findings, muted):
                 outcome = "Not Tested"
             if outcome == "Not Applicable" and res.get("inapplicable_reasons", {}).get(rid):
                 evidence = [res["inapplicable_reasons"][rid]]  # e.g. a library: consent and rights belong to its users
+            if rid in res.get("unproven", {}) and outcome != "Failed" and not matches:
+                # the scanner could not read or follow something: never a pass, whatever else it says
+                outcome, evidence = "Not Tested", [res["unproven"][rid]]
             if rid in res.get("left_out", ()):
                 outcome, evidence = "Not Tested", ["Left out by you before the scan. Not checked."]
             if not evidence:
@@ -115,6 +118,11 @@ def _checks(results, rules, findings, muted):
             "severity": severity,
             "evidence": evidence,
         }
+        if outcome == "Not Tested" and evidence == [res.get("unproven", {}).get(rid)]:
+            checks[rid]["unproven"] = True
+        if outcome == "Needs Review" and rule["target"] != "website" and matches:
+            if all(f["evidence"].get("weak") for f in matches):  # a name or a keyword: a sign, not the control itself
+                checks[rid]["weak"] = next((f["evidence"].get("reason") for f in matches), "") or True
     return checks
 
 
@@ -487,10 +495,8 @@ def reviewed(report, decisions, resolutions=()):
             if not d:
                 continue
             i["original_outcome"] = i["outcome"]
-            if d["decision"] == "false_positive":  # independently reviewed, evidence-backed: a verified pass
-                i.update(
-                    outcome="Passed", confidence="High", evidence=[f"Verified false positive, evidence: {d['ref']}"]
-                )
+            if d["decision"] == "false_positive":  # agreed by a second person: it stops counting, and is never a pass
+                i.update(outcome="Excluded", evidence=[f"Agreed to be a wrong finding, evidence: {d['ref']}"])
             elif d["decision"] == "not_issue":
                 i["outcome"] = "Excluded"
             else:
@@ -533,8 +539,10 @@ def reviewed(report, decisions, resolutions=()):
             (decisions.get(i["id"]) or {}).get("decision") == "false_positive" for i in items if i["rule_id"] == rid
         )
         if not matches and all_fp:
-            outcome = "Passed"
-            check["evidence"] = [f"Verified false positive, evidence: {decisions[i['id']]['ref']}" for i in cleared]
+            outcome = "Excluded"
+            check["evidence"] = [
+                f"Agreed to be a wrong finding, evidence: {decisions[i['id']]['ref']}" for i in cleared
+            ]
         else:
             outcome = (
                 "Excluded"

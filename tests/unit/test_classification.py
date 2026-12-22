@@ -23,7 +23,7 @@ def test_complete_risk_catalogue():
     assert len(RULES) == 58  # 28 website, 19 repository, 11 database
     assert all(r["ref"] and r["rationale"] and r["remediation"] for r in RULES.values())
     duties = [o for o in PACK["obligations"] if o["check"] == "manual"]
-    assert len(duties) == 29 and {o["evidence_weight"] for o in duties} == {4, 6, 10}  # v2: N7, C5 need documents
+    assert len(duties) == 35 and {o["evidence_weight"] for o in duties} == {4, 6, 10}  # v2: N7, C5 need documents
     assert all(o["ref"] and o["evidence_reason"] for o in duties)
 
 

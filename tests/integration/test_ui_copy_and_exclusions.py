@@ -51,7 +51,7 @@ def test_issue_badge_matches_severity_counts():
         assert h.strip("#") in html
 
 
-def test_rule_exclusion_requires_reason_and_persists(tmp_path, monkeypatch):
+def test_a_whole_check_can_no_longer_be_left_out_of_future_scans(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.delenv("DPDP_PASSWORD", raising=False)
     import dpdp_guard.app as app_mod
@@ -66,19 +66,9 @@ def test_rule_exclusion_requires_reason_and_persists(tmp_path, monkeypatch):
 
     c = TestClient(app_mod.app)
     f = next(f for f in r["findings"] if f["severity"] != "INFO")
-    assert (
-        c.post("/scan/s1/exclude", data={"rule_id": f["rule_id"], "reason": ""}, follow_redirects=False).status_code
-        == 400
-    )
-    assert (
-        c.post(
-            "/scan/s1/exclude", data={"rule_id": f["rule_id"], "reason": "Test fixtures only"}, follow_redirects=False
-        ).status_code
-        == 303
-    )
-    again = run_scan(repo_url=DEMO, allow_local=True, suppressed=storage.suppressions())
-    assert f["rule_id"] not in {x["rule_id"] for x in again["findings"]}
-    assert any(x["suppression_scope"] == "rule" for x in again["suppressed"])
+    body = {"rule_id": f["rule_id"], "reason": "Test fixtures only"}
+    assert c.post("/scan/s1/exclude", data=body, follow_redirects=False).status_code == 410
+    assert not storage.suppressions() and "Exclude from future scans" not in c.get("/scan/s1").text
     assert c.get("/scan/s1/status").json()["steps"] == {}
 
 

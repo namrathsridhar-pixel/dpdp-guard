@@ -64,8 +64,8 @@ def test_false_positive_needs_evidence_and_an_independent_approver(app, scan):
     assert c.post(f"/scan/w/resolution/{res['id']}/approve", follow_redirects=False).status_code == 303
     after = live(mod, storage)
     assert not any(i["rule_id"] == "WEB-CON-003" for i in after["fixes"])
-    assert any(i["rule_id"] == "WEB-CON-003" for i in after["passed"])  # a verified false positive earns the points
-    assert after["earned"] == before["earned"] + 6
+    assert not any(i["rule_id"] == "WEB-CON-003" for i in after["passed"])  # agreed to be wrong is not "passed"
+    assert after["earned"] == before["earned"]
     assert storage.get_scan("w")["report"]["findings"]  # the stored snapshot is never rewritten
     acts = [a["action"] for a in storage.audit_log()]
     assert acts.count("resolution.request") == 1 and acts.count("resolution.approve") == 1

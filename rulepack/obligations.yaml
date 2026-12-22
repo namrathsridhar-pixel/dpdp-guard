@@ -250,7 +250,7 @@ obligations:
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(c)
   summary: Logs, monitoring and review to detect unauthorised access
-  check: code+database
+  check: code
   effective: '2027-05-13'
   quote: visibility on the accessing of such personal data, through appropriate logs, monitoring and review, for enabling detection of unauthorised access, its investigation and remediation to prevent recurrence
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(c)

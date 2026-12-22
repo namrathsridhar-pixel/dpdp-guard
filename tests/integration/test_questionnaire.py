@@ -54,7 +54,14 @@ def test_follow_up_questions_and_not_applicable():
     retention = {q["id"]: q for q in policy.questions("retention")}
     assert not policy.applies(retention["notice_48h"], {}, {"organisation": {"third_schedule": "No"}})
     assert policy.applies(retention["notice_48h"], {}, {"organisation": {"third_schedule": "Yes"}})
-    base = {"retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"}}
+    base = {
+        "retention": {
+            "erase_when_done": "Yes",
+            "processors_erase": "Yes",
+            "keep_logs": "Yes",
+            "erase_after_minimum": "Yes",
+        }
+    }
     ok = {c["rule_id"]: c["outcome"] for c in policy.checks(base)}
     third = {c["rule_id"]: c["outcome"] for c in policy.checks({**base, "organisation": {"third_schedule": "Yes"}})}
     assert ok["POL-012"] == "Passed" and third["POL-012"] == "Needs Review"  # the 48-hour warning now applies

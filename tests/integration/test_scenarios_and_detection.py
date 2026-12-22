@@ -64,4 +64,4 @@ def test_controls_page_lists_every_requirement_with_its_section(env):
     cm = member(storage, "cara", ["compliance_manager"])
     html = as_user(env, cm["id"]).get("/controls").text
     assert "DPDP controls" in html and "G.S.R. 846(E)" in html and "legal requirements" in html
-    assert html.count('class="req"') == 52 and "Read the law" in html
+    assert html.count('class="req"') == 58 and "Read the law" in html

@@ -187,6 +187,8 @@ POLICY = {  # the Academy policy profile, section by section (loaded by "Load de
         "stop_on_withdrawal": "Yes",
         "legitimate_use": "Yes",
         "records": "Yes",
+        "no_waiver": "Yes",
+        "stop_on_objection": "Yes",
     },
     "rights": {
         "means_published": "Yes",
@@ -202,11 +204,22 @@ POLICY = {  # the Academy policy profile, section by section (loaded by "Load de
         "continuity": "Yes",
         "logs_one_year": "No",
         "measures": "Yes",
+        "government_requests": "Yes",
         "accuracy": "Yes",
     },
     "protection": {"stricter": "No"},  # the default protection for every data type
-    "retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"},
-    "vendor_terms": {"contract_safeguards": "Yes", "transfers_checked": "Yes"},
+    "retention": {
+        "erase_when_done": "Yes",
+        "processors_erase": "Yes",
+        "keep_logs": "Yes",
+        "erase_after_minimum": "Yes",
+    },
+    "vendor_terms": {
+        "contract_safeguards": "Yes",
+        "transfers_checked": "Yes",
+        "foreign_state_orders": "Yes",
+        "sector_transfer_rules": "Yes",
+    },
     "purposes": [
         {"purpose": "Course updates and certificates", "notice_version": "v3 (2026-11)", "optional": False},
         {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},

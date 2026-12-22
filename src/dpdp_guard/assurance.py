@@ -1,6 +1,6 @@
 """Law and evidence model (Step 15).
 
-Each of the 52 duties gets one status, in this order of precedence:
+Each duty gets one status, in this order of precedence:
   Not applicable          - an applicability answer rules it out (clause quoted)
   Applicability unknown   - an answer it depends on is missing
   Failing                 - a scan found an issue for this duty

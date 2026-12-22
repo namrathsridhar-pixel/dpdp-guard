@@ -7,6 +7,27 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Unreleased]
+
+### Added
+- Six duties that were missing: s.6(2), s.7(a), Rule 8(3) erasure, Rule 15, s.16(2) and s.36 with Rule 23. Each has a question.
+  A test compares every quote with our copy of the Gazette, word for word.
+- "Could not confirm": what a scan could not read or follow is named and never passes. A mere sign, such as a field name, is
+  shown as "Not proven yet".
+- The access token for a private repository is back under the repository link.
+
+### Changed
+- DPDP readiness names a system only where a scan of it can test something. Your answers are shown once, as "Your answers", and
+  never prove that a duty is met. An area is not Met while a system that can test it was not checked.
+- "Exclude from future scans" is gone. One click hid every later finding of a check, new ones too. Old exclusions have ended, so
+  those findings show again.
+- A finding agreed to be wrong stops counting. It is no longer shown as passed.
+
+### Fixed
+- Setting "no privacy notice" aside no longer hides what the notice should say.
+- The Consent Manager duty applies from 13 May 2027. Law references for logs with personal data and for retention are corrected,
+  erasure advice keeps the one-year minimum, and children's checks name the Fourth Schedule exemptions.
+
 ## [Merged 2026-12-22] — Scans that finish, clearer failures, a simpler menu
 
 ### Changed

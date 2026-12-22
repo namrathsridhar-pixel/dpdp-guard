@@ -537,6 +537,42 @@
    "suggested_evidence": "Screenshots of each consent request by channel, with the language options and contact shown",
    "when": "You ask people for consent.",
    "check": "Open each consent request: check the language options, plain wording and the contact shown."
+  },
+  "C8": {
+   "question": "Does any consent or term ask people to give up a right?",
+   "suggested_evidence": "Consent texts and terms, reviewed",
+   "when": "You ask people for consent.",
+   "check": "Read every consent text and term. Remove any part that gives up a right, such as complaining to the Board."
+  },
+  "L2": {
+   "question": "Do you stop when a person who gave data voluntarily says no?",
+   "suggested_evidence": "Written steps and one worked example",
+   "when": "People give you data without a consent request, such as for a receipt.",
+   "check": "Follow one objection from the message to the point where the use stops."
+  },
+  "R5": {
+   "question": "Is data erased after the one-year minimum?",
+   "suggested_evidence": "Erasure schedule and the last run",
+   "when": "You keep personal data or logs of its use.",
+   "check": "Compare the oldest records with the schedule and note any law that needs them longer."
+  },
+  "X2": {
+   "question": "Who watches for Government orders on access by foreign States?",
+   "suggested_evidence": "Named owner and date of the last check",
+   "when": "Personal data leaves India.",
+   "check": "Confirm that someone checks for new orders and records the date."
+  },
+  "X3": {
+   "question": "Does another law limit where this data may go?",
+   "suggested_evidence": "List of sector rules that apply",
+   "when": "A sector regulator, such as RBI, covers you.",
+   "check": "Have the reviewer compare storage and transfers with each sector rule."
+  },
+  "G5": {
+   "question": "Who answers a lawful Government request for information?",
+   "suggested_evidence": "Named role and written steps",
+   "when": "Always.",
+   "check": "Confirm the named role, the time limit and what to do when the request must stay confidential."
   }
  },
  "other_duty_labels": {

@@ -292,6 +292,20 @@ STEPS = [
                 "text": "Do you keep records that prove which notice was shown and when consent was given?",
                 "ob": ["C7"],
             },
+            {
+                "id": "no_waiver",
+                "kind": "yn",
+                "short": "No consent gives up a right",
+                "text": "Are your consent texts and terms free of anything that asks people to give up a right, such as complaining to the Board?",
+                "ob": ["C8"],
+            },
+            {
+                "id": "stop_on_objection",
+                "kind": "yn",
+                "short": "Stops when a person objects",
+                "text": "When a person who gave data without a consent request says no, do you stop using it?",
+                "ob": ["L2"],
+            },
         ],
     },
     {
@@ -393,6 +407,13 @@ STEPS = [
                 "ob": ["S7", "G4"],
             },
             {
+                "id": "government_requests",
+                "kind": "yn",
+                "short": "Someone answers Government requests",
+                "text": "Is a named person responsible for answering a lawful Government request for information in time?",
+                "ob": ["G5"],
+            },
+            {
                 "id": "accuracy",
                 "kind": "yn",
                 "short": "Accuracy for decisions",
@@ -475,6 +496,13 @@ STEPS = [
                 "text": "Do you keep processing logs and related data for at least one year?",
                 "ob": ["R4"],
             },
+            {
+                "id": "erase_after_minimum",
+                "kind": "yn",
+                "short": "Erased after the one-year minimum",
+                "text": "After that year, do you erase the data and logs, unless another law needs them longer?",
+                "ob": ["R5"],
+            },
         ],
     },
     {
@@ -553,6 +581,22 @@ STEPS = [
                 "text": "For vendors outside India, have you checked that no transfer goes to a country the Central "
                 "Government has restricted?",
                 "ob": ["X1"],
+                "section": "vendor_terms",
+            },
+            {
+                "id": "foreign_state_orders",
+                "kind": "yn",
+                "short": "Orders on foreign State access are watched",
+                "text": "For data sent abroad, does someone check for Government orders about access by foreign States?",
+                "ob": ["X2"],
+                "section": "vendor_terms",
+            },
+            {
+                "id": "sector_transfer_rules",
+                "kind": "yn",
+                "short": "Stricter sector rules are followed",
+                "text": "Do you follow any stricter storage or transfer rule of your sector, such as those of RBI?",
+                "ob": ["X3"],
                 "section": "vendor_terms",
             },
         ],

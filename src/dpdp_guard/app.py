@@ -480,7 +480,6 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             repo_url,
             token,
             site_url,
-            suppressed=storage.suppressions(),
             scan_id=scan_id,
             allow_local=local,
             db_url=db_url,
@@ -1712,20 +1711,10 @@ def stop_scan(request: Request, scan_id: str):
 
 
 @app.post("/scan/{scan_id}/exclude")
-def exclude(request: Request, scan_id: str, rule_id: str = Form(...), reason: str = Form("")):
-    """Exclude every match of one rule on this target from future scans. A reason is required (audit note)."""
-    user = _need(request, "finding.exclude")
-    row = _done(scan_id, request)
-    f = next((f for f in row["report"]["findings"] if f["rule_id"] == rule_id), None)
-    if not f:
-        raise HTTPException(404, "Issue not found")
-    if len(reason.strip()) < 5:
-        raise HTTPException(400, "A reason is required to exclude findings")
-    if f["target"] == "website":
-        raise HTTPException(400, "Review the individual website observation instead")
-    storage.add_suppression(f"rule:{rule_id}:{f['target_key']}", rule_id, f["target_key"], reason.strip()[:300])
-    storage.audit(user["name"], "finding.exclude", f"{rule_id} on {f['target_key']}", reason.strip()[:300])
-    return RedirectResponse(f"/scan/{scan_id}#issues", status_code=303)
+def exclude(request: Request, scan_id: str):
+    """Ended: one click hid every match of a check from all later scans, new problems included, with no end date."""
+    _need(request, "finding.exclude")
+    raise HTTPException(410, "A whole check can no longer be left out of future scans. Review each finding instead")
 
 
 @app.post("/scan/{scan_id}/suppress")

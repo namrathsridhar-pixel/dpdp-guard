@@ -13,7 +13,7 @@ def test_obligation_register():
 
     rp = rulepack.load()
     ids = {o["id"] for o in rp["obligations"]}
-    assert len(ids) == 52
+    assert len(ids) == 58
     for r in rp["rules"].values():  # every rule cites a clause and valid obligations (constitution 2)
         assert r["ref"] and set(r["obligations"]) <= ids
 

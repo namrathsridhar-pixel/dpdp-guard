@@ -51,12 +51,46 @@ def test_diff_names_new_columns_services_and_result_changes():
     assert any("Scan mode changed" in l for l in diff.changes(rep(mode="deep"), rep(mode="standard"))["lines"])
 
 
+STATE = {"Met": "done", "Not met": "fix", "Needs review": "review", "Not checked": "untested"}
+
+
+def _area(key, *checks):
+    items = [{"rule_id": r, "in_k": True, "state": s, "severity": "MAJOR", "issue": r} for r, s in checks]
+    return {"key": key, "status": "x", "checks": items}
+
+
+def test_answers_are_counted_once_and_never_prove_a_duty():
+    def entry(name, *areas):
+        P = {"score": None, "fixes": [], "criteria": {"criteria": list(areas)}}
+        return {"source": {"name": name}, "scan": {"id": name}, "P": P}
+
+    said = _area("breach", ("POL-003", "done"))
+    R = products.rollup([entry("Shop", said), entry("App", said)])
+    breach = next(a for a in R["areas"] if a["key"] == "breach")
+    assert [x["source"] for x in breach["by_source"]] == ["Your answers"]  # no scan can test it, so no system is named
+    assert breach["status"] == "Partly checked" and R["met"] == 0
+
+
+def test_an_area_is_not_met_while_a_system_that_can_test_it_was_not_checked():
+    def entry(name, state):
+        P = {"score": None, "fixes": [], "criteria": {"criteria": [_area("security", ("DB-SEC-001", state))]}}
+        return {"source": {"name": name}, "scan": {"id": name}, "P": P}
+
+    R = products.rollup([entry("A", "done"), entry("B", "untested")])
+    assert next(a for a in R["areas"] if a["key"] == "security")["status"] == "Partly checked"
+
+
 def test_readiness_takes_the_worst_status_per_area():
     def P(statuses, score):
         return {
             "score": score,
             "fixes": [],
-            "criteria": {"criteria": [{"key": k, "status": v, "score": None} for k, v in statuses.items()]},
+            "criteria": {
+                "criteria": [
+                    {"key": k, "status": v, "checks": [{"rule_id": "WEB-X", "in_k": True, "state": STATE[v]}]}
+                    for k, v in statuses.items()
+                ]
+            },
         }
 
     site = {"source": {"name": "Site"}, "scan": {"id": "a"}, "P": P({"notice": "Met", "consent": "Not met"}, 70)}
