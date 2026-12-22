@@ -84,3 +84,28 @@ def test_script_destinations_are_unverified(page, tag):
 @pytest.mark.parametrize("text", ["सभी अस्वीकार करें", "ಎಲ್ಲವನ್ನೂ ತಿರಸ್ಕರಿಸಿ", "அனைத்தையும் நிராகரி"])
 def test_local_refusal_controls(text):
     assert text in rulepack.load()["website_v1"]["reject_labels"]
+
+
+@pytest.mark.parametrize("script,label", [(website.CLICK_IN_BANNER_JS, "reject"), (website.CLICK_BUTTON_JS, "save")],ids=["banner","save"])
+@pytest.mark.parametrize(
+    "button",
+    ["<button>{}</button>", '<input type="submit" value="{}">', '<button form="order" type="submit">{}</button>'],
+)
+def test_form_submission_never_clicked(page, script, label, button):
+    page.set_content(
+        '<form id="order" role="dialog" data-dpdp-banner onsubmit="event.preventDefault(); this.dataset.sent=1">'
+        + button.format(label)
+        + "</form>"
+    )
+    answer = page.evaluate(script, label)
+    assert answer != "clicked"
+    assert not page.locator("form").get_attribute("data-sent")
+
+
+def test_preferences_cannot_toggle_other_forms(page):
+    page.set_content(
+        "<form><label><input type=checkbox checked>Marketing</label></form><div role=dialog><label><input type=checkbox checked>Analytics</label></div>"
+    )
+    items = page.evaluate(website.PANEL_JS, [["essential"], True])
+    assert page.locator("form input").is_checked()
+    assert len(items) == 1 and not page.locator("div input").is_checked()

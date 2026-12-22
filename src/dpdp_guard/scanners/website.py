@@ -380,6 +380,7 @@ CLICK_IN_BANNER_JS = r"""(label) => {
   if (els.length !== 1) return els.length ? 'ambiguous' : 'missing';
   const a = els[0]; if (a.tagName === 'A' && a.getAttribute('href') && !a.getAttribute('href').startsWith('#')
       && !a.getAttribute('href').startsWith('javascript')) return 'navigates';
+  if (a.form || a.closest('form') || a.matches('input[type=submit]')) return 'form';
   a.click(); return 'clicked';
 }"""
 # Preferences panel: a visible dialog-like element with switches. Returns categories; can untick optional ones.
@@ -389,12 +390,13 @@ PANEL_JS = r"""([necessary, untick]) => {
   const boxes = [...document.querySelectorAll('input[type=checkbox],[role=switch]')].filter(b => vis(b) || (b.labels && [...b.labels].some(vis)));
   const out = [];
   for (const b of boxes) {
-    const lab = ((b.id && document.querySelector('label[for="' + b.id + '"]')) || b.closest('label') || b.parentElement);
+    if (b.form || b.closest('form')) continue;
+    const lab = ((b.id && document.querySelector('label[for="' + CSS.escape(b.id) + '"]')) || b.closest('label') || b.parentElement);
     const text = ((lab && lab.innerText) || b.getAttribute('aria-label') || b.name || '').trim().toLowerCase().slice(0, 80);
     const on = b.matches('[role=switch]') ? b.getAttribute('aria-checked') === 'true' : b.checked;
     const optional = /\b(?:non[\s‐‑–-]*essential|not (?:required|necessary|essential)|optional|advertising|marketing|analytics)\b/i.test(text);
     const nec = !optional && necessary.some(w => text.split(/[^a-z]+/).includes(w));
-    if (untick && on && !nec && !b.disabled && !b.closest("form:not([data-dpdp-banner])")) { b.click(); }
+    if (untick && on && !nec && !b.disabled) { b.click(); }
     out.push({label: text, initial: on, necessary: nec});
   }
   return out;
@@ -403,7 +405,7 @@ CLICK_BUTTON_JS = r"""(label) => {
   const els = [...document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')]
     .filter(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase() === label);
   if (els.length !== 1) return els.length ? 'ambiguous' : 'missing';
-  const f = els[0].closest('form'); if (f && !f.closest('[data-dpdp-banner],[role=dialog]')) return 'form';  // never submit page forms
+  if (els[0].form || els[0].closest('form') || els[0].matches('input[type=submit]')) return 'form';
   els[0].click(); return 'clicked';
 }"""
 FORMS_JS = r"""(cats) => {
@@ -549,7 +551,7 @@ FIND_WITHDRAW_JS = """(labels) => {
   for (const el of els) {
     const t = (el.innerText || el.textContent || '').trim().toLowerCase();
     if (!t || t.length > 60) continue;
-    if (el.closest('form') && (el.type === 'submit' || el.tagName === 'BUTTON' && !el.type)) continue;
+    if (el.form || el.closest('form')) continue;
     if (labels.some(l => t.includes(l))) { const r = el.getBoundingClientRect();
       if (r.width && r.height) { el.setAttribute('data-dpdp-withdraw', '1'); return t; } }
   }
