@@ -53,7 +53,7 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or Policy profile, and can be scanned straight away.
-- **Accuracy you can check:** 1,818 benchmark cases, 100% precision, no false failures and no false passes.
+- **Accuracy you can check:** 1,938 benchmark cases, 100% precision, no false failures and no false passes.
 
 ## Quick start
 

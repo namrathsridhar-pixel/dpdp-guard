@@ -228,6 +228,52 @@ WEB_AMBIG = {  # observations that must stay inconclusive
 }
 
 
+def _reword(start, text, lang=None):
+    """Replace one paragraph of the notice with other words (or drop the page's language tag)."""
+
+    def m(o):
+        for d in [*o["notice_docs"], *o["pages"]]:
+            if d.get("text"):
+                d["text"] = "\n\n".join(text if p.startswith(start) else p for p in d["text"].split("\n\n"))
+            if lang is not None:
+                d["lang"] = lang
+
+    return m
+
+
+WEB_REWORDED = [  # (rule, name, mutation, expected): real notices say the same thing in other words
+    (
+        "WEB-NOT-004",
+        "reworded",
+        _reword(
+            "You have the right",
+            "Access to your personal data\nYou are entitled to review which information we handle about you. "
+            "You can ask us to correct or delete your information.\n"
+            "For any question about your personal data, write to privacy@acme.example.",
+        ),
+        "Passed",
+    ),
+    (
+        "WEB-NOT-004",
+        "denied",
+        _reword(
+            "You have the right",
+            "You cannot request access to your personal data. We may ask you to correct your details. "
+            "Our staff can access your personal data. We delete logs every night.",
+        ),
+        "Needs Review",
+    ),
+    (
+        "WEB-NOT-002",
+        "examples",
+        _reword("We share order details", "These are examples of types of data that might be collected: name, email."),
+        "Needs Review",
+    ),
+    ("WEB-NOT-002", "itemised", lambda o: None, "Passed"),
+    ("WEB-NOT-006", "untagged-english", _reword("-", "", lang=""), "Passed"),
+]
+
+
 def website():
     out = []
     for sector in [*SECTORS["dev"], *SECTORS["heldout"]]:
@@ -279,6 +325,8 @@ def website():
                     build=_web(m),
                 )
             )
+        for rid, name, m, exp in WEB_REWORDED:
+            out.append(Scenario(f"web-{sector}-{rid}-{name}", "website", sector, rid, exp, build=_web(m)))
         for rid, start in WEB_WORDING.items():
             out.append(
                 Scenario(

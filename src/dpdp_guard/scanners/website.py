@@ -330,7 +330,14 @@ def _launch(p, demo=False):
 # ---------------------------------------------------------------- page scripts (read-only)
 BANNER_JS = r"""(phrases) => {
   const vis = el => { const st = getComputedStyle(el); const r = el.getBoundingClientRect();
-    return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+    if (st.display === 'none' || st.visibility === 'hidden' || !r.width || !r.height) return false;
+    // a banner that faded out or slid out of the window after a choice is still in the page, but nobody can see it
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const s = getComputedStyle(e), b = e.getBoundingClientRect();
+      if (+s.opacity < 0.05) return false;
+      if (s.position === 'fixed' && (b.bottom <= 1 || b.top >= innerHeight - 1 || b.right <= 1 || b.left >= innerWidth - 1)) return false;
+    }
+    return true; };
   let fallback = null;  // a matching container without controls, used only if nothing better exists
   for (const el of document.querySelectorAll('body *')) {
     if (el.matches('button,a,input,select,textarea,[role=button],[role=link]')) continue;  // a footer "Cookie settings" control is not a banner
@@ -776,6 +783,16 @@ class Collector:
         o["links"] = page.evaluate(LINKS_JS)
         return o
 
+    def _keep_notice_links(self, page):
+        """Links are dropped after discovery, except those to a privacy notice: WEB-NOT-013 asks whether a form page
+        has one. They are used by the rules and never stored (persistable)."""
+        terms = self.cfg1["notice_link"]
+        page["links"] = [
+            {"text": x["text"], "href": safe_url(x["href"])}
+            for x in page.get("links") or []
+            if any(t in (x["text"] + " " + urlparse(x["href"]).path).lower() for t in terms)
+        ][:5]
+
     def _asks_for(self, ask) -> str | None:
         """The data type one form field asks for, in the shared list of types (datatypes.py)."""
         found = datatypes.field_type(ask["name"], ask["auto"], ask["label"], self.names)
@@ -903,8 +920,9 @@ class Collector:
 
             if self.notice_url and self._in_scope(self.notice_url):
                 offer(self.notice_url, "privacy notice", "settings")
-            for link in start.pop("links", []):
+            for link in start.get("links", []):
                 offer(link["href"], link["text"], "link")
+            self._keep_notice_links(start)
             for u in self._sitemap(ctx, page.url):
                 offer(u, "", "sitemap")
             order = lambda l: (l["from"] != "settings", self._rank(l), l.get("depth", 1))
@@ -929,7 +947,7 @@ class Collector:
                         offer(l2["href"], l2["text"], "link", o["depth"] + 1)
                     if len(queue) > n_before:
                         queue[i + 1 :] = sorted(queue[i + 1 :], key=order)
-                o.pop("links", None)
+                self._keep_notice_links(o)
                 i += 1
                 self.obs["pages"].append(o)
                 if (
@@ -1071,7 +1089,12 @@ class Collector:
                 j.update(reason="Control could not be clicked safely")
                 return
             page.wait_for_timeout(self.lim["observe_ms"])
-            if self._find_banner(page):
+            j["steps"] = 1
+            again = self._find_banner(page)
+            if again and name == "reject" and self._finish_refusal(again, j):
+                page.wait_for_timeout(self.lim["observe_ms"])
+                again = self._find_banner(page)
+            if again:
                 j.update(reason="Banner still visible after the click")
                 return
             rec["phase"] = "reload"
@@ -1100,6 +1123,20 @@ class Collector:
         finally:
             self.obs["blocked"] += rec["blocked"]
             ctx.close()
+
+    def _finish_refusal(self, panel, j) -> bool:
+        """The refusal opened a second layer: switch every optional purpose off and save, inside that panel only.
+        Anything unclear (no switches, one that stays on, no single save button) is left alone and reported."""
+        words = self.cfg1["necessary_words"]
+        if not panel["frame"].evaluate(PANEL_JS, [words, True]):
+            return False
+        if any(c["initial"] and not c["necessary"] for c in panel["frame"].evaluate(PANEL_JS, [words, False])):
+            return False
+        save = self._pick(panel["buttons"], self.cfg1["save_labels"])
+        if not save or panel["frame"].evaluate(CLICK_IN_BANNER_JS, save) != "clicked":
+            return False
+        j.update(steps=2, save_control=save)
+        return True
 
     def _revisit(self, ctx, rec, after):
         """Revisit after a saved Reject: a new tab in the same browser profile, so the saved choice should apply."""

@@ -53,7 +53,7 @@ gaps (no Board-complaint line in the notice, security logs not kept a year, nomi
 
 ## 2. Expected results
 
-The seeded history as the app shows it (rule pack 1.12.0, measured on 22 Dec 2026). Each report counts the areas met out
+The seeded history as the app shows it (rule pack 1.13.0, measured on 22 Dec 2026). Each report counts the areas met out
 of the areas that scan tests. With an empty register and questionnaire, the organisation checks need review, so no area
 is met; `demo seed --reset --demo-data` loads the Academy values first, which gives the second column.
 

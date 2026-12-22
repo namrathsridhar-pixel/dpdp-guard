@@ -1,6 +1,6 @@
 # Website scan V1 dictionaries (versioned with the rule pack). Matching is deterministic; no AI.
 # Phrases are lower-case and matched on word boundaries inside one notice sentence unless stated.
-version: 1.0.0
+version: 1.1.0
 legal_review: draft          # mappings are product-defined; no legal approval has been recorded
 
 limits:                      # documented defaults; deployment can lower them through environment variables
@@ -48,6 +48,27 @@ rights:
   correction: ['right to correct', 'right to correction', 'correction of your', 'correct your personal data', 'update your personal data', 'correct inaccurate']
   erasure: ['right to erasure', 'erasure of your', 'erase your personal data', 'delete your personal data', 'deletion of your personal data']
 rights_generic: ['your rights', 'rights of the data principal', 'अधिकार']
+# The same rights in other words: an entitlement, an action and the person's own data in one sentence
+# ("You are entitled to review which information we handle about you"). Matched as regular expressions.
+rights_entitlement: '\b(entitled to|right to|you( also)? (may|can|could)( also)?( at any time)?( ask| request)|requests?|ask us( to| for)?)\b'
+rights_action:
+  access: '\b(access|review|obtain|receive|inspect|registry extract|register extract|a copy)\b'
+  correction: '\b(correct(ed|ion)?|amend(ed|ment)?|rectif\w+|update[sd]?|change[sd]?)\b'
+  erasure: '\b(delet\w+|eras\w+|remov\w+|forgotten)\b'
+rights_object: '\b(your( own)? (personal )?(data|information|details|profile)|personal (data|information)|(data|information) (that |which )*(we|is|are)\b[^.]{0,40}|about you)'
+rights_heading:                # a section heading that names the right
+  access: ['access to your personal data', 'access to your data', 'access to personal data']
+  correction: ['correction and deletion of personal data', 'correction of personal data', 'rectification of personal data']
+  erasure: ['correction and deletion of personal data', 'deletion of personal data', 'right to be forgotten']
+rights_denied: '\b(no right|not entitled|not have the right|cannot|can not|can''t|(we|they|partners|authorities) (may|can|could|will|might)( also)? (request|ask)|(we|they|staff|employees|team|partners|providers|processors) (may |can |could |will |might )?(also |only )?access)\b'
+# One contact for every request about personal data, given once in the notice, is a route for each right it names.
+request_contact: '\b(personal (data|information)|your data|privacy|data protection)\b'
+request_intent: '\b(contact|write|e-?mail|request|ask|reach|send|exercise)\b'
+# "Examples of data that might be collected" is not the itemised description Rule 3(b)(i) asks for. Reviewed, never failed.
+open_ended_data: ['\bexamples? of\b[^.]{0,40}\b(data|information)\b[^.]{0,40}\b(may|might|could|can)\b', '\b(collect|process|receive)\w*\b[^.]{0,120}\bincluding,? but not limited to\b',
+                  '\bincluding,? but not limited to\b[^.]{0,120}\b(personal data|personal information)\b', '\b(collect|process)\b[^.]{0,60}\bany other (personal )?(data|information)\b']
+cookie_lifetime: '\bcookies?\b[^.]{0,160}\b(\d+\s*(minutes?|hours?|days?|months?|years?)|session ends|close your browser|expires?)\b'
+english_words: ['the', 'and', 'of', 'to', 'your', 'we', 'you', 'for', 'in', 'is', 'our', 'that', 'this', 'or', 'with']
 board: ['data protection board']
 board_route: ['complain to the data protection board', 'complaint with the data protection board', 'approach the data protection board',
               'file a complaint', 'dpb.gov.in', 'register a complaint with the board']
@@ -68,6 +89,9 @@ children: ['children', 'child', 'under 18', 'under the age of 18', 'verifiable c
 
 # Consent controls. Only exact or whole-phrase matches inside the banner are clicked.
 reject_labels: ['reject all', 'reject', 'decline', 'decline all', 'deny', 'deny all', 'necessary only', 'only necessary',
+                'allow necessary only', 'accept necessary only', 'allow only necessary', 'accept only necessary', 'necessary cookies only',
+                'only necessary cookies', 'use necessary cookies only', 'strictly necessary only', 'accept essential only', 'essential cookies only',
+                'reject all cookies', 'reject optional cookies', 'decline optional cookies', 'reject additional cookies', 'continue without accepting',
                 'essential only', 'only essential', 'reject non-essential', 'refuse', 'refuse all', 'अस्वीकार']
 accept_labels: ['accept all', 'accept', 'agree', 'i agree', 'allow all', 'accept cookies', 'स्वीकार']
 preference_labels: ['manage preferences', 'preferences', 'cookie settings', 'settings', 'manage', 'customise', 'customize', 'manage cookies', 'options', 'प्राथमिकता']

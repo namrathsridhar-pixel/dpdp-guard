@@ -7,7 +7,26 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
+## [Unreleased] — Website reading (branch `fix/website-policy-reading`, rule pack 1.12.0 → 1.13.0)
+
+Found by reading one real notice line by line next to the scan's own result.
+
+### Fixed
+- Rights written in other words are recognised, with one contact for every request as their route.
+- The privacy contact is found when the role is first named in a heading and the address comes later.
+- A refusal that opens a second panel is finished, tested and reported as two clicks. It used to stop there and say that
+  no refusal was offered.
+- A banner that slid out of the window or faded out is no longer read as "the refusal was forgotten".
+- A form page that links to the notice passes WEB-NOT-013. The page's links were dropped before the check, so no real
+  website could pass it.
+- An English notice without a language tag is read as English.
+- "Our staff can access your personal data" no longer counts as the right to access.
+
+### Added
+- A notice that lists personal data only as examples needs review (WEB-NOT-002, Rule 3(b)). Never Failed.
+- Whether the notice says how long cookies last: for information only, not asked by the Act or Rules.
+
+## [Merged] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
 
 ### Fixed
 - In the Policy profile, a follow-up question no longer opens before the question it depends on is answered.

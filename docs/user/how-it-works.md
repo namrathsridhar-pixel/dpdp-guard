@@ -1,7 +1,7 @@
 # How DPDP Guard works
 
 What DPDP Guard checks, how, and how it decides: every stage of a website, code and database scan, where the rules come
-from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.12.0 · DPDP Act 2023 (Act No. 22
+from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.13.0 · DPDP Act 2023 (Act No. 22
 of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
@@ -58,7 +58,7 @@ and marks what it did not reach as Not checked.
 |---|---|---|
 | Safety gate | Public addresses only; private and internal addresses are refused | — |
 | First visit, no choice | A real browser with a fresh profile records every request and cookie before anyone clicks | WEB-CON-001, WEB-CON-002 |
-| Reject, and revisit | Clicks Reject in a separate session: is there a reject option, do optional services still load, is the choice remembered on return? | WEB-CON-005, WEB-CON-004 |
+| Reject, and revisit | Clicks Reject (or "Allow necessary only", and finishes a second panel if one opens) in a separate session: is there a reject option, do optional services still load, is the choice remembered on return? | WEB-CON-005, WEB-CON-004 |
 | Accept, preferences, withdraw | Accept and withdrawal only with your approval; are optional purposes preselected; is withdrawing as easy as consenting? | WEB-CON-006, WEB-CON-007 |
 | Crawl pages | Follows links within the mode's depth; finds forms and the types of fields they ask for (never what is typed), pre-ticked boxes and session-recording scripts | WEB-INV-001, WEB-CON-003, WEB-CON-008 |
 | Privacy notice | Reads the notice (HTML or PDF) for what Rule 3 and the Act require: data and purpose, withdrawal, rights, complaint to the Board, grievance and contact, language | WEB-NOT-001 to 014, WEB-DPO-001, WEB-GRV-001, WEB-DPR-004 |
@@ -151,7 +151,7 @@ An honest **No** fails that check; **Not sure** or no answer needs review.
 
 ## 9. How accuracy is measured
 
-A benchmark of 1,818 synthetic cases (website, code, database; tuning, held-out and real-world sets) runs before every
+A benchmark of 1,938 synthetic cases (website, code, database; tuning, held-out and real-world sets) runs before every
 detection change: 100% precision, no false failures, no false passes. It finds 94.2% of the planted problems in
 Standard and In-depth; Quick reads no values, so it finds 57.4%. A separate blind set is measured
 once and never tuned against. New data types stay inventory-only until the benchmark proves them. See
