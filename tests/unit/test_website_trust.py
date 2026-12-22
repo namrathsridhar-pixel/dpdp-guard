@@ -340,3 +340,54 @@ def test_transmitted_tracker_cookie(phase):
     key = "revisit" if phase == "revisit" else "reject"
     obs["journeys"].setdefault(key, {"state": "completed", "requests": 1})["services"] = services
     assert outcome(obs, "CON-004") != "Passed"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("I agree to the processing of my personal data", "Failed"),
+        ("मैं अपने डेटा के उपयोग के लिए सहमत हूँ", "Failed"),
+        ("मैं अपने डेटा के उपयोग के लिए सहमत नहीं हूँ", "Not Applicable"),
+        ("ನನ್ನ ಮಾಹಿತಿಯ ಬಳಕೆಗೆ ಒಪ್ಪುತ್ತೇನೆ", "Failed"),
+        ("Do not send me marketing emails", "Not Applicable"),
+        ("Don't send me marketing", "Not Applicable"),
+        ("No marketing messages", "Not Applicable"),
+        ("Opt out of offers", "Not Applicable"),
+        ("Unsubscribe from the newsletter", "Not Applicable"),
+        ("Dark mode", "Not Applicable"),
+    ],
+)
+def test_consent_direction(text, expected):
+    obs = site()
+    form = next(p["forms"][0] for p in obs["pages"] if p.get("forms"))
+    form["checkboxes"] = [{"label": text, "checked": True}]
+    assert outcome(obs, "CON-003") == expected
+
+
+@pytest.mark.parametrize("label", ["Non-essential cookies", "Non essential", "Not required"])
+def test_saved_preselected_optional_switch_is_not_proof(label):
+    obs = site()
+    obs["banner"]["buttons"] = ["accept all", "manage preferences"]
+    obs["journeys"]["reject"] = {"state": "not_run"}
+    obs["journeys"]["preferences"]["categories"] = [
+        {"label": label, "necessary": False, "initial": True},
+        {"label": "metrics", "necessary": False, "initial": False},
+    ]
+    assert outcome(obs, "CON-005") == "Needs Review"
+    assert outcome(obs, "CON-006") == "Failed"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Sign up. Protected by reCAPTCHA.", False),
+        ("Protected by reCAPTCHA and subject to our terms", False),
+        ("Verify you are human. CAPTCHA", True),
+        ("Access denied", True),
+        ("Please complete the CAPTCHA to continue", True),
+    ],
+)
+def test_challenge_vs_disclosure(text, expected):
+    from dpdp_guard.scanners import website
+
+    assert website._challenge(text, rules._cfg()["challenge_phrases"]) is expected

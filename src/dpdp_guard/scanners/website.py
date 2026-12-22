@@ -392,8 +392,9 @@ PANEL_JS = r"""([necessary, untick]) => {
     const lab = ((b.id && document.querySelector('label[for="' + b.id + '"]')) || b.closest('label') || b.parentElement);
     const text = ((lab && lab.innerText) || b.getAttribute('aria-label') || b.name || '').trim().toLowerCase().slice(0, 80);
     const on = b.matches('[role=switch]') ? b.getAttribute('aria-checked') === 'true' : b.checked;
-    const nec = necessary.some(w => text.includes(w)) || b.disabled;
-    if (untick && on && !nec) { b.click(); }
+    const optional = /\b(?:non[\s‐‑–-]*essential|not (?:required|necessary|essential)|optional|advertising|marketing|analytics)\b/i.test(text);
+    const nec = !optional && necessary.some(w => text.split(/[^a-z]+/).includes(w));
+    if (untick && on && !nec && !b.disabled && !b.closest("form:not([data-dpdp-banner])")) { b.click(); }
     out.push({label: text, initial: on, necessary: nec});
   }
   return out;
@@ -405,12 +406,17 @@ CLICK_BUTTON_JS = r"""(label) => {
   const f = els[0].closest('form'); if (f && !f.closest('[data-dpdp-banner],[role=dialog]')) return 'form';  // never submit page forms
   els[0].click(); return 'clicked';
 }"""
-FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
+FORMS_JS = r"""(cats) => {
+  const all = [...document.querySelectorAll('input,select,textarea')];
+  const groups = [...document.forms];
+  if (all.some(e => !e.form && !['hidden','button','submit','image','reset'].includes(e.type))) groups.push(null);
+  return groups.map((f, i) => {
+  const controls = all.filter(e => e.form === f);
   const desc = e => [e.type, e.name, e.id, e.placeholder, e.getAttribute('autocomplete'), e.getAttribute('aria-label'),
-    (e.id && document.querySelector('label[for="' + e.id + '"]') || {}).innerText, (e.closest('label') || {}).innerText]
+    (e.id && document.querySelector('label[for="' + CSS.escape(e.id) + '"]') || {}).innerText, (e.closest('label') || {}).innerText]
     .filter(Boolean).join(' ').toLowerCase();
   const fields = [], asks = [];
-  for (const e of f.querySelectorAll('input,select,textarea')) {
+  for (const e of controls) {
     if (['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(e.type)) continue;
     const d = desc(e), n = fields.length;
     for (const [cat, words] of Object.entries(cats)) { if (words.some(w => d.includes(w))) { fields.push({category: cat, label: (e.name || e.id || cat).slice(0, 40)}); break; } }
@@ -418,15 +424,23 @@ FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
     asks.push({name: (e.name || e.id || '').slice(0, 60), auto: (e.getAttribute('autocomplete') || '').slice(0, 60),
       label: (lab.innerText || e.getAttribute('aria-label') || e.placeholder || '').slice(0, 80), group: fields.length > n ? fields[n].category : ''});
   }
-  const checkboxes = [...f.querySelectorAll('input[type=checkbox]')].map(c => {
-    const lab = (c.id && document.querySelector('label[for="' + c.id + '"]')) || c.closest('label') || c.parentElement;
-    return {label: ((lab && lab.innerText) || c.name || '').trim().slice(0, 200), checked: c.defaultChecked || c.checked};
+  const checkboxes = controls.filter(c => c.type === 'checkbox' || c.type === 'radio').flatMap(c => {
+    const lab = c.labels?.[0] || c.closest('label');
+    const label = (lab?.innerText || c.getAttribute('aria-label') || c.name || '').trim().slice(0, 200);
+    if (c.type === 'radio') {
+      if (/^(no|decline|deny|नहीं|ಇಲ್ಲ|இல்லை)$/i.test(label)) return [];
+      const question = c.closest('fieldset')?.querySelector('legend') || (lab || c).previousElementSibling;
+      const prefix = question?.matches('p,legend,h2,h3,span') ? question.innerText : '';
+      return [{label: (prefix + ' ' + label).trim().slice(0,200), checked: c.defaultChecked || c.checked, kind:'radio'}];
+    }
+    return [{label, checked: c.defaultChecked || c.checked, kind:'checkbox'}];
   });
-  let action = f.getAttribute('action') || location.href; try { action = new URL(action, location.href).href } catch (e) {}
-  const notice = [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
+  let action = f ? (f.getAttribute('action') || location.href) : '';
+  if (action) { try { action = new URL(action, location.href).href } catch (e) { action=''; } }
+  const notice = !f ? "" : [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
     .sort((a, b) => b.length - a.length)[0] || '';
-  return {id: 'f' + i, action, method: (f.method || 'get').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
-})"""
+  return {id: 'f' + i, action, method: (f?.method || '').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
+}); }"""
 LINKS_JS = r"""() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || a.getAttribute('aria-label') || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
 LANG_JS = r"""(names) => {
   const v = [...document.querySelectorAll('link[hreflang],a[hreflang]')].map(l => l.getAttribute('hreflang').toLowerCase());
@@ -544,6 +558,12 @@ FIND_WITHDRAW_JS = """(labels) => {
 
 
 # ---------------------------------------------------------------- collector
+def _challenge(text, phrases):
+    # A footer disclosure does not turn an ordinary form into a challenge page.
+    body = re.sub(r"\bprotected by (?:google )?recaptcha\b", "", text.lower())
+    return len(body) < 1500 and any(ph in body for ph in phrases)
+
+
 class Collector:
     """Visit a website with Chromium and collect the observations the rules need."""
 
@@ -939,7 +959,7 @@ class Collector:
         except Exception:
             text = ""
         low = text.lower()
-        if len(low) < 1500 and any(ph in low for ph in self.cfg1["challenge_phrases"]):
+        if _challenge(low, self.cfg1["challenge_phrases"]):
             o.update(error="Bot challenge or access-denied page instead of content", error_kind="challenge")
             return
         hdrs = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}

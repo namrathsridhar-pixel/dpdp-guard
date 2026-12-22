@@ -1379,12 +1379,15 @@ class _Eval:
 
     def con003(self):
         rid, c = "WEB-CON-003", self.c
-        exp = "Optional consent checkboxes are not preselected"
+        exp = "Optional consent choices start unselected"
         boxes = [(p, f, b) for p in self.pages() for f in p.get("forms", []) for b in f.get("checkboxes", [])]
         consent = [
             (p, f, b)
             for p, f, b in boxes
-            if self.find(c["consent_purpose_words"], b["label"].lower())
+            if not re.search(
+                r"\b(?:opt[ -]?out|unsubscribe|decline|refuse|do not|don['’]t|no)\b|नहीं|ಇಲ್ಲ|இல்லை", b["label"], re.I
+            )
+            and self.find(c["consent_purpose_words"], b["label"].lower())
             and not self.find(c["unrelated_checkbox_words"], b["label"].lower())
         ]
         if not consent:
@@ -1416,7 +1419,7 @@ class _Eval:
                     "Failed",
                     "preselected_consent",
                     exp,
-                    "A consent checkbox is ticked before the visitor acts",
+                    "A consent option is selected before the visitor acts",
                     page=p["url"],
                     component=f"form:{f['id']}:checkbox",
                     evidence=[excerpt(b["label"], 100)],
@@ -1427,7 +1430,7 @@ class _Eval:
                     "Passed",
                     "not_preselected",
                     exp,
-                    "Consent checkbox starts unticked",
+                    "Consent option starts unselected",
                     page=p["url"],
                     component=f"form:{f['id']}:checkbox",
                     evidence=[excerpt(b["label"], 100)],
@@ -1689,6 +1692,17 @@ class _Eval:
                 limitation=rej.get("reason") or "",
             )
         pref = self.journey("preferences")
+        if any(c.get("initial") and not c.get("necessary") for c in pref.get("categories", [])):
+            return self.add(
+                rid,
+                "Needs Review",
+                "optional_defaults",
+                exp,
+                "Optional purposes were already enabled. Verify that refusal is effective.",
+                journey="preferences",
+                confidence="Medium",
+                evidence=["Optional default on"],
+            )
         if pref["state"] == "completed":
             if (
                 pref.get("saved")

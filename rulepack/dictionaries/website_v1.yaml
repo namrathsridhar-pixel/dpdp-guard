@@ -88,18 +88,18 @@ transfers: ['outside india', 'cross-border', 'cross border', 'transferred to', '
 children: ['children', 'child', 'under 18', 'under the age of 18', 'verifiable consent of the parent', 'parental consent', 'guardian']
 
 # Consent controls. Only exact or whole-phrase matches inside the banner are clicked.
-reject_labels: ['reject all', 'reject', 'decline', 'decline all', 'deny', 'deny all', 'necessary only', 'only necessary',
+reject_labels: ['सभी अस्वीकार करें', 'अस्वीकार करें', 'ಎಲ್ಲವನ್ನೂ ತಿರಸ್ಕರಿಸಿ', 'ತಿರಸ್ಕರಿಸಿ', 'அனைத்தையும் நிராகரி', 'সব প্রত্যাখ্যান করুন', 'reject all', 'reject', 'decline', 'decline all', 'deny', 'deny all', 'necessary only', 'only necessary',
                 'allow necessary only', 'accept necessary only', 'allow only necessary', 'accept only necessary', 'necessary cookies only',
                 'only necessary cookies', 'use necessary cookies only', 'strictly necessary only', 'accept essential only', 'essential cookies only',
                 'reject all cookies', 'reject optional cookies', 'decline optional cookies', 'reject additional cookies', 'continue without accepting',
                 'essential only', 'only essential', 'reject non-essential', 'refuse', 'refuse all', 'अस्वीकार']
-accept_labels: ['accept all', 'accept', 'agree', 'i agree', 'allow all', 'accept cookies', 'स्वीकार']
+accept_labels: ['सभी स्वीकार करें', 'ಎಲ್ಲವನ್ನೂ ಒಪ್ಪಿಕೊಳ್ಳಿ', 'அனைத்தையும் ஏற்கவும்', 'accept all', 'accept', 'agree', 'i agree', 'allow all', 'accept cookies', 'स्वीकार']
 preference_labels: ['manage preferences', 'preferences', 'cookie settings', 'settings', 'manage', 'customise', 'customize', 'manage cookies', 'options', 'प्राथमिकता']
 save_labels: ['save preferences', 'save', 'save my choices', 'confirm my choices', 'save settings', 'confirm']
 necessary_words: ['necessary', 'essential', 'strictly', 'required']
 
 # Checkbox purposes: consent purposes fail when preselected; display preferences are excluded.
-consent_purpose_words: ['marketing', 'newsletter', 'promotional', 'promotions', 'offers', 'share my data', 'third party', 'third-party',
+consent_purpose_words: ['agree to the processing', 'processing of my personal data', 'सहमत हूँ', 'सहमत हूं', 'विपणन', 'ಮಾರ್ಕೆಟಿಂಗ್', 'ಒಪ್ಪುತ್ತೇನೆ', 'சம்மதிக்கிறேன்', 'marketing', 'newsletter', 'promotional', 'promotions', 'offers', 'share my data', 'third party', 'third-party',
                         'personalised ads', 'personalized ads', 'consent', 'agree to receive', 'whatsapp updates', 'sms updates']
 unrelated_checkbox_words: ['remember me', 'keep me signed in', 'dark mode', 'show password', 'stay logged in']
 
