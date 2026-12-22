@@ -52,7 +52,7 @@ def _entropy(s: str) -> float:
 
 
 def readable_encoding(s: str) -> str:
-    """Decode bounded printable Base64 in memory only. Binary data does not prove encryption."""
+    """The text inside a Base64 value, or "" when it holds none. Anyone can decode Base64, so it protects nothing."""
     if not 12 <= len(s) <= 65536 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", s):
         return ""
     try:
@@ -170,26 +170,28 @@ def _words(name: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9]+", split.lower()) if w]
 
 
-def _delivery_history(words: set[str]) -> bool:
-    return {"api", "requests"} <= words or ("outbox" in words and bool(words & {"sms", "email", "mail"}))
+def _message_copy(words: set[str]) -> bool:
+    """True for the system's copies of messages: "api_requests", "email_queue"."""
+    d = _data()["message_copies"]
+    return bool(words & set(d["channel"])) and bool(words & set(d["record"]))
 
 
 def place(table: str) -> str:
     """What a table is for: app, log, audit, error or analytics. Whole words only."""
     words = set(_words(table))
-    if _delivery_history(words):
-        return "log"
     for kind, names in _data()["places"].items():
         if words & set(names):
             return kind
-    return "app"
+    return "log" if _message_copy(words) else "app"
 
 
 def place_is_ambiguous(table: str) -> bool:
     """True when only an ordinary business word ("events", "history") made the table look like a log."""
     words, d = set(_words(table)), _data()
     named = {w for names in d["places"].values() for w in names} & words
-    return _delivery_history(words) or (bool(named) and named <= set(d["ambiguous_places"]))
+    if not named:
+        return _message_copy(words)  # a queue of messages to send holds addresses for a reason: a person decides
+    return named <= set(d["ambiguous_places"])
 
 
 def place_label(kind: str) -> str:
@@ -266,7 +268,7 @@ def verdict(
     if main == "CREDENTIAL":
         looks = "unread"
     elif looks == "none" and col.get("protected"):
-        looks, by_name = "none", "Not verified"
+        by_name = "Not verified"  # a name such as "aadhaar_hash" is a claim
     out = {
         "type": main,
         "tier": t,
@@ -288,7 +290,7 @@ def verdict(
     if main == "CREDENTIAL":
         return say("review", "Secrets are never read: confirm they are hashed")
     if looks == "readable":
-        sure = bool(hits) and col["values"][main].get("multiple", True)
+        sure = bool(hits) and col["values"][main].get("sure", True)
         if t != "C":
             return say("failed" if sure else "review", f"{label} is readable" if sure else f"{label} may be readable")
         if test_copy and main != "ISSUED_ID":
@@ -305,7 +307,7 @@ def verdict(
     if weak(main, looks) or (looks == "none" and weak(main, "hashed") and "hash" in col.get("name", "").lower()):
         return say(
             "review",
-            "A plain hash alone does not establish protection. Verify a vault token or other suitable safeguard.",
+            "A plain hash of a short number can be reversed by trying every number: use a vault token or encryption",
         )
     if looks == "none" or col.get("states", {}).get("unclear"):
         return say("review", "The protection could not be confirmed from the values inspected")

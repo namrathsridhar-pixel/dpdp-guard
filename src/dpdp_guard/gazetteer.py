@@ -58,3 +58,8 @@ def has_address(text: str) -> bool:
     place = bool(words & g["cities"]) or any(s in low for s in g["states"])
     pin, house = bool(_PIN.search(text[:2000])), bool(_HOUSE.search(text[:2000]))
     return (pin and place) or (house and (place or street)) or (pin and street and "," in text)
+
+
+def has_health(text: str) -> bool:
+    """A word that states a fact about someone's health ("has diabetes", "on insulin")."""
+    return bool(_lists()["health_words"] & set(_WORD.findall(text[:20_000].lower())))

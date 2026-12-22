@@ -44,7 +44,13 @@ def scan(tmp_path, table, column, values, **pol):
         ("4111 1111 1111 1111", "", "CARD", ""),
         ("vault:v1:8SDd3WHDOjf7mq69CyCqYjBXAiQQAVZRkFM13ok481zoCmHnSeDX9vyf7w==", "", "", "encrypted"),
         ("gAAAAABk0123456789abcdef", "", "", "encrypted"),
-        ("Zm9vYmFyMTIzNDU2Nzg5MGFiY2RlZjEyMzQ1Njc4OTBhYg==", "", "", "encrypted"),
+        ("/T/rPJJQt5dKm1KLaWNjIaRhtV71W3vq/YCamp6SW3mmNC+g", "", "", "encrypted"),
+        (
+            "Zm9vYmFyMTIzNDU2Nzg5MGFiY2RlZjEyMzQ1Njc4OTBhYg==",
+            "",
+            "",
+            "",
+        ),  # readable text in Base64: anyone can decode it
         ("CourseIntroductionToPython101ForBeginners", "", "", ""),
         ("Max Xavier Fernandes", "", "", ""),
         ("9876543210", "", "", ""),

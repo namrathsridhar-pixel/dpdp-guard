@@ -77,7 +77,7 @@ def test_read_disguised_identifiers(tmp_path, column, ty, kind):
 def test_auth_data_never_read_or_approved(tmp_path, name):
     assert database.is_credential(name)
     raw, checks = sample(tmp_path, name, ["private fixture"] * 3)
-    assert raw["stats"]["values_sampled"] == 6
+    assert raw["stats"]["values_sampled"] == 6  # id and created_at only
     assert checks["DB-SEC-002"] not in {"Passed", "Not Applicable"}
     assert checks["DB-SEC-001"] != "Passed"
 
@@ -145,14 +145,14 @@ def test_child_scope(tmp_path, field, values, table, expected):
         assert "DB-CHD-001" in raw["unproven"]
 
 
-def test_unchecked_guardian_table_does_not_prove_consent(tmp_path):
+def test_another_childs_consent_record_does_not_count(tmp_path):
     raw, checks = inspect_db(
         tmp_path,
         "create table pupils(id int,dob text);create table guardian_consents(pupil_id int,verified_at date)",
-        {"pupils": [(1, "2017-02-03")], "guardian_consents": [(2, "2020-05-01")]},
+        {"pupils": [(1, "2017-02-03"), (3, "2018-02-03")], "guardian_consents": [(2, "2020-05-01"), (3, "2020-05-01")]},
     )
-    assert checks["DB-CHD-001"] == "Not Tested"
-    assert raw["unproven"]["DB-CHD-001"]
+    assert checks["DB-CHD-001"] == "Needs Review"
+    assert next(s for s in raw["signals"] if s["rule_id"] == "DB-CHD-001")["evidence"]["count"] == 1
 
 
 @pytest.mark.parametrize(
@@ -272,13 +272,13 @@ def test_legalhold_and_missing_purpose(tmp_path):
 @pytest.mark.parametrize(
     "table,column,text,rule",
     [
-        ("api_requests", "body", "reply to member@example.test", "DB-SEC-003"),
-        ("sms_outbox", "body", "reply to member@example.test", "DB-SEC-003"),
+        ("api_requests", "body", "reply to asha.member@gmail.com", "DB-SEC-003"),
+        ("sms_outbox", "body", "reply to asha.member@gmail.com", "DB-SEC-003"),
+        ("webhook_deliveries", "body", "reply to asha.member@gmail.com", "DB-SEC-003"),
         ("app_log", "message", "order for Asha Verma, 12 MG Road, Pune 411001", "DB-SEC-003"),
         ("visits", "remarks", "Asha Verma has diabetes", "DB-SEC-004"),
         ("visits", "remarks", "has diabetes, on insulin, pregnant", "DB-INV-003"),
-        ("visits", "hiv_result", "positive", "DB-INV-003"),
-        ("forms", "vivaran", "आशा वर्मा", "DB-INV-003"),
+        ("visits", "hiv_result", "positive", "DB-SEC-002"),  # a known type: asked once, by the check on protection
         ("feedback", "comments", "spoke to Asha Verma", "DB-INV-003"),
     ],
 )
@@ -292,12 +292,14 @@ def test_text_is_a_clue(tmp_path, table, column, text, rule):
     assert text not in json.dumps(raw, default=str, ensure_ascii=False)
 
 
-@pytest.mark.parametrize("value", ["course schedule updated", "insulinpumpitem in catalogue", "office address pending"])
+@pytest.mark.parametrize(
+    "value", ["course schedule updated", "insulinpumpitem in catalogue", "office address pending", "आशा वर्मा"]
+)
 def test_unstructured_limits(tmp_path, value):
     raw, checks = sample(tmp_path, "remarks", [value] * 3, table="app_log", policy={"non_production": True})
     for rule in ("DB-SEC-003", "DB-SEC-004", "DB-INV-003"):
         assert checks[rule] == "Not Tested"
-        assert "text" in raw["unproven"][rule]
+        assert "free text" in raw["unproven"][rule]
 
 
 @pytest.mark.parametrize("kind", ["account", "upi", "repeated", "pan"])
@@ -426,9 +428,9 @@ def test_virtual_id_requires_context(tmp_path, field, match, monkeypatch):
 @pytest.mark.parametrize("size", [5, 8, 15])
 def test_sampling_counts_in_evidence(tmp_path, size):
     rng = random.Random(315)
-    raw, _ = sample(tmp_path, "aadhaar", [aadhaar(rng) for _ in range(size)])
+    raw, _ = sample(tmp_path, "aadhaar", [aadhaar(rng) for _ in range(size)], max_values=4)
     ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-SEC-001")
-    assert f"{size} of {size} rows" in ev["how_much"]
+    assert "4 of 4 sampled values matched" in ev["how_much"] and f"(4 of {size} rows read)" in ev["how_much"]
 
 
 @pytest.mark.parametrize("ty", ["DATE", "DATETIME", "TIMESTAMP"])

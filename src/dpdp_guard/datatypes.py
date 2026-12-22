@@ -145,7 +145,7 @@ _DATES = (
     *("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d", "%Y%m%d"),
     *("%d %b %Y", "%d-%b-%Y", "%d %B %Y", "%d/%m/%y", "%d-%m-%y", "%m/%d/%Y"),
 )
-_NOT_BIRTH = {
+NOT_BIRTH = {
     "updated",
     "verified",
     "created",
@@ -164,7 +164,7 @@ _AGE_WORDS = {"age", "umar", "umra", "aayu"}
 def age_shown(column: str, value: str, today: date | None = None) -> int | None:
     """The age a date-of-birth or age column shows, 0 to 120; None when the value is not one."""
     words = set(split_ident(column or ""))
-    if words & _NOT_BIRTH:
+    if words & NOT_BIRTH:
         return None
     v, today = str(value or "").strip(), today or date.today()
     if words & _AGE_WORDS and re.fullmatch(r"\d{1,3}(?:\.0)?", v):
