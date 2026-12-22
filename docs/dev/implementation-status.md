@@ -55,7 +55,7 @@ Verified for this decision round: regression tests for every revised scenario (`
 | 8 | Labelled corpus: 40/40/32 positives, 120 clean, dev and held-out splits | `bench/corpus.py`, `bench/accuracy.py` | `tests/e2e/test_accuracy_benchmark.py`, `docs/dev/scanner-accuracy.md` | Done |
 | 8 | Precision ≥ 95%, recall ≥ 90%, 0 leaks, 0 false passes, 0 duplicates | detector fixes in `validators.py`, `scanners/database.py` | Standard: 100% / 92.0%, all zeros | Met for Standard and Deep. Quick recall 63.4% by design |
 | 5 | False positives: employee IDs, order numbers, placeholders, masked and empty values | `validators.placeholder`, `_glued`, `database.column_supports` | corpus negatives | Done |
-| 5 | Deep: expanded, spread sampling; no random sort | `database._sample_sql` | Academy run: Deep 105,528 values, found the rare row | Done (spread on SQLite; TABLESAMPLE on PostgreSQL) |
+| 5 | Deep: expanded, spread sampling (since replaced by random sampling for every mode that reads values) | `scanners/sampling.py` | Academy run: Deep 105,528 values, found the rare row | Done (spread on SQLite; TABLESAMPLE on PostgreSQL) |
 | 5 | Never sample credential columns; no writes; no persistence | `database.is_credential`, read-only session | `test_scan_modes.py`, Academy run: 0 write statements, SHA-256 unchanged | Done |
 | 9 | Performance: 100k / 1M / 8M rows; 100 / 1k / 10k files; 10 / 50 / 100 pages | `bench/perf.py`, `bench/academy.py` | `docs/dev/scanner-performance.md` | Done (SQLite only; synthetic local sites) |
 | 9 | Academy dataset v1.0.0: expected findings, remediation and rescan | `bench/academy.py` | `docs/dev/scanner-accuracy.md` §4 | Done: all expected cases match |

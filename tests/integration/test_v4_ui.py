@@ -35,7 +35,7 @@ def test_personal_data_view_has_a_real_type_and_an_honest_state_per_column(shop_
 
 def test_personal_data_tab_renders_without_values(shop_report):
     html = render_html(shop_report, scan_id="x")
-    assert 'class="pdv-sum"' in html and "How this was checked:" in html and 'data-f="readable"' in html
+    assert 'class="pdv-sum"' in html and "How this was checked" in html and 'data-f="readable"' in html
     printable = render_html(shop_report, printable=True)
     assert 'class="table pdv-tbl"' in printable and 'id="pdv-q"' not in printable  # no filters in the PDF
 

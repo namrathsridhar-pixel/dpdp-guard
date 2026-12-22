@@ -55,6 +55,10 @@
 {% else %}<p class="xs muted" style="margin:6px 0 0">Not visible to a scan: shown with your documents and policy profile.</p>{% endif %}
 </div></div>{% endfor %}
 </details>{% endif %}{% endfor %}
+<details class="area" id="data-types"><summary><div><h2>Personal data types the scans look for</h2><div class="xs muted">How each type is found and the protection it needs · <span class="law">DPDP s.2(t), s.8(5), Rule 6(1)(a)</span></div></div><span class="cnt">{{ types|length }} types</span></summary>
+<div class="table-wrap" style="padding:0 16px 14px"><table class="table"><thead><tr><th>Type</th><th>Found by value</th><th>Found by name</th><th>Protection expected</th><th>Can fail a check</th></tr></thead><tbody>
+{% for t in types %}<tr><td><b>{{ t.label }}</b></td><td class="small">{% if t.how %}<b>{{ how_label[t.how] }}</b><div class="xs muted">{{ t.value }}</div>{% elif not t.read %}Never read{% else %}No{% endif %}</td><td class="small">{% if t.names %}{{ t.names }} names{% else %}Your own ID columns{% endif %}</td><td class="small">{{ t.tier_label }}</td><td class="small">{{ t.when if t.fails else 'No: listed or needs review' }}</td></tr>{% endfor %}
+</tbody></table><p class="xs muted">The same list is used for databases, code and website forms. You can add your own types in Data register. The Act does not list a protection for each type: this is DPDP Guard's reading of “appropriate” in Rule 6(1)(a), and you can make it stricter in Policy profile.</p></div></details>
 <div class="empty" id="ctl-none" hidden><div class="big">No control matches</div>Try another word or clear the filter.</div>
 <p class="xs muted section">Clause references and quotes are verified against the official gazette texts. How the law is split into requirements and checks is DPDP Guard's own reading and is not legal advice. Results are technical indicators, not a certification of compliance.</p>
 <script>

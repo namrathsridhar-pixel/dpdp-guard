@@ -158,3 +158,24 @@ def test_an_undeclared_type_is_never_shown_as_fine(tmp_path):
     assert v["state"] == "review" and "not declared" in v["reason"]
     _, _, v = scan(tmp_path, "members", "full_name", names, declared=["NAME"])
     assert v["state"] == "ok" and v["reason"].startswith("Held as declared")
+
+
+def test_a_card_token_column_is_read_to_see_what_it_holds(tmp_path):
+    """The name says token; only the values can show it. It used to be skipped as if it were a sign-in secret."""
+    import random
+    import sqlite3
+
+    from dpdp_guard.report import run_scan
+    from dpdp_guard.scenarios import card_like
+
+    r = random.Random(4)
+    for name, make, outcome, state in (
+        ("good", lambda: f"tok_{r.getrandbits(96):024x}", "Passed", "ok"),
+        ("bad", lambda: card_like(r), "Failed", "failed"),
+    ):
+        with sqlite3.connect(tmp_path / f"{name}.db") as c:
+            c.execute("CREATE TABLE payments (id INTEGER PRIMARY KEY, card_token TEXT, created_at TEXT)")
+            c.executemany("INSERT INTO payments VALUES (?,?,'')", [(i, make()) for i in range(60)])
+        rep = run_scan(db_url=f"sqlite:///{tmp_path / name}.db")
+        col = next(c for t in rep["inventory"]["database"]["tables"] for c in t["columns"] if c["name"] == "card_token")
+        assert rep["checks"]["DB-SEC-001"]["outcome"] == outcome and col["protection"]["state"] == state

@@ -11,6 +11,7 @@ from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack
+from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
 
@@ -792,6 +793,81 @@ _SEC_RULES = {
 VERDICT = {"ok": "OK", "failed": "Failed", "review": "Needs review", "info": "Link"}
 
 
+def _how_by_value(cats) -> str:
+    """How the values of a column were recognised: by checksum, by format, or by format and column name."""
+    d = protection._data()
+    found = {(d["found_by"].get(c) or {}).get("how", "format") for c in cats}
+    return " · ".join(d["how_label"][h] for h in ("checksum", "format", "context", "list") if h in found)
+
+
+def coverage_box(report: dict) -> list[dict]:
+    """What a database scan looked at and what it did not: {title, text, state (yes, part, no)} per line. Reports made
+    before these numbers were kept show only the lines they have."""
+    st = ((report or {}).get("stats") or {}).get("database") or {}
+    if "columns_total" not in st:
+        return []
+    types = datatypes.catalogue()
+    values = bool(st.get("mode_values_per_column"))
+    n = lambda k, one: f"{st.get(k, 0):,} {one}{'s' if st.get(k, 0) != 1 else ''}"
+    proof = [t["label"] for t in types if t["fails"]]
+    named = [t["label"] for t in types if not t["how"] and t["read"]]
+    quick = "Not in this scan: Quick reads names and types only, never a value"
+    out = [
+        ("Checked by value", f"{n('columns_read', 'column')} read for: " + ", ".join(proof), "yes")
+        if values
+        else ("Checked by value", quick, "no")
+    ]
+    out.append(("Found by column name only", ", ".join(named), "part"))
+    out.append(
+        (
+            "Names and addresses in text",
+            f"{n('free_text_columns', 'text column')} compared with a small offline list of Indian names and places. A name outside the list is not found. No AI is used",
+            "part",
+        )
+        if values
+        else ("Names and addresses in text", quick, "no")
+    )
+    out.append(
+        (
+            "Linked tables",
+            f"{n('linked_columns', 'column')} lead to a person, directly or through up to 3 tables",
+            "yes",
+        )
+    )
+    out.append(
+        (
+            "JSON fields",
+            f"{n('json_columns', 'JSON column')} read field by field" if values else quick,
+            "yes" if values else "no",
+        )
+    )
+    files = f"{n('binary_columns', 'file column')}; images or PDFs seen in {st.get('file_columns', 0)}. Recognised by the first bytes, never opened"
+    if not st.get("binary_columns"):
+        files = "No file columns in this database"
+    out.append(("Stored files", files if values else quick, "part" if values else "no"))
+    if values:
+        how = ", ".join(
+            f"{m} ({k} table{'s' if k != 1 else ''})" for m, k in (st.get("sampling_methods") or {}).items()
+        )
+        out.append(
+            (
+                "How rows were chosen",
+                (how[:1].upper() + how[1:] or "No rows to read")
+                + f". Up to {st['mode_values_per_column']} values per column",
+                "yes",
+            )
+        )
+    missed = [f"{n('columns_unread', 'password, OTP or key column')} (never read, by design)"]
+    if st.get("tables_skipped"):
+        missed.append(f"{n('tables_skipped', 'table')} over the limit")
+    if st.get("cells_capped"):
+        missed.append("some values: the sample limit was reached")
+    if not st.get("complete", True):
+        missed.append("tables the time limit or an error left out")
+    out.append(("Not read", "; ".join(missed), "no"))
+    return [{"title": a, "text": b, "state": c} for a, b, c in out]
+
+
 def personal_data_view(report: dict) -> dict:
     """The database report's Personal data tab, built from what the scan already stored: one line per column, grouped
     by table, with a real type, how it was found, an honest count, a protection state and the issues it raises.
@@ -807,6 +883,7 @@ def personal_data_view(report: dict) -> dict:
         key = (e.get("table") or "", e.get("column") or "")
         title = ui_rule(rid, "title", f.get("title") or rid)
         item = {"rule_id": rid, "title": title, "severity": f.get("severity", ""), "ref": f.get("ref") or []}
+        item["failed"] = f.get("confidence") == "Confirmed"
         bucket = issues.setdefault(key, [])
         if rid not in {i["rule_id"] for i in bucket}:
             bucket.append(item)
@@ -832,8 +909,8 @@ def personal_data_view(report: dict) -> dict:
                 labels = ["Link to a person"]
             label = ", ".join(labels) or "Personal data"
             if vals:
-                how, conf = "Values checked (format and checksum)", "High"
-                n = sum(v["count"] for v in vals.values())
+                how, conf = _how_by_value(vals), "High"
+                n = matched_rows(c)
                 rows = f"{n} of {sampled} sampled values"
                 top = max(vals.values(), key=lambda v: v["count"])
                 total = t.get("rows_estimate") or 0
@@ -844,7 +921,7 @@ def personal_data_view(report: dict) -> dict:
                 elif "exact" in top and total > sampled:
                     exact = f"about {round(total * top['count'] / sampled):,} rows (estimated from the sample)"
             elif observed:
-                how, conf = "Values match the format", "High"
+                how, conf = _how_by_value(observed), "High"
                 n = max(observed.values())
                 rows = f"{n} of {sampled} sampled values"
             elif c.get("possible") and not cat:
@@ -857,11 +934,17 @@ def personal_data_view(report: dict) -> dict:
                     label = "Documents or images (may be ID scans)"
                     how, conf = "File type from the first bytes: " + ", ".join(sorted(c.get("files") or {})), "Medium"
                 rows = f"{c['possible'][maybe]} of {sampled} sampled values"
+                if maybe == "FILE":
+                    rows = f"{c['possible'][maybe]} files recognised in the rows checked"
             elif c.get("related") and not cat:
                 how, conf, rows = f"Joins {c['related']}", "Medium", "linked table"
             elif sampled:
                 how, conf = "By column name", "Medium"
-                rows = f"{sampled} values checked, none readable"
+                looks = (c.get("protection") or {}).get("observed")
+                rows = f"{sampled} values read"
+                if looks != protection.STATE_LABEL["readable"]:  # never "none readable" next to a "Readable" label
+                    unknown = looks == protection.STATE_LABEL["unclear"]
+                    rows = f"{sampled} values checked, {'no known format' if unknown else 'none readable'}"
             else:
                 how, conf = "By column name", "Medium"
                 rows = "values not read" if cat == "CREDENTIAL" else "not sampled"
@@ -913,7 +996,7 @@ def personal_data_view(report: dict) -> dict:
                     "required": p.get("required", ""),
                     "verdict": VERDICT[p["state"]] if p else "",
                     "reason": p.get("reason", ""),
-                    "law": protection.law(p["type"]) if p.get("type") else [],
+                    "law": protection.law(p["type"]) if p.get("type") else ["s.2(t)"],
                     "state": state,
                     "sensitive": bool(c.get("sensitive")),
                     "child": bool(c.get("child")),
@@ -959,6 +1042,7 @@ env.globals["type_labels"] = lambda keys, own=None: [
     (datatypes.categories([{"key": k, "name": v} for k, v in (own or {}).items()]).get(k) or {}).get("label") or k
     for k in keys
 ]
+env.globals["coverage_box"] = coverage_box
 env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
 
 

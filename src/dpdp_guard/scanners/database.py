@@ -281,6 +281,15 @@ def is_credential(column: str, category: str | None = None) -> bool:
 BINARY_TYPES = ("BLOB", "BYTEA", "BINARY", "IMAGE")
 
 
+def matched_rows(column: dict, cats=()) -> int:
+    """How many sampled values hold at least one of these types. One value can hold several, so types are not added up;
+    the largest count is used when only some types are asked for."""
+    counts = {k: (v or {}).get("count", 0) for k, v in (column.get("values") or column.get("hits") or {}).items()}
+    if not cats or set(counts) <= set(cats):
+        counts["any"] = min((column.get("states") or {}).get("readable", 0), sum(counts.values()))
+    return max((n for k, n in counts.items() if k == "any" or not cats or k in cats), default=0)
+
+
 def _file_types(conn, backend, table, column) -> dict:
     try:
         return sampling.file_types(conn, backend, table, column)
@@ -363,6 +372,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         if state:
             states[state] = states.get(state, 0) + 1
     possible = {k: n for k, n in possible.items() if n >= 2}  # one hit is too little to ask about
+    out |= {"free_text": free_text, "is_json": bool(docs)}
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
 
@@ -727,7 +737,7 @@ def scan_database(
                 if got["hits"] and (elsewhere or any(protection.tier(c, tiers) != "C" for c in got["hits"])):
                     live.emit(
                         "DB-SEC-003" if elsewhere else "DB-SEC-001",
-                        f"{t}.{col}: {sum(h['count'] for h in got['hits'].values())} of {got['sampled']} sampled values",
+                        f"{t}.{col}: {matched_rows(got)} of {got['sampled']} sampled values",
                         "database",
                         cb=live_cb,
                     )
@@ -1217,6 +1227,14 @@ def scan_database(
             "sampling_methods": {
                 label: n for m, label in sampling.METHODS.items() if (n := sum(1 for x in methods.values() if x == m))
             },
+            # what was looked at, for the coverage box: "nothing found" is not "not looked at"
+            "columns_total": sum(len(cl) for cl in cols.values()),
+            "columns_read": sum(1 for f, _ in sampled.values() for d in (f or {}).values() if d["sampled"]),
+            "columns_unread": sum(is_credential(c, clf.classify(c, t)) for (_, t), cl in cols.items() for c, _ in cl),
+            "free_text_columns": sum(d["free_text"] for f, _ in sampled.values() for d in (f or {}).values()),
+            "json_columns": sum(d["is_json"] for f, _ in sampled.values() for d in (f or {}).values()),
+            "linked_columns": sum(1 for t in inv_tables for c in t["columns"] if c.get("related")),
+            "tables_skipped": skipped_tables,
             "binary_columns": len(files),
             "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
@@ -1348,7 +1366,7 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             how = f"{int(ev['count']):,} row{'s' if int(ev['count']) != 1 else ''}"
         elif rid == "DB-SEC-001":
             col = next((c for c in tb.get("columns", []) if c["name"] == column), {})
-            n = sum(v.get("count", 0) for k, v in (col.get("values") or {}).items() if not cats or k in cats)
+            n = matched_rows(col, cats)
             how = f"{n:,} of {col.get('sampled', 0):,} sampled values matched"
             exact = [
                 v["exact"] for k, v in (col.get("values") or {}).items() if v.get("exact") and (not cats or k in cats)

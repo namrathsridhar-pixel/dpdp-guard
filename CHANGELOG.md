@@ -10,6 +10,8 @@ dates the work landed, not release dates.
 ## [Unreleased] — Complete personal-data detection (branch `feat/pii-complete`, rule pack 1.11.0 → 1.12.0)
 
 ### Fixed
+- A `card_token` column is read to see whether it really holds tokens. It was skipped as if it were a sign-in secret.
+- A value that holds two types is counted once ("100 of 100 sampled values", not "192 of 100").
 - MariaDB databases can be scanned: the connection used a time-limit setting that only MySQL has, so every scan failed.
 
 ### Changed
@@ -57,6 +59,9 @@ dates the work landed, not release dates.
   column name; they recognise the extra Hindi and short names, list UPI, licence, ABHA, IMEI and bank numbers written in
   code, and look for every type in log statements except an IP address or device ID, which a log may hold. Website forms
   are listed by exact type from the field's autocomplete token, name or label. Your own types work in all three.
+- **What was looked at:** the Personal data tab says what the scan read and what it did not (by value, by name only, free
+  text, JSON, linked tables, stored files, sampling, never read). The DPDP controls page lists every type, how it is found
+  and the protection it needs. The demo databases now include KYC records, JSON, scanned IDs and support tickets.
 - **Data register → Add your own type:** column names and an optional pattern, checked against made-up examples that are
   never saved. Every database scan and the Excel import use it. It is listed or needs review; it never fails a check.
 - **Non-production copy** option on a database source, and check DB-SEC-004 for readable personal data in one.

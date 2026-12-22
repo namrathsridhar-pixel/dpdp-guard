@@ -58,7 +58,9 @@ def main():
     s.add_argument(
         "--policy",
         help="YAML or JSON with database policy: retention_days {CATEGORY: days} and "
-        "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]",
+        "consent_links [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}], "
+        "protection {CATEGORY: tier A, B or C, only stricter}, non_production true for a test copy, and "
+        "custom_types [{key: CUSTOM_X, name, sensitive, words [column names], pattern}]",
     )
     v = sub.add_parser("verify", help="Verify a signed evidence pack offline")
     v.add_argument("pack")

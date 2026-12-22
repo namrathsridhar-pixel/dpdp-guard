@@ -1,5 +1,32 @@
 # DPDP Guard: handoff
 
+## Handover: personal-data detection, branch `feat/pii-complete` (not pushed)
+
+Built from `DPDP-PII-detection-brief.md`, parts A to G and I, one commit each. Part H (optional local AI) is not built: it
+needs the owner's approval for a model download. The full list is in `CHANGELOG.md` under Unreleased.
+
+| Part | What | Where |
+|---|---|---|
+| A | Each column is judged by the protection its type needs (tiers A, B, C) and the kind of table it is in | `protection.py`, `dictionaries/protection.yaml` |
+| B | A type may fail a check only after its look-alikes gave no false alarm | `bench/entity_corpus.py`, `identifiers.proven` in `code_patterns.yaml` |
+| C | Hindi names, birth dates, bank accounts, names in text, the organisation's own types | `datatypes.py`, `gazetteer.py`, `dictionaries/columns.yaml` |
+| D | Links to a person (up to 3), column statistics, identifying combinations | `scanners/linkage.py` |
+| E | Random samples, exact counts by the database, JSON fields, stored files | `scanners/sampling.py`, `scanners/jsonwalk.py` |
+| F | Rows to fix: primary keys, encrypted, 30 days; `DPDP_ROW_LOCATORS=0` turns it off | `scanners/rowlocators.py`, `storage.locators_*`, `/scan/{id}/fix-list.csv` |
+| G | The same list of types for code and website forms | `datatypes.CodeClassifier`, `datatypes.field_type` |
+| I | Coverage box, how each type is found, DPDP controls table | `report.coverage_box`, `datatypes.catalogue` |
+
+Rules for the next change: a type goes into `identifiers.proven` only with 50 or more look-alikes at 0 false alarms over
+several random sets; row locators never enter the report dictionary; `found_by` in `protection.yaml` is what the page, the
+report and the documentation say, so change it with the recogniser.
+
+### Decisions and checks for the owner
+1. UIDAI's site could not be opened from the build machine, so nothing cites UIDAI. Someone should read its rules on storing
+   Aadhaar numbers before a citation is added.
+2. A hashed Aadhaar number gives Needs review, not Passed: 12 digits are few enough to guess back from a plain hash.
+3. The tiers are this product's reading of "appropriate" in Rule 6(1)(a). Have counsel confirm them.
+4. Windows: the full tests, ruff, mypy and the app were not run on the laptop. Use the regression prompt in the brief.
+
 ## Handover: v3, branch `feat/simplify-v3` (not pushed)
 
 A simpler app for one person on a laptop. The full list is in `CHANGELOG.md` under Product v3. In short:

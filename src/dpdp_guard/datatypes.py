@@ -61,6 +61,38 @@ class ColumnClassifier(Classifier):
         return found
 
 
+def _when_it_fails(tier: str, logs_ok: bool) -> str:
+    """Where a readable value of this tier fails a check, in plain words."""
+    if tier != "C":
+        return "Yes, when readable"
+    return "Only in analytics or test copies" if logs_ok else "Only in logs, analytics or test copies"
+
+
+def catalogue() -> list[dict]:
+    """Every built-in type: how it is found, what protection it needs and whether it can fail a check. For the DPDP
+    controls page, the coverage box and the documentation, so all three always say what the scanner really does."""
+    pack = rulepack.load()
+    data, extra = pack["protection"], pack["columns"]["terms"]
+    out = []
+    for key, c in pack["pii"]["categories"].items():
+        by, tier = data["found_by"].get(key) or {}, (data["types"].get(key) or {}).get("tier", "C")
+        out.append(
+            {
+                "key": key,
+                "label": c["label"],
+                "how": by.get("how", ""),
+                "value": by.get("text", ""),
+                "names": len(c["terms"]) + len(extra.get(key, [])),
+                "tier": tier,
+                "tier_label": data["tiers"][tier]["label"],
+                "fails": bool(by) and by["how"] != "list",
+                "when": _when_it_fails(tier, bool(data["types"].get(key, {}).get("logs_ok"))),
+                "read": key != "CREDENTIAL",
+            }
+        )
+    return out
+
+
 class CodeClassifier(Classifier):
     """The extra names (Hindi, short forms) for source code: names of two words or more only, because single words such
     as addr or ling mean other things there. custom: the organisation's own types, by the names it gave."""

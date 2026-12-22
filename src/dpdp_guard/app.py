@@ -2836,12 +2836,14 @@ def audit_view(request: Request):
 def controls(request: Request):
     """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
     _user(request)
-    from . import coverage, criteria, rulepack
+    from . import coverage, criteria, datatypes, rulepack
 
     rp = rulepack.load()
     return page(
         request,
         "controls.html",
+        types=datatypes.catalogue(),
+        how_label=rp["protection"]["how_label"],
         M=coverage.build(),
         areas=criteria.CRITERIA,
         rules=rp["rules"],
