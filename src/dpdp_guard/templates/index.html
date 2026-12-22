@@ -187,23 +187,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {# ---------- Latest scan of every source ---------- #}
 {% set rows = D.sources + D.quick %}
 {% if rows %}
-{% set R = start.R if start else none %}
-{% if R and R.sources %}<div class="card section ready" id="readiness">
-<div class="ready-h"><div><h2>DPDP readiness</h2><p class="small muted" style="margin:2px 0 0">All your sources together: the latest scan of each, plus your data register and policy profile. Each area takes the worst result.</p></div>
-<div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met</span></div></div>
-<div class="ready-grid">{% for a in R.areas %}{% set st = a.status %}<a class="ready-a s-{{ {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na'}.get(st, 'none') }}" href="/controls" title="{{ a.by_source|map(attribute='source')|join(', ') if a.by_source else 'Not tested yet by any of your sources' }}"><b>{{ a.label }}</b><span>{{ st or 'Not tested yet' }}</span></a>{% endfor %}</div>
-<p class="xs muted" style="margin:10px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} need review · {{ 10 - R.assessed }} not tested yet{% if 10 - R.assessed %}: add a website, code or database source, or complete your documents{% endif %} · {{ R.days_left }} days until 13 May 2027</p>
-</div>
-<style>.ready-h{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
-.ready-n{text-align:right}.ready-n b{display:block;font-size:28px;line-height:1.1}.ready-n span{font-size:12px;color:var(--muted)}
-.ready-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
-.ready-a{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;color:var(--ink);text-decoration:none}.ready-a:hover{text-decoration:none;border-color:var(--brand)}
-.ready-a b{font-size:12.5px}.ready-a span{font-size:11.5px;color:var(--muted)}
-.ready-a.s-ok{background:var(--pass-bg);border-color:var(--pass-line)}.ready-a.s-ok span{color:var(--pass)}
-.ready-a.s-bad{background:var(--fail-bg);border-color:var(--fail-line)}.ready-a.s-bad span{color:var(--fail)}
-.ready-a.s-warn{background:var(--warn-bg);border-color:var(--warn-line)}.ready-a.s-warn span{color:var(--warn)}
-.ready-a.s-none{border-style:dashed}
-@media (max-width:900px){.ready-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>{% endif %}
+
 <div class="card section" id="sources">
 <h2 style="margin-bottom:4px">{{ 'Latest scan of each source' if can_scan else 'Shared with you' }}</h2>
 <p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/history">History</a>.</p>

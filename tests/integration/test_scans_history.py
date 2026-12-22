@@ -83,10 +83,11 @@ def test_scans_page_has_no_change_box_trend_top_risks_or_readiness(two_sources):
     c, _, _, _ = two_sources
     html = c.get("/").text
     text = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
-    for gone in ("What changed", "Top risks", "% ready", "Get set up", 'class="trend"'):
+    for gone in ("What changed", "Top risks", "% ready", "DPDP readiness</h2>", "Get set up", 'class="trend"'):
         assert gone not in html and gone not in text, gone
-    # v4: the one organisation-wide view, across all sources, is DPDP readiness out of the 10 areas
-    assert "DPDP readiness" in html and re.search(r"\d+ of 10</b>", html)
+    # v4: the organisation-wide view has its own page, out of the 10 areas
+    page = c.get("/readiness").text
+    assert "DPDP readiness" in page and re.search(r"\d+ of 10</b>", page)
 
 
 def test_history_lists_every_scan_newest_first_and_opens_each_report(two_sources):

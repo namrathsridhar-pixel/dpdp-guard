@@ -605,7 +605,6 @@ def _home(request: Request, form=None, errors=None, status=200):
         idem=uuid.uuid4().hex,
         dash=dash,
         profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
-        start=_start_panel(u, visible) if visible else None,
     )
     resp.status_code = status
     return resp
@@ -2757,6 +2756,18 @@ def audit_view(request: Request):
     for r in rows:
         r["when"] = datetime.fromtimestamp(r["at"]).strftime("%d %b %Y %H:%M:%S")
     return page(request, "audit.html", rows=rows)
+
+
+@app.get("/readiness", response_class=HTMLResponse)
+def readiness_page(request: Request):
+    """DPDP readiness: every enabled source of the organisation together, plus its register and policy, out of the
+    10 areas. Each area takes the worst result of the latest scan of each source."""
+    u = _user(request)
+    try:
+        entries, _, R = _readiness(u)
+    except Exception:  # a broken historical report must never take the page down
+        entries, R = [], None
+    return page(request, "readiness.html", R=R, entries=entries)
 
 
 @app.get("/controls", response_class=HTMLResponse)
