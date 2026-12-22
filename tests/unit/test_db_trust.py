@@ -298,3 +298,79 @@ def test_unstructured_limits(tmp_path, value):
     for rule in ("DB-SEC-003", "DB-SEC-004", "DB-INV-003"):
         assert checks[rule] == "Not Tested"
         assert "text" in raw["unproven"][rule]
+
+
+@pytest.mark.parametrize("kind", ["account", "upi", "repeated", "pan"])
+def test_only_one_match(tmp_path, kind):
+    rng = random.Random(133)
+    value = {"account": aadhaar(rng), "upi": "fixturestore@okaxis", "repeated": aadhaar(rng), "pan": pan(rng)}[kind]
+    raw, checks = sample(tmp_path, "value", [value, value if kind == "repeated" else "unset"], table="settings")
+    assert checks["DB-SEC-001"] == "Needs Review"
+    ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-SEC-001")
+    assert ev["weak"] and "2" in ev["how_much"]
+    assert raw["inventory"]["tables"][0]["columns"][0]["protection"]["state"] == "review"
+
+
+@pytest.mark.parametrize("kind", ["C", "F", "H", "arn", "card1", "card2", "card3"])
+def test_non_personal_examples(tmp_path, kind):
+    rng = random.Random(151)
+
+    def value():
+        if kind == "arn":
+            return "arn:aws:iam::" + aadhaar(rng) + ":role/sample"
+        if kind.startswith("card"):
+            return {"card1": "4242" * 4, "card2": "4" + "1" * 15, "card3": "5555" * 3 + "4444"}[kind]
+        v = pan(rng)
+        return v[:3] + kind + v[4:]
+
+    raw, checks = sample(tmp_path, "value", [value() for i in range(12)], table="suppliers")
+    assert not any(s["rule_id"] == "DB-SEC-001" for s in raw["signals"])
+
+
+@pytest.mark.parametrize("kind", ["aadhaar", "pan"])
+def test_two_personal_identifiers(tmp_path, kind):
+    rng = random.Random(34)
+    raw, checks = sample(tmp_path, "value", [(pan if kind == "pan" else aadhaar)(rng) for _ in range(2)])
+    assert checks["DB-SEC-001"] == "Failed"
+
+
+@pytest.mark.parametrize(
+    "table,expected", [("events", "Needs Review"), ("error_log", "Failed"), ("access_log", "Failed")]
+)
+def test_venue_is_ambiguous(tmp_path, table, expected):
+    from bench.corpus import phone
+
+    rng = random.Random(560)
+    raw, checks = sample(
+        tmp_path, "details", ["Call the venue on " + phone(rng) + " for parking" for _ in range(12)], table=table
+    )
+    assert checks["DB-SEC-003"] == expected
+    if expected == "Needs Review":
+        assert raw["inventory"]["tables"][0]["columns"][0]["protection"]["state"] == "review"
+
+
+@pytest.mark.parametrize(
+    "purpose,expected",
+    [
+        ("course offers", "Failed"),
+        ("shop offers", "Failed"),
+        ("statutory tax", "Needs Review"),
+        ("regulatory filing", "Needs Review"),
+    ],
+)
+def test_promotional_purpose(tmp_path, purpose, expected):
+    _, checks = withdrawal_fixture(tmp_path, purpose)
+    assert checks["DB-CON-001"] == expected
+
+
+@pytest.mark.parametrize(
+    "dates,expected",
+    [
+        (["2001-01-01", "2002-01-01"], "Failed"),
+        (["2001-01-01"], "Needs Review"),
+        (["2001-01-01", "2001-01-01"], "Needs Review"),
+    ],
+)
+def test_log_birth_dates(tmp_path, dates, expected):
+    _, checks = sample(tmp_path, "dob", dates, table="error_log")
+    assert checks["DB-SEC-003"] == expected

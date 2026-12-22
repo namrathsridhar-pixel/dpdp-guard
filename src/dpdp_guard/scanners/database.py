@@ -320,6 +320,22 @@ def _normalise_cell(v):
     return s
 
 
+_TEST_CARDS = {"4242" * 4, "4" + "1" * 15, "5555" * 3 + "4444", "4012888888881881", "378282246310005"}
+_ACCOUNT_PREFIX = re.compile(r"(?i)\barn:aws(?:-[a-z-]+)?:[^:\s]+:[^:\s]*:$")
+
+
+def _nonpersonal(cat, raw, text, start, end):
+    if cat == "PAN":
+        return len(raw) >= 4 and raw[3].upper() != "P"
+    if cat == "CARD":
+        return re.sub(r"\D", "", raw) in _TEST_CARDS
+    return (
+        cat == "AADHAAR"
+        and text[end : end + 1] == ":"
+        and _ACCOUNT_PREFIX.search(text[max(0, start - 100) : start]) is not None
+    )
+
+
 def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
     """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
     show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
@@ -340,12 +356,14 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     hits, inventory, states, possible = {}, {}, {}, {}
     out["prose"] = False
     chance = by_chance(column, vals)
+    # Compare in memory only. Never return a value or its digest.
+    first_match = {}
 
     def look(text, name, words, whole, seen):
         """Count each type once per row; returns the types seen in this text."""
         here = set()
         for cat, raw, _s, _e, entity, certain in detect_all(_normalise_cell(text), words):
-            if not column_supports(name, cat, text, raw):
+            if _nonpersonal(cat, raw, text, _s, _e) or not column_supports(name, cat, text, raw):
                 continue
             if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
                 continue
@@ -359,6 +377,8 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                 inventory[cat] = inventory.get(cat, 0) + 1
             else:
                 hit = hits.setdefault(cat, {"count": 0, "inside": 0})
+                canonical = re.sub(r"[\s-]", "", raw).casefold()
+                hit["multiple"] = hit.get("multiple", False) or first_match.setdefault(cat, canonical) != canonical
                 hit["count"] += 1
                 hit["inside"] += raw.strip() != whole.strip()  # part of a longer text, as in a log message
         return here
@@ -391,7 +411,9 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         if age is not None and "DATE_OF_BIRTH" in proven:
             seen.add("DOB")
             out["minors"] += age < 18
-            hits.setdefault("DOB", {"count": 0, "inside": 0})["count"] += 1
+            birth = hits.setdefault("DOB", {"count": 0, "inside": 0})
+            birth["count"] += 1
+            birth["multiple"] = birth.get("multiple", False) or first_match.setdefault("DOB", v) != v
         for own, rx in own_patterns.items():
             if datatypes.own_match(rx, v):
                 seen.add(own)
@@ -684,7 +706,10 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
                 total
                 and link["configured"]
                 and count(
-                    sql + f" AND LOWER(TRIM(p.{pp})) NOT IN ('marketing','offers','advertising','promotions')", params
+                    sql
+                    + f" AND LOWER(TRIM(p.{pp})) NOT IN ('marketing','offers','advertising','promotions')"
+                    + f" AND LOWER(TRIM(p.{pp})) NOT LIKE '% offers'",
+                    params,
                 )
             )
             link["confirmed"] = link["configured"] and not other
@@ -944,6 +969,8 @@ def scan_database(
                         f"{t}.{col}: {matched_rows(got)} of {got['sampled']} sampled values",
                         "database",
                         cb=live_cb,
+                        confirmed=not protection.place_is_ambiguous(t)
+                        and any(v["multiple"] for v in got["hits"].values()),
                     )
             return key, found, None
 
@@ -1062,7 +1089,14 @@ def scan_database(
                     "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
                     "child": bool(cat_n and meta[cat_n].get("child")),
                     # counts only, never values; exact is None when the database could not count in time
-                    "values": {k: {"count": v["count"], "exact": v.get("exact")} for k, v in vh.items()},
+                    "values": {
+                        k: {
+                            "count": v["count"],
+                            "exact": v.get("exact"),
+                            "multiple": v.get("multiple", False) or (v["count"] > 1 and k == cat_n and k in tiers),
+                        }
+                        for k, v in vh.items()
+                    },
                     "json": (found or {}).get(c, {}).get("json", {}),  # field paths and types only
                     "files": kinds,
                     "inside": sum(v["inside"] for v in vh.values()),
@@ -1182,10 +1216,20 @@ def scan_database(
                     signals.append(
                         {
                             "rule_id": "DB-SEC-001",
+                            "confidence": "Confirmed" if v["multiple"] else "Possible",
                             "severity": protection.severity(tier),
                             "evidence": {
                                 **where,
                                 "column": col["name"],
+                                **(
+                                    {}
+                                    if v["multiple"]
+                                    else {
+                                        "weak": True,
+                                        "reason": f"Only one distinct match appeared in {col['sampled']} sampled values and it may be a business reference.",
+                                        "why": "Check that this single match identifies a person.",
+                                    }
+                                ),
                                 "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
                                 "categories": [cat],
                             },
@@ -1257,7 +1301,7 @@ def scan_database(
             if read:
                 kinds = sorted({k for c in read for k in here[c["name"]]})
                 # "events" can be a list of courses: a phone number filling the cell of a plain column needs a person
-                unsure = (
+                unsure = not any(c["values"][k]["multiple"] for c in read for k in here[c["name"]]) or (
                     rid == "DB-SEC-003"
                     and protection.place_is_ambiguous(t)
                     and all(protection.tier(k, tiers) == "C" for k in kinds)

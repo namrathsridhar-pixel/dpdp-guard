@@ -288,7 +288,7 @@ def verdict(
     if main == "CREDENTIAL":
         return say("review", "Secrets are never read: confirm they are hashed")
     if looks == "readable":
-        sure = bool(hits)
+        sure = bool(hits) and col["values"][main].get("multiple", True)
         if t != "C":
             return say("failed" if sure else "review", f"{label} is readable" if sure else f"{label} may be readable")
         if test_copy and main != "ISSUED_ID":
