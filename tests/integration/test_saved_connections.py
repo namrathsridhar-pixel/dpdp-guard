@@ -145,7 +145,7 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     html = c.get(f"/sources/{sid}").text
     assert "Owner and schedule" in html and "Ravi" in html and "Consent links" in html and "notification_queue" in html
     assert "once scheduling is switched on" in html and "Scheduled rescans are off" in html  # opt-in, explained
-    assert '$env:DPDP_SCHEDULES="1"' in html
+    assert "server configuration" in html and "uvicorn" not in html  # product wording, no commands
     assert "Learner portal" in c.get("/products").text and "Whole organisation" in c.get("/products").text
     v = as_user(env, viewer["id"])
     assert v.post(f"/sources/{sid}/meta", data={"owner_name": "x"}).status_code == 403
@@ -195,5 +195,5 @@ def test_sqlite_sources_only_for_the_demo_copy(env):
     r = c.post(
         "/sources", data={"kind": "database", "name": "Local file", "db_kind": "sqlite", "database": "../../etc/x.db"}
     )
-    assert r.status_code == 400 and "only for the demo copy" in r.text
-    assert "SQLite (demo copy)" not in c.get("/sources").text  # the option exists only in demo mode
+    assert r.status_code == 400 and "only for the sample databases" in r.text
+    assert "SQLite (sample database)" not in c.get("/sources").text  # the option exists only in demo mode

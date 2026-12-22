@@ -2001,7 +2001,7 @@ async def outbox_decide(request: Request, oid: str):
         return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
     url = os.environ.get("DPDP_TICKET_WEBHOOK_URL", "")
     if not url.startswith("https://"):
-        raise HTTPException(400, "No ticketing webhook is configured (DPDP_TICKET_WEBHOOK_URL, https only)")
+        raise HTTPException(400, "No ticketing system is connected. Ask your administrator to connect one.")
     import httpx
 
     try:
@@ -2049,7 +2049,7 @@ def _source_job(src):
     if src["kind"] == "database" and st.get("db_kind") == "sqlite":
         path = _demo_path(st.get("database", ""))
         if not path:
-            raise RunRefused("SQLite sources are available only for the demo copy in demo mode.", 409)
+            raise RunRefused("SQLite is available only for the sample databases that come with DPDP Guard.", 409)
         return None, None, None, f"sqlite:///{path}"
     secret = vault.open_sealed(storage.source_secret(src["id"])) if src["has_secret"] else ""
     if src["kind"] == "website":
@@ -2239,7 +2239,7 @@ def _source_from_form(form, can_secret):
         }
         if not _demo_path(settings["database"]):
             errors["db_kind"] = (
-                "SQLite is available here only for the demo copy in demo mode. Use the command line for other files."
+                "SQLite is available here only for the sample databases that come with DPDP Guard. Use the command line for other files."
             )
         else:
             target = f"sqlite:///{settings['database']}"
@@ -2901,9 +2901,17 @@ def evidence_file(request: Request, eid: str):
 @app.get("/audit", response_class=HTMLResponse)
 def audit_view(request: Request):
     _need(request, "audit.view")
+    from . import policy
+
     rows = storage.audit_log(500)
+    names = {s["id"]: s["name"] for s in storage.list_sources()}
+    steps = {**{st["key"]: st["title"] for st in policy.STEPS}, "vendor_terms": "Vendors and transfers"}
     for r in rows:
         r["when"] = datetime.fromtimestamp(r["at"]).strftime("%d %b %Y %H:%M:%S")
+        t = str(r.get("target") or "")
+        # plain names for what the entry is about: a policy step's title, a source's name (the id stays in the
+        # tooltip); every other target is shown as recorded
+        r["shown"] = steps.get(t, t) if r.get("action") == "policy.save" else names.get(t, t)
     return page(request, "audit.html", rows=rows)
 
 

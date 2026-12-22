@@ -31,7 +31,7 @@
 {% set rname = (role_names or {}).get(user.roles[0], (user.roles[0] or '')|replace('_',' ')|title) if user.roles else 'No role' %}
 <div class="side-user">
 <span class="avatar" aria-hidden="true">{{ (user.name or '?')[:1]|upper }}</span>
-<div class="side-user-t"><b class="wrap">{{ user.name }}</b><span>{{ 'Full access' if user.full_demo or user.owner else rname }}{% if not user.full_demo and not user.owner and user.roles|length > 1 %} +{{ user.roles|length - 1 }}{% endif %}</span></div>
+<div class="side-user-t"><b class="wrap">{{ user.name }}</b><span{% if user.owner %} title="Single-user installation: there is no sign-in, so anyone who can reach this server can use it. Keep it on a trusted computer or switch on single sign-on."{% endif %}>{{ ('Full access · single user' if user.owner else 'Full access') if user.full_demo or user.owner else rname }}{% if not user.full_demo and not user.owner and user.roles|length > 1 %} +{{ user.roles|length - 1 }}{% endif %}</span></div>
 {% if auth_mode == 'oidc' or user.persona %}<a class="side-out" href="/logout" title="{{ 'Switch role' if user.persona and not user.full_demo else 'Sign out' }}" aria-label="{{ 'Switch role' if user.persona and not user.full_demo else 'Sign out' }}">{{ ico('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/>') }}</a>{% endif %}
 </div>{% endif %}
 </aside>
@@ -45,8 +45,7 @@
 {% block crumbs %}{% endblock %}
 {% if not printable %}<nav class="topnav">{% block nav %}{% if can and can('source.manage') %}<a href="/#scan" class="btn btn-sm btn-primary">{{ ico('<path d="M12 5v14M5 12h14"/>') }}New scan</a>{% endif %}{% endblock %}</nav>{% endif %}
 </div></header>
-{% if user and user.owner and not printable %}<div class="container local-note" id="local-note" role="note">Local mode: there is no sign-in. Anyone who can reach this server can use DPDP Guard. Keep it on a trusted computer.</div>
-<style>.local-note{margin-top:10px;padding:8px 12px;border:1px solid var(--warn-line);border-left:4px solid var(--warn);border-radius:var(--r);background:var(--warn-bg);color:#78350f;font-size:12.5px}</style>{% endif %}
+
 <main id="main" class="{% block mainclass %}container{% endblock %}">{% block content %}{% endblock %}</main>
 <footer class="foot container">DPDP Guard reports technical indicators mapped to the DPDP Act, 2023 and DPDP Rules, 2025. Not legal advice and not a certification of compliance.</footer>
 </div>

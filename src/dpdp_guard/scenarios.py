@@ -27,12 +27,12 @@ ROWS["app_logs"] = 30_000
 SCENARIOS = {
     "positive": {
         "label": "Positive: well-protected organisation",
-        "source": "Scenario database: positive (well protected)",
+        "source": "Learner records DB (positive scenario)",
         "summary": "Everything declared and protected. The database checks should pass.",
     },
     "negative": {
         "label": "Negative: organisation with gaps",
-        "source": "Scenario database: negative (gaps planted)",
+        "source": "Learner records DB (negative scenario)",
         "summary": "Readable identifiers, overdue rows, use after withdrawal and policy gaps. The checks should fail.",
     },
 }
@@ -470,7 +470,8 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
     for section, value in POLICY[scenario].items():
         storage.policy_save(section, value, actor, org_id)
     name = SCENARIOS[scenario]["source"]
-    existing = next((s for s in storage.list_sources() if s.get("name") == name), None)
+    target = f"sqlite:///{path.name}"  # matched by its database file, so a renamed source is updated, not duplicated
+    existing = next((s for s in storage.list_sources() if s.get("target") == target), None)
     settings = {
         "db_kind": "sqlite",
         "database": path.name,
@@ -479,15 +480,13 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
         "user": "",
         "consent_links": [CONSENT_LINK],
     }
-    sid = storage.save_source(
-        existing["id"] if existing else None, "database", name, f"sqlite:///{path.name}", settings, actor
-    )
+    sid = storage.save_source(existing["id"] if existing else None, "database", name, target, settings, actor)
     storage.set_source_enabled(sid, True, actor, org_id)
-    for other, meta in SCENARIOS.items():  # one scenario at a time: the other one's database is switched off
+    for other in SCENARIOS:  # one scenario at a time: the other one's database is switched off
         if other == scenario:
             continue
         for src in storage.list_sources(org_id):
-            if src.get("name") == meta["source"] and src.get("enabled"):
+            if src.get("target") == f"sqlite:///{db_file(other).name}" and src.get("enabled"):
                 storage.set_source_enabled(src["id"], False, actor, org_id)
     storage.audit(
         actor, "demo.scenario", scenario, f"{len(REGISTER[scenario])} register entries, policy, source {name}"

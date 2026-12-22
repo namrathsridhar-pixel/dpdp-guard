@@ -616,11 +616,11 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     )
     write_repo(d / "academy-portal", 3)
     repo_src = storage.save_source(None, "repo", "Learner portal API", "demo:academy-portal", {}, actor)
-    db_path = write_database(d / "academy-demo.db")
+    db_path = write_database(d / "academy-reporting.db")
     sqlite_src = storage.save_source(
         None,
         "database",
-        "Academy database (SQLite demo copy)",
+        "Academy database (reporting copy)",
         f"sqlite:///{db_path.name}",
         {
             "db_kind": "sqlite",
@@ -720,7 +720,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     for v in (1, 2, 3):
         shutil.rmtree(repo_v[v], ignore_errors=True)
     say("Repository history: 3 scans (60, 30 and 7 days ago)")
-    fixed = write_database(d / "history-academy-fixed.db", fixed=True)
+    fixed = write_database(d / "academy-reporting-fixed.db", fixed=True)
     policy_in = {"retention_days": {"EMAIL": 1095, "NAME": 1095, "PHONE": 1095}, "consent_links": [CONSENT_LINK]}
     for n, (path, mode, ago) in enumerate(((db_path, "quick", 45), (db_path, "standard", 21), (fixed, "standard", 3))):
         last = _run(

@@ -914,3 +914,52 @@ def _short_where(value: str) -> str:
 
 env.filters["dmy"] = _dmy
 env.filters["short_where"] = _short_where
+ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's tooltip
+    "scan.start": "Scan started",
+    "scan.shared": "Report shared",
+    "scan.unshared": "Report unshared",
+    "login": "Signed in",
+    "logout": "Signed out",
+    "source.create": "Source added",
+    "source.saved": "Source saved",
+    "source.enabled": "Source switched on",
+    "source.disabled": "Source switched off",
+    "source.test": "Connection tested",
+    "source.meta": "Owner or schedule changed",
+    "source.grant": "Access given",
+    "source.revoke": "Access removed",
+    "register.save": "Register entry saved",
+    "register.delete": "Register entry removed",
+    "register.import": "Register imported",
+    "policy.save": "Policy answer saved",
+    "profile.set": "Profile answer saved",
+    "demo.scenario": "Demo scenario loaded",
+    "demo.load": "Demo data loaded",
+    "pack.export": "Evidence pack exported",
+    "evidence.download": "Evidence downloaded",
+    "finding.exclude": "Finding excluded",
+    "dbhost.allow": "Database host allowed",
+    "dbhost.remove": "Database host removed",
+    "product.save": "Product saved",
+    "schedule.add": "Schedule added",
+    "schedule.delete": "Schedule removed",
+    "schedule.refused": "Scheduled scan refused",
+    "schedule.skipped": "Scheduled scan skipped",
+}
+
+
+def _action_label(code: str) -> str:
+    c = str(code or "")
+    return ACTION_LABELS.get(c) or c.replace(".", " ").replace("_", " ").capitalize()
+
+
+env.filters["action_label"] = _action_label
+
+
+def _shown_target(t) -> str:
+    """How a source's target is shown: the bundled sample code as a name, never its internal "demo:" address."""
+    t = str(t or "")
+    return f"{t.removeprefix('demo:')} (sample repository)" if t.startswith("demo:") else t
+
+
+env.filters["shown_target"] = _shown_target

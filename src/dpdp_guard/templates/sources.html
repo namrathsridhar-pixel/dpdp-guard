@@ -10,7 +10,7 @@
 {% if sources %}<form method="post" action="/sources/run">
 <div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th style="width:28px"></th><th>Source</th><th>Type</th><th>Owner</th><th>Settings</th><th>Last run</th><th></th></tr></thead><tbody>
 {% for s in sources %}<tr><td>{% if s.can_run and s.enabled %}<input type="checkbox" name="source" value="{{ s.id }}" aria-label="Select {{ s.name }}">{% endif %}</td>
-<td><a href="/sources/{{ s.id }}"><b>{{ s.name }}</b></a><div class="muted xs wrap">{{ s.target }}</div></td>
+<td><a href="/sources/{{ s.id }}"><b>{{ s.name }}</b></a><div class="muted xs wrap">{{ s.target|shown_target }}</div></td>
 <td class="small">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }}</td>
 <td class="small">{{ s.owner_name or '—' }}{% if s.owner_team %}<div class="xs muted">{{ s.owner_team }}</div>{% endif %}{% if s.every %}<div class="xs muted">Rescans {{ s.every }}{% if not schedules_on %} once scheduling is on{% endif %}</div>{% endif %}</td>
 <td class="small">v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}{% if s.kind == 'database' and not s.has_secret and (s.settings or {}).get('db_kind') != 'sqlite' %} · <span class="badge st-WARN">No password</span>{% endif %}</td>
@@ -28,7 +28,7 @@
 <li><b>Open the network path</b>: the DPDP Guard server must reach the database port (PostgreSQL 5432, MySQL 3306) over a private network or VPN. Never expose the database to the internet for a scan.</li>
 <li><b>Add the source</b> with that user and password. The password is sealed in the vault, never shown again, and used only by the scanner.</li>
 <li><b>Test the connection</b> on the source page, then run a Standard scan.</li></ol>
-<p class="xs muted">Supported: PostgreSQL, MySQL and MariaDB. SQLite files are scanned from the command line (<code>dpdp-guard scan --db sqlite:///file.db</code>){% if demo_mode %}, and the demo copy can be added here in demo mode{% endif %}.</p>
+<p class="xs muted">Supported: PostgreSQL, MySQL and MariaDB. SQLite files are scanned from the command line (<code>dpdp-guard scan --db sqlite:///file.db</code>){% if demo_mode %}, and the sample databases can be added here{% endif %}.</p>
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px">
 <div><b class="small">PostgreSQL</b><pre class="code xs">CREATE ROLE dpdp_reader LOGIN PASSWORD 'change-me';
 ALTER ROLE dpdp_reader SET default_transaction_read_only = on;
