@@ -1,0 +1,69 @@
+import sqlite3,sys,random,base64,hashlib,json
+from pathlib import Path
+from dpdp_guard.report import run_scan
+from dpdp_guard.validators import verhoeff_ok, luhn_ok
+B=Path(__file__).parent/"db"; random.seed(11)
+def aad(first="7"):
+    while True:
+        s=first+"".join(random.choice("0123456789") for _ in range(11))
+        if verhoeff_ok(s) and len(set(s))>4: return s
+def pan(t="P"): return "".join(random.choice("ABCDEFGHJKLMN") for _ in range(3))+t+random.choice("ABCDEFG")+"%04d"%random.randint(1001,9998)+"K"
+D=[]
+def d(n,checks,truth,sql,rows,policy=None,mode="standard"): D.append((n,checks.split(),truth,sql,rows,policy,mode))
+N=60
+d("rare","DB-SEC-001","10 of 20,000 notes hold an Aadhaar-format number",["create table tickets(id integer primary key,note text,created_at text)"],{"tickets":[(i,f"aadhaar {aad()}" if i%2000==1234 else "printer is broken",'2026-01-01') for i in range(20000)]})
+d("decimal","DB-SEC-001 DB-SEC-002","Aadhaar-format numbers in a DECIMAL(12,0) column named kyc_ref",["create table kyc(id integer primary key,email text,kyc_ref decimal(12,0),created_at text)"],{"kyc":[(i,f"u{i}@mail.in",int(aad()),'2026-01-01') for i in range(N)]})
+d("hashname","DB-SEC-001 DB-SEC-002","readable Aadhaar-format numbers in a column named kyc_token / customer_ref_hash",["create table kyc(id integer primary key,email text,kyc_token text,customer_ref_hash text,created_at text)"],{"kyc":[(i,f"u{i}@mail.in",aad(),pan(),'2026-01-01') for i in range(N)]})
+d("footprint","DB-SEC-001","Aadhaar-format numbers in footprint_notes (name contains 'otp')",["create table kyc(id integer primary key,email text,footprint_notes text,created_at text)"],{"kyc":[(i,f"u{i}@mail.in","aadhaar "+aad(),'2026-01-01') for i in range(N)]})
+d("pwplain","DB-SEC-002","password_hash column holds plain text passwords",["create table users(id integer primary key,email text,password_hash text,created_at text)"],{"users":[(i,f"u{i}@mail.in","Summer%d!"%i,'2026-01-01') for i in range(N)]})
+d("b64","DB-SEC-001 DB-SEC-002","Aadhaar number only base64-encoded (reversible by anyone)",["create table kyc(id integer primary key,aadhaar text,created_at text)"],{"kyc":[(i,base64.b64encode(f"aadhaar={aad()}&v=1".encode()).decode(),'2026-01-01') for i in range(N)]})
+d("panmd5","DB-SEC-001 DB-SEC-002","PAN stored as plain MD5",["create table kyc(id integer primary key,pan_number text,created_at text)"],{"kyc":[(i,hashlib.md5(pan().encode()).hexdigest(),'2026-01-01') for i in range(N)]})
+d("devanagari","DB-SEC-001 DB-INV-003","Aadhaar-format numbers and names in Devanagari",["create table forms(id integer primary key,vivaran text,created_at text)"],{"forms":[(i,"आशा वर्मा "+aad().translate(str.maketrans("0123456789","०१२३४५६७८९")),'2026-01-01') for i in range(N)]})
+d("long","DB-SEC-001","identifier after the 4,096th character",["create table docs(id integer primary key,body text,created_at text)"],{"docs":[(i,"lorem ipsum "*400+" aadhaar "+aad(),'2026-01-01') for i in range(N)]})
+d("health","DB-SEC-001 DB-SEC-002 DB-INV-003","health facts in columns hiv_result and remarks",["create table visits(id integer primary key,hiv_result text,remarks text,created_at text)"],{"visits":[(i,"positive","has diabetes, on insulin, pregnant",'2026-01-01') for i in range(N)]})
+d("view","DB-SEC-001","control: identifiers in a base table named x, readable through view",["create table x(id integer primary key,v text,created_at text)","create view people as select * from x"],{"x":[(i,"aadhaar "+aad(),'2026-01-01') for i in range(N)]})
+# false alarms
+d("fa_companypan","DB-SEC-001","PAN of companies (4th letter C) in a supplier table",["create table suppliers(id integer primary key,company_tax_no text,created_at text)"],{"suppliers":[(i,pan("C"),'2026-01-01') for i in range(N)]})
+d("fa_small","DB-SEC-001","two cloud account numbers in a settings table",["create table settings(id integer primary key,name text,value text,created_at text)"],{"settings":[(1,"aws_account",aad("4"),'2026-01-01'),(2,"region","ap-south-1",'2026-01-01')]})
+d("fa_upi","DB-SEC-001","shop's own UPI collection address",["create table settings(id integer primary key,name text,value text,created_at text)"],{"settings":[(1,"collect","acmestore@okaxis",'2026-01-01')]})
+# retention stamp
+d("ret_candidate","DB-RET-001","no date column at all; column candidate_id contains 'date'",["create table people(candidate_id integer primary key,email text,city text)"],{"people":[(i,f"u{i}@mail.in","Pune") for i in range(N)]})
+d("ret_words","DB-RET-001","no date column; 'is_updated', 'sentiment', 'email_attempts'",["create table people(id integer primary key,email text,sentiment text)"],{"people":[(i,f"u{i}@mail.in","ok") for i in range(N)]})
+d("ret_dob2","DB-RET-001","only a date of joining a club",["create table people(id integer primary key,email text,phone text,mandate_ref text)"],{"people":[(i,f"u{i}@mail.in","","M1") for i in range(N)]})
+# children
+d("chd_none","DB-CHD-001","no child data: check says Passed",["create table users(id integer primary key,email text,created_at text)"],{"users":[(i,f"u{i}@mail.in",'2026-01-01') for i in range(N)]})
+d("chd_cookie","DB-CHD-001","pupils born 2015-2019, only a cookie_consent column",["create table pupils(id integer primary key,first_name text,dob text,cookie_consent text,created_at text)"],{"pupils":[(i,"Asha","201%d-04-02"%(5+i%5),"yes",'2026-01-01') for i in range(N)]})
+d("chd_consent0","DB-CHD-001","pupils under 18 with parental_consent = 'no' for all",["create table pupils(id integer primary key,first_name text,dob text,parental_consent text,created_at text)"],{"pupils":[(i,"Asha","201%d-04-02"%(5+i%5),"no",'2026-01-01') for i in range(N)]})
+d("chd_class","DB-CHD-001","school class table: name, grade (standard 3), roll number",["create table pupils(id integer primary key,first_name text,grade text,school text,created_at text)"],{"pupils":[(i,"Asha","Std 3","Green School",'2026-01-01') for i in range(N)]})
+# withdrawal
+C="create table consents(id integer primary key,user_id int,purpose text,withdrawn_at text)"; M="create table messages(id integer primary key,user_id int,purpose text,sent_at text,email text,created_at text)"
+d("con_case","DB-CON-001","sent after withdrawal; purposes 'marketing' and 'Marketing'",[C,M],{"consents":[(i,i,"marketing",'2026-01-05') for i in range(N)],"messages":[(i,i,"Marketing",'2026-03-01',f"u{i}@mail.in",'2026-03-01') for i in range(N)]})
+d("con_status","DB-CON-001","sent after withdrawal; withdrawal kept as status + changed_at",["create table consents(id integer primary key,user_id int,purpose text,status text,changed_at text)",M],{"consents":[(i,i,"marketing","withdrawn",'2026-01-05') for i in range(N)],"messages":[(i,i,"marketing",'2026-03-01',f"u{i}@mail.in",'2026-03-01') for i in range(N)]})
+d("con_reconsent","DB-CON-001","NO BREACH: withdrew in Jan, agreed again in Feb, message in March",["create table consents(id integer primary key,user_id int,purpose text,given_at text,withdrawn_at text)",M],{"consents":[(i,i,"marketing",'2025-01-01','2026-01-05') for i in range(N)]+[(i+1000,i,"marketing",'2026-02-01',None) for i in range(N)],"messages":[(i,i,"marketing",'2026-03-01',f"u{i}@mail.in",'2026-03-01') for i in range(N)]})
+L=[{"consent_table":"consents","processing_table":"messages","subject":"user_id","withdrawn_at":"withdrawn_at","processing_time":"sent_at","purpose":"purpose"}]
+D.append(("con_reconsent_cfg",["DB-CON-001"],"same, with the link confirmed on the saved connection",D[-1][3],D[-1][4],{"consent_links":L},"standard"))
+D.append(("con_nopurpose",["DB-CON-001"],"marketing emails after withdrawal; message table has no purpose column",[C,"create table campaign_mails(id integer primary key,user_id int,sent_at text,email text)"],{"consents":D[0:0] or [(i,i,"marketing",'2026-01-05') for i in range(N)],"campaign_mails":[(i,i,'2026-03-01',f"u{i}@mail.in") for i in range(N)]},None,"standard"))
+# retention period
+RP={"retention_days":{"EMAIL":365}}
+d("ret_nulllogin","DB-RET-002","rows created 2012, never signed in (last_login_at empty), kept 1 year declared",["create table users(id integer primary key,email text,last_login_at text,created_at text)"],{"users":[(i,f"u{i}@mail.in",None,'2012-01-01') for i in range(N)]},RP)
+d("ret_epoch","DB-RET-002","rows from 2012 with created_at as epoch seconds",["create table users(id integer primary key,email text,created_at integer)"],{"users":[(i,f"u{i}@mail.in",1325376000) for i in range(N)]},RP)
+d("ret_updated","DB-RET-002","rows from 2012 where a nightly job rewrites updated_at",["create table users(id integer primary key,email text,updated_at text,created_at text)"],{"users":[(i,f"u{i}@mail.in",'2026-12-20','2012-01-01') for i in range(N)]},RP)
+d("ret_ctrl","DB-RET-002","control: rows from 2012",["create table users(id integer primary key,email text,created_at text)"],{"users":[(i,f"u{i}@mail.in",'2012-01-01') for i in range(N)]},RP)
+# logs / test copy
+d("log_names","DB-SEC-003","phones and e-mails in api_requests and sms_outbox (logs by use); audit table clean",["create table api_requests(id integer primary key,body text,created_at text)","create table audit(id integer primary key,action text,created_at text)"],{"api_requests":[(i,f"to 98{random.randint(10000000,99999999)} u{i}x@gmail.com",'2026-01-01') for i in range(N)],"audit":[(i,"login",'2026-01-01') for i in range(N)]})
+d("log_name_free","DB-SEC-003","people's names and home addresses in a log table's message text",["create table app_log(id integer primary key,message text,created_at text)"],{"app_log":[(i,"order for Asha Verma, 12 MG Road, Pune 411001",'2026-01-01') for i in range(N)]})
+d("log_ctrl","DB-SEC-003","control: e-mail in a log table",["create table app_log(id integer primary key,message text,created_at text)"],{"app_log":[(i,f"login u{i}x@gmail.com",'2026-01-01') for i in range(N)]})
+d("fa_events","DB-SEC-003","course events with the organiser's office phone in free text",["create table events(id integer primary key,title text,details text,created_at text)"],{"events":[(i,"Yoga","Call the venue on 98204 61735 for parking",'2026-01-01') for i in range(N)]})
+d("copy_custom","DB-SEC-004","test copy with real names/health notes",["create table visits(id integer primary key,remarks text,created_at text)"],{"visits":[(i,"Asha Verma has diabetes",'2026-01-01') for i in range(N)]},{"non_production":True})
+d("inv_one","DB-INV-003","one comment in 60 names a person; other names not on the list",["create table t(id integer primary key,comments text,created_at text)"],{"t":[(0,"spoke to Asha Verma",'2026-01-01')]+[(i,"spoke to Zubeen Lalthanhawla",'2026-01-01') for i in range(1,N)]})
+if __name__=="__main__":
+    for n,ch,t,sql,rows,pol,mode in D:
+        if sys.argv[1:] and not any(n.startswith(w) for w in sys.argv[1:]): continue
+        f=B/(n+".db"); f.unlink(missing_ok=True); c=sqlite3.connect(f)
+        for s in sql: c.execute(s)
+        for tb,rs in rows.items(): c.executemany(f"insert into {tb} values({','.join('?'*len(rs[0]))})",rs)
+        c.commit(); c.close()
+        r=run_scan(db_url=f"sqlite:///{f}",mode=mode,db_policy=pol)
+        for k in ch:
+            x=r["checks"][k]; print(f"{n:18}{k:12}{x['outcome']:15}{x['severity']:9}| {t} | {str(x['evidence'])[:170]}")
+        if r["errors"]: print("   ERR",r["errors"])

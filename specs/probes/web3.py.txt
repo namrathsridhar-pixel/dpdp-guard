@@ -1,0 +1,32 @@
+"""One sentence at a time through the notice rules (pure functions, no browser)."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+from web2 import obs
+from dpdp_guard.scanners import website_rules as W
+def one(rid,text,lang="en",comp=None):
+    o=obs(); o["notice_docs"]=[{"url":"https://a.example/privacy","kind":"linked","inspected":True,"text":text,"lang":lang}]
+    r=W.evaluate(o)["rules"][rid]; return r["summary"]["outcome"]+" "+str([(i["outcome"][:6],i["component"]) for i in r["instances"]]) if rid in("WEB-NOT-002","WEB-NOT-004") else r["summary"]["outcome"]
+C="Write to info@acme.example."
+for rid,t in [
+ ("WEB-NOT-003","You cannot withdraw your consent once given. "+C),
+ ("WEB-NOT-003","To withdraw consent visit our Pune office in person with a notarised form."),
+ ("WEB-NOT-003","We may continue to use your data after withdrawal of consent. The settings page changes the theme."),
+ ("WEB-NOT-004","Vendors may access your data to repair faults. "+C),
+ ("WEB-NOT-004","We do not honour requests to delete your personal data. "+C),
+ ("WEB-NOT-004","You have no right to access, correct or erase your personal data. "+C),
+ ("WEB-NOT-005","You waive the right to file a complaint. The Data Protection Board is not relevant to our service; write to info@acme.example."),
+ ("WEB-NOT-005","The Data Protection Board is named in the Act. To file a complaint about a late parcel, use the order form."),
+ ("WEB-NOT-005","You agree not to file a complaint with the Data Protection Board of India. "+C),
+ ("WEB-DPO-001","We have not appointed a Data Protection Officer. "+C),
+ ("WEB-DPO-001","Our Data Protection Officer reports in the form of a yearly paper."),
+ ("WEB-GRV-001","We answer each grievance within 200 days. "+C),
+ ("WEB-GRV-001","We answer each grievance as soon as we can. "+C),
+ ("WEB-GRV-001","We do not run a grievance process. "+C),
+ ("WEB-DPR-004","You may not nominate another person. "+C),
+ ("WEB-DPR-004","Send your award nomination to hr@acme.example."),
+ ("WEB-NOT-002","We never ask for your email address to send offers."),
+ ("WEB-NOT-002","Our domain name is used for our shop. We use an email provider."),
+ ("WEB-NOT-006","Wir verwenden Ihre Daten. "*20),
+]: print(f"{rid}  {one(rid,t):60} | {t[:120]}")
+print("WEB-NOT-006 no lang, German:",one("WEB-NOT-006","Wir verwenden Ihre Daten. "*20,lang=""))

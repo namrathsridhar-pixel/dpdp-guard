@@ -1,0 +1,58 @@
+import sys,random
+from pathlib import Path
+from dpdp_guard.report import run_scan
+from dpdp_guard.validators import verhoeff_ok, luhn_ok
+B=Path(__file__).parent/"code2"; random.seed(7)
+def aad(first="7"):
+    while True:
+        s=first+"".join(random.choice("0123456789") for _ in range(11))
+        if verhoeff_ok(s) and len(set(s))>4: return s
+A=aad(); AWS=aad("4")
+rows="\n".join(f"{i},{aad()}" for i in range(50))
+APP="email = 1; aadhaar_number = 2\n"
+sk="AKIA"+"Q3EGTRZ7YH4KMNP2"
+key="aws_secret = \"wJalrXUtnFEMIzK7MDENGabPxRfiCYq8ZkLmTnVb\"\naws_id = \""+sk+"\"\n"
+P={
+ # false alarms: a Failed when nothing personal is there
+ "fa_aws_account":("CODE-SEC-001","AWS account number in an ARN (one in ten passes the Aadhaar checksum)",{"m.tf":f'role = "arn:aws:iam::{AWS}:role/deploy"\n'}),
+ "fa_company_pan":("CODE-SEC-001","PAN of a company (4th letter C), not of a person",{"c.py":'SELLER_TAX_ID = "AAKCS4821L"\n'}),
+ "fa_helpline":("CODE-SEC-001","company support line shown to customers",{"c.py":'SUPPORT_LINE = "+91 98204 61735"\n'}),
+ "fa_stripe_card":("CODE-SEC-001","published Stripe test card in a checkout hint",{"c.js":'const hint = "Test mode: use 4242 4242 4242 4242";\n'}),
+ "fa_txn":("CODE-SEC-001","transaction reference number",{"c.py":f'LAST_TXN = "{aad("5")}"\n'}),
+ # false passes: real-looking identifiers stored in the repository
+ "fp_csv":("CODE-SEC-001","50 Aadhaar-format numbers in customers.csv",{"data/customers.csv":"id,aadhaar\n"+rows}),
+ "fp_txt":("CODE-SEC-001","an Aadhaar-format number in notes.txt, .html, .ipynb, .sh, .vue",{x:f"aadhaar {aad()}\n" for x in ("notes.txt","a.html","b.ipynb","c.sh","d.vue")}),
+ "fp_longline":("CODE-SEC-001","50 Aadhaar-format numbers on one line over 1,000 characters",{"seed.json":'{"rows":['+",".join('"%s"'%aad() for _ in range(80))+"]}"}),
+ "fp_bigfile":("CODE-SEC-001","SQL dump over 1 MB with Aadhaar-format numbers",{"dump.sql":f"-- aadhaar {aad()}\n"+("-- filler line of an ordinary dump\n"*32000)}),
+ "fp_email":("CODE-SEC-001","an e-mail list, UPI ids and a DOB in source",{"seed.py":'P=[("asha.verma81@gmail.com","asha.verma@okaxis","1988-04-02","Asha Verma")]\n'}),
+ "fp_int":("CODE-SEC-001","Aadhaar-format number glued by hyphen/hash",{"seed.py":f'X="AADHAAR#{aad()}"\nY="uid-{aad()}"\n'}),
+ "fp_devanagari":("CODE-SEC-001","Aadhaar-format number in Devanagari digits",{"seed.py":'आधार="'+aad().translate(str.maketrans("0123456789","०१२३४५६७८९"))+'"\n'}),
+ "vendor_dir":("CODE-SEC-001","module folder named vendor (marketplace sellers) with an Aadhaar-format number",{"app/vendor/models.py":f'x = "{aad()}"\n'}),
+ "docs_dir":("CODE-SEC-001","Aadhaar-format number in app/docs/",{"app/docs/models.py":f'x = "{aad()}"\n'}),
+ "sec3_docs":("CODE-SEC-003","cloud key in examples/",{"examples/deploy.py":key}),
+ "sec3_vendor":("CODE-SEC-003","cloud key in app/vendor/",{"app/vendor/cfg.py":key}),
+ "sec3_ctrl":("CODE-SEC-003","cloud key in app/ (control probe)",{"app/cfg.py":key}),
+ "sec3_weakpw":("CODE-SEC-003","database password in settings",{"settings.py":'DB_PASSWORD = "summer2024"\nDATABASE_URL = "postgres://admin:Welcome1@db.internal/prod"\n'}),
+}
+SVC='''from fastapi import FastAPI
+api = FastAPI()
+@api.post("/signup")
+def signup(email: str, phone_number: str, aadhaar_number: str): return store(email, phone_number, aadhaar_number)
+'''
+NEST='''import { Controller, Post, Body } from '@nestjs/common';
+@Controller('users')
+export class UsersController { @Post('signup') signup(@Body() b) { const email = b.email; const phoneNumber = b.phone; return this.svc.create(email, phoneNumber); } }
+'''
+P["svc_fastapi"]=("CODE-CON-001","a web service with FastAPI variable named api and a pyproject.toml",{"main.py":SVC,"pyproject.toml":'[project]\nname = "kyc-backend"\n'})
+P["svc_nest"]=("CODE-CON-001","a NestJS web service whose package.json has main",{"src/users.controller.ts":NEST,"package.json":'{"name":"kyc-backend","main":"dist/main.js"}'})
+P["svc_name"]=("CODE-RET-001","a Laravel service named client-portal",{"routes/api.php":"<?php\nRoute::post('/signup', fn($r) => User::create(['email'=>$r->email]));\n$email = 1; $phone = 2;\n","composer.json":'{"name":"acme/client-portal","type":"project"}'})
+if __name__=="__main__":
+    for n,(c,t,fs) in P.items():
+        if sys.argv[1:] and not any(n.startswith(w) for w in sys.argv[1:]): continue
+        d=B/n
+        if n=="svc_name": d=B/"client-portal"
+        if not n.startswith("svc"): fs={**fs,"main_mod.py":APP}
+        for f,s in fs.items(): (d/f).parent.mkdir(parents=True,exist_ok=True); (d/f).write_text(s)
+        r=run_scan(str(d),allow_local=True); ck=r["checks"][c]
+        print(f"{n:16}{c:14}{ck['outcome']:15}{ck['severity']:9}| {t} | {str(ck['evidence'])[:230]}")
+        if n.startswith("svc"): print("    NA:",[k for k,v in r["checks"].items() if v["outcome"]=="Not Applicable"])

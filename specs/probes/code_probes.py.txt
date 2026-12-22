@@ -1,0 +1,104 @@
+"""Synthetic code repositories, one per probe. Made-up data only."""
+import sys,json
+from pathlib import Path
+from dpdp_guard.report import run_scan
+B=Path(__file__).parent/"code"
+# a base with personal data and routes, and no control of any kind
+APP="""from flask import Flask, request
+app = Flask(__name__)
+@app.get("/orders")
+def orders():
+    email = request.json["email"]; aadhaar_number = request.json["aadhaar_number"]
+    return save(email, aadhaar_number)
+"""
+KEYS="""from flask import Flask, request
+app = Flask(__name__)
+@app.post("/kyc")
+def kyc():
+    d = request.json
+    db.execute("INSERT INTO people (aadhaar_number, pan_number, email) VALUES (?,?,?)", (d["aadhaar_number"], d["pan_number"], d["email"]))
+    return "ok"
+"""
+JS="""const express = require('express'); const app = express();
+app.get('/orders', (req, res) => { const email = req.query.email; const aadhaarNumber = req.query.aadhaar; res.json({}); });
+"""
+P={}
+def p(name,check,truth,files,base=APP): 
+    f={} if base is None else {("app.py" if base is APP else "app.js"):base}
+    P[name]=(check,truth,{**f,**files})
+p("base","ALL","no control exists",{})
+p("basekeys","ALL","KYC app that stores Aadhaar, PAN and email, read by dictionary keys and SQL text",{"kyc.py":KEYS},None)
+p("basejs","ALL","no control exists (JS)",{},JS)
+# consent model / withdraw
+p("con1_i18n","CODE-CON-001","only a UI translation string 'cookieConsentTitle' in JSON",{"locales/en.json":'{"consent_form_title":"Dental consent"}'})
+p("con1_blockcomment","CODE-CON-001","only a block comment",{"a.js":"/*\n TODO: we have no consent table yet\n*/\nconst x = 1;\n"})
+p("con1_pkgjson","CODE-CON-001","an uninstalled-in-code npm package name",{"package.json":'{"private":true,"dependencies":{"react-cookie-consent":"1"}}'})
+p("con2_pycomment","CODE-CON-002","route exists only in a comment",{"r.py":'# TODO not built: @app.post("/withdraw-consent")\n'})
+p("con2_unsub","CODE-CON-002","only a websocket topic unsubscribe",{"r.py":'from app import app\n@app.post("/market-data/unsubscribe")\ndef u(): return feed.stop()\n'})
+p("con2_501","CODE-CON-002","withdraw route always answers 501",{"r.py":'from app import app\n@app.post("/withdraw-consent")\ndef u(): return "not implemented", 501\n'})
+# deletion
+p("ret_ttl","CODE-RET-001","only a cache TTL",{"c.py":"CACHE_TTL = 30\nttl = 60\n"})
+p("ret_cart","CODE-RET-001","only deletes shopping carts",{"c.sql":"DELETE FROM cart_items WHERE qty = 0;\n"})
+p("ret_logs","CODE-RET-001","only a log retention setting",{"m.tf":'resource "aws_cloudwatch_log_group" "a" {\n  retention_in_days = 1\n}\n'})
+# security
+p("sec5_bcrypt","CODE-SEC-005","bcrypt for passwords only; Aadhaar stored plain",{"u.py":"import bcrypt\ndef setpw(p): return bcrypt.hashpw(p, bcrypt.gensalt())\n"})
+p("sec5_import","CODE-SEC-005","unused import of a vault client",{"u.py":"import vault_cli\n"})
+p("sec5_disabled","CODE-SEC-005","encryption switched off",{"c.yml":"encrypt: false\n"})
+p("sec6_off","CODE-SEC-006","nginx access log switched off",{"nginx.conf":"server {\n  access_log off;\n}\n"})
+p("sec7_1day","CODE-SEC-007","logs kept one day",{"m.tf":'resource "aws_cloudwatch_log_group" "a" {\n  retention_in_days = 1\n}\n'})
+p("sec7_rotate7","CODE-SEC-007","logs kept seven days",{"l.conf":"/var/log/app.log {\n  daily\n  rotate 7\n}\n"})
+# rights
+p("dpr1_admin","CODE-DPR-001","admin export of sales data",{"r.py":'from app import app\n@app.get("/admin/sales/export-data")\ndef e(): return sales()\n'})
+p("dpr1_express_me","CODE-DPR-001","CONTROL EXISTS: GET /me returns the person's data (Express)",{"r.js":"app.get('/me', (req,res)=>res.json(req.user));\n"},JS)
+p("dpr2_correct","CODE-DPR-002","quiz route",{"r.py":'from app import app\n@app.get("/quiz/correct-answers")\ndef e(): return []\n'})
+p("dpr2_coupon","CODE-DPR-002","deactivates a coupon",{"r.py":'from app import app\n@app.post("/coupons/deactivate")\ndef e(): return []\n'})
+p("dpr3_product","CODE-DPR-003","chart of product complaints",{"r.py":'from app import app\n@app.get("/reports/complaints-by-product")\ndef e(): return []\n'})
+p("dpr4_awards","CODE-DPR-004","film awards nominations",{"r.py":'from app import app\n@app.get("/awards/nominations")\ndef e(): return []\n'})
+# children
+K=APP+"def reg(child_name, guardian_name): return store(child_name, guardian_name)\n"
+p("chd1_flag","CODE-CHD-001","is_minor marks a minor software release",{"k.py":"def reg(child_name, guardian_name): return store(child_name)\ndef rel(v): is_minor = v.endswith('.0'); return is_minor\n"})
+p("chd1_dob","CODE-CHD-001","children's school app: dob, grade, class, kid name; no parent check",{"k.py":"def admit(kid_name, dob, grade, class_teacher): return store(kid_name, dob, grade)\n"})
+p("chd2_html","CODE-CHD-002","Meta pixel in a template of a child app",{"k.py":"def reg(child_name): return store(child_name)\n","templates/i.html":"<script>fbq('init','1');</script>","s.js":"window.fbq('track','PageView');\n"})
+# logs
+for n,l in {"dict":'logger.info({"email": user.email})',"extra":'logger.info("signup", extra={"email": user.email})',"obj":'logger.info("new user %s", user)',"body":'logger.info(request.json)',"ifexp":'logger.info(user.email if user else "")',"orexp":'logger.info(user.email or "none")',"getlogger":'logging.getLogger("a").info(user.email)',"stdout":'sys.stdout.write(user.email)',"alias":'log_it = logger.info\nlog_it(user.email)',"rebind":'e = user.email\nlogger.info(e)',"hashword":'logger.info(rehash_table(user.email))'}.items():
+    p("log_py_"+n,"CODE-SEC-002","personal data is logged",{"l.py":"import logging, sys\nlogger = logging.getLogger(__name__)\n"+l+"\n"})
+p("log_php","CODE-SEC-002","personal data is logged",{"l.php":"<?php\nLog::info($user->email);\nerror_log($email);\n"})
+p("log_ruby","CODE-SEC-002","personal data is logged",{"l.rb":'Rails.logger.info "signup #{user.email}"\n'})
+p("log_cs","CODE-SEC-002","personal data is logged",{"l.cs":'_logger.LogInformation("signup {e}", user.Email);\n'})
+p("log_kt","CODE-SEC-002","personal data is logged",{"l.kt":'Log.d("a", user.email)\nTimber.i(user.email)\n'})
+p("log_vue","CODE-SEC-002","personal data is logged in a .vue file",{"l.vue":"<script>console.log(user.email)</script>\n"})
+p("log_mjs","CODE-SEC-002","personal data is logged in a .mjs file",{"l.mjs":"console.log(user.email)\n"})
+p("log_js_obj","CODE-SEC-002","personal data is logged",{"l.js":"console.log(req.body); logger.info('u', user);\n"},JS)
+p("log_js_pino","CODE-SEC-002","personal data is logged",{"l.js":"req.log.info(user.email); this.logger.log(user.email);\n"},JS)
+# third party
+for n,(fn,l) in {
+ "var":("t.js","const payload = {email: user.email}; mixpanel.track('signup', payload);"),
+ "obj":("t.js","mixpanel.identify(user);"),
+ "api":("t.js","const api = axios.create({baseURL:'https://api.vendor.example'}); api.post('/c', {email: user.email});"),
+ "window":("t.js","window.gtag('event','x',{email:user.email}); window.fbq('init','1',{em:user.email});"),
+ "mjs":("t.mjs","fetch('https://api.vendor.example',{body: user.email});"),
+ "sess":("t.py","import requests\ns = requests.Session()\ns.post('https://api.vendor.example', json={'email': user.email})"),
+ "from":("t.py","from requests import post\npost('https://api.vendor.example', json={'email': user.email})"),
+ "as":("t.py","import requests as rq\nrq.post('https://api.vendor.example', json={'email': user.email})"),
+ "urllib":("t.py","import urllib.request\nurllib.request.urlopen('https://api.vendor.example/?e=' + user.email)"),
+ "clevertap":("t.js","clevertap.onUserLogin.push({Site:{Email:user.email}});"),
+ "php":("t.php","<?php\nHttp::post('https://api.vendor.example', ['email' => $user->email]);"),
+ "todict":("t.py","import requests\nrequests.post('https://api.vendor.example', json=user.to_dict())"),
+}.items():
+    p("tp_"+n,"CODE-TP-002","personal data is sent to another company",{fn:l+"\n"},JS if fn.endswith("js") else APP)
+p("tp_own","CODE-TP-002","NO TRANSFER: call to the app's own relative API",{"t.js":"fetch('/api/profile',{method:'POST',body:JSON.stringify({email})});\n"},JS)
+# weak hash
+p("h_short","CODE-SEC-004","password hashed with MD5",{"h.py":"import hashlib\ndef make(pw): return hashlib.md5(pw.encode()).hexdigest()\n"})
+p("h_twoline","CODE-SEC-004","password hashed with MD5 on two lines",{"h.py":"import hashlib\ndef make(password):\n    h = hashlib.md5()\n    h.update(password.encode())\n    return h.hexdigest()\n"})
+p("h_jsvar","CODE-SEC-004","password hashed with MD5 (algorithm in a constant)",{"h.js":"const ALG='md5'; crypto.createHash(ALG).update(password).digest('hex');\n"},JS)
+p("h_plain","CODE-SEC-005","password compared and stored in plain text",{"h.py":"def login(password, u): return u.password == password\nimport redact_util\n"})
+if __name__=="__main__":
+    want=sys.argv[1:] 
+    for n,(c,t,fs) in P.items():
+        if want and not any(n.startswith(w) for w in want): continue
+        d=B/n
+        for f,s in fs.items(): (d/f).parent.mkdir(parents=True,exist_ok=True); (d/f).write_text(s)
+        r=run_scan(str(d),allow_local=True)
+        if c=="ALL":
+            print(n,{k:v["outcome"] for k,v in r["checks"].items() if k.startswith("CODE")},r["errors"]); continue
+        ck=r["checks"][c]; print(f"{n:18}{c:14}{ck['outcome']:15}| {t} | {str(ck['evidence'])[:110]}")
