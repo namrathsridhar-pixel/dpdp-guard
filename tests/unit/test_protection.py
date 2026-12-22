@@ -189,3 +189,20 @@ def test_a_card_token_column_is_read_to_see_what_it_holds(tmp_path):
         rep = run_scan(db_url=f"sqlite:///{tmp_path / name}.db")
         col = next(c for t in rep["inventory"]["database"]["tables"] for c in t["columns"] if c["name"] == "card_token")
         assert rep["checks"]["DB-SEC-001"]["outcome"] == outcome and col["protection"]["state"] == state
+
+
+@pytest.mark.parametrize("size", [32, 48, 64, 96])
+def test_cipher_text_is_recognised_almost_always(size):
+    """One value that looks unclear makes a whole column doubtful, so chance must not decide."""
+    import base64
+
+    r = random.Random(size)
+    values = [base64.b64encode(r.randbytes(size)).decode() for _ in range(4000)]
+    assert sum(protection.shape(v) != "encrypted" for v in values) <= 2
+
+
+@pytest.mark.parametrize(
+    "text", ["Documents/Reports/FinalVersion", "https/www/Example/PathToSomething", "Asha+Verma+Bengaluru+Kar"]
+)
+def test_words_with_slashes_are_not_cipher_text(text):
+    assert protection.shape(text) == ""

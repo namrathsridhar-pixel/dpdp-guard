@@ -95,8 +95,8 @@ def shape(value, column: str = "", category: str = "") -> str:
         and not readable_encoding(s)
         and re.search(r"[a-z]", s)
         and re.search(r"[A-Z]", s)
-        and len(re.findall(r"\d+", s)) >= 2  # "IntroductionToPython101ForBeginners" is a name, not a cipher text
-        and _entropy(s) >= 3.7
+        # "IntroductionToPython101ForBeginners" is a name, not a cipher text
+        and (len(re.findall(r"\d+", s)) >= 2 and _entropy(s) >= 3.7 or re.search(r"[+/=]", s) and _entropy(s) >= 4.5)
     ):
         return "encrypted"
     return ""
