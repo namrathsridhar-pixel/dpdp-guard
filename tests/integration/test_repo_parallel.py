@@ -98,10 +98,19 @@ def test_skipped_folders_and_generated_files(tmp_path):
     for d in ("node_modules", "dist", "build", ".venv", "vendor"):
         (tmp_path / d).mkdir()
         (tmp_path / d / "x.py").write_text("email = 1\n", encoding="utf-8")
+    # Stage A1 (decision 4): a vendor folder is third-party code only when a package manager made it
+    (tmp_path / "vendor" / "autoload.php").write_text("<?php\n", encoding="utf-8")
     (tmp_path / "bundle.min.js").write_text("var email=1;\n", encoding="utf-8")
-    (tmp_path / "big.py").write_text("x = 1\n" * 200_000, encoding="utf-8")  # over 1 MB
+    # Stage A1: source code is now read up to 2 MB (parsed) and 20 MB (searched), so a 1.2 MB file is read
+    (tmp_path / "big.py").write_text("x = 1\n" * 200_000, encoding="utf-8")
     (tmp_path / "keep.py").write_text("email = 1\n", encoding="utf-8")
-    assert [p.name for p in repo_mod.iter_files(tmp_path)] == ["keep.py"]
+    assert sorted(p.name for p in repo_mod.iter_files(tmp_path)) == ["big.py", "keep.py"]
+
+
+def test_an_own_vendor_folder_is_read(tmp_path):
+    (tmp_path / "vendor").mkdir()
+    (tmp_path / "vendor" / "models.py").write_text("email = 1\n", encoding="utf-8")
+    assert [p.name for p in repo_mod.iter_files(tmp_path)] == ["models.py"]
 
 
 @pytest.mark.slow

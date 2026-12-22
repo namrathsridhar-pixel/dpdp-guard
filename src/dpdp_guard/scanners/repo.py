@@ -55,7 +55,6 @@ SRC_EXT = {
 SKIP_DIRS = {
     ".git",
     "node_modules",
-    "vendor",
     "dist",
     "build",
     "target",
@@ -69,7 +68,19 @@ SKIP_DIRS = {
     "bower_components",
     "site-packages",
 }
-MAX_FILE = 1_000_000
+# Data and text files: searched for identifiers as text (stage A1, row 9). Source code is also parsed up to MAX_PARSE.
+DATA_EXT = {".csv", ".tsv", ".txt", ".html", ".htm", ".ipynb", ".sh", ".bash", ".ndjson", ".jsonl", ".log"}
+# Files of the organisation's own that the scan cannot read: they can hold personal data, so they block a pass
+UNREADABLE_EXT = {
+    ".xlsx", ".xls", ".xlsm", ".ods", ".docx", ".doc", ".pdf", ".sqlite", ".sqlite3", ".db", ".parquet", ".avro",
+    ".orc", ".zip", ".gz", ".tgz", ".tar", ".7z", ".rar", ".bak", ".dump", ".mdb", ".accdb",
+}  # fmt: skip
+MAX_DATA_FILE = 20_000_000  # data and text files are searched up to 20 MB each
+MAX_PARSE = 2_000_000  # source code is parsed up to 2 MB each; a larger file is searched as text only
+MAX_FILE = MAX_DATA_FILE
+DOC_DIRS = {"examples", "example", "samples", "sample", "docs", "doc"}
+# A vendor folder is third-party code only with a sign of a package manager; otherwise it is the organisation's own
+VENDOR_SIGNS = ("autoload.php", "composer", "modules.txt", "bundle")
 SKIP_SUFFIXES = (".min.js", "lock.json")  # minified bundles and lock files: generated, not written
 MAX_PER_RULE = 50
 MAX_FILES = 20000
@@ -102,6 +113,21 @@ SAMPLE_DIRS = {
 }
 SAMPLE_DOC_EXT = {".md", ".mdx", ".rst", ".adoc"}
 SAMPLE_NAME = re.compile(r"^(test_.+|.+_test\.[^.]+|.+\.(test|spec)\.[^.]+|conftest\.py)$", re.I)
+
+
+def is_doc(path: str) -> bool:
+    """A path in documentation or examples (not tests): a value or key there needs review, never passes."""
+    parts = [p for p in str(path or "").replace("\\", "/").split("/") if p]
+    return bool(parts) and (
+        any(p.lower() in DOC_DIRS for p in parts[:-1]) or os.path.splitext(parts[-1])[1].lower() in SAMPLE_DOC_EXT
+    )
+
+
+def skip_dir(path: str, name: str) -> bool:
+    """Folders not read: dependencies, build output and caches. vendor only when a package manager made it."""
+    if name in SKIP_DIRS:
+        return True
+    return name == "vendor" and any(os.path.exists(os.path.join(path, s)) for s in VENDOR_SIGNS)
 
 
 def is_sample(path: str) -> bool:
@@ -357,6 +383,82 @@ def _setting(key: str, line: str, text: str) -> dict | None:
     return {"days": None}
 
 
+# Digits in Indian scripts read as 0-9 (same length, so places stay right): Devanagari to Malayalam
+_INDIAN_DIGITS = {
+    base + d: str(d) for base in (0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66) for d in range(10)
+}
+# An identity word glued to its number ("AADHAAR#1234...", "uid-1234...") is no reference number
+_ID_GLUE = re.compile(r"(?i)\b(aadhaar|aadhar|adhaar|uid|uidai|aadhaar_?no)([#:\-_/])(?=\d)")
+
+
+def _prep_identifiers(text: str) -> str:
+    text = text.translate(_INDIAN_DIGITS)
+    return _ID_GLUE.sub(lambda m: m.group(1) + " ", text)
+
+
+# Passwords written in code or settings (A1, decision 6a): never Failed, never kept or printed
+_PW_ASSIGN = re.compile(
+    r"""(?i)(?:^|[\s{,;(])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*(["']?)([^\s"'#;,]{4,})\2"""
+)
+_PW_URL = re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@'\"]+:([^\s@/'\"]+)@", re.I)
+_PW_PLACEHOLDER = re.compile(
+    r"(?i)^(changeme|change[-_]?me|password\d?|passw0rd|secret|example|dummy|test(ing)?|redacted|none|null|nil|"
+    r"your[-_]?password|yourpassword|mypassword|placeholder|xxx+|\*+|\.+|-+)$|example|your|placeholder|changeme"
+)
+_CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".conf", ".ini", ".toml", ".cfg", ".xml"}
+
+
+def _password_at(line: str, config: bool) -> bool:
+    """True when a line writes a real-looking password: not empty, not a placeholder, not read from the environment."""
+    for m in _PW_URL.finditer(line):
+        v = m.group(1)
+        if not v.startswith(("$", "{", "%", "<")) and not _PW_PLACEHOLDER.search(v):
+            return True
+    for m in _PW_ASSIGN.finditer(line):
+        quoted, v = m.group(2), m.group(3)
+        if not (quoted or config) or v.startswith(("$", "{", "%", "<", "=", "(", "[")):
+            continue
+        if re.search(r"environ|getenv|process\.env|ENV\[|\(|\[|\{", v) or _PW_PLACEHOLDER.search(v):
+            continue
+        return True
+    return False
+
+
+# Several personal-looking e-mails, UPI IDs or dates of birth in one file (A1, decision 8): one Needs Review, a count
+_CONTACT_SKIP_FILE = re.compile(
+    r"(^|/)(package\.json|setup\.py|setup\.cfg|pyproject\.toml|composer\.json|[^/]*\.gemspec|licen[cs]e[^/]*|copying[^/]*|"
+    r"authors[^/]*|contributors[^/]*|maintainers[^/]*|codeowners|\.mailmap|notice[^/]*|changelog[^/]*|history[^/]*)$",
+    re.I,
+)
+_AUTHOR_LINE = re.compile(
+    r"(?i)\b(author|authors|maintainer|copyright|contributor|signed-off-by|co-authored-by)\b|__author__|@author"
+)
+_DATE = re.compile(
+    r"\b(19[3-9]\d|20[0-2]\d)[-/.](0[1-9]|1[0-2])[-/.](0[1-9]|[12]\d|3[01])\b|"
+    r"\b(0[1-9]|[12]\d|3[01])[-/.](0[1-9]|1[0-2])[-/.](19[3-9]\d|20[0-2]\d)\b"
+)
+_BIRTH = re.compile(r"(?i)(dob|birth|born)")
+
+
+def _contacts(line: str) -> list[str]:
+    """Personal-looking e-mail addresses and UPI IDs on a line, and a date when it sits beside one of them or a birth
+    word. Values stay in memory for counting only."""
+    from ..validators import detect_all
+
+    found = (
+        [
+            raw
+            for _c, raw, _s, _e, entity, certain in detect_all(line)
+            if certain and entity in ("EMAIL_ADDRESS", "IN_UPI")
+        ]
+        if "@" in line
+        else []
+    )
+    if found or _BIRTH.search(line):
+        found += [m.group(0) for m in _DATE.finditer(line)]
+    return found
+
+
 _SQL_TEXT = re.compile(r"\b(select\s.+\sfrom|insert\s+into|update\s+\w+\s+set|create\s+table|alter\s+table)\b", re.I)
 _KEY_TEXT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,63}")
 
@@ -599,9 +701,10 @@ def changed_files(path: str, since: str) -> set[str]:
     return {line.strip().replace("\\", "/") for line in out.stdout.splitlines() if line.strip()}
 
 
-def select_files(root: Path, max_files: int | None, only: set[str] | None = None):
-    """The files a mode reads, plus how many supported files were left out by its file limit."""
-    files = list(iter_files(root))
+def select_files(root: Path, max_files: int | None, only: set[str] | None = None, skipped: list | None = None):
+    """The files a mode reads, plus how many supported files were left out by its file limit. skipped: filled with
+    (path, why) for files of the organisation's own that could not be read (too big, or a format not read)."""
+    files = list(iter_files(root, skipped))
     if only is not None:  # PR mode: changed files only
         files = [p for p in files if p.relative_to(root).as_posix() in only]
     if not max_files or len(files) <= max_files:
@@ -627,13 +730,14 @@ def _walk(top: str):
     yield top, dirs, files
     for d in dirs:
         # Never follow links out of the scan root (symlinked folders or files are skipped)
-        if d.name not in SKIP_DIRS and not d.is_symlink():
+        if not skip_dir(d.path, d.name) and not d.is_symlink():
             yield from _walk(d.path)
 
 
-def iter_files(root: Path):
-    """Yield source files to scan, skipping ignored folders, symbolic links, minified bundles, lock files and files
-    over the size limit."""
+def iter_files(root: Path, skipped: list | None = None):
+    """Yield files to scan: source code, configuration, and data or text files, skipping dependency and build folders,
+    symbolic links, minified bundles and lock files. A file of the organisation's own that is over the size limit, or
+    in a format the scan cannot read (a spreadsheet, a PDF, a database file), goes to `skipped` instead."""
     n = 0
     for dp, _dirs, entries in _walk(str(root)):
         for e in entries:
@@ -641,15 +745,26 @@ def iter_files(root: Path):
             if e.is_symlink():
                 continue
             p = Path(dp) / fn
-            if (p.suffix.lower() in SRC_EXT or fn.startswith(".env")) and not fn.endswith(SKIP_SUFFIXES):
+            suffix = p.suffix.lower()
+            readable = suffix in SRC_EXT or suffix in DATA_EXT or fn.startswith(".env")
+            if suffix in UNREADABLE_EXT or (readable and not fn.endswith(SKIP_SUFFIXES)):
                 try:
-                    if e.stat(follow_symlinks=False).st_size <= MAX_FILE:
-                        n += 1
-                        if n > MAX_FILES:
-                            return
-                        yield p
+                    size = e.stat(follow_symlinks=False).st_size
                 except OSError:
-                    pass
+                    continue
+                own = skipped is not None and not is_sample(p.relative_to(root).as_posix())
+                if suffix in UNREADABLE_EXT:
+                    if own:
+                        skipped.append((p.relative_to(root).as_posix(), f"a {suffix} file the scan cannot read"))
+                    continue
+                if size > MAX_DATA_FILE:
+                    if own:
+                        skipped.append((p.relative_to(root).as_posix(), "over 20 MB"))
+                    continue
+                n += 1
+                if n > MAX_FILES:
+                    return
+                yield p
 
 
 def run_gitleaks(root: Path, timeout_s: float = 300):
@@ -1009,13 +1124,26 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     def add(rule, evidence, confidence=None):
         adds.append((rule, evidence, confidence))
 
-    is_code = p.suffix.lower() not in {".json", ".xml"}
+    suffix = p.suffix.lower()
+    try:
+        big = p.stat().st_size > MAX_PARSE
+    except OSError:
+        big = False
+    out["big_source"] = big and suffix not in DATA_EXT and suffix not in {".json", ".xml", ".sql"}
+    is_code = suffix not in {".json", ".xml"} and suffix not in DATA_EXT and not big
+    config = suffix in _CONFIG_EXT or p.name.startswith(".env")
+    count_contacts = not sample and not _CONTACT_SKIP_FILE.search(out["path"])
+    contacts: set = set()
+    contact_line = 0
+    deadline = time.monotonic() + 30 if big else None
     no_comments, bare = strip_lines(lines, p.suffix) if is_code else (lines, lines)
     whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     py_ast = False
     tree = None
-    script = _script_part(lines, p.suffix)  # .vue and .svelte: the <script> part, read as JavaScript or TypeScript
+    script = (
+        None if big else _script_part(lines, p.suffix)
+    )  # .vue and .svelte: the <script> part, read as JavaScript or TypeScript
     if script:
         tree = syntax.analyse(script[0], script[1], clf.classify, in_log)
     elif is_code and syntax.supported(p.suffix):
@@ -1051,7 +1179,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             framework_at = framework_at or f"{rel}:{r['line']}"
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
-    if p.suffix.lower() == ".py":
+    if suffix == ".py" and not big:
         py = syntax.python_analysis("\n".join(lines), clf.classify, in_log)
         py_ast = py is not None
         parsed["python"] = parsed.get("python", 0) + int(py_ast)
@@ -1089,11 +1217,59 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                 )
         if not sample:
             sentry += [{**x, "file": rel} for x in (py or {}).get("sentry", ())]
+
+    def identifiers(text: str, i: int, ev: dict):
+        reported, listed = in_code_line(_prep_identifiers(text), TOKEN.findall(text))
+        if own_patterns and is_code:
+            texts = [m.group(2) for m in STRING.finditer(text)]
+            listed += [k for k, matches in own_patterns.items() if any(matches(t) for t in texts)]
+        for cat in listed if not sample else ():
+            values.setdefault(cat, []).append(f"{rel}:{i}")
+        for cat, val in reported:
+            add(
+                "CODE-SEC-001",
+                {
+                    **ev,
+                    "snippet": f"Validated {cat} pattern (masked)",
+                    "categories": [cat],
+                    "value": mask_value(val),
+                },
+            )
+
     for i, line in enumerate(lines, 1):
-        if len(line) > 1000:
-            continue
+        if deadline and time.monotonic() > deadline:
+            out["partial"] = True  # a very large file read only in part: no pass rests on it
+            break
         if line.strip():
             checked_lines += 1
+        if _password_at(line, config):
+            reason = (
+                f"A password is written at {rel}:{i}. Keep it in a secret store or the environment, not in the code."
+            )
+            add(
+                "CODE-SEC-003",
+                {
+                    "file": rel,
+                    "line": i,
+                    "snippet": "A password is written in code or settings (value not kept)",
+                    "reason": reason,
+                },
+                confidence="Possible",
+            )
+        if count_contacts and len(contacts) < 50 and ("@" in line or _DATE.search(line)):
+            if not _AUTHOR_LINE.search(line):
+                got = _contacts(line)
+                if got and not contacts:
+                    contact_line = i
+                contacts.update(got)
+        if len(line) > 1000:  # a long line (minified code, a one-line data file): searched in pieces for identifiers
+            for k in range(0, len(line), 960):
+                identifiers(
+                    line[k : k + 1000],
+                    i,
+                    {"file": rel, "line": i, "snippet": "Weak hash pattern near a personal field"},
+                )
+            continue
         code = code_only(line) if is_code else line
         if not sample:
             # Settings are read in code and in JSON or XML configuration; a word counts only in code, never in a
@@ -1140,28 +1316,24 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                 )
         if tree is None and not py_ast and pat["weak_hash"].search(line) and (cats or "password" in line.lower()):
             add("CODE-SEC-004", ev)
-        reported, listed = in_code_line(line, TOKEN.findall(line))
-        if own_patterns and is_code:
-            texts = [m.group(2) for m in STRING.finditer(line)]
-            listed += [k for k, matches in own_patterns.items() if any(matches(t) for t in texts)]
-        for cat in listed if not sample else ():
-            values.setdefault(cat, []).append(f"{rel}:{i}")
-        for cat, val in reported:
-            add(
-                "CODE-SEC-001",
-                {
-                    **ev,
-                    "snippet": f"Validated {cat} pattern (masked)",
-                    "categories": [cat],
-                    "value": mask_value(val),
-                },
-            )
+        identifiers(line, i, ev)
         live = no_comments[i - 1]  # a route in a comment is no route
         framework = not sample and is_code and bool(pat["route_def"].search(live) or ROUTE_FRAMEWORK.search(live))
         if framework and not framework_at:
             framework_at = f"{rel}:{i}"
         if not sample and tree is None and (framework or re.search(r"""['"]/[a-z0-9_\-/{}:]+['"]""", live, re.I)):
             routes.append((live + " " + " ".join(no_comments[i : i + 2]), f"{rel}:{i}"))
+    if len(contacts) >= 3:
+        add(
+            "CODE-SEC-001",
+            {
+                "file": rel,
+                "line": contact_line,
+                "snippet": f"{len(contacts)} personal-looking e-mail addresses, UPI IDs or dates of birth in one file (values not kept)",
+                "reason": f"{len(contacts)} different personal-looking e-mail addresses, UPI IDs or dates of birth are written in {rel}.",
+            },
+            confidence="Possible",
+        )
     out.update(
         rel=rel,
         sample=sample,
@@ -1227,14 +1399,24 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     sample_signals = defaultdict(list)
     # The file being read, as reported and whether it is a test or sample file. Decided on the real path: a reported
     # path can be "[redacted]" (for example a 32-character test name), which would hide that it is a test file.
-    current = {"rel": None, "sample": False}
+    current = {"rel": None, "sample": False, "doc": False}
 
-    def add(rule, evidence, confidence=None, sample=None):
+    def add(rule, evidence, confidence=None, sample=None, doc=None):
         if sample is None:
             sample = current["sample"] and evidence.get("file") == current["rel"]
-        if sample or is_sample(
-            evidence.get("file")
-        ):  # never Confirmed: listed as Needs review under Test and sample data
+        if doc is None:
+            doc = (current["doc"] and evidence.get("file") == current["rel"]) or is_doc(evidence.get("file"))
+        counted = rule in ("CODE-SEC-001", "CODE-SEC-003") and doc and (sample or is_sample(evidence.get("file")))
+        if counted:
+            # Documentation and examples (A1, decision 6c): a value or a key there counts, as Needs review only
+            sample = False
+            confidence = "Possible"
+            evidence = {
+                **evidence,
+                "reason": "Found in documentation or examples. Such values are often made up: confirm, and remove real ones.",
+            }
+        if not counted and (sample or is_sample(evidence.get("file"))):
+            # never Confirmed: listed as Needs review under Test and sample data
             if len(sample_signals[rule]) < MAX_PER_RULE:
                 sample_signals[rule].append(
                     {"rule_id": rule, "evidence": {**evidence, "sample": True}, "confidence": "Possible"}
@@ -1251,7 +1433,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
     sentry_hits: list = []
 
-    selected, over_limit = select_files(root, max_files, only)
+    not_read: list = []  # files of the organisation's own that could not be read (too big, or a format not read)
+    selected, over_limit = select_files(root, max_files, only, not_read)
+    big_sources = 0
+    partly_read: list = []
     t0 = time.monotonic()
     timed_out = False
     next_update = t0
@@ -1270,7 +1455,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             # Replay what the file contributed, in the order the file was read: results match a one-by-one read.
             paths.append(res["path"])
             rel = res["rel"]
-            current.update(rel=rel, sample=res["sample"])
+            current.update(rel=rel, sample=res["sample"], doc=is_doc(res["path"]))
+            if not res["sample"]:
+                big_sources += int(bool(res.get("big_source")))
+                if res.get("partial"):
+                    partly_read.append(rel)
             files_scanned += 1
             loc += res["lines"]
             checked_lines += res["checked"]
@@ -1353,9 +1542,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         why = "Gitleaks not available or failed - secret scanning skipped"
     except TimeoutError:
         leaks, why = None, "Gitleaks stopped at its time limit - secret scanning not checked"
+    unproven = {}  # what the scan could not read or follow: one sentence per check, never a pass (A1 contract)
     if leaks is None:
         skipped.add("CODE-SEC-003")
         errors.append(why)
+        unproven["CODE-SEC-003"] = (
+            "Gitleaks did not run, so keys and passwords committed to the code were not searched for in full."
+            if "stopped" not in why
+            else "Gitleaks stopped at its time limit, so keys and passwords were not searched for in full."
+        )
     else:
         for l in leaks:
             where = _rel(root, l.get("File", ""))
@@ -1365,6 +1560,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 "CODE-SEC-003",
                 {"file": _location(where), "line": l.get("StartLine"), "snippet": f"[{label}] ({l.get('RuleID')})"},
                 sample=sample,
+                doc=is_doc(where),
             )
 
     progress("Reviewing third-party libraries and tracking SDKs")
@@ -1372,7 +1568,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     sdks = []
     for m in rp["sdks"]["manifests"]:
         for mp in list(root.glob(m)) + list(root.glob(f"*/{m}")) + list(root.glob(f"*/*/{m}")):
-            if any(s in mp.parts for s in SKIP_DIRS):
+            if any(s in mp.parts for s in (*SKIP_DIRS, "vendor")):
                 continue
             txt = mp.read_text(encoding="utf-8", errors="ignore").lower()
             for s in rp["sdks"]["sdks"]:
@@ -1585,12 +1781,25 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             + apart("CODE-TP-002")
         )
     # What the scan could not read or follow is never a pass (stage A1, contract): one sentence per check
-    unproven = {}
-    if unparsed or parsed["python_failed"]:
+    if not_read or partly_read:
+        names = [f"{_location(f)} ({why})" for f, why in not_read[:3]] + [
+            f"{f} (read in part)" for f in partly_read[:2]
+        ]
+        more_n = len(not_read) + len(partly_read) - len(names)
+        executed.pop("CODE-SEC-001", None)
+        unproven["CODE-SEC-001"] = (
+            f"{_count(len(not_read) + len(partly_read), 'own')} could not be searched for identifiers: "
+            + ", ".join(names)
+            + (f" and {more_n} more" if more_n > 0 else "")
+            + "."
+        )
+    if unparsed or parsed["python_failed"] or big_sources:
         parts = [_count(n, lang) for lang, n in sorted(unparsed.items())]
         if parsed["python_failed"]:
             parts.append(_count(parsed["python_failed"], "Python") + " that could not be parsed")
-        total = sum(unparsed.values()) + parsed["python_failed"]
+        if big_sources:
+            parts.append(_count(big_sources, "source") + " over 2 MB")
+        total = sum(unparsed.values()) + parsed["python_failed"] + big_sources
         listing = " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
         for rule, what in FLOW_CHECKS:
             if not signals.get(rule):
@@ -1654,7 +1863,7 @@ def _copy_tree(src: str, dest: str) -> None:
             src,
             dest,
             symlinks=True,
-            ignore=shutil.ignore_patterns(*SKIP_DIRS),
+            ignore=lambda folder, names: [n for n in names if skip_dir(os.path.join(folder, n), n)],
             copy_function=lambda s, d: copies.append(pool.submit(shutil.copy2, s, d)),
         )
         for c in copies:
