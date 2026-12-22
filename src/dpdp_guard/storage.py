@@ -274,6 +274,15 @@ def locators_on() -> bool:
     return os.environ.get("DPDP_ROW_LOCATORS", "1") != "0"
 
 
+def locators_wanted(scan: dict | None) -> bool:
+    """True only for an In-depth scan of one of the organisation's own saved sources, with the feature on. Never for
+    Schema only or Standard, never for an external check, and never for a typed target that is not a saved source."""
+    s = scan or {}
+    return (
+        locators_on() and s.get("scan_mode") == "deep" and s.get("scan_type") != "public" and bool(s.get("source_id"))
+    )
+
+
 def locators_purge():
     """Delete expired row locators, or all of them when the feature is switched off."""
     if locators_on():
@@ -283,16 +292,18 @@ def locators_purge():
 
 
 def locators_save(scan_id: str, rows: list[dict]):
-    """Keep the primary keys of rows to fix, encrypted with the app's key. The previous list of the same database is
-    deleted, so only the latest scan has one."""
+    """Keep the primary keys of rows to fix, encrypted with the app's key (see locators_wanted). The previous list of
+    the same source is deleted, also when nothing is left to fix, so only the latest In-depth scan has one."""
     from . import vault
 
     locators_purge()
     row = get_scan(scan_id)
-    if not locators_on() or not row or not rows:
+    if not row or not locators_wanted(row):
         return
-    target = row.get("source_id") or row.get("db_label") or ""
+    target = row["source_id"]
     _exec("DELETE FROM row_locators WHERE target=?", (target,))
+    if not rows:
+        return
     now = time.time()
     _exec(
         "INSERT OR REPLACE INTO row_locators VALUES(?,?,?,?,?)",

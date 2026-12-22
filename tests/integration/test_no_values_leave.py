@@ -41,8 +41,10 @@ def test_no_value_in_any_page_or_export(env, tmp_path, kind):
     assert len(values) > 150_000 and all(norm(m) in values for m in TOKENS.findall("learner7@example.in"))
     days = {r["category"]: policy.retention_days(r["retention"]) for r in scenarios.register_rows(kind)}
     pol = {"retention_days": {c: d for c, d in days.items() if d}, "consent_links": [scenarios.CONSENT_LINK]}
-    store.create_scan("s1", "", "", "db", db_label=f"{kind}.db", scan_mode="standard")
-    app._work("s1", "", "", "", db_url=f"sqlite:///{path}", mode="standard", db_policy=pol)
+    sid = store.save_source(None, "database", kind, f"sqlite:///{kind}.db", {"db_kind": "sqlite"}, "asha")
+    # In-depth, of an organisation source: it reads the most and is the only kind that keeps a list of rows to fix
+    store.create_scan("s1", "", "", "db", db_label=f"{kind}.db", scan_mode="deep", scan_type="org", source_id=sid)
+    app._work("s1", "", "", "", db_url=f"sqlite:///{path}", mode="deep", db_policy=pol)
     assert store.get_scan("s1")["status"] == "done", store.get_scan("s1")["error"]
 
     texts = {"app database": "\n".join(storage.db().iterdump())}

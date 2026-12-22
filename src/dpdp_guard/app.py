@@ -441,7 +441,9 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
     stop = STOPS.setdefault(scan_id, threading.Event())
     from . import policy
 
-    if db_policy is None and (storage.get_scan(scan_id) or {}).get("scan_type") != "public":
+    row = storage.get_scan(scan_id) or {}
+    mode = mode or row.get("scan_mode") or None
+    if db_policy is None and row.get("scan_type") != "public":
         db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
     to_fix: list = []  # primary keys only; stored encrypted, never in the report
     try:
@@ -460,8 +462,9 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             site_settings=site_settings,
             db_policy=db_policy,
             found=lambda item: storage.live_add(scan_id, item),
-            locate=to_fix.extend if storage.locators_on() else None,
-            mode=mode or (storage.get_scan(scan_id) or {}).get("scan_mode") or None,
+            # which rows to fix: In-depth scans of an organisation source only, never an external check
+            locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
+            mode=mode,
             detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
             progress=lambda m: (
                 storage.update_scan(scan_id, step=m, detail="", activity=""),
@@ -1563,7 +1566,9 @@ def fix_list_csv(request: Request, scan_id: str):
     rows, _until = storage.locators_get(scan_id)
     if not rows:
         raise HTTPException(
-            404, "No fix list is stored for this scan. It is kept for 30 days, for the latest scan only."
+            404,
+            "No fix list is stored for this scan. It is made only by an In-depth scan of an organisation source, and kept "
+            "for 30 days or until the next one.",
         )
     rules = rulepack.load()["rules"]
     own = ((r.get("inventory") or {}).get("database") or {}).get("types") or {}

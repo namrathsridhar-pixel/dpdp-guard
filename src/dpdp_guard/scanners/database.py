@@ -597,7 +597,8 @@ def scan_database(
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
     register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched.
 
-    locate: optional callback that receives the primary keys of rows to fix. They are never part of the result."""
+    locate: optional callback that receives the primary keys of rows to fix. They are never part of the result. The app
+    passes it only for an In-depth scan of an organisation source (storage.locators_wanted)."""
     policy = policy or {}
     tiers = policy.get("protection") or {}  # stricter tiers the organisation chose; never looser than the default
     test_copy = bool(policy.get("non_production"))
@@ -1187,7 +1188,7 @@ def scan_database(
         if "DB-CHD-001" not in fired:
             executed["DB-CHD-001"] = f"No child-related field without a parental-consent record in {n_tab} tables"
     signals = explain(signals, label, inv_tables, meta)
-    if locate and max_values and not stop.is_set():  # In-depth scans of an organisation only
+    if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
         items = _rows_to_fix(signals, inv_tables, tables, (aggregates or {}).get("withdrawal", []), q)
 

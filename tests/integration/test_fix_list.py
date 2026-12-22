@@ -53,12 +53,22 @@ def collect(db, **kw):
     return run_scan(db_url=f"sqlite:///{db}", locate=got.extend, **kw), {f"{x['table']}.{x['column']}": x for x in got}
 
 
-def save(storage, db, scan_id, **kw):
+def save(storage, db, scan_id, mode="deep", scan_type="org", source=True):
+    """One scan through the app's own worker; by default In-depth, of the organisation's saved source."""
     from dpdp_guard import app
 
-    storage.create_scan(scan_id, "", "", "db", db_label="s.db", scan_mode=kw.get("mode", "standard"))
-    app._work(scan_id, "", "", "", db_url=f"sqlite:///{db}", mode=kw.get("mode", "standard"))
+    if source and not storage.list_sources():
+        storage.save_source(None, "database", "Learners", "sqlite:///s.db", {"db_kind": "sqlite"}, "asha")
+    sid = storage.list_sources()[0]["id"] if source else ""
+    storage.create_scan(
+        scan_id, "", "", "db", db_label="s.db", scan_mode=mode, scan_type=scan_type, source_id=sid, run_kind="run"
+    )
+    app._work(scan_id, "", "", "", db_url=f"sqlite:///{db}", mode=mode)
     assert storage.get_scan(scan_id)["status"] == "done"
+
+
+def kept(storage):
+    return [r["scan_id"] for r in storage.db().execute("SELECT scan_id FROM row_locators")]
 
 
 def test_keys_of_the_problem_rows_only(source_db):
@@ -106,6 +116,33 @@ def test_stored_encrypted_shown_to_fixers_and_exported(env, source_db):
     assert "fixlist.export" in log and PREFIX not in log
 
 
+@pytest.mark.parametrize(
+    "scan",
+    [
+        {"mode": "standard"},
+        {"mode": "quick"},
+        {"mode": "standard", "scan_type": "public", "source": False},
+        {"mode": "deep", "scan_type": "public", "source": False},  # the app refuses this; it must still keep nothing
+        {"mode": "deep", "scan_type": "public"},
+        {"mode": "deep", "source": False},
+    ],
+    ids=["standard", "schema-only", "external", "external-deep", "external-of-a-source", "not-a-saved-source"],
+)
+def test_only_an_in_depth_scan_of_an_organisation_source_collects_rows(env, source_db, monkeypatch, scan):
+    from dpdp_guard.scanners import rowlocators
+
+    _, _, storage = env
+    asked = []
+    real = rowlocators.collect
+    monkeypatch.setattr(rowlocators, "collect", lambda *a, **k: asked.append(1) or real(*a, **k))
+    save(storage, source_db, "f1", **scan)
+    assert asked == [] and kept(storage) == [] and storage.locators_get("f1") == ([], None)
+    if scan["mode"] != "quick":  # the finding itself is still reported
+        assert storage.get_scan("f1")["report"]["checks"]["DB-SEC-001"]["outcome"] == "Failed"
+    save(storage, source_db, "f2")  # the same database, In-depth, as an organisation source
+    assert asked == [1] and kept(storage) == ["f2"]
+
+
 def test_a_reader_sees_no_rows(env, source_db):
     _, _, storage = env
     member(storage, "asha", [])
@@ -119,12 +156,26 @@ def test_replaced_by_the_next_scan_and_deleted_after_30_days(env, source_db):
     _, _, storage = env
     save(storage, source_db, "f1")
     save(storage, source_db, "f2")
-    assert storage.locators_get("f1") == ([], None)
+    assert kept(storage) == ["f2"]
+    save(storage, source_db, "f3", mode="standard")  # neither of these makes a list, or removes the one there is
+    save(storage, source_db, "f4", mode="standard", scan_type="public", source=False)
+    assert kept(storage) == ["f2"]
     rows, until = storage.locators_get("f2")
     assert rows and 29.9 < (until - time.time()) / 86400 <= 30
     storage._exec("UPDATE row_locators SET expires_at=?", (time.time() - 1,))
     assert storage.locators_get("f2") == ([], None)
     assert storage.db().execute("SELECT COUNT(*) FROM row_locators").fetchone()[0] == 0  # gone, not just hidden
+
+
+def test_a_clean_in_depth_scan_removes_the_old_list(env, source_db):
+    _, _, storage = env
+    save(storage, source_db, "f1")
+    assert kept(storage) == ["f1"]
+    with sqlite3.connect(source_db) as c:
+        for table in ("learners", "app_logs", "contacts", "consents", "notification_queue"):
+            c.execute(f"DELETE FROM {table}")
+    save(storage, source_db, "f2")
+    assert kept(storage) == []
 
 
 def test_the_off_switch_keeps_nothing_and_clears_what_was_kept(env, source_db, monkeypatch):
