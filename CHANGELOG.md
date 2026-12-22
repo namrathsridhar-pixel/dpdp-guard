@@ -7,6 +7,12 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Unreleased]
+
+### Fixed
+- A website that could not be opened now says what happened, the most likely reason and what to do, with the browser's own
+  code, instead of "Page request failed (network)" three times. The scan also asks once more before it gives up.
+
 ## [Merged 2026-12-22] — What you said and what we found, and the database reading order
 
 ### Fixed

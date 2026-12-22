@@ -28,7 +28,7 @@ import socket
 import time
 from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
-from .. import datatypes, rulepack
+from .. import datatypes, rulepack, whyfailed
 from . import website_rules
 
 log = logging.getLogger("dpdp_guard.website")
@@ -859,11 +859,12 @@ class Collector:
             if "NAME_NOT_RESOLVED" in msg
             else "network"
         )
-        error = f"Page request failed ({kind})"
+        code = whyfailed.code_of(msg)
+        error = whyfailed.happened(kind, code)
         if kind == "blocked":
             mine = [b for b in blocked if b["url"] == o["url"]] or blocked
             error = f"Blocked: {mine[-1]['reason'] if mine else 'destination not allowed'}"
-        o.update(error=error, error_kind=kind)
+        o.update(error=error, error_kind=kind, error_code=code)
 
     def _read(self, page, o, resp):
         """What the rules need from a loaded page. Never a value typed into it."""
@@ -880,7 +881,7 @@ class Collector:
             return
         ctype = ((resp.headers or {}).get("content-type", "") if resp else "").lower()
         if o["status"] and o["status"] >= 400:
-            o.update(error=f"HTTP {o['status']} error page", error_kind="http_error")
+            o.update(error=whyfailed.happened("http_error", "", o["status"]), error_kind="http_error")
             return
         if ctype and "html" not in ctype:
             o.update(error="Unsupported document type", error_kind="not_html")
@@ -1079,9 +1080,14 @@ class Collector:
             page = ctx.new_page()
             rec["media"] = bool(self.picture)
             start = self._visit(page, self.url, rec, "start")
+            tries = 1
+            if _too_busy(start) and self._left_ms() > 5000:  # a passing fault: ask once more, politely
+                page.wait_for_timeout(2000)
+                start, tries = self._visit(page, self.url, rec, "start"), 2
             rec["media"] = False
             self.obs["scope"]["attempted"] = 1
-            self.obs["start"] = {k: start.get(k) for k in ("url", "ok", "status", "error", "error_kind")}
+            self.obs["start"] = {k: start.get(k) for k in ("url", "ok", "status", "error", "error_kind", "error_code")}
+            self.obs["start"]["tries"] = tries
             self.obs["start"]["https"] = bool(start.get("https"))
             self.obs["blocked"] += rec["blocked"]
             if not start["ok"]:
@@ -1753,8 +1759,8 @@ def build_result(obs: dict, browser_version: str = "") -> dict:
     errors += [
         f"{n.replace('_', ' ').title()} journey: {x.get('reason')}" for n, x in j.items() if x.get("state") == "error"
     ]
-    if state == "Failed":
-        errors.insert(0, f"Website scan failed: {why}")
+    if state == "Failed":  # the start page never opened: one reason, not one for every step that needed it
+        errors = [f"Website scan failed: {why}"]
     return {
         "signals": signals,
         "skipped": skipped,

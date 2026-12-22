@@ -204,6 +204,35 @@ def test_unreachable_site_is_failed_and_every_rule_errors(monkeypatch):
     res = scan_website(f"http://localhost:{_port()}/")
     assert res["website"]["run_state"] == "Failed" and not res["signals"]
     assert set(rules(res).values()) == {"Error"}
+    st = res["website"]["observations"]["start"]
+    assert st["error_code"] == "ERR_CONNECTION_REFUSED" and st["tries"] == 2
+    assert res["errors"] == ["Website scan failed: The website refused the connection (ERR_CONNECTION_REFUSED)"]
+
+
+def test_a_website_that_hangs_up_is_explained_in_plain_words(monkeypatch):
+    import socket
+    import threading
+
+    from dpdp_guard.report import render_html, run_scan
+
+    monkeypatch.setenv("DPDP_ALLOW_PRIVATE", "1")
+    srv = socket.create_server(("127.0.0.1", 0))
+
+    def hang_up():
+        while True:
+            try:
+                srv.accept()[0].close()
+            except OSError:
+                return
+
+    threading.Thread(target=hang_up, daemon=True).start()
+    try:
+        page = render_html(run_scan(site_url=f"http://127.0.0.1:{srv.getsockname()[1]}/"))
+    finally:
+        srv.close()
+    assert 'id="why-failed"' in page and "closed the connection without showing a page" in page
+    assert "section.panel{display:none!important}" in page  # no "0 issues" under a scan that checked nothing
+    assert "We tried twice" in page and "Page request failed" not in page and "(network)" not in page
 
 
 def test_redirect_outside_approved_hosts_is_not_the_intended_page(local, tmp_path):
