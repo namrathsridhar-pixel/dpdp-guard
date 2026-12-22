@@ -1,50 +1,160 @@
 # User guide
 
-Detailed operation notes, moved from the README. Start with the [README](../../README.md) and the [docs index](../index.md).
+How to run DPDP Guard, scan, read a report and keep your organisation's records. Start with the
+[README](../../README.md); how each scan works stage by stage is in [How DPDP Guard works](how-it-works.md).
 
-## Run locally
+## Start the app
+
+**Windows (PowerShell), from the project folder.** One command updates `main`, installs, and starts the app:
+
+```bash
+.\scripts\start-local.ps1
+```
+
+Add `-Reset` for fresh demo data (`-Reset -SkipWebsite` takes under a minute), `-Tests` to run the fast tests first,
+or `-NoUpdate` to stay on the branch you are on. Then open http://127.0.0.1:8000.
+
+**Linux or macOS:**
+
 ```bash
 pip install -e .
-playwright install chromium        # skip if Chromium is already available (set CHROMIUM_PATH)
-# install gitleaks: https://github.com/gitleaks/gitleaks/releases
-dpdp-guard web                     # http://127.0.0.1:8000
 ```
 
-CLI:
 ```bash
-dpdp-guard scan --repo https://github.com/org/repo --url https://www.example.in --out dpdp-report
+playwright install chromium
 ```
 
-Docker:
+```bash
+dpdp-guard web
+```
+
+**Docker:**
+
 ```bash
 docker build -t dpdp-guard .
+```
+
+```bash
 docker run -p 8000:8000 dpdp-guard
 ```
 
-## Try it with the demo samples
+Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
+
+## The menu
+
+| Menu | What it is for |
+|---|---|
+| **Scans** | Start a scan; the latest scan of each source |
+| **History** | Every scan, filtered by source or type; each report exactly as it was scanned |
+| **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
+| **Database hosts** | The only database hosts scans may connect to |
+| **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
+| **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
+| **Policy profile** | A 12-step questionnaire for the duties a scan cannot see |
+| **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
+| **Audit log** | Every scan, save, export and access change, newest first |
+
+## Run a scan
+
+In **New scan**, choose **Website**, **Code repository**, **Database** or **Saved source**.
+
+- **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
+  target is saved as an organisation source (a database password is sealed and never shown again), compared with your
+  data register and policy profile, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+- **Not ticked: External check · DPDP rules only.** For anyone else's website or code. Only you (and Admins) see it;
+  it is never compared with your records and never counts in DPDP readiness.
+- A typed address that matches a saved source runs as that source.
+
+| Kind | Modes |
+|---|---|
+| Website and code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
+| Database | **Schema only** (names and types, under a minute), **Standard** (samples columns that look personal, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
+
+"What this scan reads, and what it never does" shows the plan before anything runs. While it runs, a live page shows
+each stage, what is happening and the issues found so far. When a time limit is reached, the report lists what was not
+reached as Not checked: missing evidence is never a pass.
+
+## Read a report
+
+- **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
+  tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
+  The other areas are named, with where they are tested.
+- **Issues to fix** by severity (critical, major, minor), how many checks gave a clear result, and the **release gate**
+  (Pass, Fail, or Insufficient evidence).
+- **Do these first**: the three most severe open items, each with the law and the fix.
+- **Results by area**: open an area to see each check, where it was found, the law and the fix.
+- **Personal data** tab (database scans): every table and column, the type found, how it was found, the confidence,
+  rows, whether it is protected, and the issue it raises.
+- **About this scan**: the mode, what was read, the rule-pack version and the legal-review status.
+- **Export**: board PDF, findings CSV, JSON, SARIF and a signed evidence pack.
+
+No score, grade or points are shown. Results are technical indicators mapped to the Act and Rules, not a certification.
+
+## Your organisation's records
+
+**Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
+basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Add data type** asks four short
+questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
+so scans can check it. Import or export the register as CSV or Excel.
+
+**Policy profile.** Twelve steps: about your organisation, privacy contact and grievances, privacy notice, consent,
+consent purposes, rights requests, security safeguards, breach response, retention and erasure, children and guardians,
+vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
+DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
+Save each step on its own; **Check your answers** shows every answer and its result.
+
+**DPDP readiness** combines the latest scan of every organisation source that is switched on with your register and
+questionnaire, area by area (each area takes the worst result). External checks never count.
+
+## Demo data
+
+Press **Load demo data** (top-right on the Data register or Policy profile) and pick a scenario:
+
+- **Positive:** a well-protected organisation. Every questionnaire answer is Yes; the database scan should meet every
+  area.
+- **Negative:** an organisation with gaps: readable card, Aadhaar and phone numbers (also in logs), overdue rows,
+  messages after withdrawal and honest No answers. The checks should fail.
+
+Each scenario fills the register and every questionnaire step and adds its database (about 340,000 synthetic rows) as
+an organisation source; keep "Scan the scenario's database now" ticked to scan it straight away. "Fill only this page
+with the Academy example" loads the fictional Academy organisation into one page and keeps what you already saved.
+
+## Databases
+
+Use a **read-only** user, ideally on a replica. The **Data sources** page has the SQL for PostgreSQL and MySQL. An
+Admin or Engineer adds the host under **Database hosts** first. On a saved database source, **Consent links** say which
+table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
+reported as Failed. Retention periods come from the data register.
+
+The scanner reads names, types, row estimates and a bounded sample per column, recognises identifiers in memory and
+keeps only counts and masked hints. Password, OTP and token columns are never read. Only Aadhaar, PAN, card, phone,
+passport and voter ID values make a check fail; other types are listed for your inventory.
+
+## Command line and CI
+
 ```bash
-dpdp-guard scan --repo demo/sample-app --out dpdp-report      # seeded code violations (see EXPECTED.md)
-python -m http.server 8765 -d demo/sample-site &
-DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8765/ --out dpdp-report-site
-python -m http.server 8766 -d demo/sample-site-banner &     # banner whose Reject is ignored
-DPDP_ALLOW_PRIVATE=1 dpdp-guard scan --url http://localhost:8766/ --out dpdp-report-banner
+dpdp-guard scan --repo . --url https://www.example.in --out dpdp-report
 ```
-
-CI release gate:
-```bash
-dpdp-guard scan --repo . --mode standard                       # exit 1 Fail, 2 insufficient evidence, 0 Pass; writes report.sarif and summary.md
-dpdp-guard scan --repo . --changed-since origin/main           # pull requests: changed files only (docs/user/examples/github-pr-gate.yml)
-```
-
-## Scan a database
-
-Use a **read-only** user, ideally on a replica. The scanner reads table and column names, row-count estimates and at most 100 values per column; it keeps only counts and masked examples.
 
 ```bash
 dpdp-guard scan --db "postgresql://reader:password@db.internal:5432/shop" --no-pdf
 ```
 
-MySQL/MariaDB (`mysql://...`) and SQLite files (`sqlite:///path/file.db`, command line only) also work. To try it offline:
+```bash
+dpdp-guard scan --repo . --changed-since origin/main
+```
+
+The CLI exits 1 when the gate fails, 2 for insufficient evidence or an incomplete scan, and 0 when it passes, and writes
+`report.sarif` and `summary.md`. The gate defaults to `--fail-on CRITICAL` on confirmed findings. Database policy from
+the command line: `--policy policy.yaml` with `retention_days: {EMAIL: 1095}` and `consent_links: [...]`. SQLite files
+(`sqlite:///file.db`) can be scanned from the command line. `dpdp-guard validate-pack` checks the rule pack. Workflow
+examples are in [examples/](examples/).
+
+Try the bundled samples:
+
+```bash
+dpdp-guard scan --repo demo/sample-app --out dpdp-report
+```
 
 ```bash
 python demo/sample-db/make_db.py
@@ -54,62 +164,41 @@ python demo/sample-db/make_db.py
 dpdp-guard scan --db "sqlite:///demo/sample-db/shop.sqlite" --no-pdf
 ```
 
-Database policy from the command line (retention per category and the consent-to-processing link for DB-CON-001):
-`--policy policy.yaml` with `retention_days: {EMAIL: 1095}` and `consent_links: [{consent_table, subject, withdrawn_at, processing_table, processing_time, purpose}]`.
-In the app, retention comes from the data register and links are confirmed on the saved connection.
+## Evidence packs
 
-The web app scans databases only on hosts an administrator lists in `DPDP_DB_ALLOWED_HOSTS` (comma-separated). Limits: `DPDP_DB_MAX_TABLES` (500), `DPDP_DB_TIME_BUDGET` seconds (600), `DPDP_DB_SAMPLE_ROWS` (100).
-
-## Organisation profile, evidence and coverage
-
-- **Organisation** (top bar): twelve questions decide which duties apply. A duty is *Not applicable* only through an answer, and the clause is quoted. Unanswered questions leave duties as *Applicability unknown*.
-- **Evidence** (open any duty): upload a document, attest, or accept a risk. A DPO or Org admin accepts a document by ticking every item on its checklist.
-- **Proof coverage** counts applicable duties with accepted proof (*Proved (system)* from scans or *Proved (document)*). *Attested* and *Risk accepted* never count as proof. Duties that start later are marked *Upcoming*.
-- **CI gate** defaults to `--fail-on CRITICAL` and blocks on **Confirmed** findings (validated values, secret-scanner matches, behaviour seen in the browser). Add `--include-possible` for the old behaviour. An incomplete scan always exits 2.
-- From the command line, pass answers with `--profile profile.yaml` (keys as in `rulepack/applicability.yaml`).
-
-## Evidence packs and cases
-
-- **Signed evidence pack:** Export → *Signed evidence pack*. Anyone can check it offline; get the public key separately from `/pack/public-key`:
+Export → **Signed evidence pack**. Anyone can check it offline with the public key from `/pack/public-key`:
 
 ```bash
 dpdp-guard verify dpdp-guard-pack-<scan>.zip --public-key dpdp-guard.pem
 ```
 
-  The signing key is created on first use next to the database (`signing-key.pem`, readable only by the app) or read from `DPDP_SIGNING_KEY`. Back it up.
-- **Needs attention** on the home page (and `/alerts.json`) lists expiring evidence, documents awaiting review, new issues, lost scope and cases about to be due.
-- **Cases** track grievances, rights requests, breaches and consent withdrawals with their legal clocks. Tickets go to `DPDP_TICKET_WEBHOOK_URL` only after approval.
+The signing key is created next to the app's database (`signing-key.pem`) or read from `DPDP_SIGNING_KEY`. Back it up
+with the `secret-key` file that seals saved passwords.
 
-## Scan types, modes and results
+## Sign-in and roles
 
-- **Is this your organisation's website?** *No, just check it* (public check: only you and Admins see it, never counted in
-  the overview) or *Yes, it's ours* (counts in the overview and adds the paperwork checklist).
-- **How thorough?** Quick (screening, within 45 seconds) or **In-depth** (the engine's standard mode, within 2
-  minutes, for websites and code). Deep (expanded scope, explicit confirmation, own sources only) stays available
-  through the API. When the time limit is reached, the report lists what was not reached and the run is Partial. The form shows what will be read, skipped and kept before anything runs.
-- Every scan is started by a person. Scheduled scanning is switched off.
+**Single-user installation (default).** With no single sign-on or password set, there is one **Administrator** with
+full access and no sign-in screen. Anyone who can reach the server can use it, so keep it on a trusted computer. The
+Audit log says so too.
 
-Each report shows **the 10 DPDP areas** in a fixed order. Each one is Met, Not met, Needs review, Partly checked, Not
-checked, or Not covered by this scan type, with a one-line reason. Beside them: the **issues to fix** (critical, major,
-minor), how many checks **gave a clear result** and how many need a person to review, and the **Release Gate** (Fail,
-Insufficient evidence or Pass, with the reason). Reviews and untested checks stay outstanding; a review is never a
-failure. No score, grade or points are shown. `DPDP_SHOW_SCORE=1` brings back the earlier score display, described in
-[specs/06-points.md](specs/06-points.md). Based on the checks in this assessment. This is not a certification.
+**Single sign-on (OIDC)** through Keycloak, Entra ID, Okta or Google:
 
-Database findings say what was found, where (database and table.column), how much (counts only) and why it did not
-pass. The **Personal data found** table lists each type with its location and count. No value from a scanned database
-is stored or shown.
+| Setting | Example |
+|---|---|
+| `DPDP_OIDC_ISSUER` | `https://sso.example.in/realms/dpdp` |
+| `DPDP_OIDC_CLIENT_ID` / `DPDP_OIDC_CLIENT_SECRET` | from the provider |
+| `DPDP_SESSION_SECRET` | 32 or more random characters |
+| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
 
-**Data register and Policy profile** start empty. Fill them yourself, import a CSV or Excel file, or press **Load demo
-data** to try the app with fictional values. It asks first and never replaces what you saved without a second
-confirmation. Every save is in the audit log, and the policy keeps earlier versions.
+The provider confirms who someone is; DPDP Guard decides what they may do. The first person to sign in becomes
+**Admin**, who invites others under **Users and access** and gives them roles: **Admin**, **Compliance Manager**,
+**Engineer** or **Viewer**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
+`DPDP_PASSWORD` sets one shared password. Every setting is listed in the README.
 
-Command line: `dpdp-guard scan --url https://example.in --mode standard --out report` exits 1 when the gate fails,
-2 for insufficient evidence or an incomplete scan, and 0 when it passes. `dpdp-guard validate-pack` checks the rule pack.
+## Accuracy and performance
 
-## Accuracy and performance benchmarks
-
-Synthetic data only. See [docs/dev/scanner-accuracy.md](docs/dev/scanner-accuracy.md), [docs/dev/scanner-performance.md](docs/dev/scanner-performance.md) and [docs/user/scanner-limitations.md](docs/user/scanner-limitations.md).
+Synthetic data only. See [scanner accuracy](../dev/scanner-accuracy.md), [scanner performance](../dev/scanner-performance.md)
+and [scanner limitations](scanner-limitations.md).
 
 ```bash
 python -m bench.accuracy --split all --modes quick,standard,deep
@@ -119,58 +208,12 @@ python -m bench.accuracy --split all --modes quick,standard,deep
 python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
 ```
 
-For the Academy dataset, download `Academy.db` from release v1.0.0 of `dpdp-guard-test-datasets` into a folder outside this repository, then run:
-
-```bash
-python -m bench.academy <path>/Academy.db <path>/remediation.sql
-```
-
-The original is only read; remediation runs on a temporary copy.
-
-## Sign-in and roles (SSO)
-
-Set these to require sign-in through Keycloak or any OpenID Connect provider (Entra ID, Okta, Google):
-
-| Variable | Example |
-|---|---|
-| `DPDP_OIDC_ISSUER` | `https://sso.example.in/realms/dpdp` |
-| `DPDP_OIDC_CLIENT_ID` / `DPDP_OIDC_CLIENT_SECRET` | from the provider |
-| `DPDP_SESSION_SECRET` | 32+ random characters |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
-
-Your identity provider confirms **who** someone is; DPDP Guard decides **what they may do**. The first person to sign in becomes **Admin**. The Admin invites others under **Users** (top bar) and gives them one or more of five roles: **Admin, Compliance Manager, Engineering Manager, Contributor, Viewer**. Suspensions and role changes apply on the person's next click. Roles set in the provider (`dpdp_admin`, `dpdp_compliance_manager`, `dpdp_engineering_manager`, `dpdp_contributor`, `dpdp_viewer`, or the older names `org_admin`, `dpo`, `engineering_lead`, `security_lead`, `developer`, `website_owner`, `auditor`, `executive`) are used only the first time someone signs in without an invitation. Register websites, repositories and databases under **Sources** so people can scan them with approved settings; saved passwords are encrypted and can never be viewed again (keep the `secret-key` file with your database backup). The full permission matrix is in `specs/04-rbac.md` and `src/dpdp_guard/auth.py`.
-
-Without OIDC, `DPDP_PASSWORD` enables a shared login. With neither configured, bind only to
-localhost. Anyone who can reach local mode can select **Full access**. This combines the existing
-Admin, Compliance Manager and Engineer grants. Independent review still requires distinct users.
-Set `DPDP_DEMO_ROLES=1` to restore the multi-role picker or `DPDP_LOCAL_LOGIN=0` to bypass it.
-
-## Scanner workspace
-
-Select Website, GitHub repo (default branch) or Database. Standard is the default. In-depth requires
-confirmation. For database metadata alone choose Schema only. A connection test checks the current
-session, not all account permissions. Ad hoc secrets expire after 10 minutes in the local queue
-and are consumed once. Reconnect after interruption. Saved sources use the existing credential vault.
-Use separate fields or a supported URL without query parameters. Use only connections that satisfy
-your environment's transport requirements.
-
-A scan describes the inspected scope only. Sampled values are bounded to 4,096 characters for
-recognition. Foreign keys to likely identity tables are inventory hints. Email, vehicle registration
-and GSTIN sample indicators are inventory only. Missing sample matches cannot verify erasure.
-Open a finding for source references and remediation. Organisation paperwork stays outside these views.
-
-## Project layout (spec-driven)
-| Path | Contents |
-|---|---|
-| `specs/` | Constitution, requirements, design, tasks. These are the source of truth: update them in the same PR as the code |
-| `rulepack/` | Versioned DPDP layer: the obligations, the rules, and the detection dictionaries |
-| `src/dpdp_guard/` | Scanners, the DPDP engine, the web app and the CLI |
-| `demo/` | A sample app and a sample site with deliberately seeded issues |
-| `tests/` | Validator tests and acceptance tests |
-
 ## Security notes
-- Private-repo tokens are used only for `git clone`. They are never stored or shown.
-- Clones are deleted after each scan.
-- The web app refuses private and internal addresses unless `DPDP_ALLOW_PRIVATE=1` is set (local testing only). Destinations are checked just before each request; also apply an egress policy on scan workers, because DNS can change between the check and the connection.
-- Website scans keep only minimum evidence: no page HTML, cookie values, query strings, field values or screenshots.
-- Identifier values are masked in every output.
+
+- Private-repository tokens are used once to download the code and never stored, unless an Admin saves one on a
+  source, where it is sealed like a password.
+- Clones are deleted after each scan. Code is never run.
+- Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings, field values
+  or screenshots.
+- Database scans connect only to allowed hosts, prove the session is read-only first, and keep counts, never values.
+- Identifier values are masked in every output and export.

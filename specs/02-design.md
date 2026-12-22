@@ -1,7 +1,8 @@
 # DPDP Guard — Design (v1.3)
 
 > **Status:** Implemented · **Created:** 2026-12-17 · **Last updated:** 2026-12-19  
-> v1.3 design. Scoring is superseded by 06-points.md and 08-criteria.md.
+> v1.3 design. Scoring is superseded by 06-points.md and 08-criteria.md.  
+> Screens and results have changed since (no score from v3; see 12-v5.md); the architecture below still holds.
 
 ## 1. Architecture
 

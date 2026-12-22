@@ -1,7 +1,8 @@
 # RBAC — implementation record
 
 > **Status:** Implemented · **Created:** 2026-12-18 · **Last updated:** 2026-12-20  
-> Implementation record.
+> Implementation record.  
+> Since v3 an installation without sign-in has one Administrator with full access (12-v5.md §6); the roles below apply with SSO.
 
 Source: *DPDP Guard — Role-Based Access Control (RBAC), Product requirements MVP v1.1, 18 December 2026*.
 Decisions agreed 18 Dec 2026: (1) five roles replace the eight persona roles, old names map automatically;

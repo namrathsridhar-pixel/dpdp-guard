@@ -1,47 +1,65 @@
-# Scanner limitations (iteration 2)
+# Scanner limitations
 
-These are known, measured or by-design limits. A result never claims more than the scan saw.
+Known, measured or by-design limits. A result never claims more than the scan saw: anything that could not be checked
+is shown as **Not checked**, never counted as a pass.
 
-## All sources
+## All scans
 
-- **Samples:** findings describe what was inspected. A clean sample does not prove absence ("no matches in N inspected values").
-- **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Rule-to-duty mappings are `text-verified`, not counsel-approved.
-- **Quick mode:** a screening scan. It never gives a rating or a release Pass, and it reads no database values.
+- **Samples and time limits:** findings describe what was inspected within the mode's time limit. A clean sample does
+  not prove absence ("no matches in N inspected values").
+- **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Clause references and
+  quotes are verified against the Gazette; how the law is split into duties and checks still needs review by a DPDP
+  lawyer.
+- **External checks** use DPDP rules only. They are never compared with your data register or policy profile and never
+  count in DPDP readiness.
+- **Duties that are processes, not systems** (rights requests, breach handling, DPIA, audits) are evidenced by your
+  answers in the Policy profile questionnaire, not proven by a scan.
 
 ## Website
 
-- **Accuracy figures:** website accuracy is measured on observation-level fixtures. Browser collection is covered by separate browser tests against local sites.
-- **Missing reject control (WEB-CON-005):** a banner with no visible reject control returns Needs Review, not Failed, because absence can't be proven from button text alone. It is a false negative in the benchmark (8 of 8).
-- **Page depth:** the mode records a link-depth limit, but discovery is the start page plus the sitemap; deeper link-following is not yet enforced. (Remaining work.)
-- **Consent journeys:** before any choice, Reject, Accept (only with approval) and Preferences are implemented. The withdrawal-after-acceptance journey and the revisit-after-saved-preference journey are not. (Remaining work.)
-- **Language variants:** links to language versions are detected, but English is the only notice language with tested wording rules. There are no Hindi or Kannada fixtures yet, so non-English notices return Needs Review rather than pass or fail.
-- **PDF notices:** read locally, up to 60 pages and 10 MiB. Image-only, encrypted or malformed PDFs are reported as unreadable, with a reason; there is no OCR.
+- **What is read:** public pages reachable within the link depth of the mode, the sitemap, the cookie banner and the
+  privacy notice. Nothing behind a login, no form submissions, no purchases.
+- **Consent journeys:** before any choice, Reject, a revisit after a saved Reject, and Preferences run by default.
+  Accept, and withdrawal after Accept, run only when you approve Accept. See [Website journeys](website-journeys.md).
+- **Missing reject control (WEB-CON-005):** a banner with no visible reject control is Needs review, not Failed,
+  because absence cannot be proven from button text alone.
+- **Languages:** English wording rules are the most complete. Hindi and Kannada notices have fixtures; other languages
+  return Needs review rather than pass or fail.
+- **PDF notices:** read locally, up to 60 pages and 10 MiB. Image-only, encrypted or malformed PDFs are reported as
+  unreadable, with a reason; there is no OCR.
 
-## Repository
+## Code repository
 
-- **Commit identity:** the commit SHA and branch are not yet recorded or displayed. (Remaining work.)
-- **Logging data flow:** a syntax-tree check exists for Python logging calls only. JavaScript and TypeScript use patterns. There is no inter-procedural tracing and no tracing of persistence, analytics or transfer flows yet. (Remaining work.)
-- **Phone numbers:** detection relies on the `phonenumbers` library's number types. Some valid-looking numbers it does not classify as mobile are missed (1 benchmark false negative).
-- **Gitleaks:** not installed in the benchmark environment. CODE-SEC-003 is therefore Not Tested there, never Passed.
-- **Truncated reads:** when the mode's file cap or time limit cuts the read short, "absent from the codebase" rules return Not Tested.
+- **What is read:** the latest version of one branch, without running anything. Libraries, build output, minified and
+  very large files are skipped; a truncated read turns "absent from the codebase" checks into Not checked.
+- **Data flows:** traced within a file for Python, JavaScript/TypeScript, Java and Go; not across services.
+- **"Control present" checks** (consent records, rights endpoints, retention jobs) look for code patterns. Finding one
+  is a lead, not proof that it works.
+- **Gitleaks** must be installed for committed-secret checks; without it CODE-SEC-003 is Not checked, never Passed.
+- **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile can be missed.
 
 ## Database
 
-- **First rows only:** Standard reads the first rows of each table, a bounded sample. Deep spreads its sample across SQLite tables by rowid stride, and PostgreSQL uses TABLESAMPLE on large tables. Other engines read the first rows.
-- **Rare values:** these can be missed. On the Academy dataset, Standard missed the single planted value in `import_errors` and Deep found it.
-- **Cross-table correlation:** checks such as "notifications queued after withdrawal" are not supported. Use `checks.sql`. This is deferred to cross-source correlation.
-- **Credential columns:** password, token, OTP, secret and key columns are classified by name only. Their values are never read.
-- **No inferences from samples:** encryption at rest is never inferred from sampled values, and a retention violation is never inferred from old records alone.
+- **Engines:** PostgreSQL and MySQL/MariaDB in the app; SQLite from the command line and for the bundled samples. SQL
+  Server and MongoDB are not supported yet.
+- **Access:** a scan sees only what the read-only user sees. Dynamic masking for that user can make readable storage
+  look masked.
+- **Sampling:** Standard reads a bounded sample per column (PostgreSQL uses TABLESAMPLE on large tables; other engines
+  read the first rows). In-depth reads more and spreads the SQLite sample across the table. Rare values can be missed.
+- **What makes a check fail:** readable Aadhaar, PAN, card, phone, passport or voter ID values. Other recognised types
+  (UPI, IFSC, driving licence, ABHA, IMEI, IP, MAC, IBAN, GPS) are listed for your inventory until the benchmark proves
+  them.
+- **Free text:** notes and comments are checked for identifiers that have a format, not for names and addresses, which
+  would need an AI model; none is used.
+- **Use after withdrawal** (DB-CON-001) is Failed only with a confirmed consent link on the source; an automatically
+  detected link is Needs review.
+- **Credential columns** (password, token, OTP, secret, key) are classified by name only. Their values are never read.
+- **No inferences from samples:** encryption at rest is never inferred from sampled values, and a retention breach is
+  never inferred from old records alone without a declared retention period.
 
 ## Scan execution
 
-These parts of the brief are not implemented in this iteration:
-- one-time credential handles with a 10-minute expiry
-- a separate connection test
-- the full job-state model (Validating, Discovering, Inspecting, Evaluating, Generating report, Interrupted)
-- recovery from interrupted jobs
-
-Today's behaviour:
-- Credentials are used once in the worker and never stored for typed scans.
-- Scans can be stopped.
-- A restart marks running jobs as errored and never restarts them.
+- Typed passwords and tokens are held as one-time handles that expire after 10 minutes and are used once by the worker.
+- Saved credentials are sealed with the app's secret key and can never be viewed again.
+- Scans can be stopped. A restart marks running scans as interrupted and never restarts them on its own.
+- Scheduled rescans are off unless the installation switches them on.

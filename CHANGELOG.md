@@ -4,17 +4,75 @@ All notable changes to DPDP Guard are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). The application version (`pyproject.toml`) and the
 rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versions are noted where they changed.
 
-This file was written from the Git history on 2026-12-20. No release has been tagged yet, so the dates below are the
-dates the work landed, not release dates.
+This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
+so the dates below are the dates the work landed, not release dates.
 
-## [Unreleased] — Product v3 (branch `feat/simplify-v3`, rule pack unchanged)
+## Product v5 — 2026-12-22 (merged into `main` as `8ddec04`, rule pack unchanged)
+
+Your organisation's records become guided questionnaires, every scan says plainly whether it belongs to your
+organisation, and every screen reads as the product. Scanner detection is unchanged.
+
+### Added
+- **Organisation source or external check.** New scan asks, for a website, a repository and a database alike: **Owned
+  by our organisation: add to Data sources (in scope)**. Ticked, the target is saved as a data source (a database
+  password sealed, never shown again) and run as that source: compared with the data register and policy profile, and
+  counted in DPDP readiness. Not ticked, it is an **External check · DPDP rules only**, visible to whoever ran it. The
+  two labels are used on New scan, reports, the Scans list, History and DPDP readiness. In-depth stays for organisation
+  sources.
+- **Policy profile questionnaire.** Twelve steps with a task list, one topic per step, follow-up questions, Save and
+  continue, and Check your answers. 66 questions, each citing the duty it evidences and linking to DPDP controls; with
+  the scans, all 52 duties in the rule pack are asked or checked. New checks POL-008 to POL-015 (notice, consent, rights,
+  security, retention, children and guardians, vendor terms and transfers, Significant Data Fiduciary duties): an
+  honest No is Failed, Not sure or no answer is Needs review.
+- **Guided data register.** Declare what scans found, complete every entry, add what scans cannot see; Add data type
+  asks four short questions (what, why and legal basis, how long, who receives it).
+- **Load demo data** sits top-right on the Data register and Policy profile; a scenario fills the register and every
+  questionnaire step. DPDP controls shows which questionnaire step answers each duty.
+
+### Changed
+- **DPDP readiness** has its own page under Comply; the Scans page is New scan and the latest scan of each source.
+- **Copy.** No "Local mode" banner on every page: the single user is the **Administrator** ("Full access · single
+  user"), and the full warning is on the Audit log. Screens name the server configuration, not environment variables or
+  commands. Demo sources have product names: Academy database (reporting copy), Learner records DB (positive or
+  negative scenario); the bundled code shows as a sample repository. The Audit log shows actions, policy steps and
+  source names in plain words.
+- **Labels that promised too much** were corrected: the register and readiness say external checks are never compared
+  or counted; Database hosts no longer says every password is discarded; a weekly rescan says it waits for scheduling.
+- **Scripts.** `start-local.ps1 -Reset -SkipWebsite` resets the demo in under a minute.
+
+### Fixed
+- A rescan of a saved source joined a running scan in another mode; it now joins only the same mode.
+- The "scenario loaded" message never appeared (templates did not receive the request).
+- A report of a local folder showed the full path on the computer; it shows the folder name.
+
+## Product v4 — 2026-12-22 (merged into `main` as `1195721`, rule pack 1.11.0)
+
+### Added
+- **Live scans:** a progress page with each stage, a "What's happening" feed and the issues found so far.
+- **Demo scenarios:** a positive and a negative organisation, each with a data register, policy profile and a synthetic
+  SQLite database of about 340,000 rows, loaded from Load demo data and scanned on request.
+- **Personal data tab** on database reports: each table and column, the type found, how it was found, the confidence,
+  rows, protection and the issue it raises; identifying combinations (date of birth, address, gender) are flagged.
+- **DPDP controls page:** the 52 duties of a Data Fiduciary by area, with the Gazette text and how each is checked.
+- **Detection:** Microsoft Presidio recognisers for IP, MAC and IBAN; Indian recognisers for UPI, IFSC, driving
+  licence, ABHA, IMEI and GPS (inventory only); the column name is passed as context. Benchmark unchanged: 1,572
+  cases, 100% precision, no false failures and no false passes.
+
+### Changed
+- **Areas are counted out of the areas each scan tests** ("Not met in 2 of the 4 areas this scan tests"); the areas a
+  scan cannot see are named with where they are tested. The out-of-10 view is DPDP readiness.
+- Clearer report header, the Data register and Policy profile forms, and the New scan form. Database modes state time
+  limits: Schema only (under a minute), Standard (stops at 5 minutes), In-depth (stops at 30 minutes).
+- Clean table-level database checks pass only when values were really read and the sample was not capped.
+
+## Product v3 — 2026-12-21 (merged into `main` as `536db65`, rule pack unchanged)
 
 A simpler app for one person running scans on their own laptop. The scanner's detection rules and the rule pack are
 unchanged. What changed is how results are shown, the two-minute time limit, and the extra fields in database findings.
 Every feature that is switched off keeps its code behind a setting.
 
 ### Changed
-- **Sign-in.** In local mode there is one full-access Owner and no sign-in screen (`DPDP_SINGLE_USER`, on by default;
+- **Sign-in.** In local mode there is one full-access user (named Owner in v3, Administrator since v5) and no sign-in screen (`DPDP_SINGLE_USER`, on by default;
   `0` brings back the role picker). Roles still apply under SSO.
 - **Menu.** Scans, History, Data sources, Database hosts, Data register, Policy profile and Audit log. Products, the
   Learn pages (Glossary, How we test, What we check) and Users are hidden. They return with `DPDP_SHOW_PRODUCTS`,
