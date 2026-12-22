@@ -56,7 +56,7 @@ def test_4_a_vendor_without_a_country_is_not_in_india():
     row = {"name": ["Mailer"], "country": [""], "contract": ["Signed"]}
     vendors = policy.normalise("processors", row)
     assert vendors[0]["country"] == ""
-    terms = {"contract_safeguards": "Yes", "transfers_checked": "Yes"}
+    terms = yes("vendor_terms")
     c = check("POL-014", {"processors": vendors, "vendor_terms": terms})
     assert not c.get("stated") and "country not given for Mailer" in str(c["evidence"])
     for india in ("India", "IN", "india."):
