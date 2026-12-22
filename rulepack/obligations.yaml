@@ -1,5 +1,5 @@
 # DPDP obligation register (Data Fiduciary). Quotes from official gazette texts; decomposition is DPDP Guard's own.
-version: 1.4.0
+version: 1.5.0
 obligations:
 - id: N1
   theme: Notice
@@ -20,7 +20,7 @@ obligations:
 - id: N3
   theme: Notice
   ref: s.5(1)(ii), Rule 3(c)(i)
-  summary: Manner of withdrawing consent
+  summary: Say how to withdraw consent, with a direct link
   check: website
   effective: '2027-05-13'
   quote: a description of other means, if any, using which such Data Principal may (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
@@ -28,7 +28,7 @@ obligations:
 - id: N4
   theme: Notice
   ref: s.5(1)(ii), Rule 3(c)(ii)
-  summary: Manner of exercising data principal rights and grievance redressal
+  summary: Say how to use the rights and raise a grievance, with a direct link
   check: website
   effective: '2027-05-13'
   quote: the particular communication link for accessing the website or app, or both, of such Data Fiduciary, and a description of other means, if any, using which such Data Principal may ... (ii) exercise her rights under the Act
@@ -36,7 +36,7 @@ obligations:
 - id: N5
   theme: Notice
   ref: s.5(1)(iii), Rule 3(c)(iii)
-  summary: Manner of complaining to the Data Protection Board
+  summary: Say how to complain to the Data Protection Board, with a direct link
   check: website
   effective: '2027-05-13'
   quote: a description of other means, if any, using which such Data Principal may ... (iii) make a complaint to the Board
@@ -128,7 +128,7 @@ obligations:
   ref: s.6(7)-(9), Rule 4
   summary: Support consent managers where used
   check: manual
-  effective: '2026-11-13'
+  effective: '2027-05-13'
   quote: The Data Principal may give, manage, review or withdraw her consent to the Data Fiduciary through a Consent Manager.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(7)
 - id: C7
@@ -139,6 +139,18 @@ obligations:
   effective: '2027-05-13'
   quote: the Data Fiduciary shall be obliged to prove that a notice was given by her to the Data Principal and consent was given by such Data Principal to the Data Fiduciary
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(10)
+- id: C8
+  evidence_weight: 6
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: A person who believes they gave up a right may never use it.
+  theme: Consent
+  ref: s.6(2)
+  summary: No part of a consent asks people to give up a right the law gives them
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    Any part of consent referred in sub-section (1) which constitutes an infringement of the provisions of this Act or the rules made thereunder or any other law for the time being in force shall be invalid to the extent of such infringement.
+  source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(2)
 - id: L1
   evidence_weight: 10
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
@@ -150,6 +162,18 @@ obligations:
   effective: '2027-05-13'
   quote: A Data Fiduciary may process personal data of a Data Principal for any of following uses
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.7
+- id: L2
+  evidence_weight: 6
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: Data keeps being used after the person has objected.
+  theme: Legitimate uses
+  ref: s.7(a)
+  summary: Stop using data a person gave voluntarily when they say they do not agree
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    for the specified purpose for which the Data Principal has voluntarily provided her personal data to the Data Fiduciary, and in respect of which she has not indicated to the Data Fiduciary that she does not consent to the use of her personal data
+  source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.7(a)
 - id: G1
   evidence_weight: 4
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
@@ -194,6 +218,18 @@ obligations:
   effective: '2027-05-13'
   quote: A Data Fiduciary shall implement appropriate technical and organisational measures to ensure effective observance of the provisions of this Act and the rules made thereunder.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(4)
+- id: G5
+  evidence_weight: 4
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: Without a named person, a lawful request can be missed or answered too widely.
+  theme: Accountability
+  ref: s.36, Rule 23
+  summary: Give the Government the information it lawfully asks for, in the time it allows
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    The Central Government may, for such purposes of the Act as are specified in Seventh Schedule, acting through the corresponding authorised person specified in the said Schedule, require any Data Fiduciary or intermediary to furnish such information as may be called for, within the specified period
+  source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 23(1)
 - id: S1
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(a)
@@ -265,7 +301,7 @@ obligations:
   evidence_reason: Late warnings reduce time for affected people to protect themselves.
   theme: Breach notification
   ref: s.8(6), Rule 7(1)
-  summary: Intimate each affected data principal without delay
+  summary: Tell each affected person without delay what happened, its effects, what you did, what they can do and whom to contact
   check: manual
   effective: '2027-05-13'
   quote: On becoming aware of any personal data breach, the Data Fiduciary shall, to the best of its knowledge, intimate to each affected Data Principal, in a concise, clear and plain manner and without delay, through her user account or any mode of communication registered by her
@@ -287,7 +323,7 @@ obligations:
   evidence_reason: Incomplete incident reporting can obstruct follow-up.
   theme: Breach notification
   ref: Rule 7(2)(b)
-  summary: Detailed report to the Board within 72 hours
+  summary: Send the Board a detailed report within 72 hours of becoming aware, unless the Board allows longer
   check: manual
   effective: '2027-05-13'
   quote: within seventy-two hours of becoming aware of the breach, or within such longer period as the Board may allow on a request made in writing
@@ -325,10 +361,22 @@ obligations:
 - id: R4
   theme: Retention & erasure
   ref: Rule 8(3)
-  summary: Retain processing logs for at least one year
+  summary: Keep the personal data, traffic data and logs of processing for at least one year
   check: code
   effective: '2027-05-13'
   quote: a Data Fiduciary shall retain ... such personal data, associated traffic data and other logs of the processing for a minimum period of one year from the date of such processing
+  source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(3)
+- id: R5
+  evidence_weight: 6
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: Data kept without a reason can still leak.
+  theme: Retention & erasure
+  ref: Rule 8(3)
+  summary: Erase the personal data and logs after the one-year minimum, unless another law needs them longer
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    after which the Data Fiduciary shall cause such personal data and logs to be erased, unless further retention is required for compliance with any other law for the time being in force or notified by the Government
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(3)
 - id: D1
   theme: Contact & grievance
@@ -387,7 +435,7 @@ obligations:
 - id: P1
   theme: Data principal rights
   ref: s.11
-  summary: Right to access summary of personal data and processing
+  summary: Give a summary of the person's data and its use, and name everyone it was shared with
   check: code
   effective: '2027-05-13'
   quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities ...; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared
@@ -395,7 +443,7 @@ obligations:
 - id: P2
   theme: Data principal rights
   ref: s.12
-  summary: Right to correction, completion, updating and erasure
+  summary: Correct, complete, update and erase personal data on request, unless the law or the purpose needs it kept
   check: code
   effective: '2027-05-13'
   quote: A Data Principal shall have the right to correction, completion, updating and erasure of her personal data
@@ -406,7 +454,7 @@ obligations:
   evidence_reason: Delayed resolution prolongs the effects of a grievance.
   theme: Data principal rights
   ref: s.13, Rule 14(3)
-  summary: Respond to grievances within prescribed period (max 90 days)
+  summary: Publish the time for answering grievances, 90 days at most, and keep to it
   check: manual
   effective: '2027-05-13'
   quote: Every Data Fiduciary and Consent Manager shall prominently publish on its website or app, or both, ... within a reasonable period not exceeding ninety days under its grievance redressal system for responding to the grievances of Data Principals
@@ -433,7 +481,7 @@ obligations:
   evidence_reason: Named accountability supports escalation.
   theme: Significant Data Fiduciary
   ref: s.10(2)(a)
-  summary: Appoint a DPO based in India
+  summary: Appoint a Data Protection Officer who is based in India, represents you, answers to the board and handles grievances
   check: manual
   effective: '2027-05-13'
   quote: appoint a Data Protection Officer who shall ... (ii) be based in India; (iii) be an individual responsible to the Board of Directors ...; and (iv) be the point of contact for the grievance redressal mechanism
@@ -504,6 +552,30 @@ obligations:
   effective: '2027-05-13'
   quote: The Central Government may, by notification, restrict the transfer of personal data by a Data Fiduciary for processing to such country or territory outside India as may be so notified.
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.16(1)
+- id: X2
+  evidence_weight: 4
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: An order can apply to transfers that already run.
+  theme: Cross-border transfer
+  ref: Rule 15
+  summary: Meet Government requirements on giving a foreign State access to personal data sent abroad
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    may be transferred outside the territory of India subject to the restriction that the Data Fiduciary shall meet such requirements as the Central Government may, by general or special order, specify in respect of making such personal data available to any foreign State
+  source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 15
+- id: X3
+  evidence_weight: 6
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: Sector rules, such as those for payments, can forbid what the Act allows.
+  theme: Cross-border transfer
+  ref: s.16(2)
+  summary: Follow stricter transfer or storage rules in other Indian laws
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    Nothing contained in this section shall restrict the applicability of any law for the time being in force in India that provides for a higher degree of protection for or restriction on transfer of personal data by a Data Fiduciary outside India
+  source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.16(2)
 legal_review:
   status: text-verified
   reviewer: null
