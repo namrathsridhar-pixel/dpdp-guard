@@ -162,7 +162,7 @@ def test_deep_rescan_does_not_join_standard(tmp_path, monkeypatch):
     importlib.reload(app_mod)
     monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)
     c = TestClient(app_mod.app)
-    base = {"mode": "repo", "repo_url": "https://github.com/acme/demo"}
+    base = {"mode": "repo", "repo_url": "https://github.com/acme/demo", "scan_type": "org"}  # ours: In-depth allowed
     prior = c.post("/scan", data={**base, "scan_mode": "deep", "confirm_deep": "on"}, follow_redirects=False)
     sid = prior.headers["location"].split("/")[-1]
     storage.update_scan(sid, status="done")

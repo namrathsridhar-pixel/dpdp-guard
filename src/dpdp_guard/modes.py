@@ -87,7 +87,9 @@ def label(mode: str | None, kind: str = "website") -> str:
 WEB_TIME = {"quick": "about 30 seconds", "standard": "up to 2 minutes", "deep": "longer: it needs your confirmation"}
 
 
-def plan(mode: str, kinds, *, accept: bool = False, public: bool = False, cap_pages: int | None = None) -> dict:
+def plan(
+    mode: str, kinds, *, accept: bool = False, public: bool = False, cap_pages: int | None = None, saved: bool = False
+) -> dict:
     """What will be read, skipped, kept and who sees it: shown before the user runs a scan. No page, file or value
     counts (v3): the time the scan may take is what people choose by."""
     key = normalise(mode)
@@ -125,6 +127,15 @@ def plan(mode: str, kinds, *, accept: bool = False, public: bool = False, cap_pa
         "skip": skip,
         "kept": "Only the report: no cookie values, form values, page copies, raw rows or credentials.",
         "who": "Only you and Admins" if public else "People with access to this source",
-        "credentials": "One-time: discarded when the run ends.",
+        "compared": (
+            "Organisation source · in scope: compared with your data register and policy profile"
+            if saved
+            else "External check · DPDP rules only: not compared with your data register or policy profile"
+        ),
+        "credentials": (
+            "A password or token you give is saved sealed for future runs and never shown again"
+            if saved and ("database" in kinds or "repo" in kinds)
+            else "One-time: discarded when the run ends."
+        ),
         "gate": key != "quick",
     }

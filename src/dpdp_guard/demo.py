@@ -151,19 +151,67 @@ POLICY = {  # the Academy policy profile, section by section (loaded by "Load de
         "grievance_email": "grievance@academy.example",
         "grievance_url": "https://academy.example/grievance",
         "response_days": 30,
+        "published": "Yes",
+        "in_responses": "Yes",
     },
     "breach": {
         "owner": "Head of Security",
         "board_report_hours": 72,
         "plan": "Breach response plan v2 (BR-PLAN-2026)",
         "tested": "2026-09-15",
+        "board_without_delay": "Yes",
+        "notify_principals": "Yes",
     },
+    # v5 questionnaire: a mostly prepared organisation with a few honest gaps
+    "organisation": {
+        "principals": ["Customers or users", "Employees"],
+        "sector": "Online learning platform",
+        "third_schedule": "No",
+        "consent_manager": "No",
+    },
+    "notice": {
+        "before_consent": "Yes",
+        "standalone": "Yes",
+        "itemised": "Yes",
+        "withdraw_link": "Yes",
+        "rights_link": "Yes",
+        "board": "No",
+        "languages": "Yes",
+        "earlier_consent": "Not sure",
+    },
+    "consent": {
+        "affirmative": "Yes",
+        "necessary_only": "Yes",
+        "clear_request": "Yes",
+        "easy_withdrawal": "Yes",
+        "stop_on_withdrawal": "Yes",
+        "legitimate_use": "Yes",
+        "records": "Yes",
+    },
+    "rights": {
+        "means_published": "Yes",
+        "access": "Yes",
+        "correction_erasure": "Yes",
+        "nomination": "Not sure",
+        "id_check": "One-time code to the registered email",
+    },
+    "security": {
+        "encryption": "Yes",
+        "access_control": "Yes",
+        "monitoring": "Yes",
+        "continuity": "Yes",
+        "logs_one_year": "No",
+        "measures": "Yes",
+        "accuracy": "Yes",
+    },
+    "retention": {"erase_when_done": "Yes", "processors_erase": "Yes", "keep_logs": "Yes"},
+    "vendor_terms": {"contract_safeguards": "Yes", "transfers_checked": "Yes"},
     "purposes": [
         {"purpose": "Course updates and certificates", "notice_version": "v3 (2026-11)", "optional": False},
         {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},
         {"purpose": "Diversity reporting survey", "notice_version": "", "optional": True},
     ],
-    "children": {"processes_children": "No", "method": ""},
+    "children": {"processes_children": "No", "method": "", "disability": "No"},
     "sdf": {"status": "No", "notified_on": ""},
 }
 
@@ -568,11 +616,11 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     )
     write_repo(d / "academy-portal", 3)
     repo_src = storage.save_source(None, "repo", "Learner portal API", "demo:academy-portal", {}, actor)
-    db_path = write_database(d / "academy-demo.db")
+    db_path = write_database(d / "academy-reporting.db")
     sqlite_src = storage.save_source(
         None,
         "database",
-        "Academy database (SQLite demo copy)",
+        "Academy database (reporting copy)",
         f"sqlite:///{db_path.name}",
         {
             "db_kind": "sqlite",
@@ -672,7 +720,7 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     for v in (1, 2, 3):
         shutil.rmtree(repo_v[v], ignore_errors=True)
     say("Repository history: 3 scans (60, 30 and 7 days ago)")
-    fixed = write_database(d / "history-academy-fixed.db", fixed=True)
+    fixed = write_database(d / "academy-reporting-fixed.db", fixed=True)
     policy_in = {"retention_days": {"EMAIL": 1095, "NAME": 1095, "PHONE": 1095}, "consent_links": [CONSENT_LINK]}
     for n, (path, mode, ago) in enumerate(((db_path, "quick", 45), (db_path, "standard", 21), (fixed, "standard", 3))):
         last = _run(

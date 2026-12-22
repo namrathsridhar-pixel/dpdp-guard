@@ -29,10 +29,10 @@ def test_load_demo_data_fills_and_save_persists(env):
     assert {x["category"] for x in storage.register_rows()} == {x["category"] for x in demo.demo_register_rows()}
     assert "12 entries loaded." in c.get(r.headers["location"]).text
     r = c.post("/policy/demo", follow_redirects=False)
-    assert "demo_added=6&demo_kept=0" in r.headers["location"]
+    assert "demo_added=13&demo_kept=0" in r.headers["location"]  # every questionnaire step (v5)
     prof = storage.policy_get()
     assert len(prof["processors"]) == 6 and prof["contacts"]["dpo_name"] == "Priya Menon"
-    assert "HelpDesk Cloud: No contract" in c.get("/policy").text  # the policy checks run on the demo values
+    assert "HelpDesk Cloud: No contract" in c.get("/policy?step=processors").text  # checks run on the demo values
     actions = [a["action"] for a in storage.audit_log()]
     assert "register.demo_data" in actions and "policy.demo_data" in actions and "policy.save" in actions
 
@@ -64,7 +64,7 @@ def test_load_demo_data_never_overwrites_without_asking(env):
     html = c.get(r.headers["location"]).text
     assert "1 already existed and was kept." in html and 'name="replace" value="1"' in html  # the second question
     r = c.post("/policy/demo", follow_redirects=False)
-    assert "demo_added=5&demo_kept=1" in r.headers["location"]
+    assert "demo_added=12&demo_kept=1" in r.headers["location"]
     assert storage.policy_get()["contacts"]["dpo_name"] == "Our DPO"
 
     # only an explicit, confirmed replace changes them; the policy history keeps the earlier version

@@ -35,9 +35,9 @@
 <div><b>{{ M.count }}</b><span>legal requirements</span></div>
 <div><b>{{ M.automated }}</b><span>with an automated check</span></div>
 <div><b>{{ M.rules }}</b><span>automated checks</span></div>
-<div><b>{{ M.totals['Website scan'] }}</b><span>checked on websites</span></div>
-<div><b>{{ M.totals['Repository scan'] }}</b><span>checked in code</span></div>
-<div><b>{{ M.totals['Database scan'] }}</b><span>checked in databases</span></div>
+<div><b>{{ M.totals['Website scan'] }}</b><span>requirements checked on websites</span></div>
+<div><b>{{ M.totals['Repository scan'] }}</b><span>requirements checked in code</span></div>
+<div><b>{{ M.totals['Database scan'] }}</b><span>requirements checked in databases</span></div>
 </div></div>
 <div class="ctl-bar"><label class="sr" for="ctl-q">Search controls</label><input class="input" id="ctl-q" placeholder="Search a section, rule or topic (e.g. s.6, consent, children)" autocomplete="off">
 <div class="seg" role="group" aria-label="Checked by">{% for k, l in [('all','All'),('web','Website'),('code','Code'),('db','Database'),('doc','Your documents')] %}<button type="button" class="seg-b{{ ' on' if k == 'all' }}" data-v="{{ k }}">{{ l }}</button>{% endfor %}</div></div>
@@ -45,14 +45,15 @@
 
 {% for key, label, about, ref in areas %}{% set rows = M.rows|selectattr('area','equalto',key)|list %}{% if rows %}
 <details class="area" open data-area="{{ key }}"><summary><div><h2>{{ label }}</h2><div class="xs muted">{{ about }} · <span class="law">DPDP {{ ref }}</span></div></div><span class="cnt">{{ rows|length }} requirement{{ 's' if rows|length != 1 }} · {{ rows|selectattr('rules')|list|length }} automated</span></summary>
-{% for o in rows %}<div class="req" data-via="{% for v in o.checked_by %}{{ VIA.get(v, ('', 'doc'))[1] }} {% endfor %}" data-q="{{ (o.id ~ ' ' ~ o.ref ~ ' ' ~ o.summary ~ ' ' ~ (o.rules|map(attribute='id')|join(' ')) ~ ' ' ~ (o.rules|map(attribute='title')|join(' ')))|lower }}">
+{% for o in rows %}<div class="req" id="{{ o.id }}" data-via="{% for v in o.checked_by %}{{ VIA.get(v, ('', 'doc'))[1] }} {% endfor %}" data-q="{{ (o.id ~ ' ' ~ (asked.get(o.id, [])|map(attribute='title')|join(' ')) ~ ' ' ~ o.ref ~ ' ' ~ o.summary ~ ' ' ~ (o.rules|map(attribute='id')|join(' ')) ~ ' ' ~ (o.rules|map(attribute='title')|join(' ')))|lower }}">
 <div class="rid">{{ o.id }}</div>
 <div><h3>{{ o.summary }}</h3>
 <div class="xs" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{{ refs(o.ref) }}<span class="muted">· applies from {{ o.effective|dmy }}{% if o.in_force %} (in force){% elif o.days_left %} ({{ o.days_left }} days left){% endif %}</span></div>
 <div style="margin-top:6px">{% for v in o.checked_by %}{% set vv = VIA.get(v, (v, 'doc')) %}<span class="via via-{{ vv[1] }}">{{ vv[0] }}</span>{% endfor %}</div>
 {% if o.quote %}<details class="xs" style="margin-top:4px"><summary style="cursor:pointer;color:var(--brand-600)">Read the law</summary><blockquote>“{{ o.quote }}”</blockquote></details>{% endif %}
 {% if o.rules %}<div style="margin-top:6px">{% for x in o.rules %}{% set R = rules.get(x.id, {}) %}<div class="chk"><span class="sev sev-{{ R.severity or 'INFO' }}">{{ SEV.get(R.severity, 'info') }}</span><span>{{ x.title }}</span><code>{{ x.id }} · {{ TGT.get(x.target, x.target) }}</code></div>{% endfor %}</div>
-{% else %}<p class="xs muted" style="margin:6px 0 0">Not visible to a scan: shown with your documents and policy profile.</p>{% endif %}
+{% elif not asked.get(o.id) %}<p class="xs muted" style="margin:6px 0 0">Not visible to a scan: shown with your documents.</p>{% endif %}
+{% for a in asked.get(o.id, []) %}<div class="chk"><span class="sev sev-INFO">answer</span><span>Policy profile, step {{ a.n }}: <a href="/policy?step={{ a.key }}">{{ a.title }}</a></span></div>{% endfor %}
 </div></div>{% endfor %}
 </details>{% endif %}{% endfor %}
 <div class="empty" id="ctl-none" hidden><div class="big">No control matches</div>Try another word or clear the filter.</div>

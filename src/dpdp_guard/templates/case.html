@@ -32,7 +32,7 @@
 {% if o.status == 'pending' and can('case.manage') %}<form method="post" action="/outbox/{{ o.id }}/decide" style="display:flex;gap:8px;margin-top:6px"><button class="btn btn-sm btn-primary" name="decision" value="approve" {% if not ticket_enabled %}disabled title="No ticketing webhook configured"{% endif %}>Approve and send</button><button class="btn btn-sm" name="decision" value="reject">Reject</button></form>{% endif %}</div>
 {% else %}<p class="muted small">None.</p>{% endfor %}
 {% if can('case.manage') %}<form method="post" action="/cases/{{ cs.id }}/ticket" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><input class="input" name="summary" required minlength="5" maxlength="300" placeholder="Ticket summary for your service desk (no personal data)" style="flex:1;min-width:260px" aria-label="Ticket summary"><button class="btn btn-sm">Request a ticket</button></form>
-{% if not ticket_enabled %}<p class="muted xs" style="margin-top:6px">To send tickets, set DPDP_TICKET_WEBHOOK_URL to your Jira, ServiceNow or other https webhook.</p>{% endif %}{% endif %}
+{% if not ticket_enabled %}<p class="muted xs" style="margin-top:6px">Ticketing is not connected. Your administrator can connect Jira, ServiceNow or another HTTPS webhook in the server configuration.</p>{% endif %}{% endif %}
 </div>
 
 <div class="card"><h2>History</h2><ul class="small" style="margin:8px 0 0 18px">{% for e in cs.events %}<li><span class="muted">{{ e.when }}</span> · {{ e.actor }} · {{ e.kind }}{% if e.detail %} — {{ e.detail }}{% endif %}</li>{% endfor %}</ul></div>

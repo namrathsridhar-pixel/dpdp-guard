@@ -22,6 +22,15 @@ def test_policy_against_the_law():
         "POL-003": "review",
         "POL-004": "review",
         "POL-007": "review",
+        # v5 questionnaire: unanswered duties need review; children, vendors and SDF duties apply only once declared
+        "POL-008": "review",
+        "POL-009": "review",
+        "POL-010": "review",
+        "POL-011": "review",
+        "POL-012": "review",
+        "POL-013": "excluded",
+        "POL-014": "excluded",
+        "POL-015": "excluded",
     }  # nothing declared: nothing passes, nothing fails
     good = {
         "contacts": {"dpo_name": "A", "dpo_email": "dpo@x.in", "grievance_email": "g@x.in", "response_days": 30},
@@ -30,8 +39,20 @@ def test_policy_against_the_law():
         "processors": [{"name": "AWS", "contract": "Signed", "expires": "2099-01-01", "country": "India"}],
         "purposes": [{"purpose": "Updates", "notice_version": "v2"}],
         "sdf": {"status": "No"},
+        **{
+            sec: {q["id"]: "Yes" for q in policy.questions(sec) if q["kind"] == "yn"}
+            for sec in ("notice", "consent", "rights", "security", "retention", "vendor_terms")
+        },
     }
-    assert set(states(policy.checks(good)).values()) == {"done"}
+    good["children"].update({"no_tracking": "Yes", "no_detriment": "Yes"})
+    got_good = states(policy.checks(good))
+    assert set(got_good.values()) == {"done", "excluded"} and got_good["POL-015"] == "excluded"
+    # one honest No fails that duty's check; Not sure needs review
+    no = states(policy.checks({**good, "security": {**good["security"], "logs_one_year": "No"}}))
+    unsure = states(policy.checks({**good, "notice": {**good["notice"], "languages": "Not sure"}}))
+    assert no["POL-011"] == "fix" and unsure["POL-008"] == "review"
+    kids = states(policy.checks({**good, "children": {**good["children"], "no_tracking": "No"}}))
+    assert kids["POL-013"] == "fix"  # s.9(3): no tracking or targeted ads directed at children
     bad = {
         **good,
         "contacts": {**good["contacts"], "response_days": 120},
@@ -148,6 +169,7 @@ def test_import_csv_and_excel_and_policy_page(env):
     assert any(a["action"] == "policy.save" for a in storage.audit_log())
     html = c.get("/policy").text
     # v4: each check sits inside its own section with what to do; the retention schedule lives on the register page
+    html = c.get("/policy?step=processors").text  # v5: one step at a time
     assert "Every processor has a signed contract" in html and "Mailer: No contract" in html and "Outside India" in html
     reg = c.get("/register").text
     assert "2 years" in reg and "checked as 730 days" in reg

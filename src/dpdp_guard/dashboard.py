@@ -209,6 +209,9 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                 }
             )
 
+    off = {src["id"] for src in sources if not src.get("enabled", True)}
+    for r in rows:  # a switched-off source stays listed, but says so (it is left out of DPDP readiness)
+        r["off"] = bool(r.get("source_id")) and r["source_id"] in off
     scored = [r for r in rows if r.get("scan")]
     # Worst first: open Critical issues, then the lowest score; never-scanned sources last.
     rows.sort(

@@ -9,12 +9,23 @@
   'Employment (s.7(i))': 'Needed for employing the person, e.g. payroll or attendance.'
 } %}
 {% block head %}<style>
-.reg-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.reg-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.reg-head h1{margin:0}
 .reg-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .reg-tbl td{vertical-align:top}.reg-tbl th{white-space:nowrap}
 .reg-tbl .found{font-size:12px;color:var(--muted)}
 .reg-tbl tr.row-click{cursor:pointer}.reg-tbl tr.row-click:hover td{background:var(--surface-2)}
 .basis-help{font-size:12px;color:var(--muted);margin-top:4px;min-height:16px}
+.guide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.guide a,.guide button{display:flex;gap:10px;align-items:flex-start;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}
+.guide a:hover,.guide button:hover{border-color:var(--brand-100);background:var(--brand-50);text-decoration:none}
+.guide .gn{width:26px;height:26px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12.5px;background:var(--surface-2);border:1px solid var(--line)}
+.guide .ok .gn{background:var(--pass-bg);color:var(--pass);border-color:var(--pass-line)}.guide .bad .gn{background:var(--fail-bg);color:var(--fail);border-color:var(--fail-line)}
+.guide b{display:block;font-size:13.5px}.guide span.xs{color:var(--muted)}.guide .gk{display:inline;font-size:12px;color:var(--ink)}
+.wz-steps{display:flex;gap:6px;margin:0 0 14px}.wz-steps span{flex:1;height:4px;border-radius:99px;background:var(--line-2)}.wz-steps span.on{background:var(--brand)}
+.wz-l{font-size:12px;font-weight:700;color:var(--brand-600);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.wz[hidden]{display:none}
+.wz .q-t{font-size:16px;font-weight:700;margin:0 0 4px}
+@media (max-width:860px){.guide{grid-template-columns:1fr}}
 </style>{% endblock %}
 
 {% macro reg_panel(id, title, r=None, cat=None, choices=None, where=None, purpose=None) %}
@@ -22,31 +33,41 @@
 <form method="post" action="/register" style="display:contents">
 <div class="panel-h"><div><h2 id="{{ id }}-h">{{ title }}</h2><p class="xs muted" style="margin:4px 0 0">Only types of data and purposes are stored here, never personal values.</p></div>
 <button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
-<div class="panel-b"><div class="f-grid">
+<div class="panel-b">{% set wz = not r %}
+{% if wz %}<div class="wz-steps" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>{% endif %}
+<div class="f-grid">
 {% if r %}<input type="hidden" name="rid" value="{{ r.id }}">{% endif %}
+{% if wz %}<section class="wz full" data-wz="1"><div class="wz-l">Step 1 of 4 · What</div><p class="q-t">What personal data is it, and where do you collect it?</p>{% endif %}
 <div class="fld full"><span class="lbl">Type of personal data<span class="req">*</span></span>
 {% if r %}<input type="hidden" name="category" value="{{ r.category }}"><div class="fld-ro"><b>{{ r.label }}</b></div>
 {% elif choices and choices|length > 1 %}<select class="input" name="category" required aria-label="Type of personal data">{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
 {% elif cat %}<input type="hidden" name="category" value="{{ cat }}"><div class="fld-ro"><b>{% for k, label, s in options if k == cat %}{{ label }}{% endfor %}</b></div>
 {% else %}<select class="input" name="category" required aria-label="Type of personal data"><option value="">Choose…</option>{% for k, label, s in options %}<option value="{{ k }}">{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>{% endif %}</div>
+{% if wz %}<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
+<input class="input" id="{{ id }}-c" name="collected_at" maxlength="300" value="{{ where|join('; ') if where else '' }}" placeholder="e.g. Sign-up form, mobile app">
+<div class="help">Optional. Forms, apps or systems where people give it to you.</div></div></section>
+<section class="wz full" data-wz="2" hidden><div class="wz-l">Step 2 of 4 · Why</div><p class="q-t">Why do you collect it, and on what legal basis?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-p">Why you collect it (purpose)<span class="req">*</span></label>
 <input class="input" id="{{ id }}-p" name="purpose" maxlength="300" required value="{{ r.purpose if r else (purpose or '') }}" placeholder="e.g. Account sign-in and order updates">
 <div class="help">One clear purpose in plain words. DPDP s.5 and s.6(1).</div></div>
 <div class="fld full"><label for="{{ id }}-b">Legal basis<span class="req">*</span></label>
 <select class="input" id="{{ id }}-b" name="basis" required data-basis><option value="">Choose…</option>{% for b in bases %}<option{% if r and r.basis == b %} selected{% endif %}>{{ b }}</option>{% endfor %}</select>
 <div class="basis-help" data-basis-help>{{ BASIS_HELP.get(r.basis, '') if r else '' }}</div></div>
+{% if wz %}</section><section class="wz full" data-wz="3" hidden><div class="wz-l">Step 3 of 4 · How long</div><p class="q-t">How long do you keep it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-k">How long you keep it<span class="req">*</span></label>
 <input class="input" id="{{ id }}-k" name="retention" maxlength="120" required value="{{ r.retention if r else '' }}" placeholder="e.g. 3 years after the last order">
 <div class="help">Write a number and unit (days, months or years), e.g. "3 years" or "90 days", so scans can check it automatically. DPDP s.8(7).</div></div>
+{% if wz %}</section><section class="wz full" data-wz="4" hidden><div class="wz-l">Step 4 of 4 · Who receives it</div><p class="q-t">Which vendors or services receive it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-s">Shared with</label>
 <input class="input" id="{{ id }}-s" name="shared_with" maxlength="300" value="{{ r.shared_with if r else '' }}" placeholder="e.g. AWS SES, Razorpay" list="vendor-list">
-<div class="help">Vendors and services that receive it, comma-separated. Add them with their contract under <a href="/policy#processors">Policy profile → Vendors</a>.</div></div>
-<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
-<input class="input" id="{{ id }}-c" name="collected_at" maxlength="300" value="{{ r.collected_at if r else (where|join('; ') if where else '') }}" placeholder="e.g. Sign-up form, mobile app">
-<div class="help">Optional.</div></div>
+<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/policy?step=processors">Policy profile → Vendors and transfers</a>.</div></div>
+{% if wz %}</section>{% else %}<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
+<input class="input" id="{{ id }}-c" name="collected_at" maxlength="300" value="{{ r.collected_at }}" placeholder="e.g. Sign-up form, mobile app">
+<div class="help">Optional.</div></div>{% endif %}
 </div></div>
 <div class="panel-f"><span>{% if r and can('register.edit') %}<button class="btn-link danger" type="submit" form="{{ id }}-del">Remove from register</button>{% endif %}</span>
-<span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">{{ 'Save changes' if r else 'Add to register' }}</button></span></div>
+{% if r %}<span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Save changes</button></span>
+{% else %}<span style="display:flex;gap:8px"><button type="button" class="btn" data-close data-wz-back>Cancel</button><button type="button" class="btn btn-primary" data-wz-next>Next</button><button class="btn btn-primary" data-wz-done hidden>Add to register</button></span>{% endif %}</div>
 </form>
 {% if r and can('register.edit') %}<form id="{{ id }}-del" method="post" action="/register/{{ r.id }}/delete" data-confirm="Remove {{ r.label }} from the register?"></form>{% endif %}
 </dialog>
@@ -58,8 +79,7 @@
 {% set todo_n = todo|length + svc_todo|length + incomplete|length %}
 <div class="card">
 <div class="reg-head">
-<div style="max-width:720px"><h1>Data register</h1>
-<p class="muted" style="margin-top:6px">What personal data you hold, why, on what legal basis, how long you keep it and who receives it. Every scan is compared with this list. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p></div>
+<h1>Data register</h1>
 {% if can('register.edit') %}<div class="reg-actions">
 <details class="menu-d"><summary class="btn btn-sm">Import / Export ▾</summary><div class="menu-p">
 <form method="post" action="/register/import" enctype="multipart/form-data">
@@ -69,14 +89,15 @@
 </form>
 <div class="divider"></div><a class="small" href="/register/export.csv">Export the register (CSV)</a>
 </div></details>
+{% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
 <button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Add data type</button>
 </div>{% endif %}
 </div>
-<div class="kpis">
-<div class="kpi"><b>{{ rows|length }}</b><span>types declared</span></div>
-<div class="kpi {{ 'ok' if rows and not incomplete else '' }}"><b>{{ complete|length }}<small class="muted" style="font-size:13px"> of {{ rows|length }}</small></b><span>complete</span></div>
-<div class="kpi {{ 'bad' if todo else 'ok' }}"><b>{{ todo|length }}</b><span>found by scans, not declared</span></div>
-<div class="kpi {{ 'bad' if svc_todo else 'ok' }}"><b>{{ svc_todo|length }}</b><span>services not declared</span></div>
+<p class="muted" style="margin-top:6px;max-width:820px">Your record of processing: what personal data you hold, why, on what legal basis, how long you keep it and who receives it. Every scan of an organisation source is compared with this list; external checks never are. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p>
+<div class="guide" aria-label="How to complete the register">
+<a href="#todo" class="{{ 'bad' if todo or svc_todo else 'ok' }}"><span class="gn">{{ '✓' if not (todo or svc_todo) else '1' }}</span><span><b>Declare what scans found</b><span class="xs"><b class="gk">{{ todo|length }}</b> types of data and <b class="gk">{{ svc_todo|length }}</b> services found by scans, not declared</span></span></a>
+<a href="#declared" class="{{ 'bad' if incomplete else ('ok' if rows else '') }}"><span class="gn">{{ '✓' if rows and not incomplete else '2' }}</span><span><b>Complete every entry</b><span class="xs"><b class="gk">{{ complete|length }} of {{ rows|length }}</b> declared types complete (purpose, legal basis, retention)</span></span></a>
+{% if can('register.edit') %}<button type="button" data-open="p-new"><span class="gn">3</span><span><b>Add what scans cannot see</b><span class="xs">Paper forms, call centres, HR and other offline data</span></span></button>{% else %}<span></span>{% endif %}
 </div>
 </div>
 
@@ -92,15 +113,13 @@
 {% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-t{{ loop.index }}">Declare</button>{% endif %}</div>{% endfor %}
 {% for s in svc_todo %}<div class="todo"><span class="ic" aria-hidden="true">!</span>
 <div class="tx"><b>{{ s.name }}</b> <span class="small muted">receives data, not declared</span><div class="xs muted">{{ s.where|short_where }}</div></div>
-{% if can('register.edit') %}<a class="btn btn-sm" href="/policy#processors">Add vendor</a>{% endif %}</div>{% endfor %}
+{% if can('register.edit') %}<a class="btn btn-sm" href="/policy?step=processors">Add vendor</a>{% endif %}</div>{% endfor %}
 {% for r in incomplete %}<div class="todo"><span class="ic warn" aria-hidden="true">?</span>
 <div class="tx"><b>{{ r.label }}</b> <span class="small muted">missing {% set miss = [] %}{% if not r.purpose %}{% set _ = miss.append('purpose') %}{% endif %}{% if not r.basis %}{% set _ = miss.append('legal basis') %}{% endif %}{% if not r.retention %}{% set _ = miss.append('how long you keep it') %}{% endif %}{{ miss|join(', ') }}</span></div>
 {% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-r{{ r.id }}">Complete</button>{% endif %}</div>{% endfor %}
 </div></div>{% endif %}
 
-{% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
-
-<div class="card section">
+<div class="card section" id="declared">
 <div class="card-h"><h2>Declared personal data</h2>{% if rows %}<span class="small muted">Click a row to edit</span>{% endif %}</div>
 {% if rows %}<div class="table-wrap"><table class="table reg-tbl"><thead><tr><th>Data type</th><th>Purpose</th><th>Legal basis</th><th>Kept for</th><th>Shared with</th><th>Found in</th><th>Status</th></tr></thead><tbody>
 {% for r in rows %}<tr id="r-{{ r.id }}" class="{{ 'row-click' if can('register.edit') }}" {% if can('register.edit') %}data-open="p-r{{ r.id }}" tabindex="0"{% endif %}>
@@ -130,6 +149,18 @@
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && el.tagName === 'TR') open(el.dataset.open); });
   }
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+  // "Add data type" and "Declare": four short steps, each checked before the next
+  for (const d of document.querySelectorAll('dialog')) {
+    const steps = [...d.querySelectorAll('[data-wz]')]; if (!steps.length) continue;
+    let i = 0; const bars = [...d.querySelectorAll('.wz-steps span')];
+    const nx = d.querySelector('[data-wz-next]'), dn = d.querySelector('[data-wz-done]'), bk = d.querySelector('[data-wz-back]');
+    const show = () => { steps.forEach((s, k) => s.hidden = k !== i); bars.forEach((b, k) => b.classList.toggle('on', k <= i));
+      nx.hidden = i === steps.length - 1; dn.hidden = !nx.hidden; bk.textContent = i ? 'Back' : 'Cancel';
+      const f = steps[i].querySelector('input:not([type=hidden]),select'); if (f) f.focus(); };
+    nx.onclick = () => { const bad = [...steps[i].querySelectorAll('input,select')].find(x => !x.checkValidity()); if (bad) { bad.reportValidity(); return; } i++; show(); };
+    bk.onclick = e => { if (i) { e.stopImmediatePropagation(); i--; show(); } else d.close(); };
+    d.addEventListener('close', () => { i = 0; show(); });
+  }
   for (const s of document.querySelectorAll('[data-basis]')) s.onchange = () => { s.parentElement.querySelector('[data-basis-help]').textContent = help[s.value] || ''; };
   for (const f of document.querySelectorAll('form[data-confirm]')) f.onsubmit = () => confirm(f.dataset.confirm);
   const focus = {{ (focus or '')|tojson }};

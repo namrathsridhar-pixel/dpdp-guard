@@ -69,9 +69,10 @@ def test_only_source_managers_scan_as_the_organisation(env, people, monkeypatch)
     import dpdp_guard.app as app_mod
 
     monkeypatch.setattr(app_mod.POOL, "submit", lambda *a, **k: None)
-    for role, u in people.items():
+    for role, u in people.items():  # a new address each time: "Owned by our organisation" saves it as a data source
+        site = role.replace("_", "-") + ".example.in"
         r = as_user(env, u["id"]).post(
-            "/scan", data={"mode": "website", "site_url": "example.in", "scan_type": "org"}, follow_redirects=False
+            "/scan", data={"mode": "website", "site_url": site, "scan_type": "org"}, follow_redirects=False
         )
         assert (r.status_code == 303) == (role in ("admin", "engineering_manager")), role
 
