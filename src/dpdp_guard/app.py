@@ -51,8 +51,10 @@ HOST_RE = __import__("re").compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
 def allowed_db_hosts() -> set[str]:
-    """Hosts from DPDP_DB_ALLOWED_HOSTS plus those an admin allowed on the Databases page."""
-    return DB_ALLOWED_HOSTS | {h["host"] for h in storage.list_db_hosts()}
+    """Hosts from DPDP_DB_ALLOWED_HOSTS, those allowed on the Database hosts page and, for a single user on their own
+    computer, that computer. Any other server still has to be allowed once."""
+    own = {"127.0.0.1", "localhost"} if SINGLE_USER else set()
+    return DB_ALLOWED_HOSTS | own | {h["host"] for h in storage.list_db_hosts()}
 
 
 def build_db_url(kind, host, port, database, user, password) -> str:
@@ -357,9 +359,10 @@ def db_url_error(url: str) -> str | None:
     if u.query or u.drivername not in ("postgresql", "mysql", "mariadb", "postgresql+pg8000", "mysql+pymysql"):
         return "Use the database fields without connection parameters."
     if (u.host or "").lower() not in allowed:
-        return (
-            f"The host {u.host or '(none)'} is not on the allowed list. An Org admin or Security lead can allow it "
-            f"on the Databases page."
+        return f"The host {u.host or '(none)'} is not on the allowed list. " + (
+            "Allow it once with the link below the host."
+            if SINGLE_USER
+            else "An Admin or Engineer can allow it on the Database hosts page."
         )
     return None
 

@@ -24,7 +24,7 @@
 {% if can('source.manage') %}<details class="card section disclosure" id="db-setup"><summary>Set up a database connection safely (one time)</summary>
 <ol class="small" style="padding-left:18px;margin-top:10px">
 <li><b>Create a read-only user</b> for DPDP Guard. Copy the snippet for your database and replace the password and names.</li>
-<li><b>Allow the host</b> under <a href="/settings/databases">Database hosts</a>. Scans reach only hosts on that list.</li>
+{% if one_owner %}<li>A database <b>on this computer</b> needs nothing more. For one on another server, <a href="/settings/databases">allow that server once</a>.</li>{% else %}<li><b>Allow the host</b> under <a href="/settings/databases">Database hosts</a>. Scans reach only hosts on that list.</li>{% endif %}
 <li><b>Open the network path</b>: the DPDP Guard server must reach the database port (PostgreSQL 5432, MySQL 3306) over a private network or VPN. Never expose the database to the internet for a scan.</li>
 <li><b>Add the source</b> with that user and password. The password is sealed in the vault, never shown again, and used only by the scanner.</li>
 <li><b>Test the connection</b> on the source page, then run a Standard scan.</li></ol>

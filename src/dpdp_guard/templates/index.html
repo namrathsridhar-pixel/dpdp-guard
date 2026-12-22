@@ -144,7 +144,8 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
 <div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div></div>{% endif %}
 <div id="db-own">
-{% if not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
+{% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
+{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed hosts: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
 <input type="hidden" name="db_input" id="db_input" value="{{ form.db_input or 'fields' }}">
 <div id="db_fields" {% if form.db_input == 'url' %}hidden{% endif %}>
@@ -152,7 +153,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div><label for="db_kind">Type</label><select class="input" id="db_kind" name="db_kind">
 <option value="postgresql">PostgreSQL</option><option value="mysql"{% if form.db_kind == 'mysql' %} selected{% endif %}>MySQL / MariaDB</option></select>{{ fe('db_kind') }}</div>
 <div><label for="db_host">Host</label><input class="input" id="db_host" name="db_host" list="hostlist" value="{{ form.db_host or '' }}" placeholder="{{ db_hosts[0] if db_hosts else 'db.internal' }}" autocomplete="off" data-db>
-<datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist>{{ fe('db_host') }}</div>
+<datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist>{{ fe('db_host') }}{% if one_owner %}<div class="hint">On another server? <a href="/settings/databases">Allow it once</a></div>{% endif %}</div>
 <div><label for="db_port">Port <span class="faint">(optional)</span></label><input class="input" id="db_port" name="db_port" inputmode="numeric" value="{{ form.db_port or '' }}" placeholder="5432" autocomplete="off">{{ fe('db_port') }}</div>
 <div><label for="db_name">Database name</label><input class="input" id="db_name" name="db_name" value="{{ form.db_name or '' }}" placeholder="shop" autocomplete="off" data-db>{{ fe('db_name') }}</div>
 <div><label for="db_user">Read-only user</label><input class="input" id="db_user" name="db_user" value="{{ form.db_user or '' }}" placeholder="reader" autocomplete="off" data-db>{{ fe('db_user') }}</div>

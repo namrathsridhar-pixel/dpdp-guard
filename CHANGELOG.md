@@ -9,6 +9,11 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Changed
+- **Database hosts** is no longer in the menu for a single user on their own computer, and a database on that computer
+  needs no permission. Any other server must still be allowed once, with a link beside the Host field. With several
+  users the page and its rules are unchanged.
+
 ### Fixed
 - A website that could not be opened now says what happened, the most likely reason and what to do, with the browser's own
   code, instead of "Page request failed (network)" three times. The scan also asks once more before it gives up.

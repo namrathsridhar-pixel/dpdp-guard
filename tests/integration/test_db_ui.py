@@ -24,7 +24,7 @@ def client(tmp_path, monkeypatch):
 def test_database_option_shown_without_env(client):
     c, _, _ = client
     html = c.get("/").text
-    assert 'value="database"' in html and "No database hosts are allowed yet" in html
+    assert 'value="database"' in html and "No database hosts are allowed yet" not in html
 
 
 def test_allow_host_and_errors_never_echo_password(client):
