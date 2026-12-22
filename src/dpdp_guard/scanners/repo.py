@@ -396,6 +396,53 @@ def _prep_identifiers(text: str) -> str:
     return _ID_GLUE.sub(lambda m: m.group(1) + " ", text)
 
 
+# Numbers that only look like a person's identifier in code (A1, row 7). About one random 12-digit number in ten passes
+# the Aadhaar checksum, so it needs a word nearby; a 10-digit number needs a phone word.
+_AADHAAR_WORD = re.compile(r"aadhaa?r|adhaar|aadhar|\buid\b|uid_|_uid\b|uidai|आधार", re.I)
+_PHONE_WORD = re.compile(r"phone|mobile|\bmob\b|mob_|cell|contact|whatsapp|\btel\b|msisdn|\bph\b", re.I)
+_ORG_CONTACT = re.compile(
+    r"support|helpline|help_line|help_desk|helpdesk|customer_?care|\bcare\b|toll_?free|hotline|reception|enquir|"
+    r"sales|contact_?us|call_?cent|head_?office|\bhq\b|\boffice\b|company_(phone|mobile|tel)",
+    re.I,
+)
+_ARN = re.compile(r"arn:aws[\w-]*:[\w-]*:[\w-]*:$", re.I)
+# Published test card numbers (payment providers' documentation): never a real card
+TEST_CARDS = {
+    "4242424242424242", "4000056655665556", "5555555555554444", "2223003122003222", "5200828282828210",
+    "5105105105105100", "378282246310005", "371449635398431", "6011111111111117", "6011000990139424",
+    "3056930009020004", "36227206271667", "3566002020360505", "6200000000000005", "4000000000000002",
+    "4000000000009995", "4000000000000077", "4000002500003155", "4111111111111111", "4012888888881881",
+    "5431111111111111", "5123456789012346", "4005550000000001", "5267318187975449", "4012001037141112",
+    "4005519200000004", "4009348888881881", "4012000033330026", "4012000077777777", "4217651111111119",
+}  # fmt: skip
+_TEST_WORD = re.compile(r"\btest|sandbox|dummy", re.I)
+
+
+def _identifier_doubt(cat: str, val: str, text: str, context: str) -> str | None:
+    """'skip' when a match is not a person's identifier at all, a sentence when it needs review, None when it is
+    proven. text: the line; context: the line plus words that name the column (a CSV header)."""
+    pos = text.find(val)
+    before = text[max(0, pos - 80) : pos] if pos >= 0 else ""
+    digits = re.sub(r"\D", "", val)
+    if cat == "PAN" and len(val) >= 4 and val[3].upper() != "P":
+        return "skip"  # the 4th letter of a PAN says who holds it; only P is a person (C company, F firm, T trust ...)
+    if cat == "CARD" and (digits in TEST_CARDS or _TEST_WORD.search(context)):
+        return "skip"
+    if _ARN.search(before):
+        return "skip"  # a cloud account number inside an ARN
+    if cat == "PHONE":
+        if _ORG_CONTACT.search(context):
+            return "skip"  # the organisation's own support or office line, shown to customers
+        if not _PHONE_WORD.search(context):
+            return "A 10-digit number in the code with no word nearby that says it is a person's phone number."
+    if cat == "AADHAAR" and not _AADHAAR_WORD.search(context):
+        return (
+            "A 12-digit number that passes the Aadhaar check, with no word nearby that says it is an Aadhaar number. "
+            "About one random number in ten passes this check."
+        )
+    return None
+
+
 # Passwords written in code or settings (A1, decision 6a): never Failed, never kept or printed
 _PW_ASSIGN = re.compile(
     r"""(?i)(?:^|[\s{,;(])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*(["']?)([^\s"'#;,]{4,})\2"""
@@ -1218,22 +1265,30 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         if not sample:
             sentry += [{**x, "file": rel} for x in (py or {}).get("sentry", ())]
 
+    header = lines[0] if suffix in (".csv", ".tsv") and lines else ""  # a CSV header names every row's columns
+
     def identifiers(text: str, i: int, ev: dict):
-        reported, listed = in_code_line(_prep_identifiers(text), TOKEN.findall(text))
+        prepped = _prep_identifiers(text)
+        reported, listed = in_code_line(prepped, TOKEN.findall(text))
         if own_patterns and is_code:
             texts = [m.group(2) for m in STRING.finditer(text)]
             listed += [k for k, matches in own_patterns.items() if any(matches(t) for t in texts)]
         for cat in listed if not sample else ():
             values.setdefault(cat, []).append(f"{rel}:{i}")
         for cat, val in reported:
+            doubt = _identifier_doubt(cat, val, prepped, prepped + " " + header)
+            if doubt == "skip":
+                continue
             add(
                 "CODE-SEC-001",
                 {
                     **ev,
-                    "snippet": f"Validated {cat} pattern (masked)",
+                    "snippet": f"Validated {cat} pattern (masked)" if not doubt else f"Possible {cat} pattern (masked)",
                     "categories": [cat],
                     "value": mask_value(val),
+                    **({"reason": doubt} if doubt else {}),
                 },
+                confidence="Possible" if doubt else None,
             )
 
     for i, line in enumerate(lines, 1):
