@@ -153,3 +153,55 @@ def test_unchecked_guardian_table_does_not_prove_consent(tmp_path):
     )
     assert checks["DB-CHD-001"] == "Not Tested"
     assert raw["unproven"]["DB-CHD-001"]
+
+
+@pytest.mark.parametrize(
+    "name", ["candidate_id", "sentiment", "mandate_ref", "is_updated", "email_attempts", "last_login_at", "dob"]
+)
+def test_retention_needs_real_date(tmp_path, name):
+    _, checks = inspect_db(
+        tmp_path, f"create table people(email text,{name} text)", {"people": [("a@example.org", "not a date")]}
+    )
+    assert checks["DB-RET-001"] == "Needs Review"
+
+
+@pytest.mark.parametrize(
+    "created,activity,expected",
+    [
+        ("2012-01-01", None, "Needs Review"),
+        (1325376000, None, "Needs Review"),
+        (1325376000000, None, "Needs Review"),
+        ("2012-01-01", "2026-12-01", "Passed"),
+        ("2012-01-01", "", "Needs Review"),
+        ("broken", None, "Not Tested"),
+        (None, None, "Not Tested"),
+        ("2026-12-01", None, "Passed"),
+    ],
+)
+def test_retention_precedence(tmp_path, created, activity, expected):
+    from datetime import date
+
+    today = date.today().isoformat()
+    created = today if created == "2026-12-01" else created
+    activity = today if activity == "2026-12-01" else activity
+    raw, checks = inspect_db(
+        tmp_path,
+        "create table users(email text,created_at numeric,last_login_at text,updated_at text)",
+        {"users": [("a@example.org", created, activity, today)]},
+        policy={"retention_days": {"EMAIL": 365}},
+    )
+    assert checks["DB-RET-002"] == expected
+    if expected == "Not Tested":
+        assert raw["unproven"]["DB-RET-002"]
+
+
+def test_modified_time_does_not_reset_retention(tmp_path):
+    from datetime import date
+
+    _, checks = inspect_db(
+        tmp_path,
+        "create table people(email text,created_at text,updated_at text)",
+        {"people": [("a@example.org", "2012-01-01", date.today().isoformat())]},
+        policy={"retention_days": {"EMAIL": 365}},
+    )
+    assert checks["DB-RET-002"] == "Needs Review"

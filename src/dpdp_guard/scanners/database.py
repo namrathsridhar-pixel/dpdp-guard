@@ -39,7 +39,6 @@ FILE_COLUMN = re.compile(
     r"(photo|scan|image|picture|selfie|signature|kyc|document|proof|aadhaar|aadhar|passport|certificate)", re.I
 )
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
-TIME_WORDS = ("created", "updated", "modified", "timestamp", "_at", "date", "time", "expires", "retention", "deleted")
 PARENT_DECISION = re.compile(r"(?:parent(?:al)?|guardian)[_-]?consent(?:[_-]?(?:given|status|granted))?", re.I)
 AFFIRMATIVE = {"yes", "true", "1", "granted", "approved"}
 ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "masked", "digest")
@@ -80,10 +79,12 @@ AGE_COLS = (
     "last_activity_at",
     "last_active_at",
     "last_login_at",
-    "updated_at",
-    "modified_at",
     "created_at",
     "created_on",
+    "created_date",
+    "creation_date",
+    "registered_at",
+    "collected_at",
 )
 PARENT_WORDS = ("guardian", "parent", "parental")
 STATUS_COLS = ("status", "state", "delivery_status", "queue_status")
@@ -569,6 +570,44 @@ def withdrawal_sql(link, q, select="COUNT(*)"):
     return sql, params
 
 
+def _date_value(value):
+    from datetime import UTC, datetime
+
+    s = str(value).strip()
+    try:
+        if re.fullmatch(r"\d{10}|\d{13}", s):
+            return datetime.fromtimestamp(int(s) / (1000 if len(s) == 13 else 1), UTC).date()
+        return datetime.fromisoformat(s).date()
+    except (OverflowError, ValueError, OSError):
+        return None
+
+
+def _retention_expr(backend, cl, q):
+    """Use actual activity then creation. An edit timestamp can be a nightly rewrite."""
+    by_name = {c.lower(): (c, ty.upper()) for c, ty in cl}
+    parts = []
+    for name in AGE_COLS:
+        if name not in by_name:
+            continue
+        c, ty = by_name[name]
+        if backend == "sqlite":
+            parts.append(f"NULLIF(TRIM({q(c)}),'')")
+        elif ty.startswith(("DATE", "TIMESTAMP")):
+            parts.append(q(c))
+        else:
+            return None
+    if not parts:
+        return None
+    raw = parts[0] if len(parts) == 1 else f"COALESCE({', '.join(parts)})"
+    if backend != "sqlite":
+        return raw
+    return (
+        f"CASE WHEN {raw} NOT GLOB '*[^0-9]*' AND length({raw}) IN (10,13) "
+        f"THEN date(CAST({raw} AS INTEGER)/(CASE length({raw}) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') "
+        f"WHEN {raw} GLOB '????-??-??*' AND date({raw},'+0 days')=substr({raw},1,10) THEN date({raw}) END"
+    )
+
+
 def age_column(columns) -> str | None:
     """The column that holds a date of birth or age, if any."""
     low = {c.lower(): c for c, _ in columns}
@@ -621,16 +660,22 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
                 break
             cats = {clf.classify(c) for c, _ in cl} & set(days)
             col = age_column(cl)
-            if not cats or not col:
+            if not cats:
                 continue
-            keep = max(days[c] for c in cats)  # the longest declared period: never stricter than the register
-            cut = date.today() - timedelta(days=keep)
-            where = f"{q(col)} < :cut" + (f" AND typeof({q(col)}) = 'text'" if backend == "sqlite" else "")
+            expr = _retention_expr(backend, cl, q)
+            if not col or not expr:
+                out["errors"].append("Missing or unsupported retention date")
+                continue
+            keep = max(days[c] for c in cats)
             try:
-                n = count(
-                    f"SELECT COUNT(*) FROM {_fq(q, key)} WHERE {where}",
-                    {"cut": cut.isoformat() if backend == "sqlite" else cut},
-                )
+                cut = date.today() - timedelta(days=keep)
+                with eng.connect() as c:
+                    query = f"SELECT COUNT(*), COUNT(dt), COUNT(CASE WHEN dt < :cut THEN 1 END) FROM (SELECT {expr} AS dt FROM {_fq(q, key)}) age_check"
+                    total, valid, n = c.execute(
+                        text(query), {"cut": cut.isoformat() if backend == "sqlite" else cut}
+                    ).one()
+                if not total or total != valid or len({days[c] for c in cats}) > 1:
+                    out["errors"].append("Some retention dates or periods could not be resolved")
             except Exception as e:
                 out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
                 continue
@@ -834,6 +879,8 @@ def scan_database(
                 )
                 if got is None:
                     return key, None, "budget"
+                if col.lower() in AGE_COLS:
+                    got["usable_date"] = any(_date_value(v) for v in values)
                 counts[key] += got["sampled"]
                 found[col] = got
                 elsewhere = protection.place(t) != "app"
@@ -890,7 +937,6 @@ def scan_database(
             errors.append(f"Could not sample {name}: {err}")
         cl = cols.get(key, [])
         place = protection.place(t)
-        lower = [c.lower() for c, _ in cl]
         by_name = {c: clf.classify(c, t) for c, _ in cl}
         child = child_counts.get(key, {})
         young, missing = child.get("minors", 0), child.get("missing", 0)
@@ -1162,13 +1208,23 @@ def scan_database(
                     }
                 )
         # Rule: no timestamp -> retention and erasure cannot be applied
-        dob_cols = {col["name"].lower() for col in columns if col["category"] == "DOB"}
-        if not any(any(w in c for w in TIME_WORDS) for c in lower if c not in dob_cols and "birth" not in c):
+        has_date = any(
+            c.lower() in AGE_COLS
+            and (
+                ty.upper().startswith(("DATE", "TIMESTAMP"))
+                and backend != "sqlite"
+                or (found or {}).get(c, {}).get("usable_date")
+            )
+            for c, ty in cl
+        )
+        if not has_date:
             signals.append(
                 {
                     "rule_id": "DB-RET-001",
                     "evidence": {
                         **where,
+                        "weak": True,
+                        "reason": "Personal fields were found but no usable activity or creation date could be verified.",
                         "snippet": f"{name} has personal data indicators but no recognised retention timestamp",
                         "categories": sorted(
                             {col["category"] for col in columns if col["category"] and col["category"] != "ISSUED_ID"}
@@ -1214,6 +1270,8 @@ def scan_database(
                             "count": r["count"],
                             "snippet": f"{r['count']:,} rows in {tname} are older than the declared retention of "
                             f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})",
+                            "weak": True,
+                            "reason": "Confirm the purpose end date and any required retention or legal hold before deciding whether to erase these rows.",
                             "categories": r["categories"],
                         },
                     }
@@ -1302,6 +1360,20 @@ def scan_database(
         if "DB-SEC-002" not in fired and max_values:
             executed["DB-SEC-002"] = f"Inspected protection indicators in {n_tab} tables with personal data"
     unproven = {}
+    if (
+        policy.get("retention_days")
+        and (
+            not aggregates
+            or not aggregates["retention_tables"]
+            or errors
+            or any("retention" in e for e in aggregates["errors"])
+        )
+        and "DB-RET-002" not in fired
+    ):
+        executed.pop("DB-RET-002", None)
+        unproven["DB-RET-002"] = (
+            "A retention period was declared but usable dates were not available for every relevant row."
+        )
     for rid in fired:
         executed.pop(rid, None)
     if "DB-SEC-001" in fired:
@@ -1431,7 +1503,7 @@ WHY = {
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",
     "DB-SEC-003": "A log-like table holds readable personal identifiers, and logs are copied and kept widely.",
     "DB-SEC-004": "Test and development copies are seen by more people and protected less, so {what} should be masked there.",
-    "DB-RET-001": "The table has no recognised timestamp, so its personal data cannot be erased on time.",
+    "DB-RET-001": "Check how the retention period is applied when no usable date is visible.",
     "DB-RET-002": "These rows are older than the retention period declared for this data.",
     "DB-CHD-001": "Child-related data has no linked parental-consent record.",
     "DB-CON-001": "These rows were processed after the person withdrew consent.",
