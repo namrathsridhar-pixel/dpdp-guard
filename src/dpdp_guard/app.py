@@ -303,7 +303,11 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
     u = _user(request)
     return HTMLResponse(
         env.get_template(name).render(
-            user=u, can=lambda p: auth.can(u, p), auth_mode=AUTH_MODE, role_names=auth.ROLES, **ctx
+            user=u,
+            can=lambda p: auth.can(u, p),
+            auth_mode=AUTH_MODE,
+            role_names=auth.ROLES,
+            **{"request": request, **ctx},
         )
     )
 
@@ -2919,9 +2923,15 @@ def readiness_page(request: Request):
 def controls(request: Request):
     """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
     _user(request)
-    from . import coverage, criteria, rulepack
+    from . import coverage, criteria, policy, rulepack
 
     rp = rulepack.load()
+    asked: dict[str, list[dict]] = {}  # duty id -> the policy profile steps whose questions evidence it
+    for i, st in enumerate(policy.STEPS, 1):
+        for q in st["questions"]:
+            for o in q.get("ob") or []:
+                if not any(x["key"] == st["key"] for x in asked.get(o, [])):
+                    asked.setdefault(o, []).append({"key": st["key"], "title": st["title"], "n": i})
     return page(
         request,
         "controls.html",
@@ -2929,6 +2939,7 @@ def controls(request: Request):
         areas=criteria.CRITERIA,
         rules=rp["rules"],
         review=rp.get("legal_review") or {},
+        asked=asked,
     )
 
 
@@ -3203,6 +3214,8 @@ def register_template(request: Request):
 # ---------------------------------------------------------------- policy profile (brief §9)
 @app.get("/policy", response_class=HTMLResponse)
 def policy_page(request: Request):
+    """The policy profile as a guided questionnaire: a task list of steps, one step at a time, and a check of every
+    answer at the end. Each step's checks (POL-...) show its result as soon as it is saved."""
     from . import policy, register
 
     u = _need(request, "register.view")
@@ -3218,15 +3231,32 @@ def policy_page(request: Request):
         }
         for r in rows
     ]
+    checks = policy.checks(prof)
+    by_id = {c["rule_id"]: c for c in checks}
+    steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.STEPS]
+    keys = [st["key"] for st in steps]
+    want = request.query_params.get("step", "")
+    if want not in keys and want != "review":
+        want = next((st["key"] for st in steps if st["state"] == "not_started"), "review")
+    i = keys.index(want) if want in keys else len(keys)
     return page(
         request,
         "policy.html",
         P=prof,
-        checks=policy.checks(prof),
+        checks=checks,
+        by_id=by_id,
+        steps=steps,
+        step=want,
+        prev=keys[i - 1] if i > 0 else "",
+        next=keys[i + 1] if i + 1 < len(keys) else "review",
+        n=i + 1,
+        done=sum(1 for st in steps if st["state"] == "done"),
         schedule=schedule,
         history=storage.policy_history(org, 20),
         contract=policy.CONTRACT,
         yesno=policy.YESNO,
+        applies=policy.applies,
+        OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),
         demo=_demo_loaded(request),
@@ -3289,10 +3319,17 @@ async def policy_save(request: Request, section: str):
     u = _need(request, "register.edit")
     if section not in policy.SECTIONS:
         raise HTTPException(404)
+    if section == "vendor_terms":
+        raise HTTPException(404)  # saved with the vendors step
     form = await request.form()
-    value = policy.normalise(section, form)
-    storage.policy_save(section, value, u.get("name", "user"), u.get("org_id", "default"))
-    return RedirectResponse(f"/policy?saved={section}#{section}", status_code=303)
+    org, who = u.get("org_id", "default"), u.get("name", "user")
+    storage.policy_save(section, policy.normalise(section, form), who, org)
+    if section == "processors" and any(k in form for k in ("contract_safeguards", "transfers_checked")):
+        storage.policy_save("vendor_terms", policy.normalise("vendor_terms", form), who, org)
+    nxt = form.get("next") or section
+    if nxt not in policy.STEP and nxt != "review":
+        nxt = section
+    return RedirectResponse(f"/policy?step={nxt}&saved={section}", status_code=303)
 
 
 @app.post("/register/{rid}/delete")

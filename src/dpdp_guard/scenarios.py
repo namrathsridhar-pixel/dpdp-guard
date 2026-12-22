@@ -380,6 +380,61 @@ POLICY = {
 }
 
 
+# v5 questionnaire answers: the positive organisation answers every duty Yes; the negative one has the gaps a
+# compliance officer would really report (they match what its database shows: readable identifiers, overdue rows,
+# messages after withdrawal).
+_ORG = {
+    "principals": ["Customers or users", "Employees"],
+    "sector": "Online learning platform",
+    "third_schedule": "No",
+    "consent_manager": "No",
+}
+_YES = {
+    "notice": [
+        "before_consent",
+        "standalone",
+        "itemised",
+        "withdraw_link",
+        "rights_link",
+        "board",
+        "languages",
+        "earlier_consent",
+    ],
+    "consent": [
+        "affirmative",
+        "necessary_only",
+        "clear_request",
+        "easy_withdrawal",
+        "stop_on_withdrawal",
+        "legitimate_use",
+        "records",
+    ],
+    "rights": ["means_published", "access", "correction_erasure", "nomination"],
+    "security": ["encryption", "access_control", "monitoring", "continuity", "logs_one_year", "measures", "accuracy"],
+    "retention": ["erase_when_done", "processors_erase", "keep_logs"],
+    "vendor_terms": ["contract_safeguards", "transfers_checked"],
+}
+_GAPS = {  # negative scenario: anything not listed is Yes
+    "notice": {"languages": "No", "earlier_consent": "Not sure"},
+    "consent": {"easy_withdrawal": "No", "stop_on_withdrawal": "No", "records": "Not sure"},
+    "rights": {"nomination": "No"},
+    "security": {"encryption": "No", "logs_one_year": "Not sure"},
+    "retention": {"erase_when_done": "No", "processors_erase": "Not sure"},
+    "vendor_terms": {"contract_safeguards": "No", "transfers_checked": "No"},
+}
+for _name in ("positive", "negative"):
+    _p = POLICY[_name]
+    _p["organisation"] = dict(_ORG)
+    for _sec, _ids in _YES.items():
+        _p[_sec] = {q: (_GAPS.get(_sec, {}).get(q, "Yes") if _name == "negative" else "Yes") for q in _ids}
+    _p["rights"]["id_check"] = "One-time code to the registered email or phone"
+    _p["contacts"].update({"published": "Yes", "in_responses": "Yes" if _name == "positive" else "No"})
+    _p["breach"].update(
+        {"board_without_delay": "Yes", "notify_principals": "Yes" if _name == "positive" else "Not sure"}
+    )
+    _p["children"].update({"disability": "No"})
+
+
 def register_rows(scenario: str) -> list[dict]:
     return [dict(zip(_KEYS, row, strict=True)) for row in REGISTER[scenario]]
 
