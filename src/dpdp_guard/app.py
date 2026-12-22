@@ -1480,10 +1480,11 @@ def org_checks(row, report):
     count in the Compliance score (points.compute). Anything else is a public check: DPDP rules only."""
     meta = report.setdefault("meta", {})
     if own_source(row):
-        from . import policy, register
+        from . import claims, policy, register
 
         org = row.get("org_id", "default")
         profile = storage.policy_get(org)
+        report["answers"] = claims.answers(profile)
         report["register_checks"] = register.compare(
             report, storage.register_rows(org), policy.processor_names(profile), storage.custom_types(org)
         )
@@ -1491,6 +1492,7 @@ def org_checks(row, report):
         meta.pop("public_check", None)
     else:  # third-party code or a site we do not own: never this organisation's register or policy
         report["register_checks"] = []
+        report.pop("answers", None)
         meta["public_check"] = True
     return report
 

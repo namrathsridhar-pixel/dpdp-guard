@@ -927,7 +927,11 @@ def coverage_box(report: dict) -> list[dict]:
     if st.get("tables_skipped"):
         missed.append(f"{n('tables_skipped', 'table')} over the limit")
     if st.get("cells_capped"):
-        missed.append("some values: the sample limit was reached")
+        missed.append(
+            f"values in {n('tables_unsampled', 'table')}, the least likely to be personal (sample limit reached)"
+            if st.get("tables_unsampled")
+            else "some values: the sample limit was reached"
+        )
     if not st.get("complete", True):
         missed.append("tables the time limit or an error left out")
     out.append(("Not read", "; ".join(missed), "no"))

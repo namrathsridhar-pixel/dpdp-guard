@@ -104,7 +104,8 @@ def test_the_report_says_when_a_gap_was_first_seen(three):
     )
     page = client.get("/scan/d2/finding/WEB-CON-001").text
     assert 'id="seen"' in page and "found in 2 scans since" in page
-    assert 'id="seen"' in client.get("/scan/d1/finding/WEB-CON-001").text
+    first = client.get("/scan/d1").text + client.get("/scan/d1/finding/WEB-CON-001").text
+    assert "First seen" in first and "New since the scan before" not in first and "in 1 scans" not in first
 
 
 def test_the_download_has_the_same_rows_and_is_audited(three, env):
@@ -146,3 +147,15 @@ def test_a_reviewer_decision_shows_without_touching_the_record(three, env):
             r = reviewer.post("/scan/d2/decision", data=data, follow_redirects=False)
             assert r.status_code == 303, r.text
     assert line("decided") and storage.record_get(["d2"]) == kept
+
+
+def test_the_summary_sets_policy_answers_beside_the_scan(three):
+    client, storage, _ = three
+    assert 'id="sm-claims"' not in client.get("/scan/d1").text  # nothing answered yet
+    storage.policy_save("consent", {"affirmative": "Yes", "records": "Yes"}, "Asha")
+    bad, good = client.get("/scan/d1").text, client.get("/scan/d3").text
+    assert "Does not match" in bad and "Does not match" not in good
+    row = storage.get_scan("d1")
+    put(storage, "ext", row["report"], 1_760_000_000, scan_type="public")
+    ext = client.get("/scan/ext")
+    assert 'id="sm-claims"' not in ext.text

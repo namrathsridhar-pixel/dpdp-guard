@@ -105,7 +105,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
 | `DPDP_DB_ALLOWED_HOSTS` | unset | Database hosts the web app may reach (comma-separated) |
-| `DPDP_DB_MAX_TABLES` / `DPDP_DB_TIME_BUDGET` / `DPDP_DB_SAMPLE_ROWS` | `500` / `600` s / `100` | Database scan limits (installation caps; modes cannot exceed them) |
+| `DPDP_DB_MAX_TABLES` / `DPDP_DB_TIME_BUDGET` / `DPDP_DB_SAMPLE_ROWS` | `500` / `1800` s / `100` | Database scan limits (installation caps; modes cannot exceed them) |
 | `DPDP_MAX_PAGES` / `DPDP_WEB_PAGE_CAP` | `10` / dictionary | Website pages by default / at most |
 | `DPDP_WEB_PAGE_TIMEOUT` / `DPDP_WEB_TIME_BUDGET` / `DPDP_WEB_OBSERVE_MS` | dictionary | Website timing limits |
 | `DPDP_CHROMIUM_ARGS` | unset | Extra Chromium flags, separated by `\|\|` |

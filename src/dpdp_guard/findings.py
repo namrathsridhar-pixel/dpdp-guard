@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from . import criteria, rulepack
+from . import claims, criteria, rulepack
 
 KIND = {"website": "website", "code": "code", "database": "database"}
 # What each kind of scan can never see, for the "Not checked" list.
@@ -303,6 +303,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "blind": [*_unread(report), *(x for k in kinds for x in BLIND[k])],
         "advice": _advice(report),
         "found": _found(report),
+        "claims": claims.compare(report, pts),
         "policy_open": len(unanswered),
         "policy_ok": sum(map(ours, pts["passed"])),
         "kinds": kinds,

@@ -27,7 +27,8 @@ from . import jsonwalk, linkage, rowlocators, sampling
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
 MAX_TABLES = int(os.environ.get("DPDP_DB_MAX_TABLES", "500"))
-TIME_BUDGET_S = int(os.environ.get("DPDP_DB_TIME_BUDGET", "600"))
+TIME_BUDGET_S = int(os.environ.get("DPDP_DB_TIME_BUDGET", "1800"))  # the installation cap; a mode may set less
+DEFAULT_BUDGET_S = 600  # when the caller names no mode
 STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_MS = 1000
 CONCURRENCY = 2
@@ -582,6 +583,41 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
     return out
 
 
+PEOPLE_WORDS = {
+    *("user", "customer", "client", "person", "people", "member", "employee", "staff", "student", "learner", "patient"),
+    *("contact", "profile", "account", "applicant", "candidate", "beneficiary", "guardian", "parent", "child", "kyc"),
+    *("payment", "bank", "card", "order", "invoice", "lead", "subscriber", "voter", "citizen", "consent", "identity"),
+}
+FREE_TEXT = {"note", "remark", "comment", "message", "payload", "description", "info", "detail", "data", "body", "json"}
+
+
+def _named(words: set[str], name: str) -> bool:
+    """True when a name holds one of the words, alone or as a plural."""
+    return any(w in words or w.removesuffix("s") in words for w in protection._words(name))
+
+
+def _about_people(table: str) -> bool:
+    return _named(PEOPLE_WORDS, table) or protection.place(table) != "app"
+
+
+def reading_order(tables: list, cols: dict, clf) -> list:
+    """The order in which values are read, so a limit never leaves the riskiest table unread: IDs, money, health and
+    children first, then other personal data, then tables about people and logs, then free text, then the rest."""
+
+    def rank(key) -> int:
+        names = [c for c, _ in cols.get(key) or []]
+        kinds = {k for c in names if (k := clf.classify(c, key[1])) and not is_credential(c, k)}
+        if any(protection.default_tier(k) != "C" for k in kinds):
+            return 0
+        if kinds:
+            return 1
+        if _about_people(key[1]):
+            return 2
+        return 3 if any(_named(FREE_TEXT, c) for c in names) else 4
+
+    return sorted(tables, key=rank)  # a stable sort: the catalogue's own order within a group
+
+
 def scan_database(
     url: str,
     progress=lambda m: None,
@@ -628,7 +664,9 @@ def scan_database(
                 for t in insp.get_table_names(schema=s):
                     tables.append((s, t))
             skipped_tables = max(0, len(tables) - MAX_TABLES)
-            tables = tables[:MAX_TABLES]
+            if skipped_tables:  # over the limit: leave out the tables whose names say least about people
+                keep = set(sorted(tables, key=lambda k: not _about_people(k[1]))[:MAX_TABLES])
+                tables = [k for k in tables if k in keep]
             cols, keys, declared_links = {}, {}, {}
             for s, t in tables:
                 try:
@@ -655,7 +693,7 @@ def scan_database(
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
 
         counts, methods, files = {}, {}, {}
-        budget_s = min(TIME_BUDGET_S, time_budget_s) if time_budget_s else TIME_BUDGET_S
+        budget_s = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
         cells = {"used": 0, "capped": False}
 
         reserve = threading.Lock()
@@ -692,6 +730,7 @@ def scan_database(
                     files.update({(key, c): _file_types(c2, backend, _fq(q, key), q(c)) for c in blobs})
             if not text_cols:
                 return key, {}, None
+            text_cols.sort(key=lambda c: not types_by_name[c])  # personal-looking columns first if the limit cuts in
             # Reserve before SELECT, including NULLs. No second fetch outside the budget.
             nrows = min(row_cap, max_values)
             with reserve:
@@ -761,7 +800,7 @@ def scan_database(
                     hit["exact"] = n if n is not None and n >= hit["count"] else None
 
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
-            sampled = {k: (f, err) for k, f, err in ex.map(sample, tables)}
+            sampled = {k: (f, err) for k, f, err in ex.map(sample, reading_order(tables, cols, clf))}
         if max_values and not stop.is_set():
             progress("Counting matching rows")
             count_exactly()
@@ -1240,6 +1279,7 @@ def scan_database(
             "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
             "cells_capped": cells["capped"],
+            "tables_unsampled": sum(1 for _, err in sampled.values() if err == "cells"),
             "scope_hash": digest(
                 [
                     "tiers-v2",

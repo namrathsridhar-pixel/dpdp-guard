@@ -116,7 +116,7 @@ def plan(
     if "database" in kinds:
         if m["db_values"]:
             read.append(
-                "Schema, then a sample of values from columns that look personal"
+                "Schema, then a sample of values, the most personal tables first"
                 + (" (a larger sample, spread across each table)" if key == "deep" else "")
                 + ", read-only"
             )

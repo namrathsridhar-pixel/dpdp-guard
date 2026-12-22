@@ -88,7 +88,7 @@ it works.
 
 You give the type (PostgreSQL or MySQL/MariaDB), host, port, database, a **read-only** user and password, and optionally
 the **consent link** (which table records withdrawals). An Admin or Engineer allows the host once. **Schema only**
-(names and types, under a minute), **Standard** (samples columns that look personal, stops at 5 minutes), **In-depth**
+(names and types, under a minute), **Standard** (samples values, the most personal tables first, stops at 5 minutes), **In-depth**
 (samples more, stops at 30 minutes; organisation sources only).
 
 | Stage | What happens | Checks it feeds |

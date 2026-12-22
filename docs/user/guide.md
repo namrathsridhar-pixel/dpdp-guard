@@ -76,7 +76,7 @@ Under **More options**:
 |---|---|
 | Website | **Quick** (about 30 seconds) or **In-depth** (up to 50 pages, usually 1 to 2 minutes, up to 5 on a slow site) |
 | Code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
-| Database | **Schema only** (names and types, under a minute), **Standard** (samples columns that look personal, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
+| Database | **Schema only** (names and types, under a minute), **Standard** (samples values, the most personal tables first, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
 
 "What this scan can and cannot see" shows the plan before anything runs. While it runs, a live page shows the current
 step and the gaps found so far. When a time limit is reached, the report lists what was not
@@ -140,6 +140,10 @@ consent purposes, rights requests, security safeguards, protection by data type,
 vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
 DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
 Save each step on its own; **Check your answers** shows every answer and its result.
+
+**What you said, and what we found** (Summary of your own source) compares your Yes answers with the scan. *Does not match*:
+the scan has clear evidence against the answer. *To check*: a warning sign. *Supported*: the checks for it passed, which
+is not proof. Everything else is your word only, so keep a document ready. An external check never shows this.
 
 **DPDP readiness** combines the latest scan of every organisation source that is switched on with your register and
 questionnaire, area by area (each area takes the worst result). External checks never count.

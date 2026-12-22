@@ -7,6 +7,22 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Merged 2026-12-22] — What you said and what we found, and the database reading order
+
+### Fixed
+- Database scans read the most personal tables first (IDs, money, health and children, then other personal data, then
+  tables about people, logs and free text). A large database could use up its sample limit before an important table.
+  The report now says how many tables' values the limit left unread.
+- An In-depth database scan can use its full 30 minutes; an installation limit stopped it at 10.
+- Standard is described correctly: it samples every text and number column, not only those that look personal.
+- The report of a source's first scan no longer says "New since the scan before" on every gap.
+
+### Added
+- **What you said, and what we found.** The Summary of your own source sets your policy answers beside the scan: does not
+  match, to check, or supported, and how many answers no check of that scan can test. It uses the results the report
+  already has, so no gap is counted twice, and only which answers were Yes is read, never a name or an address.
+- A 20-minute client demo in docs/user/demo-script.md, rehearsed step by step.
+
 ## [Merged 2026-12-22] — The scan record (branch `feat/scan-record`)
 
 ### Added
