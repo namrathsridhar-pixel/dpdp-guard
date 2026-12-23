@@ -3,6 +3,31 @@
 The first section is the current state. Earlier handovers follow, newest first, kept as history: names and screens in
 them may have changed since (for example "Owner" is now "Administrator", "Public check" is now "External check").
 
+## Handover: files as a source (built on `feat/file-source`, not in `main` yet)
+
+The scanner (`scanners/files.py`) came first, on `feat/file-source`, and was not changed here. This branch puts it into the app.
+
+| Part | Where |
+|---|---|
+| Which folders may be read, how much may be uploaded, the files of an upload | `file_source.py`, `jobs.hold`, `/scan/files` in `app.py` |
+| Limits of each mode: those of a database | `modes.files` |
+| What was read, the words for files, the place in a file, the second look | `places_files.py`, `ui_copy.json` under `files`, `places.yaml` under `files`, `templates/_files_read.html` |
+| Tests | `tests/integration/test_files_source.py`, `test_files_screens.py`, `tests/unit/test_file_source.py`, `tests/e2e/test_files_browser.py` |
+
+Rules for the next change:
+- Inside a report a files scan stays under `inventory["database"]`, so every screen of a database works. "files" is the kind of
+  the source and of the scan row; a label that begins with `files:///` or `upload:///` says which one it was.
+- The browser never sends a path, only the key of a folder on the list, and the list is read again before every scan.
+- An upload is never written to a disk. Whoever takes it from `jobs` closes it, also after an error.
+- `places_files.overview(report)["missed"]` is the one answer to "was something not read?". No screen may say that nothing was
+  found while it is true. A new note of the scanner counts as "not read" until it is named in `HARMLESS` or `APART`, and a new
+  reason needs words in `ui_copy.json` (a test asks for them).
+- `places_files.judge` says "fixed" only when the same file and sheet were read to the end.
+
+### Decisions for the owner
+1. Which folders go on the list: `DPDP_FILE_FOLDERS`. Everyone who may add sources can then scan them.
+2. An uploaded file cannot be scanned again, because it is not kept. That is on purpose.
+
 ## Handover: the scan record, branch `feat/scan-record` (in `main` since 22 Dec 2026)
 
 `record.py` writes one entry per scan (`scan_record`, `INSERT OR IGNORE`: never changed) and works out the life of each gap

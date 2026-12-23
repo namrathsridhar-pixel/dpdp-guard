@@ -19,10 +19,19 @@ so the dates below are the dates the work landed, not release dates.
 - A saved password or token never goes to another server than the one it was saved for. To change the server, an Admin enters
   it again.
 - Names and form text can no longer start a formula in a file for a spreadsheet.
+- The library that recognises numbers wrote the words around a match to the log of the server. It writes nothing now.
 - A repository can no longer switch off the search for committed passwords with its own Gitleaks settings or a comment. What it
   asks to leave out is shown as a question.
 
 ### Added
+- **Files** as a source: choose a folder or upload files, and see the result on the screens of a database: Overview, Fix list,
+  Data map, All checks, PDF and lists. Excel (.xlsx), CSV, JSON, text and log files are read; every other file is counted by
+  its kind. The Overview says what was read, what could not be opened and what to do about it, and nothing is called clean
+  while a file was not read. A place names the file, the sheet (also a hidden one) and the column as the file writes it.
+- **Check this file again** reads one file of a folder after a fix. "Not found any more" is said only when the same file and
+  sheet were read to the end, and never when the file is gone or the data stands in another column now.
+- Only uploads, and the folders that the owner lists on the server (`DPDP_FILE_FOLDERS`), can be scanned; no page shows a
+  path. An upload (up to 100 MB, `DPDP_MAX_UPLOAD_MB`) stays in memory and is removed when the scan ends, also after an error.
 - The code scan reads PHP and C# by syntax tree (Laravel, Symfony, WordPress, ASP.NET Core, Entity Framework), finds
   passwords with special characters, and looks for passwords and keys in old versions of the files.
 - The Data map lists the columns of database views. A stored view (materialized view) is read like a table: before, readable

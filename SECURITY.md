@@ -24,4 +24,6 @@ Only the latest release and the default branch receive security fixes.
 - The website scanner refuses private, local and metadata addresses (the narrow demo-mode exemption is documented in
   `src/dpdp_guard/scanners/website.py`). `DPDP_ALLOW_PRIVATE=1` exists for tests only.
 - Database scans use a read-only session with statement and lock timeouts.
+- Uploaded files stay in memory, are never written to a disk, and are gone when the scan ends. A folder is read only when
+  the owner of the installation put it on the list, and no page shows its path.
 - Scanned code is never executed.
