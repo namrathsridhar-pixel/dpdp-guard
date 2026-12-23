@@ -6,7 +6,6 @@ import os
 import random
 
 import pytest
-
 from every_column_helpers import person_name, phone
 
 URL = os.environ.get("EVERY_COLUMN_PG_URL")
