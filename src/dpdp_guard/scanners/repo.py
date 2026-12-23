@@ -1,6 +1,7 @@
 """Repository scanner (FR-2): clone, Gitleaks, PII dictionary, pattern checks -> signals."""
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -801,7 +802,31 @@ def _git_failure(stderr):
     return "download"
 
 
-def clone(url: str, token: str | None, dest: str, timeout_s: float = 180) -> None:
+def history_for(max_files: int | None) -> int:
+    """How many commits of history a scan reads, by the mode's file limit (Quick, Standard, In-depth)."""
+    if max_files is None:
+        return HISTORY_COMMITS
+    return 50 if max_files <= 500 else 200 if max_files <= 10_000 else 1000
+
+
+def deepen(dest: str, commits: int, env: dict, timeout_s: float) -> bool:
+    """Fetch up to `commits` commits of history into a shallow clone, from the same repository. Never raises: without
+    the history the scan says that old versions could not be confirmed."""
+    if commits <= 1 or timeout_s <= 1:
+        return False
+    try:
+        p = subprocess.run(
+            ["git", "-C", dest, "fetch", "--quiet", "--no-tags", f"--deepen={commits - 1}", "origin"],
+            capture_output=True,
+            timeout=timeout_s,
+            env=env,
+        )
+        return p.returncode == 0
+    except Exception:
+        return False
+
+
+def clone(url: str, token: str | None, dest: str, timeout_s: float = 180, history: int = 0) -> None:
     """Shallow-clone a repository into dest within timeout_s; the token is used for this call only and never stored.
     Files over 1 MB are left on the server until the checkout needs them (the scan never reads them)."""
     u = urlparse(url.strip())
@@ -841,6 +866,8 @@ def clone(url: str, token: str | None, dest: str, timeout_s: float = 180) -> Non
         except subprocess.TimeoutExpired:
             raise ScanError("timeout") from None
         if not p.returncode:
+            # old versions, for passwords deleted from the files (1b): a share of what is left, never the whole scan
+            deepen(dest, history, env, min(90.0, (deadline - time.monotonic()) / 2))
             return
         code = _git_failure(p.stderr or "")
         # Retry only if Git cleaned up the failed checkout itself.
@@ -2055,17 +2082,224 @@ def scan_path(
     only: set[str] | None = None,
     name_hint: str = "",
     own_types: list | None = None,
+    history_commits: int | None = None,
+    history_seconds: float | None = None,
+    history_root: Path | None = None,
 ) -> dict:
-    """Scan a local folder and return the repository results. own_types: the organisation's own data types."""
+    """Scan a local folder and return the repository results. own_types: the organisation's own data types.
+    history_commits, history_seconds: how much of the checked-out branch's history to read for passwords and keys."""
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
     # Gitleaks runs beside the file analysis and gets the same share of the time: both stop at the deadline.
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    n = HISTORY_COMMITS if history_commits is None else max(0, history_commits)
+    wait = min(120.0, (time_budget_s or 360) / 3) if history_seconds is None else max(0.0, history_seconds)
+    with ThreadPoolExecutor(max_workers=2) as pool:
         secrets = pool.submit(run_gitleaks, root, timeout_s=min(300, time_budget_s or 300))
-        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types)
+        old = pool.submit(read_history, history_root or root, n, time.monotonic() + wait)
+        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types, old)
 
 
-def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None):
+# ---------------------------------------------------------------- passwords and keys in old versions (feat/code-gaps 1b)
+HISTORY_COMMITS = 500  # a local scan; a clone fetches what its mode allows (scan_repo)
+_HISTORY_ENV = {
+    "GIT_ALLOW_PROTOCOL": "file",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GCM_INTERACTIVE": "never",
+}  # never the network
+_HISTORY_BYTES = 64 * 1024 * 1024
+_OLD_FIX = (
+    "Deleting a password from the files does not remove it from the history: anyone with a copy can still read it. "
+    "Change it (a new password or key, and the old one switched off), then remove it from the history if you need to."
+)
+
+
+def _git_text(root: Path, *args, timeout: float) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), "-c", "core.quotepath=off", *args],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=max(0.5, timeout),
+        env={**os.environ, **_HISTORY_ENV},
+        check=True,
+    ).stdout
+
+
+def _history_gitleaks(root: Path, n: int, timeout_s: float):
+    """Gitleaks over the last n commits of the checked-out branch, redacted; None when it is missing or fails."""
+    if not shutil.which("gitleaks") or timeout_s <= 1:
+        return None
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        out = tf.name
+    try:
+        res = subprocess.run(
+            ["gitleaks", "detect", "--no-banner", "--redact", "--exit-code", "0", "-s", str(root)]
+            + ["--log-opts", f"--max-count={n} HEAD", "-r", out, "-f", "json"],
+            capture_output=True,
+            timeout=timeout_s,
+            env={**os.environ, **_HISTORY_ENV},
+        )
+        if res.returncode != 0:
+            return None
+        return json.loads(Path(out).read_text(encoding="utf-8") or "[]")
+    except Exception:
+        return None
+    finally:
+        Path(out).unlink(missing_ok=True)
+
+
+def read_history(root: Path, max_commits: int, deadline: float) -> dict:
+    """Passwords and keys that are only in old versions of the checked-out branch, read within max_commits and the
+    deadline: {state, commits_read, commits_available, shallow, limit, left_out, said, found}. state is "complete",
+    "partial", "none" (could not confirm) or "absent" (a folder without version history). Each found item gives file,
+    line, commit, date and how sure it is; line texts are compared in memory and never kept."""
+    out = {"state": "none", "commits_read": 0, "commits_available": 0, "shallow": False, "limit": max_commits}
+    out.update(left_out="", said="", found=[])
+    if not (root / ".git").exists():
+        out.update(state="absent", said="This folder has no version history, so old versions were not read.")
+        return out
+    if max_commits <= 0:
+        out["said"] = (
+            "Old versions were not read in this mode: a password deleted from the files could not be confirmed."
+        )
+        return out
+    try:
+        shallow = _git_text(root, "rev-parse", "--is-shallow-repository", timeout=10).strip() == "true"
+        total = int(_git_text(root, "rev-list", "--count", "HEAD", timeout=20).strip() or 0)
+    except Exception:
+        out["said"] = "The version history could not be read, so old versions could not be confirmed."
+        return out
+    out.update(shallow=shallow, commits_available=total)
+    if total <= 1 and shallow:
+        out["said"] = "Only the latest version was fetched, so old versions could not be read: could not confirm."
+        return out
+    n = min(total, max_commits)
+    if time.monotonic() >= deadline:
+        out["said"] = "No time was left to read old versions, so a deleted password could not be confirmed."
+        return out
+    # 1. this scan's own password rule on every line a commit added (it reads values Gitleaks cannot)
+    candidates, seen, cut = [], 0, ""
+    cmd = ["git", "-C", str(root), "-c", "core.quotepath=off", "log", f"--max-count={n}", "--format=%x01%H %cs"]
+    cmd += ["-p", "--unified=0", "--no-color", "--no-renames", "--no-ext-diff", "HEAD", "--"]
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            errors="replace",
+            env={**os.environ, **_HISTORY_ENV},
+        )
+    except OSError:
+        out["said"] = "Git could not be run, so old versions could not be confirmed."
+        return out
+    commit = date = file = None
+    lineno, size = 0, 0
+    try:
+        for raw in proc.stdout or ():
+            size += len(raw)
+            if time.monotonic() > deadline:
+                cut = "time"
+                break
+            if size > _HISTORY_BYTES:
+                cut = "size"
+                break
+            if raw.startswith("\x01"):
+                commit, _, date = raw[1:].strip().partition(" ")
+                seen += 1
+                continue
+            if raw.startswith("+++ "):
+                path = raw[4:].strip()
+                file = path[2:] if path.startswith("b/") else None
+                continue
+            if raw.startswith("@@"):
+                m = re.search(r"\+(\d+)", raw)
+                lineno = int(m.group(1)) if m else 0
+                continue
+            if raw.startswith("+") and file and commit:
+                suffix = Path(file).suffix.lower()
+                readable = suffix in SRC_EXT or suffix in DATA_EXT or Path(file).name.startswith(".env")
+                if readable and not any(part in SKIP_DIRS for part in file.split("/")):
+                    text = raw[1:].rstrip("\n")
+                    config = suffix in _CONFIG_EXT or Path(file).name.startswith(".env")
+                    kind = _password_kind(text, config)
+                    if kind:
+                        candidates.append(
+                            {"file": file, "line": lineno, "commit": commit, "date": date, "kind": kind, "text": text}
+                        )
+                lineno += 1
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+    read = n if not cut else max(0, seen - 1)  # the commit being read when the limit came is not counted
+    # 2. Gitleaks over the same commits, with the time that is left
+    leaks = _history_gitleaks(root, read, deadline - time.monotonic()) if read else None
+    for lk in leaks or ():
+        file, c = lk.get("File", ""), lk.get("Commit", "")
+        try:
+            body = _git_text(root, "show", f"{c}:{file}", timeout=max(1.0, deadline - time.monotonic())).splitlines()
+            text = body[int(lk.get("StartLine") or 1) - 1]
+        except Exception:
+            text = ""
+        candidates.insert(
+            0,
+            {
+                "file": file,
+                "line": lk.get("StartLine"),
+                "commit": c,
+                "date": (lk.get("Date") or "")[:10],
+                "kind": None,
+                "text": text,
+                "rule": lk.get("RuleID"),
+            },
+        )
+    # 3. only what is no longer in the files: a password still there is the current scan's finding
+    current: dict = {}
+    keep: dict = {}
+    for cand in candidates:
+        f = cand["file"]
+        if f not in current:
+            try:
+                current[f] = {ln.strip() for ln in (root / f).read_text(encoding="utf-8", errors="ignore").splitlines()}
+            except OSError:
+                current[f] = set()
+        line = cand.pop("text").strip()
+        if line and line in current[f]:
+            continue
+        key = (f, hashlib.sha256(line.encode()).hexdigest() if line else f"{cand['commit']}:{cand['line']}")
+        if key not in keep or (keep[key]["kind"] and cand["kind"] is None):
+            keep[key] = cand  # one per line; Gitleaks' finding first
+    out["found"] = [{**v, "commit": (v["commit"] or "")[:8]} for v in keep.values()][:100]
+    out["commits_read"] = read
+    older = total - read
+    parts = []
+    if cut == "time":
+        parts.append(f"the time limit was reached after {read} commit{'s' if read != 1 else ''}")
+    elif cut == "size":
+        parts.append(f"the size limit was reached after {read} commit{'s' if read != 1 else ''}")
+    if older > 0 and not cut:
+        parts.append(f"{older} older commit{'s' if older != 1 else ''} not read (limit {max_commits})")
+    if shallow:
+        parts.append("older commits were not fetched with this copy")
+    if leaks is None and read:
+        parts.append("Gitleaks did not read the history, so only this scan's own password rule did")
+    out["left_out"] = "; ".join(parts)
+    out["state"] = "partial" if parts else "complete"
+    if not read:
+        out["state"] = "none"
+    branch = "the checked-out branch"
+    out["said"] = (
+        f"Old versions: {read} of {total} commit{'s' if total != 1 else ''} of {branch} read"
+        + (f" ({out['left_out']})" if out["left_out"] else "")
+        + ". Other branches and tags were not read."
+        if read
+        else "Old versions could not be read in time, so a deleted password could not be confirmed."
+    )
+    return out
+
+
+def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None, old=None):
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
     meta = rp["pii"]["categories"]
@@ -2280,6 +2514,26 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 doc=is_doc(where),
             )
 
+    history = old.result() if old is not None else {"state": "absent", "said": "", "found": []}
+    for h in history["found"]:
+        f = _location(h["file"])
+        what = f"a key ({h['rule']})" if h.get("rule") else "a password"
+        add(
+            "CODE-SEC-003",
+            {
+                "file": f,
+                "line": h["line"],
+                "commit": h["commit"],
+                "date": h["date"],
+                "history": True,
+                "snippet": f"{what.capitalize()} is only in old versions of {f} (commit {h['commit']}, {h['date']}); the "
+                "files no longer hold it (value not kept). Change it.",
+                "reason": _OLD_FIX,
+            },
+            confidence=h["kind"],
+            sample=is_sample(h["file"]),
+            doc=is_doc(h["file"]),
+        )
     progress("Reviewing third-party libraries and tracking SDKs")
     # SDKs from manifests
     sdks = []
@@ -2582,7 +2836,14 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "Gitleaks completed on the working tree without a match"
             if not leaks
             else "Gitleaks found no secret outside test, sample and documentation files" + apart("CODE-SEC-003")
-        )
+        ) + (f". {history['said']}" if history.get("said") else "")
+        if history["state"] == "none":  # a clone without its history: a deleted password could still be there
+            executed.pop("CODE-SEC-003", None)
+            unproven["CODE-SEC-003"] = (
+                "The current files hold no password or key, but old versions could not be read. "
+                + history["said"]
+                + " Could not confirm."
+            )
     return {
         "executed": executed,
         "inapplicable": skipped - {"CODE-SEC-003"},
@@ -2616,6 +2877,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "files_scanned": files_scanned,
             "lines": loc,
             "has_api_routes": bool(found["routes"]),
+            "history": {k: v for k, v in history.items() if k != "found"},
             **(
                 {"more_checks": {rid: {k: x[k] for k in ("checked", "could_not_confirm")} for rid, x in asked.items()}}
                 if asked
@@ -2724,7 +2986,7 @@ def scan_repo(
         else:
             token_refused = False
             try:
-                clone(url, token, dest, timeout_s=clone_s)
+                clone(url, token, dest, timeout_s=clone_s, history=history_for(max_files))
             except ScanError as e:
                 # GitHub answers 401 to an expired, revoked or out-of-scope token even for a public repository,
                 # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
@@ -2732,7 +2994,13 @@ def scan_repo(
                     raise
                 shutil.rmtree(dest, ignore_errors=True)
                 try:
-                    clone(url, None, dest, timeout_s=max(5, clone_s - (time.monotonic() - started)))
+                    clone(
+                        url,
+                        None,
+                        dest,
+                        timeout_s=max(5, clone_s - (time.monotonic() - started)),
+                        history=history_for(max_files),
+                    )
                 except ScanError as again:
                     if again.reason == ScanError.reasons["access"]:
                         raise ScanError("token") from None
@@ -2742,7 +3010,18 @@ def scan_repo(
         progress("Reading code files")
         name = urlparse(url).path.rstrip("/").removesuffix(".git").split("/")[-1] if "://" in url else Path(url).name
         left = max(5, int(time_budget_s - (time.monotonic() - started))) if time_budget_s else None
-        result = scan_path(Path(dest), progress, max_files, left, only, name, own_types)
+        local = allow_local and os.path.isdir(url)  # the copy leaves .git out: read the original folder's history
+        result = scan_path(
+            Path(dest),
+            progress,
+            max_files,
+            left,
+            only,
+            name,
+            own_types,
+            history_commits=history_for(max_files),
+            history_root=Path(url) if local else None,
+        )
         if only is not None:
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
             result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase
