@@ -6,6 +6,7 @@ import random
 import sqlite3
 
 import pytest
+from sqlalchemy import text as sql
 
 from dpdp_guard import engine, places, scenarios
 from dpdp_guard.report import coverage_box, render_html
@@ -47,6 +48,16 @@ def spread(n, rows, values, column):
     return {int((k + 0.5) * rows / n): {column: v} for k, v in enumerate(values[:n])}
 
 
+def sample_is(monkeypatch, where):
+    """Fix which rows the random sample meets, so that a test is about the search and never about chance."""
+
+    def fetch(conn, backend, table, columns, _rows, most, _jump):
+        q = sql(f"SELECT {', '.join(columns)} FROM {table} WHERE {where} LIMIT {int(most)}")
+        return [tuple(x) for x in conn.execute(q)], "random"
+
+    monkeypatch.setattr(database.sampling, "fetch", fetch)
+
+
 AADHAAR = [scenarios.aadhaar_like(R) for _ in range(40)]
 CARD = [scenarios.card_like(R) for _ in range(40)]
 PAN = [scenarios.pan_like(R) for _ in range(40)]
@@ -64,13 +75,23 @@ PAN = [scenarios.pan_like(R) for _ in range(40)]
     ],
     ids=lambda x: x if isinstance(x, str) and "{" not in x else "",
 )
-def test_a_value_in_one_of_five_hundred_rows_is_found(tmp_path, kind, values, text):
+def test_a_value_in_one_of_five_hundred_rows_is_found(tmp_path, monkeypatch, kind, values, text):
+    sample_is(monkeypatch, "id < 250")  # the first of the twelve is in row 250
     rare = spread(12, 6000, [text.format(v) for v in values], "f_2")
     got, d = result(make(tmp_path / "a.db", 6000, {"f_1": lambda r, i: "ok", "f_2": lambda r, i: note(r)}, rare))
     assert got.get(("DB-SEC-001", "f_2")) == "Failed", (kind, got)
     assert not [v for v in values if v in json.dumps(d, default=str)]
     e = next(s["evidence"] for s in d["signals"] if s["rule_id"] == "DB-SEC-001")
     assert "every row" in e["snippet"] and "of 100 sampled" not in e["snippet"] and "every row" in e["how_much"]
+
+
+def test_two_that_the_sample_met_with_their_word_are_a_fix_and_the_text_says_sample(tmp_path, monkeypatch):
+    sample_is(monkeypatch, "id between 700 and 799 or id between 1200 and 1299")
+    rare = {750: {"f_2": f"paid with card {CARD[0]} at the shop"}, 720: {"f_2": f"card {CARD[1]} declined"}}
+    got, d = result(make(tmp_path / "w.db", 6000, {"f_1": lambda r, i: "ok", "f_2": lambda r, i: note(r)}, rare))
+    e = next(s["evidence"] for s in d["signals"] if s["rule_id"] == "DB-SEC-001")
+    assert got.get(("DB-SEC-001", "f_2")) == "Failed" and "2 of 100 sampled" in e["snippet"]
+    assert "every row" not in e["snippet"]
 
 
 def test_phone_numbers_in_a_log_that_the_sample_did_not_meet(tmp_path):
