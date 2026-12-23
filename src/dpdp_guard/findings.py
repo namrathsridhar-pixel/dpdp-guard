@@ -357,7 +357,14 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
 
 
 def _unread(report):
-    """How many pages of a website were found but not read, and why."""
+    """How many pages of a website were found but not read, and why; for a large database, what the limit left out."""
+    st = (report.get("stats") or {}).get("database") or {}
+    if st.get("cells_capped"):
+        left, rows = st.get("tables_unsampled") or 0, st.get("rows_for_each_column") or 0
+        if left:
+            return [f"The values in {_plural(left, 'table')}: this database is larger than the limit of this mode"]
+        if rows:
+            return [f"More than {rows} rows of each column: this database is large. In-depth reads more"]
     scope = ((report.get("website") or {}).get("observations") or {}).get("scope") or {}
     late = scope.get("time_cut") or 0
     over = len(scope.get("omitted") or []) - late

@@ -1012,7 +1012,7 @@ def coverage_box(report: dict) -> list[dict]:
             (
                 "How rows were chosen",
                 (how[:1].upper() + how[1:] or "No rows to read")
-                + f". Up to {st['mode_values_per_column']} values per column",
+                + f". Up to {st.get('rows_for_each_column') or st['mode_values_per_column']} values per column",
                 "yes",
             )
         )
@@ -1020,9 +1020,12 @@ def coverage_box(report: dict) -> list[dict]:
     if st.get("tables_skipped"):
         missed.append(f"{n('tables_skipped', 'table')} over the limit")
     if st.get("cells_capped"):
+        rows, promised = st.get("rows_for_each_column") or 0, st.get("mode_values_per_column") or 0
         missed.append(
             f"values in {n('tables_unsampled', 'table')}, the least likely to be personal (sample limit reached)"
             if st.get("tables_unsampled")
+            else f"more than {rows} rows of each column, so that every table could be read (sample limit)"
+            if 0 < rows < promised
             else "some values: the sample limit was reached"
         )
     if not st.get("complete", True):

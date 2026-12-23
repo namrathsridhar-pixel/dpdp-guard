@@ -21,6 +21,9 @@ so the dates below are the dates the work landed, not release dates.
   a new line to copy where it is certain to be safe, the owner from CODEOWNERS (teams only), one checklist for what the law
   expects, and which company receives which data. A company is named only when its own name is in the call.
 - A website result has the same tabs and words, by part of the site: connection, cookies and consent, forms, privacy notice.
+- Large databases: the limit on values is now shared by all columns, so every table is read. Before, 100 rows of the
+  riskiest tables used it up: of 720 columns, 256 were read. The result says how many rows were read, and nothing passes on
+  fewer rows than the mode promises.
 - Long reports open faster: the page list of the Act and Rules is read once, not for every line.
 - Owner and date for each table, kept for the next scan, and "Download as a plan (CSV)". The column list as CSV too.
 - Who can read a table: how many accounts, and whether everyone can. Account names are never kept.

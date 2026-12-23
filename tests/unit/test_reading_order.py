@@ -37,7 +37,7 @@ def test_order():
 
 
 def test_the_sample_limit_does_not_hide_the_last_table(tmp_path):
-    r = database.scan_database(_db(tmp_path / "big.db"), max_cells=modes.MODES["standard"]["db_cells"])
+    r = database.scan_database(_db(tmp_path / "big.db", 160), max_cells=modes.MODES["standard"]["db_cells"])
     assert r["stats"]["cells_capped"] and r["stats"]["tables_unsampled"] > 0
     assert any(s["rule_id"] == "DB-SEC-001" for s in r["signals"])
 

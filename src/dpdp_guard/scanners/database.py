@@ -31,6 +31,7 @@ from .repo import split_ident
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
+FEWEST_ROWS = 20  # a large database is read thinly before any part of it is left unread
 MAX_TABLES = int(os.environ.get("DPDP_DB_MAX_TABLES", "500"))
 MAX_LISTED = 5000  # tables over the limit whose columns are still listed as not checked
 TIME_BUDGET_S = int(os.environ.get("DPDP_DB_TIME_BUDGET", "1800"))  # the installation cap; a mode may set less
@@ -822,6 +823,15 @@ def scan_database(
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
 
+        # A limit on values is shared by all columns: every table is looked at before any table is read deeply. Fewer
+        # rows than the mode promises are no ground for a pass, so the limit counts as reached.
+        share = min(row_cap, max_values)
+        if max_values and max_cells is not None:
+            wide = sum(_is_read(c, ty, clf.classify(c, k[1]), backend) for k, cl in cols.items() for c, ty in cl)
+            thin = max(FEWEST_ROWS, max_cells // max(1, wide))
+            if thin < share:
+                share, cells["capped"] = thin, True
+
         children: dict = {}  # {table: what the sample shows about people under 18}
 
         def sample(key):
@@ -849,7 +859,7 @@ def scan_database(
                 return key, {}, None
             text_cols.sort(key=lambda c: not types_by_name[c])  # personal-looking columns first if the limit cuts in
             # Reserve before SELECT, including NULLs. No second fetch outside the budget.
-            nrows = min(row_cap, max_values)
+            nrows = share
             with reserve:
                 if max_cells is not None:
                     remaining = max_cells - cells["used"]
@@ -1617,6 +1627,7 @@ def scan_database(
             "binary_columns": len(files),
             "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
+            "rows_for_each_column": share if max_values else 0,
             "cells_capped": cells["capped"],
             "tables_unsampled": sum(1 for _, err in sampled.values() if err == "cells"),
             "scope_hash": digest(
