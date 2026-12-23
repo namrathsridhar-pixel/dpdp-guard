@@ -14,6 +14,7 @@ from markupsafe import Markup, escape
 
 from . import (
     __version__,
+    categories,
     criteria,
     dashboard,
     datatypes,
@@ -1293,6 +1294,13 @@ def every_column_view(report: dict) -> dict | None:
     return {
         "totals": inv.get("totals") or {},
         "not_listed": inv.get("not_listed") or [],
+        "views": [
+            {
+                **v,
+                "personal": list(dict.fromkeys(categories.label(c["category"]) for c in v["columns"] if c["category"])),
+            }
+            for v in inv.get("views") or []
+        ],
         "questions": questions,
         "tables": [
             {

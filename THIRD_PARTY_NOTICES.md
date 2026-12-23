@@ -24,6 +24,7 @@ Licences are re-checked before each release. Versions are the minimums or ranges
 | pyOpenSSL | Apache-2.0 | Encrypted line to SQL Server |
 | certifi | MPL-2.0 | List of trusted certificate authorities (used unchanged) |
 | python-oracledb | UPL-1.0 or Apache-2.0 | Oracle driver; Oracle's own client is not needed |
+| tree-sitter-php, tree-sitter-c-sharp | MIT | Reading PHP and C# code |
 | PyMongo | Apache-2.0 | MongoDB driver |
 | Authlib | BSD-3-Clause | OpenID Connect sign-in |
 | itsdangerous | BSD-3-Clause | Signed session cookie |

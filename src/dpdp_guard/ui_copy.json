@@ -387,6 +387,11 @@
    "review_hint": "Does the person need this detail in the message itself?",
    "review_reason": "Only names of fields were read; whether the message needs them is for a person."
   },
+  "DB-SEC-005": {
+   "title": "A message template carries a private detail",
+   "review_hint": "Does the person need this detail in the message itself?",
+   "review_reason": "Only the names of fields in the template were read; whether the message needs them is for a person."
+  },
   "CODE-SEC-011": {
    "title": "A queue or stream is not encrypted",
    "review_hint": "Do messages on it carry personal data?",

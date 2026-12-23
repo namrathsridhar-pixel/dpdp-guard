@@ -16,7 +16,7 @@ STATUS = {"fix": ("Fix", "✕"), "check": ("Check", "?"), "ok": ("OK", "✓"), "
 READABLE = ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004")  # the checks about values that can be read
 LEAD = [  # which check gives a place its headline when several noticed it
     *("DB-UID-001", "DB-SEC-003", "DB-SEC-001", "DB-SEC-004", "DB-CON-001", "DB-CHD-001", "DB-RET-002"),
-    *("DB-RET-001", "DB-SEC-002", "DB-INV-003"),
+    *("DB-SEC-005", "DB-RET-001", "DB-SEC-002", "DB-INV-003"),
 ]
 SEVERITY = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
 NOUN = {"database": "database", "code": "code", "website": "website", "all": "system"}
@@ -69,6 +69,8 @@ def _readable(col, table, label, rid) -> str:
     n, how = _amount(col, table)
     cats = [k for k, v in (col.get("values") or {}).items() if (v or {}).get("count")]
     kinds = [_noun(k, label) for k in cats]
+    if len(cats) == 1 and (col["values"][cats[0]] or {}).get("unsaid"):
+        kinds = [("number that may be a phone number", "numbers that may be phone numbers")]
     many = _join(k[1] for k in kinds) or "personal values"
     about = "About " if how == "estimate" else ""
     if len(kinds) > 1:
@@ -104,6 +106,8 @@ def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
         if "CREDENTIAL" in (e.get("categories") or []):
             return "We never read codes or passwords. Confirm that they are stored as a hash"
         return f"Named like {label[:1].lower() + label[1:] if label[1:2].islower() else label}. Confirm that it is protected"
+    if rid == "DB-SEC-005":
+        return f"{_count(n or 1, 'message template puts', 'message templates put')} a private detail into the message"
     if rid == "DB-UID-001":
         return "Looks like Aadhaar Virtual IDs, which nobody may store"
     if rid == "DB-INV-003":
@@ -212,6 +216,12 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
         }
     k, v = max(values.items(), key=lambda x: (x[1].get("exact") or 0, x[1]["count"]))
     read = col.get("sampled") or 0
+    if v.get("unsaid"):
+        return {
+            "level": "Not sure",
+            "text": "The numbers have the form of a mobile number, but no word beside them says so. They may also be order "
+            "or reference numbers. Someone who knows this log should look.",
+        }
     if v.get("searched"):
         many = f"{num(v.get('exact') or v['count'])} rows"
         text = f"Too rare for our sample, so the database searched every row: {many}. "
@@ -397,7 +407,8 @@ def data_map(report, places, tables) -> dict:
             if row["category"]:
                 counts[row["category"]] = counts.get(row["category"], 0) + 1
     held = [{**c, "n": counts[c["key"]]} for c in categories.every() if c["key"] in counts]
-    return {"tables": ranked, "totals": totals, "picture": places_schema.picture(ranked), "categories": held}
+    out = {"tables": ranked, "totals": totals, "picture": places_schema.picture(ranked), "categories": held}
+    return out | {"views": inv.get("views") or []}
 
 
 def _by_category(places, entries, types) -> list[dict]:
@@ -782,6 +793,8 @@ def plan_rows(screen: dict) -> list[list[str]]:
 
 def column_rows(screen: dict) -> list[list[str]]:
     """The data map as a list: every table and column once, or every kind of data in the code."""
+    from . import categories
+
     if "database" not in screen["maps"]:
         head = ["Kind of data", "Uses in the code", "Names", "Files", "Written to logs", "Saved", "Sent to"]
         return [head] + [
@@ -824,4 +837,9 @@ def column_rows(screen: dict) -> list[list[str]]:
             built = [c.get("data_type") or "", "yes" if c.get("is_key") else "", (c.get("link") or {}).get("to", "")]
             built.append(c.get("category_label") or "")
             out.append([t["name"], str(t["rows"]), c["name"], c["what"], groups[c["group"]], status, c["why"], *built])
+    why = "A view shows data of the tables. Its columns are listed by name and not read."
+    for v in screen["maps"]["database"].get("views") or []:
+        for c in v["columns"]:
+            seems = [c.get("data_type") or "", "", "", categories.label(c["category"]) if c["category"] else ""]
+            out.append([v["name"], "", c["name"], "", "View", "", why, *seems])
     return out

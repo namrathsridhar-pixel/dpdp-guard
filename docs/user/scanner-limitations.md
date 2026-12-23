@@ -46,12 +46,18 @@ is shown as **Not checked**, never counted as a pass.
 
 - **What is read:** the latest version of one branch, without running anything. Libraries, build output, minified and
   very large files are skipped; a truncated read turns "absent from the codebase" checks into Not checked.
-- **Data flows:** traced within a file for Python, JavaScript/TypeScript, Java and Go; not across services.
+- **Data flows:** traced within a file for Python, JavaScript/TypeScript, Java, Go, PHP and C#; not across services. A call
+  whose name is built while the program runs cannot be followed, and the result says so.
+- **Old versions:** passwords and keys that were deleted from the files are looked for in the last 50, 200 or 1,000 commits
+  of one branch, by mode. Other branches and tags are not read. The history is read through an own, empty Git folder, so
+  that settings in a folder from somebody else cannot start a program.
+- **What Gitleaks finds** by a name such as "key" is dropped when the value is four or more plain words, such as the web
+  address of a product. A pointer to a secret store is no password.
 - **"Control present" checks** (consent records, rights endpoints, retention jobs) look for code patterns. Finding one
   is a lead, not proof that it works.
 - **Gitleaks** must be installed for committed-secret checks; without it CODE-SEC-003 is Not checked, never Passed.
 - **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile can be missed.
-- **Personal data in logs:** Python, JavaScript, TypeScript, Java and Go are read by syntax tree; other languages use
+- **Personal data in logs:** Python, JavaScript, TypeScript, Java, Go, PHP and C# are read by syntax tree; other languages use
   patterns. An IP address or device ID in a log is not reported, because a log may hold it (Rule 6(1)(c)).
 
 ## What is detected, and how
@@ -145,6 +151,13 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   the note that the database keeps about it. The text of a note is read and never kept. A category is a label: it never
   passes or fails a check. On 170 made-up columns kept apart while building, 78% got the right one, 12% a wrong one and 10%
   none. A name that says nothing, without a note, stays "about a person".
+- **Phone numbers in logs.** Ten digits that begin with 6 to 9 are a phone number or an order number. They count as Fix only
+  when `+91` or the nearest word says so ("OTP sent to 98...", in English and ten Indian scripts); else a person decides. The
+  answer does not depend on which rows the sample meets.
+- **Views** are listed with their columns, by name only: they show data of the tables, so nothing is read or counted twice.
+  A stored view (materialized view) keeps a copy of the data and is read like a table. Who may open a view is not read.
+- **Message templates** in a table are recognised by their placeholders (`{{diagnosis}}`, `##pan##`). A private detail in one is
+  a question for a person, never a failed check. Placeholders that are only numbered (`{{1}}`, `{#var#}`) say nothing.
 - **What has no number format**, such as names, addresses and illnesses in text, is seen in the sample only. The result says
   how sure that is.
 - **Links by values** are looked for when no key and no name shows one: at least 5 different values, 95% of them found in a
