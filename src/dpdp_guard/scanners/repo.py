@@ -47,6 +47,10 @@ SRC_EXT = {
     ".yaml",
     ".properties",
     ".tf",
+    ".ini",
+    ".toml",
+    ".cfg",
+    ".config",
     ".tfvars",
     ".hcl",
     ".json",
@@ -475,7 +479,19 @@ _PW_PLACEHOLDER = re.compile(
     r"(?i)^(changeme|change[-_]?me|password\d?|passw0rd|secret|example|dummy|test(ing)?|redacted|none|null|nil|"
     r"your[-_]?password|yourpassword|mypassword|placeholder|xxx+|\*+|\.+|-+)$|example|your|placeholder|changeme"
 )
-_CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".conf", ".ini", ".toml", ".cfg", ".xml"}
+_CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".conf", ".ini", ".toml", ".cfg", ".xml", ".config"}
+# Other ways a password is written (fresh cases of feat/code-gaps): WordPress define('DB_PASSWORD', '...'), .NET
+# <add key="DbPassword" value="..."/>, and Password=... inside a connection string
+_PW_OTHER = (
+    re.compile(
+        r"""(?i)\bdefine\(\s*['"](\w*(?:password|passwd|pwd|_pass)\w*)['"]\s*,\s*(['"])((?:\\.|(?!\2).){1,200})\2"""
+    ),
+    re.compile(r"""(?i)\bkey\s*=\s*"([\w.\-:]*(?:password|passwd|pwd)[\w.\-:]*)"\s+value\s*=\s*(")([^"]{1,200})\""""),
+    re.compile(
+        r"""(?i)(?:server|data source|host|user id|uid|database|initial catalog)\s*=[^;"']*;[^"']*?"""
+        r"""\b(password|pwd)\s*=\s*()([^;"'\s]{4,200})"""
+    ),
+)
 
 
 def _password_at(line: str, config: bool) -> bool:
@@ -500,9 +516,13 @@ def _password_kind(line: str, config: bool) -> str | None:
         v = m.group(1)
         if not v.startswith(("$", "{", "%", "<")) and not _PW_PLACEHOLDER.search(v):
             kind = "Possible"
-    for m in _PW_ASSIGN.finditer(line):
-        key, quoted = m.group(1), m.group(2)
-        v = (m.group(3) if quoted else (m.group(4) or "").rstrip(",;")) or ""
+    found = [
+        (m.group(1), m.group(2), m.group(3) if m.group(2) else (m.group(4) or "").rstrip(",;"))
+        for m in _PW_ASSIGN.finditer(line)
+    ]
+    found += [(m.group(1), m.group(2) or "conn", m.group(3)) for rx in _PW_OTHER for m in rx.finditer(line)]
+    for key, quoted, v in found:
+        v = v or ""
         if len(v) < 4 or not (quoted or config) or v.startswith(("$", "{", "%", "<", "=", "(", "[")):
             continue
         if re.search(r"environ|getenv|process\.env|ENV\[|\(|\[|\{", v) or _PW_PLACEHOLDER.search(v):
@@ -1412,7 +1432,7 @@ def _more_code_checks(pf: dict) -> dict:
             if h.get("person"):
                 x["could_not_confirm"].append(name(h, r))  # the signed-in person is used, not visibly on this record
             elif personal(h, path):
-                ids = ", ".join(sorted({i for lk in found for i in lk["ids"]}))
+                ids = ", ".join(sorted({i for lk in found for i in lk["ids"] or set(lk.get("names", ())) & params}))
                 x["hits"].append(
                     {
                         "file": r["file"],

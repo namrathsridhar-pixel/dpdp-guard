@@ -33,7 +33,9 @@ THIRD_PARTY = re.compile(
     r"gtag|fbq|Sentry\.\w+|.*\.chat\.completions\.create|.*\.messages\.create|openai\.\w+|"
     r"Http\.(post|put|patch|get|send)|(guzzle|client|http)\.request|wp_(safe_)?remote_(post|get|request)|curl_setopt|"
     r".*(_?http|_?httpClient|_?client|HttpClient|_?restClient)\.(PostAsJsonAsync|PostAsync|PutAsJsonAsync|PutAsync|"
-    r"PatchAsync|SendAsync|GetAsync|GetFromJsonAsync|ExecuteAsync|Execute)|SentrySdk\.\w+|Analytics\.\w+)$"
+    r"PatchAsync|SendAsync|GetAsync|GetFromJsonAsync|ExecuteAsync|Execute)|SentrySdk\.\w+|Analytics\.\w+|"
+    r"(?i:\w*(mailchimp|sendgrid|hubspot|salesforce|zoho|freshdesk|intercom|klaviyo|brevo|sendinblue|mailgun|"
+    r"postmark|braze|clevertap|moengage|webengage|twilio|msg91|gupshup|kaleyra|textlocal)\w*(\.\w+)+))$"
 )
 STORAGE = re.compile(
     r"^((localStorage|sessionStorage|AsyncStorage)\.setItem|document\.cookie|"
@@ -371,7 +373,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             continue
         is_log = (
             LOG_METHOD.search(last) and (LOGGER.search(obj) or obj in ("System.out", "System.err", "fmt", "log"))
-        ) or callee in ("print", "println", "error_log")
+        ) or callee in ("print", "println", "error_log", "log_message")
         if WEAK.search(callee):
             first = (_first_string(src, args) or "").lower()
             if not first and args is not None and args.named_children and args.named_children[0].type == "identifier":
@@ -1423,6 +1425,13 @@ def _tree_functions(src: bytes, tree, lang: str, classify) -> dict:
         inner = body_text.strip()
         if inner.startswith("{") and inner.endswith("}"):
             inner = inner[1:-1]
+        owner = nd.parent
+        while owner is not None and owner.type not in ("class_declaration", "class"):
+            owner = owner.parent
+        if owner is not None and lang in ("php", "c_sharp", "java"):
+            body_of = owner.child_by_field_name("body")
+            stop = body_of.start_byte if body_of is not None else owner.start_byte
+            head = src[owner.start_byte : stop].decode("utf-8", "ignore") + "\n" + head  # class-level attributes
         out[nd.id] = function_facts(
             _text(src, name_node) if name_node is not None else "<anonymous>",
             nd.start_point[0] + 1,
@@ -1543,6 +1552,12 @@ def _call_route(src: bytes, node, callee: str, args, lang: str, handler_of, by_n
         h = handler_of(args)
         m = _PHP_ARRAY_HANDLER.search(text)
         ref = None
+        chain, up = "", node  # ->middleware('can:view,order') or ->can('view', 'order') decides who may open it
+        while up.parent is not None and up.parent.type == "member_call_expression":
+            up = up.parent
+            chain += " " + _text(src, up.child_by_field_name("name") or up)
+            chain += _text(src, up.child_by_field_name("arguments") or up)
+        authz = bool(re.search(r"\bcan\s*\(|['\"](can|role|permission|ability|abilities):", chain))
         if not h and m:
             ref = {"cls": (m.group(1) or m.group(3) or "").split("\\")[-1], "method": m.group(2) or m.group(4)}
         return {
@@ -1551,6 +1566,7 @@ def _call_route(src: bytes, node, callee: str, args, lang: str, handler_of, by_n
             "path": path if path.startswith("/") else "/" + path,
             "handler": h,
             "ref": ref,
+            "authz": authz,
         }
     if lang == "php" and callee == "register_rest_route":
         strings = [c for c in (args.named_children if args is not None else []) if c.type == "argument"]
