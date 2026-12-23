@@ -7,6 +7,45 @@ rule-pack version (`rulepack/VERSION`) are versioned separately; rule-pack versi
 This file was written from the Git history on 2026-12-20 and is kept up to date since. No release has been tagged yet,
 so the dates below are the dates the work landed, not release dates.
 
+## [Unreleased]
+
+## [Merged 2026-12-23] — Results you can trust (branch `test/joined-checks`)
+
+### Added
+- Six duties that were missing: s.6(2), s.7(a), Rule 8(3) erasure, Rule 15, s.16(2) and s.36 with Rule 23. Each has a question.
+  A test compares every quote with our copy of the Gazette, word for word.
+- "Could not confirm": what a scan could not read or follow is named and never passes. A mere sign, such as a field name, is
+  shown as "Not proven yet".
+- The access token for a private repository is back under the repository link.
+- "Found in the code, please confirm": consent records, rights routes, erasure jobs, encryption, audit records and age checks
+  that the code scan can point to, with file and line. Reading code shows that a control exists, not that it works, so it is
+  never "Passed"; a person looks once and records the answer.
+- Three checks (rule pack 1.14.0): using a site is taken as consent, a term takes away a right, and an Aadhaar Virtual ID is
+  stored (a UIDAI rule, not a DPDP one).
+- The data register keeps every earlier version of an entry and shows an import before it is saved.
+- History has a state of its own for a control that was found in the code: neither fixed nor open.
+- The demo's code after the fix really does what its routes say, and the closing demo keeps an answer changed on the way.
+
+### Changed
+- Texts that promised too much are corrected: a clean check says what was looked at ("We found code that looks like a consent
+  record. Check what it saves"), a "Yes" is "Stated, not proven", and the duties page shows one clear total.
+- DPDP readiness names a system only where a scan of it can test something. Your answers are shown once, as "Your answers", and
+  never prove that a duty is met. An area is not Met while a system that can test it was not checked.
+- "Exclude from future scans" is gone. One click hid every later finding of a check, new ones too. Old exclusions have ended, so
+  those findings show again.
+- A finding agreed to be wrong stops counting. It is no longer shown as passed.
+
+### Fixed
+- Code, website, database, register and policy checks no longer pass on a word, a name, a part of the data or a bare "Yes".
+  What changed for each: `docs/changes/`.
+- The accuracy figures count a planted problem that "passed" as a false pass too, not only as missed. One such case (a landline
+  number in code) was found this way and is now asked about.
+- The automatic checks on GitHub failed because a few browser tests ran on machines without a browser. They are now marked
+  as browser tests and run in the full suite only.
+- Setting "no privacy notice" aside no longer hides what the notice should say.
+- The Consent Manager duty applies from 13 May 2027. Law references for logs with personal data and for retention are corrected,
+  erasure advice keeps the one-year minimum, and children's checks name the Fourth Schedule exemptions.
+
 ## [Merged 2026-12-22] — Scans that finish, clearer failures, a simpler menu
 
 ### Changed

@@ -9,9 +9,11 @@ Nothing here reads or stores personal values: only categories, field names, page
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from . import datatypes, points
+from . import datatypes, points, rulepack
+from .declared import is_nothing, period_days
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
 WEB_CATEGORY = datatypes.WEB_CATEGORY
@@ -26,8 +28,8 @@ CHECKS = {
         "ref": ["s.5(1)", "s.6(1)", "Rule 3(b)"],
         "remediation": "Declare each type of personal data in the data register with its purpose, legal basis "
         "and retention period, or stop collecting it.",
-        "reason": "The Act requires a specified purpose for personal data and a notice that names it. "
-        "Data that nobody has declared usually has no stated purpose, notice or retention.",
+        "reason": "The Act does not ask for a register. This record helps you show that every kind of data has a purpose, "
+        "is named in the notice and is erased in time.",
     },
     "REG-002": {
         "title": "Each declared type has a purpose, a legal basis and a retention period",
@@ -35,8 +37,8 @@ CHECKS = {
         "issue": "Declared data is missing its purpose, legal basis or retention",
         "ref": ["s.5(1)(i)", "s.8(7)", "Rule 3(b)", "Rule 8"],
         "remediation": "Complete the purpose, legal basis and retention period for each row of the data register.",
-        "reason": "Purpose and legal basis decide whether processing is lawful; retention decides when data "
-        "must be erased (s.8(7), Rule 8).",
+        "reason": "This record helps you show why you may use the data and when it must be erased (s.8(7), Rule 8). "
+        "Rule 8(3) also sets a minimum: data and logs of the processing are kept for one year.",
     },
     "REG-003": {
         "title": "Every third-party service receiving data is declared",
@@ -45,8 +47,8 @@ CHECKS = {
         "ref": ["s.8(2)", "s.6(1)"],
         "remediation": "Add each analytics, advertising or processing service to 'Shared with' for the data "
         "it receives, with a processor contract, or remove the service.",
-        "reason": "Personal data may be shared with a processor only under a valid contract, and people must "
-        "be told who receives their data.",
+        "reason": "A processor may work for you only under a valid contract (s.8(2)), and a person can ask you for the "
+        "names of everyone who received their data (s.11(1)(b)). This record helps you answer.",
     },
 }
 
@@ -101,10 +103,65 @@ def _short(url):
     return url.split("?")[0].split("#")[0].replace("https://", "").replace("http://", "")
 
 
-def _declared(rows):
-    cats = {r["category"] for r in rows}
-    shared = " ".join((r.get("shared_with") or "") for r in rows).lower()
-    return cats, shared
+# ---------------------------------------------------------------- is a service declared?
+_GENERIC = {"sdk", "pixel", "tag", "insight", "api", "js", "ads", "analytics", "for", "web"}
+_COMPANY = {
+    "ltd",
+    "limited",
+    "pvt",
+    "private",
+    "inc",
+    "llc",
+    "llp",
+    "gmbh",
+    "corp",
+    "corporation",
+    "co",
+    "india",
+    "plc",
+    "the",
+}
+_NOT_NOW = re.compile(r"\b(?:not|no|never|stopped|removed|former|formerly|earlier|old|without|except|instead)\b")
+
+
+def _name(text: str) -> tuple:
+    words = (w.strip(".") for w in re.findall(r"[a-z0-9.]+", text.lower()))
+    return tuple(w for w in words if w and w not in _COMPANY)
+
+
+def names_of(service: str) -> set[tuple]:
+    """The names a service is known by: "Google Analytics (react-ga)" is also Google Analytics, GA4 and Google."""
+    inside = re.findall(r"\(([^)]*)\)", service)
+    outside = re.sub(r"\([^)]*\)", " ", service)
+    found = {_name(part) for part in [*outside.split("/"), *inside] if _name(part)}
+    known = rulepack.load()["website_v1"].get("service_names") or {}
+    for name, others in known.items():
+        if _name(name) in found:
+            found |= {_name(o) for o in others}
+    short = {n[:-1] for n in found if len(n) > 1 and n[-1] in _GENERIC} | {
+        n[:-2] for n in found if len(n) > 2 and n[-2] in _GENERIC
+    }
+    return {n for n in found | short if n and not set(n) <= _GENERIC}
+
+
+def is_declared(service: str, rows, processors=()) -> bool:
+    """True when the service is named among the recipients or the vendors. Whole names only: "Cheap Hosting" is not Heap,
+    and "we stopped using Hotjar" does not declare Hotjar."""
+    texts = [r.get("shared_with") or "" for r in rows or []] + list(processors)
+    entries = [e for t in texts for e in re.split(r"[,;|/&+\n()]| and ", t) if e.strip()]
+    known, plain = names_of(service), set(rulepack.load()["website_v1"].get("everyday_words") or [])
+    for entry in entries:
+        words = _name(entry)
+        if not words or _NOT_NOW.search(entry.lower()):
+            continue
+        for n in known:
+            if words == n:
+                return True
+            if n[0] in plain and len(n) == 1:
+                continue  # "Branch offices" is not the service Branch
+            if len(words) <= len(n) + 3 and any(words[i : i + len(n)] == n for i in range(len(words) - len(n) + 1)):
+                return True
+    return False
 
 
 def compare(report, rows, processors=(), custom=()):
@@ -125,8 +182,7 @@ def compare(report, rows, processors=(), custom=()):
         }
     )
     cats, services = observed(report)
-    declared, shared = _declared(rows)
-    shared = (shared + " " + " ".join(processors)).lower()
+    declared = {r["category"] for r in rows}
     out = []
 
     def item(rid, outcome, evidence):
@@ -148,6 +204,7 @@ def compare(report, rows, processors=(), custom=()):
 
     if cats:
         missing = [k for k in cats if not set(k.split("|")) & declared]
+        which = [k for k in cats if set(k.split("|")) & declared and not set(k.split("|")) <= declared]
         if missing:
             it = item(
                 "REG-001",
@@ -156,42 +213,45 @@ def compare(report, rows, processors=(), custom=()):
             )
             it["declare"] = [{"key": k, "label": labels.get(k, k), "focus": k.split("|")[0]} for k in missing]
             out.append(it)
+        elif which:  # a form asks for "government ID" and only PAN is declared
+            said = [
+                f"{labels.get(k, k)}: which ones? Declared: "
+                + ", ".join(sorted(labels.get(x, x) for x in set(k.split("|")) & declared))
+                + f" · {'; '.join(cats[k])}"
+                for k in which
+            ]
+            out.append(item("REG-001", "Needs Review", said))
         else:
             out.append(
                 item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats])
             )
     if rows:
-        incomplete = [r for r in rows if not (r.get("purpose") and r.get("basis") and r.get("retention"))]
+        label = lambda r: labels.get(r["category"], r["category"])
+        fields = (("purpose", "purpose"), ("legal basis", "basis"), ("retention", "retention"))
+        gaps = {r["id"] if "id" in r else i: [n for n, k in fields if is_nothing(r.get(k))] for i, r in enumerate(rows)}
+        incomplete = [(r, g) for r, g in zip(rows, gaps.values(), strict=True) if g]
+        open_ = []
+        for r in rows:
+            days = period_days(r.get("retention"))
+            if is_nothing(r.get("retention")):
+                continue
+            if not days:
+                open_.append(f"{label(r)}: '{r['retention']}' is not one number and one unit, so nobody can check it")
+            elif days < 365:
+                open_.append(
+                    f"{label(r)}: kept {r['retention']}, but Rule 8(3) asks for at least one year. Is this right?"
+                )
         if incomplete:
             out.append(
-                item(
-                    "REG-002",
-                    "Failed",
-                    [
-                        f"{labels.get(r['category'], r['category'])}: missing "
-                        + ", ".join(
-                            n
-                            for n, k in (("purpose", "purpose"), ("legal basis", "basis"), ("retention", "retention"))
-                            if not r.get(k)
-                        )
-                        for r in incomplete
-                    ],
-                )
+                item("REG-002", "Failed", [f"{label(r)}: missing {', '.join(g)}" for r, g in incomplete] + open_)
             )
+        elif open_:
+            out.append(item("REG-002", "Needs Review", open_))
         else:
-            out.append(
-                item(
-                    "REG-002",
-                    "Passed",
-                    [
-                        f"{labels.get(r['category'], r['category'])}: {r['purpose']} · "
-                        f"{r['basis']} · kept {r['retention']}"
-                        for r in rows[:8]
-                    ],
-                )
-            )
+            said = [f"{label(r)}: {r['purpose']} · {r['basis']} · kept {r['retention']}" for r in rows[:8]]
+            out.append(item("REG-002", "Passed", said))
     if services:
-        undeclared = [n for n in services if n.lower() not in shared]
+        undeclared = [n for n in services if not is_declared(n, rows, processors)]
         if undeclared:
             out.append(
                 item(
@@ -240,23 +300,34 @@ SYNONYMS = {
 }
 
 
+MAX_ROWS = 1000  # of one imported file; a longer file is refused as a whole, never cut
+_BASIS_WORDS = {  # what a record may call each basis of the Act; anything else is asked about, never converted
+    BASES[0]: ("consent", "explicit consent", "consent of the data principal", "s.6", "section 6", "s6"),
+    BASES[1]: ("legitimate use", "legitimate uses", "certain legitimate uses", "s.7", "section 7", "s7"),
+    BASES[2]: ("legal obligation", "legal obligation to disclose to the state", "s.7(d)", "section 7(d)"),
+    BASES[3]: ("employment", "employment purposes", "s.7(i)", "section 7(i)"),
+}
+
+
 def _basis(text):
-    t = (text or "").lower()
-    if not t:
-        return ""
-    for b in BASES:
-        if b.lower().split(" (")[0] in t:
-            return b
-    return "Legitimate use (s.7)" if "legitimate" in t else ("Consent (s.6)" if "consent" in t else "")
+    """The basis of the Act that a text names, or "". "Legitimate interests" is not one, and "without consent" is not
+    consent."""
+    t = re.sub(r"\s+", " ", (text or "").strip().lower())
+    for basis, words in _BASIS_WORDS.items():
+        if t == basis.lower() or t in words or any(t == f"{w} ({x})" for w in words for x in words):
+            return basis
+    return ""
 
 
 def parse_rows(table: list[list[str]], custom=()):
     """A record of processing as rows of cells (CSV or the first sheet of an .xlsx). Returns (rows, problems).
 
-    Categories are matched by key, label or common synonyms. Unknown categories and invalid legal bases are reported,
-    never guessed."""
+    A row holds only what the file says: an empty cell and a missing column are left out, so they change nothing. Unknown
+    types, bases that the Act does not have and a second row for the same type are reported, never guessed."""
     if not table:
         return [], ["The file is empty"]
+    if len(table) - 1 > MAX_ROWS:
+        return [], [f"The file has more than {MAX_ROWS:,} rows. Nothing was read. Split it into smaller files"]
     head = [str(h or "").strip().lower() for h in table[0]]
     idx = {}
     for field, names in COLUMNS.items():
@@ -270,34 +341,65 @@ def parse_rows(table: list[list[str]], custom=()):
         ]
     labels = {label.lower(): k for k, label, _ in options(custom)}
     keys = {k for k, _, _ in options(custom)}
-    out, problems = [], []
+    rows: dict[str, dict] = {}
+    problems = []
     for n, row in enumerate(table[1:], start=2):
         cell = lambda f: str(row[idx[f]] or "").strip() if f in idx and idx[f] < len(row) else ""
         raw = cell("category")
         if not raw:
+            if any(str(c or "").strip() for c in row):
+                problems.append(f"Row {n}: no type of personal data is given")
             continue
         cat = raw.upper() if raw.upper() in keys else labels.get(raw.lower()) or SYNONYMS.get(raw.lower())
         if not cat:
             problems.append(f"Row {n}: '{raw[:40]}' is not a known type of personal data")
             continue
-        basis = _basis(cell("basis"))
-        if cell("basis") and not basis:
-            problems.append(f"Row {n}: legal basis '{cell('basis')[:40]}' is not one of {', '.join(BASES)}")
+        if cat in rows:
+            problems.append(f"Row {n}: '{raw[:40]}' is in the file twice. Only the first row was read")
+            continue
+        rec = {"category": cat}
+        for field, size in FIELD_SIZE.items():
+            text = cell(field)
+            if field == "basis" and text:
+                if not _basis(text):
+                    problems.append(
+                        f"Row {n}: '{text[:40]}' is not a legal basis of the DPDP Act. Choose one: {', '.join(BASES)}"
+                    )
+                text = _basis(text)
+            if text:
+                rec[field] = text[:size]
+        rows[cat] = rec
+    return list(rows.values()), problems
+
+
+FIELD_SIZE = {"purpose": 300, "basis": 60, "retention": 120, "shared_with": 300, "collected_at": 300}
+
+
+def import_plan(found: list[dict], rows: list[dict], custom=()) -> list[dict]:
+    """What an import would do, one entry per type: {"category", "label", "state": new | changed | unchanged, "changes":
+    [(field, now, then)], "given": {...}}. Nothing is saved here."""
+    labels, have = {k: v for k, v, _ in options(custom)}, {r["category"]: r for r in rows}
+    out = []
+    for rec in found:
+        old = have.get(rec["category"]) or {}
+        given = {k: v for k, v in rec.items() if k in FIELD_SIZE}
+        changes = [(k, old.get(k) or "", v) for k, v in given.items() if (old.get(k) or "") != v]
+        state = "new" if not old else "changed" if changes else "unchanged"
         out.append(
             {
-                "category": cat,
-                "purpose": cell("purpose")[:300],
-                "basis": basis,
-                "retention": cell("retention")[:120],
-                "shared_with": cell("shared_with")[:300],
-                "collected_at": cell("collected_at")[:300],
+                "category": rec["category"],
+                "label": labels.get(rec["category"], rec["category"]),
+                "state": state,
+                "changes": changes,
+                "given": given,
             }
         )
-    return out[:200], problems[:50]
+    return out
 
 
 def read_table(filename: str, data: bytes):
-    """CSV (UTF-8, with or without BOM) or Excel .xlsx: the first sheet. Formulas are read as stored values."""
+    """CSV (UTF-8, with or without BOM) or Excel .xlsx: the first sheet, up to one row more than parse_rows accepts.
+    Formulas are read as stored values."""
     name = (filename or "").lower()
     if name.endswith(".xlsx"):
         import io
@@ -306,12 +408,12 @@ def read_table(filename: str, data: bytes):
 
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         ws = wb.worksheets[0]
-        return [list(r) for r in ws.iter_rows(values_only=True, max_row=500)]
+        return [list(r) for r in ws.iter_rows(values_only=True, max_row=MAX_ROWS + 2)]
     import csv
     import io
 
     text = data.decode("utf-8-sig", errors="replace")
-    return list(csv.reader(io.StringIO(text)))[:500]
+    return [r for r, _ in zip(csv.reader(io.StringIO(text)), range(MAX_ROWS + 2), strict=False)]
 
 
 def suggest_purposes(report) -> dict:

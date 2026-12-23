@@ -1,0 +1,210 @@
+# label: P personal, N not personal, A truly ambiguous, K key that points at a person (or a person's own row id)
+# col=gen LABEL ; fk:table.col! declared, fk:table.col not declared
+@h1 health
+patients: id=seq K; full_name=name P; phone=phone P; religion=enum:Hindu/Muslim/Sikh/Christian/Jain P; caste=enum:OBC/SC/ST/General P; food_habit=enum:veg/nonveg/egg P; occupation=enum:farmer/teacher/driver/tailor P; smoker=bool P; monthly_income=int:8000:90000 P; is_synced=bool N; row_hash=md5 N; created_at=ts A
+visits: visit_id=seq A; patient_id=fk:patients.id! K; complaint=text:complaint P; bp_systolic=int:95:180 P; ward_id=fk:wards.id! A; visited_on=date P; triage_level=enum:1/2/3 P
+wards: id=seq N; ward_title=enum:Maternity/ICU/General/Ortho N; floor=int:1:6 N; bed_count=int:4:60 N
+drug_stock: sku=code:DR#### N; generic=enum:Paracetamol/Metformin/Amoxicillin N; batch_no=code:B##### N; expires_on=date N; qty=int:0:900 N
+@h2 health
+bn_mst: bn_no=seq K; bn_nm=name P; umr=int:1:90 P; rog=enum:TB/madhumeh/dama P; dawai=enum:rifampicin/metformin P; gaanv=city P; jaati=enum:OBC/SC/ST/GEN P; pravesh_din=date P
+janch: jid=seq A; bn_no=fk:bn_mst.bn_no K; natija=enum:pos/neg P; janch_din=date P; kit_lot=code:K#### A
+kendra: kcode=code:KN### N; zila_nm=city N; bistar=int:5:80 N
+@h3 health
+encounter: enc_uid=uuid A; subj_uid=fk:subject.subj_uid K; icd10=code:A##.# P; los_days=int:1:20 P; disp_cd=enum:01/02/07 P; etl_batch=int:100:140 N
+subject: subj_uid=uuid K; birth_yr=int:1940:2015 P; sex_cd=enum:M/F P; zip3=int:400:560 P; race_cd=enum:R1/R2/R3 P; vital_flag=enum:A/D P
+icd_ref: code=code:A##.# N; descr=enum:Cholera/Typhoid/Dengue N; chapter=int:1:22 N
+@h4 health
+donors: donor_no=code:DN##### K; donor=name P; bg=enum:A+/B+/O+/AB- P; hb=dec:9:16 P; last_bled=date P; deferral_reason=enum:low_hb/tattoo/malaria P
+blood_bags: bag_no=code:BG###### A; donor_no=fk:donors.donor_no K; volume_ml=enum:350/450 A; component=enum:PRBC/FFP/PLT A; discard=bool A
+fridges: fridge_id=seq N; model=enum:Haier/Voltas N; temp_c=dec:2:6 N; serviced_on=date N
+@r1 hr
+employees: emp_id=seq K; ename=name P; grade=enum:G1/G2/G3/M1 P; ctc=int:300000:4000000 P; notice_days=enum:30/60/90 P; bench=bool P; manager_id=int:1:20 K; dept_id=fk:departments.dept_id! P; exit_reason=enum:salary/relocation/health P
+leaves: leave_id=seq A; emp_id=fk:employees.emp_id! K; kind=enum:SL/CL/ML P; from_dt=date P; to_dt=date P; reason=text:leave P
+departments: dept_id=seq N; dept_name=enum:Finance/Sales/Ops N; cost_center=code:CC### N; budget=int:100000:9000000 N
+salary_bands: band=enum:G1/G2/G3 N; min_pay=int:200000:900000 N; max_pay=int:900000:4000000 N
+@r2 hr
+EmpMaster: EmpCode=code:E##### K; EmpName=name P; MotherTongue=enum:Hindi/Tamil/Marathi P; ShirtSize=enum:S/M/L/XL P; UnionMember=bool P; PfOptOut=bool P; LastAppraisal=dec:1:5 P; RowVersion=int:1:9 N; IsDeleted=bool N
+PayrollRun: RunId=seq N; RunMonth=enum:2026-01/2026-02 N; TotalNet=int:900000:9900000 N; HeadCount=int:20:80 N
+PayLine: RunId=fk:PayrollRun.RunId A; EmpCode=fk:EmpMaster.EmpCode K; Basic=int:9000:90000 P; Hra=int:2000:30000 P; Tds=int:0:9000 P; ArrearFlag=bool P
+@r3 hr
+applicants: ref=code:AP##### K; candidate=name P; mail=email P; exp_ctc=int:300000:3000000 P; interview_score=int:1:10 P; rejected_because=text:reject P; disability=enum:none/visual/hearing P; source=enum:naukri/referral P
+job_posts: post_id=seq N; title=enum:Welder/Analyst/Nurse N; vacancies=int:1:9 N; closes_on=date N; pay_range=enum:3-5/5-8 N
+panel: ref=fk:applicants.ref K; round=int:1:4 P; verdict=enum:hire/no/hold P; remarks=text:reject P
+@l1 lending
+borrowers: cif=code:C###### K; nm=name P; pan_no=pan P; bureau=int:300:900 P; fam_size=int:1:9 P; house_type=enum:own/rent P; is_pep=bool P; spouse_occ=enum:homemaker/teacher P; last_modified=ts A
+loans: loan_no=code:LN####### P; cif=fk:borrowers.cif K; principal=int:10000:900000 P; dpd=int:0:180 P; npa=bool P; restructured=bool P; product_cd=fk:loan_products.product_cd A
+loan_products: product_cd=code:PR## N; product_nm=enum:Gold/Home/MSME N; roi=dec:7:24 N; tenor_max=int:12:240 N
+gl_entries: gl_id=seq N; gl_head=code:4#### N; debit=int:0:90000 N; credit=int:0:90000 N; posted=date N
+@l2 lending
+karzdar: k_id=seq K; naam=name P; pita=name P; zameen_bigha=dec:0:20 P; masik_aay=int:4000:40000 P; dharm=enum:hindu/muslim/sikh P; shiksha=enum:5vi/10vi/BA P
+kist: kist_id=seq A; k_id=fk:karzdar.k_id K; rakam=int:500:5000 P; baki=int:0:50000 P; din_der=int:0:90 P
+shakha: s_id=seq N; s_naam=city N; staff_sankhya=int:2:20 N
+@l3 lending
+collections_calls: call_ref=code:CL###### A; msisdn=phone P; agent=enum:ag1/ag2/ag3 K; ptp_amt=int:500:9000 P; mood=enum:angry/calm/crying P; outcome=enum:promise/refuse/noans P; dialer_node=enum:n1/n2 N
+@s1 school
+students: adm_no=code:AD#### K; student_name=name P; std=enum:3/4/5/6 P; section=enum:A/B/C P; house=enum:red/blue/green P; bus_route=enum:R1/R2/R3 P; midday_meal=bool P; allergies=enum:none/nuts/dust P; mother=name P
+marks: adm_no=fk:students.adm_no! K; subject=enum:Maths/Hindi/Science P; obtained=int:0:100 P; out_of=enum:100 A; absent=bool P
+buses: route=enum:R1/R2/R3 N; plate=code:MH##AB#### N; seats=int:20:50 N
+timetable: slot=int:1:8 N; std=enum:3/4/5/6 N; subject=enum:Maths/Hindi N; room=code:R## N
+@s2 school
+chhatra: anukramank=code:##### K; naam=name P; varg=enum:OBC/SC/GEN P; hosteler=bool P; chhatravritti=int:0:12000 P; viklang=bool P; pichla_school=enum:GPS/KV P
+hajri: anukramank=fk:chhatra.anukramank K; tareekh=date P; upasthit=bool P
+pustak: pid=seq N; kitab=enum:Godan/Gaban/Nirmala N; pratiyan=int:1:40 N; almari=code:A# N
+@s3 school
+lms_progress: uid=int:5000:5120 K; lesson_id=fk:lessons.lesson_id A; pct=int:0:100 P; attempts=int:1:9 P; last_seen=ts P; struggled=bool P
+lms_people: uid=uniq:5000 K; handle=handle P; parent_mail=email P; reading_level=int:1:9 P
+lessons: lesson_id=seq N; heading=enum:Fractions/Verbs/Magnets N; mins=int:5:40 N; published=bool N
+@t1 retail
+customers: customer_id=seq K; name=name P; email=email P; loyalty_tier=enum:gold/silver P; marital=enum:single/married P; annual_income=enum:<5L/5-10L P; churn_score=dec:0:1 P; version=int:1:5 N; updated_at=ts A
+orders: order_id=seq P; customer_id=fk:customers.customer_id! K; total=dec:99:9999 P; status=enum:paid/shipped/returned P; gift_note=text:gift P; coupon=enum:NEW10/DIWALI P; warehouse_id=fk:warehouses.warehouse_id! A
+order_lines: order_id=fk:orders.order_id! A; product_id=fk:products.product_id! P; qty=int:1:5 P; line_total=dec:99:999 P
+products: product_id=seq N; name=enum:Kettle/Lamp/Mixer/Fan N; colour=enum:red/blue N; mrp=dec:99:9999 N; weight_g=int:100:9000 N; rating=dec:1:5 N
+warehouses: warehouse_id=seq N; city=city N; capacity=int:100:9000 N; manager_phone=phone P
+@t2 retail
+tblGuest: GuestKey=seq K; Nm=name P; Cell=phone P; Anniversary=date P; SpiceLevel=enum:mild/hot P; VegOnly=bool P; Blacklisted=bool P
+tblBooking: BkKey=seq P; GuestKey=fk:tblGuest.GuestKey K; TableNo=int:1:40 A; Covers=int:1:12 P; NoShow=bool P; Occasion=enum:birthday/date/office P
+tblMenu: DishKey=seq N; Dish=enum:Thali/Dosa/Biryani N; Price=int:80:600 N; Jain=bool N; Kcal=int:100:900 N
+@t3 retail
+wishlist: device_ref=uuid K; item=enum:ring/watch/crib P; added=ts P; price_seen=int:200:9000 A
+cart_events: evt=uuid A; device_ref=fk:wishlist.device_ref K; page=enum:/ring/crib P; dwell_ms=int:100:90000 P; app_ver=enum:4.1/4.2 A
+@c1 telecom
+subscribers: msisdn=phone P; imsi=code:40410########## P; plan_id=fk:plans.plan_id A; arpu=dec:49:999 P; roaming=bool P; dnd=bool P; circle=enum:MH/DL/KA P; port_out_risk=dec:0:1 P
+cdr: cdr_id=seq A; a_party=fk:subscribers.msisdn K; b_party=phone P; secs=int:1:3600 P; cell_id=code:4041##### P; started=ts P; trunk=enum:T1/T2 A
+plans: plan_id=seq N; plan=enum:P199/P299 N; gb_day=dec:1:3 N; validity=enum:28/84 N
+towers: cell_id=code:4041##### N; lat=dec:8:35 N; lng=dec:69:95 N; height_m=int:20:60 N
+@c2 telecom
+CUST_ACCT: ACCT_NBR=code:9######## K; CUST_NM=name P; CR_CLS=enum:A/B/C P; BAL_DUE=dec:0:5000 P; DUNN_LVL=int:0:4 P; LANG_PREF=enum:EN/HI P; LST_UPD_USR=enum:SYS/BATCH A; REC_STAT=enum:A/D N
+SVC_REQ: SR_NBR=code:SR###### P; ACCT_NBR=fk:CUST_ACCT.ACCT_NBR K; SR_TYP=enum:BILL/NET/SIM P; DESCR=text:complaint2 P; SLA_HRS=enum:4/24 N
+PORT_INV: NODE_ID=code:ND#### N; PORT_NBR=int:1:48 N; ADMIN_STAT=enum:UP/DN N; VLAN=int:1:4000 N
+@g1 gov
+beneficiaries: ben_id=code:BN####### K; ben_name=name P; ration_category=enum:APL/BPL/AAY P; toilet_built=bool P; land_acres=dec:0:9 P; widow=bool P; bank_acc=code:3########## P; caste_cert=code:CC/##### P; scheme_id=fk:schemes.scheme_id! P
+schemes: scheme_id=seq N; scheme=enum:Pension/Housing/Ujjwala N; outlay=int:100000:99000000 N; fy=enum:2025-26/2026-27 N
+payouts: pay_id=seq P; ben_id=fk:beneficiaries.ben_id! K; instalment=int:1:4 P; amt=int:500:12000 P; utr=code:UTR######### P; failed=bool P
+districts: d_code=int:1:700 N; d_name=city N; blocks=int:2:20 N; lgd=code:##### N
+@g2 gov
+voter_roll: part_no=int:1:300 P; sl_no=seq A; epic=code:ABC####### P; elector=name P; rel_name=name P; rel_type=enum:F/H/M P; makan=code:##/# P; ling=enum:M/F P; ayu=int:18:95 P
+booths: part_no=int:1:300 N; booth=enum:School/Panchayat N; ramp=bool N
+@g3 gov
+grievance: regn=code:GRV/2026/##### P; applicant=name P; mob=phone P; subject_line=text:griev P; against_officer=name P; ministry=enum:Rail/Post P; closed=bool P; days_open=int:1:200 P
+officers: off_id=seq K; off_name=name P; posting=city P; vigilance_case=bool P
+holidays: hdate=date N; label=enum:Diwali/Holi/Eid N; gazetted=bool N
+@y1 legacy
+T001: FLD_01=seq K; FLD_02=name P; FLD_03=phone P; FLD_04=enum:H/M/S/C P; FLD_05=int:5000:90000 P; FLD_06=enum:1/2/3 P; FLD_07=aadhaar P; FLD_08=enum:Y/N P
+T002: FLD_01=seq A; FLD_02=fk:T001.FLD_01 K; FLD_03=dec:10:9000 P; FLD_04=date P; FLD_05=enum:C/D P
+T003: FLD_01=code:M#### N; FLD_02=enum:BOLT/NUT/GEAR N; FLD_03=dec:1:90 N; FLD_04=int:0:900 N
+@y2 legacy
+XCUSTF: XCNO=code:0##### K; XCNM=nameup P; XCA1=addr P; XCRC=enum:1/2/3/4 P; XCBL=dec:0:9999 P; XCTX=enum:Y/N P; XCFL=enum:*/- A
+XORDF: XONO=code:7###### P; XCNO=fk:XCUSTF.XCNO K; XODT=int:20250101:20251231 P; XOAM=dec:10:9999 P
+XITMF: XINO=code:I#### N; XIDS=enum:PIPE/VALVE N; XIPR=dec:10:900 N; XIBN=code:B## N
+@y3 legacy
+MSTR_A: C1=code:K###### K; C2=enum:M/F P; C3=date P; C4=int:1:9 P; C5=enum:S/M/W P; C6=email P
+TXN_B: C1=fk:MSTR_A.C1 K; C2=dec:1:5000 P; C3=ts P; C4=enum:POS/ATM/UPI P; C5=enum:01/02 A
+REF_C: C1=enum:POS/ATM/UPI N; C2=enum:Point/Machine N; C3=int:1:9 N
+@e1 eav
+customer_attr: entity_id=int:1:60 K; attr=enum:religion/diet/income_band/shoe_size P; val=enum:Hindu/veg/5-10L/9 P; updated_at=ts A
+customer_entity: entity_id=seq K; email=email P; group_id=int:1:4 P; store_id=int:1:3 A
+product_attr: entity_id=int:1:60 N; attr=enum:colour/size/fabric N; val=enum:red/XL/cotton N
+@e2 eav
+user_meta: umeta_id=seq A; user_id=int:1:90 K; meta_key=enum:nickname/caste/blood/gotra P; meta_value=enum:raju/OBC/B+/Kashyap P
+users: ID=seq K; user_login=handle P; user_pass=md5 P; user_status=int:0:1 P
+site_options: option_id=seq N; option_name=enum:siteurl/theme/cron N; option_value=enum:x/blue/1 N; autoload=bool N
+@e3 eav
+form_answers: resp=int:1:60 K; q_no=int:1:9 A; answer=text:answers P
+form_questions: q_no=seq N; wording=enum:Age?/Name?/Salary? N; mandatory=bool N
+form_resp: resp=seq K; submitter=email P; ip=ip P; took_secs=int:10:900 P
+@j1 json
+events: event_id=uuid A; payload=json:person P; received=ts A; schema_ver=enum:1/2 N
+device_state: thing=code:TH#### N; payload=json:machine N; received=ts N
+@j2 json
+leads: lead_id=seq K; doc=json:lead P; score=int:0:100 P; stage=enum:new/won/lost P; owner_id=int:1:9 K
+app_config: k=enum:theme/limits/smtp N; doc=json:config N
+@w1 wide
+member_master: member_id=seq K; first_name=name P; dob=date P; height_cm=int:140:195 P; weight_kg=int:40:110 P; goal=enum:loss/gain P; injuries=enum:knee/back/none P; period_tracking=bool P; sleep_hrs=dec:4:9 P; trainer_gender_pref=enum:F/M/any P; referral_code=code:RF#### P; locker=code:L## P; freeze_until=date P; pt_sessions=int:0:40 P; mood_index=int:1:10 P; photo_url=url:photo P; nps=int:0:10 P; crm_sync_id=uuid N; etl_loaded_at=ts N; shard=int:1:4 N
+@w2 wide
+policyholders: policy_no=code:PL####### P; insured=name P; nominee_rel=enum:wife/son P; sum_assured=int:100000:9900000 P; tobacco=bool P; alcohol=enum:never/social P; hazardous_job=bool P; family_history=enum:cancer/heart/none P; prior_claims=int:0:4 P; premium_mode=enum:M/Q/Y P; lapse_risk=dec:0:1 P; medical_done=bool P; uw_class=enum:STD/SUB P; loading_pct=int:0:50 P; agent_code=code:AG### K; checksum=md5 N; batch_id=int:1:9 N; is_test=bool N
+plan_rates: plan=code:P## N; age_from=int:18:60 N; age_to=int:19:65 N; gender=enum:M/F N; rate=dec:1:30 N
+@w3 wide
+matrimony_profiles: pid=code:MT##### K; display=name P; gotra=enum:Kashyap/Bharadwaj P; manglik=bool P; complexion=enum:fair/wheatish P; drinks=bool P; siblings=int:0:5 P; native=city P; star=enum:Ashwini/Rohini P; income_slab=enum:A/B/C P; divorced=bool P; boosted=bool P; view_count=int:0:900 P; search_rank=int:1:900 A
+success_stories: sid=seq N; headline=enum:Joy/Together N; body=text:story A; likes=int:0:900 N
+@n1 nofk
+riders: rider_no=code:RD#### K; rname=name P; bike=code:MH##AB#### P; cancel_rate=dec:0:1 P; helmet_ok=bool P
+trips: trip=code:TP###### P; rider_no=fk:riders.rider_no K; fare=int:30:900 P; drop_lat=dec:18:19 P; drop_lng=dec:72:73 P; tip=int:0:90 P
+fuel_rates: on_date=date N; city=city N; petrol=dec:90:110 N
+@n2 nofk
+tenants: flat=code:F-### K; occupant=name P; pets=bool P; deposit=int:10000:90000 P; police_verif=bool P; foreign_national=bool P
+dues: flat=fk:tenants.flat K; month=enum:Jan/Feb P; owed=int:0:9000 P
+visitors_log: at=ts P; visitor=name P; to_flat=fk:tenants.flat K; purpose=enum:maid/guest/courier P; vehicle=code:DL##CD#### P
+lifts: lift=enum:L1/L2 N; make=enum:Otis/Kone N; amc_till=date N
+@n3 nofk
+sessions: sid=uuid A; who=int:1:80 K; ua=enum:Chrome/Safari P; ip4=ip P; geo=city P; ended=ts P
+accounts: who=seq K; login=email P; mfa=bool P; plan_tier=enum:free/pro A; locked=bool P
+feature_flags: flag=enum:dark/beta N; enabled=bool N; rollout=int:0:100 N; created_by=enum:asha/ravi K
+@n4 nofk
+temple_devotees: token=code:TK##### P; bhakt=name P; seva=enum:abhishek/archana P; nakshatra=enum:Rohini/Ashwini P; daan=int:11:5001 P; vip=bool P
+seva_list: seva=enum:abhishek/archana N; dakshina=int:51:2100 N; duration=int:10:90 N
+@z1 nonperson
+products: id=seq N; name=enum:Lamp/Chair/Desk N; category=enum:General/Office N; size=enum:S/M/L N; brand=enum:Prestige/Raymond N; phone_compatible=bool N; age_group=enum:3+/12+ N
+inventory: product_id=fk:products.id! N; bin=code:B### N; on_hand=int:0:900 N; reorder=int:1:90 N
+suppliers: id=seq N; company=company N; gstin=code:27AABC#####F1Z5 A; credit_days=enum:30/60 N; contact_person=name P; contact_mobile=phone P; rating=int:1:5 N
+@z2 nonperson
+countries: iso=enum:IN/US/NP N; name=enum:India/USA/Nepal N; population=int:100000:900000000 N; currency=enum:INR/USD N
+states: st=enum:MH/KA N; name=enum:Maharashtra/Karnataka N; capital=city N; language=enum:Marathi/Kannada N
+pincodes: pincode=int:110001:855999 N; office=city N; lat=dec:8:35 N; lng=dec:69:95 N
+@z3 nonperson
+app_logs: id=seq N; level=enum:INFO/WARN N; logger=enum:db/web N; message=text:syslog N; host=ip N; ts=ts N
+error_logs: id=seq N; message=text:maillog P; trace=md5 N; ts=ts N
+jobs: job=enum:backup/reindex N; last_run=ts N; exit_code=int:0:2 N; owner=enum:platform/data N
+@z4 nonperson
+ledger: entry=seq N; account=code:4#### N; party=company N; dr=dec:0:99999 N; cr=dec:0:99999 N; narration=text:ledger N; fy=enum:25-26 N
+trial_balance: account=code:4#### N; opening=dec:0:9999 N; closing=dec:0:9999 N
+fx: pair=enum:USDINR/EURINR N; rate=dec:70:100 N; asof=date N
+@z5 nonperson
+servers: host_name=code:srv-### N; ip=ip N; mac=mac N; serial=code:SN######## N; rack=code:R## N; os=enum:deb12/win22 N; owner_team=enum:infra/web N; patched=bool N
+deployments: dep_id=uuid N; service=enum:api/web N; git_sha=md5 N; deployed_by=email P; at=ts N; duration_s=int:10:900 N
+@z6 nonperson
+weather: station=fk:stations.station N; rec_at=ts N; temp=dec:5:45 N; rh=int:10:99 N; wind=dec:0:20 N
+stations: station=code:ST### N; name=city N; elevation=int:1:2000 N; status=enum:up/down N
+@z7 nonperson
+movies: id=seq N; title=enum:Sholay/Lagaan N; director=name P; year=int:1950:2025 N; genre=enum:drama/war N; rating=dec:1:10 N
+genres: genre=enum:drama/war N; label=enum:Drama/War N; members=int:1:900 N
+@z8 nonperson
+machine_readings: rid=seq N; machine=fk:machines.machine! N; vib=dec:0:9 N; rpm=int:100:3000 N; status=enum:ok/alarm N; at=ts N
+machines: machine=code:MC### N; model=enum:XJ/KT N; health=enum:good/worn N; age=int:0:20 N; blood_line=enum:A/B N
+@z9 nonperson
+menu_items: id=seq N; parent_id=int:1:20 N; child_count=int:0:9 N; label=enum:Home/About N; icon=enum:i1/i2 N; sort=int:1:90 N
+translations: key=enum:hello/bye N; lang=enum:hi/ta N; text=enum:namaste/vanakkam N
+patients_import_config: id=seq N; column_name=enum:dob/name N; required=bool N; mapped_to=enum:dob/full_name N
+@m1 mixed
+clubs: id=seq N; club=enum:Chess/Yoga N; room=code:R## N; president=name P; fee=int:0:900 N
+club_people: club_id=fk:clubs.id! P; person=name P; role=enum:member/captain P; tshirt=enum:S/M P; paid=bool P
+survey_agg: district=city N; respondents=int:100:900 N; pct_female=dec:40:60 N; avg_income=int:9000:40000 N
+@m2 mixed
+farmers: fid=code:FM##### K; farmer=name P; crop=enum:wheat/rice P; acres=dec:0:20 P; kcc_limit=int:0:300000 P; well=bool P; suicide_risk=enum:low/high P
+mandi_rates: mandi=city N; crop=enum:wheat/rice N; modal=int:1500:4000 N; day=date N
+soil_tests: test_no=code:SL#### A; fid=fk:farmers.fid K; ph=dec:5:9 P; nitrogen=int:100:400 P; lab=enum:L1/L2 A
+@m3 mixed
+prisoners: inmate_no=code:PR##### K; alias=handle P; offence=enum:theft/fraud P; gang=enum:none/G1 P; parole=bool P; cell_block=enum:A/B P
+cells: block=enum:A/B N; capacity=int:10:90 N; cctv=bool N
+visits: inmate_no=fk:prisoners.inmate_no K; vname=name P; relation=enum:wife/lawyer P; mins=int:5:60 P
+@m4 mixed
+ngo_cases: case_ref=code:CS##### P; survivor_alias=handle P; abuse_type=enum:dv/traffic P; shelter=enum:S1/S2 P; hiv=enum:pos/neg/unk P; risk=enum:hi/lo P; followup=date P
+shelters: shelter=enum:S1/S2 N; beds=int:5:50 N; city=city N
+grants: grant=code:GR### N; donor_org=company N; amount=int:10000:9900000 N; purpose=enum:relief/legal N
+@m5 mixed
+agents: agent_code=code:AG### K; agent_nm=name P; commission_pct=dec:1:9 P; licence_till=date P; persistency=dec:0:1 P
+targets: agent_code=fk:agents.agent_code K; quarter=enum:Q1/Q2 P; target=int:10:90 P; achieved=int:0:99 P
+branches: br=code:BR## N; city=city N; ifsc=code:HDFC0###### N; opened=date N
+@m6 mixed
+driver_scores: drv=fk:drivers.drv K; harsh_brake=int:0:20 P; overspeed=int:0:20 P; drowsy=int:0:9 P; wk=int:1:52 P
+drivers: drv=code:DV#### K; dl_no=code:MH##2015####### P; nm=name P; eyesight=enum:ok/specs P; night_shift=bool P
+trucks: truck=code:MH##TC#### N; tonnage=int:5:40 N; fc_till=date N; odo=int:1000:900000 N
+@m7 mixed
+chat_msgs: m_id=seq A; from_u=int:1:50 K; to_u=int:1:50 K; body=text:chat P; seen=bool P; at=ts P
+chat_u: u=seq K; nick=handle P; bio=text:bio P; muted=bool P
+stickers: s=seq N; pack=enum:cats/dogs N; bytes=int:1000:90000 N
+@m8 mixed
+kyc_queue: item=uuid A; applicant_ref=code:AP##### K; doc_kind=enum:pan/passport P; face_match=dec:0:1 P; liveness=dec:0:1 P; decision=enum:ok/reject P; reviewer=enum:r1/r2 K
+kyc_rules: rule=code:R## N; threshold=dec:0:1 N; active=bool N
+@m9 mixed
+samuh_sadasya: sno=seq K; sadasya=name P; bachat=int:50:2000 P; karz_baki=int:0:20000 P; angutha=enum:haan/nahi P; bpl=bool P; pati_ka_kaam=enum:kheti/mazdoori P
+baithak: tithi=date N; sthan=city N; vishay=enum:bachat/karz N; upasthiti=int:5:20 N

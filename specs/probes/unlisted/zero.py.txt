@@ -1,0 +1,17 @@
+"""Untrained use of the word vectors: is the table's own noun closer to person words or to thing words?"""
+import numpy as np, model, invert
+from sklearn.metrics import roc_auc_score
+model.vec(["x"]); voc=model._n.vocab
+def v(w): x=voc[w].vector; n=np.linalg.norm(x); return x/n if n else None
+seed=lambda S:np.array([x for x in (v(w) for w in S if w.isalpha()) if x is not None])
+P,Tg=seed(invert.PERSON),seed(invert.THING)
+def score(t):
+    w=[invert.sing(x) for x in invert.words(t)]; r=[]
+    for x in w:
+        q=v(x)
+        if q is not None: r.append(np.sort(np.delete(P@q,np.where(P@q>.999)[0]))[-5:].mean()-np.sort(np.delete(Tg@q,np.where(Tg@q>.999)[0]))[-5:].mean())  # the word itself is left out of the seeds
+    return max(r) if r else None
+if __name__=="__main__":
+    dev=[r for r in model.rows() if not r[4]]; s=[(score(r[1]),r[3],r[0],r[1]) for r in dev]; k=[x for x in s if x[0] is not None]
+    print("tables with a known word",len(k),"/",len(s),"AUC",round(roc_auc_score([x[1] for x in k],[x[0] for x in k]),3)); k.sort()
+    print("lowest personal",[(a,c,round(float(p),2)) for p,y,a,c in k if y][:8]); print("highest things",[(a,c,round(float(p),2)) for p,y,a,c in k if not y][-8:])

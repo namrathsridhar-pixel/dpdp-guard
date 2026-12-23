@@ -5,7 +5,7 @@ import copy
 import io
 from datetime import date
 
-from helpers import as_user, member
+from helpers import as_user, member, save_import
 
 from dpdp_guard import policy, register
 
@@ -21,21 +21,29 @@ def test_policy_against_the_law():
         "POL-002": "review",
         "POL-003": "review",
         "POL-004": "review",
+        "POL-005": "review",
+        "POL-006": "review",
         "POL-007": "review",
-        # v5 questionnaire: unanswered duties need review; children, vendors and SDF duties apply only once declared
+        # unanswered duties need review; "does not apply" is only ever an explicit answer
         "POL-008": "review",
         "POL-009": "review",
         "POL-010": "review",
         "POL-011": "review",
         "POL-012": "review",
-        "POL-013": "excluded",
-        "POL-014": "excluded",
-        "POL-015": "excluded",
+        "POL-013": "review",
+        "POL-014": "review",
+        "POL-015": "review",
     }  # nothing declared: nothing passes, nothing fails
     good = {
-        "contacts": {"dpo_name": "A", "dpo_email": "dpo@x.in", "grievance_email": "g@x.in", "response_days": 30},
-        "breach": {"owner": "CISO", "board_report_hours": 72},
-        "children": {"processes_children": "Yes", "method": "DigiLocker token"},
+        "contacts": {
+            **{"dpo_name": "A", "dpo_email": "dpo@x.in", "grievance_email": "g@x.in", "response_days": 30},
+            **{"published": "Yes", "in_responses": "Yes"},
+        },
+        "breach": {
+            **{"owner": "CISO", "board_report_hours": 72, "board_without_delay": "Yes", "notify_principals": "Yes"},
+        },
+        "organisation": {"third_schedule": "No"},
+        "children": {"processes_children": "Yes", "method": "token", "disability": "No"},
         "processors": [{"name": "AWS", "contract": "Signed", "expires": "2099-01-01", "country": "India"}],
         "purposes": [{"purpose": "Updates", "notice_version": "v2"}],
         "sdf": {"status": "No"},
@@ -46,7 +54,10 @@ def test_policy_against_the_law():
     }
     good["children"].update({"no_tracking": "Yes", "no_detriment": "Yes"})
     got_good = states(policy.checks(good))
-    assert set(got_good.values()) == {"done", "excluded"} and got_good["POL-015"] == "excluded"
+    # good answers are stated, never proven: only "is the status declared" can pass
+    assert {k for k, v in got_good.items() if v == "done"} == {"POL-007"} and got_good["POL-015"] == "excluded"
+    said = [i for i in policy.checks(good) if i["state"] == "review"]
+    assert said and all(i["stated"] and i["evidence"][0] == "Stated, not proven" for i in said)
     # one honest No fails that duty's check; Not sure needs review
     no = states(policy.checks({**good, "security": {**good["security"], "logs_one_year": "No"}}))
     unsure = states(policy.checks({**good, "notice": {**good["notice"], "languages": "Not sure"}}))
@@ -97,7 +108,7 @@ def test_parse_record_of_processing():
     ]
     rows, problems = register.parse_rows(table)
     assert [r["category"] for r in rows] == ["EMAIL", "PHONE", "NAME"]
-    assert rows[0]["basis"] == "Consent (s.6)" and rows[1]["basis"] == "Legitimate use (s.7)" and rows[2]["basis"] == ""
+    assert rows[0]["basis"] == "Consent (s.6)" and rows[1]["basis"] == "Legitimate use (s.7)" and "basis" not in rows[2]
     assert any("Favourite colour" in p for p in problems) and any("Because we want to" in p for p in problems)
     assert register.parse_rows([["Purpose"], ["x"]])[1][0].startswith("No 'Category' column")
 
@@ -112,7 +123,8 @@ def test_import_csv_and_excel_and_policy_page(env):
     c = as_user(env, cm["id"])
     csv = b"Category,Purpose,Legal basis,Retention,Shared with\nEmail,Order updates,Consent (s.6),3 years,AWS SES\n"
     r = c.post("/register/import", files={"file": ("rop.csv", csv, "text/csv")}, follow_redirects=False)
-    assert r.status_code == 303 and "imported=1" in r.headers["location"]
+    assert r.status_code == 200 and "Nothing is saved yet" in r.text and not storage.register_rows()
+    assert "imported=1" in save_import(c, r).headers["location"]
     wb = Workbook()
     ws = wb.active
     ws.append(["Category", "Purpose", "Legal basis", "Retention"])
@@ -125,10 +137,13 @@ def test_import_csv_and_excel_and_policy_page(env):
         files={"file": ("rop.xlsx", buf.getvalue(), "application/octet-stream")},
         follow_redirects=False,
     )
+    assert "<s" in r.text and "3 years" in r.text and "2 years" in r.text  # what is there now, and what comes
+    r = save_import(c, r)
     assert "imported=2" in r.headers["location"]
     rows = {x["category"]: x for x in storage.register_rows()}
     assert set(rows) == {"EMAIL", "PHONE"} and rows["EMAIL"]["retention"] == "2 years"
-    assert "2 rows imported" in c.get(r.headers["location"]).text
+    assert rows["EMAIL"]["shared_with"] == "AWS SES"  # the second file has no such column: nothing is lost
+    assert "2 types imported" in c.get(r.headers["location"]).text
 
     assert (
         c.post(
@@ -141,8 +156,10 @@ def test_import_csv_and_excel_and_policy_page(env):
             },
             follow_redirects=False,
         ).status_code
-        == 303
+        == 200
     )
+    assert "contacts" not in storage.policy_get()  # refused: Rule 14(3) allows at most 90 days
+    c.post("/policy/contacts", data={"dpo_name": "Asha", "response_days": "45"})
     c.post(
         "/policy/contacts",
         data={

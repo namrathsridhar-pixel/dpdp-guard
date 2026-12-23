@@ -142,5 +142,5 @@ def test_pages_say_what_they_do(local):
     assert "External checks</option>" in c.get("/history").text
     reg = c.get("/register").text
     assert "Every scan is compared" not in reg and "external checks never are" in reg
-    assert "External checks never count here" in c.get("/readiness").text
-    assert "requirements checked on websites" in c.get("/controls").text
+    assert "External checks do not count here" in c.get("/readiness").text
+    assert "can be tested in part by a scan" in c.get("/controls").text

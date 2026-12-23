@@ -909,4 +909,7 @@ def entities():
 
 
 def all_scenarios():
-    return website() + repository() + database() + lifecycle() + syntax_tree() + realworld() + entities()
+    from bench import cases_code, cases_database, cases_website  # they build on this module
+
+    trust = cases_code.cases() + cases_database.cases() + cases_website.cases()
+    return website() + repository() + database() + lifecycle() + syntax_tree() + realworld() + entities() + trust

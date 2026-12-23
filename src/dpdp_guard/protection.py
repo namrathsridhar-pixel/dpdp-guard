@@ -9,6 +9,7 @@ Only the *shape* of a value is looked at, and only the shape's name and a count 
 
 from __future__ import annotations
 
+import base64
 import math
 import re
 from collections import Counter
@@ -50,6 +51,17 @@ def _entropy(s: str) -> float:
     return -sum(c / n * math.log2(c / n) for c in Counter(s).values()) if n else 0.0
 
 
+def readable_encoding(s: str) -> str:
+    """The text inside a Base64 value, or "" when it holds none. Anyone can decode Base64, so it protects nothing."""
+    if not 12 <= len(s) <= 65536 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", s):
+        return ""
+    try:
+        raw = base64.b64decode(s + "=" * (-len(s) % 4), altchars=b"-_", validate=True).decode("utf-8")
+    except (ValueError, UnicodeError):
+        return ""
+    return raw if raw and all(c.isprintable() or c in "\r\n\t" for c in raw) else ""
+
+
 def shape(value, column: str = "", category: str = "") -> str:
     """The protection one value shows by its shape: masked, hashed, encrypted, token, or "" when it shows none.
 
@@ -80,10 +92,11 @@ def shape(value, column: str = "", category: str = "") -> str:
         return "token"  # card-shaped but fails the card checksum: a format-preserving token
     if (
         _B64.match(s)
+        and not readable_encoding(s)
         and re.search(r"[a-z]", s)
         and re.search(r"[A-Z]", s)
-        and len(re.findall(r"\d+", s)) >= 2  # "IntroductionToPython101ForBeginners" is a name, not a cipher text
-        and _entropy(s) >= 3.7
+        # "IntroductionToPython101ForBeginners" is a name, not a cipher text
+        and (len(re.findall(r"\d+", s)) >= 2 and _entropy(s) >= 3.7 or re.search(r"[+/=]", s) and _entropy(s) >= 4.5)
     ):
         return "encrypted"
     return ""
@@ -157,20 +170,28 @@ def _words(name: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9]+", split.lower()) if w]
 
 
+def _message_copy(words: set[str]) -> bool:
+    """True for the system's copies of messages: "api_requests", "email_queue"."""
+    d = _data()["message_copies"]
+    return bool(words & set(d["channel"])) and bool(words & set(d["record"]))
+
+
 def place(table: str) -> str:
     """What a table is for: app, log, audit, error or analytics. Whole words only."""
     words = set(_words(table))
     for kind, names in _data()["places"].items():
         if words & set(names):
             return kind
-    return "app"
+    return "log" if _message_copy(words) else "app"
 
 
 def place_is_ambiguous(table: str) -> bool:
     """True when only an ordinary business word ("events", "history") made the table look like a log."""
     words, d = set(_words(table)), _data()
     named = {w for names in d["places"].values() for w in names} & words
-    return bool(named) and named <= set(d["ambiguous_places"])
+    if not named:
+        return _message_copy(words)  # a queue of messages to send holds addresses for a reason: a person decides
+    return named <= set(d["ambiguous_places"])
 
 
 def place_label(kind: str) -> str:
@@ -247,7 +268,7 @@ def verdict(
     if main == "CREDENTIAL":
         looks = "unread"
     elif looks == "none" and col.get("protected"):
-        looks, by_name = "none", "Protected by name"
+        by_name = "Not verified"  # a name such as "aadhaar_hash" is a claim
     out = {
         "type": main,
         "tier": t,
@@ -267,17 +288,15 @@ def verdict(
         return say("ok", ("Held as declared and " if declared is not None else "Held and ") + text)
 
     if main == "CREDENTIAL":
-        if col.get("protected"):
-            return fine("named as hashed; secrets are never read")
         return say("review", "Secrets are never read: confirm they are hashed")
     if looks == "readable":
-        sure = bool(hits)
+        sure = bool(hits) and col["values"][main].get("sure", True)
         if t != "C":
             return say("failed" if sure else "review", f"{label} is readable" if sure else f"{label} may be readable")
         if test_copy and main != "ISSUED_ID":
             return say("failed" if sure else "review", "Readable in a non-production copy")
         if place_kind != "app" and not expected_in(main, place_kind) and main != "ISSUED_ID":
-            unsure = ambiguous and not col.get("inside")
+            unsure = ambiguous and (not col.get("inside") or place_kind == "log")
             kind = {"log": "a log", "audit": "an audit", "error": "an error", "analytics": "an analytics"}[place_kind]
             return say("failed" if sure and not unsure else "review", f"Readable in {kind} table")
         if main == "DOB" and col.get("minors") and not col.get("guarded"):
@@ -286,8 +305,13 @@ def verdict(
             )
         return fine("allowed readable here, with access controls")
     if weak(main, looks) or (looks == "none" and weak(main, "hashed") and "hash" in col.get("name", "").lower()):
-        return say("review", "A plain hash of a 12-digit number can be reversed: use a vault token")
-    if looks in PROTECTED or by_name:
+        return say(
+            "review",
+            "A plain hash of a short number can be reversed by trying every number: use a vault token or encryption",
+        )
+    if looks == "none" or col.get("states", {}).get("unclear"):
+        return say("review", "The protection could not be confirmed from the values inspected")
+    if looks in PROTECTED:
         return fine("protected")
     if t == "C":
         return fine("listed; no values were sampled")

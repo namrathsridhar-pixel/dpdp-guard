@@ -96,6 +96,7 @@ def test_quick_mode_and_a_scan_without_a_callback_list_nothing(source_db):
     assert run_scan(db_url=f"sqlite:///{source_db}")["checks"]["DB-SEC-001"]["outcome"] == "Failed"
 
 
+@pytest.mark.slow  # prints the fix list in a browser
 def test_stored_encrypted_shown_to_fixers_and_exported(env, source_db):
     _, _, storage = env
     member(storage, "asha", [])

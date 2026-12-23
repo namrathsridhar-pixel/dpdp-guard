@@ -1,6 +1,6 @@
 """Data register > Add your own type: saved, used by scans and the Excel import, and its examples never stored."""
 
-from helpers import as_user, member
+from helpers import as_user, member, save_import
 
 from dpdp_guard import policy
 
@@ -34,7 +34,7 @@ def test_add_use_and_remove_your_own_type(env):
     assert pol["declared"] == [key] and pol["protection"] == {key: "B"} and pol["custom_types"][0]["key"] == key
     assert "Loan reference,Repayments" in c.get("/register/export.csv").text
     csv = b"Category,Purpose,Legal basis,Retention\nLoan reference,Collections,Consent (s.6),2 years\n"
-    c.post("/register/import", files={"file": ("r.csv", csv, "text/csv")})
+    save_import(c, c.post("/register/import", files={"file": ("r.csv", csv, "text/csv")}))
     assert [r["purpose"] for r in storage.register_rows()] == ["Collections"]
     c.post(f"/register/types/{storage.custom_types()[0]['id']}/delete")
     assert not storage.custom_types() and not storage.register_rows()

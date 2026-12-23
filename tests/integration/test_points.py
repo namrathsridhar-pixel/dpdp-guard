@@ -82,10 +82,10 @@ def test_clean_website_unknown_profile(scan):
     p = points.compute(scan())
     t, e = p["technical"], p["evidence"]
     assert (
-        t["score"] == 100 and p["known"] == p["conclusive"] == 19 and p["coverage"] == 100
-    )  # WEB-SEC-002 advisory; v2 adds WEB-CON-007/008 and WEB-NOT-013
-    assert t["earned"] == t["total"] == 99 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
-    assert e["score"] is None and e["unknown"] == 29 and e["total"] == 0
+        t["score"] == 100 and p["known"] == p["conclusive"] == 21 and p["coverage"] == 100
+    )  # WEB-SEC-002 is advisory and not counted
+    assert t["earned"] == t["total"] == 111 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
+    assert e["score"] is None and e["unknown"] == 34 and e["total"] == 0
     assert all(i["ref"] and i["evidence"] and i["reason"] for i in p["checks"] if i["points"])
 
 
@@ -130,9 +130,9 @@ def test_review_not_charged_even_when_critical(scan):
     p = points.compute(scan(o))
     # A review is outstanding: never a failure, never earned. The score uses decided checks only; never 100 while open.
     assert (p["technical"]["total"], p["technical"]["earned"], p["decided"], p["lost"], p["outstanding"]) == (
-        99,
-        93,
-        93,
+        111,
+        105,
+        105,
         0,
         6,
     )
@@ -152,10 +152,10 @@ def test_critical_cap_and_comparable_change(scan):
     o["pages"][-1]["forms"][0]["action_scheme"] = "http"
     r = scan(o)
     p = points.compute(r)
-    assert p["technical"]["score"] == 90 and p["technical"]["level"] == "Needs improvement" and p["capped"]
+    assert p["technical"]["score"] == 91 and p["technical"]["level"] == "Needs improvement" and p["capped"]
     assert p["gate"]["status"] == "Fail" and p["fixes"][0]["points"] == 10
     assert p["fixes"][0]["gain"] == 6  # Back to the normal weight after the escalation clears.
-    assert engine.compare(r, before)["score_delta"] == -10
+    assert engine.compare(r, before)["score_delta"] == -9
     assert engine.compare(before, r)["fixed"][0]["rule_id"] == "WEB-SEC-001"
     for key in ("rulepack_version", "model_version"):
         assert engine.compare({**r, key: "old"}, before)["score_delta"] is None
@@ -188,7 +188,7 @@ def test_regression_gate_and_one_charge_per_rule(scan):
     o["pages"][1]["forms"] = copy.deepcopy(o["pages"][-1]["forms"])
     r = scan(o)
     assert len(r["findings"]) == 2
-    assert r["readiness"]["technical"]["earned"] == 93
+    assert r["readiness"]["technical"]["earned"] == 105
     assert r["readiness"]["gate"]["status"] == "Pass"
     r["comparison"] = engine.compare(r, scan())
     from dpdp_guard.report import exit_code
@@ -225,8 +225,8 @@ def test_instance_decisions_isolated_audited_and_reversible(app, scan):
         assert len(live()["findings"]) == remaining
         assert len(live("w2")["findings"]) == 2
     assert live()["rule_status"]["WEB-CON-003"] == "EXCLUDED"
-    assert live()["readiness"]["technical"]["earned"] == 93  # a dismissal never earns the points
-    assert c.get("/scan/w1/report.json").json()["readiness"]["technical"]["total"] == 99
+    assert live()["readiness"]["technical"]["earned"] == 105  # a dismissal never earns the points
+    assert c.get("/scan/w1/report.json").json()["readiness"]["technical"]["total"] == 111
     assert "Reviewed observations" in c.get("/scan/w1").text
     assert not c.get("/scan/w1/report.sarif").json()["runs"][0]["results"]
     assert c.post(url, data={**body, "decision": "withdraw"}, follow_redirects=False).status_code == 303
@@ -253,7 +253,7 @@ def test_confirmed_review_updates_findings_and_exports(app, scan):
         == 303
     )
     actual = c.get("/scan/w/report.json").json()
-    assert actual["readiness"]["technical"]["total"] == 99
+    assert actual["readiness"]["technical"]["total"] == 111
     assert actual["findings"][0]["rule_id"] == item["rule_id"]
     assert actual["website"]["reviews"] == []
     assert "WEB-CON-004" in c.get("/scan/w").text

@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS resolutions(
 CREATE TABLE IF NOT EXISTS data_register(
   id TEXT PRIMARY KEY, org_id TEXT, category TEXT, purpose TEXT, basis TEXT, retention TEXT, shared_with TEXT,
   collected_at TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS register_history(
+  org_id TEXT, entry_id TEXT, category TEXT, was TEXT, became TEXT, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS custom_types(
   id TEXT PRIMARY KEY, org_id TEXT, key TEXT, name TEXT, sensitive INTEGER, pattern TEXT, words TEXT, updated_by TEXT,
   updated_at REAL);
@@ -1211,26 +1213,79 @@ def register_rows(org_id="default"):
     return [dict(r) for r in rows]
 
 
+class NotYours(LookupError):
+    """The entry does not exist in this organisation."""
+
+
 def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
-    """Create or update a data-register row and return its ID."""
+    """Create or update a data-register row and return its ID. The earlier version is kept (register_history).
+
+    rid: an existing row of this organisation; NotYours otherwise, so nobody can take over another one's row."""
     import uuid
 
-    rid = rid or uuid.uuid4().hex[:12]
-    vals = [str(rec.get(k) or "").strip()[:300] for k in REGISTER_FIELDS]
-    _exec(
-        "INSERT OR REPLACE INTO data_register(id, org_id, "
-        + ", ".join(REGISTER_FIELDS)
-        + ", updated_by, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (rid, org_id, *vals, actor, time.time()),
-    )
-    audit(actor, "register.save", rid, vals[0])
+    new = {k: str(rec.get(k) or "").strip()[:300] for k in REGISTER_FIELDS}
+    with _lock:
+        conn = db()
+        old = _register_row(conn, rid, org_id) if rid else None
+        if rid and old and all(old[k] == new[k] for k in REGISTER_FIELDS):
+            return rid
+        rid = rid or uuid.uuid4().hex[:12]
+        now = time.time()
+        conn.execute(
+            f"INSERT OR REPLACE INTO data_register(id, org_id, {', '.join(REGISTER_FIELDS)}, updated_by, updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (rid, org_id, *new.values(), actor, now),
+        )
+        _register_changed(conn, org_id, rid, new["category"], old, new, actor, now)
+        conn.commit()
+    audit(actor, "register.save", rid, new["category"])
     return rid
 
 
+def _register_row(conn, rid: str, org_id: str) -> dict:
+    row = conn.execute("SELECT * FROM data_register WHERE id=? AND org_id=?", (rid, org_id)).fetchone()
+    if not row:
+        raise NotYours(rid)
+    return {k: row[k] or "" for k in REGISTER_FIELDS}
+
+
+def _register_changed(conn, org_id, rid, category, old, new, actor, now):
+    keep = lambda v: json.dumps(v, ensure_ascii=False) if v else None
+    conn.execute(
+        "INSERT INTO register_history VALUES(?,?,?,?,?,?,?)", (org_id, rid, category, keep(old), keep(new), actor, now)
+    )
+
+
 def register_delete(rid: str, actor: str, org_id="default"):
-    """Delete a data-register row."""
-    _exec("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
+    """Delete a data-register row; its last version stays in the history. NotYours when it is not this organisation's."""
+    with _lock:
+        conn = db()
+        old = _register_row(conn, rid, org_id)
+        conn.execute("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
+        _register_changed(conn, org_id, rid, old["category"], old, None, actor, time.time())
+        conn.commit()
     audit(actor, "register.delete", rid, "")
+
+
+def register_history(org_id="default", limit=50) -> list[dict]:
+    """Changes to the register, newest first: {category, was, became, by, at}. was is None for a new entry, became for a
+    removed one."""
+    rows = (
+        db()
+        .execute("SELECT * FROM register_history WHERE org_id=? ORDER BY changed_at DESC LIMIT ?", (org_id, limit))
+        .fetchall()
+    )
+    load = lambda v: json.loads(v) if v else None
+    return [
+        {
+            "category": r["category"],
+            "was": load(r["was"]),
+            "became": load(r["became"]),
+            "by": r["changed_by"],
+            "at": r["changed_at"],
+        }
+        for r in rows
+    ]
 
 
 def custom_types(org_id="default") -> list[dict]:
@@ -1242,37 +1297,42 @@ def custom_types(org_id="default") -> list[dict]:
     ]
 
 
-def custom_type_save(rec: dict, actor: str, org_id="default") -> str:
-    """Add one own data type (already validated by datatypes.check_own_type)."""
+def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = None) -> str:
+    """Add one own data type, or change the one with this ID (already validated by datatypes.check_own_type). A changed
+    type keeps its key, so its entry in the register and earlier reports still belong to it."""
     import uuid
 
+    fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], ",".join(rec["words"]), actor, time.time())
+    if tid:
+        if not db().execute("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone():
+            raise NotYours(tid)
+        _exec(
+            "UPDATE custom_types SET name=?, sensitive=?, pattern=?, words=?, updated_by=?, updated_at=? "
+            "WHERE id=? AND org_id=?",
+            (*fields, tid, org_id),
+        )
+        audit(actor, "datatype.change", tid, rec["name"])
+        return tid
     tid = uuid.uuid4().hex[:12]
     _exec(
         "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, updated_by, updated_at) "
         "VALUES(?,?,?,?,?,?,?,?,?)",
-        (
-            tid,
-            org_id,
-            rec["key"],
-            rec["name"],
-            int(rec["sensitive"]),
-            rec["pattern"],
-            ",".join(rec["words"]),
-            actor,
-            time.time(),
-        ),
+        (tid, org_id, rec["key"], *fields),
     )
     audit(actor, "datatype.add", tid, rec["name"])
     return tid
 
 
 def custom_type_delete(tid: str, actor: str, org_id="default"):
-    """Remove one own data type, and its line in the data register."""
+    """Remove one own data type, and its line in the data register (kept in the register's history)."""
     row = db().execute("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
-    if row:
-        _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
-        _exec("DELETE FROM data_register WHERE category=? AND org_id=?", (row["key"], org_id))
-        audit(actor, "datatype.delete", tid, row["name"])
+    if not row:
+        raise NotYours(tid)
+    _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
+    for r in register_rows(org_id):
+        if r["category"] == row["key"]:
+            register_delete(r["id"], actor, org_id)
+    audit(actor, "datatype.delete", tid, row["name"])
 
 
 # ---------------------------------------------------------------- policy profile (brief §9)

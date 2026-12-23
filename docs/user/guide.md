@@ -92,7 +92,7 @@ A report opens on **Summary**: how many gaps, in plain words, and what to do fir
 - Open a gap to see, side by side, **what was found** (a picture of the page, the file and line, or the table and
   column) and **what the law asks** (the official words, with a link to that page of the Gazette). Below: why it
   matters, how to fix it with wording to copy, and how to check it yourself.
-- **What is in place**, **Not checked** and **Good to have** complete the picture.
+- **No problem found in these checks**, **Not checked** and **Good to have** complete the picture.
 
 **All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
 Summary lists apart:

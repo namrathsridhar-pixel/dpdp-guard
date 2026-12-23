@@ -25,7 +25,7 @@ The reviewer works on another branch at the same time. **Change only what is you
 |---|---|
 | `src/dpdp_guard/scanners/**` | `rulepack/obligations.yaml`, `rulepack/rules.yaml`, `rulepack/fixes.yaml`, `rulepack/legal/**` |
 | `validators.py`, `protection.py`, `datatypes.py`, `gazetteer.py`, `masking.py` | `points.py`, `criteria.py`, `engine.py`, `assurance.py`, `record.py`, `products.py`, `findings.py`, `plain.yaml` |
-| `rulepack/dictionaries/**` | `app.py`, `report.py`, `storage.py` and all templates (except as `13-register-and-policies.md` allows) |
+| `rulepack/dictionaries/**`, `bench/**` (except `bench/blind.py`), and `accuracy.json` through `--publish` only (section 10) | `app.py`, `report.py`, `storage.py` and all templates (except as `13-register-and-policies.md` allows) |
 | New tests, and new fixtures under `tests/fixtures/` | `CHANGELOG.md`, `HANDOFF.md`, `docs/**`. Write notes in a new file `docs/changes/trustworthy-checks.md` |
 
 If a law reference or a sentence on screen is wrong, list it in your report. The reviewer corrects it.
@@ -34,7 +34,9 @@ If a law reference or a sentence on screen is wrong, list it in your report. The
 A scanner result already has `signals`, `skipped`, `executed`, `inapplicable` and `inapplicable_reasons`. Add one key:
 
 ```python
-result["unproven"] = {"CODE-CON-001": "A field named consent was found. No version, time or purpose is stored with it."}
+result["unproven"] = {
+    "CODE-TP-002": "The MoEngage library is installed, but the scan could not follow how it is called."
+}
 ```
 
 - One plain sentence per check: what was seen and what is missing. No values, no personal data.
@@ -48,7 +50,7 @@ result["unproven"] = {"CODE-CON-001": "A field named consent was found. No versi
 |---|---|---|
 | WEB-CON-009 | "By visiting or using this site you consent" and similar | s.6(1) |
 | WEB-CON-010 | A term that makes people give up a right (complaint, withdrawal, Do Not Disturb) | s.6(2) |
-| DB-SEC-005 | An Aadhaar Virtual ID is stored | UIDAI rules, not DPDP |
+| DB-UID-001 | An Aadhaar Virtual ID is stored | UIDAI rules, not DPDP |
 
 ## 4. Branches and stages. Stop after each one, push it and report
 | Stage | Content | Branch |
@@ -144,6 +146,61 @@ Also run the accuracy benchmark in all three modes (`scripts/README.md` says how
 
 Say plainly what failed. A fault reported now is cheap; a wrong "Passed" is not.
 
+
+## 10. Decisions on open questions (22 December 2026)
+These win over anything above that reads differently.
+
+1. **Keyword, name or bare route = a Needs Review signal.** `unproven` is only for what the scan could not read or follow. Add
+   `"weak": true` to that signal's evidence, and one plain sentence in `evidence["reason"]`: what was found and what is missing.
+   The reviewer uses it to show a fitting title in place of "No consent model found".
+2. **Benchmark.** Add tuning cases freely. Change an existing case only where it expects a pass that section 1 forbids, only to a
+   stricter result, and list each one. Never change a case that guards against a false alarm. Publish with `--publish`. Never open,
+   run or edit the blind set, and never use `--publish-blind`.
+3. **Existing tests** that assert a fault may change, only to a stricter result, each one listed with the reason. A test that guards
+   against a false alarm may not be loosened.
+4. **Skipped files.** Folders that are clearly third-party (`node_modules`, `.venv`, `site-packages`, `vendor` with `composer.json`
+   or `modules.txt`) and build output do not block Passed; name them as "third-party code, not read". `vendor` or `docs` without
+   such a sign is the organisation's own. Any skipped file of its own blocks Passed for the checks that needed it.
+   Data and text files: search as a stream up to 20 MB each. Source code: parse up to 2 MB each. Name what is over the limit.
+   The scan must still stay inside its time limits.
+5. **Library or service.** Put the guess, its reasons and `"sure": true/false` in `inventory["repo"]["kind"]`. When not sure, treat it
+   as a service and run every check. The reviewer builds the question on screen.
+6. **Secrets.** (a) A small built-in detector for passwords in settings and in database URLs: Needs Review, never Failed. Ignore
+   empty values, placeholders and references to the environment. Never keep or print the value. (b) Without Gitleaks the check
+   cannot pass. (c) A key in `docs/` or `examples/` gives Needs Review. (d) Gitleaks may be downloaded into your container for
+   testing, in the version and with the SHA-256 that `Dockerfile` pins. Never test whether a key works.
+7. **Row 7:** the code half in A1, the database half in A3.
+8. **E-mails, UPI IDs and dates of birth in source:** at least three different personal-looking ones in one file give one Needs Review
+   signal with a count, never Failed. Ignore role addresses (support@, noreply@), example domains, package and licence metadata,
+   author lines and test data.
+9. **PHP, Ruby, C#, Kotlin and other languages we do not parse:** no new dependency. Logging, third-party and hashing checks go to
+   `unproven` and name the language and the number of files. If they are a small part of the repository, the same still holds.
+10. **Sentry:** confirmed in its own migration guide. From Python SDK 3.0 `send_default_pii` is removed, `data_collection` replaces
+    it, and the defaults collect more than before. So: SDK 3 or later without `data_collection` is Needs Review; SDK 2 with
+    `send_default_pii=True` is Needs Review; an unknown version is `unproven`. Python only; for other languages check their own
+    documentation first. This is part of CODE-TP-002, not a new ID.
+11. **Check IDs:** the Aadhaar Virtual ID check is now **DB-UID-001**, so DB-SEC-005 to 007 are not used here. Cloud checks are not
+    part of this work package: do not mix that branch into these stages.
+
+## 11. Working side by side (22 December 2026)
+Four sessions work at the same time. This wins over the stage order in section 4. **Every branch starts from
+`origin/fix/partial-scans`**, not from another session's branch. The reviewer joins them.
+
+| Session | Work | Branch | Only these files |
+|---|---|---|---|
+| 1 | A1, code checks | `fix/code-checks` | `scanners/repo.py`, `scanners/syntax.py`, `dictionaries/code_patterns.yaml`, `sdks.yaml`, `pii_fields.yaml` |
+| 2 | A2, website checks | `fix/website-checks` | `scanners/website.py`, `website_rules.py`, `dictionaries/website.yaml`, `website_v1.yaml` |
+| 3 | A3, database checks, then C1 of file 16 | `fix/database-checks`, then `feat/every-column` from it | `scanners/database.py`, `linkage.py`, `sampling.py`, `jsonwalk.py`, `rowlocators.py`, `protection.py`, `datatypes.py` (not `check_own_type`), `gazetteer.py`, `dictionaries/columns.yaml`, `protection.yaml`, `gazetteer.yaml`; for C1 also what file 16 section 3 allows |
+| 4 | B0 of file 13 | `fix/register-and-policy-faults` | What file 13 section 2 allows; in `datatypes.py` only `check_own_type` |
+
+- `validators.py` and `masking.py` are shared: **nobody edits them.** Say in your report what you need.
+- New tests go in new files. New benchmark cases go in a new file of your own: `bench/cases_code.py`, `cases_website.py` or
+  `cases_database.py`. The reviewer connects them.
+- **Do not publish `accuracy.json`.** `test_accuracy_benchmark.py` may fail for that reason alone; report the figures.
+- **Push after every finished fix**, so nothing is lost if time runs out. Work through the rows in the order of the audit table:
+  wrong passes first, then false alarms, then the rest.
+- When the time you were given ends: stop, push, and report what is done and what is not. A half-finished fix is left out, never
+  pushed as if it were done. Do not skip a test to save time.
 
 ---
 

@@ -35,6 +35,7 @@ DISMISS_REASONS = (
     "Incorrect detector match",
     "Verified equivalent control",
     "Outside this processing activity",
+    "Checked by us: this control works",
 )
 PTS = {"BLOCKER": 10, "CRITICAL": 10, "MAJOR": 6, "MINOR": 3}
 SEV_ORDER = [*PTS, "INFO"]
@@ -187,6 +188,8 @@ def _technical(report):
     checks = report.get("checks") or {}
     # With no privacy notice at all, what the notice should say is missing too: that is a gap, not a gap in coverage.
     no_notice = (checks.get("WEB-NOT-001") or {}).get("outcome") == "Failed"
+    # A reviewer who sets "no privacy notice" aside answers that one finding. What the notice says is then still unknown.
+    unseen_notice = (checks.get("WEB-NOT-001") or {}).get("outcome") == "Excluded"
     left_out = set((report.get("meta") or {}).get("left_out") or ())
     for rid, check in checks.items():
         rule = rules.get(rid)
@@ -202,6 +205,15 @@ def _technical(report):
             and outcome == "Not Tested"
         ):
             outcome, evidence = "Failed", ["No privacy notice was found, so this is not disclosed anywhere"]
+        elif (
+            unseen_notice
+            and rid not in left_out
+            and rid != "WEB-NOT-001"
+            and rid.startswith(NOTICE_DEPENDENT)
+            and outcome == "Not Tested"
+        ):
+            outcome = "Needs Review"
+            evidence = ["The scan found no privacy notice and a reviewer disagreed, so a person must read the notice"]
         if outcome in ("Passed", "Failed") and not evidence:
             outcome = "Not Tested"  # missing evidence never passes and never fails
         item = control(
@@ -221,7 +233,13 @@ def _technical(report):
         if item["state"] == "done":
             item["how"] = "Passed on this scan"
         elif item["dismissed"]:
-            item["how"] = "Dismissed by a reviewer. Needs independent proof to pass."
+            item["how"] = "Set aside by a reviewer. It does not count as passed."
+        elif check.get("unproven"):
+            item["how"], item["unproven"] = "Could not confirm", True
+        elif check.get("weak"):
+            item["weak"] = check["weak"]
+            if check.get("found"):
+                item["how"], item["found"] = "Found in the code: please confirm that it works", True
         yield item
 
 

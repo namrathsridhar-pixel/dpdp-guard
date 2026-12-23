@@ -129,6 +129,10 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div></div>
 <div data-for="repo both" class="field"><label class="sr" for="repo_url">GitHub repository</label>
 <div class="hero-box"><input type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"><button class="btn btn-primary" type="submit">Check code</button></div>
+<style>.hero-priv{margin-top:12px;color:#fff}.hero-priv summary{cursor:pointer;font-weight:600;color:#fff!important}.hero-priv label,.hero-priv .hint{color:#e4e4fb}.hero-priv .field{margin-top:10px}.hero-priv input{margin:6px 0}</style>
+<details id="priv" class="hero-priv"><summary>Private repository? Add an access token</summary><div class="field"><label for="token">Read-only access token</label>
+<input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
+<div class="hint">Used once to download the code, then discarded. If you tick “Owned by our organisation”, it is kept encrypted so you can scan again.</div></div></details>
 <div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div></div>
 {% if runnable %}<div data-for="source" class="field hero-panel" id="srcbox">
 <label for="source_id">Saved source</label>
@@ -197,10 +201,6 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
 <label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of our source.</label>
 </fieldset>
-<div data-for="repo both"><details id="priv" style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:600">Private repository</summary>
-<div class="field" style="margin-top:8px"><label for="token">Access token</label>
-<input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
-<div class="hint">Read-only token. Used once to download the code, then discarded. Never stored or logged.</div></div></details></div>
 <div data-for="website both">
 
 <details id="webopts" style="margin-top:14px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">Advanced website settings</summary>

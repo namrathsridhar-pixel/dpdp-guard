@@ -41,6 +41,7 @@ STATUS = {
     "fixed": "Fixed",
     "gone": "No longer applies",
     "changed": "Passed after the check changed",
+    "found": "Control found, please confirm",
 }
 
 
@@ -52,6 +53,8 @@ def entry(report: dict) -> dict:
     own = [i for i in report.get("register_checks") or [] if not i["rule_id"].startswith("POL-")]
     for i in [*points._technical(report), *own]:
         state = STATE.get(i["outcome"], "untested")
+        if i.get("found") and state == "check":
+            state = "found"  # the control is in the code: no gap, and not passed either
         row: dict[str, Any] = {"s": state}
         if state in OPEN:
             where = _places(report, i["rule_id"])
@@ -170,6 +173,9 @@ def gaps(history: list[dict]) -> list[dict]:
                 continue
             elif seen["s"] == "decided":
                 now["status"] = "decided"
+            elif seen["s"] == "found" and _closes(now, e):  # neither fixed nor open: a person confirms it
+                now |= {"status": "found", "end": e, "days": _days(now["first"]["at"], e["at"])}
+                now = None
             elif seen["s"] in ("pass", "na") and _closes(now, e):
                 how = "gone" if seen["s"] == "na" else "changed" if e["pack"] != now["last"]["pack"] else "fixed"
                 now |= {"status": how, "end": e, "days": _days(now["first"]["at"], e["at"])}
@@ -192,11 +198,13 @@ def changes(history: list[dict]) -> dict[str, dict]:
         out[e["id"]] = {
             "fix": count("fix"),
             "check": count("check"),
+            "found": count("found"),
             "passed": count("pass"),
             "untested": count("untested"),
             "new": [g["rule_id"] for g in known if g["first"] is e] if n else [],
             "back": [g["rule_id"] for g in known if g["first"] is e and g["times"]],
             "fixed": [g["rule_id"] for g in known if g.get("end") is e and g["status"] == "fixed"],
+            "now_found": [g["rule_id"] for g in known if g.get("end") is e and g["status"] == "found"],
             "first": n == 0,
             "checks_changed": bool(n) and history[n - 1]["pack"] != e["pack"],
             "late": bool(e.get("late")),
@@ -276,7 +284,7 @@ def gaps_csv(rows: list[dict]) -> str:
     )
     for g in rows:
         law = findings.law(g["rule_id"], g.get("ref") or ())
-        end = g.get("end")
+        end = g.get("end") if g["status"] != "found" else None  # found is not fixed: a person still confirms it
         line = [
             gap_words(g["rule_id"], g["kind"]),
             "To fix" if g["kind"] == "fix" else "To check",
@@ -313,6 +321,7 @@ def scans_csv(rows: list[dict]) -> str:
             "New since the scan before",
             "Fixed since the scan before",
             "Came back",
+            "Controls found, to confirm",
             "Looked at",
             "Checks changed",
             "Scan",
@@ -332,6 +341,7 @@ def scans_csv(rows: list[dict]) -> str:
             names(t.get("new") or []),
             names(t.get("fixed") or []),
             names(t.get("back") or []),
+            t.get("found") or "",
             ", ".join(f"{n} {k}" for k, n in (t.get("read") or {}).items()),
             "Yes" if t.get("checks_changed") else "",
             r["id"],

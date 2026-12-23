@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.13.0
+version: 1.14.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -124,7 +124,7 @@ rules:
     obligations: [P2]
     ref: [s.12, Rule 14(1)]
     rationale: Inaccurate or unwanted records could remain in use. Check for a separate rights workflow.
-    remediation: Provide update-profile and delete-account/erase-data endpoints.
+    remediation: Provide update-profile and delete-account/erase-data endpoints. Keep what a law requires you to keep, and the data and logs of the last year (Rule 8(3)), and tell the person why.
   - id: CODE-DPR-003
     target: repo
     title: No grievance endpoint found
@@ -150,7 +150,7 @@ rules:
     confidence: Possible
     obligations: [K1]
     ref: [s.9(1), Rule 10]
-    rationale: Missing guardian checks could expose a child to processing without authorisation. Field names require context.
+    rationale: Missing guardian checks could expose a child to processing without authorisation. Field names require context. Clinics, healthcare professionals, schools and creches are exempt from s.9(1) and s.9(3) for the purposes and limits in the Fourth Schedule, so a person must check whether that applies.
     remediation: Add age verification and a verifiable parental-consent flow before processing.
   - id: CODE-CHD-002
     target: repo
@@ -159,7 +159,7 @@ rules:
     confidence: Possible
     obligations: [K4]
     ref: [s.9(3)]
-    rationale: Profiling children could cause exceptional harm. Coexistence of an SDK and child fields requires review of actual flows.
+    rationale: Profiling children could cause exceptional harm. Coexistence of an SDK and child fields requires review of actual flows. Clinics, healthcare professionals, schools and creches are exempt from s.9(1) and s.9(3) for the purposes and limits in the Fourth Schedule, so a person must check whether that applies.
     remediation: Remove ad/tracking SDKs or ensure they are never loaded for users under 18.
   - id: CODE-TP-002
     target: repo
@@ -445,6 +445,26 @@ rules:
     ref: [s.6(1), s.8(2)]
     rationale: Session-recording services can capture mouse movement and what people type, even before a form is sent. The scanner never types into forms, so it reports the service for a person to check its masking settings and consent.
     remediation: Remove session recording from pages with personal-data forms, or load it only after consent with every input field masked in the service's settings.
+  - id: WEB-CON-009
+    target: website
+    title: Using the site is taken as consent
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C1]
+    ref: [s.6(1)]
+    rationale: Consent needs a clear affirmative action (s.6(1)). A sentence such as "by using this website you consent" takes a visit as that action. The words can also stand in a quotation, so a person must read them.
+    remediation: Remove the sentence. Ask for consent with its own unticked box or button, for one stated purpose.
+  - id: WEB-CON-010
+    target: website
+    title: A term seems to take away a right under the Act
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C8]
+    ref: [s.6(2)]
+    rationale: Any part of a consent that infringes the Act is invalid to that extent (s.6(2)). The Act's own illustration is a person who waives the right to complain to the Board. A person must read the term.
+    remediation: Remove the term. Nobody can give up the right to withdraw consent, to use their rights or to complain to the Data Protection Board.
   - id: WEB-NOT-013
     target: website
     title: The notice is available on every page that collects personal data
@@ -500,8 +520,8 @@ rules:
     title: Personal identifiers in log or audit tables
     severity: CRITICAL
     confidence: Confirmed
-    obligations: [S1, S3]
-    ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(c)]
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
     rationale: Readable identifiers in log-like tables can spread to broad audiences and long-lived copies.
     remediation: Store a reference ID or masked value in logs instead of the identifier; purge existing rows.
   - id: DB-SEC-004
@@ -513,6 +533,16 @@ rules:
     ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(b)]
     rationale: Test, staging and development copies are open to more people and rarely have the same access controls. Checked only for sources marked as non-production.
     remediation: Mask or generate the data when a copy is made; never load a production backup unmasked into a test database.
+  - id: DB-UID-001
+    target: database
+    title: An Aadhaar Virtual ID seems to be stored
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: This rule is UIDAI's, not the DPDP Act's. "No entity shall store Virtual ID in its system" - Aadhaar (Authentication and Offline Verification) Regulations 2021, regulation 4A(4). A 16-digit number can also be something else, so a person must check what the column holds.
+    remediation: Use the Virtual ID only for the one authentication and do not store it. Delete the stored ones, and keep the reference UIDAI returns.
   - id: DB-RET-001
     target: database
     title: Personal data table without a timestamp for retention
@@ -529,7 +559,7 @@ rules:
     confidence: Possible
     obligations: [K1]
     ref: [s.9(1), Rule 10]
-    rationale: Without a linked guardian record it may be difficult to verify authorisation. Check related systems.
+    rationale: Without a linked guardian record it may be difficult to verify authorisation. Check related systems. Clinics, healthcare professionals, schools and creches are exempt from s.9(1) and s.9(3) for the purposes and limits in the Fourth Schedule, so a person must check whether that applies.
     remediation: Record parental consent (method, time, verifier) for every child account, linked to this table.
   - id: DB-CON-001
     target: database
@@ -546,9 +576,9 @@ rules:
     severity: MAJOR
     confidence: Possible
     obligations: [R1]
-    ref: [s.8(7), Rule 8(1)]
+    ref: [s.8(7), Rule 8(3)]
     rationale: Rows older than the period your data register declares for this category suggest erasure is not running. The age column (last activity, update or creation time) may not mark the end of the purpose, so a person confirms.
-    remediation: Run a scheduled erasure or anonymisation job for rows past the declared period, or correct the retention period in the data register if a longer one is lawful.
+    remediation: Erase or anonymise rows past the declared period, but keep personal data and logs for at least one year (Rule 8(3)) or longer if another law says so, or correct the retention period in the data register if a longer one is lawful.
   - id: DB-INV-003
     target: database
     title: Possible personal data to confirm

@@ -19,30 +19,46 @@ def rollup(entries, today: date | None = None) -> dict:
     """entries: [{"source": source dict, "scan": scan row, "P": points.compute result}] for one product or the org."""
     today = today or date.today()
     status, areas = {}, {}
+    found: dict[str, list[str]] = {}
+    said: dict[str, list[dict]] = {}
     risks, scores = [], []
+    listed: set[str] = set()
     for e in entries:
         P = e["P"]
         if P.get("score") is not None:
             scores.append(P["score"])
         for c in P["criteria"]["criteria"]:
-            if not c["status"]:
-                continue
-            cur = status.get(c["key"])
-            if cur is None or WORST.index(c["status"]) < WORST.index(cur):
-                status[c["key"]] = c["status"]
-            areas.setdefault(c["key"], []).append(
-                {"source": e["source"]["name"], "status": c["status"], "score": c["score"]}
-            )
+            scored = [x for x in c["checks"] if x.get("in_k")]
+            tested = criteria.status([x for x in scored if not x["rule_id"].startswith("POL-")])
+            if tested:  # a system is named only where a scan of it can test something
+                found.setdefault(c["key"], []).append(tested)
+                areas.setdefault(c["key"], []).append({"source": e["source"]["name"], "status": tested, "score": None})
+            said.setdefault(c["key"], [x for x in scored if x["rule_id"].startswith("POL-")])
         for i in P.get("fixes") or []:
+            if i["rule_id"].startswith("POL-") and i["rule_id"] in listed:
+                continue  # one answer is one issue, however many systems were scanned
+            listed.add(i["rule_id"])
             risks.append(
                 {
                     "rule_id": i["rule_id"],
                     "title": i.get("issue") or i.get("title"),
                     "severity": i["severity"],
-                    "source": e["source"]["name"],
+                    "source": "Your policy profile" if i["rule_id"].startswith("POL-") else e["source"]["name"],
                     "scan_id": e["scan"]["id"],
                 }
             )
+    for key, *_ in criteria.CRITERIA:
+        answers = said.get(key) or []
+        # An answer is the organisation's word. It can show a gap, never prove that a duty is met.
+        word = criteria.status(answers)
+        if word:
+            areas.setdefault(key, []).append(
+                {"source": "Your answers", "status": "Answered, not proven" if word == "Met" else word, "score": None}
+            )
+        both = [*found.get(key, []), *(["Partly checked"] if word == "Met" else [word] if word else [])]
+        if both:
+            worst = min(both, key=WORST.index)
+            status[key] = "Partly checked" if worst == "Met" and "Not checked" in both else worst
     risks.sort(
         key=lambda r: (points.SEV_ORDER.index(r["severity"]) if r["severity"] in points.SEV_ORDER else 9, r["rule_id"])
     )

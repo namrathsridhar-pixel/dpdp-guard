@@ -152,13 +152,6 @@ a.rowlink{color:var(--ink);font-weight:500}
 <details {% if printable %}open{% endif %}><summary><b class="small">Related legal requirements</b></summary>
 <div style="margin-top:8px">{{ refs(f0.ref, printable) }}</div>
 {% if f0.obligations %}<div class="small muted" style="margin-top:6px">Duties: {% for o in f0.obligations %}{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o }}">{{ o }}</a>{% else %}{{ o }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</details>
-{% if live and can('finding.exclude') and f0.target != 'website' %}<details class="noprint" style="margin-top:12px"><summary><b class="small">More actions</b></summary>
-<form method="post" action="/scan/{{ scan_id }}/exclude" class="exclude" style="margin-top:10px">
-<input type="hidden" name="rule_id" value="{{ g.rid }}">
-<p class="small" style="margin:0 0 6px"><b>Exclude matching findings for this organisation</b><br><span class="muted">Every match of this check on this {{ {'repo':'repository','website':'website','database':'database'}.get(f0.target) }} will be left out of future scans and listed as excluded. The legal duty itself stays in the report.</span></p>
-<label class="small" for="why-{{ g.rid }}">Reason (kept as an audit note, required)</label>
-<textarea class="input" id="why-{{ g.rid }}" name="reason" required minlength="5" maxlength="300" rows="3" style="height:auto;padding:8px;width:100%"></textarea>
-<button class="btn btn-sm" type="submit" style="margin-top:8px">Exclude from future scans</button></form></details>{% endif %}
 </div>{% endfor %}
 
 {% if r.suppressed %}<details class="acc" style="margin-top:16px"><summary><b>Excluded or marked as not an issue ({{ r.suppressed|length }})</b><span class="muted small">not counted in the results</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
@@ -379,11 +372,7 @@ q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()
     const b = document.getElementById('dbody'); b.replaceChildren(...[...d.childNodes].map(n => n.cloneNode(true))); b.scrollTop = 0;
     document.getElementById('dpos').textContent = `${cur + 1} of ${list.length}`;
     document.getElementById('dprev').disabled = cur <= 0; document.getElementById('dnext').disabled = cur >= list.length - 1;
-    wire(b); if (!dlg.open) dlg.showModal(); document.getElementById('dh').focus?.(); };
-  const wire = b => {
-    b.querySelectorAll('form.exclude').forEach(f => f.addEventListener('submit', e => {
-      if (!confirm('Exclude every match of this check on this target from future scans?')) e.preventDefault(); }));
-  };
+    if (!dlg.open) dlg.showModal(); document.getElementById('dh').focus?.(); };
   document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); opener = b; open(b.dataset.open); }));
   rows.forEach(r => r.addEventListener('click', () => { opener = r.querySelector('[data-open]'); open(r.dataset.rid); }));
   document.getElementById('dclose')?.addEventListener('click', () => dlg.close());

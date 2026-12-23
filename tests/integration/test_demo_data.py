@@ -42,7 +42,10 @@ def test_load_demo_data_fills_and_save_persists(env):
     assert storage.policy_history()[0]["section"] == "contacts"
     c.post(
         "/register",
-        data={"category": "EMAIL", "purpose": "Sign-in only", "basis": "Consent (s.6)", "retention": "1 year"},
+        data={
+            **{"category": "EMAIL", "purpose": "Sign-in only", "basis": "Consent (s.6)", "retention": "1 year"},
+            "rid": next(x["id"] for x in storage.register_rows() if x["category"] == "EMAIL"),
+        },
     )
     rows = {x["category"]: x for x in storage.register_rows()}
     assert rows["EMAIL"]["purpose"] == "Sign-in only" and len(rows) == 12  # updated in place, not duplicated

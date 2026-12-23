@@ -33,28 +33,32 @@ from . import website_rules
 
 log = logging.getLogger("dpdp_guard.website")
 MAX_PAGES = int(os.environ.get("DPDP_MAX_PAGES", "10"))
-TRACKER_COOKIE_PREFIXES = (
-    "_ga",
-    "_gid",
-    "_gat",
-    "_gcl",
-    "_fbp",
-    "_fbc",
-    "_hj",
-    "_clck",
-    "_clsk",
-    "mp_",
-    "ajs_",
-    "_uetsid",
-    "_uetvid",
-    "__utm",
-    "_tt_",
-    "_pin_",
-    "li_",
-    "bcookie",
-    "IDE",
-    "test_cookie",
-)
+
+
+def _tracker_cookie(name):
+    return bool(
+        re.fullmatch(
+            r"(?:_ga|_gid|_gat|_gcl|_fbp|_fbc|_clck|_clsk|_uetsid|_uetvid|bcookie|IDE|test_cookie)(?:_[A-Za-z0-9_-]+)?|(?:_hj|mp_|ajs_|__utm|_tt_|_pin_|li_)[A-Za-z0-9_-]+",
+            name,
+        )
+    )
+
+
+def _measurement(url):
+    """Classify the request while in memory. Keep no path, query or parameter values."""
+    parsed = urlparse(url)
+    if parsed.path.rstrip("/") not in ("/g/collect", "/collect", "/j/collect", "/mp/collect"):
+        return ""
+    params = dict(parse_qsl(parsed.query[:8192], keep_blank_values=False))
+    if (
+        params.get("v") in ("1", "2")
+        and re.fullmatch(r"(?:G|UA)-[\w-]+", params.get("tid", ""))
+        and (params.get("en") or params.get("t"))
+    ):
+        return "Google Analytics"
+    return "Possible measurement endpoint"
+
+
 SKIP_EXT = (
     ".jpg",
     ".jpeg",
@@ -376,6 +380,7 @@ CLICK_IN_BANNER_JS = r"""(label) => {
   if (els.length !== 1) return els.length ? 'ambiguous' : 'missing';
   const a = els[0]; if (a.tagName === 'A' && a.getAttribute('href') && !a.getAttribute('href').startsWith('#')
       && !a.getAttribute('href').startsWith('javascript')) return 'navigates';
+  if (a.form || a.closest('form') || a.matches('input[type=submit]')) return 'form';
   a.click(); return 'clicked';
 }"""
 # Preferences panel: a visible dialog-like element with switches. Returns categories; can untick optional ones.
@@ -385,11 +390,13 @@ PANEL_JS = r"""([necessary, untick]) => {
   const boxes = [...document.querySelectorAll('input[type=checkbox],[role=switch]')].filter(b => vis(b) || (b.labels && [...b.labels].some(vis)));
   const out = [];
   for (const b of boxes) {
-    const lab = ((b.id && document.querySelector('label[for="' + b.id + '"]')) || b.closest('label') || b.parentElement);
+    if (b.form || b.closest('form')) continue;
+    const lab = ((b.id && document.querySelector('label[for="' + CSS.escape(b.id) + '"]')) || b.closest('label') || b.parentElement);
     const text = ((lab && lab.innerText) || b.getAttribute('aria-label') || b.name || '').trim().toLowerCase().slice(0, 80);
     const on = b.matches('[role=switch]') ? b.getAttribute('aria-checked') === 'true' : b.checked;
-    const nec = necessary.some(w => text.includes(w)) || b.disabled;
-    if (untick && on && !nec) { b.click(); }
+    const optional = /\b(?:non[\s‐‑–-]*essential|not (?:required|necessary|essential)|optional|advertising|marketing|analytics)\b/i.test(text);
+    const nec = !optional && necessary.some(w => text.split(/[^a-z]+/).includes(w));
+    if (untick && on && !nec && !b.disabled) { b.click(); }
     out.push({label: text, initial: on, necessary: nec});
   }
   return out;
@@ -398,15 +405,20 @@ CLICK_BUTTON_JS = r"""(label) => {
   const els = [...document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')]
     .filter(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase() === label);
   if (els.length !== 1) return els.length ? 'ambiguous' : 'missing';
-  const f = els[0].closest('form'); if (f && !f.closest('[data-dpdp-banner],[role=dialog]')) return 'form';  // never submit page forms
+  if (els[0].form || els[0].closest('form') || els[0].matches('input[type=submit]')) return 'form';
   els[0].click(); return 'clicked';
 }"""
-FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
+FORMS_JS = r"""(cats) => {
+  const all = [...document.querySelectorAll('input,select,textarea')];
+  const groups = [...document.forms];
+  if (all.some(e => !e.form && !['hidden','button','submit','image','reset'].includes(e.type))) groups.push(null);
+  return groups.map((f, i) => {
+  const controls = all.filter(e => e.form === f);
   const desc = e => [e.type, e.name, e.id, e.placeholder, e.getAttribute('autocomplete'), e.getAttribute('aria-label'),
-    (e.id && document.querySelector('label[for="' + e.id + '"]') || {}).innerText, (e.closest('label') || {}).innerText]
+    (e.id && document.querySelector('label[for="' + CSS.escape(e.id) + '"]') || {}).innerText, (e.closest('label') || {}).innerText]
     .filter(Boolean).join(' ').toLowerCase();
   const fields = [], asks = [];
-  for (const e of f.querySelectorAll('input,select,textarea')) {
+  for (const e of controls) {
     if (['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(e.type)) continue;
     const d = desc(e), n = fields.length;
     for (const [cat, words] of Object.entries(cats)) { if (words.some(w => d.includes(w))) { fields.push({category: cat, label: (e.name || e.id || cat).slice(0, 40)}); break; } }
@@ -414,15 +426,23 @@ FORMS_JS = r"""(cats) => [...document.querySelectorAll('form')].map((f, i) => {
     asks.push({name: (e.name || e.id || '').slice(0, 60), auto: (e.getAttribute('autocomplete') || '').slice(0, 60),
       label: (lab.innerText || e.getAttribute('aria-label') || e.placeholder || '').slice(0, 80), group: fields.length > n ? fields[n].category : ''});
   }
-  const checkboxes = [...f.querySelectorAll('input[type=checkbox]')].map(c => {
-    const lab = (c.id && document.querySelector('label[for="' + c.id + '"]')) || c.closest('label') || c.parentElement;
-    return {label: ((lab && lab.innerText) || c.name || '').trim().slice(0, 200), checked: c.defaultChecked || c.checked};
+  const checkboxes = controls.filter(c => c.type === 'checkbox' || c.type === 'radio').flatMap(c => {
+    const lab = c.labels?.[0] || c.closest('label');
+    const label = (lab?.innerText || c.getAttribute('aria-label') || c.name || '').trim().slice(0, 200);
+    if (c.type === 'radio') {
+      if (/^(no|decline|deny|नहीं|ಇಲ್ಲ|இல்லை)$/i.test(label)) return [];
+      const question = c.closest('fieldset')?.querySelector('legend') || (lab || c).previousElementSibling;
+      const prefix = question?.matches('p,legend,h2,h3,span') ? question.innerText : '';
+      return [{label: (prefix + ' ' + label).trim().slice(0,200), checked: c.defaultChecked || c.checked, kind:'radio'}];
+    }
+    return [{label, checked: c.defaultChecked || c.checked, kind:'checkbox'}];
   });
-  let action = f.getAttribute('action') || location.href; try { action = new URL(action, location.href).href } catch (e) {}
-  const notice = [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
+  let action = f ? (f.getAttribute('action') || location.href) : '';
+  if (action) { try { action = new URL(action, location.href).href } catch (e) { action=''; } }
+  const notice = !f ? "" : [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
     .sort((a, b) => b.length - a.length)[0] || '';
-  return {id: 'f' + i, action, method: (f.method || 'get').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
-})"""
+  return {id: 'f' + i, action, method: (f?.method || '').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
+}); }"""
 LINKS_JS = r"""() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || a.getAttribute('aria-label') || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
 LANG_JS = r"""(names) => {
   const v = [...document.querySelectorAll('link[hreflang],a[hreflang]')].map(l => l.getAttribute('hreflang').toLowerCase());
@@ -531,7 +551,7 @@ FIND_WITHDRAW_JS = """(labels) => {
   for (const el of els) {
     const t = (el.innerText || el.textContent || '').trim().toLowerCase();
     if (!t || t.length > 60) continue;
-    if (el.closest('form') && (el.type === 'submit' || el.tagName === 'BUTTON' && !el.type)) continue;
+    if (el.form || el.closest('form')) continue;
     if (labels.some(l => t.includes(l))) { const r = el.getBoundingClientRect();
       if (r.width && r.height) { el.setAttribute('data-dpdp-withdraw', '1'); return t; } }
   }
@@ -540,6 +560,12 @@ FIND_WITHDRAW_JS = """(labels) => {
 
 
 # ---------------------------------------------------------------- collector
+def _challenge(text, phrases):
+    # A footer disclosure does not turn an ordinary form into a challenge page.
+    body = re.sub(r"\bprotected by (?:google )?recaptcha\b", "", text.lower())
+    return len(body) < 1500 and any(ph in body for ph in phrases)
+
+
 class Collector:
     """Visit a website with Chromium and collect the observations the rules need."""
 
@@ -654,7 +680,7 @@ class Collector:
                 return route.abort("blockedbyclient")
             rec["requests"].append(
                 {
-                    "url": req.url,
+                    "measurement": _measurement(req.url),
                     "host": (urlparse(req.url).hostname or "").lower(),
                     "phase": rec["phase"],
                     "page": tab,
@@ -676,6 +702,15 @@ class Collector:
             entry = pending.pop(request, None)
             if entry is not None:
                 entry["done"] = True
+                if entry["phase"] in ("immediate", "reload", "revisit"):
+                    try:
+                        # Discard the header immediately. No cookie values or names leave this callback.
+                        entry["tracker_sent"] = any(
+                            _tracker_cookie(part.partition("=")[0].strip())
+                            for part in (request.header_value("cookie") or "").split(";")
+                        )
+                    except Exception:
+                        entry["cookies_unread"] = True
 
         ctx.on("requestfinished", done)
         ctx.on("requestfailed", lambda request: pending.pop(request, None))
@@ -695,7 +730,34 @@ class Collector:
         out, third = [], set()
         for r in rec["requests"]:
             host = r["host"]
+            for flag, label in (
+                ("tracker_sent", "Tracker cookie transmitted"),
+                ("cookies_unread", "Cookie capture incomplete"),
+            ):
+                if r.get(flag):
+                    out.append(
+                        {
+                            "name": label,
+                            "host": host,
+                            "category": "unclassified",
+                            "phase": r["phase"],
+                            "page": r["page"],
+                            "completed": r["done"],
+                        }
+                    )
             if host in self.approved:
+                name = r.get("measurement") or _measurement(r.get("url", ""))
+                if name:
+                    out.append(
+                        {
+                            "name": name,
+                            "host": host,
+                            "category": cats.get(name, "unclassified"),
+                            "phase": r["phase"],
+                            "page": r["page"],
+                            "completed": r["done"],
+                        }
+                    )
                 continue
             name = next(
                 (
@@ -899,7 +961,7 @@ class Collector:
         except Exception:
             text = ""
         low = text.lower()
-        if len(low) < 1500 and any(ph in low for ph in self.cfg1["challenge_phrases"]):
+        if _challenge(low, self.cfg1["challenge_phrases"]):
             o.update(error="Bot challenge or access-denied page instead of content", error_kind="challenge")
             return
         hdrs = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}
@@ -1250,7 +1312,7 @@ class Collector:
                     "name": c["name"][:60],
                     "domain": dom,
                     "category": "known_tracker"
-                    if c["name"].startswith(TRACKER_COOKIE_PREFIXES)
+                    if _tracker_cookie(c["name"])
                     else "third_party"
                     if _site(dom) != _site(host)
                     else "first_party",
@@ -1399,6 +1461,7 @@ class Collector:
                 banner_reappeared=self._find_banner(p2) is not None,
                 requests=len(rec["requests"]) - n0,
                 services=[s for s in services if s["phase"] == "revisit"],
+                cookies=self._cookies(ctx, urlparse(self.url).hostname),
             )
         except Exception as e:
             r.update(state="error", reason=f"Revisit interrupted ({type(e).__name__})")
@@ -1462,6 +1525,7 @@ class Collector:
                 requests=len(rec["requests"]),
                 services=[s for s in services if s["phase"] in ("immediate", "reload")],
                 third_party_hosts=third[:50],
+                cookies=self._cookies(ctx, urlparse(self.url).hostname),
             )
         except Exception as e:
             j.update(state="error", reason=f"Journey interrupted ({type(e).__name__})")
@@ -1701,7 +1765,7 @@ def persistable(obs: dict) -> dict:
 
 
 def scan_website(url: str, progress=lambda m: None, settings: dict | None = None, picture=None) -> dict:
-    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section.
+    """Collect observations, evaluate the website rules, and return engine signals plus the V1 website section.
 
     picture: optional callback that receives {key, page, jpeg} for a few public pages. They are never in the result."""
     from playwright.sync_api import sync_playwright

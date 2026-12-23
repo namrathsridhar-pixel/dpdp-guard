@@ -4,15 +4,15 @@
 {% block content %}
 <div class="card">
 <h1>DPDP readiness</h1>
-<p class="muted" style="margin-top:6px;max-width:780px">Your whole organisation, across the 10 areas of the DPDP Act and Rules: the latest scan of every organisation source (in scope) that is switched on, plus your data register and policy profile. External checks never count here. Each area takes the worst result. One scan alone tests only some areas; this page shows how far all of them together go.</p>
+<p class="muted" style="margin-top:6px;max-width:780px">Where your whole organisation stands on the DPDP Act and Rules. Under each area you see the systems a scan can test, and your own answers from the policy profile. One problem in one system makes the area Not met. An answer alone never makes it Met. External checks do not count here.</p>
 </div>
 {% if R and R.sources %}
 <div class="card section ready">
-<div class="ready-h"><div><h2>All areas</h2><p class="small muted" style="margin:2px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} need review · {{ 10 - R.assessed }} not tested yet · {{ R.days_left }} days until 13 May 2027</p></div>
+<div class="ready-h"><div><h2>All areas</h2><p class="small muted" style="margin:2px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} not proven yet · {{ 10 - R.assessed }} not tested yet · {{ R.days_left }} days until 13 May 2027</p></div>
 <div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met</span></div></div>
 <div class="ready-list">{% for a in R.areas %}{% set st = a.status %}{% set k = {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na'}.get(st, 'none') %}
-<div class="ready-row s-{{ k }}"><div class="rr-l"><b>{{ a.label }}</b><span class="rr-st">{{ st or 'Not tested yet' }}</span></div>
-<div class="rr-r small">{% for x in a.by_source %}<span class="rr-src">{{ x.source }}: <b>{{ x.status }}</b></span>{% else %}<span class="muted">No source tests this yet. Add a website, code or database source, or complete your documents. <a href="/controls">How each area is checked</a></span>{% endfor %}</div></div>{% endfor %}</div>
+<div class="ready-row s-{{ k }}"><div class="rr-l"><b>{{ a.label }}</b><span class="rr-st">{{ {'Needs review': 'Not proven yet', 'Partly checked': 'Not proven yet', 'Not checked': 'Not proven yet'}.get(st, st) or 'Not tested yet' }}</span></div>
+<div class="rr-r small">{% for x in a.by_source %}<span class="rr-src">{{ x.source }}: <b>{{ {'Met': 'No problem found', 'Not met': 'Problem found', 'Needs review': 'Needs your decision', 'Partly checked': 'Not everything could be checked', 'Not checked': 'Could not check'}.get(x.status, x.status) if x.source != 'Your answers' else {'Not met': 'Show a gap', 'Needs review': 'Not complete'}.get(x.status, x.status) }}</b></span>{% else %}<span class="muted">No source tests this yet. Add a website, code or database source, or complete your documents. <a href="/controls">How each area is checked</a></span>{% endfor %}</div></div>{% endfor %}</div>
 </div>
 {% if R.top %}<div class="card section"><h2>Most serious open issues</h2>
 <ol class="rr-top">{% for t in R.top %}<li><a href="/scan/{{ t.scan_id }}#f-{{ t.rule_id }}"><b>{{ t.title }}</b></a> <span class="sev sev-{{ t.severity }}">{{ t.severity|lower }}</span><div class="xs muted">{{ t.source }}</div></li>{% endfor %}</ol></div>{% endif %}

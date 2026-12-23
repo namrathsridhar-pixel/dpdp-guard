@@ -42,7 +42,12 @@ def test_scenario_databases_give_the_intended_result(tmp_path, kind):
     out = {k: v["outcome"] for k, v in r["checks"].items() if k.startswith("DB-")}
     if kind == "positive":
         assert out.pop("DB-SEC-004") == "Not Applicable"  # not a non-production copy
-        assert set(out.values()) == {"Passed"}, out
+        assert out.pop("DB-UID-001") == "Not Applicable"  # no column named like a Virtual ID
+        assert out.pop("DB-CHD-001") == "Not Applicable"  # no birth date, no age and no table of children
+        # 100 of 30,000 rows were read: nothing wrong was found, and that is not proof for the other rows
+        sampled = {k: out.pop(k) for k in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003")}
+        assert set(sampled.values()) == {"Not Tested"}, sampled
+        assert set(out.values()) == {"Passed"} and {"DB-RET-001", "DB-RET-002", "DB-CON-001"} <= set(out), out
     else:
         assert {out["DB-SEC-001"], out["DB-SEC-003"], out["DB-CON-001"]} == {"Failed"}, out
         assert out["DB-SEC-002"] == "Needs Review" and out["DB-RET-001"] == "Needs Review"
@@ -54,7 +59,8 @@ def test_every_register_entry_of_a_scenario_is_complete():
         assert rows and all(r["purpose"] and r["basis"] and policy.retention_days(r["retention"]) for r in rows)
     pos = {c["rule_id"]: c["state"] for c in policy.checks(scenarios.POLICY["positive"])}
     neg = {c["rule_id"]: c["state"] for c in policy.checks(scenarios.POLICY["negative"])}
-    assert set(pos.values()) <= {"done", "excluded"}, pos
+    said = {c["rule_id"] for c in policy.checks(scenarios.POLICY["positive"]) if c.get("stated")}
+    assert {k for k, v in pos.items() if v not in ("done", "excluded")} == said, pos  # good answers, none of them proof
     assert "fix" in neg.values()
 
 
@@ -63,5 +69,5 @@ def test_controls_page_lists_every_requirement_with_its_section(env):
     member(storage, "asha", [])
     cm = member(storage, "cara", ["compliance_manager"])
     html = as_user(env, cm["id"]).get("/controls").text
-    assert "DPDP controls" in html and "G.S.R. 846(E)" in html and "legal requirements" in html
-    assert html.count('class="req"') == 52 and "Read the law" in html
+    assert "DPDP controls" in html and "G.S.R. 846(E)" in html and "58 duties" in html
+    assert html.count('class="req"') == 58 and "Read the law" in html

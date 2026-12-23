@@ -45,13 +45,13 @@
 </section>
 
 <section><h2>Why it matters</h2><p style="max-width:40em">{{ i.why }}</p></section>
-<section class="howto"><h2>How to fix it</h2><p>{{ i.fix }}</p>
+<section class="howto"><h2>{{ 'What to do' if i.found else 'How to fix it' }}</h2><p>{{ i.fix }}</p>
 {% if i.wording %}<p class="words" id="words">{{ i.wording }}</p><button type="button" class="btn" id="copy">Copy wording</button> <span class="sm-note" role="status" id="copied">Fill in the brackets, and let your lawyer read it once.</span>{% endif %}
 {% for lang, code in (snippets or {}).items() %}<p class="sm-note" style="margin-top:14px">Example in {{ lang|title }}</p><pre class="mono">{{ code }}</pre>{% endfor %}
 {% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/policy' if i.rule_id.startswith('POL-') else '/register' }}">Open the {{ 'policy profile' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</section>
 <section><h2>Check it yourself</h2><ol class="by-hand">{% for s in i.steps %}<li>{{ s }}</li>{% endfor %}</ol></section>
 
-{% if i.state == 'review' %}<section class="box" id="decide"><h2>Is this a real gap?</h2><p>The scan saw a warning sign but cannot be certain. Someone who knows this system decides.</p>
+{% if i.state == 'review' %}<section class="box" id="decide"><h2>{{ 'Does this control work?' if i.found else 'Is this a real gap?' }}</h2><p>{% if i.found %}The scan found it in the code. Reading code cannot show that it works, so someone who knows this system confirms it once.{% else %}The scan saw a warning sign but cannot be certain. Someone who knows this system decides.{% endif %}</p>
 {% if can('finding.not_issue') %}<p style="margin-top:14px"><a class="btn" href="/scan/{{ scan_id }}#f-{{ i.rule_id }}">Record your answer</a></p>{% endif %}</section>{% endif %}
 
 <details class="tech"><summary>Technical details</summary>

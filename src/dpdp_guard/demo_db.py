@@ -125,7 +125,8 @@ def _size(file: Path) -> tuple[int, int]:
 
 def _records(scenario, actor, org_id) -> bool:
     """Fill the data register and the policy profile to match, only when they are empty or hold the other scenario's
-    demo entries. Anything a person entered is left alone."""
+    demo entries. Anything a person entered is left alone. A policy edited during a demo keeps its answers, while the
+    demo's own register rows still make way."""
     from . import storage
 
     plain = lambda rows: sorted(tuple(str(r.get(k) or "") for k in scenarios._KEYS) for r in rows)
@@ -134,13 +135,14 @@ def _records(scenario, actor, org_id) -> bool:
     policy = {k: v for k, v in storage.policy_get(org_id).items() if k != "_meta"}
     if mine and plain(mine) not in [plain(scenarios.register_rows(s)) for s in scenarios.SCENARIOS]:
         return False
-    if policy and not any(all(same(v, p.get(k)) for k, v in policy.items()) for p in scenarios.POLICY.values()):
+    edited = policy and not any(all(same(v, p.get(k)) for k, v in policy.items()) for p in scenarios.POLICY.values())
+    if edited and not mine:
         return False
     for r in mine:
         storage.register_delete(r["id"], actor, org_id)
     for rec in scenarios.register_rows(scenario):
         storage.register_save(rec, actor, org_id, None)
-    for section, value in scenarios.POLICY[scenario].items():
+    for section, value in () if edited else scenarios.POLICY[scenario].items():
         storage.policy_save(section, value, actor, org_id)
     return True
 

@@ -96,14 +96,14 @@ def test_policy_answers_are_listed_apart_and_never_counted_as_found_by_the_scan(
     ok = [{"rule_id": "WEB-SEC-001", "title": "x"}, {"rule_id": "POL-011", "title": "y"}]
     only = summary(item("POL-001", "fix", "register"), passed=ok)
     assert only["good"] == [WORDS["WEB-SEC-001"]["good"]] and only["policy_ok"] == 1  # an answer is not evidence
-    assert only["title"] == "The check passed" and len(only["items"]) == 1
+    assert only["title"] == "No problem found in the 1 check we ran" and len(only["items"]) == 1
 
 
 def test_no_gaps_is_never_called_ready():
     ok = [{"rule_id": r, "title": r} for r in ("WEB-SEC-001", "WEB-CON-002")]
     s = summary(passed=ok)
-    assert s["title"] == "All 2 checks passed" and s["clean"]
-    assert s["sub"] == "Nothing needs fixing in what we checked."
+    assert s["title"] == "No problem found in the 2 checks we ran" and s["clean"]
+    assert s["sub"] == "A clean scan is a good sign, not proof."
     part = summary(item("WEB-CON-003", "untested"), passed=ok)  # "all" only when every check ran
     assert part["title"] == "2 checks passed, 1 not checked" and not part["clean"]
     left = summary(item("WEB-CON-003", "untested"), passed=ok, left_out=["WEB-CON-003"])
