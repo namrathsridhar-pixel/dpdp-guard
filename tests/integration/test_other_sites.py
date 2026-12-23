@@ -68,6 +68,14 @@ def test_a_name_of_your_own_can_be_allowed(local, monkeypatch):
     assert local[0].get("/", headers={"host": "dpdp.mycompany.example"}).status_code == 200
 
 
+def test_the_public_demo_and_a_health_check_still_answer(local, monkeypatch):
+    c, _ = local
+    assert c.get("/healthz", headers={"host": "probe.somewhere.example"}).status_code == 200
+    assert c.get("/", headers={"host": "owner-demo.hf.space"}).status_code == 403
+    monkeypatch.setenv("SPACE_HOST", "owner-demo.hf.space")
+    assert c.get("/", headers={"host": "owner-demo.hf.space"}).status_code == 200
+
+
 def test_no_other_site_can_show_the_app_in_its_page(local):
     h = local[0].get("/").headers
     assert h["content-security-policy"] == "frame-ancestors 'self'" and h["x-content-type-options"] == "nosniff"

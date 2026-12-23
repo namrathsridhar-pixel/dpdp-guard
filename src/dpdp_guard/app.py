@@ -150,7 +150,8 @@ async def authenticate(request: Request, call_next):
     """Sets request.state.user. OIDC: session from the provider; Basic: one shared login; Open: local use."""
     if guard.from_elsewhere(request.method, request.headers):
         return Response("This change was asked for by another website, so it was refused.", status_code=403)
-    if AUTH_MODE == "open" and not LOCAL_LOGIN and guard.strange_host(request.headers.get("host", "")):
+    asked = request.headers.get("host", "")
+    if AUTH_MODE == "open" and not LOCAL_LOGIN and request.url.path != "/healthz" and guard.strange_host(asked):
         return Response(
             "DPDP Guard runs here without a sign-in, so it answers only under its own address. If this name is yours, "
             "add it to DPDP_ALLOWED_HOSTS.",

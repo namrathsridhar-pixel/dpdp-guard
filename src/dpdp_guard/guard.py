@@ -29,9 +29,11 @@ def from_elsewhere(method: str, headers) -> bool:
 
 def strange_host(host: str) -> bool:
     """For an app without a sign-in: is it asked under a name that somebody else can own? A page can point its own name
-    at 127.0.0.1 and then read the answers. DPDP_ALLOWED_HOSTS adds names of your own."""
+    at 127.0.0.1 and then read the answers. DPDP_ALLOWED_HOSTS adds names of your own; the public demo knows its own
+    name (SPACE_HOST, set by the place that runs it)."""
     name = urlsplit("//" + (host or "")).hostname or ""
-    own = {h.strip().lower() for h in os.environ.get("DPDP_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    names = os.environ.get("DPDP_ALLOWED_HOSTS", "") + "," + os.environ.get("SPACE_HOST", "")
+    own = {h.strip().lower() for h in names.split(",") if h.strip()}
     if not name or "." not in name or name in own or name.endswith(_PRIVATE_NAMES):
         return False
     try:
