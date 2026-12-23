@@ -28,6 +28,8 @@ _NOT_AGE = {
         "end",
         "eta",
     ),
+    # a day in somebody's life or in a diary, not the day the row was made
+    *("wedding", "anniversary", "marriage", "death", "holiday", "travel", "departure", "arrival", "exam", "event"),
 }
 _ACTIVITY = {"active", "activity", "login", "seen", "used", "visit", "visited", "order", "purchase", "interaction"}
 _CREATED = {

@@ -13,6 +13,7 @@ import base64
 import math
 import re
 from collections import Counter
+from urllib.parse import unquote_plus
 
 from . import rulepack
 
@@ -51,15 +52,66 @@ def _entropy(s: str) -> float:
     return -sum(c / n * math.log2(c / n) for c in Counter(s).values()) if n else 0.0
 
 
-def readable_encoding(s: str) -> str:
-    """The text inside a Base64 value, or "" when it holds none. Anyone can decode Base64, so it protects nothing."""
-    if not 12 <= len(s) <= 65536 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", s):
-        return ""
+_CODED = re.compile(r"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]{16,}={0,2})(?![A-Za-z0-9+/_=-])")
+
+
+def _as_text(raw: bytes) -> str:
     try:
-        raw = base64.b64decode(s + "=" * (-len(s) % 4), altchars=b"-_", validate=True).decode("utf-8")
-    except (ValueError, UnicodeError):
+        text = raw.decode("utf-8")
+    except UnicodeError:
         return ""
-    return raw if raw and all(c.isprintable() or c in "\r\n\t" for c in raw) else ""
+    return text if text and all(c.isprintable() or c in "\r\n\t" for c in text) else ""
+
+
+def _undo(s: str) -> str:
+    """One step back from Base64, hex or %20, or "" when the value is none of them."""
+    # digits written in hexadecimal are 3x 3x 3x: "323334..." is 234...
+    if re.fullmatch(r"(?:0x|\\x)?(?:3\d|20|2d){12,23}", s) or (
+        re.fullmatch(r"(?:0x|\\x)?(?:[0-9A-Fa-f]{2}){8,}", s) and not re.fullmatch(r"\d+", s)
+    ):
+        return _as_text(
+            bytes.fromhex(re.sub(r"^(?:0x|\\x)", "", s))
+        )  # sixteen random bytes are never all letters and digits
+    if re.fullmatch(r"(?:[45]\d){5}(?:3\d){4}[45]\d", s):  # a PAN whose letters happen to need no hexadecimal letter
+        return _as_text(bytes.fromhex(s))
+    flat = re.sub(r"[\r\n]+", "", s)  # Base64 is often broken into lines
+    if 12 <= len(flat) <= 65536 and re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", flat):
+        try:
+            return _as_text(base64.b64decode(flat + "=" * (-len(flat) % 4), altchars=b"-_", validate=True))
+        except ValueError:
+            return ""
+    return unquote_plus(s) if re.search(r"%[0-9A-Fa-f]{2}", s) and len(s) <= 65536 else ""
+
+
+def readable_encoding(s: str) -> str:
+    """The text inside a Base64, hex or %20 value, or "" when it holds none. Anyone can undo them, so they protect nothing.
+    Up to three layers, and also a part of a sentence ("Basic dXNlcj...", "data:text/plain;base64,...")."""
+    out = ""
+    for _ in range(3):
+        if not (inner := _undo(out or s)):
+            break
+        out = inner
+    if out or len(s) > 65536:
+        return out
+    parts = {
+        m.group(): t
+        for m in _CODED.finditer(s)
+        if m.group() != s and (t := _undo(m.group())) and re.search(r"[\s\d@]", t)
+    }
+    for coded, text in parts.items():
+        out = (out or s).replace(coded, " " + text)
+    return out
+
+
+def _has_a_number(s: str) -> bool:
+    """Does the value end in a readable PAN, or in a number with the right check digit of a card or an Aadhaar number?"""
+    from .validators import luhn_ok, verhoeff_ok
+
+    if re.search(r"(?<![A-Za-z0-9])[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\)?$", s):
+        return True
+    m = re.search(r"(?<!\d)(\d{4}[ -]?\d{4}[ -]?\d{4}(?:[ -]?\d{1,7})?)\)?$", s)
+    d = re.sub(r"\D", "", m.group(1)) if m else ""
+    return bool(d) and (verhoeff_ok(d) if len(d) == 12 else luhn_ok(d))
 
 
 def shape(value, column: str = "", category: str = "") -> str:
@@ -73,11 +125,13 @@ def shape(value, column: str = "", category: str = "") -> str:
         return ""
     if LAST4.search(column or "") and re.fullmatch(r"\d{4}", s):
         return "masked"  # truncated to the last four digits
-    if _HASH_PREFIX.match(s):
+    # "enc:4111 1111 ..." and "tok_ABCPK1234F" only claim to be protected: the number itself stands there
+    claims = not _has_a_number(s)
+    if _HASH_PREFIX.match(s) and claims:
         return "hashed"
-    if _ENC_PREFIX.match(s):
+    if _ENC_PREFIX.match(s) and claims:
         return "encrypted"
-    if _UUID.match(s) or _TOKEN.match(s):
+    if _UUID.match(s) or (_TOKEN.match(s) and claims):
         return "token"
     if _HEX.match(s) and not s.isdigit():
         n = len(s) - (2 if s[:2] in ("0x", "\\x") else 0)
@@ -176,9 +230,18 @@ def _message_copy(words: set[str]) -> bool:
     return bool(words & set(d["channel"])) and bool(words & set(d["record"]))
 
 
+def _place_words(table: str) -> set[str]:
+    """The words of a table name; "smslog" and "apilogs" are two words written as one ("catalog" and "blog" are not)."""
+    out = []
+    for w in _words(table):
+        m = re.fullmatch(r"(\w+?)(logs?)", w)
+        out += [m.group(1), m.group(2)] if m and m.group(1) in _data()["glued_to_log"] else [w]
+    return set(out)
+
+
 def place(table: str) -> str:
     """What a table is for: app, log, audit, error or analytics. Whole words only."""
-    words = set(_words(table))
+    words = _place_words(table)
     for kind, names in _data()["places"].items():
         if words & set(names):
             return kind
@@ -187,7 +250,7 @@ def place(table: str) -> str:
 
 def place_is_ambiguous(table: str) -> bool:
     """True when only an ordinary business word ("events", "history") made the table look like a log."""
-    words, d = set(_words(table)), _data()
+    words, d = _place_words(table), _data()
     named = {w for names in d["places"].values() for w in names} & words
     if not named:
         return _message_copy(words)  # a queue of messages to send holds addresses for a reason: a person decides
@@ -243,6 +306,13 @@ def verdict(
     seen = [k for k, n in (col.get("observed") or {}).items() if n]
     strict = lambda ks: max(ks, key=lambda k: TIERS.index(tier(k, policy)))
     main = strict(hits) if hits else col.get("category") or (strict(seen) if seen else None)
+    named = col.get("category")
+    # a phone number in a diagnosis is no reason to call the diagnosis fine
+    beside = bool(
+        hits and named and named not in hits and TIERS.index(tier(named, policy)) > TIERS.index(tier(main, policy))
+    )
+    if beside:
+        main = named
     if not main and col.get("possible"):
         maybe = max(col["possible"], key=lambda k: col["possible"][k])
         if maybe == "FILE":
@@ -294,6 +364,10 @@ def verdict(
 
     if main == "CREDENTIAL":
         return say("review", "Secrets are never read: confirm they are hashed")
+    if beside:
+        return say(
+            "review", f"{label} by its name, with other readable personal data in it. Confirm how it is protected"
+        )
     if looks == "readable":
         sure = bool(hits) and col["values"][main].get("sure", True)
         if t != "C":

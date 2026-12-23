@@ -51,6 +51,8 @@ places:
   log: [log, logs, logging, changelog, applog, applogs, accesslog, accesslogs, eventlog, eventlogs, syslog, trace, traces, debug,
     journal, history, event, events]
   analytics: [analytics, metrics, telemetry, clickstream, pageviews, tracking, warehouse, dwh]
+# "smslog" is an sms log. "catalog", "backlog" and "blog" are not logs.
+glued_to_log: [sms, api, app, email, mail, http, access, error, audit, event, user, login, server, system, request, webhook, chat, call, payment, transaction, activity, sync, message, whatsapp, push]
 # Copies of what was sent or received, made by the system: "api_requests", "email_queue", "webhook_deliveries". They are kept
 # like logs, but "leave_requests" is a business table, so a channel word and a record word are both needed.
 message_copies:

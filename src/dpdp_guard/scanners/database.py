@@ -19,12 +19,13 @@ import re
 import threading
 import time
 import unicodedata
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from .. import categories, datatypes, gazetteer, protection, rulepack
 from ..points import digest
-from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
+from ..validators import CONTEXT, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
     access,
     code_more,
@@ -222,7 +223,7 @@ LUCK = {
     "AADHAAR": (re.compile(r"(?<![\d-])\d{4}[ -]?\d{4}[ -]?\d{4}(?![\d-])"), 0.1),
     "CARD": (re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])"), 0.1),
     "BANK": (re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b"), 0.01),
-    "PHONE": (re.compile(r"\s*\+?\d(?:[ -]?\d){9}(?:(?:[ -]?\d){2})?\s*\Z"), None),
+    "PHONE": (re.compile(r"\s*+\+?\d(?:[ -]?\d){9}(?:(?:[ -]?\d){2})?\s*\Z"), None),
 }
 
 
@@ -257,19 +258,52 @@ def by_chance(column: str, values: list[str]) -> set[str]:
     return out
 
 
+_SEPARATORS = str.maketrans(
+    dict.fromkeys("\u00a0\u2007\u2009\u202f\t\r\n._/", " ") | dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-")
+)
+_CARD_RANGE = re.compile(  # Visa, Mastercard (with 2221 to 2720), Amex, RuPay, Discover, JCB, Diners
+    r"4(?:\d{12}|\d{15}|\d{18})|5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720)\d{12}|3[47]\d{13}|"
+    r"(?:60|65|64|81|82)\d{14}|508\d{13}|35(?:2[89]|[3-8]\d)\d{12}|3[68]\d{12}"
+)
+
+
+def one_number(value: str) -> tuple[str, str]:
+    """(digits, PAN) of a short cell, however it is written: "1234.5678.9012", "UID-123456789012", "123456789012.0",
+    "PAN_ABCPK1234F_1". "" where the cell holds none, or more than one."""
+    v = value.strip()
+    if not 9 < len(v) <= 64 or v.lower().startswith("arn:"):  # an AWS account number is 12 digits long too
+        return "", ""
+    text = re.sub(r"\.0+$", "", v).translate(_SEPARATORS)
+    runs = re.findall(r"\d(?:[\d -]*\d)?", text)
+    long = [d for r in runs if len(d := re.sub(r"\D", "", r)) >= 12]
+    pans = re.findall(r"(?<![A-Za-z0-9])(?:PAN|pan)?([A-Za-z]{5})[ -]?(\d{4})[ -]?([A-Za-z])(?![A-Za-z0-9])", text)
+    return long[0] if len(long) == 1 else "", "".join(pans[0]).upper() if len(pans) == 1 else ""
+
+
+def _identity(value: str) -> tuple[str, str] | None:
+    """(type, number) when the only number of a cell is an Aadhaar number, a card or a person's PAN by its check digit or form."""
+    digits, pan = one_number(value)
+    if re.fullmatch(r"[A-Z]{3}P[A-Z]\d{4}[A-Z]", pan):
+        return "PAN", pan
+    if re.fullmatch(r"[2-9]\d{11}", digits) and verhoeff_ok(digits):
+        return "AADHAAR", digits
+    if _CARD_RANGE.fullmatch(digits) and luhn_ok(digits):
+        return "CARD", digits
+    return None
+
+
 def whole_column_is(values: list[str]) -> set[str]:
-    """Identity numbers that a column holds whatever it is called: nearly every value is one. Of random 12-digit references
-    one in ten passes the Aadhaar check digit, so five or more different ones that all pass are not references."""
-    filled = {re.sub(r"[\s-]", "", v).upper() for v in values if v.strip()}
-    if len(filled) < 5:
-        return set()
-    fits = {
-        "AADHAAR": sum(bool(re.fullmatch(r"[2-9]\d{11}", v)) and verhoeff_ok(v) for v in filled),
-        "PAN": sum(bool(re.fullmatch(r"[A-Z]{3}P[A-Z]\d{4}[A-Z]", v)) for v in filled),
-    }
-    if len({v[:5] for v in filled}) < 0.5 * len(filled):
-        fits["PAN"] = 0  # HELPD1001A, HELPD1002B: one word and a counter
-    return {cat for cat, n in fits.items() if n >= 0.9 * len(filled)}
+    """Identity numbers that a column holds whatever it is called and however they are written: nearly every value is one.
+    Of random 12-digit references one in ten passes the Aadhaar check digit, so five or more different ones that all pass
+    are not references."""
+    filled = {v.strip() for v in values if v.strip()}
+    found: dict = {}
+    for v in filled if len(filled) >= 5 else ():
+        if one := _identity(v):
+            found.setdefault(one[0], set()).add(one[1])
+    if len({v[:5] for v in found.get("PAN", ())}) < 0.5 * len(found.get("PAN", ())):
+        found.pop("PAN")  # HELPD1001A, HELPD1002B: one word and a counter
+    return {cat for cat, numbers in found.items() if len(numbers) >= max(5, 0.9 * len(filled))}
 
 
 BINARY_TYPES = ("BLOB", "BYTEA", "BINARY", "IMAGE")
@@ -328,7 +362,8 @@ def read_column(
         "profile": linkage.profile(vals, len(values)),
         "minors": 0,
         "json": {},
-        "cut": any(len(v) > MAX_CELL for v in full),
+        "cut": any(len(v) > MAX_CELL for v in full) or any(jsonwalk.is_cut(d) for d in docs.values()),
+        "secrets_inside": 0,  # rows whose JSON holds a field named like a sign-in secret, which is never read
         "branches": 0,  # values that are only an IFSC
         "sentences": False,  # free text in which names and facts have no format to look for
     }
@@ -416,6 +451,7 @@ def read_column(
                 key = next((k for k in reversed(path) if k != "[]"), column)
                 kind, leaf = clf.classify(key), as_text(leaf)
                 if is_credential(key, kind):
+                    out["secrets_inside"] += bool(leaf.strip())
                     continue  # a password or token inside JSON is not read either
                 types = look(leaf, key, context_words(key), v, seen)
                 if kind and leaf.strip() and not types and not protection.shape(leaf[:4096], key, kind):
@@ -445,6 +481,20 @@ def read_column(
         state = "readable" if seen else looks or ("unclear" if v.strip() else "")
         if state:
             add(states, state)
+    for cat in proves:  # written in a way that the recognisers do not read, such as 1234.5678.9012
+        rows = [one[1] for v in vals if (one := _identity(v)) and one[0] == cat]
+        if len(rows) > hits.get(cat, {"count": 0})["count"]:
+            missed = len(rows) - hits.get(cat, {"count": 0})["count"]
+            hits[cat] = {"count": len(rows), "inside": 0, "several": True, "named": cat == named}
+            different[cat] = dict(Counter(rows))
+            states = {k: n for k, n in states.items() if k != "readable"}
+            left = {k: max(0, n - missed) for k, n in states.items()}
+            states = {k: n for k, n in left.items() if n} | {
+                "readable": max(len(rows), sum(h["count"] for h in hits.values()))
+            }
+            for low in ("PHONE", "LANDLINE"):
+                if low in hits and hits[low]["count"] < len(rows):
+                    hits.pop(low)  # a piece of the same number
     for cat, n in set_aside.items():
         # a column named like a reference whose values are all identity numbers: too few to be sure, too many to ignore
         if protection.default_tier(cat) != "C" and (cat == "PAN" or n == len(vals)) and cat not in hits:
@@ -547,9 +597,10 @@ def _fq(q, key):
     return f"{q(s)}.{q(t)}" if s else q(t)
 
 
-def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None):
+def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None, seen=None):
     """Pass 4b: aggregate COUNT checks across tables. Each statement returns numbers only; no value leaves the database.
 
+    seen: {table: the types whose values were found in it}, for data that no column name announces.
     errors: something could not be counted. open: {check: what stayed open}, so that check cannot pass."""
     from datetime import date, timedelta
 
@@ -572,6 +623,9 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None)
     wanted = policy.get("consent_links")
     links = consent_links(cols, wanted)
     out["links"] = len(links)
+    if len(links) > db_consent.MAX_LINKS:
+        out["open"]["DB-CON-001"] = f"{len(links) - db_consent.MAX_LINKS} more pairs of tables were not compared"
+        links = links[: db_consent.MAX_LINKS]
     if wanted and len(links) < len(wanted):
         out["open"]["DB-CON-001"] = (
             "A saved consent link names a table or column that is not in the database, or has no purpose"
@@ -606,6 +660,10 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None)
             out["withdrawal"].append(
                 {**link, "count": n, "confirmed": sure, "proven": proven, "types": types, "backend": backend}
             )
+            for said, sql, params, wanted_row in () if n else db_consent.comparable(link, types, backend, q, _fq):
+                if bool(row(sql, params)) != wanted_row:
+                    out["open"].setdefault("DB-CON-001", said)
+                    break
             if n:
                 live.emit(
                     "DB-CON-001",
@@ -626,7 +684,7 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None)
             out["errors"].append("Time budget reached before every retention period was checked")
             out["open"]["DB-RET-002"] = "The time ran out before every table was checked"
             break
-        cats = {clf.classify(c) for c, _ in cl} & set(days)
+        cats = ({clf.classify(c) for c, _ in cl} | (seen or {}).get(key, set())) & set(days)
         if not cats:
             continue
         age = db_dates.age_of_row(cl, backend, q)
@@ -826,6 +884,8 @@ def _left_open(
     "could not confirm", never "passed". A check that already found a problem is left out."""
     values, text, types = [], [], []  # (table, sentence): what each group of checks could not see
     held = {tb["name"]: tb for tb in inv_tables}
+    compared = {r["table"][1] for r in (aggregates or {}).get("retention", ())}
+    no_period = []  # personal data of a type that has no declared period
     for key, cl in cols.items():
         schema, t = key
         name = f"{schema}.{t}" if schema else t
@@ -841,6 +901,9 @@ def _left_open(
         personal = _named(PEOPLE_WORDS, t) or any(
             c["category"] or c["values"] or c["observed"] for c in held.get(name, {}).get("columns", [])
         )
+        kinds = {k for c in held.get(name, {}).get("columns", []) for k in (c["category"], *c["values"]) if k}
+        if kinds - {"ISSUED_ID", "CREDENTIAL"} and t not in compared:
+            no_period.append(f"{name} holds personal data of a type without a declared period")
         for c, ty in cl:
             d, kind = found.get(c), clf.classify(c, t)
             if is_credential(c, kind):
@@ -852,6 +915,8 @@ def _left_open(
                 continue
             if d["cut"]:
                 values.append((t, f"Some texts in {name}.{c} are longer than the scan reads"))
+            if d.get("secrets_inside"):
+                values.append((t, f"{name}.{c} holds a field named like a sign-in secret, and those are never read"))
             if any(protection.default_tier(k) != "C" for k in d["possible"]):
                 values.append((t, f"{name}.{c} may hold data that needs protection"))
             if d["sentences"]:
@@ -887,6 +952,8 @@ def _left_open(
     if policy.get("retention_days"):
         if not aggregates or not aggregates["retention"]:
             opened = {"DB-RET-002": "No table with a declared type of data has a date to compare"} | opened
+        elif no_period:
+            opened = {"DB-RET-002": no_period[0]} | opened
     else:
         opened = {k: v for k, v in opened.items() if k != "DB-RET-002"}
     return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}
@@ -1301,7 +1368,8 @@ def _scan(
         aggregates = None
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
-            aggregates = _aggregates(eng, backend, cols, clf, policy, q, t0 + budget_s, stop, source)
+            seen = {k: {kind for d in (f or {}).values() for kind in d["hits"]} for k, (f, _) in sampled.items()}
+            aggregates = _aggregates(eng, backend, cols, clf, policy, q, t0 + budget_s, stop, source, seen)
     finally:
         eng.dispose()
 
@@ -1571,7 +1639,10 @@ def _scan(
             shown = looks in protection.PROTECTED and not col["states"].get("unclear")
             if col.get("branch"):
                 continue  # still listed as bank data, but there is nothing to protect in the name of a branch
-            if must_protect and not col["values"] and col["category"] != "CREDENTIAL" and (weak or not shown):
+            strong = [
+                k for k in col["values"] if k == col["category"] or protection.tier(k, tiers) != "C"
+            ]  # DB-SEC-001 names it
+            if must_protect and not strong and col["category"] != "CREDENTIAL" and (weak or not shown):
                 signals.append(
                     {
                         "rule_id": "DB-SEC-002",

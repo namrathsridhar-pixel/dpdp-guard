@@ -9,11 +9,25 @@ import re
 from datetime import date
 
 from .. import datatypes
-from . import db_dates, dialects
+from . import db_consent, db_dates, dialects
 from .repo import split_ident
 
 ADULT = 18
 YES = ("yes", "y", "true", "t", "1", "given", "granted", "approved", "accepted", "agreed", "verified", "obtained")
+NO = (
+    "no",
+    "n",
+    "false",
+    "0",
+    "withdrawn",
+    "revoked",
+    "refused",
+    "denied",
+    "declined",
+    "rejected",
+    "expired",
+    "cancelled",
+)
 _PARENT = {"parent", "parents", "parental", "guardian", "guardians", "abhibhavak"}
 _DECISION = {
     "consent",
@@ -26,7 +40,39 @@ _DECISION = {
     "authorized",
     "verified",
 }
-_ENDED = {"withdrawn", "revoked", "refused", "denied", "declined", "expired", "requested", "sent"}
+_ENDED = {"withdrawn", "revoked", "refused", "denied", "declined", "expired", "requested", "sent", "missing", "pending"}
+# "parent_consent_required" and "guardian_mobile_verified" say nothing about the parent's answer
+_NO_ANSWER = {
+    *(
+        "required",
+        "needed",
+        "necessary",
+        "applicable",
+        "reminder",
+        "reminders",
+        "form",
+        "forms",
+        "slip",
+        "template",
+        "text",
+    ),
+    *(
+        "mobile",
+        "phone",
+        "email",
+        "number",
+        "contact",
+        "address",
+        "language",
+        "version",
+        "count",
+        "attempts",
+        "due",
+        "url",
+    ),
+}
+_UNTIL = {"until", "expires", "expiry", "expire", "valid", "validity", "expiration"}  # a yes that has run out is no yes
+_BLANK = ("", "never", "n/a", "na", "none", "null", "nil", "no", "pending", "-", "0", "false")
 _REFERENCE = {"id", "ref", "reference", "uuid", "key", "no", "number"}
 _CHILDREN = {
     *(
@@ -86,13 +132,20 @@ def birth_columns(columns: list, types: dict) -> list:
 
 
 def decisions(columns: list) -> dict:
-    """The columns that hold a parent's decision: {"yes": [...], "dates": [...], "ended": [...], "refs": [...]}."""
-    out: dict = {"yes": [], "dates": [], "ended": [], "refs": []}
+    """The columns that hold a parent's decision: {"yes": [...], "dates": [...], "ended": [...], "refs": [...], "until":
+    [...]}."""
+    out: dict = {"yes": [], "dates": [], "ended": [], "refs": [], "until": []}
     for name, _ in columns:
         words = _words(name)
-        if not set(words) & _PARENT or not set(words) & _DECISION:
+        if not set(words) & _PARENT or not set(words) & _DECISION or set(words) & _NO_ANSWER:
             continue
-        if set(words) & _ENDED:
+        if words[-1] == "verified" and set(words) & _REFERENCE and not set(words) & (_DECISION - {"verified"}):
+            continue  # parent_id_verified: the parent's document was checked
+        if set(words) & {"no", "not", "without"} and words[-1] not in _REFERENCE:  # no_parental_consent = 1
+            out["ended"].append(name)
+        elif set(words) & _UNTIL:
+            out["until"].append(name)
+        elif set(words) & _ENDED:
             out["ended"].append(name)
         elif words[-1] in _REFERENCE:
             out["refs"].append(name)
@@ -104,7 +157,9 @@ def decisions(columns: list) -> dict:
 
 
 def _said_yes(row: dict, d: dict) -> bool:
-    if any(str(row.get(c) or "").strip() for c in d["ended"]):
+    if any(str(row.get(c) or "").strip().lower() not in _BLANK for c in d["ended"]):
+        return False
+    if any((end := db_dates.read(row.get(c), "date")) and end < date.today() for c in d["until"]):
         return False
     if d["yes"]:
         return all(str(row.get(c)).strip().lower() in YES for c in d["yes"])
@@ -148,11 +203,13 @@ def consent_table(key, cols: dict) -> dict | None:
         if not words & _PARENT or not words & (_DECISION | {"verification"}):
             continue
         # inside a guardian-consent table "status" or "verified_at" is the parent's own answer
-        yes, dates, ended = [], [], []
+        yes, dates, ended, until = [], [], [], []
         for c, _ in columns:
             w = _words(c)
             if set(w) & _ENDED:
                 ended.append(c)
+            elif set(w) & _UNTIL:
+                until.append(c)
             elif w[-1:] in (["at"], ["on"], ["date"]) and set(w) & (_DECISION | {"given", "signed", "agreed"}):
                 dates.append(c)
             elif w in (
@@ -167,11 +224,29 @@ def consent_table(key, cols: dict) -> dict | None:
         if ref in names and "id" in mine:
             join = (names[ref], mine["id"])
         else:
-            shared = next((c for c in names if c.endswith("_id") and c in mine), None)
+            # the school or the shop that both tables name says nothing about this child
+            about = lambda c: re.sub(r"_?id$", "", c)
+            shared = next(
+                (
+                    c
+                    for c in names
+                    if c.endswith("_id")
+                    and c in mine
+                    and about(c) not in db_consent.NOT_A_PERSON
+                    and not set(_words(c)) & _PARENT
+                ),
+                None,
+            )
             if not shared:
                 continue
             join = (names[shared], mine[shared])
-        return {"table": other, "ref": join[0], "own": join[1], "yes": yes, "dates": dates, "ended": ended}
+        when = next(
+            (names[c] for c in (*db_consent.STATE_TIME_COLS, "decided_at", "given_at", "id") if c in names), None
+        )
+        return {
+            **{"table": other, "ref": join[0], "own": join[1], "yes": yes, "dates": dates, "ended": ended},
+            **{"until": until, "when": when},
+        }
     return None
 
 
@@ -205,13 +280,22 @@ def count_sql(key, cols: dict, types: dict, backend: str, q, fq):
 
     def yes(d, alias):
         cell = lambda c: f"LOWER(TRIM(CAST({alias}.{q(c)} AS {text_type})))"
-        parts = [f"({cell(c)} IS NULL OR {cell(c)} = '')" for c in d["ended"]]
+        blank = ", ".join(f":b{i}" for i in range(len(_BLANK)))
+        if d["ended"] or (d["dates"] and not d["yes"]):
+            params.update({f"b{i}": v or " " for i, v in enumerate(_BLANK)})  # Oracle keeps no empty text
+        filled = lambda c: f"NULLIF({cell(c)}, '') IS NOT NULL AND {cell(c)} NOT IN ({blank})"
+        parts = [f"NOT ({filled(c)})" for c in d["ended"]]
+        for c in d.get("until", ()):
+            typed = dict(cols[other["table"]]) if alias != "c" and other else stored
+            if ends := db_dates.as_date_sql(f"{alias}.{q(c)}", (typed.get(c) or "").upper(), backend):
+                parts.append(f"(({ends}) IS NULL OR ({ends}) >= :today)")
+                params["today"] = today.isoformat() if backend == "sqlite" else today
         if d["yes"]:
             marks = ", ".join(f":y{i}" for i in range(len(YES)))
             parts += [f"COALESCE({cell(c)}, '') IN ({marks})" for c in d["yes"]]
             params.update({f"y{i}": v for i, v in enumerate(YES)})
         elif d["dates"]:
-            parts += [f"NULLIF({cell(c)}, '') IS NOT NULL" for c in d["dates"]]
+            parts += [filled(c) for c in d["dates"]]
         else:
             return None
         return " AND ".join(parts)
@@ -221,7 +305,18 @@ def count_sql(key, cols: dict, types: dict, backend: str, q, fq):
     if not agreed and other:
         inner = yes(other, "g")
         if inner:
-            agreed = f"EXISTS (SELECT 1 FROM {fq(q, other['table'])} g WHERE g.{q(other['ref'])} = c.{q(other['own'])} AND {inner})"
+            g = fq(q, other["table"])
+            later = f" AND h.{q(other['when'])} > g.{q(other['when'])}" if other["when"] else ""
+            marks = ", ".join(f":n{i}" for i in range(len(NO)))
+            words = lambda c: f"LOWER(TRIM(CAST(h.{q(c)} AS {text_type})))"
+            says_no = " OR ".join(f"{words(c)} IN ({marks})" for c in other["yes"])
+            taken_back = ""
+            if says_no:  # the parent said yes, and later no
+                params.update({f"n{i}": v for i, v in enumerate(NO)})
+                taken_back = f" AND NOT EXISTS (SELECT 1 FROM {g} h WHERE h.{q(other['ref'])} = g.{q(other['ref'])} AND ({says_no}){later})"
+            agreed = (
+                f"EXISTS (SELECT 1 FROM {g} g WHERE g.{q(other['ref'])} = c.{q(other['own'])} AND {inner}{taken_back})"
+            )
     if not agreed and (own["refs"] or other):
         return None  # a record exists, but nothing here says what the parent answered
     is_young, ok = " OR ".join(dialects.surely(backend, y) for y in young), agreed or "0=1"
