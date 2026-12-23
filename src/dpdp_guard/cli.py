@@ -19,6 +19,33 @@ def _printable_stdout():
         pass
 
 
+def _models(do: str, names: list[str]) -> int:
+    """dpdp-guard models list | install | check | remove [name ...]. Returns the exit code."""
+    from . import local_models as lm
+
+    known, bad = lm.catalogue(), False
+    if unknown := [n for n in names if n not in known]:
+        print(f"There is no model called {unknown[0]}. Known: {', '.join(known) or 'none'}")
+        return 1
+    for name in names or known:
+        m, size = known[name], f"{lm.size_of(name) // 1_000_000} MB"
+        if do == "install":
+            try:
+                lm.install(name)
+            except lm.ModelError as e:
+                print(e)
+                bad = True
+        elif do == "remove":
+            print(f"{name}: {'removed' if lm.remove(name) else 'was not installed'}")
+        else:
+            why = lm.problem(name, thorough=do == "check")
+            bad |= do == "check" and bool(why)
+            print(f"{name} ({size}, {m['licence']}): {why or 'installed'}. {m.get('title', '')}")
+    if not known:
+        print("No model is offered in this version.")
+    return int(bad)
+
+
 def main():
     """Command-line entry point: `dpdp-guard scan ...`."""
     ap = argparse.ArgumentParser(prog="dpdp-guard")
@@ -73,6 +100,9 @@ def main():
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
     sub.add_parser("validate-pack", help="Check the rule pack (IDs, references, citations, enums, review status)")
+    md = sub.add_parser("models", help="Open models that run on this computer (optional)")
+    md.add_argument("do", choices=["list", "install", "check", "remove"], nargs="?", default="list")
+    md.add_argument("name", nargs="*", help="Which ones; without a name: all")
     dm = sub.add_parser("demo", help="Demo organisation")
     dms = dm.add_subparsers(dest="demo_cmd", required=True)
     sd = dms.add_parser(
@@ -97,6 +127,9 @@ def main():
 
         res = seed(reset=a.reset, website=not a.no_website, demo_data=a.demo_data)
         sys.exit(0 if res else 1)
+    if a.cmd == "models":
+        _printable_stdout()
+        sys.exit(_models(a.do, a.name))
     if a.cmd == "validate-pack":
         from . import packcheck, rulepack
 

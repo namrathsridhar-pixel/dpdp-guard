@@ -16,6 +16,8 @@ dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "pyyaml>=6", "
                 "tree-sitter-php>=0.23,<0.26", "tree-sitter-c-sharp>=0.23,<0.26"]
 
 [project.optional-dependencies]
+# to run the open models of docs/user/models.md on this computer (both MIT or Apache-2.0)
+models = ["onnxruntime>=1.20", "tokenizers>=0.21,<1"]
 dev = [
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
@@ -40,7 +42,7 @@ packages = ["dpdp_guard", "dpdp_guard.scanners", "dpdp_guard._rulepack"]
 "dpdp_guard._rulepack" = "rulepack"
 
 [tool.setuptools.package-data]
-dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "places.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html"]
+dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "places.yaml", "models.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html"]
 "dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "sectors/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
 [tool.pytest.ini_options]

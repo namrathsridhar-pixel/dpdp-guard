@@ -1,0 +1,2 @@
+# Open models that can be installed on this computer (local_models.py). A new version is a new entry: test it first.
+models: {}
