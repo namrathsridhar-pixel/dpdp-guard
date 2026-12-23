@@ -271,7 +271,12 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
         copy, reason = _copy(rid, reasons, i["state"])
-        if i.get("weak"):  # only a sign was found: neither "missing" nor "in place" would be true
+        if (
+            i.get("weak") and i["section"] != "code"
+        ):  # a sign of a problem: its own title fits, with the reason for doubt
+            if isinstance(i["weak"], str) and i["weak"] not in (copy.get("say") or ""):
+                copy = {**copy, "say": f"{copy.get('say') or i['issue']} {i['weak']}"}
+        elif i.get("weak"):  # only a sign of a control was found: neither "missing" nor "in place" would be true
             what = (copy.get("check") or i["title"]).removeprefix("Whether ").rstrip(".")
             what = what[:1].lower() + what[1:]
             copy = {**copy, "gap": f"Not proven yet: {what}"}
