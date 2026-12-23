@@ -21,6 +21,11 @@ so the dates below are the dates the work landed, not release dates.
   a new line to copy where it is certain to be safe, the owner from CODEOWNERS (teams only), one checklist for what the law
   expects, and which company receives which data. A company is named only when its own name is in the call.
 - A website result has the same tabs and words, by part of the site: connection, cookies and consent, forms, privacy notice.
+- Links that no key and no name shows: when the values of a column are the key of a table about people, that table is about
+  people too. The database compares and answers with counts; no value leaves it. Small or running numbers prove nothing and
+  only become a hint in the question. Such a link lists columns and can never fail a check.
+- Say what one column is, on the Data map. Columns that look the same are then suggested, and you tick them: nothing is
+  cleared by itself.
 - Large databases: the limit on values is now shared by all columns, so every table is read. Before, 100 rows of the
   riskiest tables used it up: of 720 columns, 256 were read. The result says how many rows were read, and nothing passes on
   fewer rows than the mode promises.

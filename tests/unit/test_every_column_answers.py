@@ -220,3 +220,32 @@ def test_stored_answers_hold_no_value(app_env):
     dumped = json.dumps([dict(r) for r in storage.db().execute("SELECT * FROM column_answers").fetchall()])
     for word in ("Verma", "Sharma", "X001", "k1"):
         assert word not in dumped
+
+
+def test_an_answer_for_one_column_and_the_columns_that_look_the_same(app_env):
+    """Stage C2: say what one column is, see the similar ones, tick them. Nothing is applied by itself."""
+    client, storage, app_mod = app_env
+    tables = shop_tables()
+    batch = ("TEXT", lambda r, i: f"P{r.randint(100, 999)}")
+    tables["customers"]["print_batch"] = batch
+    tables["order_items_x"] = {
+        "customer_id": ("INTEGER", lambda r, i: r.randint(1, 60)),
+        "print_batch": batch,
+        "seen": ("TEXT", lambda r, i: "ok"),
+    }
+    sid = seed(storage, app_mod, build(tables))
+    page = client.get("/scan/s1").text
+    assert "Say what a column is" in page and "look the same" not in page
+    data = {"kind": "column", "table": "customers", "column": "print_batch", "answer": "not", "reason": "print job"}
+    assert client.post("/scan/s1/columns/answer", data=data, follow_redirects=False).status_code == 303
+    page = client.get("/scan/s1").text
+    assert "look the same" in page and "order_items_x.print_batch" in page
+    assert {(a["table"], a["column"]) for a in storage.column_answers(sid)} == {("customers", "print_batch")}
+    pick = {"kind": "similar", "table": "customers", "column": "print_batch", "answer": "not"}
+    bad = client.post("/scan/s1/columns/answer", data={**pick, "pick": ["order_items_x::seen"]}, follow_redirects=False)
+    assert bad.status_code == 400, "only a column that was suggested"
+    assert client.post("/scan/s1/columns/answer", data=pick, follow_redirects=False).status_code == 400, "tick one"
+    client.post("/scan/s1/columns/answer", data={**pick, "pick": ["order_items_x::print_batch"]})
+    kept = {(a["table"], a["column"]): a for a in storage.column_answers(sid)}
+    assert kept[("order_items_x", "print_batch")]["answer"] == "not"
+    assert "customers.print_batch" in kept[("order_items_x", "print_batch")]["reason"]

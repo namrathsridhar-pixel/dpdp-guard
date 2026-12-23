@@ -65,7 +65,7 @@ def test_every_column_on_postgres(pg):
     s = {f"{c['table']}.{c['column']}": c["state"] for c in pg["inventory"]["columns"] if c["table"].startswith("ec.")}
     assert len(s) == 6 + 3 + 3 + 2
     assert s["ec.customers.mobile"] == "Proven" and s["ec.customers.religion"] == "Likely"
-    assert s["ec.customers.monthly_salary"] == "About a person, type not known"
+    assert s["ec.customers.monthly_salary"] == "Likely"  # "income or salary" is a known type since 23 December 2026
     assert s["ec.customers.row_hash"] == "Not personal"
     assert s["ec.orders.total"] == "About a person, type not known"
     assert s["ec.kyc_queue.decision"] == "Not checked" and s["ec.fld_t001.fld_02"] == "Not checked"

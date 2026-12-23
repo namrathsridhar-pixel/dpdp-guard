@@ -19,7 +19,8 @@ PERSON_TYPES = {"NAME", "EMAIL", "PHONE", "AADHAAR", "PAN", "PASSPORT", "VOTER_I
 _KEY_WORDS = {"id", "no", "num", "number", "code", "ref", "key"}
 # "Who edited this row" links the row to staff, not to the person it is about: it never carries a longer path.
 _EDITOR = re.compile(
-    r"(created|updated|modified|approved|deleted|assigned|reviewed|uploaded)_?by|^(owner|author|editor)_id", re.I
+    r"(created|updated|modified|edited|changed|entered|inserted|approved|verified|deleted|assigned|reviewed|uploaded)_?by|^(owner|author|editor)_id",
+    re.I,
 )
 # Key names that many tables share (entity-attribute tables, generic records): a column named like another table's
 # own key of this kind links nothing on its name alone (file 16: product_attr was linked to customers by accident)
@@ -319,14 +320,21 @@ def account(
     unread: dict,
     answers: list | None = None,
     has_values: bool = True,
+    matched: dict | None = None,
 ) -> dict:
     """Every column of every table with a state and a reason (file 16, C1). Names only, never a value.
 
     cols: {key: [(column, type)]}; keys: {key: [pk columns]}; edges_: linkage.edges(...); types: {(key, column):
     category by name}; found: {key: {column: what the sample showed}} (hits, profile, facts); unread: {key: why the
     table's values were not read}; answers: earlier answers of a person (table or column), reused while the column has
-    not changed; has_values: False in Quick mode (schema only)."""
+    not changed; has_values: False in Quick mode (schema only);
+    matched: links found by matching values (value_links.find)."""
     answers = answers or []
+    matched = matched or {"links": {}, "mentions": {}, "hints": {}}
+    if matched["links"]:
+        edges_ = {k: dict(v) for k, v in edges_.items()}
+        for (k, c), m in matched["links"].items():
+            edges_.setdefault(k, {}).setdefault(c, (m["to"], False))
     by_table = {a["table"]: a for a in answers if not a.get("column")}
     by_column = {(a["table"], a["column"]): a for a in answers if a.get("column")}
     dates = by_table.pop("*record_dates", None)  # one answer for the whole database
@@ -493,6 +501,10 @@ def account(
             ):
                 state, reason = STATE_LIKELY, f"the values are a known personal list: {facts['word_set']}"
                 kind = WORD_SET_TYPES.get(facts["word_set"])
+            elif (key, c) in matched["mentions"] and not about:
+                m = matched["mentions"][(key, c)]
+                state, reason = STATE_ABOUT, f"points at a person: {_match_words(m)}"
+                link_text = f"{t} → {tname(m['to'])}"
             elif why_unread and has_values:
                 state, reason = STATE_UNCHECKED, f"not read: {why_unread}"
             elif i["kind"] == "not":
@@ -504,6 +516,10 @@ def account(
                 reason = f"a person said record dates are not personal here ({dates.get('by', 'a person')}, {dates.get('at', '')[:10]})"
             elif about:
                 state, reason = _in_person_table(key, c, ty, f, facts, keys, dist[key], link, info, has_values)
+                if (key, c) in matched["links"] and state == STATE_ABOUT:
+                    reason = f"points at a person's record: {_match_words(matched['links'][(key, c)])}"
+                elif state == STATE_ABOUT and dist[key] and any(k == key for k, _ in matched["links"]):
+                    reason += ", found by matching values"
             else:
                 state = STATE_UNCHECKED
                 question = table_state
@@ -537,6 +553,7 @@ def account(
                     "harm": harm,
                     "fingerprint": table_fingerprint(cl),
                     "asked_again": key in reopened,
+                    "hint": matched["hints"].get(key, ""),
                 }
             )
         elif table_state == "bulk" and not why_unread:
@@ -562,7 +579,26 @@ def account(
                     "text": "Dates when a person's row was written are listed as that person's data. Confirm once for this database.",
                 }
             )
-    return {"columns": out, "questions": questions, "unknown": _unknown(out), "totals": totals(out)}
+    return {
+        "columns": out,
+        "questions": questions,
+        "unknown": _unknown(out),
+        "totals": totals(out),
+        "tables": {  # for the search for links by values: what is known without it
+            k: {
+                "about": dist.get(k),
+                "thing": v["thing"] and not v["someone"],
+                "settled": bool(v["answer"]) or k in unread,
+            }
+            for k, v in info.items()
+        },
+    }
+
+
+def _match_words(m: dict) -> str:
+    """198 of 200 different values are a key of customers (loyalty)."""
+    to = ".".join(filter(None, m["to"]))
+    return f"{m['found']} of {m['values']} different values are found in {to}.{m['key']}"
 
 
 LABELS = {
@@ -641,6 +677,51 @@ def fingerprint(ty: str, f: dict, link) -> str:
     shape = (f.get("profile") or {}).get("shape", "")
     to = ".".join(filter(None, link["path"][-1])) if link else ""
     return f"{(ty or '').upper()}|{shape}|{to}"
+
+
+def suggestions(columns: list, answers: list) -> list[dict]:
+    """Columns that look like one a person answered about: the same last words, type, shape and kind of table. A person
+    ticks them one by one; nothing is ever cleared by itself (file 16, C2).
+
+    [{"table", "column", "answer", "columns": [{"table", "column"}]}]; answers: storage.column_answers."""
+    by_name = {(c["table"], c["column"]): c for c in columns}
+    done = {(a["table"], a["column"]) for a in answers if a.get("column")}
+    open_ = [
+        c
+        for c in columns
+        if (c["table"], c["column"]) not in done
+        and not c.get("type")
+        and (c["state"] == STATE_ABOUT or (c["state"] == STATE_UNCHECKED and c.get("question")))
+    ]
+    out, taken = [], set()
+    for a in answers:
+        mine = by_name.get((a["table"], a.get("column") or ""))
+        if not mine or a.get("fingerprint") != mine.get("fingerprint"):
+            continue  # an answer about a whole table, or about a column that has changed since
+        _type, shape, to = (mine["fingerprint"].split("|") + ["", ""])[:3]
+        if shape in ("", "mixed") or (a["answer"] == "not" and (to or _HARM_WORDS.search(mine["column"]))):
+            continue
+        same = [
+            c
+            for c in open_
+            if c["fingerprint"] == mine["fingerprint"]
+            and (c.get("question") or "") == (mine.get("question") or "")
+            and _last_words(c["column"]) == _last_words(mine["column"])
+            and not (a["answer"] == "not" and _HARM_WORDS.search(c["column"]))
+            and (c["table"], c["column"]) not in taken
+        ]
+        if same:
+            taken |= {(c["table"], c["column"]) for c in same}
+            same.sort(key=lambda c: (c["table"], c["column"]))
+            picked = [{"table": c["table"], "column": c["column"]} for c in same]
+            out.append({"table": a["table"], "column": a["column"], "answer": a["answer"], "columns": picked})
+    return out
+
+
+def _last_words(column: str) -> tuple:
+    """old_print_batch -> (print, batch). A name of one word is compared whole, so "batch" is not "exam_batch"."""
+    words = [w.lower() for w in _words(column) if not w.isdigit()]
+    return tuple(words[-2:])
 
 
 def _unknown(columns: list) -> list:

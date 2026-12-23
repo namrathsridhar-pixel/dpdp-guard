@@ -12,6 +12,7 @@ low concurrency, and a stop flag. Raw values never leave this module; only maske
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -24,7 +25,7 @@ from decimal import Decimal
 from .. import datatypes, gazetteer, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
-from . import access, db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
+from . import access, db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling, value_links
 from .db_consent import links as consent_links
 from .db_secrets import is_secret as is_credential
 from .repo import split_ident
@@ -399,6 +400,62 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
 def issued_identifier(column: str, coltype: str) -> bool:
     """True for text columns named like issued identifiers (Aadhaar, PAN, passport...)."""
     return bool(ISSUED_ID.match(column or "")) and any(w in (coltype or "").upper() for w in TEXT_TYPES)
+
+
+def _all_different(f: dict) -> bool:
+    stats = f.get("profile") or {}
+    return stats.get("unique") == 100 and not stats.get("empty") and (stats.get("length") or [0, 99])[1] <= 64
+
+
+def _first_row(eng):
+    """Run one statement on a connection of its own, so that a failed one never spoils the next, and return its first row."""
+    from sqlalchemy import text
+
+    def run(sql: str):
+        with eng.connect() as c:
+            raw = c.connection.driver_connection if eng.dialect.name == "sqlite" else None
+            if raw:  # the servers have a time limit for each statement; SQLite gets one here
+                late = time.monotonic() + STATEMENT_TIMEOUT_MS / 1000
+                raw.set_progress_handler(lambda: int(time.monotonic() > late), 10_000)
+            try:
+                return tuple(c.execute(text(sql)).first() or ())
+            finally:
+                if raw:
+                    raw.set_progress_handler(None, 0)
+
+    return run
+
+
+NO_INDEX_ROWS = 200_000  # a column without an index is compared only in a table up to this size
+
+
+def _unique_columns(eng, cols: dict, keys: dict, found: dict, rows: dict):
+    """table -> the single columns that have one row for each value: the primary key, unique keys and indexes, and in a
+    table that is not large a column whose sample has no value twice (the comparison checks that again). Only columns that
+    may be read, so a password or a token is never compared."""
+
+    from sqlalchemy import inspect
+
+    @functools.cache
+    def of(key) -> tuple:
+        s, t = key
+        single = [tuple(keys.get(key) or [])]
+        try:
+            insp = inspect(eng)
+            single += [tuple(u.get("column_names") or ()) for u in insp.get_unique_constraints(t, schema=s)]
+            auto = {"include_auto_indexes": True} if eng.dialect.name == "sqlite" else {}
+            single += [
+                tuple(i.get("column_names") or ()) for i in insp.get_indexes(t, schema=s, **auto) if i.get("unique")
+            ]
+        except Exception:  # this database does not say: the primary key is enough
+            pass
+        read = found.get(key) or {}
+        if 0 < rows.get(key, 0) <= NO_INDEX_ROWS:
+            single += [(c,) for c, f in read.items() if f.get("sampled", 0) >= 20 and _all_different(f)]
+        ids = {c for c, ty in cols.get(key) or [] if value_links.kind_of(ty) == "uuid" and not is_credential(c, None)}
+        return tuple(dict.fromkeys(c[0] for c in single if len(c) == 1 and (c[0] in read or c[0] in ids)))
+
+    return of
 
 
 def _fq(q, key):
@@ -905,6 +962,7 @@ def scan_database(
                     return key, None, "budget"
                 got["dated"] = db_dates.gives_age(col, dict(cl)[col], backend, values)
                 got["facts"] = linkage.value_facts(values)  # counts and kinds only (file 16, C1)
+                got["start"] = value_links.common_start(values)  # in memory only, to rule out a comparison
                 counts[key] += got["sampled"]
                 found[col] = got
                 elsewhere = protection.place(t) != "app"
@@ -1401,16 +1459,36 @@ def scan_database(
     }
     unread_tables |= dict.fromkeys(over_limit, f"over the limit of {MAX_TABLES} tables a scan reads")
     every = {**cols, **over_limit}
-    accounted = linkage.account(
+    facts_of = {k: (sampled.get(k, ({}, None))[0] or {}) for k in every}
+    known = (
         every,
         keys,
         linkage.edges(every, declared_links, keys),
         {(k, c): clf.classify(c, k[1]) for k, cl in every.items() for c, _ in cl},
-        {k: (sampled.get(k, ({}, None))[0] or {}) for k in every},
+        facts_of,
         unread_tables,
         policy.get("column_answers"),
-        has_values=bool(max_values),
     )
+    accounted = linkage.account(*known, has_values=bool(max_values))
+    matched: dict = {"stats": {"compared": 0, "found": 0, "left": 0}}
+    if (
+        max_values and not stop.is_set()
+    ):  # a link that no key and no name shows (file 16, C2): counts only, never a value
+        progress("Looking for links between tables")
+        matched = value_links.find(
+            cols,
+            keys,
+            _unique_columns(eng, cols, keys, facts_of, est),
+            facts_of,
+            accounted["tables"],
+            _first_row(eng),
+            q,
+            _fq,
+            stop,
+            (budget_s - (time.monotonic() - t0)) / 2,
+        )
+        if matched["links"] or matched["mentions"] or matched["hints"]:
+            accounted = linkage.account(*known, has_values=True, matched=matched)
     # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
     # the table is about people, and the rest of the time the table's question covers them (feat/more-checks, stage A)
     state_of = {(x["table"], x["column"]): x for x in accounted["columns"]}
@@ -1665,6 +1743,7 @@ def scan_database(
             "binary_columns": len(files),
             "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
+            "value_links": matched["stats"],
             "rows_for_each_column": share if max_values else 0,
             "cells_capped": cells["capped"],
             "tables_unsampled": sum(1 for _, err in sampled.values() if err == "cells"),

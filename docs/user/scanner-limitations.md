@@ -118,6 +118,10 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   and there is no OCR, so the scan cannot say what they show.
 - **Linked tables** are followed for up to 3 links. Links that are not declared are guessed from column names and shown
   as such.
+- **Links by values** are looked for when no key and no name shows one: at least 5 different values, 95% of them found in a
+  key of a table about people. Numbers up to 5 digits, and numbers without gaps, prove nothing and only become a hint in the
+  question. The search takes at most a minute; what was not compared is said under "How this was checked". Such a link lists
+  columns as being about a person. It never fails a check, and a link to another database is not seen.
 - **Rows to fix** are listed only by an In-depth scan of an organisation source: up to 100 primary keys per flagged
   column, encrypted for 30 days. Schema only, Standard and external checks never collect them. There is no list when the
   table has no primary key, when the key is itself personal data, or when the type has no fixed format.

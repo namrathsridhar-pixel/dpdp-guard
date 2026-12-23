@@ -25,6 +25,7 @@ from . import (
     rulepack,
     whyfailed,
 )
+from .scanners import linkage
 from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
@@ -1016,6 +1017,16 @@ def coverage_box(report: dict) -> list[dict]:
                 "yes",
             )
         )
+    if links := st.get("value_links"):
+        left = links.get("left") or 0
+        said = f"{links.get('compared', 0):,} pairs of columns compared by their values, {links.get('found', 0)} links found"
+        out.append(
+            (
+                "Links between tables",
+                "Keys and column names" + (f"; {said}" if links.get("compared") or left else ""),
+                "part" if left else "yes",
+            )
+        )
     missed = [f"{n('columns_unread', 'password, OTP or key column')} (never read, by design)"]
     if st.get("tables_skipped"):
         missed.append(f"{n('tables_skipped', 'table')} over the limit")
@@ -1028,6 +1039,8 @@ def coverage_box(report: dict) -> list[dict]:
             if 0 < rows < promised
             else "some values: the sample limit was reached"
         )
+    if (st.get("value_links") or {}).get("left"):
+        missed.append(f"{st['value_links']['left']:,} pairs of columns that may link two tables (limit reached)")
     if not st.get("complete", True):
         missed.append("tables the time limit or an error left out")
     out.append(("Not read", "; ".join(missed), "no"))
@@ -1258,6 +1271,8 @@ def every_column_view(report: dict) -> dict | None:
         ],
         "source_id": source_id,
         "answers": len(answers),
+        "given": {f"{a['table']}.{a['column']}": a for a in answers if a.get("column")},
+        "similar": linkage.suggestions(columns, answers),
     }
 
 
