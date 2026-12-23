@@ -748,8 +748,14 @@ def scan_database(
                 for t in insp.get_table_names(schema=s):
                     tables.append((s, t))
             skipped_tables = max(0, len(tables) - MAX_TABLES)
+            over_limit: dict = {}  # tables left out by the limit: their columns are listed as not checked
             if skipped_tables:  # over the limit: leave out the tables whose names say least about people
                 keep = set(sorted(tables, key=lambda k: not _about_people(k[1]))[:MAX_TABLES])
+                for s_, t_ in [k for k in tables if k not in keep][:5000]:
+                    try:
+                        over_limit[(s_, t_)] = [(c["name"], str(c["type"])) for c in insp.get_columns(t_, schema=s_)]
+                    except Exception:
+                        over_limit[(s_, t_)] = []
                 tables = [k for k in tables if k in keep]
             cols, keys, declared_links = {}, {}, {}
             for s, t in tables:
@@ -854,6 +860,7 @@ def scan_database(
                 if got is None:
                     return key, None, "budget"
                 got["dated"] = db_dates.gives_age(col, dict(cl)[col], backend, values)
+                got["facts"] = linkage.value_facts(values)  # counts and kinds only (file 16, C1)
                 counts[key] += got["sampled"]
                 found[col] = got
                 elsewhere = protection.place(t) != "app"
@@ -1347,6 +1354,65 @@ def scan_database(
         )
     if skipped_tables:
         errors.append(f"Table budget reached: {skipped_tables} tables were not scanned (limit {MAX_TABLES})")
+    # Account for every column (file 16, C1): a state and a reason each; open questions keep DB-INV-003 in review
+    unread_tables = {
+        key: {"budget": "the scan ran out of time", "cells": "the mode's limit on values read was reached"}.get(
+            sampled.get(key, ({}, None))[1], f"the table could not be read ({sampled.get(key, ({}, None))[1]})"
+        )
+        for key in tables
+        if sampled.get(key, ({}, None))[1] not in (None, "metadata")
+    }
+    unread_tables |= dict.fromkeys(over_limit, f"over the limit of {MAX_TABLES} tables a scan reads")
+    every = {**cols, **over_limit}
+    accounted = linkage.account(
+        every,
+        keys,
+        linkage.edges(every, declared_links, keys),
+        {(k, c): clf.classify(c, k[1]) for k, cl in every.items() for c, _ in cl},
+        {k: (sampled.get(k, ({}, None))[0] or {}) for k in every},
+        unread_tables,
+        policy.get("column_answers"),
+        has_values=bool(max_values),
+    )
+    # A table we could not place waits for its own answer: DB-INV-003 needs review (file 16, contract 3). Tables in the
+    # list of "things" and columns about people with no known type block a clean pass, nothing more (set below).
+    own_q = [q for q in accounted["questions"] if q["kind"] == "table"]
+    in_list = sum(len(q["tables"]) for q in accounted["questions"] if q["kind"] == "bulk")
+    unnamed = accounted["totals"]["type_not_known"]
+    c1_open = None
+    if in_list or unnamed:
+        c1_open = (
+            "; ".join(
+                x
+                for x in (
+                    f"{in_list} table{'s' if in_list != 1 else ''} that look like things wait for one confirmation"
+                    if in_list
+                    else "",
+                    f"{unnamed} column{'s' if unnamed != 1 else ''} about people have no known type" if unnamed else "",
+                )
+                if x
+            ).capitalize()
+            + ". Every column is listed in the Personal data tab"
+        )
+    if own_q:
+        said = [
+            f"{len(own_q)} table{'s' if len(own_q) != 1 else ''} wait for your answer: we could not tell whether "
+            f"{'they are' if len(own_q) != 1 else 'it is'} about people"
+        ]
+        signals.append(
+            {
+                "rule_id": "DB-INV-003",
+                "confidence": "Possible",
+                "evidence": {
+                    "file": f"{label}/(every column)",
+                    "weak": True,
+                    "snippet": accounted["totals"]["line"],
+                    "reason": "; ".join(said).capitalize()
+                    + ". A person must answer or name them; until then this cannot pass, and nothing here can fail.",
+                    "categories": [],
+                },
+            }
+        )
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
     if (
@@ -1439,6 +1505,8 @@ def scan_database(
             unproven.setdefault(
                 rid, "The scan stopped before every table was read"
             ) if rid not in fired and max_values else None
+    if c1_open and max_values and "DB-INV-003" not in fired:
+        unproven.setdefault("DB-INV-003", c1_open)
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
@@ -1475,6 +1543,11 @@ def scan_database(
             "tables": inv_tables,
             "types": {t["key"]: t["name"] for t in custom},  # names of your own types, for the report
             "personal_data_found": personal_data_found(signals, inv_tables, meta),
+            # every column of every table, with a state and a reason (file 16, C1); names only, never a value
+            "columns": accounted["columns"],
+            "unknown": accounted["unknown"],
+            "questions": accounted["questions"],
+            "totals": accounted["totals"],
         },
         "stats": {
             "mode_values_per_column": max_values,
