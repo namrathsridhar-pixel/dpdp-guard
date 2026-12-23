@@ -5,10 +5,14 @@ import socket
 import threading
 import time
 
+import pytest
 import uvicorn
 from playwright.sync_api import sync_playwright
 
 from dpdp_guard.scanners.website import _launch
+
+# needs a browser: runs in the full suite, not in the fast one
+pytestmark = pytest.mark.slow
 
 
 def test_the_list_of_types_opens_only_after_yes(tmp_path, monkeypatch):

@@ -1,9 +1,13 @@
 """Part G in a real browser: form fields become types from the shared list, and no label or value is kept."""
 
+import pytest
 from playwright.sync_api import sync_playwright
 
 from dpdp_guard import rulepack
 from dpdp_guard.scanners.website import FORMS_JS, Collector, _launch
+
+# needs a browser: runs in the full suite, not in the fast one
+pytestmark = pytest.mark.slow
 
 PAGE = """<form action="/apply"><label for="a:1">Aadhaar number</label><input id="a:1" name="f1" value="SECRET-VALUE">
 <label>Gender <select name="g"><option>Prefer not to say</option></select></label>

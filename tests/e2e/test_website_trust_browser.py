@@ -6,6 +6,9 @@ from playwright.sync_api import sync_playwright
 from dpdp_guard import rulepack
 from dpdp_guard.scanners import website, website_rules
 
+# needs a browser: runs in the full suite, not in the fast one
+pytestmark = pytest.mark.slow
+
 
 @pytest.fixture(scope="module")
 def page():

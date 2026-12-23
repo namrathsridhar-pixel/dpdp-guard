@@ -34,7 +34,9 @@ If a law reference or a sentence on screen is wrong, list it in your report. The
 A scanner result already has `signals`, `skipped`, `executed`, `inapplicable` and `inapplicable_reasons`. Add one key:
 
 ```python
-result["unproven"] = {"CODE-TP-002": "The MoEngage library is installed, but the scan could not follow how it is called."}
+result["unproven"] = {
+    "CODE-TP-002": "The MoEngage library is installed, but the scan could not follow how it is called."
+}
 ```
 
 - One plain sentence per check: what was seen and what is missing. No values, no personal data.

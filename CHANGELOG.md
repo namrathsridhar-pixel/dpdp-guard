@@ -9,6 +9,8 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+## [Merged 2026-12-23] — Results you can trust (branch `test/joined-checks`)
+
 ### Added
 - Six duties that were missing: s.6(2), s.7(a), Rule 8(3) erasure, Rule 15, s.16(2) and s.36 with Rule 23. Each has a question.
   A test compares every quote with our copy of the Gazette, word for word.
@@ -38,6 +40,8 @@ so the dates below are the dates the work landed, not release dates.
   What changed for each: `docs/changes/`.
 - The accuracy figures count a planted problem that "passed" as a false pass too, not only as missed. One such case (a landline
   number in code) was found this way and is now asked about.
+- The automatic checks on GitHub failed because a few browser tests ran on machines without a browser. They are now marked
+  as browser tests and run in the full suite only.
 - Setting "no privacy notice" aside no longer hides what the notice should say.
 - The Consent Manager duty applies from 13 May 2027. Law references for logs with personal data and for retention are corrected,
   erasure advice keeps the one-year minimum, and children's checks name the Fourth Schedule exemptions.
