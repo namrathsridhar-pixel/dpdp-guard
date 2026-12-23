@@ -62,16 +62,17 @@ def runaway(tmp_path, monkeypatch, files):
     worker = tmp_path / "worker"
     worker.mkdir()
     (worker / "stuck_worker.py").write_text(
-        "import json, sys, time\nfrom pathlib import Path\nfrom dpdp_guard.scanners.repo import _analyse_file\n"
+        "import json, os, sys, time\nfrom pathlib import Path\nfrom dpdp_guard.scanners.repo import _analyse_file\n"
         "job = json.loads(sys.stdin.read())\n"
+        "time.sleep(float(os.environ.get('SLOW_START', '0')))\n"
+        "print(json.dumps({'ready': True}), flush=True)\n"
         "for f in job['files']:\n"
         "    if f.endswith('slow.js'):\n        time.sleep(600)\n"
         "    print(json.dumps(_analyse_file(Path(job['root']), Path(f), job['own'])), flush=True)\n"
     )
     monkeypatch.setenv("PYTHONPATH", str(worker))
     monkeypatch.setattr(repo, "WORKER_ARGS", ["-m", "stuck_worker"])
-    monkeypatch.setattr(repo, "FILE_SECONDS", 1.0)
-    monkeypatch.setattr(repo, "START_SECONDS", 20.0)
+    monkeypatch.setattr(repo, "FILE_SECONDS", 6.0)
     root = tmp_path / "shop"
     root.mkdir()
     for name, text in files.items():
@@ -83,8 +84,7 @@ def test_a_file_that_never_ends_is_left_out_and_named(tmp_path, monkeypatch):
     pan = "ABCPK" + "1234F"  # made up
     files = {"a.py": "x = 1\n", "slow.js": "let a = 1;\n", "z.py": f'pan_number = "{pan}"\n'}
     root = runaway(tmp_path, monkeypatch, files)
-    monkeypatch.setattr(repo, "START_SECONDS", 4.0)
-    r = quick(lambda: repo.scan_path(root, time_budget_s=60, alone=True), 40)
+    r = quick(lambda: repo.scan_path(root, time_budget_s=200, alone=True), 150)
     assert [s["evidence"]["file"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-001"] == ["z.py"]  # it went on
     said = str(r["unproven"].get("CODE-SEC-001"))
     assert "slow.js" in said and "too long" in said and pan not in str(r)
@@ -93,6 +93,21 @@ def test_a_file_that_never_ends_is_left_out_and_named(tmp_path, monkeypatch):
 def test_the_time_limit_of_the_scan_holds_inside_a_file(tmp_path, monkeypatch):
     root = runaway(tmp_path, monkeypatch, {"slow.js": "let a = 1;\n"})
     monkeypatch.setattr(repo, "FILE_SECONDS", 500.0)
-    monkeypatch.setattr(repo, "START_SECONDS", 0.0)
-    r = quick(lambda: repo.scan_path(root, time_budget_s=3, alone=True), 25)
+    r = quick(lambda: repo.scan_path(root, time_budget_s=3, alone=True), 90)
     assert r["stats"]["timed_out"] and "CODE-SEC-001" not in r["executed"]  # never a pass
+
+
+def test_a_worker_that_starts_slowly_costs_no_file(tmp_path, monkeypatch):
+    """On a slow computer the start of the helper process was counted as time for its first file, which was left out."""
+    root = runaway(tmp_path, monkeypatch, {"z.py": 'pan_number = "ABCPK' + '1234F"\n'})
+    monkeypatch.setenv("SLOW_START", "8")
+    r = repo.scan_path(root, time_budget_s=200, alone=True)
+    assert [s["evidence"]["file"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-001"] == ["z.py"]
+
+
+def test_a_worker_that_never_starts_is_replaced(tmp_path, monkeypatch):
+    root = runaway(tmp_path, monkeypatch, {"z.py": 'pan_number = "ABCPK' + '1234F"\n'})
+    monkeypatch.setenv("SLOW_START", "600")
+    monkeypatch.setattr(repo, "START_SECONDS", 1.0)
+    r = quick(lambda: repo.scan_path(root, time_budget_s=200, alone=True), 60)
+    assert [s["evidence"]["file"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-001"] == ["z.py"]

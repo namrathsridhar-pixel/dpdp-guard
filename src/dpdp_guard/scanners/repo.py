@@ -4,6 +4,7 @@ import base64
 import contextlib
 import hashlib
 import json
+import math
 import os
 import queue
 import re
@@ -1993,7 +1994,7 @@ def read_alone():
         ALONE.reset(before)
 
 
-START_SECONDS = 30.0  # and for the start of a worker, on a slow computer
+START_SECONDS = 60.0  # and for the start of a worker, on a slow computer: never counted as time for a file
 
 
 class _Reader:
@@ -2030,6 +2031,14 @@ class _Reader:
         except (OSError, ValueError):
             pass
         self.lines.put("")  # the end
+
+    def ready(self, seconds: float) -> bool:
+        """Wait until the worker has started. Its first line says so; a slow start is no fault of the first file."""
+        self.new = False
+        try:
+            return bool(json.loads(self.lines.get(timeout=max(0.05, seconds))).get("ready"))
+        except (queue.Empty, ValueError, AttributeError):
+            return False
 
     def next(self, seconds: float) -> dict | None:
         """The next answer. queue.Empty when it takes too long; None when the worker has ended or sends nonsense."""
@@ -2086,15 +2095,18 @@ def _file_results(
             k = i % workers
             res = None
             reader = readers[k]
+            if reader and reader.new and not reader.ready(START_SECONDS):
+                reader.stop()
+                readers[k] = reader = None
+                note()
             if reader:
-                left = FILE_SECONDS if end is None else min(FILE_SECONDS, end - time.monotonic())
+                left = math.inf if end is None else end - time.monotonic()
                 try:
-                    res = reader.next(left + (START_SECONDS if reader.new else 0))
-                    reader.new = False
+                    res = reader.next(min(FILE_SECONDS, left))
                 except queue.Empty:
                     reader.stop()
                     readers[k] = start(i + workers) if i + workers < len(files) else None
-                    yield p, {"slow": True}
+                    yield p, {"slow": True, "late": left <= FILE_SECONDS}  # late: it was the scan that ran out of time
                     continue
                 if reader.ended:
                     reader.stop()
@@ -2782,6 +2794,9 @@ def _inspect(
                 next_update = now + 1
             if res is None:  # unreadable file
                 continue
+            if res.get("late"):
+                timed_out = True
+                break
             if res.get("slow"):
                 not_read.append((_p.relative_to(root).as_posix(), "it took too long to read"))
                 continue
