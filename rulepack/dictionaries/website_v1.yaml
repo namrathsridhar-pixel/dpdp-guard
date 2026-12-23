@@ -151,6 +151,22 @@ tracker_categories:
   Adjust: analytics
   OneSignal: unclassified
 optional_categories: [analytics, advertising]
+# Other names people write for a service in the data register or the vendor list (register.py). The name without "SDK",
+# "Pixel", "Tag", "Ads" or "Analytics" counts too, so "Google" declares Google Analytics.
+service_names:
+  Google Analytics: [ga4, ga, google analytics 4]
+  Google Tag Manager: [gtm, google]
+  Google Ads (DoubleClick): [doubleclick, google ads]
+  Meta Pixel: [facebook pixel, facebook, meta, instagram]
+  Meta: [facebook, meta platforms]
+  Facebook: [meta, meta platforms]
+  LinkedIn Insight: [linkedin]
+  X/Twitter Ads: [twitter, x corp]
+  Microsoft Clarity: [clarity, microsoft]
+  Yandex Metrica: [yandex]
+  Amazon SES: [aws ses, aws, amazon web services]
+# Service names that are also ordinary words: only the exact name declares them.
+everyday_words: [heap, segment, branch, adjust, meta, snap, clarity, sentry, buffer, drift, front, square, stripe, x, ga]
 # Services that record sessions or keystrokes: on a page that collects personal data they can capture what people type
 # (The Markup's Blacklight checks the same behaviour). Names as in tracker_categories.
 session_recording: [Hotjar, Microsoft Clarity, FullStory, LogRocket, Mouseflow, Smartlook, Contentsquare, Lucky Orange,

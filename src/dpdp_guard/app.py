@@ -3341,8 +3341,12 @@ def register_page(request: Request, edit: str = ""):
     return _register_page(request, edit)
 
 
-def _register_page(request: Request, edit: str = "", draft: dict | None = None, own_problems=()):
-    """draft and own_problems: the "Add your own type" form again, with what to correct. Examples are not repeated."""
+def _register_page(
+    request: Request, edit: str = "", draft: dict | None = None, own_problems=(), typed: dict | None = None, plan=None
+):
+    """draft and own_problems: the "Add your own type" form again, with what to correct. Examples are not repeated.
+    typed: a new entry for a type that is already declared, to be merged by the person.
+    plan: what an import would change, to be confirmed: {"rows", "problems", "file"}."""
     from . import register
 
     u = _need(request, "register.view")
@@ -3351,12 +3355,9 @@ def _register_page(request: Request, edit: str = "", draft: dict | None = None, 
     cats, services = _register_found(u)
     declared = {r["category"] for r in rows}
     from . import policy
+    from .declared import is_nothing
 
-    shared = (
-        " ".join(r.get("shared_with") or "" for r in rows)
-        + " "
-        + " ".join(policy.processor_names(storage.policy_get(org)))
-    ).lower()  # processors count as declared (REG-003)
+    vendors = policy.processor_names(storage.policy_get(org))  # they count as declared (REG-003)
     labels = {k: v for k, v, _ in register.options(own)}
     todo = [
         {
@@ -3375,17 +3376,26 @@ def _register_page(request: Request, edit: str = "", draft: dict | None = None, 
         for k, w in cats.items()
         if not set(k.split("|")) & declared
     ]
-    svc_todo = [{"name": n, "where": w} for n, w in services.items() if n.lower() not in shared]
+    svc_todo = [{"name": n, "where": w} for n, w in services.items() if not register.is_declared(n, rows, vendors)]
     for r in rows:
         r["label"] = labels.get(r["category"], r["category"])
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
-        r["complete"] = bool(r.get("purpose") and r.get("basis") and r.get("retention"))
+        r["complete"] = not any(is_nothing(r.get(k)) for k in ("purpose", "basis", "retention"))
         r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
     for t in todo:
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
     imported = request.query_params.get("imported")
-    problems = [p for p in (request.query_params.get("problems") or "").split(" | ") if p][:50]
+    entry = next((r for r in rows if typed and r["category"] == typed["category"]), None)
+    history = [
+        {
+            **h,
+            "label": labels.get(h["category"], h["category"]),
+            "changes": _changes(h),
+        }
+        for h in storage.register_history(org, 30)
+        if h["was"]
+    ]
     return page(
         request,
         "register.html",
@@ -3398,13 +3408,34 @@ def _register_page(request: Request, edit: str = "", draft: dict | None = None, 
         services=sorted(services),
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
-        problems=problems,
+        plan=plan,
+        typed={**typed, "id": entry["id"], "label": entry["label"], "now": entry} if entry else None,
+        history=history,
         own_types=own,
         draft=draft or {},
         own_problems=list(own_problems),
         demo=_demo_loaded(request),
-        vendors=policy.processor_names(storage.policy_get(org)),
+        vendors=vendors,
     )
+
+
+_FIELD_NAMES = {
+    "purpose": "purpose",
+    "basis": "legal basis",
+    "retention": "how long",
+    "shared_with": "shared with",
+    "collected_at": "where collected",
+}
+
+
+def _changes(h: dict) -> list[tuple]:
+    """(field, before, after) of one change in the register's history; an entry that was removed gives its last text."""
+    was, became = h["was"], h["became"]
+    if not became:
+        return [(name, was.get(k), None) for k, name in _FIELD_NAMES.items() if was.get(k)]
+    return [
+        (n, was.get(k), became.get(k)) for k, n in _FIELD_NAMES.items() if (was.get(k) or "") != (became.get(k) or "")
+    ]
 
 
 @app.get("/register/export.csv")
@@ -3465,30 +3496,29 @@ def register_save(
     from . import register
 
     u = _need(request, "register.edit")
-    org = u.get("org_id", "default")
+    org, who = u.get("org_id", "default"), u.get("name", "user")
     if category not in {k for k, _, _ in register.options(storage.custom_types(org))}:
         raise HTTPException(400, "Choose a type of personal data from the list")
+    rec = {
+        "category": category,
+        "purpose": purpose,
+        "basis": basis,
+        "retention": retention,
+        "shared_with": shared_with,
+        "collected_at": collected_at,
+    }
     if not rid and any(r["category"] == category for r in storage.register_rows(org)):
-        rid = next(r["id"] for r in storage.register_rows(org) if r["category"] == category)
-    storage.register_save(
-        {
-            "category": category,
-            "purpose": purpose,
-            "basis": basis,
-            "retention": retention,
-            "shared_with": shared_with,
-            "collected_at": collected_at,
-        },
-        u.get("name", "user"),
-        org,
-        rid or None,
-    )
+        return _register_page(request, typed=rec)  # already declared: never overwritten without a clear choice
+    try:
+        storage.register_save(rec, who, org, rid or None)
+    except storage.NotYours:
+        raise HTTPException(404, "This entry is not in your register") from None
     return RedirectResponse("/register#saved", status_code=303)
 
 
-@app.post("/register/import")
+@app.post("/register/import", response_class=HTMLResponse)
 async def register_import(request: Request):
-    """Import a record of processing (CSV or .xlsx). Existing rows of the same category are updated (brief §9)."""
+    """Read a record of processing (CSV or .xlsx) and show what it would change. Nothing is saved yet (brief §9)."""
     from . import register
 
     u = _need(request, "register.edit")
@@ -3500,42 +3530,67 @@ async def register_import(request: Request):
     data = await f.read()
     if len(data) > 2_000_000:
         raise HTTPException(413, "The file is larger than 2 MB")
+    own = storage.custom_types(org)
     try:
-        rows, problems = register.parse_rows(register.read_table(f.filename, data), storage.custom_types(org))
+        rows, problems = register.parse_rows(register.read_table(f.filename, data), own)
     except Exception:
         raise HTTPException(400, "The file could not be read. Save it as CSV (UTF-8) or .xlsx and try again") from None
-    existing = {r["category"]: r["id"] for r in storage.register_rows(org)}
-    for rec in rows:
-        storage.register_save(rec, u.get("name", "user"), org, existing.get(rec["category"]))
-    storage.audit(
-        u.get("name", "user"), "register.import", f.filename[:80], f"{len(rows)} rows, {len(problems)} problems"
-    )
-    from urllib.parse import quote
+    plan = register.import_plan(rows, storage.register_rows(org), own)
+    return _register_page(request, plan={"rows": plan, "problems": problems, "file": f.filename[:80]})
 
-    return RedirectResponse(
-        f"/register?imported={len(rows)}&problems=" + quote(" | ".join(problems)[:1500]), status_code=303
-    )
+
+@app.post("/register/import/save")
+def register_import_save(request: Request, rows: str = Form(...), file: str = Form("")):
+    """Save the import the person has just seen. Only the fields the file gave are changed."""
+    from . import register
+
+    u = _need(request, "register.edit")
+    org, who = u.get("org_id", "default"), u.get("name", "user")
+    known = {k for k, _, _ in register.options(storage.custom_types(org))}
+    try:
+        given = [
+            (str(r["category"]), {k: str(r["given"][k]) for k in register.FIELD_SIZE if k in r["given"]})
+            for r in json.loads(rows)
+        ]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(400, "The import could not be read. Choose the file again") from None
+    if any(c not in known or v.get("basis", register.BASES[0]) not in register.BASES for c, v in given):
+        raise HTTPException(400, "The import holds a type or a legal basis that is not in the list")
+    have = {r["category"]: r for r in storage.register_rows(org)}
+    for category, values in given[: register.MAX_ROWS]:
+        old = have.get(category)
+        storage.register_save({**(old or {}), **values, "category": category}, who, org, old and old["id"])
+    storage.audit(who, "register.import", file[:80], f"{len(given)} types")
+    return RedirectResponse(f"/register?imported={len(given)}", status_code=303)
 
 
 @app.post("/register/types", response_class=HTMLResponse)
-async def own_type_add(request: Request):
-    """Add your own data type. The example values check the pattern now and are then dropped: never stored or logged."""
+async def own_type_save(request: Request):
+    """Add your own data type, or change one (tid). The example values check the pattern now and are then dropped: never
+    stored or logged. A changed type keeps its ID and its entry in the register."""
     from . import datatypes
 
     u = _need(request, "register.edit")
     org, form = u.get("org_id", "default"), dict(await request.form())
-    rec, problems = datatypes.check_own_type(form, storage.custom_types(org))
+    own, tid = storage.custom_types(org), str(form.get("tid") or "")
+    now = next((t for t in own if t["id"] == tid), None)
+    if tid and not now:
+        raise HTTPException(404, "This type is not in your register")
+    rec, problems = datatypes.check_own_type(form, own, now)
     if problems:
-        draft = {k: str(form.get(k) or "")[:400] for k in ("name", "words", "pattern", "sensitive")}
+        draft = {k: str(form.get(k) or "")[:400] for k in ("name", "words", "pattern", "sensitive", "tid")}
         return _register_page(request, draft=draft, own_problems=problems)
-    storage.custom_type_save(rec, u.get("name", "user"), org)
+    storage.custom_type_save(rec, u.get("name", "user"), org, tid or None)
     return RedirectResponse("/register#saved", status_code=303)
 
 
 @app.post("/register/types/{tid}/delete")
 def own_type_delete(request: Request, tid: str):
     u = _need(request, "register.edit")
-    storage.custom_type_delete(tid, u.get("name", "user"), u.get("org_id", "default"))
+    try:
+        storage.custom_type_delete(tid, u.get("name", "user"), u.get("org_id", "default"))
+    except storage.NotYours:
+        raise HTTPException(404, "This type is not in your register") from None
     return RedirectResponse("/register#saved", status_code=303)
 
 
@@ -3556,11 +3611,16 @@ def register_template(request: Request):
 def policy_page(request: Request):
     """The policy profile as a guided questionnaire: a task list of steps, one step at a time, and a check of every
     answer at the end. Each step's checks (POL-...) show its result as soon as it is saved."""
+    return _policy_page(request)
+
+
+def _policy_page(request: Request, typed: dict | None = None, problems=(), want: str = ""):
+    """typed and problems: a step that was not saved, with what the person wrote and what to correct."""
     from . import policy, register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
-    prof = storage.policy_get(org)
+    prof = policy.upgraded(storage.policy_get(org))
     rows = storage.register_rows(org)
     labels = {k: v for k, v, _ in register.options(storage.custom_types(org))}
     schedule = [
@@ -3575,7 +3635,8 @@ def policy_page(request: Request):
     by_id = {c["rule_id"]: c for c in checks}
     steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.STEPS]
     keys = [st["key"] for st in steps]
-    want = request.query_params.get("step", "")
+    want = want or request.query_params.get("step", "")
+    prof = {**prof, **(typed or {})}
     if want not in keys and want != "review":
         want = next((st["key"] for st in steps if st["state"] == "not_started"), "review")
     i = keys.index(want) if want in keys else len(keys)
@@ -3594,6 +3655,7 @@ def policy_page(request: Request):
         schedule=schedule,
         history=storage.policy_history(org, 20),
         contract=policy.CONTRACT,
+        wrong=list(problems),
         yesno=policy.YESNO,
         applies=policy.applies,
         OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
@@ -3688,8 +3750,10 @@ async def policy_save(request: Request, section: str):
         raise HTTPException(404)  # saved with the vendors step
     form = await request.form()
     org, who = u.get("org_id", "default"), u.get("name", "user")
+    if wrong := policy.problems(section, form):
+        return _policy_page(request, {section: policy.normalise(section, form)}, wrong, section)
     storage.policy_save(section, policy.normalise(section, form), who, org)
-    if section == "processors" and any(k in form for k in ("contract_safeguards", "transfers_checked")):
+    if section == "processors" and any(k in form for k in ("uses_vendors", "contract_safeguards", "transfers_checked")):
         storage.policy_save("vendor_terms", policy.normalise("vendor_terms", form), who, org)
     nxt = form.get("next") or section
     if nxt not in policy.STEP and nxt != "review":
@@ -3700,7 +3764,10 @@ async def policy_save(request: Request, section: str):
 @app.post("/register/{rid}/delete")
 def register_delete(request: Request, rid: str):
     u = _need(request, "register.edit")
-    storage.register_delete(rid, u.get("name", "user"), u.get("org_id", "default"))
+    try:
+        storage.register_delete(rid, u.get("name", "user"), u.get("org_id", "default"))
+    except storage.NotYours:
+        raise HTTPException(404, "This entry is not in your register") from None
     return RedirectResponse("/register", status_code=303)
 
 

@@ -480,7 +480,13 @@ _YES = {
         "accuracy",
     ],
     "retention": ["erase_when_done", "processors_erase", "keep_logs", "erase_after_minimum"],
-    "vendor_terms": ["contract_safeguards", "transfers_checked", "foreign_state_orders", "sector_transfer_rules"],
+    "vendor_terms": [
+        "uses_vendors",
+        "contract_safeguards",
+        "transfers_checked",
+        "foreign_state_orders",
+        "sector_transfer_rules",
+    ],
 }
 _GAPS = {  # negative scenario: anything not listed is Yes
     "notice": {"languages": "No", "earlier_consent": "Not sure"},

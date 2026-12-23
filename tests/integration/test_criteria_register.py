@@ -98,7 +98,11 @@ def test_register_routes_and_roles(env):
         follow_redirects=False,
     )
     assert r.status_code == 303
-    c.post("/register", data={"category": "EMAIL", "purpose": "Billing"}, follow_redirects=False)
+    again = c.post("/register", data={"category": "EMAIL", "purpose": "Billing"}, follow_redirects=False)
+    rows = st.register_rows(cm.get("org_id", "default"))
+    assert len(rows) == 1 and rows[0]["purpose"] == "Orders"  # already declared: never overwritten without a choice
+    assert "Email is already declared" in again.text and 'value="Billing"' in again.text  # both texts are shown
+    c.post("/register", data={"category": "EMAIL", "purpose": "Billing", "rid": rows[0]["id"]}, follow_redirects=False)
     rows = st.register_rows(cm.get("org_id", "default"))
     assert len(rows) == 1 and rows[0]["purpose"] == "Billing"  # one row per category
     assert c.post("/register", data={"category": "NOPE"}, follow_redirects=False).status_code in (400, 422)

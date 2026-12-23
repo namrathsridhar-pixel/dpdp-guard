@@ -237,8 +237,10 @@ def _slow(pattern: str) -> bool:
     return walk(_parser.parse(pattern), False) or opened > 3
 
 
-def check_own_type(form: dict, existing=()) -> tuple[dict, list[str]]:
-    """Validate a new type before it is saved: (record, problems). Problems name the example's position, never its text."""
+def check_own_type(form: dict, existing=(), changing: dict | None = None) -> tuple[dict, list[str]]:
+    """Validate a type before it is saved: (record, problems). Problems name the example's position, never its text.
+    changing: the stored type that is being edited; it keeps its key, and an unchanged pattern needs no new examples."""
+    existing = [t for t in existing if not changing or t["key"] != changing["key"]]
     problems: list[str] = []
     name = re.sub(r"\s+", " ", str(form.get("name") or "")).strip()[:60]
     slug = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")[:40]
@@ -247,8 +249,8 @@ def check_own_type(form: dict, existing=()) -> tuple[dict, list[str]]:
         problems.append("Give the type a name, for example Loan reference.")
     elif name.lower() in {v["label"].lower() for v in rulepack.load()["pii"]["categories"].values()}:
         problems.append(f"{name} is already a built-in type.")
-    elif any(t["key"] == key for t in existing):
-        problems.append(f"You already have a type called {name}. Remove it first to change it.")
+    elif any(t["key"] == key or t["name"].lower() == name.lower() for t in existing):
+        problems.append(f"You already have a type called {name}. Use Edit to change it.")
     elif len(list(existing)) >= MAX_TYPES:
         problems.append(f"You can add up to {MAX_TYPES} types.")
     words = [
@@ -273,13 +275,14 @@ def check_own_type(form: dict, existing=()) -> tuple[dict, list[str]]:
         except re.error as e:
             problems.append(f"The pattern is not valid: {e.msg}.")
         if rx:
-            if len(examples) < 2:
+            if len(examples) < 2 and not (changing and changing.get("pattern") == pattern):
                 problems.append("Add at least two made-up examples, so that the pattern can be checked.")
             bad = [str(i) for i, x in enumerate(examples, 1) if not own_match(rx, x[:MAX_SCANNED])]
             if bad:
                 problems.append(f"The pattern does not match example {', '.join(bad)}.")
             if sum(1 for x in _ORDINARY if own_match(rx, x)) > 1:
                 problems.append("This pattern is too broad: it also matches ordinary words, dates or amounts.")
+    key = changing["key"] if changing else key
     rec = {"key": key, "name": name, "sensitive": bool(form.get("sensitive")), "pattern": pattern, "words": words}
     return rec, problems
 

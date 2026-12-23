@@ -215,6 +215,7 @@ POLICY = {  # the Academy policy profile, section by section (loaded by "Load de
         "erase_after_minimum": "Yes",
     },
     "vendor_terms": {
+        "uses_vendors": "Yes",
         "contract_safeguards": "Yes",
         "transfers_checked": "Yes",
         "foreign_state_orders": "Yes",
