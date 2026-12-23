@@ -18,17 +18,24 @@ SANITIZERS = re.compile(
     r"(mask|redact|hash|encrypt|anonymi[sz]e|pseudonymi[sz]e|tokeni[sz]e|obfuscate|scrub|sanitize|lastfour|last4)", re.I
 )
 LOGGER = re.compile(
-    r"^(console|log|logger|LOG|LOGGER|Log|logging|slog|zap|logrus|sugar|Timber)$|(^|\.)(log|logger|LOG|LOGGER)$"
+    r"^(console|_?log|_?logger|LOG|LOGGER|Log|Logger|logging|slog|zap|logrus|sugar|Timber|Console|Serilog|Monolog)$|"
+    r"(^|\.)(_?log|_?logger|LOG|LOGGER|Logger)$"
 )
 LOG_METHOD = re.compile(
     r"^(log|info|warn|warning|error|debug|trace|fatal|critical|println|printf|print|Print|Printf|Println|"
-    r"Info|Infof|Infow|Warn|Warnf|Error|Errorf|Debug|Debugf|Fatal|Fatalf|Panic|Panicf)$"
+    r"Info|Infof|Infow|Warn|Warnf|Error|Errorf|Debug|Debugf|Fatal|Fatalf|Panic|Panicf|notice|alert|emergency|"
+    r"LogTrace|LogDebug|LogInformation|LogWarning|LogError|LogCritical|Information|Warning|Verbose|Write|WriteLine)$"
 )
 THIRD_PARTY = re.compile(
     r"^(fetch|axios(\.(get|post|put|patch|request))?|\$\.(ajax|post)|http\.(Post|PostForm|Get|NewRequest)|"
     r"(client|httpClient|http_client)\.(Do|Post|Get|send|post)|restTemplate\.\w+|webClient\.\w+|requests\.(post|put|get|patch)|"
     r"httpx\.(post|put|get|patch)|(analytics|mixpanel|segment|amplitude|posthog|heap|clevertap|moengage|webengage)\.\w+|"
-    r"gtag|fbq|Sentry\.\w+|.*\.chat\.completions\.create|.*\.messages\.create|openai\.\w+)$"
+    r"gtag|fbq|Sentry\.\w+|.*\.chat\.completions\.create|.*\.messages\.create|openai\.\w+|"
+    r"Http\.(post|put|patch|get|send)|(guzzle|client|http)\.request|wp_(safe_)?remote_(post|get|request)|curl_setopt|"
+    r".*(_?http|_?httpClient|_?client|HttpClient|_?restClient)\.(PostAsJsonAsync|PostAsync|PutAsJsonAsync|PutAsync|"
+    r"PatchAsync|SendAsync|GetAsync|GetFromJsonAsync|ExecuteAsync|Execute)|SentrySdk\.\w+|Analytics\.\w+|"
+    r"(?i:\w*(mailchimp|sendgrid|hubspot|salesforce|zoho|freshdesk|intercom|klaviyo|brevo|sendinblue|mailgun|"
+    r"postmark|braze|clevertap|moengage|webengage|twilio|msg91|gupshup|kaleyra|textlocal)\w*(\.\w+)+))$"
 )
 STORAGE = re.compile(
     r"^((localStorage|sessionStorage|AsyncStorage)\.setItem|document\.cookie|"
@@ -41,6 +48,17 @@ SECRETISH = re.compile(r"(passw|pwd|passcode|pin$|otp|secret|token)", re.I)
 ROUTE_JS = re.compile(r"^(app|router|server|r|api|routes|fastify)\.(get|post|put|patch|delete|del|all|route)$")
 ROUTE_GO = re.compile(r"(^|\.)(HandleFunc|Handle|GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)$")
 ROUTE_JAVA = re.compile(r"^(Get|Post|Put|Patch|Delete|Request)Mapping$|^(GET|POST|PUT|DELETE|PATCH|Path)$")
+ROUTE_PHP = re.compile(r"^Route\.(get|post|put|patch|delete|any|match)$")  # Laravel
+ROUTE_CS = re.compile(r"(^|\.)Map(Get|Post|Put|Patch|Delete|Methods)$")  # ASP.NET Core minimal APIs
+ROUTE_ATTR = re.compile(r"^(Http(Get|Post|Put|Patch|Delete)|Route)$")  # ASP.NET Core and Symfony attributes
+STORAGE_PHP = re.compile(
+    r"^([A-Z]\w*\.(create|insert|updateOrCreate|firstOrCreate|forceCreate)|DB\..*\.(insert|update)|wpdb\.(insert|update|replace)|"
+    r"(wp_insert_user|wp_update_user|update_user_meta|add_user_meta|update_post_meta|add_post_meta)|.*\.(persist|save))$"
+)
+STORAGE_CS = re.compile(r"^.*(_?db|_?context|Context|Db|DbContext)\w*\.\w+\.(Add|AddAsync|AddRange|Update|Attach)$")
+# Calls by a name built while the program runs: what is passed there cannot be followed (could not confirm)
+DYNAMIC_PHP = re.compile(r"^(call_user_func(_array)?|forward_static_call(_array)?)$")
+DYNAMIC_CS = re.compile(r"(^|\.)(Invoke|InvokeMember|CreateInstance|DynamicInvoke)$")
 
 # Signals promoted to Confirmed. A syntax-tree signal is promoted only after a BLIND labelled set (bench/blind.py,
 # written before it is run) shows precision of at least 0.97 for it. None has been proven blind yet, so every
@@ -56,6 +74,8 @@ LANG = {
     ".tsx": "tsx",
     ".java": "java",
     ".go": "go",
+    ".php": "php",
+    ".cs": "c_sharp",
 }
 STRINGS = {
     "string",
@@ -77,8 +97,18 @@ IDENTS = {
     "shorthand_property_identifier",
     "shorthand_property_identifier_pattern",
     "type_identifier",
+    "name",  # PHP: $user->email has the names user and email
 }
-CALLS = {"call_expression", "method_invocation", "new_expression", "object_creation_expression"}
+CALLS = {
+    *("call_expression", "method_invocation", "new_expression", "object_creation_expression"),
+    *(
+        "function_call_expression",
+        "member_call_expression",
+        "scoped_call_expression",
+        "nullsafe_member_call_expression",
+    ),
+    "invocation_expression",  # C#
+}
 _PARSERS = {}
 
 
@@ -106,6 +136,14 @@ def parser(lang: str):
             import tree_sitter_go as m
 
             lg = m.language()
+        elif lang == "php":
+            import tree_sitter_php as m
+
+            lg = m.language_php()
+        elif lang == "c_sharp":
+            import tree_sitter_c_sharp as m
+
+            lg = m.language()
         else:
             lg = None
         p = Parser(Language(lg)) if lg else None
@@ -113,6 +151,16 @@ def parser(lang: str):
         p = None
     _PARSERS[lang] = p
     return p
+
+
+def parse_quietly(source: str):
+    """ast.parse without the warnings a scanned file raises (an odd escape in a string is not ours to report)."""
+    import ast
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ast.parse(source)
 
 
 def supported(suffix: str) -> bool:
@@ -124,10 +172,28 @@ def _text(src: bytes, node) -> str:
     return src[node.start_byte : node.end_byte].decode("utf-8", "ignore")
 
 
+def _plain(text: str) -> str:
+    """A PHP or C# callee written the JavaScript way: $this->logger->info -> this.logger.info, \\Log::info -> Log.info,
+    logger()->info -> logger.info."""
+    t = re.sub(r"\?->|->|::", ".", text).replace("$", "").lstrip("\\")
+    for _ in range(3):
+        t = re.sub(r"\([^()]*\)", "", t)
+    return re.sub(r"\s+", "", t)
+
+
 def _callee(src, node) -> str:
     if node.type == "method_invocation":  # Java: object.name(...)
         obj, name = node.child_by_field_name("object"), node.child_by_field_name("name")
         return (_text(src, obj) + "." if obj else "") + (_text(src, name) if name else "")
+    if node.type in ("member_call_expression", "nullsafe_member_call_expression"):  # PHP: $obj->name(...)
+        obj, name = node.child_by_field_name("object"), node.child_by_field_name("name")
+        return _plain((_text(src, obj) + "." if obj else "") + (_text(src, name) if name else ""))
+    if node.type == "scoped_call_expression":  # PHP: Class::name(...)
+        scope, name = node.child_by_field_name("scope"), node.child_by_field_name("name")
+        return _plain((_text(src, scope) + "." if scope else "") + (_text(src, name) if name else ""))
+    if node.type == "function_call_expression":  # PHP: name(...)
+        fn = node.child_by_field_name("function")
+        return _plain(_text(src, fn)) if fn else ""
     fn = (
         node.child_by_field_name("function")
         or node.child_by_field_name("constructor")
@@ -164,6 +230,12 @@ def _first_string(src, args) -> str | None:
     if args is None:
         return None
     for ch in args.named_children:
+        if ch.type in ("argument", "attribute_argument") and ch.named_children:  # PHP and C# wrap each argument
+            ch = ch.named_children[-1]
+        if ch.type == "encapsed_string" and not any(
+            c.type not in ("string_content", "string_value") for c in ch.named_children
+        ):
+            return _text(src, ch).strip("'\"")
         if ch.type in (
             "string",
             "string_literal",
@@ -221,6 +293,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     def handler_of(args_node):
         """The facts of a route's handler: the last function or function name among the route's arguments."""
         for a in reversed(args_node.named_children[1:] if args_node is not None else []):
+            if a.type in ("argument", "attribute_argument") and a.named_children:  # PHP and C#
+                a = a.named_children[-1]
             if a.id in fn_facts:
                 return fn_facts[a.id]
             if a.type == "identifier" and _text(src, a) in by_name:
@@ -254,6 +328,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     }
                 )
             continue
+        if node.type == "method_declaration" and lang in ("php", "c_sharp"):
+            out["routes"] += _attribute_routes(src, node, fn_facts, lang)
         if node.type == "decorator" and lang in ("typescript", "tsx", "javascript"):
             route = _decorator_route(src, node, fn_facts)
             if route:
@@ -266,6 +342,13 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         head = callee.split(".")[0]
         obj = callee.rsplit(".", 1)[0] if "." in callee else ""
         args = _args(node)
+        if lang in ("php", "c_sharp"):
+            if _dynamic_call(src, node, callee, lang):
+                out["dynamic"] = out.get("dynamic", 0) + 1
+            route = _call_route(src, node, callee, args, lang, handler_of, by_name)
+            if route:
+                out["routes"].append({"line": line, **route})
+                continue
         if (
             head not in http_objs
             and (lang in ("javascript", "typescript", "tsx") and ROUTE_JS.search(callee))
@@ -290,7 +373,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             continue
         is_log = (
             LOG_METHOD.search(last) and (LOGGER.search(obj) or obj in ("System.out", "System.err", "fmt", "log"))
-        ) or callee in ("print", "println")
+        ) or callee in ("print", "println", "error_log", "log_message")
         if WEAK.search(callee):
             first = (_first_string(src, args) or "").lower()
             if not first and args is not None and args.named_children and args.named_children[0].type == "identifier":
@@ -331,7 +414,12 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             url = _first_string(src, args)
             if url is not None and url.startswith(("/", "./", "../")):
                 third = False  # the app's own address, not another company
-        sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(callee) else None))
+        stored = bool(
+            STORAGE.search(callee)
+            or (lang == "php" and STORAGE_PHP.search(callee))
+            or (lang == "c_sharp" and STORAGE_CS.search(callee))
+        )
+        sink = "log" if is_log else ("third-party" if third else ("storage" if stored else None))
         if not sink:
             continue
         kind = in_log if sink == "log" else classify
@@ -358,7 +446,7 @@ def python_flows(source: str, classify) -> list[dict]:
     import ast
 
     try:
-        tree = ast.parse(source)
+        tree = parse_quietly(source)
     except (SyntaxError, ValueError):
         return []
 
@@ -495,7 +583,7 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
     import ast
 
     try:
-        tree = ast.parse(source)
+        tree = parse_quietly(source)
     except (SyntaxError, ValueError):
         return None
     in_log = in_log or classify
@@ -940,7 +1028,10 @@ STUB = re.compile(
 PERSON_REF = re.compile(
     r"current_user|currentUser|request\.user|req\.user|\bg\.user|get_current_user|getCurrentUser|AuthenticationPrincipal|"
     r"req\.auth|ctx\.state\.user|session\[\s*['\"]user|frappe\.session\.user|get_jwt_identity|Auth::user|"
-    r"request\.auth|SecurityContextHolder|User\.Identity|authenticated_user",
+    r"request\.auth|SecurityContextHolder|User\.Identity|authenticated_user|"
+    r"auth\(\)\s*->\s*(user|id)\b|Auth::(user|id)\b|\$request\s*->\s*user\(\)|->\s*getUser\(\)|#\[CurrentUser\]|"
+    r"get_current_user_id|wp_get_current_user|FindFirstValue\(|ClaimTypes\.NameIdentifier|User\.FindFirst|"
+    r"HttpContext\.User|GetUserId\(|GetUserAsync\(\s*User",
     re.I,
 )
 _PERSON_NOUN = re.compile(
@@ -1069,7 +1160,8 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
 LOOKUP_NAME = re.compile(
     r"^(get_object_or_404|get_or_404|first_or_404|find_by_id|get_by_id|getById|findById|findByPk|findOne|findOneBy|"
     r"findUnique|findFirst|findFirstOrThrow|findUniqueOrThrow|find|get|filter|filter_by|where|execute|raw|select|"
-    r"retrieve|lookup|fetch\w*|load\w*|find\w*|get_\w+|get[A-Z]\w*|Get[A-Z]\w*|Find\w*|First|Take)$"
+    r"retrieve|lookup|fetch\w*|load\w*|find\w*|get_\w+|get[A-Z]\w*|Get[A-Z]\w*|Find\w*|First|Take|"
+    r"findOrFail|firstOrFail|FirstOrDefault\w*|SingleOrDefault\w*|Single\w*|First\w*|get_userdata|get_user_by|get_post)$"
 )
 _CALL = re.compile(r"([A-Za-z_$][\w.$]*)\s*\(([^;]*?)\)", re.S)
 _TOKEN = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
@@ -1087,12 +1179,16 @@ AUTHZ = re.compile(
     r"ensure_?owner|assert_?owner|\bis_?owner|\bowns\s*\(|@PreAuthorize|@PostAuthorize|@Secured|@RolesAllowed|"
     r"permission_required|PermissionRequiredMixin|UserPassesTestMixin|admin_required|staff_member_required|"
     r"superuser_required|roles?_required|\bis_staff\b|\bis_superuser\b|\bis_admin\b|\bisAdmin\b|hasRole|has_role|"
-    r"hasAuthority|requireRole|require_role|requireAdmin|\.role\s*(?:==|===|!=|!==)",
+    r"hasAuthority|requireRole|require_role|requireAdmin|\.role\s*(?:==|===|!=|!==)|"
+    r"Gate::(allows|authorize|denies|check)|->\s*can\(|denyAccessUnlessGranted|#\[IsGranted|isGranted\(|"
+    r"current_user_can\(|Authorize\(\s*(Policy|Roles)|AuthorizeAsync\(|IAuthorizationService",
 )
 _COMPARE = re.compile(r"==|!=|\bis not\b|\.equals\(|\.Equals\(")
 REQUEST_INPUT = re.compile(
     r"\brequest\.(args|GET|POST|query_params|json|form|data|view_args)|\breq\.(params|query|body)|"
-    r"@(PathVariable|RequestParam)|\bmux\.Vars\(|URLParam\(|\bc\.(Param|Query)\(|ctx\.params|params\[",
+    r"@(PathVariable|RequestParam)|\bmux\.Vars\(|URLParam\(|\bc\.(Param|Query)\(|ctx\.params|params\[|"
+    r"\$request\s*->\s*(input|query|route|get|all|get_param)\b|\$request\s*\[|\$_(GET|POST|REQUEST)\s*\[|"
+    r"\[From(Route|Query|Body|Form)\]|Request\.(Query|Form|RouteValues)",
 )
 RECORD_NOUN = re.compile(
     r"^(order|invoice|booking|appointment|application|claim|policy|ticket|document|record|prescription|payment|"
@@ -1116,7 +1212,7 @@ SEND = re.compile(
     r"EmailMultiAlternatives)\s*\(|"
     r"\b\w*(mail|smtp|sms|twilio|sendgrid|sgMail|mailgun|ses|sns|fcm|messaging|whatsapp|msg91|textlocal|kaleyra|"
     r"gupshup|exotel|interakt|transporter|resend|postmark|nodemailer|notifier)\w*\.(send\w*|publish)\s*\(|"
-    r"\.messages\.create\s*\(",
+    r"\.messages\.create\s*\(|\b(Mail|Notification)::\w+|\bwp_mail\s*\(|->\s*notify\s*\(",
     re.I,
 )
 SESSION_LINK = re.compile(
@@ -1132,7 +1228,8 @@ CONSENT_SAVE = re.compile(
     r"\b\w*consent\w*\s*\.\s*(?:objects\.)?(create|save|insert\w*|add|upsert|record|bulk_create)\s*\(|"
     r"\b(save|record|store|create|insert|upsert|log|add|give|grant)_?consent\w*\s*\(|"
     r"\bINSERT\s+INTO\s+\w*consent|\.\w*consent\w*\s*=\s*(True|true|1|now|new Date|datetime|timezone)|"
-    r"\bconsented_at\s*=|\bconsent_given\s*=|new\s+\w*Consent\w*\s*\(",
+    r"\bconsented_at\s*=|\bconsent_given\s*=|new\s+\w*Consent\w*\s*\(|"
+    r"\b\w*consent\w*\s*(::|->)\s*(create|save|insert|forceCreate|updateOrCreate)\s*\(",
     re.I,
 )
 
@@ -1146,6 +1243,13 @@ def split_ident(tok: str) -> list[str]:
 
 SQL_CALLS = {"execute", "query", "raw", "Query", "QueryRow", "QueryRowContext", "QueryContext", "queryForObject", "one"}
 # Who did it, in a log line: the signed-in person, or a name such as requested_by, actor or operator
+_REQUEST_VARS = {"request", "_get", "_post", "_request", "req", "params", "query"}
+# The key a request is read by: $request['id'], $_GET['id'], $request->get_param('id'), Request.Query["id"]
+_REQUEST_KEY = re.compile(
+    r"\$?(?:request|_GET|_POST|_REQUEST|Request\.Query|Request\.Form)\s*(?:\[\s*['\"](\w+)['\"]\s*\]|"
+    r"->\s*(?:get_param|input|query|route|get)\(\s*['\"](\w+)['\"])",
+    re.I,
+)
 _ACTOR = re.compile(
     r"\b\w*_by\b|\b\w*By\b|\bactor\b|\boperator\b|\brequester\b|\binitiator\b|\buser(name|_?id)?\b", re.I
 )
@@ -1195,7 +1299,7 @@ def _ids(args: str, classify) -> set:
     """Names in a call's arguments that hold a record's number: order_id, pk, req.params.id; never a personal type."""
     out = set()
     for t in _TOKEN.findall(args):
-        last = t.split(".")[-1]
+        last = t.split(".")[-1].lstrip("$")
         numbered = re.search(r"(id|pk|uuid|Id|Pk|Uuid)$", last)
         if ID_NAME.match(last) and (numbered or not classify(last)):  # phone_no is a phone; payslip_id is a number
             out.add(last.lower())
@@ -1210,15 +1314,28 @@ def more_facts(head: str, body: str, code: str, classify) -> dict:
     bound = {g for m in _BOUND_USER.finditer(whole) for g in m.groups() if g} - {"self", "this"}
     mine = re.compile(PERSON_REF.pattern + (r"|\b(" + "|".join(map(re.escape, bound)) + r")\b" if bound else ""), re.I)
     lookups, passes = [], set()
+    keys = {k.lower() for g in _REQUEST_KEY.findall(body) for k in g if k}
     for m in _CALL.finditer(code):
         callee, args = m.group(1), m.group(2)
         last = callee.split(".")[-1]
         ids = _ids(args, classify)
         sql = last in SQL_CALLS and (re.search(r"\bSELECT\b", args, re.I) or re.search(r"\bSELECT\b", body, re.I))
         if LOOKUP_NAME.match(last) or sql:
-            if ids or mine.search(args):
+            names = {t.split(".")[-1].lstrip("$").lower() for t in _TOKEN.findall(args)}
+            # a person's own detail (phone_no, pan) is not a record's number, unless the name ends in an id
+            names = {n for n in names if not classify(n) or re.search(r"(id|pk|uuid)$", n)}
+            if names & _REQUEST_VARS:
+                ids |= keys  # $request['id'], $_GET['id']: the key names the number
+            if ids or mine.search(args) or names - {"this", "self"}:
                 words = [w for x in [callee, *_TOKEN.findall(args)[:1]] for w in split_ident(x.replace(".", "_"))]
-                lookups.append({"ids": sorted(ids), "owned": bool(mine.search(args)), "nouns": sorted(set(words))[:8]})
+                lookups.append(
+                    {
+                        "ids": sorted(ids),
+                        "names": sorted(names - {"this", "self"})[:12],
+                        "owned": bool(mine.search(args)),
+                        "nouns": sorted(set(words))[:8],
+                    }
+                )
         elif ids:
             passes |= ids
     owner_cmp = any(mine.search(ln) and _COMPARE.search(ln) for ln in code.splitlines())
@@ -1268,6 +1385,7 @@ def protection_of(callee: str, categories: list[str]) -> dict | None:
 
 
 FUNCTION_NODES = {
+    *("function_definition", "anonymous_function", "lambda_expression", "local_function_statement"),  # PHP, C#
     "function_declaration",
     "generator_function_declaration",
     "function_expression",
@@ -1296,13 +1414,24 @@ def _tree_functions(src: bytes, tree, lang: str, classify) -> dict:
         if name_node is None and nd.parent is not None and nd.parent.type == "pair":
             name_node = nd.parent.child_by_field_name("key")
         body = nd.child_by_field_name("body")
+        if body is None:  # C#: int Total() => a + b;
+            body = next((c for c in nd.children if c.type == "arrow_expression_clause"), None)
         body_text = _text(src, body) if body is not None else ""
         head = src[nd.start_byte : body.start_byte if body is not None else nd.end_byte].decode("utf-8", "ignore")
-        if body is not None and body.type not in ("statement_block", "block"):
+        if body is not None and body.type == "arrow_expression_clause":
+            body_text = "return " + body_text.split("=>", 1)[-1]
+        elif body is not None and body.type not in ("statement_block", "block", "compound_statement"):
             body_text = "return " + body_text  # an arrow function with an expression body returns it
         inner = body_text.strip()
         if inner.startswith("{") and inner.endswith("}"):
             inner = inner[1:-1]
+        owner = nd.parent
+        while owner is not None and owner.type not in ("class_declaration", "class"):
+            owner = owner.parent
+        if owner is not None and lang in ("php", "c_sharp", "java"):
+            body_of = owner.child_by_field_name("body")
+            stop = body_of.start_byte if body_of is not None else owner.start_byte
+            head = src[owner.start_byte : stop].decode("utf-8", "ignore") + "\n" + head  # class-level attributes
         out[nd.id] = function_facts(
             _text(src, name_node) if name_node is not None else "<anonymous>",
             nd.start_point[0] + 1,
@@ -1311,4 +1440,184 @@ def _tree_functions(src: bytes, tree, lang: str, classify) -> dict:
             classify,
             adult,
         )
+        cls = _class_of(src, nd)
+        if cls:
+            out[nd.id]["cls"] = cls
     return out
+
+
+def _class_of(src: bytes, node) -> str | None:
+    """The name of the class a method belongs to (PHP, C#, Java, TypeScript), for routes declared in another file."""
+    p = node.parent
+    while p is not None and p.type not in ("class_declaration", "class"):
+        p = p.parent
+    name = p.child_by_field_name("name") if p is not None else None
+    return _text(src, name) if name is not None else None
+
+
+def _attributes(node) -> list:
+    """The attribute nodes written on a PHP or C# method or class."""
+    out = []
+    for al in node.children:
+        if al.type != "attribute_list":
+            continue
+        for a in al.children:
+            if a.type == "attribute":
+                out.append(a)
+            elif a.type == "attribute_group":
+                out += [x for x in a.children if x.type == "attribute"]
+    return out
+
+
+def _attr_name_args(src: bytes, a) -> tuple[str, object]:
+    name = a.child_by_field_name("name") or next(
+        (c for c in a.named_children if c.type in ("name", "identifier", "qualified_name")), None
+    )
+    args = a.child_by_field_name("parameters") or next(
+        (c for c in a.named_children if c.type in ("arguments", "attribute_argument_list")), None
+    )
+    return (_text(src, name).split("\\")[-1] if name is not None else ""), args
+
+
+def _attribute_routes(src: bytes, method, fn_facts: dict, lang: str) -> list[dict]:
+    """Routes written as attributes: Symfony #[Route('/{id}')] and ASP.NET Core [HttpGet("{id}")], under the class's
+    own route prefix ([Route("api/[controller]")])."""
+    own = []
+    for a in _attributes(method):
+        name, args = _attr_name_args(src, a)
+        if ROUTE_ATTR.match(name) or (lang == "php" and name == "Route"):
+            verb = name[4:].upper() if name.startswith("Http") else ""
+            text = _text(src, args) if args is not None else ""
+            if not verb:
+                m = re.search(r"methods\s*:\s*\[\s*['\"](\w+)", text)
+                verb = m.group(1).upper() if m else "ANY"
+            own.append((verb, _first_string(src, args) or "", name))
+    if lang == "c_sharp" and any(n.startswith("Http") for _, _, n in own):
+        own = [x for x in own if x[2].startswith("Http")] or own
+    if not own:
+        return []
+    cls = method.parent
+    while cls is not None and cls.type != "class_declaration":
+        cls = cls.parent
+    prefix, cname = "", ""
+    if cls is not None:
+        cname = _text(src, cls.child_by_field_name("name")) if cls.child_by_field_name("name") is not None else ""
+        for a in _attributes(cls):
+            name, args = _attr_name_args(src, a)
+            if name == "Route":
+                prefix = _first_string(src, args) or ""
+    mname = method.child_by_field_name("name")
+    out = []
+    for verb, template, _ in own:
+        absolute = template.startswith(("/", "~/")) and lang == "c_sharp"
+        parts = [template.lstrip("~")] if absolute else [prefix, template]
+        path = "/" + "/".join(x.strip("/") for x in parts if x.strip("/"))
+        path = path.replace("[controller]", cname.removesuffix("Controller")).replace(
+            "[action]", _text(src, mname) if mname else ""
+        )
+        out.append(
+            {
+                "line": method.start_point[0] + 1,
+                "text": f"{verb} {path} {_text(src, mname) if mname else ''}",
+                "method": verb,
+                "path": path,
+                "handler": fn_facts.get(method.id),
+            }
+        )
+    return out
+
+
+_PHP_ARRAY_HANDLER = re.compile(r"\[\s*\\?([\w\\]+)::class\s*,\s*['\"](\w+)['\"]\s*\]|['\"](\w+)@(\w+)['\"]")
+_WP_CALLBACK = re.compile(r"['\"]callback['\"]\s*=>\s*(?:['\"](\w+)['\"]|\[\s*\$this\s*,\s*['\"](\w+)['\"]\s*\])")
+_WP_PERMISSION = re.compile(r"['\"]permission_callback['\"]\s*=>\s*['\"]?([\w:\\]+)")
+
+
+def _call_route(src: bytes, node, callee: str, args, lang: str, handler_of, by_name: dict) -> dict | None:
+    """Routes declared by a call: Laravel Route::get, WordPress register_rest_route and wp_ajax_ actions, ASP.NET Core
+    app.MapGet. A handler in another file is named (ref) and found by the repository scan."""
+    text = _text(src, args) if args is not None else ""
+    if lang == "php" and (ROUTE_PHP.match(callee) or callee in ("Route.resource", "Route.apiResource")):
+        path = _first_string(src, args) or ""
+        if callee.startswith("Route.resource") or callee == "Route.apiResource":
+            single = path.strip("/").split("/")[-1].removesuffix("s")
+            path, verb = f"/{path.strip('/')}/{{{single}}}", "GET"
+            m = re.search(r"\\?([\w\\]+)::class", text)
+            return {
+                "text": f"GET {path}",
+                "method": verb,
+                "path": path,
+                "handler": None,
+                "ref": {"cls": m.group(1).split("\\")[-1], "method": "show"} if m else None,
+            }
+        h = handler_of(args)
+        m = _PHP_ARRAY_HANDLER.search(text)
+        ref = None
+        chain, up = "", node  # ->middleware('can:view,order') or ->can('view', 'order') decides who may open it
+        while up.parent is not None and up.parent.type == "member_call_expression":
+            up = up.parent
+            chain += " " + _text(src, up.child_by_field_name("name") or up)
+            chain += _text(src, up.child_by_field_name("arguments") or up)
+        authz = bool(re.search(r"\bcan\s*\(|['\"](can|role|permission|ability|abilities):", chain))
+        if not h and m:
+            ref = {"cls": (m.group(1) or m.group(3) or "").split("\\")[-1], "method": m.group(2) or m.group(4)}
+        return {
+            "text": f"{callee.split('.')[-1].upper()} {path}",
+            "method": callee.split(".")[-1].upper(),
+            "path": path if path.startswith("/") else "/" + path,
+            "handler": h,
+            "ref": ref,
+            "authz": authz,
+        }
+    if lang == "php" and callee == "register_rest_route":
+        strings = [c for c in (args.named_children if args is not None else []) if c.type == "argument"]
+        ns = _text(src, strings[0]).strip("'\"") if strings else ""
+        route = _text(src, strings[1]).strip("'\"") if len(strings) > 1 else ""
+        path = "/wp-json/" + "/".join(x.strip("/") for x in (ns, route) if x.strip("/"))
+        cb = _WP_CALLBACK.search(text)
+        name = (cb.group(1) or cb.group(2)) if cb else None
+        perm = _WP_PERMISSION.search(text)
+        authz = bool(perm) and perm.group(1) not in ("__return_true",)
+        return {
+            "text": f"ANY {path}",
+            "method": "ANY",
+            "path": path,
+            "handler": by_name.get(name or ""),
+            "ref": {"method": name} if name and name not in by_name else None,
+            "authz": authz,
+        }
+    if lang == "php" and callee == "add_action":
+        first = _first_string(src, args) or ""
+        if first.startswith(("wp_ajax_", "wp_ajax_nopriv_")):
+            action = first.split("wp_ajax_", 1)[-1].removeprefix("nopriv_")
+            cb = re.findall(r"['\"](\w+)['\"]", text)
+            name = cb[1] if len(cb) > 1 else None
+            path = f"/wp-admin/admin-ajax.php?action={action}"
+            return {
+                "text": f"POST {path}",
+                "method": "POST",
+                "path": path,
+                "handler": by_name.get(name or ""),
+                "ref": {"method": name} if name and name not in by_name else None,
+            }
+    if lang == "c_sharp" and ROUTE_CS.search(callee):
+        path = _first_string(src, args) or ""
+        verb = callee.split(".")[-1].removeprefix("Map").upper()
+        return {"text": f"{verb} {path}", "method": verb, "path": path, "handler": handler_of(args)}
+    return None
+
+
+def _dynamic_call(src: bytes, node, callee: str, lang: str) -> bool:
+    """A call whose target is a name built while the program runs: call_user_func, $this->$method(), $fn(),
+    reflection's Invoke and CreateInstance."""
+    if lang == "php":
+        if DYNAMIC_PHP.match(callee):
+            return True
+        part = (
+            node.child_by_field_name("name")
+            if node.type != "function_call_expression"
+            else node.child_by_field_name("function")
+        )
+        return part is not None and part.type == "variable_name"
+    return bool(DYNAMIC_CS.search(callee)) and (
+        "GetMethod" in _text(src, node) or "Activator" in callee or callee.endswith("Invoke")
+    )

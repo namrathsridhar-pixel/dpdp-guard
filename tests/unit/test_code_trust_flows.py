@@ -65,11 +65,25 @@ def test_personal_data_reaching_a_javascript_log_is_found(files):
 
 
 @pytest.mark.parametrize(
+    "files",
+    [
+        {"l.php": "<?php\nLog::info($user->email);\nerror_log($email);\n"},
+        {"l.cs": '_logger.LogInformation("signup {e}", user.Email);\n'},
+    ],
+)
+def test_php_and_csharp_logs_are_read_since_feat_code_gaps(files):
+    """These two were "not read" and Not Tested; with their parsers they are read, and the log is found."""
+    r = scan(files)
+    assert outcome(r, "CODE-SEC-002") == "Needs Review", r["checks"]["CODE-SEC-002"]
+    res = raw(files)
+    assert any(s["rule_id"] == "CODE-SEC-002" for s in res["signals"])
+    assert not any(lang in " ".join(res["unproven"].values()) for lang in ("PHP", "C#"))
+
+
+@pytest.mark.parametrize(
     "files,language",
     [
-        ({"l.php": "<?php\nLog::info($user->email);\nerror_log($email);\n"}, "PHP"),
         ({"l.rb": 'Rails.logger.info "signup #{user.email}"\n'}, "Ruby"),
-        ({"l.cs": '_logger.LogInformation("signup {e}", user.Email);\n'}, "C#"),
         ({"l.kt": 'Log.d("a", user.email)\nTimber.i(user.email)\n'}, "Kotlin"),
     ],
 )

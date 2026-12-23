@@ -1,6 +1,7 @@
 """Repository scanner (FR-2): clone, Gitleaks, PII dictionary, pattern checks -> signals."""
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -46,6 +47,10 @@ SRC_EXT = {
     ".yaml",
     ".properties",
     ".tf",
+    ".ini",
+    ".toml",
+    ".cfg",
+    ".config",
     ".tfvars",
     ".hcl",
     ".json",
@@ -449,30 +454,101 @@ def _identifier_doubt(cat: str, val: str, text: str, context: str) -> str | None
 
 # Passwords written in code or settings (A1, decision 6a): never Failed, never kept or printed
 _PW_ASSIGN = re.compile(
-    r"""(?i)(?:^|[\s{,;(])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*(["']?)([^\s"'#;,]{4,})\2"""
+    r"""(?i)(?:^|[\s{,;($@>])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*"""
+    r"""(?:(["'])((?:\\.|(?!\2)[^\\\n]){1,200})\2|([^\s"']{4,}))"""
+)
+# What Gitleaks' generic rule can read in a value: a value with any other sign (#, ;, /, !, @ ...) is invisible to it, so
+# this scan decides with the same thresholds (feat/code-gaps 1a): 10 characters or more and a Shannon entropy of 3.5
+_GITLEAKS_CHARS = re.compile(r"^[\w.=\-]+$")
+_OLD_REACH = re.compile(r"""^[^\s"'#;,]{4,}$""")  # what this rule read before: no change for these values
+# Names of settings about a password that are not the password itself (a pattern, a field, a page, a rule ...)
+_PW_NOT_SECRET = {
+    *("pattern", "regex", "regexp", "field", "selector", "input", "label", "title", "hint", "help", "policy", "rules"),
+    *("rule", "url", "uri", "docs", "doc", "endpoint", "route", "path", "file", "env", "mask", "placeholder", "column"),
+    *("param", "message", "msg", "error", "validation", "validator", "strength", "length", "min", "max", "prompt"),
+    *("text", "note", "sql", "query", "id", "aria", "ref", "schema", "anchor", "hash", "hasher", "algo", "cookie"),
+    *("header", "color", "colour", "bg", "border", "example", "sample", "dummy", "reset", "forgot", "template", "key"),
+}
+_PW_NOT_VALUE = re.compile(
+    r"://|^[/.#$%{<*~]|\(\?|\\[dws]|\{\d|\[[^\]]*\]|^#?[0-9a-f]{3,8};?$|passw|pwd|example|sample|dummy|test|"
+    r"changeme|placeholder|your|todo|xxx",
+    re.I,
 )
 _PW_URL = re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@'\"]+:([^\s@/'\"]+)@", re.I)
 _PW_PLACEHOLDER = re.compile(
     r"(?i)^(changeme|change[-_]?me|password\d?|passw0rd|secret|example|dummy|test(ing)?|redacted|none|null|nil|"
     r"your[-_]?password|yourpassword|mypassword|placeholder|xxx+|\*+|\.+|-+)$|example|your|placeholder|changeme"
 )
-_CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".conf", ".ini", ".toml", ".cfg", ".xml"}
+_CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".conf", ".ini", ".toml", ".cfg", ".xml", ".config"}
+# Other ways a password is written (fresh cases of feat/code-gaps): WordPress define('DB_PASSWORD', '...'), .NET
+# <add key="DbPassword" value="..."/>, and Password=... inside a connection string
+_PW_OTHER = (
+    re.compile(
+        r"""(?i)\bdefine\(\s*['"](\w*(?:password|passwd|pwd|_pass)\w*)['"]\s*,\s*(['"])((?:\\.|(?!\2).){1,200})\2"""
+    ),
+    re.compile(r"""(?i)\bkey\s*=\s*"([\w.\-:]*(?:password|passwd|pwd)[\w.\-:]*)"\s+value\s*=\s*(")([^"]{1,200})\""""),
+    re.compile(
+        r"""(?i)(?:server|data source|host|user id|uid|database|initial catalog)\s*=[^;"']*;[^"']*?"""
+        r"""\b(password|pwd)\s*=\s*()([^;"'\s]{4,200})"""
+    ),
+)
 
 
 def _password_at(line: str, config: bool) -> bool:
     """True when a line writes a real-looking password: not empty, not a placeholder, not read from the environment."""
+    return _password_kind(line, config) is not None
+
+
+def _entropy(v: str) -> float:
+    from collections import Counter
+    from math import log2
+
+    n = len(v)
+    return -sum(c / n * log2(c / n) for c in Counter(v).values()) if n else 0.0
+
+
+def _password_kind(line: str, config: bool) -> str | None:
+    """ "Confirmed", "Possible" or None for one line. Confirmed only for a value Gitleaks cannot read (it holds #, ; / or
+    another sign) that passes the thresholds Gitleaks uses for the same password without the sign; a value Gitleaks can
+    read is left to Gitleaks, as before. A comment after a value is never part of it. The value is never kept."""
+    kind = None
     for m in _PW_URL.finditer(line):
         v = m.group(1)
         if not v.startswith(("$", "{", "%", "<")) and not _PW_PLACEHOLDER.search(v):
-            return True
-    for m in _PW_ASSIGN.finditer(line):
-        quoted, v = m.group(2), m.group(3)
-        if not (quoted or config) or v.startswith(("$", "{", "%", "<", "=", "(", "[")):
+            kind = "Possible"
+    found = [
+        (m.group(1), m.group(2), m.group(3) if m.group(2) else (m.group(4) or "").rstrip(",;"))
+        for m in _PW_ASSIGN.finditer(line)
+    ]
+    found += [(m.group(1), m.group(2) or "conn", m.group(3)) for rx in _PW_OTHER for m in rx.finditer(line)]
+    for key, quoted, v in found:
+        v = v or ""
+        if len(v) < 4 or not (quoted or config) or v.startswith(("$", "{", "%", "<", "=", "(", "[")):
             continue
         if re.search(r"environ|getenv|process\.env|ENV\[|\(|\[|\{", v) or _PW_PLACEHOLDER.search(v):
             continue
-        return True
-    return False
+        old = bool(_OLD_REACH.match(v))
+        if not old and (re.search(r"\s", v) or not quoted and not config):
+            continue  # words with spaces are a message, not a password
+        strict = (
+            not set(split_ident(key.replace(".", "_").replace("-", "_"))) & _PW_NOT_SECRET
+            and not _PW_NOT_VALUE.search(v)
+            and sum(ch.isalnum() for ch in v) >= 6
+        )
+        if not old and not strict:
+            continue
+        kind = kind or "Possible"
+        blind = not _GITLEAKS_CHARS.match(v)  # Gitleaks cannot read it: decide here, with its thresholds
+        if (
+            blind
+            and strict
+            and len(v) >= 10
+            and _entropy(v) >= 3.5
+            and re.search(r"[A-Za-z]", v)
+            and re.search(r"\d", v)
+        ):
+            return "Confirmed"
+    return kind
 
 
 # Several personal-looking e-mails, UPI IDs or dates of birth in one file (A1, decision 8): one Needs Review, a count
@@ -537,8 +613,21 @@ _WRITES = (
     re.compile(r"\b(\w+?)(?:Repository|Repo)\.(?:save|saveAll|insert)\s*\("),
     re.compile(r"\bgetRepository\(\s*(\w+)\s*\)\.(?:save|insert)\b"),
     re.compile(r"\b([A-Z]\w*)\.(?:create|insert|insertMany|bulkCreate|upsert)\s*\("),
+    re.compile(r"\b([A-Z]\w*)::(?:create|insert|forceCreate|updateOrCreate|firstOrCreate)\s*\("),  # Eloquent
+    re.compile(r"\.(\w+)\.(?:Add|AddAsync|AddRange|AddRangeAsync)\s*\("),  # Entity Framework: _db.Consents.Add(
+    re.compile(r"\$wpdb\s*->\s*insert\(\s*\$?(?:wpdb->prefix\s*\.\s*)?['\"]?(\w+)"),  # WordPress
 )
-_NEW_OBJECT = re.compile(r"\bnew\s+([A-Z]\w*)\s*\(")
+_NEW_OBJECT = re.compile(r"\bnew\s+([A-Z]\w*)\s*[({]")
+# PHP and C# models (feat/code-gaps 1c): Laravel migrations and Eloquent, Doctrine entities, Entity Framework classes
+_LARAVEL_TABLE = re.compile(r"Schema::create\(\s*['\"](\w+)['\"]\s*,\s*function\s*\([^)]*\)\s*\{(.*?)\}\s*\)\s*;", re.S)
+_LARAVEL_COLUMN = re.compile(r"\$table\s*->\s*(\w+)\(\s*(?:['\"](\w+)['\"])?")
+_ELOQUENT = re.compile(r"class\s+(\w+)\s+extends\s+(?:\\?[\w\\]+\\)?(?:Model|Authenticatable)\b[^{]*\{(.*?)\n\}", re.S)
+_FILLABLE = re.compile(r"\$(?:fillable|guarded|casts|hidden)\s*=\s*\[([^\]]*)\]", re.S)
+_DOCTRINE = re.compile(r"#\[ORM\\Entity[^\]]*\][\s\S]*?class\s+(\w+)[^{]*\{(.*?)\n\}", re.S)
+_PHP_PROP = re.compile(r"(?:private|protected|public)\s+(?:readonly\s+)?\??[\w\\]*\s*\$(\w+)")
+_CS_CLASS = re.compile(r"(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w+)[^{;]*?\{(.*?)\n\}", re.S)
+_CS_PROP = re.compile(r"public\s+(?:virtual\s+|required\s+)*[\w<>?\[\],\s]+?\s+(\w+)\s*\{\s*get;")
+_DBSET = re.compile(r"DbSet<(\w+)>\s+(\w+)")
 _SCHEDULED = (
     re.compile(r"schedule\.every\([^)]*\)(?:\.\w+(?:\([^)]*\))?)*\.do\(\s*([\w.]+)"),
     re.compile(r"\badd_job\(\s*([\w.]+)"),
@@ -633,12 +722,48 @@ def _file_proof_facts(text: str, path: str) -> dict:
             schemas.append(
                 {"name": name, "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
             )
+    for m in _LARAVEL_TABLE.finditer(text):
+        cols = [c or k for k, c in _LARAVEL_COLUMN.findall(m.group(2)) if c or k in ("id", "timestamps")]
+        if len(cols) >= 2:
+            schemas.append(
+                {
+                    "name": m.group(1),
+                    "table": m.group(1),
+                    "fields": cols[:60],
+                    "line": text.count("\n", 0, m.start()) + 1,
+                }
+            )
+    for m in _ELOQUENT.finditer(text):
+        fields = [f for g in _FILLABLE.findall(m.group(2)) for f in re.findall(r"['\"](\w+)['\"]", g)]
+        if len(fields) >= 2:
+            schemas.append(
+                {"name": m.group(1), "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
+            )
+    for m in _DOCTRINE.finditer(text):
+        fields = _PHP_PROP.findall(m.group(2))
+        if len(fields) >= 2:
+            schemas.append(
+                {"name": m.group(1), "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
+            )
+    if path.endswith(".cs"):
+        sets = dict(_DBSET.findall(text))
+        for m in _CS_CLASS.finditer(text):
+            fields = _CS_PROP.findall(m.group(2))
+            if len(fields) >= 2 and "DbContext" not in text[m.start() : m.start() + 200]:
+                schemas.append(
+                    {
+                        "name": m.group(1),
+                        "table": sets.get(m.group(1)),
+                        "fields": fields[:60],
+                        "line": text.count("\n", 0, m.start()) + 1,
+                    }
+                )
     writes = []  # an INSERT in a .sql file is setup or seed data, not the application writing records
     seed = path.endswith(".sql") or re.search(r"(^|/)(migrations?|seeds?|fixtures?|alembic)/", path)
     for rx in _WRITES if not seed else ():
         for m in rx.finditer(text):
             writes.append([m.group(1), text.count("\n", 0, m.start()) + 1])
-    if ".save(" in text:
+    if (".save(" in text or ".SaveChanges" in text or "->persist(" in text) and not seed:
         writes += [[m.group(1), text.count("\n", 0, m.start()) + 1] for m in _NEW_OBJECT.finditer(text)]
     scheduled = [m.group(1).split(".")[-1].replace(".s", "") for rx in _SCHEDULED for m in rx.finditer(text)]
     if _CRON_FILE.search(text):
@@ -746,7 +871,31 @@ def _git_failure(stderr):
     return "download"
 
 
-def clone(url: str, token: str | None, dest: str, timeout_s: float = 180) -> None:
+def history_for(max_files: int | None) -> int:
+    """How many commits of history a scan reads, by the mode's file limit (Quick, Standard, In-depth)."""
+    if max_files is None:
+        return HISTORY_COMMITS
+    return 50 if max_files <= 500 else 200 if max_files <= 10_000 else 1000
+
+
+def deepen(dest: str, commits: int, env: dict, timeout_s: float) -> bool:
+    """Fetch up to `commits` commits of history into a shallow clone, from the same repository. Never raises: without
+    the history the scan says that old versions could not be confirmed."""
+    if commits <= 1 or timeout_s <= 1:
+        return False
+    try:
+        p = subprocess.run(
+            ["git", "-C", dest, "fetch", "--quiet", "--no-tags", f"--deepen={commits - 1}", "origin"],
+            capture_output=True,
+            timeout=timeout_s,
+            env=env,
+        )
+        return p.returncode == 0
+    except Exception:
+        return False
+
+
+def clone(url: str, token: str | None, dest: str, timeout_s: float = 180, history: int = 0) -> None:
     """Shallow-clone a repository into dest within timeout_s; the token is used for this call only and never stored.
     Files over 1 MB are left on the server until the checkout needs them (the scan never reads them)."""
     u = urlparse(url.strip())
@@ -786,6 +935,8 @@ def clone(url: str, token: str | None, dest: str, timeout_s: float = 180) -> Non
         except subprocess.TimeoutExpired:
             raise ScanError("timeout") from None
         if not p.returncode:
+            # old versions, for passwords deleted from the files (1b): a share of what is left, never the whole scan
+            deepen(dest, history, env, min(90.0, (deadline - time.monotonic()) / 2))
             return
         code = _git_failure(p.stderr or "")
         # Retry only if Git cleaned up the failed checkout itself.
@@ -1044,7 +1195,7 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     import ast
 
     try:
-        tree = ast.parse(source)
+        tree = syntax.parse_quietly(source)
     except (SyntaxError, ValueError):
         return [], False
     out = []
@@ -1208,7 +1359,7 @@ _FACT_SAYS = {
 }
 
 
-_PATH_PARAM = re.compile(r"<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}|:(\w+)")
+_PATH_PARAM = re.compile(r"<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}|:(\w+)|\(\?P<(\w+)>")
 _BY_NUMBER = (
     "opens a record by its number ({ids}) and nothing ties it to the signed-in person or a permission check. "
     "Please check that a person can open only their own records."
@@ -1247,9 +1398,19 @@ def _more_code_checks(pf: dict) -> dict:
     def name(h, r=None):
         return h.get("name") if h.get("name") not in (None, "<anonymous>") else (r or {}).get("path", "?")
 
+    by_ref: dict = {}
+    for f in pf["functions"]:  # a handler declared in another file: Laravel [Controller::class, 'show'], WordPress
+        by_ref.setdefault((f.get("cls"), f["name"]), []).append(f)
+        by_ref.setdefault((None, f["name"]), []).append(f)
+
+    def resolve(r):
+        ref = r.get("ref") or {}
+        got = by_ref.get((ref.get("cls"), ref.get("method"))) if ref.get("method") else None
+        return got[0] if got and len(got) == 1 else None
+
     x = out["CODE-SEC-008"]
     for r in routes:
-        h, path = r.get("handler"), str(r.get("path") or "")
+        h, path = r.get("handler") or resolve(r), str(r.get("path") or "")
         params = {v.lower() for g in _PATH_PARAM.findall(path) for v in g if v}
         if h:
             route_of[(r["file"], h.get("line"), h.get("name"))] = r  # the function list holds copies of the facts
@@ -1258,16 +1419,20 @@ def _more_code_checks(pf: dict) -> dict:
         if not h:
             x["could_not_confirm"].append(path)
             continue
-        found = [lk for lk in h.get("lookups", ()) if set(lk["ids"]) & params or (not params and lk["ids"])]
+        found = [
+            lk
+            for lk in h.get("lookups", ())
+            if set(lk["ids"]) & params or set(lk.get("names", ())) & params or (not params and lk["ids"])
+        ]
         where = f"{r['method']} {path}"
         if found:
             x["checked"] += 1
-            if all(lk["owned"] for lk in found) or h.get("authz") or h.get("owner_check"):
+            if all(lk["owned"] for lk in found) or h.get("authz") or h.get("owner_check") or r.get("authz"):
                 continue
             if h.get("person"):
                 x["could_not_confirm"].append(name(h, r))  # the signed-in person is used, not visibly on this record
             elif personal(h, path):
-                ids = ", ".join(sorted({i for lk in found for i in lk["ids"]}))
+                ids = ", ".join(sorted({i for lk in found for i in lk["ids"] or set(lk.get("names", ())) & params}))
                 x["hits"].append(
                     {
                         "file": r["file"],
@@ -1776,10 +1941,11 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         for r in tree["routes"] if not sample else ():
             routes.append((r["text"], f"{rel}:{r['line']}"))
             framework_at = framework_at or f"{rel}:{r['line']}"
-            proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler")})
+            proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler", "ref", "authz")})
         if not sample:
             proofs["functions"] += tree.get("functions", [])
             proofs["protections"] += tree.get("protections", [])
+            out["dynamic"] = tree.get("dynamic", 0)
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
     if suffix == ".py" and not big:
@@ -1867,7 +2033,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             break
         if line.strip():
             checked_lines += 1
-        if _password_at(line, config):
+        pw_kind = _password_kind(line, config)
+        if pw_kind:
             reason = (
                 f"A password is written at {rel}:{i}. Keep it in a secret store or the environment, not in the code."
             )
@@ -1879,7 +2046,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     "snippet": "A password is written in code or settings (value not kept)",
                     "reason": reason,
                 },
-                confidence="Possible",
+                confidence=pw_kind,
             )
         if count_contacts and len(contacts) < 50 and ("@" in line or _DATE.search(line)):
             if not _AUTHOR_LINE.search(line):
@@ -1999,17 +2166,224 @@ def scan_path(
     only: set[str] | None = None,
     name_hint: str = "",
     own_types: list | None = None,
+    history_commits: int | None = None,
+    history_seconds: float | None = None,
+    history_root: Path | None = None,
 ) -> dict:
-    """Scan a local folder and return the repository results. own_types: the organisation's own data types."""
+    """Scan a local folder and return the repository results. own_types: the organisation's own data types.
+    history_commits, history_seconds: how much of the checked-out branch's history to read for passwords and keys."""
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
     # Gitleaks runs beside the file analysis and gets the same share of the time: both stop at the deadline.
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    n = HISTORY_COMMITS if history_commits is None else max(0, history_commits)
+    wait = min(120.0, (time_budget_s or 360) / 3) if history_seconds is None else max(0.0, history_seconds)
+    with ThreadPoolExecutor(max_workers=2) as pool:
         secrets = pool.submit(run_gitleaks, root, timeout_s=min(300, time_budget_s or 300))
-        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types)
+        old = pool.submit(read_history, history_root or root, n, time.monotonic() + wait)
+        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types, old)
 
 
-def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None):
+# ---------------------------------------------------------------- passwords and keys in old versions (feat/code-gaps 1b)
+HISTORY_COMMITS = 500  # a local scan; a clone fetches what its mode allows (scan_repo)
+_HISTORY_ENV = {
+    "GIT_ALLOW_PROTOCOL": "file",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GCM_INTERACTIVE": "never",
+}  # never the network
+_HISTORY_BYTES = 64 * 1024 * 1024
+_OLD_FIX = (
+    "Deleting a password from the files does not remove it from the history: anyone with a copy can still read it. "
+    "Change it (a new password or key, and the old one switched off), then remove it from the history if you need to."
+)
+
+
+def _git_text(root: Path, *args, timeout: float) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), "-c", "core.quotepath=off", *args],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=max(0.5, timeout),
+        env={**os.environ, **_HISTORY_ENV},
+        check=True,
+    ).stdout
+
+
+def _history_gitleaks(root: Path, n: int, timeout_s: float):
+    """Gitleaks over the last n commits of the checked-out branch, redacted; None when it is missing or fails."""
+    if not shutil.which("gitleaks") or timeout_s <= 1:
+        return None
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        out = tf.name
+    try:
+        res = subprocess.run(
+            ["gitleaks", "detect", "--no-banner", "--redact", "--exit-code", "0", "-s", str(root)]
+            + ["--log-opts", f"--max-count={n} HEAD", "-r", out, "-f", "json"],
+            capture_output=True,
+            timeout=timeout_s,
+            env={**os.environ, **_HISTORY_ENV},
+        )
+        if res.returncode != 0:
+            return None
+        return json.loads(Path(out).read_text(encoding="utf-8") or "[]")
+    except Exception:
+        return None
+    finally:
+        Path(out).unlink(missing_ok=True)
+
+
+def read_history(root: Path, max_commits: int, deadline: float) -> dict:
+    """Passwords and keys that are only in old versions of the checked-out branch, read within max_commits and the
+    deadline: {state, commits_read, commits_available, shallow, limit, left_out, said, found}. state is "complete",
+    "partial", "none" (could not confirm) or "absent" (a folder without version history). Each found item gives file,
+    line, commit, date and how sure it is; line texts are compared in memory and never kept."""
+    out = {"state": "none", "commits_read": 0, "commits_available": 0, "shallow": False, "limit": max_commits}
+    out.update(left_out="", said="", found=[])
+    if not (root / ".git").exists():
+        out.update(state="absent", said="This folder has no version history, so old versions were not read.")
+        return out
+    if max_commits <= 0:
+        out["said"] = (
+            "Old versions were not read in this mode: a password deleted from the files could not be confirmed."
+        )
+        return out
+    try:
+        shallow = _git_text(root, "rev-parse", "--is-shallow-repository", timeout=10).strip() == "true"
+        total = int(_git_text(root, "rev-list", "--count", "HEAD", timeout=20).strip() or 0)
+    except Exception:
+        out["said"] = "The version history could not be read, so old versions could not be confirmed."
+        return out
+    out.update(shallow=shallow, commits_available=total)
+    if total <= 1 and shallow:
+        out["said"] = "Only the latest version was fetched, so old versions could not be read: could not confirm."
+        return out
+    n = min(total, max_commits)
+    if time.monotonic() >= deadline:
+        out["said"] = "No time was left to read old versions, so a deleted password could not be confirmed."
+        return out
+    # 1. this scan's own password rule on every line a commit added (it reads values Gitleaks cannot)
+    candidates, seen, cut = [], 0, ""
+    cmd = ["git", "-C", str(root), "-c", "core.quotepath=off", "log", f"--max-count={n}", "--format=%x01%H %cs"]
+    cmd += ["-p", "--unified=0", "--no-color", "--no-renames", "--no-ext-diff", "HEAD", "--"]
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            errors="replace",
+            env={**os.environ, **_HISTORY_ENV},
+        )
+    except OSError:
+        out["said"] = "Git could not be run, so old versions could not be confirmed."
+        return out
+    commit = date = file = None
+    lineno, size = 0, 0
+    try:
+        for raw in proc.stdout or ():
+            size += len(raw)
+            if time.monotonic() > deadline:
+                cut = "time"
+                break
+            if size > _HISTORY_BYTES:
+                cut = "size"
+                break
+            if raw.startswith("\x01"):
+                commit, _, date = raw[1:].strip().partition(" ")
+                seen += 1
+                continue
+            if raw.startswith("+++ "):
+                path = raw[4:].strip()
+                file = path[2:] if path.startswith("b/") else None
+                continue
+            if raw.startswith("@@"):
+                m = re.search(r"\+(\d+)", raw)
+                lineno = int(m.group(1)) if m else 0
+                continue
+            if raw.startswith("+") and file and commit:
+                suffix = Path(file).suffix.lower()
+                readable = suffix in SRC_EXT or suffix in DATA_EXT or Path(file).name.startswith(".env")
+                if readable and not any(part in SKIP_DIRS for part in file.split("/")):
+                    text = raw[1:].rstrip("\n")
+                    config = suffix in _CONFIG_EXT or Path(file).name.startswith(".env")
+                    kind = _password_kind(text, config)
+                    if kind:
+                        candidates.append(
+                            {"file": file, "line": lineno, "commit": commit, "date": date, "kind": kind, "text": text}
+                        )
+                lineno += 1
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+    read = n if not cut else max(0, seen - 1)  # the commit being read when the limit came is not counted
+    # 2. Gitleaks over the same commits, with the time that is left
+    leaks = _history_gitleaks(root, read, deadline - time.monotonic()) if read else None
+    for lk in leaks or ():
+        file, c = lk.get("File", ""), lk.get("Commit", "")
+        try:
+            body = _git_text(root, "show", f"{c}:{file}", timeout=max(1.0, deadline - time.monotonic())).splitlines()
+            text = body[int(lk.get("StartLine") or 1) - 1]
+        except Exception:
+            text = ""
+        candidates.insert(
+            0,
+            {
+                "file": file,
+                "line": lk.get("StartLine"),
+                "commit": c,
+                "date": (lk.get("Date") or "")[:10],
+                "kind": None,
+                "text": text,
+                "rule": lk.get("RuleID"),
+            },
+        )
+    # 3. only what is no longer in the files: a password still there is the current scan's finding
+    current: dict = {}
+    keep: dict = {}
+    for cand in candidates:
+        f = cand["file"]
+        if f not in current:
+            try:
+                current[f] = {ln.strip() for ln in (root / f).read_text(encoding="utf-8", errors="ignore").splitlines()}
+            except OSError:
+                current[f] = set()
+        line = cand.pop("text").strip()
+        if line and line in current[f]:
+            continue
+        key = (f, hashlib.sha256(line.encode()).hexdigest() if line else f"{cand['commit']}:{cand['line']}")
+        if key not in keep or (keep[key]["kind"] and cand["kind"] is None):
+            keep[key] = cand  # one per line; Gitleaks' finding first
+    out["found"] = [{**v, "commit": (v["commit"] or "")[:8]} for v in keep.values()][:100]
+    out["commits_read"] = read
+    older = total - read
+    parts = []
+    if cut == "time":
+        parts.append(f"the time limit was reached after {read} commit{'s' if read != 1 else ''}")
+    elif cut == "size":
+        parts.append(f"the size limit was reached after {read} commit{'s' if read != 1 else ''}")
+    if older > 0 and not cut:
+        parts.append(f"{older} older commit{'s' if older != 1 else ''} not read (limit {max_commits})")
+    if shallow:
+        parts.append("older commits were not fetched with this copy")
+    if leaks is None and read:
+        parts.append("Gitleaks did not read the history, so only this scan's own password rule did")
+    out["left_out"] = "; ".join(parts)
+    out["state"] = "partial" if parts else "complete"
+    if not read:
+        out["state"] = "none"
+    branch = "the checked-out branch"
+    out["said"] = (
+        f"Old versions: {read} of {total} commit{'s' if total != 1 else ''} of {branch} read"
+        + (f" ({out['left_out']})" if out["left_out"] else "")
+        + ". Other branches and tags were not read."
+        if read
+        else "Old versions could not be read in time, so a deleted password could not be confirmed."
+    )
+    return out
+
+
+def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None, old=None):
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
     meta = rp["pii"]["categories"]
@@ -2074,6 +2448,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
 
     framework_at = None  # first route-framework location outside test and sample files
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
+    dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
     pf["access_mw"], pf["viewsets"], pf["stage_c"] = [], [], []
@@ -2151,8 +2526,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             pf["scheduled"].update(got.get("scheduled", ()))
             if got.get("command"):
                 pf["commands"][rel] = got["command"]
-            if not res["sample"] and (lang := UNPARSED.get(Path(res["path"]).suffix.lower())):
-                unparsed[lang] += 1
+            suffix_ = Path(res["path"]).suffix.lower()
+            if not res["sample"] and (lang := UNPARSED.get(suffix_)) and not syntax.supported(suffix_):
+                unparsed[lang] += 1  # PHP and C# are read by syntax tree when their parsers are installed
+            dynamic_calls += res.get("dynamic", 0)
 
     seen_flow = set()
     # test code does not show how production data moves
@@ -2224,6 +2601,26 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 doc=is_doc(where),
             )
 
+    history = old.result() if old is not None else {"state": "absent", "said": "", "found": []}
+    for h in history["found"]:
+        f = _location(h["file"])
+        what = f"a key ({h['rule']})" if h.get("rule") else "a password"
+        add(
+            "CODE-SEC-003",
+            {
+                "file": f,
+                "line": h["line"],
+                "commit": h["commit"],
+                "date": h["date"],
+                "history": True,
+                "snippet": f"{what.capitalize()} is only in old versions of {f} (commit {h['commit']}, {h['date']}); the "
+                "files no longer hold it (value not kept). Change it.",
+                "reason": _OLD_FIX,
+            },
+            confidence=h["kind"],
+            sample=is_sample(h["file"]),
+            doc=is_doc(h["file"]),
+        )
     progress("Reviewing third-party libraries and tracking SDKs")
     # SDKs from manifests
     sdks = []
@@ -2518,6 +2915,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             if not signals.get(rule):
                 executed.pop(rule, None)
                 unproven[rule] = f"{listing} {'were' if total != 1 else 'was'} not read for {what}."
+    if dynamic_calls:  # call_user_func, $this->$method(), reflection: where the data goes is decided while running
+        for rule in ("CODE-SEC-002", "CODE-TP-002"):
+            if not signals.get(rule):
+                executed.pop(rule, None)
+                said = (
+                    f"{dynamic_calls} place{'s' if dynamic_calls != 1 else ''} call code by a name built while the "
+                    "program runs (call_user_func, reflection): personal data passed there could not be followed."
+                )
+                unproven[rule] = (unproven[rule] + " " + said) if unproven.get(rule) else said
     if sentry_note and not signals.get("CODE-TP-002"):
         executed.pop("CODE-TP-002", None)
         unproven["CODE-TP-002"] = sentry_note
@@ -2526,7 +2932,14 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "Gitleaks completed on the working tree without a match"
             if not leaks
             else "Gitleaks found no secret outside test, sample and documentation files" + apart("CODE-SEC-003")
-        )
+        ) + (f". {history['said']}" if history.get("said") else "")
+        if history["state"] == "none":  # a clone without its history: a deleted password could still be there
+            executed.pop("CODE-SEC-003", None)
+            unproven["CODE-SEC-003"] = (
+                "The current files hold no password or key, but old versions could not be read. "
+                + history["said"]
+                + " Could not confirm."
+            )
     return {
         "executed": executed,
         "inapplicable": skipped - {"CODE-SEC-003"},
@@ -2560,6 +2973,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "files_scanned": files_scanned,
             "lines": loc,
             "has_api_routes": bool(found["routes"]),
+            "history": {k: v for k, v in history.items() if k != "found"},
             **(
                 {"more_checks": {rid: {k: x[k] for k in ("checked", "could_not_confirm")} for rid, x in asked.items()}}
                 if asked
@@ -2668,7 +3082,7 @@ def scan_repo(
         else:
             token_refused = False
             try:
-                clone(url, token, dest, timeout_s=clone_s)
+                clone(url, token, dest, timeout_s=clone_s, history=history_for(max_files))
             except ScanError as e:
                 # GitHub answers 401 to an expired, revoked or out-of-scope token even for a public repository,
                 # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
@@ -2676,7 +3090,13 @@ def scan_repo(
                     raise
                 shutil.rmtree(dest, ignore_errors=True)
                 try:
-                    clone(url, None, dest, timeout_s=max(5, clone_s - (time.monotonic() - started)))
+                    clone(
+                        url,
+                        None,
+                        dest,
+                        timeout_s=max(5, clone_s - (time.monotonic() - started)),
+                        history=history_for(max_files),
+                    )
                 except ScanError as again:
                     if again.reason == ScanError.reasons["access"]:
                         raise ScanError("token") from None
@@ -2686,7 +3106,18 @@ def scan_repo(
         progress("Reading code files")
         name = urlparse(url).path.rstrip("/").removesuffix(".git").split("/")[-1] if "://" in url else Path(url).name
         left = max(5, int(time_budget_s - (time.monotonic() - started))) if time_budget_s else None
-        result = scan_path(Path(dest), progress, max_files, left, only, name, own_types)
+        local = allow_local and os.path.isdir(url)  # the copy leaves .git out: read the original folder's history
+        result = scan_path(
+            Path(dest),
+            progress,
+            max_files,
+            left,
+            only,
+            name,
+            own_types,
+            history_commits=history_for(max_files),
+            history_root=Path(url) if local else None,
+        )
         if only is not None:
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
             result["inapplicable"] = set()  # a diff cannot show that a check does not apply to the codebase
