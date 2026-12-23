@@ -326,6 +326,11 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         for i in pts["untested"]
         if i["rule_id"] not in off
     ]
+    quiet = [
+        {"text": text(rid, "good", c.get("title") or rid), "said": (c.get("evidence") or [""])[0]}
+        for rid, c in (report.get("checks") or {}).items()
+        if c.get("nothing_to_ask")
+    ]
     scanned = [i for i in items if not i["policy"]]
     areas = list(dict.fromkeys(i["area"] for i in scanned if i["area"]))
     title, sub = _headline(
@@ -341,7 +346,9 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "clean": not scanned and bool(good) and not unseen and not (off & set(missed)),
         "items": items,
         "good": list(dict.fromkeys(good)),
+        "good_by": {i["rule_id"]: text(i["rule_id"], "good", i["title"]) for i in pts["passed"] if not ours(i)},
         "unseen": list(dict.fromkeys(unseen)),
+        "quiet": quiet,  # looked for and not seen: never a pass, because a scan cannot prove it
         "left_out": [text(rid, "check", rid) for rid in missed if rid in off],
         "blind": [*_unread(report), *(x for k in kinds for x in BLIND[k])],
         "advice": _advice(report),
@@ -356,7 +363,17 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
 
 
 def _unread(report):
-    """How many pages of a website were found but not read, and why."""
+    """How many pages of a website were found but not read, and why; for a large database, what the limit left out."""
+    st = (report.get("stats") or {}).get("database") or {}
+    unsearched = (st.get("every_row") or {}).get("left") or 0
+    if unsearched and not st.get("cells_capped"):
+        return [f"Rare numbers in {_plural(unsearched, 'large table')}: not every row was searched. In-depth does that"]
+    if st.get("cells_capped"):
+        left, rows = st.get("tables_unsampled") or 0, st.get("rows_for_each_column") or 0
+        if left:
+            return [f"The values in {_plural(left, 'table')}: this database is larger than the limit of this mode"]
+        if rows:
+            return [f"More than {rows} rows of each column: this database is large. In-depth reads more"]
     scope = ((report.get("website") or {}).get("observations") or {}).get("scope") or {}
     late = scope.get("time_cut") or 0
     over = len(scope.get("omitted") or []) - late

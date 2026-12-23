@@ -1,0 +1,27 @@
+{# Fix list: every place once, grouped by table or file, with who fixes it and by when. That makes it the plan of work. #}
+{% from "_places.html" import row with context %}{% set unit = {'database': 'table', 'code': 'file', 'website': 'part of the site', 'all': 'place'}[PL.kind] %}
+<div class="pl" id="pl-fixlist">
+{% if PL.places %}<div class="pl-tools noprint"><div class="pl-seg" role="group" aria-label="Group"><button type="button" data-group="place" aria-pressed="true">By {{ unit }}</button><button type="button" data-group="problem" aria-pressed="false">By problem</button></div>
+<div class="pl-seg" role="group" aria-label="Show"><button type="button" data-show="all" aria-pressed="true">All {{ PL.places|length }}</button><button type="button" data-show="fix" aria-pressed="false">Fix {{ PL.fix }}</button><button type="button" data-show="check" aria-pressed="false">Check {{ PL.check }}</button></div>
+{% if PL.since and r.meta.get('source_id') %}<a class="btn end" href="/history?view=gaps&amp;source={{ r.meta.source_id }}">History of these gaps</a>{% endif %}{% if can('report.pdf') %}<a class="btn{{ ' end' if not (PL.since and r.meta.get('source_id')) }}" href="/scan/{{ scan_id }}/plan.csv">Download as a plan (CSV)</a>{% endif %}{% if rtf %}<a class="btn" href="/scan/{{ scan_id }}/fix-list.csv" title="Primary keys only. Kept encrypted until {{ rtf.until }}, then deleted">Rows to fix (CSV)</a>{% endif %}</div>
+<p class="pl-soft" style="margin:-4px 0 12px">Each line is one place. A place is never listed twice.</p>
+<div id="pl-groups">{% for g in PL.groups %}{% set w = PL.work.get(g.key) or {} %}<div class="pl-list" data-g="{{ g.key }}"><div class="pl-th"><b{% if g.kind != 'website' %} class="mono"{% endif %}>{{ g.key|tname }}</b>{% if g.note %}<span>{{ g.note }}</span>{% endif %}
+<details class="pl-own"><summary>{% if w.owner %}{{ w.owner }}{% elif g.owner %}{{ g.owner }} <span class="pl-soft">from CODEOWNERS</span>{% else %}Choose an owner{% endif %}{% if w.due %} · <span{% if w.due < today %} class="pl-late"{% endif %}>by {{ w.due|dmy }}{{ ' (late)' if w.due < today }}</span>{% endif %}</summary>
+{% if can('work.assign') %}<form method="post" action="/scan/{{ scan_id }}/place/work"><input type="hidden" name="group" value="{{ g.key }}"><div><label for="o{{ loop.index }}">Owner</label><input class="input" id="o{{ loop.index }}" name="owner" maxlength="80" list="pl-people" value="{{ w.owner or g.owner or '' }}" placeholder="A person or team"></div><div><label for="d{{ loop.index }}">Fix by</label><input class="input" id="d{{ loop.index }}" type="date" name="due" value="{{ w.due or '' }}"></div><button class="btn btn-sm" type="submit">Save</button></form>{% else %}<p class="pl-soft">A Compliance Manager, Engineer or Admin can set this.</p>{% endif %}</details></div>
+{% for p in g.places %}{{ row(p, scan_id, PL.again) }}{% endfor %}</div>{% endfor %}</div>
+<datalist id="pl-people">{% for n in PL.people_names %}<option value="{{ n }}">{% endfor %}</datalist>
+<script type="application/json" id="pl-problems">{{ PL.problems|tojson }}</script>
+{% else %}<div class="empty"><div class="big">Nothing on the list</div>No problem was found in what this scan could check. See “What we did not see” on the Overview.</div>{% endif %}
+</div>
+<script>(() => {
+  const box = document.getElementById('pl-groups'); if (!box) return;
+  const home = [...box.children].map(g => [g, [...g.querySelectorAll('.pl-row')]]), names = JSON.parse(document.getElementById('pl-problems').textContent);
+  let by = 'place', show = 'all';
+  const draw = () => {
+    box.replaceChildren();
+    if (by === 'place') home.forEach(([g, rows]) => { rows.forEach(r => g.append(r)); box.append(g); });
+    else { const made = new Map(); home.flatMap(([, rows]) => rows).forEach(r => { if (!made.has(r.dataset.p)) { const d = document.createElement('div'), h = document.createElement('div'), b = document.createElement('b'); d.className = 'pl-list'; h.className = 'pl-th'; b.textContent = names[r.dataset.p] || r.dataset.p; h.append(b); d.append(h); made.set(r.dataset.p, d); } made.get(r.dataset.p).append(r); }); box.append(...made.values()); }
+    [...box.children].forEach(g => { let any = false; g.querySelectorAll('.pl-row').forEach(r => { r.hidden = show !== 'all' && r.dataset.s !== show; any = any || !r.hidden; }); g.hidden = !any; });
+  };
+  document.querySelectorAll('#pl-fixlist .pl-seg button').forEach(b => b.addEventListener('click', () => { if (b.dataset.group) by = b.dataset.group; else show = b.dataset.show; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
+})();</script>

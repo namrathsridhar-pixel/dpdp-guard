@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.14.0
+version: 1.15.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -170,6 +170,86 @@ rules:
     ref: [s.8(2), s.6(1)]
     rationale: A personal-data field reaches a call to an analytics SDK, an AI API or an external HTTP endpoint (traced in the syntax tree). The receiver may be a processor under contract, so a person confirms.
     remediation: Send only what the receiver needs, under a processor contract, and declare it in the data register's Shared with; drop or pseudonymise the field otherwise.
+  - id: CODE-SEC-008
+    target: repo
+    title: "A record is opened by its number without a check on who asks"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S2]
+    ref: [s.8(5), Rule 6(1)(b)]
+    rationale: "A route takes a record's number from the request and opens it, and no check ties the record to the signed-in person. Whoever changes the number may see somebody else's data. The check may sit in a place the scan cannot follow."
+    remediation: "Compare the record's owner with the signed-in person, or check a permission, before the record is returned."
+  - id: CODE-SEC-009
+    target: repo
+    title: "Personal data is exported, printed or downloaded without a log"
+    severity: MINOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S3]
+    ref: [s.8(5), Rule 6(1)(c)]
+    rationale: "Rule 6(1)(c) asks for logs that let you see and investigate access to personal data. An export takes many people's data out at once, so who made it should be recorded."
+    remediation: "Write one log line for each export, print or download: who, when, what kind of data and how many people."
+  - id: CODE-CON-003
+    target: repo
+    title: "A message is sent before consent is saved"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [C7]
+    ref: [s.6(10), s.6(1)]
+    rationale: "Consent must come before the use that rests on it, and you must be able to prove it (s.6(10)). In this function the message goes out before the consent is stored."
+    remediation: "Save the consent first, and send the message only when it was saved."
+  - id: CODE-SEC-010
+    target: repo
+    title: "A message (SMS, e-mail, WhatsApp, push) carries a private detail"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: "A message passes through other companies and shows on a locked screen. An ID number, an account number or a health detail in it is readable on the way."
+    remediation: "Send only what the person needs: the last four digits, or a link to sign in."
+  - id: CODE-SEC-011
+    target: repo
+    title: "A queue, topic or stream is not encrypted"
+    severity: MINOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: "Messages wait in queues and streams, sometimes for days. Without encryption whoever reaches the storage can read them."
+    remediation: "Turn encryption at rest on for the queue, topic or stream."
+  - id: CODE-XB-001
+    target: repo
+    title: "Data is kept in a region outside India"
+    severity: MINOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [X1]
+    ref: [s.16, Rule 15]
+    rationale: "Section 16 lets personal data leave India except to countries the Government restricts, and other laws may ask for more, for example for payment data. Your notice and your contracts should match where the data is."
+    remediation: "Check whether personal data is kept there. Name the country in your data register, and use an Indian region where a law asks for it."
+  - id: CODE-TP-003
+    target: repo
+    title: "Browser error reports or replays can carry personal data"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [G2]
+    ref: [s.8(2), s.8(5)]
+    rationale: "Tools that record errors or replay sessions run in the visitor's browser and send what they see to another company. With these settings names, inputs or whole screens can go along."
+    remediation: "Mask text and inputs before they leave the browser, and switch off the sending of user details."
+  - id: CODE-INV-002
+    target: repo
+    title: "The code handles data that needs extra care"
+    severity: MINOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [C2]
+    ref: [s.6(1), s.8(5)]
+    rationale: "The Act has no separate class for such data, but a leak hurts people more: caste, religion, income, pregnancy, mental health. Section 6(1) allows only the data that the purpose needs."
+    remediation: "Ask whether you need it. Say why in your notice, and limit who can read it."
   - id: CODE-INV-001
     target: repo
     title: Where code stores personal data
@@ -485,6 +565,61 @@ rules:
     ref: [s.6(7), Rule 4]
     rationale: People may give, manage and withdraw consent through a registered consent manager (from 13 November 2026). Informational only.
     remediation: If you accept consent through a registered consent manager, say so in the notice and name it.
+  - id: WEB-INV-002
+    target: website
+    title: "A form asks for data that needs extra care"
+    severity: MINOR
+    confidence: Possible
+    mapping: supporting
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [C2]
+    ref: [s.6(1), s.5(1)(i)]
+    rationale: "The Act has no separate class for such data, but people should know why you ask for it. Section 6(1) allows only the data that the purpose needs."
+    remediation: "Ask only when you need it, say why next to the field, and let people leave it empty where that is possible."
+  - id: WEB-CHD-001
+    target: website
+    title: "A form lets age or date of birth be skipped"
+    severity: MINOR
+    confidence: Possible
+    mapping: supporting
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [K1]
+    ref: [s.9(1), Rule 10]
+    rationale: "A parent must agree before a child's data is used. When the age can be left empty, you may not notice that a user is a child."
+    remediation: "If children may use the service, ask for the age before you use the data, and make the answer required."
+  - id: WEB-GRV-002
+    target: website
+    title: "Privacy questions go to the general support inbox"
+    severity: MINOR
+    confidence: Possible
+    mapping: supporting
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [D1]
+    ref: [s.8(9), Rule 9]
+    rationale: "You must publish the contact of a person who can answer questions about personal data. In a general inbox such a question can get lost, and the time to answer runs."
+    remediation: "Give privacy questions an address of their own, or make sure that the support team passes them on at once."
+  - id: WEB-NOT-015
+    target: website
+    title: "The privacy notice cannot be read without scripts"
+    severity: MINOR
+    confidence: Possible
+    mapping: supporting
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [N7]
+    ref: [s.5(1), Rule 3(a)]
+    rationale: "A notice must be easy to reach and to understand on its own. When it is empty without scripts, some phones, readers and archives show nothing."
+    remediation: "Put the text of the notice into the page itself."
+  - id: WEB-SEC-003
+    target: website
+    title: "Browser error reports or replays on the site can carry personal data"
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: "Tools that record errors or replay sessions send what they see in the browser to another company. The settings on the live page let personal data go along."
+    remediation: "Mask text and inputs before they leave the browser, and switch off the sending of user details."
   - id: WEB-INV-001
     target: website
     title: Form collecting personal data
@@ -597,6 +732,16 @@ rules:
     ref: [s.2(t), Rule 14(5)]
     rationale: Rule 14(5) treats an identifier issued by the Data Fiduciary (enrolment ID, application reference, customer file number) as identifying the person. It is personal data to declare and protect like any other.
     remediation: Declare these identifiers in the data register and use them, not names or phone numbers, as the reference in logs and rights requests.
+  - id: DB-INV-004
+    target: database
+    title: "The database holds data that needs extra care"
+    severity: MINOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [C2]
+    ref: [s.6(1), s.8(5)]
+    rationale: "The Act has no separate class for such data, but a leak hurts people more: caste, religion, income, pregnancy, mental health. Section 6(1) allows only the data that the purpose needs."
+    remediation: "Ask whether you need it. Say why in your notice, and limit who can read it."
   - id: DB-INV-001
     target: database
     title: Table holding personal data

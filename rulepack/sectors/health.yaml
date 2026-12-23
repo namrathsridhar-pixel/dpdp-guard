@@ -1,0 +1,63 @@
+# One small file for each sector. It can only add questions, never hide a duty or change a result (see docs/dev/rule-pack.md).
+order: 1
+label: Health services
+hint: clinic, hospital, laboratory, doctor, mental health, fertility
+exemption:
+  question: clinic_exemption
+  text: >-
+    You rely on the exemption for clinics (Rule 12, Fourth Schedule). It covers health services to the child only, as far as
+    her health needs them, and never marketing or advertising. A lawyer should confirm the limits
+  tracking: >-
+    children are tracked: the exemption for clinics allows it only to give health services; advertising is never covered
+questions:
+  - step: consent
+    after: legitimate_use
+    id: emergency_use
+    kind: yn
+    short: Care without consent is written down
+    text: Is it written down when staff may use a patient's data without consent?
+    help: >-
+      s.7(f): a medical emergency with a threat to life or an immediate threat to health. s.7(g): treatment during an epidemic
+      or another threat to public health. Other care needs consent or another case of s.7.
+    ob: [L1]
+    soft: it is not written down when staff may act without consent, for example in a medical emergency
+  - step: retention
+    after: backups_erased
+    id: health_law
+    kind: text
+    text: Which law or rule sets how long you keep patient records?
+    help: >-
+      When another law asks for a longer period, that period counts (s.8(7)). Fertility clinics and banks keep their records for
+      at least 10 years (ART Act 2021, s.23). Ask a lawyer about your other records.
+    max: 200
+    tag: Healthcare
+  - step: children
+    after: method_note
+    id: clinic_exemption
+    kind: yn
+    short: Exemption for clinics used
+    text: Do you rely on the exemption for clinics for any child's data?
+    help: >-
+      Rule 12 and the Fourth Schedule: a clinic, mental health establishment or healthcare professional needs no parent's
+      consent, only to give health services to the child and only as far as her health needs it. Marketing and advertising are
+      never covered, and nothing may harm the child (s.9(2)).
+    show: [processes_children, "Yes"]
+    info: true
+    tag: Healthcare
+  - step: children
+    after: clinic_exemption
+    id: exemption_uses
+    kind: text
+    text: For which activities?
+    help: "For example: treatment in the children's clinic. A lawyer should confirm the limits."
+    max: 200
+    show: [clinic_exemption, "Yes"]
+    tag: Healthcare
+  - step: children
+    after: exemption_uses
+    id: exemption_rest
+    kind: yn
+    short: Parents are asked for everything outside the exemption
+    text: For everything else, such as marketing or analytics, does a parent agree first?
+    ob: [K1]
+    show: [clinic_exemption, "Yes"]

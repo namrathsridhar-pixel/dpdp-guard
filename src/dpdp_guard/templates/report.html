@@ -95,16 +95,17 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div></div>
 </div>
 
-{% set tabs = ([('summary','Summary',none)] if summary and live else []) + [('overview','All checks' if summary and live else 'Findings',none),('evidence','Personal data' if not web else 'Site evidence',none)] %}
+{% if PL %}{% include "_plain_css.html" %}{% include "_places_css.html" %}{% endif %}{% set tabs = [('summary','Overview',none),('fixlist','Fix list',PL.places|length),('evidence','Data map',none),('overview','All checks',none)] if PL else ([('summary','Summary',none)] if summary and live else []) + [('overview','All checks' if summary and live else 'Findings',none),('evidence','Personal data' if not web else 'Site evidence',none)] %}
 {% if not printable %}<div class="tabs noprint" role="tablist" aria-label="Report sections">
 {% for id, label, n in tabs %}<button class="tab" role="tab" id="t-{{ id }}" aria-controls="p-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" data-tab="{{ id }}">{{ label }}{% if n is not none %}<span class="count">{{ n }}</span>{% endif %}</button>{% endfor %}
 </div>
 <label class="sr" for="secsel">Report section</label><select id="secsel" class="secsel noprint">{% for id, label, n in tabs %}<option value="{{ id }}">{{ label }}{% if n is not none %} ({{ n }}){% endif %}</option>{% endfor %}</select>
 {% else %}<div style="height:16px"></div>{% endif %}
 
-{% if summary and live %}<section class="panel" id="p-summary" role="tabpanel" aria-labelledby="t-summary">{% set S = summary %}{% include "_summary.html" %}</section>{% endif %}
+{% if summary and live %}<section class="panel" id="p-summary" role="tabpanel" aria-labelledby="t-summary">{% if PL %}{% include "_place_overview.html" %}{% else %}{% set S = summary %}{% include "_summary.html" %}{% endif %}</section>{% endif %}
+{% if PL %}<section class="panel" id="p-fixlist" role="tabpanel" aria-labelledby="t-fixlist" hidden>{% include "_place_list.html" %}</section>{% endif %}
 <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview"{% if summary and live %} hidden{% endif %}>
-{% if summary and live %}<p class="full-note" id="full-note"><b>The same result as the Summary, in full.</b> Every check with its evidence and legal reference, for a compliance team or an auditor. "Failed" is a gap to fix, "Needs review" is one to check. Your policy profile is counted here too.</p>{% endif %}
+{% if summary and live %}<p class="full-note" id="full-note"><b>The same result as the {{ 'Overview' if PL else 'Summary' }}, in full.</b> Every check with its evidence and legal reference, for a compliance team or an auditor. "Failed" is a gap to fix, "Needs review" is one to check. Your policy profile is counted here too.</p>{% endif %}
 {% include "_score.html" %}
 </section>
 
@@ -192,7 +193,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if web.cookies %}<div class="card section"><h2 style="margin-bottom:12px">Cookies</h2><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third party</th></tr></thead><tbody>
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono wrap">{{ c.domain }}</td><td>{{ 'Yes' if c.tracker else '—' }}</td><td>{{ 'Yes' if c.third_party else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
-{% if repo %}<div class="evsub" id="ev-code" {% if evs[0] != 'code' and not printable %}hidden{% endif %}>
+{% if PL and repo %}<div class="evsub" id="ev-code"{% if evs[0] != 'code' %} hidden{% endif %}>{% include "_code_map.html" %}</div>{% elif repo %}<div class="evsub" id="ev-code" {% if evs[0] != 'code' and not printable %}hidden{% endif %}>
 {% set RK = ((r.stats or {}).get('repo') or {}).get('repo_kind') %}{% set NS = ((r.stats or {}).get('repo') or {}).get('sample_files') %}
 {% if RK or NS %}<div class="card"><h2>Repository type</h2><p class="small" style="margin-top:6px"><b>{{ {'library':'Library or SDK','service':'Service or application','unknown':'Not determined'}.get(RK.kind, RK.kind) if RK else 'Not determined' }}</b>{% if RK and RK.reason %} · {{ RK.reason|replace('Library or SDK: ', 'Found ') }}{% endif %}</p>
 {% if RK and RK.kind == 'library' %}<p class="small muted">Consent, rights-request and deletion checks do not apply to a library: the services that use it carry those duties.</p>{% endif %}
@@ -214,7 +215,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="table-wrap"><table class="table"><thead><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Declared in</th></tr></thead><tbody>
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
-{% if dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
+{% if PL and dbi %}<div class="evsub" id="ev-database"{% if evs[0] != 'database' %} hidden{% endif %}>{% include "_db_map.html" %}</div>{% elif dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
 {% set pv = pd_view(r) %}{% set sm = pv.summary %}{% set dbs = r.stats.database %}
 {% if pv.every %}{% include "_every_column.html" %}{% endif %}
 <div class="card pdv">
@@ -277,7 +278,7 @@ const apply=()=>{const t=q.value.trim().toLowerCase();for(const d of document.qu
 q.oninput=apply;for(const b of document.querySelectorAll('.seg-b')){b.onclick=()=>{f=b.dataset.f;for(const x of document.querySelectorAll('.seg-b'))x.classList.toggle('on',x===b);apply();};}})();
 </script>{% endif %}
 </div>{% endif %}
-{% if infos %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues.</p>
+{% if infos and not PL %}<div class="card section"><h2>Informational matches ({{ infos|length }})</h2><p class="muted small">Recorded for your inventory. These are not issues.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th></tr></thead><tbody>
 {% for f in infos %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }} <div class="muted xs mono">{{ f.rule_id }}</div></td><td>{% if f.evidence.file or f.evidence.url %}{{ where(r.meta, f.evidence, printable) }}{% endif %}</td><td>{% if f.evidence.snippet %}<code class="code" style="margin:0">{{ f.evidence.snippet }}</code>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </section>

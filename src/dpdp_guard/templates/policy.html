@@ -69,15 +69,15 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% set attrs %}{% if q.show %} data-show="{{ q.show[0] }}" data-when="{{ q.show[1] }}"{% endif %}{% if not show %} hidden{% endif %}{% endset %}
 {% if q.kind in ('yn', 'select') %}<fieldset class="q{{ ' q-row' if q.row }}"{{ attrs }}><legend>{{ q.text }}{{ laws(q) }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
 <div class="yn" role="radiogroup">{% for o in (q.options or yesno) %}<label class="{{ {'Yes':'y','No':'n','Not sure':'u'}.get(o, '') if not q.info }}"><input type="radio" name="{{ q.id }}" value="{{ o }}"{% if v == o %} checked{% endif %}{{ ' disabled' if ro }}>{{ (q.labels or {}).get(o, o) }}</label>{% endfor %}</div></fieldset>
-{% elif q.kind == 'multi' %}<fieldset class="q"{{ attrs }}><legend>{{ q.text }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
-<div class="multi">{% for o in q.options %}<label><input type="checkbox" name="{{ q.id }}" value="{{ o }}"{% if o in (v or []) %} checked{% endif %}{{ ' disabled' if ro }}>{{ o }}</label>{% endfor %}</div></fieldset>
+{% elif q.kind == 'multi' %}<fieldset class="q"{{ attrs }}><legend>{{ q.text }}{{ laws(q) }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
+<div class="multi">{% for o in q.options %}<label><input type="checkbox" name="{{ q.id }}" value="{{ o }}"{% if o in (v or []) %} checked{% endif %}{{ ' disabled' if ro }}>{{ (q.labels or {}).get(o, o) }}</label>{% endfor %}</div></fieldset>
 {% elif q.kind == 'list' %}{% if q.id == 'processors' %}{{ vendors() }}{% else %}{{ purposes() }}{% endif %}
 {% else %}<div class="q"{{ attrs }}><label for="q-{{ q.id }}">{{ q.text }}{{ laws(q) }}</label>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
 <input class="input" id="q-{{ q.id }}" name="{{ q.id }}"{% if q.kind == 'number' %} inputmode="numeric" maxlength="4"{% elif q.kind == 'date' %} type="date"{% elif q.kind == 'email' %} type="email"{% endif %}{% if q.max %} maxlength="{{ q.max }}"{% endif %}{% if q.placeholder %} placeholder="{{ q.placeholder }}"{% endif %} value="{{ v if v is not none else '' }}"{{ ' disabled' if ro }}>
 {% if q.kind == 'date' and v %}<div class="date-shown">{{ v|dmy }}</div>{% endif %}</div>{% endif %}{% endif %}
 {% endmacro %}
 
-{% macro answer(q, data) %}{% set v = data.get(q.id) %}{% if q.labels %}{{ q.labels.get(v, v) }}{% elif q.kind == 'multi' %}{{ (v or [])|join(', ') or '—' }}{% elif v is none or v == '' or v == [] %}<span class="a-none">Not answered</span>{% elif q.kind == 'date' %}{{ v|dmy }}{% elif q.kind == 'yn' and not q.info and v in ('Yes', 'No', 'Not sure') %}<span class="a-{{ v|replace(' sure', '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}{% endmacro %}
+{% macro answer(q, data) %}{% set v = data.get(q.id) %}{% if v is none or v is undefined or v == '' or v == [] %}<span class="a-none">Not answered</span>{% elif q.kind == 'multi' %}{% for x in v %}{{ (q.labels or {}).get(x, x) }}{{ ', ' if not loop.last }}{% endfor %}{% elif q.labels %}{{ q.labels.get(v, v) }}{% elif q.kind == 'date' %}{{ v|dmy }}{% elif q.kind == 'yn' and not q.info and v in ('Yes', 'No', 'Not sure') %}<span class="a-{{ v|replace(' sure', '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}{% endmacro %}
 
 {% block content %}
 <div class="card">
@@ -168,6 +168,10 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <div class="fld"><label>Contract</label><select class="input" name="contract"{{ ' disabled' if ro }}>{% for o in contract %}<option{% if p.contract == o %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
 <div class="fld"><label>Contract ends</label><input class="input" name="expires" type="date" value="{{ p.expires or '' }}"{{ ' disabled' if ro }}></div>
 <div class="fld"><label>Data they receive</label><input class="input" name="categories" maxlength="200" value="{{ p.categories or '' }}" placeholder="e.g. Email, Phone"{{ ' disabled' if ro }}></div>
+<div class="fld"><label>What is their role?</label><select class="input" name="role"{{ ' disabled' if ro }}><option value="">Not answered</option>{% for k, l in vendor_roles.items() %}<option value="{{ k }}"{% if p.role == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+</div>
+<div class="small" style="margin:12px 0 4px;font-weight:600">What the contract says</div><div class="f-grid">
+{% for k, t in vendor_terms_list.items() %}<div class="fld"><label>{{ t[0] }}</label><select class="input" name="{{ k }}"{{ ' disabled' if ro }}>{% for o in ('', 'Yes', 'No') %}<option value="{{ o }}"{% if (p[k] or '') == o %} selected{% endif %}>{{ o or 'Not answered' }}</option>{% endfor %}</select></div>{% endfor %}
 </div></div>{% endmacro %}
 
 {% macro purpose(p) %}<div class="vrow">

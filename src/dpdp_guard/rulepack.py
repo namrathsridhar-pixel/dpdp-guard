@@ -51,4 +51,10 @@ def load():
         "applicability": y("applicability.yaml"),
         "checklists": y("evidence_checklists.yaml"),
         "cases": y("cases.yaml"),
+        "sectors": dict(
+            sorted(
+                ((p.stem, y(f"sectors/{p.name}")) for p in (ROOT / "sectors").glob("*.yaml")),
+                key=lambda s: s[1]["order"],
+            )
+        ),
     }

@@ -367,6 +367,76 @@
    "review_hint": "Read the sentence on the page. Does it make people agree to the use of their data only by using the site?",
    "review_reason": "The words were found on a page; whether they really stand for consent needs a person to read them."
   },
+  "CODE-SEC-008": {
+   "title": "A record may be opened by anyone who knows its number",
+   "review_hint": "Is there a check on the owner or a permission somewhere else, such as in a gateway?",
+   "review_reason": "Reading code cannot show every place where access is checked."
+  },
+  "CODE-SEC-009": {
+   "title": "An export of personal data leaves no trace",
+   "review_hint": "Is the export logged somewhere else, for example by a gateway?",
+   "review_reason": "Another part of the system may write the log."
+  },
+  "CODE-CON-003": {
+   "title": "A message may go out before consent is saved",
+   "review_hint": "Does this message need consent at all? A message about a service the person asked for may not.",
+   "review_reason": "The order in the code is clear; whether this message needs consent is for a person."
+  },
+  "CODE-SEC-010": {
+   "title": "A message carries a private detail",
+   "review_hint": "Does the person need this detail in the message itself?",
+   "review_reason": "Only names of fields were read; whether the message needs them is for a person."
+  },
+  "CODE-SEC-011": {
+   "title": "A queue or stream is not encrypted",
+   "review_hint": "Do messages on it carry personal data?",
+   "review_reason": "The file shows the setting, not what the messages hold."
+  },
+  "CODE-XB-001": {
+   "title": "Data is kept in a region outside India",
+   "review_hint": "Is personal data kept there? Some regions are used only for certificates or tests.",
+   "review_reason": "The file shows the region, not which data is in it."
+  },
+  "CODE-TP-003": {
+   "title": "Error reports or replays may carry personal data",
+   "review_hint": "Is the data masked by a setting in the tool itself?",
+   "review_reason": "The settings in the code were read; settings inside the tool were not."
+  },
+  "CODE-INV-002": {
+   "title": "Data that needs extra care is used",
+   "review_hint": "Is each of these fields needed for a purpose you have told people about?",
+   "review_reason": "Found by names only; what a field holds is for a person."
+  },
+  "DB-INV-004": {
+   "title": "Data that needs extra care is kept",
+   "review_hint": "Is each of these columns needed for a purpose you have told people about?",
+   "review_reason": "Found by a column name or a short word list, never by a format."
+  },
+  "WEB-INV-002": {
+   "title": "A form asks for data that needs extra care",
+   "review_hint": "Is the reason given next to the field, and can people leave it empty?",
+   "review_reason": "The form shows the question, not why you need the answer."
+  },
+  "WEB-CHD-001": {
+   "title": "The age can be skipped",
+   "review_hint": "May children use this service? If not, this is fine.",
+   "review_reason": "Whether children use the service is not visible on the site."
+  },
+  "WEB-GRV-002": {
+   "title": "Privacy questions go to a general inbox",
+   "review_hint": "Does somebody who can answer privacy questions read this inbox?",
+   "review_reason": "The address was read, not who is behind it."
+  },
+  "WEB-NOT-015": {
+   "title": "The notice is empty without scripts",
+   "review_hint": "Can people who use a simple phone or a screen reader open it?",
+   "review_reason": "How many of your visitors are affected is not visible to a scan."
+  },
+  "WEB-SEC-003": {
+   "title": "Error reports or replays may carry personal data",
+   "review_hint": "Is the data masked by a setting in the tool itself?",
+   "review_reason": "The settings on the page were read; settings inside the tool were not."
+  },
   "WEB-CON-010": {
    "title": "A term seems to take away a right",
    "review_hint": "Read the sentence on the page. Which right would people give up?",

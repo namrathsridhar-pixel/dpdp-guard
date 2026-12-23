@@ -5,12 +5,27 @@ import json
 import os
 import re
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup, escape
 
-from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack, whyfailed
+from . import (
+    __version__,
+    criteria,
+    dashboard,
+    datatypes,
+    engine,
+    modes,
+    places,
+    points,
+    protection,
+    rulepack,
+    whyfailed,
+)
+from .scanners import linkage
 from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
@@ -45,6 +60,7 @@ def gate_reason(text: str | None) -> str:
 env.globals["gate_reason"] = gate_reason
 
 
+@lru_cache(maxsize=1)  # one small file, asked for on every line of a long list
 def _pages():
     import yaml
 
@@ -163,6 +179,7 @@ def friendly(message: str) -> str:
 from .criteria import criterion_of as crit_of  # noqa: E402
 
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
+env.filters["moment"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b, %H:%M").lstrip("0")
 env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
 env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
@@ -493,8 +510,9 @@ def render_html(
     rows_to_fix=None,
     pictures=None,
     since=None,
+    plan=None,
 ) -> str:
-    """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only.
+    """Render the report page for a scan. plan: {work, again, people_names} for a result shown as places. rows_to_fix: decrypted row locators, for the signed-in page only.
     pictures: {key: page} of the page pictures kept for the scan. since: when each gap was first seen (record.py)."""
     from . import assurance, findings, points
     from .auth import ROLES
@@ -518,10 +536,17 @@ def render_html(
         }
         for d, n in sorted(by_day.items())
     ]
+    summary = None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id else None
     return env.get_template("report.html").render(
         r=report,
         rtf=rows_to_fix or {},
-        summary=None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by")),
+        summary=summary,
+        PL=PL,
+        every=every_column_view(report) if PL else None,
+        STATUS=places.STATUS,
+        kind_of=lambda p: p["kind"],
+        today=today.isoformat(),
         since=since or {},
         scan_id=scan_id,
         printable=printable,
@@ -537,6 +562,74 @@ def render_html(
         dismiss_reasons=points.DISMISS_REASONS,
         fix_snippets=fix_examples(),
         expand=expand,
+    )
+
+
+def _marked(text: str, names) -> Markup:
+    """A line of code with the names of the fields marked. Everything is escaped first."""
+    out = str(escape(text))
+    if names:
+        words = "|".join(re.escape(str(escape(n))) for n in sorted(names, key=len, reverse=True))
+        out = re.sub(rf"(?<![\w])({words})(?![\w])", r"<mark>\1</mark>", out)
+    return Markup(out)
+
+
+def places_of(report, scan_id, since=None, plan=None) -> dict | None:
+    """The places of a result as the screens show them, for the lists people download."""
+    from . import assurance, findings, points
+
+    if "review_items" not in report:
+        report = engine.reviewed(report, {})
+    a = report.get("assessment") or assurance.assess(report)
+    summary = findings.build(report, points.compute(report, a, UI_COPY.get("manual_review", {})))
+    return places.screens(report, summary, since, **(plan or {}))
+
+
+def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=None, **who) -> str | None:
+    """The page of one place, or None when it is not on the list. who: user, can, auth_mode, own, own_org, can_check."""
+    from datetime import date as _date
+
+    from . import findings, place_sql, points
+    from .auth import ROLES
+
+    built = next((b for b in places.builds(report) if any(x["key"] == key for x in b["places"])), None)
+    if not built:
+        return None
+    p = next(x for x in built["places"] if x["key"] == key)
+    backend = ((report.get("inventory") or {}).get("database") or {}).get("backend") or ""
+    p["law"] = findings.law(p["lead"], p["findings"][0].get("ref") or [])
+    p["ways"] = places.fixes(p)
+    plan = plan or {}
+    undeclared = places.undeclared(report)
+    return env.get_template("place.html").render(
+        r=report,
+        p=p,
+        view=places.table_view(p, report),
+        look=place_sql.look(p, backend),
+        readers=place_sql.readers(p["group"], backend),
+        access=places.access_of(p, report),
+        words=findings.words()["rules"].get(p["lead"]) or {},
+        work=(plan.get("work") or {}).get(p["group"]) or {},
+        again=(plan.get("again") or {}).get(key),
+        seen=(since or {}).get(p["lead"]),
+        undeclared=[x for x in p["what"].split(", ") if x in undeclared],
+        fixrows=(
+            {f"{x['table']}.{x['column']}": x for x in (rows_to_fix or {}).get("consent") or []}
+            | ((rows_to_fix or {}).get("by") or {})
+        ).get(key),
+        until=(rows_to_fix or {}).get("until"),
+        reasons=points.DISMISS_REASONS,
+        STATUS=places.STATUS,
+        kind_of=lambda p: p["kind"],
+        marked=_marked,
+        team=(built.get("owners") or {}).get(p["group"]),
+        others=sum(x["lead"] == p["lead"] for x in built["places"]) - 1,
+        today=_date.today().isoformat(),
+        name=name,
+        scan_id=scan_id,
+        printable=False,
+        role_names=ROLES,
+        **who,
     )
 
 
@@ -866,6 +959,11 @@ def _how_by_value(cats) -> str:
     return " · ".join(d["how_label"][h] for h in ("checksum", "format", "context", "list") if h in found)
 
 
+def _percent(share: float) -> str:
+    """The statistical "rule of three": nothing seen in n rows means at most 3/n of all rows, with 95% confidence."""
+    return f"{100 * share:.0f}%" if share >= 0.01 else f"{100 * share:.1f}%"
+
+
 def coverage_box(report: dict) -> list[dict]:
     """What a database scan looked at and what it did not: {title, text, state (yes, part, no)} per line. Reports made
     before these numbers were kept show only the lines they have."""
@@ -893,6 +991,27 @@ def coverage_box(report: dict) -> list[dict]:
         if values
         else ("Names and addresses in text", quick, "no")
     )
+    if searched := st.get("every_row"):
+        n_t, left = searched.get("tables") or 0, searched.get("left") or 0
+        if n_t or left:
+            out.append(
+                (
+                    "Rare numbers",
+                    f"every row of {n_t:,} table{'s' if n_t != 1 else ''} was searched for Aadhaar, PAN, card, UPI and ABHA numbers"
+                    + (f"; {left:,} not, because of size or time" if left else ""),
+                    "part" if left else "yes",
+                )
+            )
+        rows = st.get("rows_for_each_column") or 0
+        if rows and n_t + left:
+            out.append(
+                (
+                    "What has no number format",
+                    f"names, addresses and illnesses in text can only be seen in the {rows:,} rows we read. Where we saw none, "
+                    f"we can be 95% sure that fewer than {_percent(3 / rows)} of the rows hold one we would recognise",
+                    "part",
+                )
+            )
     out.append(
         (
             "Linked tables",
@@ -919,19 +1038,34 @@ def coverage_box(report: dict) -> list[dict]:
             (
                 "How rows were chosen",
                 (how[:1].upper() + how[1:] or "No rows to read")
-                + f". Up to {st['mode_values_per_column']} values per column",
+                + f". Up to {st.get('rows_for_each_column') or st['mode_values_per_column']} values per column",
                 "yes",
+            )
+        )
+    if links := st.get("value_links"):
+        left = links.get("left") or 0
+        said = f"{links.get('compared', 0):,} pairs of columns compared by their values, {links.get('found', 0)} links found"
+        out.append(
+            (
+                "Links between tables",
+                "Keys and column names" + (f"; {said}" if links.get("compared") or left else ""),
+                "part" if left else "yes",
             )
         )
     missed = [f"{n('columns_unread', 'password, OTP or key column')} (never read, by design)"]
     if st.get("tables_skipped"):
         missed.append(f"{n('tables_skipped', 'table')} over the limit")
     if st.get("cells_capped"):
+        rows, promised = st.get("rows_for_each_column") or 0, st.get("mode_values_per_column") or 0
         missed.append(
             f"values in {n('tables_unsampled', 'table')}, the least likely to be personal (sample limit reached)"
             if st.get("tables_unsampled")
+            else f"more than {rows} rows of each column, so that every table could be read (sample limit)"
+            if 0 < rows < promised
             else "some values: the sample limit was reached"
         )
+    if (st.get("value_links") or {}).get("left"):
+        missed.append(f"{st['value_links']['left']:,} pairs of columns that may link two tables (limit reached)")
     if not st.get("complete", True):
         missed.append("tables the time limit or an error left out")
     out.append(("Not read", "; ".join(missed), "no"))
@@ -986,6 +1120,9 @@ def personal_data_view(report: dict) -> dict:
                 total = t.get("rows_estimate") or 0
                 if t.get("sampling") == "every row":
                     exact = "every row was read"
+                elif top.get("searched"):
+                    rows = "not in the sample; found by searching every row"
+                    exact = f"{top.get('exact') or top['count']:,} rows match in the whole table"
                 elif top.get("exact"):
                     exact = f"{top['exact']:,} rows match in the whole table"
                 elif "exact" in top and total > sampled:
@@ -1162,6 +1299,8 @@ def every_column_view(report: dict) -> dict | None:
         ],
         "source_id": source_id,
         "answers": len(answers),
+        "given": {f"{a['table']}.{a['column']}": a for a in answers if a.get("column")},
+        "similar": linkage.suggestions(columns, answers),
     }
 
 
@@ -1196,6 +1335,8 @@ def _short_where(value: str) -> str:
 
 
 env.filters["dmy"] = _dmy
+env.filters["num"] = places.num
+env.filters["tname"] = lambda name: str(name or "").removeprefix("public.")
 env.filters["short_where"] = _short_where
 ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's tooltip
     "scan.start": "Scan started",
@@ -1203,6 +1344,8 @@ ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's t
     "scan.unshared": "Report unshared",
     "login": "Signed in",
     "logout": "Signed out",
+    "work.saved": "Owner or date saved",
+    "place.checked": "One place checked again",
     "source.create": "Source added",
     "source.saved": "Source saved",
     "source.enabled": "Source switched on",

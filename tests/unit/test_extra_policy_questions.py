@@ -13,7 +13,7 @@ EXTRA = {
     "breach": ("cert_in",),
     "retention": ("backups_erased", "health_law"),
     "consent": ("emergency_use",),
-    "organisation": ("health",),
+    "organisation": ("sectors",),
     "children": ("clinic_exemption", "exemption_uses", "exemption_rest"),
 }
 
@@ -42,7 +42,7 @@ def test_every_new_question_says_that_it_is_not_the_dpdp_act_or_names_the_clause
 
 
 def test_a_profile_from_before_keeps_its_results_and_its_finished_steps():
-    old, new = by_id(GOOD), by_id(with_(GOOD, organisation={"health": "No"}))
+    old, new = by_id(GOOD), by_id(with_(GOOD, organisation={"sectors": []}))
     assert {k: v["outcome"] for k, v in old.items()} == {k: v["outcome"] for k, v in new.items()}
     for step in policy.STEP:
         assert policy.step_state(step, GOOD, old) == "done", step
@@ -80,7 +80,7 @@ def test_cert_in_is_another_law():
 
 
 # ---- healthcare
-HEALTH = {"organisation": {"health": "Yes"}}
+HEALTH = {"organisation": {"sectors": ["health"]}}
 KIDS = {"processes_children": "Yes", "no_tracking": "Yes", "no_detriment": "Yes", "disability": "No"}
 
 
@@ -88,30 +88,34 @@ def test_healthcare_questions_show_only_to_healthcare():
     x = q("consent", "emergency_use")
     assert not policy.applies(x, {}, {}) and policy.applies(x, {}, HEALTH)
     ex = q("children", "clinic_exemption")
-    assert policy.applies(ex, KIDS, HEALTH) and not policy.applies(ex, KIDS, {"organisation": {"health": "No"}})
+    assert policy.applies(ex, KIDS, HEALTH) and not policy.applies(
+        ex, KIDS, {"organisation": {"sectors": ["education"]}}
+    )
     assert not policy.applies(ex, {"processes_children": "No"}, HEALTH)
 
 
 def test_the_clinic_exemption_is_never_a_pass_and_never_a_wrong_failure():
-    base = with_(GOOD, organisation={"health": "Yes"}, children={**KIDS, "method": ""})
+    base = with_(GOOD, organisation={"sectors": ["health"]}, children={**KIDS, "method": ""})
     assert by_id(base)["POL-004"]["outcome"] == "Failed"  # no exemption claimed, no way to check the parent
     c = by_id(with_(base, children={"clinic_exemption": "Yes", "exemption_rest": "Yes"}))["POL-004"]
     assert c["outcome"] == "Needs Review" and not c.get("stated")
     said = " ".join(c["evidence"])
     assert "Fourth Schedule" in said and "marketing" in said.lower() and "lawyer" in said.lower()
-    other = with_(base, organisation={"health": "No"}, children={"clinic_exemption": "Yes"})
+    other = with_(base, organisation={"sectors": ["shop"]}, children={"clinic_exemption": "Yes"})
     assert by_id(other)["POL-004"]["outcome"] == "Failed"  # the exemption is for healthcare only
 
 
 def test_outside_the_exemption_a_parent_must_still_agree():
-    p = with_(GOOD, organisation={"health": "Yes"}, children={**KIDS, "method": "", "clinic_exemption": "Yes"})
+    p = with_(GOOD, organisation={"sectors": ["health"]}, children={**KIDS, "method": "", "clinic_exemption": "Yes"})
     assert by_id(with_(p, children={"exemption_rest": "No"}))["POL-013"]["outcome"] == "Failed"
     assert not by_id(p)["POL-013"].get("stated")  # not answered: open
     assert by_id(with_(p, children={"exemption_rest": "Yes"}))["POL-013"].get("stated")
 
 
 def test_tracking_a_child_patient_is_checked_not_failed_under_the_exemption():
-    p = with_(GOOD, organisation={"health": "Yes"}, children={**KIDS, "no_tracking": "No", "exemption_rest": "Yes"})
+    p = with_(
+        GOOD, organisation={"sectors": ["health"]}, children={**KIDS, "no_tracking": "No", "exemption_rest": "Yes"}
+    )
     assert by_id(p)["POL-013"]["outcome"] == "Failed"
     c = by_id(with_(p, children={"clinic_exemption": "Yes"}))["POL-013"]
     assert c["outcome"] == "Needs Review" and "advertising is never covered" in " ".join(c["evidence"]).lower()
@@ -120,7 +124,7 @@ def test_tracking_a_child_patient_is_checked_not_failed_under_the_exemption():
 
 
 def test_care_without_consent_must_be_written_down():
-    p = with_(GOOD, organisation={"health": "Yes"}, consent={"emergency_use": "No"})
+    p = with_(GOOD, organisation={"sectors": ["health"]}, consent={"emergency_use": "No"})
     c = by_id(p)["POL-009"]
     assert c["outcome"] == "Needs Review" and not c.get("stated") and "emergency" in " ".join(c["evidence"]).lower()
 

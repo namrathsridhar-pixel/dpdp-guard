@@ -47,6 +47,7 @@ def test_scenario_databases_give_the_intended_result(tmp_path, kind):
         # 100 of 30,000 rows were read: nothing wrong was found, and that is not proof for the other rows
         sampled = {k: out.pop(k) for k in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003")}
         assert set(sampled.values()) == {"Not Tested"}, sampled
+        assert out.pop("DB-INV-004") == "Not Tested" and r["checks"]["DB-INV-004"]["nothing_to_ask"]  # it only asks
         assert set(out.values()) == {"Passed"} and {"DB-RET-001", "DB-RET-002", "DB-CON-001"} <= set(out), out
     else:
         assert {out["DB-SEC-001"], out["DB-SEC-003"], out["DB-CON-001"]} == {"Failed"}, out

@@ -1,0 +1,137 @@
+# The words for one place: a column, a table or a line of code (places.py). Names, counts and kinds only, never a value.
+# nouns: how many of what. {n} is the number, already written the Indian way.
+nouns:
+  AADHAAR: [Aadhaar number, Aadhaar numbers]
+  CARD: [card number, card numbers]
+  PAN: [PAN, PANs]
+  BANK: [bank account number, bank account numbers]
+  UPI: [UPI ID, UPI IDs]
+  PHONE: [phone number, phone numbers]
+  EMAIL: [email address, email addresses]
+  NAME: [name, names]
+  DOB: [date of birth, dates of birth]
+  ADDRESS: [address, addresses]
+  PASSPORT: [passport number, passport numbers]
+  VOTER_ID: [voter ID, voter IDs]
+  DRIVING_LICENSE: [driving licence number, driving licence numbers]
+  HEALTH: [health ID, health IDs]
+  DEVICE_ID: [device or IP address, device or IP addresses]
+# What the database knows about a person, in the words of a person.
+groups:
+  - [Who they are, [NAME, DOB, GENDER, ADDRESS, CHILD]]
+  - [How to reach them, [EMAIL, PHONE]]
+  - [Identity numbers, [AADHAAR, PAN, PASSPORT, VOTER_ID, DRIVING_LICENSE, GOV_ID]]
+  - [Money, [CARD, BANK, UPI]]
+  - [Health and body, [HEALTH, BIOMETRIC]]
+  - [Sign-in, [CREDENTIAL]]
+  - [Devices and location, [DEVICE_ID, LOCATION]]
+  - [IDs you give them, [ISSUED_ID, IDENTIFIER]]
+  - [Files, [FILE]]
+# How to fix a place: the first choice is the best one. keys: a data type, or the check when the type does not matter.
+fixes:
+  AADHAAR:
+    - name: Replace with a token
+      best: best for Aadhaar
+      steps:
+        - Keep the real numbers in a separate vault, with its own access.
+        - Store only the token in this table. A hash is not enough for Aadhaar.
+        - Change the app to use the token, then empty the old column.
+    - name: Encrypt it
+      steps: [Encrypt the column with a key that is kept outside this database., "Change the app to decrypt only where a person must see the number, and show the last 4 digits elsewhere."]
+    - name: Delete it
+      steps: [Check whether you still need the number. After identity is checked you often do not., Empty the column and remove it from the forms that fill it.]
+  CARD:
+    - name: Keep the last 4 digits only
+      best: what RBI allows
+      steps:
+        - Ask your payment company for a token for each saved card.
+        - Store the token and the last 4 digits here, then empty the full numbers.
+        - "Encrypting full numbers is not enough, unless you are the card issuer or network (RBI Directions, 27 November 2026, para N)."
+    - name: Delete it
+      steps: [Remove the column if payments are handled by your payment company., Check backups and exports for the same numbers.]
+  CREDENTIAL:
+    - name: Store a slow, salted hash
+      best: for passwords and codes
+      steps: ["Use bcrypt, scrypt or Argon2. MD5 and SHA alone are too fast to be safe.", Delete one-time codes as soon as they are used or expire.]
+  protect:
+    - name: Encrypt it
+      best: best when the app needs the value
+      steps: [Encrypt the column with a key that is kept outside this database., Change the app to decrypt only where a person must see it., Show a masked value everywhere else.]
+    - name: Replace with a token
+      steps: ["Keep the real values in a separate vault, with its own access.", "Store only the token in this table, then empty the old column."]
+    - name: Delete it
+      steps: [Check whether the purpose still needs it (s.8(7))., Empty the column and remove it from the forms that fill it.]
+  DB-SEC-003:
+    - name: Write an ID instead
+      best: best for logs
+      steps: ["Change the code that writes this log: write the person's internal ID, not their details.", "Mask or delete the rows that are already there, and keep the rest of each log line."]
+  DB-SEC-004:
+    - name: Use made-up data
+      best: best for test copies
+      steps: [Mask or replace the values when the copy is made., Delete this copy and make a new one.]
+  DB-UID-001:
+    - name: Delete it
+      best: the only choice
+      steps: ["Use a Virtual ID once and do not keep it.", Keep the reference that UIDAI returns instead.]
+  DB-CHD-001:
+    - name: Record the parent's consent
+      best: ""
+      steps: [Ask a parent or guardian before you go on using the child's data., "Store who agreed, when, and how you checked that this is an adult (Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your policy profile."]
+  DB-CON-001:
+    - name: Stop the work for these people
+      best: ""
+      steps: [Cancel what is still planned for a person who took consent back., "Check consent again just before each use, not only when it is planned.", "If a law requires you to go on, write that law in your data register."]
+  DB-RET-001:
+    - name: Add a date
+      best: ""
+      steps: [Add a created or last-used date to the table., Fill it for old rows from another system or with the date of import., Add a job that deletes rows after your period.]
+  DB-RET-002:
+    - name: Decide, then delete
+      best: ""
+      steps: [Ask first whether another law or the one-year rule (Rule 8(3)) needs these rows., "If not, delete them, and tell the vendors who hold a copy.", "If yes, write the longer period and the reason in your data register."]
+  DB-INV-003:
+    - name: Look once and tell us
+      best: ""
+      steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+  CODE-SEC-001:
+    - name: Take the number out
+      best: ""
+      steps: ["Delete it from the file. In a test, use a made-up number that fails the check digit.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
+  CODE-SEC-002:
+    - name: Log an ID instead
+      best: best for logs
+      steps: ["Write the internal ID of the person, not their details.", "Clean the logs that were already written, and check how long they are kept."]
+    - name: Mask the value
+      steps: ["If support staff need it, show the last 4 characters only.", "Mask in one shared function, so that no log is forgotten."]
+  CODE-SEC-003:
+    - name: Replace it and move it out
+      best: ""
+      steps: ["Change the password or key now. It is in the history of the repository even after you delete it.", "Read the new one from a secret store or the environment."]
+  CODE-SEC-004:
+    - name: Use a slow, salted hash
+      best: for passwords
+      steps: ["Use bcrypt, scrypt or Argon2 for passwords and codes.", "For an ID or phone number use a token or encryption: a hash of a short number can be reversed."]
+  CODE-TP-002:
+    - name: Send less, or nothing
+      best: ""
+      steps: ["Remove the fields that this company does not need, or send an internal ID.", "Name the company and the purpose in your privacy notice and data register.", "Check that you have a signed contract with safeguards (Rule 6(1)(f))."]
+  CODE-CHD-001:
+    - name: Ask for the age, then a parent
+      best: ""
+      steps: ["Before a child's data is saved, check the age and ask a parent (section 9, Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your policy profile."]
+  CODE-CHD-002:
+    - name: Take tracking out of what children use
+      best: ""
+      steps: ["Remove the tracking or advertising code from every page and screen for children (section 9(3)).", "Keep only what runs the service."]
+# What the law expects to find in the code of an app that holds personal data: one checklist, not one gap for each.
+expected:
+  - [CODE-CON-001, Consent is recorded]
+  - [CODE-CON-002, Consent can be taken back]
+  - [CODE-DPR-001, People can get a copy of their data]
+  - [CODE-DPR-002, People can correct or delete their data]
+  - [CODE-DPR-003, People can raise a grievance]
+  - [CODE-DPR-004, People can nominate someone]
+  - [CODE-RET-001, Old data is deleted]
+  - [CODE-SEC-005, Sensitive data is masked or encrypted]
+  - [CODE-SEC-006, Access to personal data is logged]
+  - [CODE-SEC-007, Logs are kept for a set time]

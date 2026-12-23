@@ -6,7 +6,7 @@ import pytest
 from helpers import as_user, member
 
 from dpdp_guard import policy
-from dpdp_guard.report import personal_data_view, render_html, run_scan
+from dpdp_guard.report import personal_data_view, render_html, render_place, run_scan
 
 
 @pytest.fixture
@@ -105,6 +105,10 @@ def test_personal_data_tab_shows_required_observed_and_a_verdict(tmp_path):
     assert cols["people.pan_number"]["label"] == "PAN"
     assert [i["rule_id"] for i in cols["app_logs.message"]["issues"]] == ["DB-SEC-003"]
     html = render_html(r, scan_id="x")
-    assert "Required → Observed" in html and "Log table" in html and "Rule 6(1)(a)" in html
+    assert "Log table" in html and "Rule 6(1)(a)" in html
+    assert "Required → Observed" in render_html(r, printable=True)
+    page = render_place(r, "x", "people.pan_number", "x", user=None, can=lambda _p: True)
+    assert "Needed: encrypted, masked or tokenised. We saw: readable." in page and "30 PANs in plain text" in page
+    html += page
     for value in ("ABCPE1234F", "9845012345", "Learner One"):
         assert value not in html and value not in str(r)

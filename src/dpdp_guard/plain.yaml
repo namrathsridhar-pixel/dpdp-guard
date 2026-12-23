@@ -26,6 +26,8 @@ scope:                       # the start screen: one question per area of checks
     notice: Does the privacy notice say what it should?
     rights: Can people use their rights?
     security: Is the connection secure?
+    children: Is a child noticed?
+    inventory: Do forms ask only for what they need?
   repo:
     security: Is personal data safe in the code?
     consent: Is consent recorded, and can it be taken back?
@@ -33,12 +35,14 @@ scope:                       # the start screen: one question per area of checks
     children: Are children protected?
     retention: Is old data deleted?
     governance: Does data go to other companies?
+    sharing: Is data kept outside India?
+    inventory: Is data that needs extra care really needed?
   database:
     security: Is personal data protected?
     retention: Is old data deleted on time?
     consent: Is data used after people say stop?
     children: Do children's records have a parent's consent?
-    inventory: Is personal data hiding in free text?
+    inventory: Is personal data hiding, or is some of it not needed?
 
 info:                        # checks that always run and never count as a gap: said on the start screen
   WEB-SEC-002: security headers
@@ -333,6 +337,132 @@ rules:
     fix: Remove the sentence, and ask for consent with an unticked box for one stated purpose.
     steps: [Open the page named above and search for "by using" or "by visiting", Read what people would agree to, Ask your lawyer if you are not sure]
     shows: [home]
+  CODE-SEC-008:
+    pick: "People can open only their own records"
+    good: "Each route that opens a record by its number checks who asks"
+    check: "Whether people can open somebody else's record"
+    gap: "Somebody may open another person's record"
+    say: "A web address takes a record's number and opens it. We saw no check that the record belongs to the person who asks."
+    why: "Changing one number in the address could show another person's data."
+    fix: "Check that the record belongs to the signed-in person, or that they have the right to see it."
+    steps: ["Sign in as one test person and open one of their records", "Change the number in the address to a record of another test person", "It must be refused"]
+  CODE-SEC-009:
+    pick: "Exports of personal data are logged"
+    good: "Each export, print or download of personal data is logged"
+    check: "Whether exports of personal data are logged"
+    gap: "An export of personal data leaves no trace"
+    say: "This code exports, prints or downloads personal data. We saw no log of who did it."
+    why: "If the file leaks, nobody can tell who took it out, or when."
+    fix: "Log each export: who, when, which kind of data and how many people."
+    steps: ["Make an export with a test account", "Look for it in your access log"]
+  CODE-CON-003:
+    pick: "Consent is saved before a message goes out"
+    good: "Consent is saved first wherever a message is sent and consent is saved"
+    check: "Whether consent is saved before a message goes out"
+    gap: "A message may go out before consent is saved"
+    say: "In this function the message is sent first, and the consent is saved after it."
+    why: "If saving fails, you have used a person's data and cannot prove that they agreed."
+    fix: "Save the consent first. Send the message only after it was saved."
+    steps: ["Open the function named above", "Check the order: consent first, then the message"]
+  CODE-SEC-010:
+    pick: "Messages carry no private details"
+    good: "The message templates we read carry no private detail"
+    check: "Whether messages carry private details"
+    gap: "A message carries a private detail"
+    say: "This SMS, e-mail, WhatsApp or push template puts an ID number, an account, a health detail or a similar field into the message."
+    why: "Messages pass through other companies and can be read on a locked phone."
+    fix: "Send the last four digits only, or a link that asks people to sign in."
+    steps: ["Open the template named above", "Ask whether the person needs this detail in the message", "Send a test message to yourself and read it on the locked screen"]
+  CODE-SEC-011:
+    pick: "Queues and streams are encrypted"
+    good: "The queues and streams in your cloud files are encrypted"
+    check: "Whether queues and streams are encrypted"
+    gap: "A queue or stream is not encrypted"
+    say: "Your cloud files set up a queue, topic or stream without encryption."
+    why: "Messages with personal data may wait there in readable form."
+    fix: "Turn encryption on in the cloud file. It is one setting."
+    steps: ["Open the cloud file named above", "Check in your cloud console whether encryption is on"]
+  CODE-XB-001:
+    pick: "Data is kept in India, or you know where else"
+    good: "The regions in your cloud files are in India"
+    check: "Whether data is kept outside India"
+    gap: "Data is kept in a region outside India"
+    say: "A cloud file sets a region or a storage location outside India."
+    why: "The law allows it for most countries, but you must know it, and some other laws ask for storage in India."
+    fix: "Check whether personal data is kept there, and write the country in your data register."
+    steps: ["Open the cloud file named above", "Ask the cloud team which data is kept in this region"]
+  CODE-TP-003:
+    pick: "Error reports from the browser carry no personal data"
+    good: "The error reports set up in the code keep personal data out"
+    check: "Whether error reports from the browser carry personal data"
+    gap: "Error reports or replays may carry personal data"
+    say: "The settings of this tool let names, inputs or screens go to the company that runs it."
+    why: "A replay can show everything a person typed or saw."
+    fix: "Turn on masking of text and inputs, and switch off user details."
+    steps: ["Open the settings named above", "Look at one report or replay in the tool: can you read a name?"]
+  CODE-INV-002:
+    pick: "Data that needs extra care is really needed"
+    good: "No field for caste, religion, income, pregnancy or mental health was seen"
+    check: "Whether the code handles data that needs extra care"
+    gap: "The code handles data that needs extra care"
+    say: "Fields for caste, religion, income, pregnancy or mental health are used in this code."
+    why: "A leak of such data can hurt a person badly."
+    fix: "Ask whether you need each field. If yes, say why in your notice and limit who can read it."
+    steps: ["Look at the fields named above", "Ask the product owner what each one is for"]
+  DB-INV-004:
+    pick: "Data that needs extra care is really needed"
+    good: "No column for caste, religion, income, pregnancy or mental health was seen"
+    check: "Whether the database holds data that needs extra care"
+    gap: "The database holds data that needs extra care"
+    say: "A table about people has columns for caste, religion, income, pregnancy or mental health."
+    why: "A leak of such data can hurt a person badly."
+    fix: "Ask whether you need each column. If yes, say why in your notice and limit who can read it."
+    steps: ["Look at the columns named above", "Ask the table's owner what each one is for"]
+  WEB-INV-002:
+    pick: "Forms ask only for what they need"
+    good: "No form asks for caste, religion, income, pregnancy or mental health"
+    check: "Whether a form asks for data that needs extra care"
+    gap: "A form asks for data that needs extra care"
+    say: "This form asks for caste, religion, income, pregnancy or mental health."
+    why: "People should know why you ask, and may not want to say."
+    fix: "Ask only if you need it. Say why next to the field."
+    steps: ["Open the form named above", "Read what people are told next to the field"]
+  WEB-CHD-001:
+    pick: "A form that asks for the age needs an answer"
+    good: "No form lets the age be left empty"
+    check: "Whether the age can be skipped"
+    gap: "People can skip the question about their age"
+    say: "This form asks for age or date of birth, but it can be left empty."
+    why: "If a child skips it, their data is used without a parent's yes."
+    fix: "If children may use your service, make the answer required."
+    steps: ["Open the form named above", "Leave the age empty and look whether it can be sent. Do not send it on a live site"]
+  WEB-GRV-002:
+    pick: "Privacy questions have a contact of their own"
+    good: "The notice gives privacy questions a contact of their own"
+    check: "Whether privacy questions have their own contact"
+    gap: "Privacy questions go to a general inbox"
+    say: "The privacy notice sends people to a general address, such as the one for support."
+    why: "A request can get lost there, while the time to answer runs."
+    fix: "Use an address of its own for privacy questions, and say who reads it."
+    steps: ["Read the contact in the privacy notice", "Ask who reads that inbox, and how fast"]
+  WEB-NOT-015:
+    pick: "The notice can be read without scripts"
+    good: "The notice can be read without scripts"
+    check: "Whether the notice can be read without scripts"
+    gap: "The notice is empty without scripts"
+    say: "We opened the notice with scripts switched off, and hardly any text was there."
+    why: "Some people and some reading aids will see an empty page."
+    fix: "Put the text into the page itself, not only into a script."
+    steps: ["Switch JavaScript off in your browser", "Open the privacy notice"]
+  WEB-SEC-003:
+    pick: "Error reports on the site carry no personal data"
+    good: "The error reports on the site keep personal data out"
+    check: "Whether error reports on the site carry personal data"
+    gap: "Error reports or replays may carry personal data"
+    say: "The settings on the live page let names, inputs or screens go to the company that runs this tool."
+    why: "A replay can show everything a person typed or saw."
+    fix: "Turn on masking of text and inputs, and switch off user details."
+    steps: ["Look at one report or replay in the tool: can you read a name?"]
   WEB-CON-010:
     pick: "No term takes away a right"
     good: No term that takes away a right was found on the pages of this site

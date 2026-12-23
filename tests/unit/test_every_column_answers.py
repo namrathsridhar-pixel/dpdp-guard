@@ -112,7 +112,9 @@ def test_a_changed_column_is_asked_again():
     stale = [a | {"fingerprint": "TEXT|mixed|"} if a["column"] == "monthly_salary" else a for a in answers_from(first)]
     second = scan(url, policy={"column_answers": stale})
     c = column(second, "customers.monthly_salary")
-    assert c["state"] == ABOUT and "asked again" in c["reason"]
+    # the old answer no longer applies: the column's name decides again (income or salary since stage A of
+    # feat/more-checks; it was "type not known")
+    assert c["state"] == "Likely" and c["type"] == "INCOME" and "asked again" in c["reason"]
 
 
 def test_a_changed_table_is_asked_again():
@@ -164,8 +166,8 @@ def test_the_tab_shows_every_column_and_keeps_answers_for_the_saved_database(app
     client, storage, app_mod = app_env
     sid = seed(storage, app_mod, build(shop_tables()))
     page = client.get("/scan/s1?tab=evidence").text
-    assert "Every column" in page and "waiting for your answer" in page and "fld_t001" in page
-    assert "show you everything we don" in page
+    assert "Data map" in page and "for your answer" in page and "fld_t001" in page
+    assert "show you everything we do not recognise" in page
     r = client.post(
         "/scan/s1/columns/answer",
         data={"kind": "table", "table": "fld_t001", "answer": "about"},
@@ -218,3 +220,32 @@ def test_stored_answers_hold_no_value(app_env):
     dumped = json.dumps([dict(r) for r in storage.db().execute("SELECT * FROM column_answers").fetchall()])
     for word in ("Verma", "Sharma", "X001", "k1"):
         assert word not in dumped
+
+
+def test_an_answer_for_one_column_and_the_columns_that_look_the_same(app_env):
+    """Stage C2: say what one column is, see the similar ones, tick them. Nothing is applied by itself."""
+    client, storage, app_mod = app_env
+    tables = shop_tables()
+    batch = ("TEXT", lambda r, i: f"P{r.randint(100, 999)}")
+    tables["customers"]["print_batch"] = batch
+    tables["order_items_x"] = {
+        "customer_id": ("INTEGER", lambda r, i: r.randint(1, 60)),
+        "print_batch": batch,
+        "seen": ("TEXT", lambda r, i: "ok"),
+    }
+    sid = seed(storage, app_mod, build(tables))
+    page = client.get("/scan/s1").text
+    assert "Say what a column is" in page and "look the same" not in page
+    data = {"kind": "column", "table": "customers", "column": "print_batch", "answer": "not", "reason": "print job"}
+    assert client.post("/scan/s1/columns/answer", data=data, follow_redirects=False).status_code == 303
+    page = client.get("/scan/s1").text
+    assert "look the same" in page and "order_items_x.print_batch" in page
+    assert {(a["table"], a["column"]) for a in storage.column_answers(sid)} == {("customers", "print_batch")}
+    pick = {"kind": "similar", "table": "customers", "column": "print_batch", "answer": "not"}
+    bad = client.post("/scan/s1/columns/answer", data={**pick, "pick": ["order_items_x::seen"]}, follow_redirects=False)
+    assert bad.status_code == 400, "only a column that was suggested"
+    assert client.post("/scan/s1/columns/answer", data=pick, follow_redirects=False).status_code == 400, "tick one"
+    client.post("/scan/s1/columns/answer", data={**pick, "pick": ["order_items_x::print_batch"]})
+    kept = {(a["table"], a["column"]): a for a in storage.column_answers(sid)}
+    assert kept[("order_items_x", "print_batch")]["answer"] == "not"
+    assert "customers.print_batch" in kept[("order_items_x", "print_batch")]["reason"]

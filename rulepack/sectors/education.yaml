@@ -1,0 +1,32 @@
+order: 3
+label: Education
+hint: school, college, coaching, online learning
+exemption:
+  question: school_exemption
+  text: >-
+    You rely on the exemption for educational institutions (Rule 12, Fourth Schedule). It covers tracking for education or for
+    the safety of enrolled children only, and never advertising. A lawyer should confirm the limits
+  tracking: >-
+    children are tracked: an educational institution may do this only for education or for the safety of enrolled children;
+    advertising is never covered
+questions:
+  - step: children
+    after: method_note
+    id: school_exemption
+    kind: yn
+    short: Exemption for educational institutions used
+    text: Do you rely on the exemption for educational institutions for any child's data?
+    help: >-
+      Rule 12 and the Fourth Schedule: an educational institution may track and monitor children only for its educational
+      activities or for the safety of enrolled children. Advertising is never covered, and nothing may harm the child (s.9(2)).
+    show: [processes_children, "Yes"]
+    info: true
+    tag: Education
+  - step: children
+    after: school_exemption
+    id: school_rest
+    kind: yn
+    short: Parents are asked for everything outside the school exemption
+    text: For everything else, such as marketing or photos on social media, does a parent agree first?
+    ob: [K1]
+    show: [school_exemption, "Yes"]

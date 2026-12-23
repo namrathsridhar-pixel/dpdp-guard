@@ -75,6 +75,15 @@ PARENT_CHECK = {  # Rule 10(1): how to check that the person who consents for a 
     "token": "A virtual token from an authorised entity, for example through DigiLocker",
 }
 
+VENDOR_ROLES = {"handles": "Only handles data for us", "own": "Decides about the data itself"}
+VENDOR_TERMS = {  # what a vendor contract can say: (question, words for the check when it does not)
+    "t_safeguards": ("Asks for the Rule 6 safeguards", "the contract does not ask for safeguards (Rule 6(1)(f))"),
+    "t_breach": (
+        "Says to tell you about a breach at once",
+        "the contract does not say to tell you about a breach at once",
+    ),
+    "t_erase": ("Says to delete data when you ask", "the contract does not say to delete data when you ask"),
+}
 GOOD_PRACTICE = "Good practice"
 OWN_DEVICES = {
     "none": "No",
@@ -90,7 +99,7 @@ OWN_DEVICES = {
 # organisation, never personal data about customers.
 #   kind: yn (Yes / No / Not sure), text, email, url, number, date, select, multi, list (processors, purposes)
 #   show: (question id, value) the question applies only when that answer is given (in this step or "organisation")
-#   also: (question id, value) a second condition, always read from "organisation"
+#   sector: asked only of companies of this sector; these questions live in rulepack/sectors/<sector>.yaml
 #   extra: beyond the letter of the DPDP Act or for some organisations only. It can stay empty: the step is still
 #          complete, and a profile from before the question existed keeps its results
 #   tag: what an extra question rests on ("Good practice", another law, "Healthcare"); it never fails a DPDP check
@@ -142,16 +151,6 @@ STEPS = [
                 "help": "If yes, you must accept consent and withdrawals made through it (s.6(7)-(9), Rule 4).",
                 "ob": ["C6"],
                 "info": True,
-            },
-            {
-                "id": "health",
-                "kind": "yn",
-                "short": "Health services",
-                "text": "Do you provide health services?",
-                "help": "A clinic, hospital, laboratory, doctor, mental health or fertility service. Yes adds a few questions.",
-                "info": True,
-                "extra": True,
-                "tag": "Healthcare",
             },
         ],
     },
@@ -312,18 +311,6 @@ STEPS = [
                 "short": "Without consent only for a legitimate use",
                 "text": "Where you process without consent, is it only for a legitimate use listed in section 7?",
                 "ob": ["L1"],
-            },
-            {
-                "id": "emergency_use",
-                "kind": "yn",
-                "short": "Care without consent is written down",
-                "text": "Is it written down when staff may use a patient's data without consent?",
-                "help": "s.7(f): a medical emergency with a threat to life or an immediate threat to health. s.7(g): treatment during "
-                "an epidemic or another threat to public health. Other care needs consent or another case of s.7.",
-                "ob": ["L1"],
-                "show": ["health", "Yes"],
-                "extra": True,
-                "soft": "it is not written down when staff may act without consent, for example in a medical emergency",
             },
             {
                 "id": "records",
@@ -624,17 +611,6 @@ STEPS = [
                 "extra": True,
                 "soft": "erased data may stay in your backups: set a time after which it is gone there too",
             },
-            {
-                "id": "health_law",
-                "kind": "text",
-                "text": "Which law or rule sets how long you keep patient records?",
-                "help": "When another law asks for a longer period, that period counts (s.8(7)). Fertility clinics and banks keep "
-                "their records for at least 10 years (ART Act 2021, s.23). Ask a lawyer about your other records.",
-                "max": 200,
-                "show": ["health", "Yes"],
-                "extra": True,
-                "tag": "Healthcare",
-            },
         ],
     },
     {
@@ -667,41 +643,6 @@ STEPS = [
                 "placeholder": "e.g. DigiLocker age token at sign-up",
                 "max": 300,
                 "show": ["processes_children", "Yes"],
-            },
-            {
-                "id": "clinic_exemption",
-                "kind": "yn",
-                "short": "Exemption for clinics used",
-                "text": "Do you rely on the exemption for clinics for any child's data?",
-                "help": "Rule 12 and the Fourth Schedule: a clinic, mental health establishment or healthcare professional needs no "
-                "parent's consent, only to give health services to the child and only as far as her health needs it. Marketing "
-                "and advertising are never covered, and nothing may harm the child (s.9(2)).",
-                "show": ["processes_children", "Yes"],
-                "also": ["health", "Yes"],
-                "info": True,
-                "extra": True,
-                "tag": "Healthcare",
-            },
-            {
-                "id": "exemption_uses",
-                "kind": "text",
-                "text": "For which activities?",
-                "help": "For example: treatment in the children's clinic. A lawyer should confirm the limits.",
-                "max": 200,
-                "show": ["clinic_exemption", "Yes"],
-                "also": ["health", "Yes"],
-                "extra": True,
-                "tag": "Healthcare",
-            },
-            {
-                "id": "exemption_rest",
-                "kind": "yn",
-                "short": "Parents are asked for everything outside the exemption",
-                "text": "For everything else, such as marketing or analytics, does a parent agree first?",
-                "ob": ["K1"],
-                "show": ["clinic_exemption", "Yes"],
-                "also": ["health", "Yes"],
-                "extra": True,
             },
             {
                 "id": "no_tracking",
@@ -897,6 +838,40 @@ def _protection_step() -> dict:
 
 
 STEPS.insert([s["key"] for s in STEPS].index("security") + 1, _protection_step())
+
+
+def _sectors() -> dict:
+    from . import rulepack
+
+    return rulepack.load()["sectors"]
+
+
+def _add_sectors():
+    """The list of sectors, and the extra questions of each one at its place in the questionnaire. An extra is always
+    "extra": it can stay empty, and choosing a sector alone changes no result."""
+    known = _sectors()
+    label = lambda s: s["label"] + (f" ({s['hint']})" if s.get("hint") else "")
+    org = next(s for s in STEPS if s["key"] == "organisation")["questions"]
+    org.insert(
+        [q["id"] for q in org].index("sector") + 1,
+        {
+            "id": "sectors",
+            "kind": "multi",
+            "options": list(known),
+            "labels": {k: label(s) for k, s in known.items()},
+            "text": "Which of these are you?",
+            "help": "Tick all that fit. Each one may add a few questions. It never takes a duty away.",
+            "extra": True,
+            "tag": "Optional",
+        },
+    )
+    for key, sector in known.items():
+        for q in sector.get("questions") or []:
+            into = next(s for s in STEPS if s["key"] == q["step"])["questions"]
+            into.insert([x["id"] for x in into].index(q["after"]) + 1, {**q, "sector": key, "extra": True})
+
+
+_add_sectors()
 STEP = {s["key"]: s for s in STEPS}
 SECTIONS = tuple(s["key"] for s in STEPS) + ("vendor_terms",)
 
@@ -1076,8 +1051,14 @@ def questions(section: str) -> list[dict]:
 
 def offered(q: dict, profile: dict | None = None) -> bool:
     """False when a fact about the organisation rules the question out, whatever is answered in this step."""
-    key, value = q.get("also") or ("", "")
-    return not key or ((profile or {}).get("organisation") or {}).get(key) == value
+    return not q.get("sector") or q["sector"] in sectors_of(profile)
+
+
+def sectors_of(profile: dict | None) -> list[str]:
+    """The sectors this organisation chose. "Do you provide health services?" was a question of its own before."""
+    org = (profile or {}).get("organisation") or {}
+    chosen = list(org.get("sectors") or [])
+    return chosen + (["health"] if org.get("health") == "Yes" and "health" not in chosen else [])
 
 
 def applies(q: dict, answers: dict, profile: dict | None = None) -> bool:
@@ -1167,6 +1148,8 @@ def problems(section: str, form) -> list[str]:
 def upgraded(profile: dict) -> dict:
     """The profile with earlier answers in today's form. The way a parent is checked was free text before: the words are
     kept as the note, and one of the ways of Rule 10(1) still has to be chosen."""
+    if sectors_of(profile) != ((profile.get("organisation") or {}).get("sectors") or []):
+        profile = {**profile, "organisation": {**profile["organisation"], "sectors": sectors_of(profile)}}
     kids = profile.get("children") or {}
     if not kids.get("method") or kids["method"] in PARENT_CHECK:
         return profile
@@ -1213,6 +1196,8 @@ def _normalise_core(section: str, form) -> object:
                     "contract": contract if contract in CONTRACT else "No contract",
                     "expires": _clean(pick("expires"), 10),
                     "categories": _clean(pick("categories"), 200),
+                    "role": role if (role := _clean(pick("role"), 10)) in VENDOR_ROLES else "",
+                    **{t: v if (v := _clean(pick(t), 10)) in ("Yes", "No") else "" for t in VENDOR_TERMS},
                 }
             )
         return rows[:100]
@@ -1352,8 +1337,8 @@ def checks(profile: dict, today=None) -> list[dict]:
 
     kids = profile.get("children") or {}
     if kids.get("processes_children") == "Yes":
-        if exempt_clinic(profile) and kids.get("method") not in PARENT_CHECK:
-            judge("POL-004", open_=[EXEMPTION])
+        if exemption(profile) and kids.get("method") not in PARENT_CHECK:
+            judge("POL-004", open_=[exemption(profile)["text"]])
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
         else:
@@ -1376,7 +1361,12 @@ def checks(profile: dict, today=None) -> list[dict]:
         wrong, open_ = [], []
         for p in procs:
             ends = read_date(p.get("expires"))
-            if p.get("contract") != "Signed":
+            if p.get("role") == "own":  # another Data Fiduciary, not a processor: s.8(2) is not about it
+                open_.append(
+                    f"{p['name']} decides about the data itself: name the purpose and the consent or other basis for sharing it, "
+                    "and list it when a person asks who received their data (s.11(1)(b))"
+                )
+            elif p.get("contract") != "Signed":
                 wrong.append(f"{p['name']}: {p.get('contract') or 'No contract'}")
             elif ends and ends < today:
                 wrong.append(f"{p['name']}: contract expired {p['expires']}")
@@ -1413,16 +1403,15 @@ def checks(profile: dict, today=None) -> list[dict]:
     return out
 
 
-EXEMPTION = (
-    "You rely on the exemption for clinics (Rule 12, Fourth Schedule). It covers health services to the child only, as far as "
-    "her health needs them, and never marketing or advertising. A lawyer should confirm the limits"
-)
-
-
-def exempt_clinic(profile: dict) -> bool:
-    """A health service that says it relies on the exemption for clinics. It is never proof that the limits are kept."""
-    org, kids = profile.get("organisation") or {}, profile.get("children") or {}
-    return org.get("health") == "Yes" and kids.get("clinic_exemption") == "Yes"
+def exemption(profile: dict) -> dict:
+    """The exemption for children's data that a clinic or a school says it relies on (Rule 12, Fourth Schedule), in the
+    words of its sector file. It is never proof that the limits are kept."""
+    kids = profile.get("children") or {}
+    for key in sectors_of(profile):
+        given = _sectors().get(key, {}).get("exemption") or {}
+        if given and kids.get(given["question"]) == "Yes":
+            return given
+    return {}
 
 
 def advice(profile: dict, today=None) -> dict[str, list[str]]:
@@ -1431,10 +1420,12 @@ def advice(profile: dict, today=None) -> dict[str, list[str]]:
 
     today, out = today or date.today(), {}
     for step in STEPS:
-        data = profile.get(step["key"])
-        for q in step["questions"] if isinstance(data, dict) else ():
+        for q in step["questions"]:
+            data = profile.get(q.get("section") or step["key"])
+            if not isinstance(data, dict):
+                continue
             given = data.get(q["id"])
-            if not q.get("extra") or not given or not applies(q, data, profile):
+            if not q.get("extra") or not isinstance(given, str) or not given or not applies(q, data, profile):
                 continue
             said = (q.get("advice") or {}).get(given, "")
             when = read_date(given) if q.get("stale") else None
@@ -1473,11 +1464,8 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if q.get("soft") and data.get(q["id"]) != "Yes":
             look.append(q["soft"])
             continue
-        if q["id"] == "no_tracking" and data.get("no_tracking") == "No" and exempt_clinic(profile):
-            look.append(
-                "children are tracked: the exemption for clinics allows it only to give health services; advertising is "
-                "never covered"
-            )
+        if q["id"] == "no_tracking" and data.get("no_tracking") == "No" and exemption(profile):
+            look.append(exemption(profile)["tracking"])
             continue
         if q["id"] == "transfers_checked":
             where = [in_india(p.get("country")) for p in procs]
@@ -1495,8 +1483,16 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
             continue
         given = data.get(q["id"])
         (good if given == "Yes" else wrong if given == "No" else open_).append(q["short"])
+    named = []
+    for p in procs if rid == "POL-014" else ():
+        if p.get("role") == "own":
+            continue
+        if p.get("t_safeguards") == "No":
+            named.append(f"{p['name']}: {VENDOR_TERMS['t_safeguards'][1]}")
+        # the Act binds you to tell of a breach and to have data erased; it does not say the contract must repeat it
+        look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase") if p.get(t) == "No"]
     return (
-        [f"No: {x}" for x in wrong],
+        [f"No: {x}" for x in wrong] + named,
         ([f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [])
         + [f"Please look: {x}" for x in look],
         [f"All {len(good)} answered Yes"],

@@ -64,7 +64,9 @@ def test_personal_data_found_table(shop):
     assert rows and {"type", "where", "count", "checks"} == set(rows[0])
     customers = [x for x in rows if x["where"].startswith("customers.")]
     assert any("DB-SEC-001" in x["checks"] for x in customers)
-    html = render_html(r, scan_id="x")
+    live = render_html(r, scan_id="x")
+    assert ">customers<" in live and 'id="pl-fixlist"' in live and "What was found" in live
+    html = render_html(r, printable=True)
     # v4: one table per database table, each column with its type, how it was found, rows, protection and issue
     assert 'class="table pdv-tbl"' in html and "<h2>Personal data</h2>" in html
     assert "Values are never stored or shown: only names and counts." in html

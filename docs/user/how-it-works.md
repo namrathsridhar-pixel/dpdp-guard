@@ -7,7 +7,7 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 | | |
 |---|---|
 | **58** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
-| **61** | automated checks: 30 website, 19 code, 12 database |
+| **75** | automated checks: 35 website, 27 code, 13 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (policy profile) |
 | **10** | DPDP areas every result rolls up into |
 
@@ -80,6 +80,7 @@ to 2 minutes.
 | Personal data in code | Valid identifiers in source (Aadhaar checksum, card Luhn, PAN, phone), personal data written to logs, weak hashing, data flowing to third parties | CODE-SEC-001, 002, 004, 005, CODE-TP-002, CODE-INV-001 |
 | Libraries | Analytics, advertising and AI SDKs (blocker if combined with children's data) | CODE-TP-001, CODE-CHD-002 |
 | Controls present | Consent records, withdrawal, access and export, delete account, grievance, nomination, retention jobs, audit logging, an age gate | CODE-CON-001/002, CODE-DPR-001 to 004, CODE-RET-001, CODE-SEC-006/007, CODE-CHD-001 |
+| Asked, never passed or failed | A record opened by its number, exports without a log, a message sent before consent is saved, private details in messages, queues without encryption, regions outside India, error reports from the browser, data that needs extra care | CODE-SEC-008 to 011, CODE-CON-003, CODE-XB-001, CODE-TP-003, CODE-INV-002 |
 
 Each finding links to the exact file and line. A "control present" check finds a code pattern: a lead, not proof that
 it works.
@@ -97,10 +98,11 @@ the **consent link** (which table records withdrawals). An Admin or Engineer all
 | Catalogue | Every table, column and type; primary and foreign keys | — |
 | Classify by name | About 290 column names (English, Hindi and short forms) across 22 data types, plus your own types; links between tables are followed to the person, up to 3 steps. Password, OTP and key columns are never read | DB-INV-001, DB-INV-002, DB-SEC-002 |
 | Sample and validate | Up to 100 random values per column (1,000 in In-depth) are checked in memory with Microsoft Presidio and Google's phone-number library: checksums (Aadhaar, card), strict formats (PAN, passport, voter ID, UPI, IFSC, driving licence, ABHA, IMEI, IP, MAC, IBAN, GPS) and the column name as context. JSON is read field by field; names and addresses in text are compared with a small offline list. Masked, hashed and encrypted values do not count as readable | DB-SEC-001, DB-SEC-003, DB-SEC-004, DB-INV-003 |
+| Search every row | The database looks through all rows for Aadhaar, PAN, card, UPI and ABHA numbers that are too rare for a sample, and returns only the matching rows. A find is a Fix only when luck is ruled out |
 | Count | How many rows of a flagged column match in the whole table; rows used after the person withdrew consent; rows older than your declared retention; child data without a parental-consent record. Only a number leaves the database | DB-CON-001, DB-RET-002, DB-CHD-001 |
 | Table rules | Personal-data tables without a date to apply retention to; identifiers in log or audit tables; identifying combinations | DB-RET-001, DB-SEC-003 |
 
-The **Personal data** tab shows each table and column with the type found, how it was found and with what confidence,
+The **Data map** tab and the PDF show each table and column with the type found, how it was found and with what confidence,
 the rows, the protection it needs against what was seen, and the issue it raises. A box says what was looked at and what
 was not. Aadhaar and card numbers must never be readable; PAN, passport, voter ID, driving licence, bank, UPI and ABHA
 numbers must be protected; phone numbers, emails and dates of birth fail only in logs, analytics or test copies. Everything
@@ -151,7 +153,7 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 | Level | Rule |
 |---|---|
 | Each check | **Passed** ran and found no problem (a lead, not proof) · **Failed** clear evidence of a problem · **Needs review** a person must decide · **Not checked** could not run, never counted as passed |
-| Summary | The same results in plain words (`plain.yaml`): "gap to fix" for Failed, "possible gap" for Needs review; checks you switched off are listed as left out by you |
+| Overview, Fix list | The same results as places (`places.py`, words in `places.yaml` and `plain.yaml`): Fix for Failed, Check for Needs review; checks you switched off are listed as left out by you |
 | Each area | Takes the worst result of its checks: Not met, Needs review, Met, or Not checked |
 | Each scan | Counted out of the areas that scan tests, for example "Not met in 2 of the 4 areas this scan tests"; the other areas are named, with where they are tested |
 | Headline | Issues to fix by severity, and how many checks gave a clear result |

@@ -12,6 +12,7 @@ low concurrency, and a stop flag. Raw values never leave this module; only maske
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -21,16 +22,28 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from .. import datatypes, gazetteer, protection
+from .. import datatypes, gazetteer, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
-from . import db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
+from . import (
+    access,
+    db_children,
+    db_consent,
+    db_dates,
+    every_row,
+    jsonwalk,
+    linkage,
+    rowlocators,
+    sampling,
+    value_links,
+)
 from .db_consent import links as consent_links
 from .db_secrets import is_secret as is_credential
 from .repo import split_ident
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
+FEWEST_ROWS = 20  # a large database is read thinly before any part of it is left unread
 MAX_TABLES = int(os.environ.get("DPDP_DB_MAX_TABLES", "500"))
 MAX_LISTED = 5000  # tables over the limit whose columns are still listed as not checked
 TIME_BUDGET_S = int(os.environ.get("DPDP_DB_TIME_BUDGET", "1800"))  # the installation cap; a mode may set less
@@ -38,6 +51,8 @@ DEFAULT_BUDGET_S = 600  # when the caller names no mode
 STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_MS = 1000
 CONCURRENCY = 2
+SEARCH_ROWS = 1_000_000  # Standard searches every row of a table up to this size; In-depth has no limit
+SEARCH_SECONDS = 60  # for one table
 MAX_COUNTED = 40  # flagged columns whose matching rows are counted by the database
 FILE_COLUMN = re.compile(
     r"(photo|scan|image|picture|selfie|signature|kyc|document|proof|aadhaar|aadhar|passport|certificate)", re.I
@@ -300,6 +315,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         "minors": 0,
         "json": {},
         "cut": any(len(v) > MAX_CELL for v in full),
+        "branches": 0,  # values that are only an IFSC
         "sentences": False,  # free text in which names and facts have no format to look for
     }
     hits: dict = {}
@@ -328,6 +344,8 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                 continue
             if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
                 continue
+            if entity == "IN_IFSC":
+                out["branches"] += name == column and raw.strip() == whole.strip()
             if not certain and entity in CONTEXT:
                 continue  # the format alone: an invoice number shaped like a licence is not a licence
             here.add(cat)
@@ -388,6 +406,15 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
             possible[cat] = n
     if _VIRTUAL_ID.fullmatch(column):
         out["virtual_ids"] = sum(bool(re.fullmatch(r"\d{4}(?:[ -]?\d{4}){3}", v.strip())) for v in vals)
+    for cat, h in hits.items():
+        # Two different numbers that pass are no proof when numbers of that shape pass by luck: 2 in 100 columns of random
+        # references were called sure. The sample is judged like the search of every row, which decides when it is not sure.
+        # A column in which every cell is such a number stays sure, however small (test_two_personal_identifiers).
+        whole = h["count"] == len(values) and not h["inside"]
+        if cat in every_row.NUMBERS and h["several"] and not h["named"] and cat not in proves and not whole:
+            judged = every_row.judge(vals, cat, ctx, CATEGORY_WORDS.get(cat, ()))
+            if judged and not judged["sure"]:
+                h |= {"luck": True, "different": judged["different"], "same": judged["same"]}
     out |= {"free_text": free_text, "is_json": bool(docs)}
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
@@ -395,6 +422,62 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
 def issued_identifier(column: str, coltype: str) -> bool:
     """True for text columns named like issued identifiers (Aadhaar, PAN, passport...)."""
     return bool(ISSUED_ID.match(column or "")) and any(w in (coltype or "").upper() for w in TEXT_TYPES)
+
+
+def _all_different(f: dict) -> bool:
+    stats = f.get("profile") or {}
+    return stats.get("unique") == 100 and not stats.get("empty") and (stats.get("length") or [0, 99])[1] <= 64
+
+
+def _first_row(eng):
+    """Run one statement on a connection of its own, so that a failed one never spoils the next, and return its first row."""
+    from sqlalchemy import text
+
+    def run(sql: str):
+        with eng.connect() as c:
+            raw = c.connection.driver_connection if eng.dialect.name == "sqlite" else None
+            if raw:  # the servers have a time limit for each statement; SQLite gets one here
+                late = time.monotonic() + STATEMENT_TIMEOUT_MS / 1000
+                raw.set_progress_handler(lambda: int(time.monotonic() > late), 10_000)
+            try:
+                return tuple(c.execute(text(sql)).first() or ())
+            finally:
+                if raw:
+                    raw.set_progress_handler(None, 0)
+
+    return run
+
+
+NO_INDEX_ROWS = 200_000  # a column without an index is compared only in a table up to this size
+
+
+def _unique_columns(eng, cols: dict, keys: dict, found: dict, rows: dict):
+    """table -> the single columns that have one row for each value: the primary key, unique keys and indexes, and in a
+    table that is not large a column whose sample has no value twice (the comparison checks that again). Only columns that
+    may be read, so a password or a token is never compared."""
+
+    from sqlalchemy import inspect
+
+    @functools.cache
+    def of(key) -> tuple:
+        s, t = key
+        single = [tuple(keys.get(key) or [])]
+        try:
+            insp = inspect(eng)
+            single += [tuple(u.get("column_names") or ()) for u in insp.get_unique_constraints(t, schema=s)]
+            auto = {"include_auto_indexes": True} if eng.dialect.name == "sqlite" else {}
+            single += [
+                tuple(i.get("column_names") or ()) for i in insp.get_indexes(t, schema=s, **auto) if i.get("unique")
+            ]
+        except Exception:  # this database does not say: the primary key is enough
+            pass
+        read = found.get(key) or {}
+        if 0 < rows.get(key, 0) <= NO_INDEX_ROWS:
+            single += [(c,) for c, f in read.items() if f.get("sampled", 0) >= 20 and _all_different(f)]
+        ids = {c for c, ty in cols.get(key) or [] if value_links.kind_of(ty) == "uuid" and not is_credential(c, None)}
+        return tuple(dict.fromkeys(c[0] for c in single if len(c) == 1 and (c[0] in read or c[0] in ids)))
+
+    return of
 
 
 def _fq(q, key):
@@ -623,10 +706,26 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
     """True when the matches are a person's data beyond doubt: two different values, or a value of the type the column is
     named after. A single number in a settings table may be the organisation's own. In a clear log one value repeated
     on many rows still shows that such values are written there."""
+    if hit.get("searched"):
+        return hit["sure"]  # judged against luck already (every_row.py)
+    if hit.get("luck"):
+        return False  # as many as random numbers of this shape could give (read_column)
     if hit["several"] or hit["named"]:
         return True
     in_log = protection.place(table) != "app" and not protection.place_is_ambiguous(table)
     return category != "DOB" and hit["count"] > 1 and in_log
+
+
+def _why_not_sure(v: dict, col: dict) -> str:
+    if v.get("searched") or v.get("luck"):
+        return (
+            f"{v['different']} of {v['same']} different numbers of this shape pass the check. Random numbers sometimes pass "
+            "too, so this is no proof. Someone who knows this column should look."
+        )
+    return (
+        f"Only one such value was found in {col['sampled']} values, in a column whose name does not say what it holds. "
+        "It may be the organisation's own number."
+    )
 
 
 def _left_open(
@@ -727,6 +826,7 @@ def scan_database(
     time_budget_s: int | None = None,
     policy: dict | None = None,
     locate=None,
+    only: str = "",
 ) -> dict:
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10).
 
@@ -734,7 +834,9 @@ def scan_database(
     register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched.
 
     locate: optional callback that receives the primary keys of rows to fix. They are never part of the result. The app
-    passes it only for an In-depth scan of an organisation source (storage.locators_wanted)."""
+    passes it only for an In-depth scan of an organisation source (storage.locators_wanted).
+
+    only: read this one table (as a result names it) and nothing else, to check it again after a fix."""
     policy = policy or {}
     tiers = policy.get("protection") or {}  # stricter tiers the organisation chose; never looser than the default
     test_copy = bool(policy.get("non_production"))
@@ -748,6 +850,7 @@ def scan_database(
     t0 = time.monotonic()
     errors, signals = [], []
     custom = policy.get("custom_types") or []  # the organisation's own types: listed or Needs review, never Failed
+    review = linkage.review_types()  # caste, religion, salary, pregnancy, mental health: never Failed (stage A)
     clf = datatypes.ColumnClassifier(custom)
     meta = datatypes.categories(custom)
     own_patterns = datatypes.own_patterns(custom)
@@ -768,6 +871,9 @@ def scan_database(
                         views += [".".join(filter(None, (s, v))) for v in getattr(insp, kind)(schema=s)]
                     except Exception:  # this database has none of this kind
                         continue
+            if only:
+                tables = [k for k in tables if only in (k[1], ".".join(filter(None, k)))]
+                views = []
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             over_limit: dict = {}  # tables left out by the limit: their columns are listed as not checked
             if skipped_tables:  # over the limit: leave out the tables whose names say least about people
@@ -801,6 +907,7 @@ def scan_database(
             person = {k for k, cl in cols.items() if {clf.classify(c, k[1]) for c, _ in cl} & linkage.PERSON_TYPES}
             links = linkage.paths(linkage.edges(cols, declared_links, keys), person)
             est = _row_estimates(conn, backend, insp, tables) if max_values else {}
+            readers = access.who_can_read(conn, backend, tables)
         q = eng.dialect.identifier_preparer.quote
 
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
@@ -811,6 +918,15 @@ def scan_database(
 
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
+
+        # A limit on values is shared by all columns: every table is looked at before any table is read deeply. Fewer
+        # rows than the mode promises are no ground for a pass, so the limit counts as reached.
+        share = min(row_cap, max_values)
+        if max_values and max_cells is not None:
+            wide = sum(_is_read(c, ty, clf.classify(c, k[1]), backend) for k, cl in cols.items() for c, ty in cl)
+            thin = max(FEWEST_ROWS, max_cells // max(1, wide))
+            if thin < share:
+                share, cells["capped"] = thin, True
 
         children: dict = {}  # {table: what the sample shows about people under 18}
 
@@ -839,7 +955,7 @@ def scan_database(
                 return key, {}, None
             text_cols.sort(key=lambda c: not types_by_name[c])  # personal-looking columns first if the limit cuts in
             # Reserve before SELECT, including NULLs. No second fetch outside the budget.
-            nrows = min(row_cap, max_values)
+            nrows = share
             with reserve:
                 if max_cells is not None:
                     remaining = max_cells - cells["used"]
@@ -884,6 +1000,7 @@ def scan_database(
                     return key, None, "budget"
                 got["dated"] = db_dates.gives_age(col, dict(cl)[col], backend, values)
                 got["facts"] = linkage.value_facts(values)  # counts and kinds only (file 16, C1)
+                got["start"] = value_links.common_start(values)  # in memory only, to rule out a comparison
                 counts[key] += got["sampled"]
                 found[col] = got
                 elsewhere = protection.place(t) != "app"
@@ -898,6 +1015,65 @@ def scan_database(
                     )
             return key, found, None
 
+        row_search: dict = {"tables": 0, "left": 0}
+
+        def search_every_row():
+            """Values that are too rare for a sample (every_row.py), in the columns where the sample showed none."""
+            todo: dict = {}
+            for key, (found, _) in sampled.items():
+                if methods.get(key) == "all":
+                    continue  # the sample was every row already
+                types_ = dict(cols.get(key) or [])
+                for c, d in (found or {}).items():
+                    proven = any(k in every_row.NUMBERS and _is_sure(k, v, key[1]) for k, v in d["hits"].items())
+                    if not proven and every_row.can_hold(types_.get(c, ""), backend):
+                        todo.setdefault(key, []).append(c)
+
+            def ask(key, columns, cats, seconds):
+                with eng.connect() as c2:
+                    return sampling.search(
+                        c2,
+                        backend,
+                        _fq(q, key),
+                        [q(c) for c in columns],
+                        every_row.in_database(cats),
+                        every_row.BACK,
+                        seconds,
+                    )
+
+            finds, said = every_row.search(
+                ask,
+                reading_order(list(todo), cols, clf),
+                todo,
+                lambda key: protection.place(key[1]) != "app" or test_copy,
+                lambda key, c: context_words(c),
+                lambda cat: CATEGORY_WORDS.get(cat, ()),
+                (budget_s - (time.monotonic() - t0)) / 3,
+                SEARCH_SECONDS,
+                stop,
+                0 if max_values >= 1000 else SEARCH_ROWS,
+                lambda key: est.get(key, 0),
+            )
+            row_search.update(said)
+            for (key, c), types_ in finds.items():
+                d = sampled[key][0][c]
+                for cat, f in types_.items():
+                    before = d["hits"].get(cat)
+                    if (before and (_is_sure(cat, before, key[1]) or not f["sure"])) or not column_supports(c, cat):
+                        continue
+                    d["hits"][cat] = {
+                        "count": f["rows"],
+                        "inside": f["inside"],
+                        "several": f["different"] > 1,
+                        "named": False,
+                        "searched": True,
+                        "sure": f["sure"],
+                        "different": f["different"],
+                        "same": f["same"],
+                        "exact": f["exact"],
+                    }
+                    d["states"]["readable"] = d["states"].get("readable", 0) + f["rows"]
+
         def count_exactly():
             """Ask the database how many rows of each flagged column match, within a quarter of the time left."""
             end = time.monotonic() + max(0, t0 + budget_s - time.monotonic()) / 4
@@ -907,6 +1083,8 @@ def scan_database(
                     if methods.get(key) == "all":
                         hit["exact"] = hit["count"]  # every row was read
                         continue
+                    if hit.get("exact"):
+                        continue  # counted while every row was searched
                     left = min(end - time.monotonic(), STATEMENT_TIMEOUT_MS / 1000)
                     if stop.is_set() or left <= 0:
                         return
@@ -931,6 +1109,8 @@ def scan_database(
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
             sampled = {k: (f, err) for k, f, err in ex.map(sample, reading_order(tables, cols, clf))}
         if max_values and not stop.is_set():
+            progress("Searching every row for rare numbers")
+            search_every_row()
             progress("Counting matching rows")
             count_exactly()
             count_children()
@@ -1041,6 +1221,11 @@ def scan_database(
                     # counts only, never values; exact is None when the database could not count in time
                     "values": {
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
+                        | (
+                            {k: v[k] for k in ("searched", "luck", "different", "same") if k in v}
+                            if v.get("searched") or v.get("luck")
+                            else {}
+                        )
                         for k, v in vh.items()
                     },
                     "json": (found or {}).get(c, {}).get("json", {}),  # field paths and types only
@@ -1057,6 +1242,9 @@ def scan_database(
             columns[-1]["protection"] = protection.verdict(
                 columns[-1], place, protection.place_is_ambiguous(t), test_copy, tiers, declared, meta
             )
+            if n_sampled and n_sampled == (found or {}).get(c, {}).get("branches"):  # every value is an IFSC
+                columns[-1]["branch"] = True
+                columns[-1]["protection"] |= {"state": "ok", "reason": "Names a branch of a bank, not a person"}
         if not columns:
             continue
         pii_cols += len(columns)
@@ -1069,6 +1257,7 @@ def scan_database(
                 "columns": columns,
                 "place": place,
                 "sampling": sampling.METHODS.get(methods.get(key, ""), ""),
+                "access": readers.get(key),  # how many accounts can read it, never their names
             }
         )
         where = {"file": f"{label}/{name}", "table": name}
@@ -1167,11 +1356,16 @@ def scan_database(
                                     if v["sure"]
                                     else {
                                         "weak": True,
-                                        "reason": f"Only one such value was found in {col['sampled']} values, in a column whose name "
-                                        "does not say what it holds. It may be the organisation's own number.",
+                                        "reason": _why_not_sure(v, col),
                                     }
                                 ),
-                                "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
+                                "snippet": f"{col['name']}: "
+                                + (
+                                    f"{v.get('exact') or v['count']:,} rows, found by searching every row,"
+                                    if v.get("searched")
+                                    else f"{v['count']} of {col['sampled']} sampled values"
+                                )
+                                + f" look like a valid {meta.get(cat, {}).get('label', cat.title())}",
                                 "categories": [cat],
                             },
                         }
@@ -1179,7 +1373,7 @@ def scan_database(
         # Rule: sensitive-by-name column, no protection hint, but no readable value was confirmed
         for col in columns:
             must_protect = col["sensitive"] or (
-                col["category"] not in (None, "CHILD") and protection.tier(col["category"], tiers) != "C"
+                col["category"] not in (None, "CHILD", *review) and protection.tier(col["category"], tiers) != "C"
             )
             looks = protection.dominant(col["states"])  # what the sampled values themselves show
             weak = must_protect and (
@@ -1187,6 +1381,8 @@ def scan_database(
                 or (looks == "none" and protection.weak(col["category"], "hashed") and "hash" in col["name"].lower())
             )
             shown = looks in protection.PROTECTED and not col["states"].get("unclear")
+            if col.get("branch"):
+                continue  # still listed as bank data, but there is nothing to protect in the name of a branch
             if must_protect and not col["values"] and col["category"] != "CREDENTIAL" and (weak or not shown):
                 signals.append(
                     {
@@ -1356,19 +1552,6 @@ def scan_database(
                         },
                     }
                 )
-    # Inventory only
-    for tb in inv_tables:
-        signals.append(
-            {
-                "rule_id": "DB-INV-001",
-                "evidence": {
-                    "file": f"{label}/{tb['name']}",
-                    "table": tb["name"],
-                    "snippet": f"{tb['name']}: {len(tb['columns'])} personal-data columns, about {tb['rows_estimate']:,} rows",
-                    "categories": sorted({c["category"] or next(iter(c["values"]), "") for c in tb["columns"]}),
-                },
-            }
-        )
     if budget_hit:
         errors.append(
             "Stopped by user; some tables were not sampled"
@@ -1387,16 +1570,86 @@ def scan_database(
     }
     unread_tables |= dict.fromkeys(over_limit, f"over the limit of {MAX_TABLES} tables a scan reads")
     every = {**cols, **over_limit}
-    accounted = linkage.account(
+    facts_of = {k: (sampled.get(k, ({}, None))[0] or {}) for k in every}
+    known = (
         every,
         keys,
         linkage.edges(every, declared_links, keys),
         {(k, c): clf.classify(c, k[1]) for k, cl in every.items() for c, _ in cl},
-        {k: (sampled.get(k, ({}, None))[0] or {}) for k in every},
+        facts_of,
         unread_tables,
         policy.get("column_answers"),
-        has_values=bool(max_values),
     )
+    accounted = linkage.account(*known, has_values=bool(max_values))
+    matched: dict = {"stats": {"compared": 0, "found": 0, "left": 0}}
+    if (
+        max_values and not stop.is_set()
+    ):  # a link that no key and no name shows (file 16, C2): counts only, never a value
+        progress("Looking for links between tables")
+        matched = value_links.find(
+            cols,
+            keys,
+            _unique_columns(eng, cols, keys, facts_of, est),
+            facts_of,
+            accounted["tables"],
+            _first_row(eng),
+            q,
+            _fq,
+            stop,
+            (budget_s - (time.monotonic() - t0)) / 2,
+        )
+        if matched["links"] or matched["mentions"] or matched["hints"]:
+            accounted = linkage.account(*known, has_values=True, matched=matched)
+    # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
+    # the table is about people, and the rest of the time the table's question covers them (feat/more-checks, stage A)
+    state_of = {(x["table"], x["column"]): x for x in accounted["columns"]}
+    for tb in inv_tables:
+        kept = []
+        for col in tb["columns"]:
+            x = state_of.get((tb["name"], col["name"])) or {}
+            if col["category"] in review and x.get("type") != col["category"]:
+                col["category"] = col["label"] = None
+                if not (col["values"] or col["related"] or col["observed"] or col.get("possible") or col["files"]):
+                    continue
+            kept.append(col)
+        tb["columns"] = kept
+    inv_tables[:] = [tb for tb in inv_tables if tb["columns"]]
+    # Inventory only
+    for tb in inv_tables:
+        signals.append(
+            {
+                "rule_id": "DB-INV-001",
+                "evidence": {
+                    "file": f"{label}/{tb['name']}",
+                    "table": tb["name"],
+                    "snippet": f"{tb['name']}: {len(tb['columns'])} personal-data columns, about {tb['rows_estimate']:,} rows",
+                    "categories": sorted({c["category"] or next(iter(c["values"]), "") for c in tb["columns"]}),
+                },
+            }
+        )
+    care = {}  # table -> [(column, type)] of the types that need extra care, in tables about people
+    for x in accounted["columns"]:
+        if x["type"] in review and x["state"] in (linkage.STATE_LIKELY, linkage.STATE_PROVEN):
+            care.setdefault(x["table"], []).append((x["column"], x["type"]))
+    if care and "DB-INV-004" in rulepack.load()["rules"]:  # proposed check: on once the reviewer adds it to rules.yaml
+        for t, found_here in sorted(care.items()):
+            signals.append(
+                {
+                    "rule_id": "DB-INV-004",
+                    "confidence": "Possible",
+                    "evidence": {
+                        "file": f"{label}/{t}",
+                        "table": t,
+                        "categories": sorted({k for _, k in found_here}),
+                        "where": [f"{t}.{c}" for c, _ in found_here][:10],
+                        "snippet": f"{t}: "
+                        + ", ".join(f"{c} ({meta[k]['label'].lower()})" for c, k in found_here[:6])
+                        + ". Please check that you need them, say why in your notice and limit who can read them.",
+                        "weak": True,
+                        "reason": "Found by a column name or a short word list, never by a format: a person decides.",
+                    },
+                }
+            )
     # A table we could not place waits for its own answer: DB-INV-003 needs review (file 16, contract 3). Tables in the
     # list of "things" and columns about people with no known type block a clean pass, nothing more (set below).
     own_q = [q for q in accounted["questions"] if q["kind"] == "table"]
@@ -1541,6 +1794,13 @@ def scan_database(
             ) if rid not in fired and max_values else None
     if c1_open and max_values and "DB-INV-003" not in fired:
         unproven.setdefault("DB-INV-003", c1_open)
+    nothing_to_ask = []
+    if not care and "DB-INV-004" in rulepack.load()["rules"]:
+        unproven["DB-INV-004"] = (
+            "No column for caste, religion, income, pregnancy or mental health was seen in a table about people. "
+            "This is not proof that there is none."
+        )
+        nothing_to_ask.append("DB-INV-004")
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
@@ -1566,6 +1826,7 @@ def scan_database(
     return {
         "executed": executed,
         "unproven": unproven,
+        "nothing_to_ask": nothing_to_ask,
         "signals": signals,
         "errors": errors,
         "skipped": skipped,
@@ -1601,6 +1862,9 @@ def scan_database(
             "binary_columns": len(files),
             "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
+            "every_row": row_search,
+            "value_links": matched["stats"],
+            "rows_for_each_column": share if max_values else 0,
             "cells_capped": cells["capped"],
             "tables_unsampled": sum(1 for _, err in sampled.values() if err == "cells"),
             "scope_hash": digest(
@@ -1732,10 +1996,14 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             col = next((c for c in tb.get("columns", []) if c["name"] == column), {})
             n = matched_rows(col, cats)
             how = f"{n:,} of {col.get('sampled', 0):,} sampled values matched"
+            rare = [v for k, v in (col.get("values") or {}).items() if v.get("searched") and (not cats or k in cats)]
+            if rare:  # too rare for the sample
+                how = f"{max(v.get('exact') or v['count'] for v in rare):,} rows, found by searching every row"
+                ev["how_much"] = how
             exact = [
                 v["exact"] for k, v in (col.get("values") or {}).items() if v.get("exact") and (not cats or k in cats)
             ]
-            if exact and tb.get("sampling") != sampling.METHODS["all"]:
+            if exact and not rare and tb.get("sampling") != sampling.METHODS["all"]:
                 how += f"; {max(exact):,} rows in the whole table have this format"
         elif rid == "DB-INV-001":
             how = f"{len(tb.get('columns', []))} personal-data columns, about {rows:,} rows"
@@ -1775,6 +2043,8 @@ def personal_data_found(signals: list, inv_tables: list, meta: dict) -> list:
             matched = sum(v.get("count", 0) for v in (c.get("values") or {}).values())
             if c.get("sampled"):
                 count = f"{matched:,} of {c['sampled']:,} sampled values matched"
+                if rare := [v for v in (c.get("values") or {}).values() if v.get("searched")]:
+                    count = f"{max(v.get('exact') or v['count'] for v in rare):,} rows, found by searching every row"
             else:
                 count = f"about {t.get('rows_estimate') or 0:,} rows (column name only, no values sampled)"
             rows.append(

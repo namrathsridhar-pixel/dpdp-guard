@@ -30,6 +30,7 @@ from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
 from .. import datatypes, rulepack, whyfailed
 from . import website_rules
+from .repo import split_ident
 
 log = logging.getLogger("dpdp_guard.website")
 MAX_PAGES = int(os.environ.get("DPDP_MAX_PAGES", "10"))
@@ -408,6 +409,112 @@ CLICK_BUTTON_JS = r"""(label) => {
   if (els[0].form || els[0].closest('form') || els[0].matches('input[type=submit]')) return 'form';
   els[0].click(); return 'clicked';
 }"""
+# Error reporting and session replay on the page, from the settings the libraries expose (Sentry, Datadog RUM); LogRocket
+# exposes none. Settings only: never a value, a key or a user.
+ERROR_JS = r"""() => {
+  const out = [];
+  try {
+    const S = window.Sentry, carrier = window.__SENTRY__;
+    if (S || carrier) {
+      let client = null, ver = (S && S.SDK_VERSION) || (carrier && carrier.version) || null;
+      try { if (S && S.getClient) client = S.getClient(); } catch (e) {}
+      try { if (!client && S && S.getCurrentHub) client = S.getCurrentHub().getClient(); } catch (e) {}
+      try { if (!client && carrier && carrier.hub && carrier.hub.getClient) client = carrier.hub.getClient(); } catch (e) {}
+      try { const v = ver && carrier && carrier[ver]; if (!client && v && v.defaultCurrentScope) client = v.defaultCurrentScope.getClient(); } catch (e) {}
+      const o = client && client.getOptions ? client.getOptions() : null;
+      const ints = o && Array.isArray(o.integrations) ? o.integrations : [];
+      const replay = ints.find(i => i && i.name === 'Replay');
+      const ro = replay ? (replay._initialOptions || replay.options || {}) : null;
+      out.push({tool: 'Sentry', version: ver ? String(ver).slice(0, 20) : null, read: !!o,
+        send_default_pii: o ? !!o.sendDefaultPii : null, replay: !!replay,
+        replay_unmasked: ro ? (ro.maskAllText === false || ro.maskAllInputs === false || ro.blockAllMedia === false) : null});
+    }
+  } catch (e) {}
+  try {
+    if (window.DD_RUM) {
+      const c = window.DD_RUM.getInitConfiguration ? window.DD_RUM.getInitConfiguration() : null;
+      out.push({tool: 'Datadog RUM', read: !!c, privacy: c ? String(c.defaultPrivacyLevel || 'mask').slice(0, 20) : null});
+    }
+  } catch (e) {}
+  try { if (window.LogRocket) out.push({tool: 'LogRocket', read: false}); } catch (e) {}
+  return out;
+}"""
+_AGE_WORDS = {"age", "dob", "birth", "birthday", "bday", "birthdate", "yob"}
+_ADULT_TICK = re.compile(r"\b18\b|eighteen|\badult\b|of (legal )?age|\bmajority\b|18\+|१८", re.I)
+
+
+def age_question(asks: list, boxes: list, typed) -> dict | None:
+    """Whether a form asks for age (a date of birth, an age, or an "I am 18 or older" tick box) and whether it must be
+    answered. Names and labels are read here and dropped."""
+    for x in asks:
+        words = set(split_ident(re.sub(r"[^A-Za-z0-9]+", "_", f"{x.get('name', '')} {x.get('label', '')}")))
+        if typed(x) == "DOB" or words & _AGE_WORDS or "years old" in (x.get("label") or "").lower():
+            how = (
+                "date of birth"
+                if words & {"dob", "birth", "birthday", "bday", "birthdate"} or typed(x) == "DOB"
+                else "age"
+            )
+            return {"asked": True, "required": bool(x.get("required")), "how": how}
+    for b in boxes:
+        if b.get("kind") == "checkbox" and _ADULT_TICK.search(b.get("label") or ""):
+            return {"asked": True, "required": bool(b.get("required")), "how": "an 18+ tick box"}
+    return None
+
+
+_LABEL_FILLER = {"do", "you", "are", "is", "have", "a", "an", "the", "of", "to", "or", "and", "any", "your", "belong"}
+
+
+_CARE_WORDS = {
+    "treatment",
+    "treated",
+    "diagnosed",
+    "diagnosis",
+    "suffer",
+    "suffering",
+    "history",
+    "medication",
+    "therapy",
+}
+_VACCINE = {"vaccination", "vaccine", "vaccines", "immunisation", "immunization", "dose"}
+_ASKED_CONDITION = {
+    "depression",
+    "anxiety",
+    "bipolar",
+    "schizophrenia",
+    "ptsd",
+    "ocd",
+    "adhd",
+    "psychiatric",
+    "psychiatrist",
+}
+
+
+def asks_for(name: str, auto: str, label: str, names) -> str | None:
+    """The type a form field asks for: its autocomplete token, name or the start of its label (datatypes.field_type),
+    then any run of up to three words later in a long label ("Do you belong to a Scheduled Caste ...?"), then a
+    question put to the person that names a condition or a baby that is due."""
+    found = datatypes.field_type(name, auto, label, names)
+    if found or not label:
+        return found
+    raw = split_ident(re.sub(r"[^A-Za-z0-9]+", "_", label[:120]))
+    said = set(raw)
+    if {"you", "your"} & said and not names.ignore_parts.intersection(raw):
+        if _ASKED_CONDITION & said and (_CARE_WORDS & said or {"psychiatric", "psychiatrist"} & said):
+            return "MENTAL_HEALTH"  # "Are you receiving treatment for depression?", not "depression-era recipes"
+        if {"pregnant", "expecting"} & said or ({"due", "date", "baby"} <= said and not _VACCINE & said):
+            return "PREGNANCY"  # "Due date of your baby", not "Is your baby due for a vaccination?"
+    words = [w for w in raw if w not in _LABEL_FILLER]
+    if len(raw) <= 5 or names.ignore_parts.intersection(words):
+        return None  # a short label was read whole; "max salary" or a button stays what it is
+    if any(words[i : i + len(r)] == r for r in names.ignore_runs for i in range(len(words))):
+        return None  # "salary range for this job", "income statement of the company"
+    for size in (3, 2, 1):
+        for i in range(len(words) - size + 1):
+            if found := names.classify("_".join(words[i : i + size])):
+                return found
+    return None
+
+
 FORMS_JS = r"""(cats) => {
   const all = [...document.querySelectorAll('input,select,textarea')];
   const groups = [...document.forms];
@@ -424,7 +531,8 @@ FORMS_JS = r"""(cats) => {
     for (const [cat, words] of Object.entries(cats)) { if (words.some(w => d.includes(w))) { fields.push({category: cat, label: (e.name || e.id || cat).slice(0, 40)}); break; } }
     const lab = (e.id && document.querySelector('label[for="' + CSS.escape(e.id) + '"]')) || e.closest('label') || {};
     asks.push({name: (e.name || e.id || '').slice(0, 60), auto: (e.getAttribute('autocomplete') || '').slice(0, 60),
-      label: (lab.innerText || e.getAttribute('aria-label') || e.placeholder || '').slice(0, 80), group: fields.length > n ? fields[n].category : ''});
+      label: (lab.innerText || e.getAttribute('aria-label') || e.placeholder || '').slice(0, 80), group: fields.length > n ? fields[n].category : '',
+      required: !!(e.required || e.getAttribute('aria-required') === 'true')});
   }
   const checkboxes = controls.filter(c => c.type === 'checkbox' || c.type === 'radio').flatMap(c => {
     const lab = c.labels?.[0] || c.closest('label');
@@ -435,7 +543,7 @@ FORMS_JS = r"""(cats) => {
       const prefix = question?.matches('p,legend,h2,h3,span') ? question.innerText : '';
       return [{label: (prefix + ' ' + label).trim().slice(0,200), checked: c.defaultChecked || c.checked, kind:'radio'}];
     }
-    return [{label, checked: c.defaultChecked || c.checked, kind:'checkbox'}];
+    return [{label, checked: c.defaultChecked || c.checked, kind:'checkbox', required: !!c.required}];
   });
   let action = f ? (f.getAttribute('action') || location.href) : '';
   if (action) { try { action = new URL(action, location.href).href } catch (e) { action=''; } }
@@ -651,8 +759,9 @@ class Collector:
             return doc
 
     # ----- network observation per journey
-    def _context(self, browser, journey):
+    def _context(self, browser, journey, scripts=True):
         ctx = browser.new_context(
+            java_script_enabled=scripts,
             viewport={"width": 1280, "height": 800},
             ignore_https_errors=False,
             user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.10 Chrome/130 Safari/537.36",
@@ -977,10 +1086,16 @@ class Collector:
         forms = page.evaluate(FORMS_JS, self.cfg1["field_categories"])
         for f in forms:
             # Names and labels are turned into types here and dropped: only the types are kept.
-            f["types"] = sorted({t for x in f.pop("asks", []) if (t := self._asks_for(x))})
+            asks = f.pop("asks", [])
+            f["types"] = sorted({t for x in asks if (t := self._asks_for(x))})
+            f["age"] = age_question(asks, f.get("checkboxes", []), self._asks_for)
             a = urlparse(f.pop("action") or "")
             f["action_scheme"], f["action_host"] = a.scheme, (a.hostname or "").lower()
         o["forms"] = forms
+        try:  # error reporting and session replay set up on the page: settings only (stage C)
+            o["error_reporting"] = page.evaluate(ERROR_JS) or []
+        except Exception:
+            o["error_reporting"] = []
         o["language_variants"] = page.evaluate(LANG_JS, self.cfg["indian_language_names"])
         o["inline_notices"] = page.evaluate(INLINE_NOTICE_JS, self.cfg1["notice_heading"])
         o["links"] = page.evaluate(LINKS_JS)
@@ -997,7 +1112,7 @@ class Collector:
 
     def _asks_for(self, ask) -> str | None:
         """The data type one form field asks for, in the shared list of types (datatypes.py)."""
-        found = datatypes.field_type(ask["name"], ask["auto"], ask["label"], self.names)
+        found = asks_for(ask["name"], ask["auto"], ask["label"], self.names)
         group = datatypes.WEB_CATEGORY.get(ask["group"]) or []
         return found or (group[0] if len(group) == 1 else None)
 
@@ -1277,6 +1392,7 @@ class Collector:
         sc["inspected"] = sum(p["ok"] for p in self.obs["pages"])
         sc["failed"] = sum(not p["ok"] for p in self.obs["pages"])
         self._notices()
+        self._without_scripts(browser)
         if banner and not self.cookie_choices:
             for j in ("reject", "accept", "preferences"):
                 self.obs["journeys"][j] = {"state": "not_run", "reason": "Left out by you before the scan"}
@@ -1319,6 +1435,26 @@ class Collector:
                 }
             )
         return out[:100]
+
+    def _without_scripts(self, browser):
+        """How much of each linked notice can be read with scripts turned off: a count of characters, never the text."""
+        docs = [d for d in self.obs["notice_docs"] if d.get("kind") == "linked" and d.get("inspected")][:3]
+        if not docs or time.monotonic() > self.deadline - JOURNEY_MIN_S:
+            return
+        self.progress("Reading the notice without scripts")
+        ctx, _ = self._context(browser, "no_scripts", scripts=False)
+        try:
+            page = ctx.new_page()
+            for d in docs:
+                try:
+                    page.goto(d["url"], wait_until="domcontentloaded", timeout=15000)
+                    d["scriptless_chars"] = int(
+                        page.evaluate("document.body ? document.body.innerText.trim().length : 0")
+                    )
+                except Exception:
+                    continue  # could not be read without scripts: the rule says so
+        finally:
+            ctx.close()
 
     def _notices(self):
         heads, links = self.cfg1["notice_heading"], self.cfg1["notice_link"]

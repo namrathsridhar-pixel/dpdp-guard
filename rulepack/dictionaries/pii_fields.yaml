@@ -23,12 +23,42 @@ categories:
   CHILD:     {sensitive: false, label: Child / guardian data, child: true, terms: [guardian, guardian_name, parent_name, parent_email, child_name, is_minor_user, student_name, school_name, kid, kid_name, pupil, pupil_name, child_dob, child_age, minor_name]}
   GENDER:    {sensitive: false, label: Gender, terms: [gender, sex]}
   DEVICE_ID: {sensitive: false, label: Device / online identifier, terms: [device_id, ip_address, imei, advertising_id, gaid, idfa]}
+  # Five kinds that can harm a person if misused, in every sector (jobs, schools, lenders, insurance, matrimony, schemes,
+  # gig work, wellness). review: listed, or "please check"; never Failed or Passed by themselves, and never counted as
+  # sensitive for checks that can fail (feat/more-checks, stage A). Bare words that mean other things in source code
+  # (income, wage, faith) are in columns.yaml, for database columns and form fields only.
+  CASTE:     {sensitive: false, review: true, label: Caste or tribe, terms: [caste, castes, caste_name, caste_category, sub_caste,
+    subcaste, jati, jaati, caste_certificate, scheduled_caste, scheduled_tribe, sc_st, scst, obc, obc_status, creamy_layer,
+    non_creamy_layer, gotra, social_category, tribal_status, caste_validity]}
+  RELIGION:  {sensitive: false, review: true, label: Religion or belief, terms: [religion, religions, religious, religion_name,
+    religious_affiliation, religious_minority, minority_religion, dharm, dharma, mazhab, majhab]}
+  INCOME:    {sensitive: false, review: true, label: Income or salary, terms: [salary, salaries, monthly_salary, annual_salary,
+    gross_salary, net_salary, basic_salary, salary_amount, ctc, annual_ctc, current_ctc, expected_ctc, take_home, take_home_pay,
+    net_pay, gross_pay, basic_pay, annual_income, monthly_income, household_income, family_income, income_proof, income_certificate,
+    stipend, pension_amount, payslip, pay_slip, salary_slip, net_worth, vetan, masik_aay, varshik_aay, mazdoori, income_bracket,
+    income_group, income_level, income_band, income_slab]}
+  PREGNANCY: {sensitive: false, review: true, label: Pregnancy or maternity, terms: [pregnancy, pregnant, is_pregnant,
+    pregnancy_status, pregnancy_trimester, gestation, gestational_age, gestation_weeks, lmp_date, last_menstrual_period,
+    menstrual, menstrual_cycle, antenatal, antenatal_visit, anc_visit, anc_registration, prenatal, postnatal, maternity_leave,
+    maternity_benefit, miscarriage, abortion, ivf, ivf_cycle, garbh, garbhavastha, garbhvati, prasav, prasav_tithi,
+    lactating_mother, breastfeeding, caesarean, c_section, gravida, primigravida, multigravida]}
+  MENTAL_HEALTH: {sensitive: false, review: true, label: Mental health, terms: [mental_health, mental_illness, mental_disorder,
+    mental_health_status, psychiatric, psychiatry, psychiatrist, depression_score, depression_screening, clinical_depression,
+    depressive_disorder, anxiety_score, anxiety_level, anxiety_disorder, phq9, phq_9, gad7, gad_7, suicidal, suicidal_ideation,
+    suicide_risk, self_harm, bipolar_disorder, schizophrenia, ptsd, adhd, mansik_swasthya, mansik_rog, manasik_rog]}
   # Rule 14(5): identifiers the organisation issues (employee code, enrolment ID, application number). Matched only
   # on database text columns (scanners/database.py ISSUED_ID); no code terms, so repository results do not change.
   ISSUED_ID: {sensitive: false, label: "Identifier you issue (employee code, enrolment ID)", terms: []}
 # Identifiers that contain a term but are NOT personal data
 ignore: [pan_zoom, panel, pandas, company, expand, span, japan, timespan, page, pagination, paginate, usage, image, manage, message, passage, language, stage, storage, package, average, percentage, rotate, email_template, template, cities_list, mobile_layout, is_mobile, mobile_view, address_bar]
+# Runs of words that mean something else wherever they appear: a company's income statement, a job's salary range,
+# "good faith", a weather depression. They cancel the whole name.
+ignore_runs: [good_faith, bad_faith, salary_structure, salary_component, salary_head, salary_range, pay_range, income_statement,
+  income_account, income_ledger, operating_income, other_income, income_tax_rate, income_tax_section, income_tax_slab,
+  tropical_depression, soil_fertility, religious_holiday, religious_holidays, religious_festival, religious_festivals,
+  salary_budget, salary_forecast, payroll_budget]
 # Identifier parts that indicate UI/config/infra rather than personal data (e.g. MOBILE_BREAKPOINT, SIDEBAR_COOKIE_MAX_AGE)
 ignore_parts: [breakpoint, sidebar, width, height, layout, view, open, icon, button, style, css, label, placeholder, i18n,
   regex, pattern, validator, error, errors, msg, template, expire, hours, enabled, link, from, server, smtp, host, port, field, input,
-  form, column, schema, test, mock, fixture, max, min, length, header, bearer, request, oauth2, change, reset, new, verify, form]
+  form, column, schema, test, mock, fixture, max, min, length, header, bearer, request, oauth2, change, reset, new, verify, form,
+  sku]

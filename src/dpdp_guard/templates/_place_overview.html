@@ -1,0 +1,24 @@
+{# Overview: the answer, the worst places first, what is known about a person, and what nobody saw. #}
+{% from "_places.html" import st, row with context %}{% set S = summary %}
+<div class="pl" id="pl-overview">
+<h2 class="pl-h" id="sm-title">{{ PL.title }}</h2><p class="pl-lead">{{ PL.lead }}</p>
+<div class="pl-g2"><div>
+{% if PL.places %}<h3>{{ 'Fix these first' if PL.fix else 'Look at these first' }}</h3><div class="pl-list" id="pl-first">{% for p in PL.places[:4] %}{{ row(p, scan_id, PL.again) }}{% endfor %}</div>
+<a href="#fixlist" data-goto="fixlist"><b>See all {{ PL.places|length }} places ›</b></a>{% endif %}
+{% if PL.checklist %}<h3 class="mt">What the law expects in this code</h3><table class="pl-t" id="pl-expected"><tbody>{% for c in PL.checklist %}<tr><td><b>{{ c.text }}</b></td><td>{% if c.status %}{{ st(c.status) }}{% else %}<span class="pl-soft">Not checked</span>{% endif %}</td><td class="why">{% if c.open %}<a href="/scan/{{ scan_id }}/finding/{{ c.rule_id }}">{{ c.says }}</a>{% else %}{{ c.says }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+<p class="pl-soft" style="margin-top:8px">Not found does not mean missing: it may be in another repository or a tool you use.</p>{% endif %}
+{% if PL.asks %}<h3 class="{{ 'mt' if PL.places }}">Questions about the whole {{ PL.noun }}</h3><div class="pl-list">{% for i in PL.asks %}<a class="pl-row" href="/scan/{{ scan_id }}/finding/{{ i.rule_id }}">{{ st('fix' if i.state == 'fix' else 'check') }}<span class="wh">{{ i.gap }}</span><span class="at"></span><span class="go" aria-hidden="true">›</span></a>{% endfor %}</div>{% endif %}
+{% if PL.undeclared or PL.register %}<h3 class="mt">For the DPO</h3>{% if PL.undeclared %}<div class="pl-note" id="pl-undeclared"><div><b>{{ PL.undeclared|length }} kind{{ 's' if PL.undeclared|length != 1 }} of data {{ 'are' if PL.undeclared|length != 1 else 'is' }} not in your data register:</b> {{ PL.undeclared|join(', ') }}.</div>{% if can('register.view') %}<a class="btn" href="/register">Open the register</a>{% endif %}</div>{% endif %}
+{% if PL.register %}<div class="pl-list" id="pl-register" style="margin-top:10px">{% for i in PL.register %}<a class="pl-row" href="/scan/{{ scan_id }}/finding/{{ i.rule_id }}">{{ st('fix' if i.state == 'fix' else 'check') }}<span class="wh">{{ i.gap }}</span><span class="at">Data register</span><span class="go" aria-hidden="true">›</span></a>{% endfor %}</div>{% endif %}{% endif %}
+{% if PL.good %}<h3 class="mt">No problem found in these checks</h3><ul class="pl-ul" id="pl-good">{% for x in PL.good %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+</div><div>
+{% if S.home %}<figure class="sm-pic" style="margin:0 0 24px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff"><img src="/scan/{{ scan_id }}/picture/home" alt="The website as a first-time visitor saw it during the scan" loading="lazy" style="display:block;width:100%;max-height:300px;object-fit:cover;object-position:top"><figcaption class="pl-soft" style="padding:9px 14px">The website as a first-time visitor saw it</figcaption></figure>{% endif %}
+{% if PL.person %}<h3>{{ 'What the forms ask for' if PL.kind == 'website' else 'What this ' ~ PL.noun ~ ' knows about a person' }}</h3><table class="pl-t" id="pl-person"><tbody>{% for g in PL.person %}<tr><td><b>{{ g.title }}</b>{% if g.what %}<small>{{ g.what }}</small>{% endif %}</td><td>{% if g.status %}{{ st(g.status) }}{% endif %}</td><td class="why">{% if g.key %}<a href="/scan/{{ scan_id }}/place/{{ g.key|urlencode }}">{{ g.why }}</a>{% else %}{{ g.why }}{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+<h3 class="mt">What we did not see</h3><ul class="pl-ul" id="sm-unseen">{% for x in S.left_out %}<li>{{ x }} <span class="pl-soft">(left out by you)</span></li>{% endfor %}{% for x in S.unseen + S.blind %}<li>{{ x }}</li>{% endfor %}</ul>
+{% if S.quiet %}<details class="pl-soft mt" id="sm-quiet"><summary>Also looked for, and not seen ({{ S.quiet|length }})</summary><ul class="pl-ul">{% for x in S.quiet %}<li>{{ x.said }}</li>{% endfor %}</ul></details>{% endif %}
+{% if S.advice %}<h3 class="mt">Good to have</h3><p class="pl-soft">The law does not ask for these, so they are not counted.</p><ul class="pl-ul">{% for x in S.advice %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+{% if S.policy_open or S.policy_ok or S['items']|selectattr('policy')|list %}<p class="pl-soft mt" id="sm-policy">Your own policy answers are not part of this scan. {% if can('register.view') %}<a href="/readiness">See them in DPDP readiness</a>{% endif %}</p>{% endif %}
+</div></div>
+<div class="sm" style="max-width:none">{% include "_claims.html" %}</div>
+<p class="pl-soft mt">A scan shows signs of gaps. It cannot certify that you follow the law. <a href="#overview" data-goto="overview">See every check and its evidence</a></p>
+</div>

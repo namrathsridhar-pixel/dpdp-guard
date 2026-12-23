@@ -47,7 +47,8 @@ def test_random_rows_find_a_problem_that_starts_late_and_the_count_is_exact(big)
     assert cols["members.aadhaar_no"]["values"]["AADHAAR"]["exact"] == 3000  # the checksum is applied in SQLite
     assert cols["tiny.email"]["values"]["EMAIL"]["exact"] == 20  # every row was read
     html = render_html(r, scan_id="x")
-    assert "random rows (2 tables)" in html and "6,000 rows match in the whole table" in html
+    assert "random rows (2 tables)" in html and "6,000 log lines show phone numbers" in html
+    assert "6,000 rows match in the whole table" in render_html(r, printable=True)
     assert not any(p in str(r) + html for p in phones[:200])
 
 

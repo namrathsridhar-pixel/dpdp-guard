@@ -120,6 +120,12 @@ def _checks(results, rules, findings, muted):
         }
         if outcome == "Not Tested" and evidence == [res.get("unproven", {}).get(rid)]:
             checks[rid]["unproven"] = True
+        if rule.get("asks_only") and outcome == "Not Tested" and rid not in res.get("left_out", ()):
+            if rule["target"] == "website":
+                if rows and all(i.get("applicability") == website_rules.QUIET for i in rows):
+                    checks[rid] |= {"nothing_to_ask": True, "evidence": [rows[0]["observed"]]}
+            elif rid in res.get("nothing_to_ask", ()):
+                checks[rid]["nothing_to_ask"] = True
         if outcome == "Needs Review" and rule["target"] != "website" and matches:
             if all(f["evidence"].get("weak") for f in matches):  # a name or a keyword: a sign, not the control itself
                 checks[rid]["weak"] = next((f["evidence"].get("reason") for f in matches), "") or True

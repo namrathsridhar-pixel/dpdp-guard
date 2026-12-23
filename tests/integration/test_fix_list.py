@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import random
+import re
 import sqlite3
 import time
 
@@ -105,7 +106,12 @@ def test_stored_encrypted_shown_to_fixers_and_exported(env, source_db):
     dump = "\n".join(storage.db().iterdump())
     assert PREFIX not in dump and "row_locators" in dump and "gmail.in" not in dump  # encrypted, and nowhere else
     html = fixer.get("/scan/f1").text
-    assert "First 100 rows to fix" in html and PREFIX + "0001" in html and "Export fix list (CSV)" in html
+    assert "Rows to fix (CSV)" in html and PREFIX not in html  # on the page of the place, not on the list
+    keys = re.findall(r'href="/scan/f1/place/([^"]+)"', html)
+    pages = "".join(fixer.get(f"/scan/f1/place/{k}").text for k in dict.fromkeys(keys))
+    assert "First 100 rows to fix" in pages and PREFIX + "0001" in pages and "Kept encrypted until" in pages
+    viewer = as_user(env, member(storage, "asha", [])["id"])
+    assert not any(PREFIX in viewer.get(f"/scan/f1/place/{k}").text for k in dict.fromkeys(keys))
     res = fixer.get("/scan/f1/fix-list.csv")
     rows = list(csv.DictReader(io.StringIO(res.text.lstrip("\ufeff"))))
     assert list(rows[0]) == ["table", "primary_key", "column", "data_type", "problem", "check", "law"]

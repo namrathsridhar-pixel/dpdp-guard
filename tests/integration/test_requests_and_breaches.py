@@ -139,6 +139,6 @@ def test_the_policy_page_shows_the_extra_questions_with_what_they_rest_on(people
     assert "Good to improve" in html and "one stolen password is not enough" in html
     assert "It does not change any result" in html
     assert "clinic_exemption" not in c.get("/policy?step=children").text  # only for health services
-    c.post("/policy/organisation", data={"health": "Yes", "next": "security"})
+    c.post("/policy/organisation", data={"sectors": "health", "next": "security"})
     assert 'name="clinic_exemption"' in c.get("/policy?step=children").text
     assert "ART Act 2021, s.23" in c.get("/policy?step=retention").text

@@ -75,13 +75,18 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 | Password / credential | Never read | Yes | Never readable | No |
 | Phone number | Format: Indian numbering plan (phonenumbers library) | Yes | Allowed with access controls | Only in logs, analytics or test copies |
 | Email | Format: Email format; shared mailboxes and example domains are not counted | Yes | Allowed with access controls | Only in logs, analytics or test copies |
-| Name | Offline name and place list: Offline list of Indian names: needs review, never proof | Yes | Allowed with access controls | No |
-| Address | Offline name and place list: PIN code with an address word or an Indian place: needs review, never proof | Yes | Allowed with access controls | No |
+| Name | Offline list: Offline list of Indian names: needs review, never proof | Yes | Allowed with access controls | No |
+| Address | Offline list: PIN code with an address word or an Indian place: needs review, never proof | Yes | Allowed with access controls | No |
 | Location | Format and context: Latitude and longitude pair next to a location word | Yes | Allowed with access controls | Only in logs, analytics or test copies |
 | Date of birth / age | Format and context: A date or age from 0 to 120 in a birth-date or age column | Yes | Allowed with access controls | Only in logs, analytics or test copies |
 | Child / guardian data | No | Yes | Protect | No |
 | Gender | No | Yes | Allowed with access controls | No |
 | Device / online identifier | Format and context: IMEI by its check digit, MAC address, IP address next to a device word | Yes | Allowed with access controls | Only in analytics or test copies |
+| Caste or tribe | Offline list: GEN, OBC, SC, ST or EWS in a table about people: needs review, never proof | Yes | Protect | No |
+| Religion or belief | Offline list: A short list of religions in a table about people: needs review, never proof | Yes | Protect | No |
+| Income or salary | No | Yes | Protect | No |
+| Pregnancy or maternity | No | Yes | Protect | No |
+| Mental health | Offline list: A short list of conditions in a table about people: needs review, never proof | Yes | Protect | No |
 | Identifier you issue (employee code, enrolment ID) | No | Your own ID columns | Allowed with access controls | No |
 <!-- types:end -->
 
@@ -104,7 +109,6 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   Small tables use a random sort, large PostgreSQL tables use `TABLESAMPLE`, and other large tables are read from random
   places by primary key. A large MySQL table without a number as its primary key, or a database that refuses, gives the
   first rows; the report says which method each table got.
-- **Rare values** can still be missed. The exact count is made only for columns where the sample already found something.
 - **Exact counts** are rows that match the format. SQLite also applies the check digit; PostgreSQL and MySQL cannot, so
   their count can be slightly high. If the database does not answer in time, an estimate is shown and labelled.
 - **JSON columns** are read field by field, up to 200 fields a row and 8 levels deep. A field name that may itself be
@@ -113,6 +117,18 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   and there is no OCR, so the scan cannot say what they show.
 - **Linked tables** are followed for up to 3 links. Links that are not declared are guessed from column names and shown
   as such.
+- **Rare numbers.** A sample can miss what is in a few rows only. So the database searches every row for Aadhaar, PAN, card,
+  UPI and ABHA numbers (in logs and test copies also phone numbers and email addresses). Standard does this for tables up to
+  1 million rows, In-depth for all, within a time limit of one minute for each table. About one random 12-digit number in ten
+  passes the Aadhaar check digit, so a find counts as Fix only when luck is ruled out (less than one chance in a million),
+  or when the word for it stands before the number. Real numbers hidden among thousands of other numbers of the same length
+  in one column cannot be told apart. A search reads whole tables: use a replica or a quiet hour for a busy database.
+- **What has no number format**, such as names, addresses and illnesses in text, is seen in the sample only. The result says
+  how sure that is.
+- **Links by values** are looked for when no key and no name shows one: at least 5 different values, 95% of them found in a
+  key of a table about people. Numbers up to 5 digits, and numbers without gaps, prove nothing and only become a hint in the
+  question. The search takes at most a minute; what was not compared is said under "How this was checked". Such a link lists
+  columns as being about a person. It never fails a check, and a link to another database is not seen.
 - **Rows to fix** are listed only by an In-depth scan of an organisation source: up to 100 primary keys per flagged
   column, encrypted for 30 days. Schema only, Standard and external checks never collect them. There is no list when the
   table has no primary key, when the key is itself personal data, or when the type has no fixed format.

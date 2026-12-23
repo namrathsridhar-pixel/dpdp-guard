@@ -55,6 +55,7 @@ def answer_columns(
     table: str = Form(""),
     column: str = Form(""),
     reason: str = Form(""),
+    pick: list[str] = Form([]),
 ):
     """One answer: a table (about people or not), the list of tables that look like things (all at once), one column,
     or the record dates of this database."""
@@ -91,6 +92,24 @@ def answer_columns(
             raise HTTPException(400, "That column is not in this scan")
         storage.column_answer_save(sid, table, column, ANSWERS[answer], reason, c.get("fingerprint", ""), actor, org)
         saved = 1
+    elif kind == "similar":  # the columns a person ticked, out of those that look like one already answered
+        given = storage.column_answers(sid, org)
+        offered = next(
+            (
+                s
+                for s in linkage.suggestions(inv.get("columns") or [], given)
+                if (s["table"], s["column"], ANSWERS[answer]) == (table, column, s["answer"])
+            ),
+            None,
+        )
+        ticked = {tuple(p.split("::", 1)) for p in pick if "::" in p}
+        if not offered or not ticked or not ticked <= {(c["table"], c["column"]) for c in offered["columns"]}:
+            raise HTTPException(400, "Tick at least one of the columns that look the same")
+        prints = {(c["table"], c["column"]): c.get("fingerprint", "") for c in inv.get("columns") or []}
+        for t, c in sorted(ticked):
+            why = f"the same answer as {table}.{column}"
+            storage.column_answer_save(sid, t, c, ANSWERS[answer], why, prints[(t, c)], actor, org)
+            saved += 1
     elif kind == "record_dates":
         storage.column_answer_save(sid, "*record_dates", None, ANSWERS[answer], reason, "", actor, org)
         saved = 1
@@ -98,7 +117,7 @@ def answer_columns(
         raise HTTPException(400, "Unknown kind of answer")
     if "application/json" in request.headers.get("accept", ""):
         return {"saved": saved, "used_from": "the next scan of this database"}
-    return RedirectResponse(f"/scan/{scan_id}?tab=evidence#every-column", status_code=303)
+    return RedirectResponse(f"/scan/{scan_id}#evidence", status_code=303)
 
 
 @router.get("/sources/{source_id}/column-answers")

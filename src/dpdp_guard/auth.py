@@ -59,6 +59,7 @@ PERMISSIONS = {
     "register.edit": {CM, EM},
     "finding.not_issue": {CM, EM},  # request a false-positive exclusion
     "finding.exclude": {CM, EM},
+    "work.assign": {ADMIN, CM, EM},  # who fixes a place and by when
     "evidence.submit": {CM, EM, CONTRIB},
     "evidence.attest": {CM, EM},
     "evidence.review": {CM},  # approve, reject or return evidence

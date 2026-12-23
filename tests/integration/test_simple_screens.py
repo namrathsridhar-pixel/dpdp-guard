@@ -97,7 +97,7 @@ def test_left_out_checks_are_shown_as_left_out_never_as_passed(env, admin, monke
     assert all(row["report"]["checks"][rid]["outcome"] == "Not Tested" for rid in off)
     html = admin.get("/scan/w1").text
     assert html.count("(left out by you)") == len(off)
-    place = html.split("<h2>No problem found in these checks</h2>")[1].split("Not checked")[0]
+    place = html.split("No problem found in these checks</h3>")[1].split("What we did not see")[0]
     assert findings.words()["rules"]["WEB-SEC-001"]["good"] not in place
 
 
@@ -125,14 +125,22 @@ def test_the_summary_opens_first_and_every_finding_has_its_page(env, people):  #
     env[2].update_scan("o1", report=r)
     c = as_user(env, people["admin"]["id"])
     html = c.get("/scan/o1").text
-    assert html.index('id="p-summary"') < html.index('id="p-overview"') and "to check" in html
-    links = re.findall(r'class="sm-row \w+" href="(/scan/o1/finding/[A-Z0-9-]+)"', html)
-    assert "/scan/o1/finding/WEB-SEC-001" == links[0] and "/scan/o1/finding/WEB-DPR-004" in links
-    for n, link in enumerate(links, 1):
+    assert html.index('id="p-summary"') < html.index('id="p-overview"') and re.search(r"needs? a look", html)
+    listed = html.split('id="p-fixlist"')[1].split('id="p-overview"')[0]
+    links = re.findall(r'class="pl-row" data-s="\w+" data-p="[A-Z0-9-]+" href="(/scan/o1/finding/[A-Z0-9-]+)"', listed)
+    assert (
+        len(links) == len(set(links))
+        and "/scan/o1/finding/WEB-SEC-001" == links[0]
+        and "/scan/o1/finding/WEB-DPR-004" in links
+    )
+    seen = set()
+    for link in links:
         page = c.get(link)
         assert page.status_code == 200, link
         assert "What the law asks" in page.text and re.search(r'href="/legal/(act|rules)\.pdf#page=\d+"', page.text)
-        assert f"{n} of {len(links)}" in page.text and "Check it yourself" in page.text
+        seen.add(re.search(rf"(\d+) of {len(links)}\b", page.text)[1])
+        assert "Check it yourself" in page.text and ("✕ Fix" in page.text or "? Check" in page.text)
+    assert len(seen) == len(links)
     assert c.get("/scan/o1/finding/WEB-NOT-001", follow_redirects=False).status_code == 303  # nothing to fix there
     assert c.get("/scan/o1/finding/%3Cscript%3E", follow_redirects=False).status_code == 303
 

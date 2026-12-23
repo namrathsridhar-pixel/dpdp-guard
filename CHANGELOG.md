@@ -10,6 +10,46 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- 14 checks that only ask a person (rule pack 1.15.0). Code: a record opened by its number, exports without a log, a message
+  sent before consent is saved, private details in message templates, queues without encryption, data regions outside
+  India, error reports from the browser, and data that needs extra care. Database and forms: data that needs extra care.
+  Website: age that can be skipped, privacy questions in a general inbox, a notice that is empty without scripts, error
+  reports. They never pass and never fail. With nothing to ask they are listed under "Also looked for, and not seen" and
+  are not counted.
+- "Which of these are you?" in the policy profile: health, banking, education and more. Each sector is one small file in
+  `rulepack/sectors/`. It can add questions and notes on other laws; it never hides a duty and changes no result by itself.
+- A database result is now shown as places: a column or a table is listed once, with one of four words (Fix, Check, OK, Your
+  answer), and every screen counts the same list. Overview, Fix list and Data map replace Summary and Personal data; "All
+  checks" stays for auditors, and the PDF is unchanged.
+- One page for each place: the table with dots in place of values, a masked query to see it yourself, how sure we are, ways
+  to fix it, and "Check this table again", which reads that table only. The scan itself stays as it was.
+- A code result has the same screens: the lines around each place with every possible value hidden, how the data gets there,
+  a new line to copy where it is certain to be safe, the owner from CODEOWNERS (teams only), one checklist for what the law
+  expects, and which company receives which data. A company is named only when its own name is in the call.
+- Several sources in one scan share one Fix list and one set of numbers, with a Data map for each.
+- A website result has the same tabs and words, by part of the site: connection, cookies and consent, forms, privacy notice.
+- Rare values: the database itself searches every row for Aadhaar, PAN, card, UPI and ABHA numbers (in logs also phone and
+  email) and gives back only the rows that match. A sample of 100 rows misses a number in 2% of the rows about one time in
+  eight. Such a find is a Fix only when luck is ruled out; else it is a question. Standard searches tables up to 1 million
+  rows, In-depth all of them, and the result says what was not searched.
+- For names, addresses and illnesses, which have no format to search for, the result says how sure the sample is.
+- Links that no key and no name shows: when the values of a column are the key of a table about people, that table is about
+  people too. The database compares and answers with counts; no value leaves it. Small or running numbers prove nothing and
+  only become a hint in the question. Such a link lists columns and can never fail a check.
+- Say what one column is, on the Data map. Columns that look the same are then suggested, and you tick them: nothing is
+  cleared by itself.
+- Large databases: the limit on values is now shared by all columns, so every table is read. Before, 100 rows of the
+  riskiest tables used it up: of 720 columns, 256 were read. The result says how many rows were read, and nothing passes on
+  fewer rows than the mode promises.
+- Long reports open faster: the page list of the Act and Rules is read once, not for every line.
+- Owner and date for each table, kept for the next scan, and "Download as a plan (CSV)". The column list as CSV too.
+- Who can read a table: how many accounts, and whether everyone can. Account names are never kept.
+- A column that holds only IFSC codes is no longer a question: it names a branch of a bank, not a person.
+- Vendors: who decides about the data, and what each contract says. A contract without safeguards is named.
+
+## [Merged 2026-12-23] — Requests and breaches, extra questions, healthcare (branch `feat/from-the-plan`)
+
+### Added
 - **Requests and breaches** is in the menu, for the people who work on them and for auditors: complaints, requests from people,
   data breaches, vendors that must stop, and near misses, each with its steps and its clock.
 - Policy profile: questions beyond the letter of the DPDP Act, each marked with what it rests on. Good practice: a second step at
@@ -24,6 +64,8 @@ so the dates below are the dates the work landed, not release dates.
 - A clinic that relies on the exemption is asked to have its limits confirmed. It is neither passed nor failed.
 
 ### Fixed
+- Two random numbers that pass a check digit in the sample were called sure in about 2 of 100 columns of tracking or order
+  numbers. The sample is now judged against luck like the search of every row, which decides when the sample cannot.
 - Requests and breaches could be opened by anyone signed in, and were not kept apart by organisation.
 - The notice to people after a breach asked for the location, which Rule 7(1) does not; the first notice to the Board had no list.
 

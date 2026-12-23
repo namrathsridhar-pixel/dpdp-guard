@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS column_answers(
   id TEXT PRIMARY KEY, org_id TEXT, source_id TEXT, tbl TEXT, col TEXT, answer TEXT, reason TEXT, fingerprint TEXT,
   actor TEXT, at REAL);
 CREATE INDEX IF NOT EXISTS column_answers_src ON column_answers(org_id, source_id, tbl, col, at);
+CREATE TABLE IF NOT EXISTS place_work(
+  org_id TEXT, target TEXT, grp TEXT, owner TEXT, due TEXT, actor TEXT, at REAL, PRIMARY KEY(org_id, target, grp));
+CREATE TABLE IF NOT EXISTS place_checks(
+  org_id TEXT, scan_id TEXT, place TEXT, status TEXT, says TEXT, actor TEXT, at REAL, PRIMARY KEY(org_id, scan_id, place));
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -1508,6 +1512,40 @@ def column_answer_save(
     )
     audit(actor, "columns.answer", source_id, f"{table}{'.' + column if column else ''}: {answer}")
     return aid
+
+
+def work_save(target: str, group: str, owner: str, due: str, actor: str, org_id="default"):
+    """Who fixes a table, a file or a check, and by when. Kept for the target, so the next scan of it keeps the plan."""
+    if owner or due:
+        _exec(
+            "INSERT OR REPLACE INTO place_work(org_id, target, grp, owner, due, actor, at) VALUES(?,?,?,?,?,?,?)",
+            (org_id, target, group, owner, due, actor, time.time()),
+        )
+    else:
+        _exec("DELETE FROM place_work WHERE org_id=? AND target=? AND grp=?", (org_id, target, group))
+    audit(actor, "work.saved", group, f"by {due}" if due else "")
+
+
+def work_list(target: str, org_id="default") -> dict[str, dict]:
+    """{table, file or check: {owner, due, at}} for one target."""
+    rows = db().execute("SELECT grp, owner, due, at FROM place_work WHERE org_id=? AND target=?", (org_id, target))
+    return {r["grp"]: dict(r) for r in rows}
+
+
+def place_check_save(scan_id: str, place: str, status: str, says: str, actor: str, org_id="default"):
+    """What a second look at one place showed. The scan itself is a record and stays as it was."""
+    _exec(
+        "INSERT OR REPLACE INTO place_checks(org_id, scan_id, place, status, says, actor, at) VALUES(?,?,?,?,?,?,?)",
+        (org_id, scan_id, place, status, says, actor, time.time()),
+    )
+    audit(actor, "place.checked", scan_id, f"{place}: {status}")
+
+
+def place_checks(scan_id: str, org_id="default") -> dict[str, dict]:
+    rows = db().execute(
+        "SELECT place, status, says, at FROM place_checks WHERE org_id=? AND scan_id=?", (org_id, scan_id)
+    )
+    return {r["place"]: dict(r) for r in rows}
 
 
 def column_answers(source_id: str, org_id="default") -> list[dict]:
