@@ -406,6 +406,13 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
             possible[cat] = n
     if _VIRTUAL_ID.fullmatch(column):
         out["virtual_ids"] = sum(bool(re.fullmatch(r"\d{4}(?:[ -]?\d{4}){3}", v.strip())) for v in vals)
+    for cat, h in hits.items():
+        # Two different numbers that pass are no proof when numbers of that shape pass by luck: 2 in 100 columns of random
+        # references were called sure. The sample is judged like the search of every row, which decides when it is not sure.
+        if cat in every_row.NUMBERS and h["several"] and not h["named"] and cat not in proves:
+            judged = every_row.judge(vals, cat, ctx, CATEGORY_WORDS.get(cat, ()))
+            if judged and not judged["sure"]:
+                h |= {"luck": True, "different": judged["different"], "same": judged["same"]}
     out |= {"free_text": free_text, "is_json": bool(docs)}
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
@@ -699,6 +706,8 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
     on many rows still shows that such values are written there."""
     if hit.get("searched"):
         return hit["sure"]  # judged against luck already (every_row.py)
+    if hit.get("luck"):
+        return False  # as many as random numbers of this shape could give (read_column)
     if hit["several"] or hit["named"]:
         return True
     in_log = protection.place(table) != "app" and not protection.place_is_ambiguous(table)
@@ -706,7 +715,7 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
 
 
 def _why_not_sure(v: dict, col: dict) -> str:
-    if v.get("searched"):
+    if v.get("searched") or v.get("luck"):
         return (
             f"{v['different']} of {v['same']} different numbers of this shape pass the check. Random numbers sometimes pass "
             "too, so this is no proof. Someone who knows this column should look."
@@ -1211,8 +1220,8 @@ def scan_database(
                     "values": {
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
                         | (
-                            {"searched": True, "different": v["different"], "same": v["same"]}
-                            if v.get("searched")
+                            {k: v[k] for k in ("searched", "luck", "different", "same") if k in v}
+                            if v.get("searched") or v.get("luck")
                             else {}
                         )
                         for k, v in vh.items()

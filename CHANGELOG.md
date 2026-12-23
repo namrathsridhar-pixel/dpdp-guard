@@ -64,6 +64,8 @@ so the dates below are the dates the work landed, not release dates.
 - A clinic that relies on the exemption is asked to have its limits confirmed. It is neither passed nor failed.
 
 ### Fixed
+- Two random numbers that pass a check digit in the sample were called sure in about 2 of 100 columns of tracking or order
+  numbers. The sample is now judged against luck like the search of every row, which decides when the sample cannot.
 - Requests and breaches could be opened by anyone signed in, and were not kept apart by organisation.
 - The notice to people after a breach asked for the location, which Rule 7(1) does not; the first notice to the Board had no list.
 
