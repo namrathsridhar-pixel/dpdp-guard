@@ -32,6 +32,7 @@ REQUIRED_FIELDS = (
     "confidence",
     "severity",
 )
+PROPOSED = ("WEB-INV-002", "WEB-CHD-001", "WEB-GRV-002", "WEB-NOT-015", "WEB-SEC-003")
 WEB_RULES = [
     "WEB-SEC-001",
     "WEB-SEC-002",
@@ -102,8 +103,9 @@ class _Eval:
         self.version = rulepack.load()["version"]
         self.owner = urlsplit(obs.get("start", {}).get("url", "")).hostname or ""
         self.out: dict[str, list] = {r: [] for r in WEB_RULES}
-        if "WEB-INV-002" in rulepack.load()["rules"]:  # proposed: forms asking for data that needs extra care
-            self.out["WEB-INV-002"] = []
+        for rid in PROPOSED:  # proposed checks: on once the reviewer adds them to rules.yaml (feat/more-checks)
+            if rid in rulepack.load()["rules"]:
+                self.out[rid] = []
 
     def add(
         self,
@@ -414,6 +416,7 @@ class _Eval:
         self.not013()
         self.not014()
         self.inv001()
+        self.stage_c()
         self.terms(
             "WEB-CON-009",
             said.consent_by_use,
@@ -2013,6 +2016,195 @@ class _Eval:
             applicability="inventory",
         )
 
+    def stage_c(self):
+        """Stage C of feat/more-checks: please check, or could not confirm; never Failed, never Passed."""
+        for rid, fn in (
+            ("WEB-CHD-001", self._optional_age),
+            ("WEB-GRV-002", self._one_inbox),
+            ("WEB-NOT-015", self._needs_scripts),
+            ("WEB-SEC-003", self._browser_reports),
+        ):
+            if rid in self.out:
+                fn(rid)
+
+    def _optional_age(self, rid):
+        exp = "A form that asks for age or date of birth makes the answer required"
+        asked = 0
+        for p in self.pages():
+            for f in p.get("forms", []):
+                a = f.get("age") or {}
+                if not a.get("asked"):
+                    continue
+                asked += 1
+                if not a.get("required"):
+                    self.add(
+                        rid,
+                        "Needs Review",
+                        "age_can_be_skipped",
+                        exp,
+                        f"This form asks for {a.get('how') or 'age'} but lets it be left empty. If children may use "
+                        "the service, please check how you find out a user's age before you use their data (s.9).",
+                        page=p["url"],
+                        component=f"form:{f['id']}",
+                        journey="form",
+                        confidence="Low",
+                    )
+        if not self.out[rid]:
+            said = (
+                f"Every form that asks for age makes it required ({asked} form{'s' if asked != 1 else ''}). "
+                "Whether the age is checked is for a person."
+                if asked
+                else f"No form on {len(self.pages())} inspected page(s) asks for age or date of birth."
+            )
+            self.add(rid, "Not Tested", "no_age_left_optional", exp, said, component="forms", confidence="Low")
+
+    def _one_inbox(self, rid):
+        exp = "Privacy questions and grievances have their own inbox, not the general support one"
+        support = {
+            m.group(0).lower()
+            for p in self.pages()
+            if p.get("text") and _SUPPORT_PAGE.search(p["url"] + " " + (p.get("title") or ""))
+            for m in _EMAIL.finditer(p["text"])
+        }
+        found: dict = {}
+        for n in self.notices():
+            if n["kind"] != "linked" or not n.get("text"):
+                continue
+            t = n["text"]
+            for m in _EMAIL.finditer(t):
+                if _PRIVACY_NEAR.search(t[max(0, m.start() - 250) : m.end() + 100]):
+                    found.setdefault(m.group(0).lower(), n["url"])
+        if not found:
+            self.add(
+                rid,
+                "Not Tested",
+                "no_privacy_address",
+                exp,
+                "No e-mail address for privacy questions was found in the notice. A form or a phone number cannot be "
+                "compared: a person confirms where privacy questions go.",
+                component="notice",
+                confidence="Low",
+            )
+            return
+        for addr, url in found.items():
+            local = addr.split("@")[0]
+            if _PRIVACY_INBOX.search(local):
+                continue  # its own inbox
+            generic = re.sub(r"[._+-]", "", local) in _GENERIC_INBOX
+            if not generic and addr not in support:
+                continue  # an address of its own (a person's address is never shown)
+            said = (
+                f"The notice sends privacy questions to a general inbox ({local}@…)"
+                if generic
+                else "The notice sends privacy questions to the address the contact page gives for other questions"
+            )
+            self.add(
+                rid,
+                "Needs Review",
+                "privacy_in_general_inbox",
+                exp,
+                said + ". Please check that privacy requests and grievances reach the person who must answer them, "
+                "within the time the Rules set, and are not lost among orders and support tickets.",
+                page=url,
+                component="notice",
+                journey="notice",
+                confidence="Low",
+            )
+        if not self.out[rid]:
+            self.add(
+                rid,
+                "Not Tested",
+                "privacy_has_own_inbox",
+                exp,
+                "Privacy questions have an address of their own. Whether it is answered is for a person.",
+                component="notice",
+                confidence="Low",
+            )
+
+    def _needs_scripts(self, rid):
+        exp = "The privacy notice can be read without scripts"
+        docs = [n for n in self.notices() if n["kind"] == "linked" and len(n.get("text") or "") >= 100]
+        unread = 0
+        for n in docs:
+            k, full = n.get("scriptless_chars"), len(n["text"])
+            if k is None:
+                unread += 1
+            elif k < max(min(200, full // 2), full // 4):  # most of it, or for a short notice half of it
+                self.add(
+                    rid,
+                    "Needs Review",
+                    "notice_needs_scripts",
+                    exp,
+                    f"Without scripts the notice page shows {k} characters of text, against {full} with them. People "
+                    "and tools that do not run scripts cannot read it. Please check that the notice text is in the "
+                    "page itself.",
+                    page=n["url"],
+                    component="notice",
+                    journey="notice",
+                    confidence="Low",
+                )
+        if not self.out[rid]:
+            said = (
+                f"Whether {unread} notice page{'s' if unread != 1 else ''} can be read without scripts could not be "
+                "checked."
+                if unread
+                else "The notice could be read without scripts. A person confirms it says the same."
+                if docs
+                else "No notice page was found to read without scripts."
+            )
+            self.add(rid, "Not Tested", "notice_without_scripts", exp, said, component="notice", confidence="Low")
+
+    def _browser_reports(self, rid):
+        exp = "Error reports and session replays from the browser keep personal data out"
+        tools: dict = {}
+        for p in self.pages():
+            for t in p.get("error_reporting") or ():
+                tools.setdefault(t.get("tool", "?"), (t, p["url"]))
+        hosts = [
+            h
+            for h in (self.obs.get("journeys", {}).get("before_choice", {}).get("third_party_hosts") or ())
+            if _ERROR_HOSTS.search(h)
+        ]
+        unread = []
+        for name, (t, url) in tools.items():
+            label = f"{name} {t['version']}" if t.get("version") else name
+            why = None
+            if not t.get("read"):
+                unread.append(name)
+            elif name == "Sentry" and t.get("send_default_pii"):
+                why = "sends default personal data (IP address, cookies, user details) with each report"
+            elif name == "Sentry" and t.get("replay_unmasked"):
+                why = "records session replays with text, inputs or media unmasked"
+            elif name == "Datadog RUM" and t.get("privacy") == "allow":
+                why = "records everything on screen in session replays (privacy level 'allow')"
+            if why:
+                self.add(
+                    rid,
+                    "Needs Review",
+                    "browser_reports_carry_personal_data",
+                    exp,
+                    f"{label} on this site {why}. Please check what it sends and to which country, and mask it "
+                    "before it leaves the browser.",
+                    page=url,
+                    component="scripts",
+                    journey="before_choice",
+                    confidence="Low",
+                )
+        if self.out[rid]:
+            return
+        if unread or (hosts and not tools):
+            what = (
+                ", ".join(unread)
+                if unread
+                else "an error-reporting service (" + ", ".join(sorted(set(hosts))[:3]) + ")"
+            )
+            said = f"The settings of {what} could not be read on the page, so what it sends could not be checked."
+        elif tools:
+            said = ", ".join(tools) + " keeps personal data out by its settings. A person confirms what it sends."
+        else:
+            said = "No error reporting from the browser was seen."
+        self.add(rid, "Not Tested", "browser_reports", exp, said, component="scripts", confidence="Low")
+
     def inv001(self):
         rid = "WEB-INV-001"
         care = _care_types()
@@ -2064,6 +2256,21 @@ class _Eval:
                 component="forms",
                 applicability="inventory",
             )
+
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# A shared inbox: the same words are used for orders, support and everything else
+_GENERIC_INBOX = {
+    *("support", "help", "helpdesk", "care", "customercare", "customerservice", "customersupport", "cs", "info"),
+    *("contact", "contactus", "hello", "service", "services", "feedback", "admin", "enquiry", "enquiries", "query"),
+    *("queries", "sales", "team", "mail", "office", "connect", "wecare", "hi"),
+}
+_PRIVACY_NEAR = re.compile(
+    r"privacy|grievance|data protection|\bdpo\b|data principal|personal data|शिकायत|गोपनीयता", re.I
+)
+_PRIVACY_INBOX = re.compile(r"privacy|dpo|grievance|data.?protection|legal|compliance|nodal|rights", re.I)
+_SUPPORT_PAGE = re.compile(r"contact|support|help|faq|customer|care", re.I)
+_ERROR_HOSTS = re.compile(r"sentry\.io|sentry-cdn|datadoghq|browser-intake|lr-ingest|logrocket|bugsnag|rollbar", re.I)
 
 
 def _care_types() -> dict:

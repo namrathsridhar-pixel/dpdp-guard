@@ -20,7 +20,7 @@ from .. import rulepack
 from ..masking import mask_text, mask_value
 from ..points import digest
 from ..validators import in_code_line
-from . import syntax
+from . import code_more, syntax
 
 SRC_EXT = {
     ".py",
@@ -46,6 +46,8 @@ SRC_EXT = {
     ".yaml",
     ".properties",
     ".tf",
+    ".tfvars",
+    ".hcl",
     ".json",
     ".xml",
     ".gradle",
@@ -70,6 +72,7 @@ SKIP_DIRS = {
 }
 # Data and text files: searched for identifiers as text (stage A1, row 9). Source code is also parsed up to MAX_PARSE.
 DATA_EXT = {".csv", ".tsv", ".txt", ".html", ".htm", ".ipynb", ".sh", ".bash", ".ndjson", ".jsonl", ".log"}
+DATA_EXT |= code_more.TEMPLATE_EXT  # message templates (Handlebars, Jinja, MJML ...): read as text (stage C)
 # Files of the organisation's own that the scan cannot read: they can hold personal data, so they block a pass
 UNREADABLE_EXT = {
     ".xlsx", ".xls", ".xlsm", ".ods", ".docx", ".doc", ".pdf", ".sqlite", ".sqlite3", ".db", ".parquet", ".avro",
@@ -1963,6 +1966,10 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             },
             confidence="Possible",
         )
+    if not sample:  # message templates, cloud files, error reports from the browser (stage C)
+        stage_c = code_more.facts(rel, lines, suffix, is_code, clf.classify)
+        if stage_c:
+            out["stage_c"] = stage_c
     out.update(
         rel=rel,
         sample=sample,
@@ -2069,7 +2076,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
-    pf["access_mw"], pf["viewsets"] = [], []
+    pf["access_mw"], pf["viewsets"], pf["stage_c"] = [], [], []
     sentry_hits: list = []
 
     not_read: list = []  # files of the organisation's own that could not be read (too big, or a format not read)
@@ -2129,6 +2136,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             framework_at = framework_at or res["framework_at"]
             flows += res["flows"]
             sentry_hits += res.get("sentry", [])
+            if res.get("stage_c"):
+                pf["stage_c"].append((rel, res["stage_c"]))
             got = res.get("proofs") or {}
             for k in ("functions", "protections", "schemas", "routes"):
                 pf[k] += [{**x, "file": rel} for x in got.get(k, ())]
@@ -2312,7 +2321,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             add(rule, {"file": "(codebase)", "snippet": msg})
 
     proven = _control_proofs(pf, {c for c in inventory if meta[c].get("sensitive")}, _file_rules()[1].classify)
-    asked = {rid: x for rid, x in _more_code_checks(pf).items() if rid in rp["rules"]}  # proposed checks (stage B)
+    asked = {**_more_code_checks(pf), **code_more.decide(pf["stage_c"])}  # proposed checks (stages B and C)
+    asked = {rid: x for rid, x in asked.items() if rid in rp["rules"]}
     for rid, x in asked.items():
         for ev in x["hits"]:
             add(rid, ev, confidence="Possible")
