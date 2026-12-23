@@ -106,6 +106,7 @@ def test_the_scan_keeps_the_structure(shop):
         "key": ["id"],
         "links": [{"column": "customer_id", "to": "customers", "how": "declared"}],
         "steps": 1,
+        "about": "BEHAVIOUR",
     }
     assert s["shipments"]["links"] == [{"column": "order_id", "to": "orders", "how": "name"}]
     assert {t: x["steps"] for t, x in s.items()} == {

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import re
 
+from .. import categories
+
 HOW = {
     "declared": "a key in the database",
     "name": "found by its name",
@@ -41,12 +43,16 @@ def plain_type(ty: str) -> str:
 
 
 def describe(edges: dict, declared: dict, matched: dict, keys: dict, tables: dict) -> dict:
-    """{table: {"key": [columns], "links": [{"column", "to", "how"}], "steps": to a person or None}}.
+    """{table: {"key": [columns], "links": [{"column", "to", "how"}], "steps": to a person or None, "about": the category
+    that the table's own name shows, for tables about people}}.
 
     edges: linkage.edges(...); declared: {(table, column): parent} from the database's own keys; matched: links found
     by their values; tables: linkage.account(...)["tables"]."""
     name = lambda k: ".".join(filter(None, k))  # noqa: E731
     out = {name(k): {"key": list(keys.get(k) or []), "links": [], "steps": t["about"]} for k, t in tables.items()}
+    for k, t in tables.items():
+        if t["about"] is not None and (about := categories.of_table(k[1])):
+            out[name(k)]["about"] = about
     for k in tables:
         links = {
             c: (parent, "declared" if (k, c) in declared else "name") for c, (parent, _) in edges.get(k, {}).items()

@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from collections import Counter, deque
 
+from .. import categories
 from .repo import split_ident
 
 MAX_HOPS = 3
@@ -321,6 +322,7 @@ def account(
     answers: list | None = None,
     has_values: bool = True,
     matched: dict | None = None,
+    notes: dict | None = None,
 ) -> dict:
     """Every column of every table with a state and a reason (file 16, C1). Names only, never a value.
 
@@ -328,7 +330,8 @@ def account(
     category by name}; found: {key: {column: what the sample showed}} (hits, profile, facts); unread: {key: why the
     table's values were not read}; answers: earlier answers of a person (table or column), reused while the column has
     not changed; has_values: False in Quick mode (schema only);
-    matched: links found by matching values (value_links.find)."""
+    matched: links found by matching values (value_links.find); notes: {(key, column): what the database itself says about
+    the column}: read for the category, never kept."""
     answers = answers or []
     matched = matched or {"links": {}, "mentions": {}, "hints": {}}
     if matched["links"]:
@@ -538,6 +541,7 @@ def account(
                     "state": state,
                     "reason": reason,
                     "type": kind if state in (STATE_PROVEN, STATE_LIKELY) else None,
+                    **_category(c, kind if state in (STATE_PROVEN, STATE_LIKELY) else None, notes or {}, key, state),
                     "link": link_text if state in PERSONAL_STATES else None,
                     "question": question,
                     "data_type": ty,
@@ -593,6 +597,14 @@ def account(
             for k, v in info.items()
         },
     }
+
+
+def _category(column: str, kind, notes: dict, key, state: str) -> dict:
+    """What a column about a person is about (categories.py). A label only: no check goes by it."""
+    if state not in PERSONAL_STATES:
+        return {}
+    found, by = categories.of_column(column, kind, str(notes.get((key, column)) or "")[:300])
+    return {"category": found, "category_by": by} if found else {}
 
 
 def _match_words(m: dict) -> str:

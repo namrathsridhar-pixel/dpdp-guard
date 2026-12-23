@@ -53,7 +53,7 @@ categories:
 ignore: [pan_zoom, panel, pandas, company, expand, span, japan, timespan, page, pagination, paginate, usage, image, manage, message, passage, language, stage, storage, package, average, percentage, rotate, email_template, template, cities_list, mobile_layout, is_mobile, mobile_view, address_bar]
 # Runs of words that mean something else wherever they appear: a company's income statement, a job's salary range,
 # "good faith", a weather depression. They cancel the whole name.
-ignore_runs: [good_faith, bad_faith, salary_structure, salary_component, salary_head, salary_range, pay_range, income_statement,
+ignore_runs: [device_fingerprint, dev_fingerprint, browser_fingerprint, canvas_fingerprint, good_faith, bad_faith, salary_structure, salary_component, salary_head, salary_range, pay_range, income_statement,
   income_account, income_ledger, operating_income, other_income, income_tax_rate, income_tax_section, income_tax_slab,
   tropical_depression, soil_fertility, religious_holiday, religious_holidays, religious_festival, religious_festivals,
   salary_budget, salary_forecast, payroll_budget]

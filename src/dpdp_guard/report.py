@@ -997,8 +997,13 @@ def coverage_box(report: dict) -> list[dict]:
             out.append(
                 (
                     "Rare numbers",
-                    f"every row of {n_t:,} table{'s' if n_t != 1 else ''} was searched for Aadhaar, PAN, card, UPI and ABHA numbers"
-                    + (f"; {left:,} not, because of size or time" if left else ""),
+                    f"every row of {n_t:,} table{'s' if n_t != 1 else ''} was searched for Aadhaar, PAN, card, UPI and ABHA numbers, and for passport, voter ID, licence and "
+                    "bank numbers that a word names"
+                    + (
+                        f"; {left:,} not, or not to the end, because of size, time or too many look-alikes"
+                        if left
+                        else ""
+                    ),
                     "part" if left else "yes",
                 )
             )

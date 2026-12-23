@@ -1,0 +1,372 @@
+# Sixteen categories of personal data. Every column about a person gets one, also when its exact type is not known.
+#
+# A category is a label for people: it says what a column is about, helps to find data that needs care, and never passes
+# or fails a check. Checks go by the exact type and its proof (protection.yaml). s.2(t) knows no categories: any data
+# about an identifiable individual is personal data.
+#
+# How a name is read (categories.py): the words of the column, longest run first. "strong" words beat the general heads
+# (a hiv_status is health, not a status), "heads" count only as the last word and beat ordinary "words" (an order_status is
+# about the record), "last" words win over everything when they stand last (a diagnosis_note is a note), and "weak" words
+# count only when nothing else does. A short form without vowels or with a typing error is compared by its consonants
+# (srch, eml, religon). "tables" say what a whole table is about; they never speak for a single column.
+short:   # short forms, written out before the words are compared
+  acct: account
+  acc: account
+  addr: address
+  adr: address
+  amt: amount
+  appl: application
+  appln: application
+  app: application
+  attd: attendance
+  bal: balance
+  bnk: bank
+  cat: category
+  cert: certificate
+  cmnt: comment
+  cmt: comment
+  cntry: country
+  cntct: contact
+  cont: contact
+  crt: created
+  cust: customer
+  dept: department
+  desc: description
+  desg: designation
+  desig: designation
+  disb: disability
+  dist: district
+  doc: document
+  dt: date
+  dte: date
+  edu: education
+  emp: employee
+  enrl: enrolment
+  enrol: enrolment
+  enroll: enrolment
+  enrollment: enrolment
+  exp: experience
+  fam: family
+  flg: flag
+  hosp: hospital
+  idf: identifier
+  ins: insurance
+  jng: joining
+  lang: language
+  lic: licence
+  license: licence
+  loc: location
+  mem: member
+  mob: mobile
+  mrtl: marital
+  msg: message
+  nat: nationality
+  nbr: number
+  nm: name
+  "no": number
+  num: number
+  occ: occupation
+  pct: percent
+  perc: percent
+  pmt: payment
+  pol: policy
+  pref: preference
+  prof: profession
+  pymt: payment
+  qual: qualification
+  ref: reference
+  regd: registered
+  regn: registration
+  rel: relation
+  rmk: remark
+  rmks: remarks
+  sal: salary
+  sch: school
+  stat: status
+  sts: status
+  stu: student
+  stud: student
+  tel: telephone
+  tkt: ticket
+  tot: total
+  trans: transaction
+  txn: transaction
+  trt: treatment
+  upd: updated
+  updt: updated
+  usr: user
+  vill: village
+  yr: year
+  annl: annual
+  appt: appointment
+  apt: apartment
+  bg: background
+  bkg: booking
+  bld: blood
+  cnt: count
+  dvc: device
+  dx: diagnosis
+  fav: favourite
+  freq: frequency
+  govt: government
+  grp: group
+  hh: household
+  hist: history
+  hrs: hours
+  ht: height
+  inst: institute
+  lbl: label
+  lvl: level
+  mgr: manager
+  mth: month
+  mthly: monthly
+  nmnee: nominee
+  org: organisation
+  pcc: police
+  pd: paid
+  perf: performance
+  ph: phone
+  pic: photo
+  pincd: pincode
+  prev: previous
+  preg: pregnancy
+  prob: probability
+  quali: qualification
+  wkly: weekly
+  avg: average
+  img: image
+  sign: signature
+  pswd: password
+  pt: patient
+  purch: purchase
+  pwd: password
+  qty: quantity
+  rcpt: receipt
+  reg: registration
+  req: request
+  resp: response
+  rlgn: religion
+  rltn: relation
+  scr: score
+  sess: session
+  svc: service
+  temp: temperature
+  tkn: token
+  trxn: transaction
+  univ: university
+  veh: vehicle
+  wa: whatsapp
+  wt: weight
+  addrs: address
+# People: "rider_code" and "member no." are numbers that belong to one person.
+people: [customer, client, member, membership, patient, student, pupil, learner, employee, staff, worker, driver, rider, partner, agent, user, person, applicant, candidate,
+  beneficiary, citizen, resident, voter, holder, subscriber, consumer, passenger, guest, visitor, tenant, owner, donor, volunteer, teacher, doctor, nurse, vendor_contact, borrower, insured,
+  claimant, nominee, dependent, guardian, parent, child, household, family, loyalty, roll, admission, enrolment, registration, policy, folio, grahak, sadasya, karmachari, chhatra, rogi, labharthi]
+categories:
+  - key: PERSONAL_DETAILS
+    label: Personal and family details
+    group: Person
+    holds: Name, age, gender, language, family
+    types: [NAME, DOB, GENDER, CHILD]
+    strong: []
+    runs: [marital status, date of birth, birth date, birth year, birth month, birth place, place of birth, father name, mother name, age group, age band, age range, mother tongue,
+      first language, native language, preferred language, preferred name, legal name, family size, family members, household size, household members,
+      head of family, head of household, next of kin, number of children, children count, number of dependents, dependent count,
+      emergency contact name, date of marriage, marriage date, anniversary date, wedding date, relationship status, relation with member,
+      relation to head, relation type, nominee relation, name title, sex at birth, is married, is minor, is adult, senior citizen]
+    words: [salutation, honorific, nickname, alias, initials, surname, forename, naam, gender, sex, age, birth, born, dob, birthday, birthplace,
+      nationality, citizenship, citizen, tongue, language, bhasha, marital, married, marriage, vivah, wedding, anniversary, spouse, husband, wife, pati, patni,
+      father, mother, pita, mata, parent, parents, son, daughter, child, children, sibling, brother, brothers, sister, sisters, bro, bros, sis, guardian, relation, relationship, kin, family,
+      parivar, household, dependent, dependents, dependant, dependants, nominee, heir, widow, widowed, divorced, orphan, minor, adult, pronoun, pronouns]
+    weak: [name, title]
+    tables: [family, families, dependents, dependants, nominees, nominee, guardians, parents, children, relatives, household, households]
+  - key: ID_NUMBERS
+    label: ID and reference numbers
+    group: Person
+    holds: Government IDs, customer and roll numbers
+    types: [AADHAAR, PAN, PASSPORT, VOTER_ID, DRIVING_LICENSE, GOV_ID, ISSUED_ID]
+    strong: [aadhaar, aadhar, adhar, uidai, passport, epic, uan, pran, uhid, mrn, abha, udid, apaar, eshram, samagra, ssn, nric]
+    runs: [pan number, pan card, voter number, voter id, voter card, ration card, ration number, job card, driving licence, licence number, labour card,
+      health id, id number, id card, identity number, identity card, identity proof, id proof, id type, government id, national id, tax id, kyc number, ckyc number,
+      customer number, customer code, customer id, client id, client code, client number, member number, member id, member code, membership number, membership id,
+      patient number, patient id, patient code, student number, student id, student code, roll number, roll id, admission number, enrolment number, enrolment id,
+      registration number, registration id, employee number, employee id, employee code, staff id, staff code, staff number, worker id, worker code, driver id,
+      driver code, partner code, rider id, agent code, user id, user number, user code, person id, person number, applicant id, applicant number, application number,
+      application id, beneficiary id, beneficiary code, beneficiary number, citizen id, resident id, voter number, holder id, subscriber id, subscriber number,
+      consumer number, consumer id, connection number, policy number, policy id, claim number, file number, folio number, profile id, profile code, candidate id,
+      candidate number, candidate code, hall ticket, seat number, exam number, library card, loyalty number, loyalty id, loyalty card, frequent flyer, pf number,
+      esi number, esic number, provident fund number, family id, household id, card holder number, badge number, token of identity, unique id, external id,
+      parivar pehchan, sadasya kramank, grahak kramank, reference number, reference id, crm id, account holder id]
+    words: [identifier, kramank, sankhya, folio, badge]
+    weak: [uid, reference, pan]
+    tables: [identities, identity, kyc]
+  - key: CONTACT
+    label: Contact
+    group: Person
+    holds: Phone, e-mail, social handles
+    types: [PHONE, EMAIL]
+    strong: []
+    runs: [contact number, contact person, contact details, contact info, emergency contact, emergency number, alternate contact, alternate number, primary contact,
+      secondary contact, home phone, work phone, social handle, twitter handle, instagram handle, facebook id, linkedin url, linkedin profile, telegram id, skype id]
+    words: [mobile, phone, telephone, cell, landline, msisdn, whatsapp, email, mail, fax, telegram, skype, facebook, instagram, twitter, linkedin, doorbhash,
+      pager, extension, handle, social]
+    weak: [contact]
+    tables: [contacts, contact, phonebook]
+  - key: LOCATION
+    label: Address and location
+    group: Person
+    holds: Address, places, travel route
+    types: [ADDRESS, LOCATION]
+    strong: []
+    runs: [pin code, postal code, zip code, house number, flat number, door number, plot number, room number, ward number, bed number, block name, tower name, unit number, police station,
+      polling station, polling booth, native place, home town, pickup point, pickup stop, pickup time zone, drop point, drop location, drop stop, bus stop, bus route,
+      boarding point, travel route, last seen location, work location, work site, permanent address, current address, delivery address, billing address, cell tower,
+      hostel room, from city, to city, from place, to place, from station, to station, time zone]
+    words: [address, street, road, lane, locality, landmark, area, sector, colony, nagar, mohalla, village, gaon, gram, panchayat, taluk, taluka, tehsil, mandal,
+      hobli, block, district, zila, jila, city, town, state, province, region, country, pincode, zipcode, zip, postcode, pin, latitude, longitude, lat, lng, lon, geo, geohash, gps,
+      coordinates, location, place, locale, residence, residential, domicile, hometown, native, route, itinerary, destination, origin, pickup, dropoff, trip, journey,
+      travel, checkin, checkout, hotel, hostel, ward, floor, flat, wing, tower, building, premises, pata, sthan, whereabouts, movement, altitude]
+    weak: []
+    tables: [addresses, address, locations, trips, trip, rides, journeys, itineraries, travel, routes, gps, movements]
+  - key: MONEY
+    label: Money and property
+    group: Sensitive
+    holds: Bank, salary, payments, loans, property
+    types: [BANK, CARD, UPI, INCOME]
+    strong: [salary, ctc, vetan, income, wage, wages, loan, debt, overdue, arrears, bankruptcy, mortgage, emi]
+    runs: [own house, house owned, house owner, home owner, own vehicle, bank name, bank branch, account number, account type, account holder, account balance, ifsc code, upi id, card number, card type, card network, credit limit, sum insured, sum assured,
+      premium amount, premium due, tax paid, tax amount, tds amount, take home, net pay, gross pay, basic pay, pay grade, pay scale, pay band, pay slip, over time pay, amount paid, amount due,
+      payment mode, payment method, payment status, payment date, due amount, due date, wallet balance, land area, land holding, property value, property type, net worth, asset value, order value, order amount,
+      billing amount, refund amount, claim amount, settlement amount, subsidy amount, pension amount, scholarship amount, fee paid, fees paid, fee amount, fee due, fee status, rent amount, monthly rent, vehicle value, tax regime]
+    words: [bank, account, ifsc, micr, iban, upi, vpa, card, cardholder, payment, paid, pay, payout, payable, payroll, payslip, amount, balance, price, cost, fee, fees, charge, charges, fine,
+      penalty, bonus, incentive, commission, allowance, deduction, reimbursement, tax, tds, gst, epf, pf, gratuity, pension, stipend, rent, deposit, credit, debit, wallet,
+      transaction, transfer, refund, settlement, invoice, bill, billing, due, dues, outstanding, principal, interest, instalment, installment, tenure, premium, insured, assured, coverage,
+      asset, assets, vehicle, vehicles, property, land, ownership, owned, investment, investments, sip, dividend, shares, cheque, cash, money, financial, finance, earnings, earning, earn, earned, expense, expenses, discount, cashback, tip, tips, maintenance, currency, collateral, repayment, disbursed, disbursement]
+    weak: [total, value]
+    tables: [payments, payment, transactions, transaction, loans, loan, emi, invoices, bills, payroll, salaries, salary, payslips, refunds, wallets, wallet, deposits, premiums, repayments, expenses, dues, fees, accounts, ledger, payouts, settlements, investments, cards]
+  - key: HEALTH
+    label: Health
+    group: Sensitive
+    care: true
+    holds: Illness, treatment, tests, disability
+    types: [HEALTH, PREGNANCY, MENTAL_HEALTH]
+    strong: [diagnosis, diagnoses, disease, illness, sickness, ailment, symptom, symptoms, bimari, rog, hiv, aids, cancer, diabetes, diabetic, bp, hypertension, asthma, tb, tuberculosis, epilepsy, thyroid, covid,
+      treatment, therapy, medicine, medicines, medication, medications, drug, dose, dosage, prescription, prescribed, prescriptions, rx, dawa, surgery, surgical, implant, allergy, allergies, allergic,
+      disability, viklang, divyang, handicap, handicapped, impairment, vaccination, vaccine, vaccinated, immunisation, immunization, teeka, pregnancy, pregnant, antenatal, menstrual, gestation,
+      clinical, medical, patient, doctor, physician, nurse, icd, pathology, radiology, xray, mri, biopsy, haemoglobin, hemoglobin, glucose, sugar, cholesterol, creatinine, pulse, spo2, oxygen, triage,
+      psychiatric, psychological, counselling, counseling, depression, anxiety, addiction, alcohol, smoker, smoking, tobacco, injury, wound, icu, opd, ipd, rehab, genetic, genome, dna, embryo, gamete, sperm, oocyte, surrogacy, surrogate, organ, chronic, comorbidity, comorbidities, health, swasthya, ailments, dietary, diet, ivf, mortality, bmi]
+    runs: [body temperature, blood donor, egg donor, organ donor, donor type, discharge summary, discharge date, medical fitness, fitness certificate, ct scan, mri scan, body scan, brain scan, bone scan, scan report, ultra sound, chief complaint, presenting complaint, family history, past history, blood group, blood type, blood pressure, blood sugar, heart rate, lab result, lab test, lab report, test result, test report, test name, sick leave, medical leave, maternity leave, medical condition, medical history, health condition, cause of death, special needs, wheel chair, sleep hours, step count, heart beat]
+    words: [lab, vitals, hospital, clinic, care, caregiver]
+    weak: []
+    tables: [patients, patient, clinic, clinics, hospital, prescriptions, prescription, diagnoses, diagnosis, vaccinations, vaccination, immunisation, labs, lab, treatments, treatment, admissions_ipd, opd, ipd, medical, health, hiv, dialysis, surgery, surgeries, therapy, counselling, allergies, symptoms, vitals, pharmacy, maternity, antenatal, disability]
+  - key: BODY
+    label: Body and biometrics
+    group: Sensitive
+    care: true
+    holds: Fingerprint, face, voice, photo, height
+    types: [BIOMETRIC]
+    strong: [fingerprint, thumbprint, thumb, biometric, biometrics, iris, retina, faceprint, voiceprint, palm, signature, hastakshar, selfie, liveness]
+    runs: [bio template, eye col, hair col, body weight, face template, face image, face id, face match, finger print, profile photo, profile picture, profile image, profile pic, passport photo, id photo, user photo, member photo, student photo, employee photo, photo url, photo path, eye colour, eye color, hair colour, hair color, skin tone, skin colour, identification mark, body type, shoe size, shirt size, chest size]
+    words: [face, photo, photograph, picture, pic, avatar, portrait, height, weight, complexion, tattoo, scar, mole, voice, gait, waist, build, physique]
+    weak: [image, img]
+    tables: [biometrics, biometric, photos, faces, fingerprints]
+  - key: BACKGROUND
+    label: Community and beliefs
+    group: Sensitive
+    care: true
+    holds: Caste, religion, politics, orientation
+    types: [CASTE, RELIGION]
+    strong: [caste, jati, jaati, subcaste, tribe, tribal, gotra, gothra, obc, religion, religious, dharm, dharma, faith, sect, denomination, mazhab, ethnicity, ethnic, race, racial, political, politics, ideology,
+      union, orientation, sexuality, sexual, lgbt, lgbtq, transgender, belief, beliefs, nakshatra, manglik, horoscope, kundali, kundli, minority, creamy, clan]
+    runs: [social category, reservation category, reservation group, category certificate, community certificate, party member, union member, trade union, star sign, moon sign, sub community]
+    words: [community, samaj, samuday, reservation, quota, party, worship, vegetarian]
+    weak: []
+    tables: [castes, religions]
+  - key: WORK_EDUCATION
+    label: Education and work
+    group: Life
+    holds: School, marks, employer, job, attendance
+    types: []
+    strong: []
+    runs: [login hours, logged hours, date of joining, joining date, date of leaving, leaving date, leaving reason, exit date, exit reason, relieving date, retirement date, probation end, notice period, work experience, years of experience, total experience, previous employer, current employer, company name, employment type, employment status, employee type, employee grade, job title, job role, job type, job profile, reporting manager, office location,
+      shift start, shift end, shift name, shift type, clock in, clock out, punch in, punch out, in time, out time, hours worked, working hours, over time, leave balance, leave type, leave reason, leave from, leave to, leave days, days present, days absent, class section, class teacher, school name, college name, university name, course name, course code, course id, subject name, exam date, exam name, exam score, test score, total marks, marks obtained, passing year, year of passing, graduation year, admission date, academic year, batch year, roll call, learning style, training completed, skill level, skill set]
+    words: [school, college, university, institute, institution, vidyalaya, class, standard, grade, grades, section, semester, term, course, subject, stream, degree, diploma, qualification, qualifications, education, shiksha, educational, academic, marks, ank, cgpa, gpa, percentile,
+      exam, examination, quiz, assignment, homework, syllabus, tutor, teacher, faculty, attendance, upasthiti, present, absent, absence, leave, leaves, employer, employment, occupation, profession, professional, vyavsay, job, naukri, designation, role, department, speciality, specialty, specialisation, specialization, division, team, manager, supervisor, shift, roster, duty, overtime, timesheet,
+      joining, joined, resignation, resigned, retired, retirement, probation, appraisal, promotion, experience, skill, skills, training, certification, resume, cv, internship, apprentice, trade, career, work, worked, working, worker, hours, batch]
+    weak: [company, organisation, organization]
+    tables: [attendance, marks, results, exams, exam, enrolments, enrollments, enrolment, admissions, courses_taken, employment, education, qualifications, experience, timesheets, timesheet, shifts, shift, leaves, leave, appraisals, students, student, employees, employee, trainings, certifications, grades, assignments, submissions, staff]
+  - key: LEGAL
+    label: Government, legal and privacy choices
+    group: Life
+    care: true
+    holds: Benefits, court cases, visa, consent
+    types: []
+    first: [consent, consents, consented]
+    strong: [court, fir, permission, pcc, offence, offense, crime, criminal, conviction, convicted, arrest, arrested, bail, police, jail, prison, litigation, lawsuit, petition, verdict, visa, immigration, refugee, asylum, sehmati, grievance, shikayat, complaint, whistleblower, erasure, withdrawal, nda, subsidy, entitlement, bpl, apl, antyodaya, scholarship, harassment, disciplinary, suspension, misconduct, violation, custody, probate, affidavit]
+    runs: [background case, background verification, location permission, location perm, camera permission, police clearance, character certificate, ration category, card category type, scheme name, scheme code, scheme id, benefit type, benefit status, benefit id, legal case, case number, case type, case status, court date, background check, police verification, opt in, opt out, opted in, opted out, privacy setting, privacy settings, privacy level, data sharing, marketing opt, do not disturb, terms accepted, terms version, notice version, right to information, legal heir, legal status, poverty line, beneficiary type, beneficiary category, beneficiary status]
+    words: [scheme, yojana, benefit, benefits, labh, eligibility, eligible, entitled, welfare, legal, lawyer, advocate, judgment, judgement, hearing, dispute, nomination, voter, gdpr, privacy, dnd, unsubscribe, unsubscribed, authorisation, compliance, blacklist, blacklisted, penalised, warrant]
+    weak: []
+    tables: [consents, consent, grievances, grievance, complaints, complaint, court_cases, cases, beneficiaries, schemes_availed, entitlements, offences, violations, disputes]
+  - key: BEHAVIOUR
+    label: Behaviour and preferences
+    group: Life
+    holds: Purchases, clicks, likes, interests
+    types: []
+    strong: []
+    runs: [profiles seen, profiles viewed, last purchase, first purchase, order count, order total, total orders, purchase history, purchase count, viewed product, viewed products, last viewed, search term, search query, search text, search keyword, page views, page viewed, time spent, watch time, watch history, play count, favourite item, favorite item, seat preference, meal preference, meal choice, food preference, room preference, partner preference, contact preference, communication preference, notification preference, points earned, points balance, points redeemed, reward points, loyalty points, loyalty tier, data usage, data used, call duration, calls made, calls count, units consumed, meter reading, referral code, referred by, referral source, product name, product id, item name, item id, item code, sku code, coupon code, promo code, no of visits, visit count, last visit, visit date, visit time, visit purpose, purpose of visit, usage count, utm source, utm campaign, utm medium]
+    words: [order, orders, ordered, purchase, purchases, purchased, bought, cart, basket, wishlist, favourite, favorite, favourites, favorites, liked, likes, dislike, like, viewed, view, views, watched, watch, clicked, click, clicks, search, searched, searches, query, browse, browsing, interests, hobby, hobbies, shauk, preference, preferences, prefers, preferred, pasand, choice, choices, chosen, lifestyle, habit, habits, usage, consumption, consumed, activity, activities, event, events, interaction, interactions, engagement, visit, visits, visited, visitor, subscription, subscribed, newsletter, campaign, referral, coupon, voucher, reward, rewards, loyalty, points, streak, played, listened, download, downloads, shared, follow, follows, following, followers, swipe, match, matches, booking, booked, sku, product, item, quantity, qty, meal, menu, genre, sport, sports, pet, pets, donation, donated, participation, participated, attended, channel, plan, package, tariff, recharge, calls]
+    weak: [purpose, frequency]
+    tables: [orders, order, order_items, cart, carts, wishlist, wishlists, clicks, clickstream, searches, views, page_views, watch_history, events, activity, activities, interests, preferences, subscriptions, bookings, booking, purchases, visits, likes, followers, usage, recharges, donations, rewards, loyalty, redemptions, participation]
+  - key: MESSAGES
+    label: Messages and files
+    group: Life
+    holds: Notes, chats, recordings, documents
+    types: []
+    last: [note, notes, remark, remarks, comment, comments, message, messages, transcript, recording, attachment, attachments, narrative, feedback]
+    strong: []
+    runs: [call rec, call recording, recording url, call audio, voice note, voice mail, chat text, chat message, message text, message body, email body, body text, mail body, email subject, email text, document url, document path, document type, document name, doc type, file name, file path, file url, file type, attachment url, review text, feedback text, comment text, about me, additional info, additional information, other details, special instructions, delivery instructions, delivery note, visit notes, doctor notes, case notes, internal notes, ai prompt, prompt text, survey answer, free text]
+    words: [note, notes, remark, remarks, tippani, comment, comments, message, messages, sandesh, sms, chat, conversation, transcript, recording, recordings, audio, video, media, letter, essay, text, content, description, vivaran, details, narrative, narration, feedback, review, reviews, testimonial, bio, biography, about, summary, story, reason, answer, answers, response, reply, question, suggestion, statement, instruction, instructions, attachment, attachments, document, documents, upload, uploads, file, files, pdf, proof, certificate, caption, prompt, survey, observation, observations, minutes, memo]
+    weak: [info, information, data, payload, json]
+    tables: [messages, message, chats, chat, comments, notes, note, feedback, reviews, tickets, support_tickets, emails, sms, calls, recordings, documents, attachments, uploads, posts, surveys, testimonials, conversations, notifications]
+  - key: ONLINE
+    label: Online accounts and devices
+    group: Technical
+    holds: Login name, device, IP address, cookies
+    types: [DEVICE_ID]
+    strong: [ip, ipv4, ipv6, imei, imsi, mac, cookie, cookies, useragent, gaid, idfa, adid]
+    runs: [device fingerprint, browser fingerprint, dev fingerprint, dev id, push id, user name, login name, login id, screen name, display name, user agent, device id, device type, device model, device name, device os, device info, os version, os name, app version, application version, browser name, browser version, session id, session start, session end, push token, fcm token, advertising id, ad id, cookie id, client ip, last ip, login ip, sim number, sim serial, referrer url, referer url, landing page, profile url, google id, apple id, last login, last active, last seen, login time, login count, login at, logout time, logout at, screen size, network type, operating system]
+    words: [username, login, logins, logout, signin, device, devices, handset, browser, session, sessions, os, platform, screen, referrer, referer, homepage, online, sim, wifi, bluetooth, router, host, hostname, oauth, sso]
+    weak: [url, website, uuid, link]
+    tables: [logins, login, sessions, session, devices, device, cookies, user_agents, login_history, access_logs]
+  - key: SECRETS
+    label: Passwords and sign-in secrets
+    group: Technical
+    care: true
+    holds: Password, PIN, one-time code, token
+    types: [CREDENTIAL]
+    strong: [password, passwd, pwd, passcode, passphrase, otp, mpin, tpin, cvv, cvc, secret, salt, totp, mfa, credential, credentials]
+    runs: [password hash, pass word, pin hash, pin number, login pin, card pin, upi pin, secret question, security question, security answer, secret answer, access token, refresh token, auth token, api key, private key, reset token, verification code, session token, remember token, access key, backup code, two factor]
+    words: [token, apikey, hash]
+    weak: []
+    tables: [passwords, credentials, otps, otp, tokens]
+  - key: SCORES
+    label: Scores and predictions
+    group: Technical
+    holds: Credit score, risk, rating of a person
+    types: []
+    last: [score, scores, rating, ratings, risk, rank, ranking, prediction, probability, likelihood, propensity, segment]
+    strong: [cibil, creditworthiness, churn, propensity, underwriting]
+    runs: [match percent, match percentage, how likely, credit score, credit rating, bureau score, risk score, risk level, risk category, risk rating, risk band, risk flag, risk profile, risk class, fraud score, fraud flag, fraud risk, trust score, trust level, performance rating, performance score, manager rating, appraisal rating, appraisal score, driver rating, rider rating, customer rating, partner rating, match score, compatibility score, health score, lead score, engagement score, aptitude score, personality type, personality score, customer segment, customer category, customer value, customer class, lifetime value, dropout risk, default risk, predicted income, predicted churn, ai score, model score, loyalty score, sentiment score, behaviour score, behavior score, conduct rating, quality score, acceptance rate, cancellation rate, on time rate, completion rate]
+    words: [star, stars, score, scores, scoring, rating, ratings, rank, ranking, risk, risky, segment, segmentation, cluster, persona, predicted, prediction, forecast, probability, likelihood, likely, confidence, sentiment, tier, assessment, evaluation, recommendation, inferred, potential, suitability]
+    weak: []
+    tables: [scores, risk_scores, ratings, predictions, segments, credit_scores, assessments, evaluations]
+  - key: RECORD_HISTORY
+    label: Service and record history
+    group: Technical
+    holds: Dates, status, who changed the record
+    types: []
+    strong: []
+    heads: [status, stage, step, sthiti, at, "on", by, date, tarikh, dinank, time, datetime, timestamp, ts, created, updated, modified, changed, deleted, inserted, verified, approved, rejected, submitted, processed, completed, cancelled, canceled, closed, opened, activated, deactivated, suspended, expired, expiry, expires, valid, validity, renewal, renewed, active, inactive, enabled, disabled, locked, archived, pending, version, revision, flag, sync, synced, migrated, imported, source, start, end, from, till, until, since]
+    runs: [created at, created on, created by, updated at, updated on, updated by, modified by, changed by, deleted at, approved by, verified by, entered by, added by, handled by, assigned to, assigned by, processed by, is active, is deleted, is verified, is approved, kyc status, kyc stage, account status, application status, order status, delivery status, booking status, claim status, membership status, membership type, membership start, membership end, start date, end date, from date, to date, expiry date, valid from, valid till, valid upto, renewal date, activation date, registration date, enrolment date, last updated, last modified, row id, record id, row number, serial number, sort order, record status, record type, service status, policy status, policy start, policy end, coverage start, coverage end, signup date, signed up, opening date, closing date, request date, request status, ticket status, sr number, s number, sl number]
+    weak: [record, row, entry, history, log, workflow, queue, priority, sequence, seq, counter, count, id, pk, key, code, type, category, mode, kind, period, duration, day, month, year, week, saal, mahina]
+    tables: [status_history, audit, audit_log, history, workflow, verifications]

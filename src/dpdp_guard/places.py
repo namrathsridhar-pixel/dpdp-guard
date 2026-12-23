@@ -213,6 +213,10 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
     if v.get("searched"):
         many = f"{num(v.get('exact') or v['count'])} rows"
         text = f"Too rare for our sample, so the database searched every row: {many}. "
+        if v.get("word"):
+            text += "The word beside each number says what it is."
+            sure = finding.get("confidence") == "Confirmed"
+            return {"level": "Sure" if sure else "Not sure", "text": text if sure else text + " Only one was found."}
         text += f"{num(v['different'])} of {num(v['same'])} different numbers of this shape pass the check."
         if finding.get("confidence") == "Confirmed":
             return {"level": "Sure", "text": text + " By luck that would happen less than once in a million."}
@@ -307,7 +311,7 @@ def _column_row(entry, col, place, beside=None, closed=False) -> dict:
 
 def data_map(report, places, tables) -> dict:
     """Every table and every column, once."""
-    from . import datatypes, places_schema, protection
+    from . import categories, datatypes, places_schema, protection
 
     inv = (report.get("inventory") or {}).get("database") or {}
     types = datatypes.categories([{"key": k, "name": v} for k, v in (inv.get("types") or {}).items()])
@@ -347,6 +351,9 @@ def data_map(report, places, tables) -> dict:
         totals[row["group"]] += 1
         built = structure.get(name) or {}
         row |= {
+            "category": e.get("category") or "",
+            "category_label": categories.label(e.get("category")),
+            "category_by": categories.HOW.get(e.get("category_by") or "", ""),
             "data_type": e.get("data_type") or "",
             "is_key": e["column"] in built.get("key", ()),
             "link": next((x for x in built.get("links", ()) if x["column"] == e["column"]), None),
@@ -375,18 +382,60 @@ def data_map(report, places, tables) -> dict:
         table["short"] = name.removeprefix("public.")
         if name in structure:
             table |= {k: structure[name][k] for k in ("key", "links", "steps")}
+            table["about"] = categories.label(structure[name].get("about"))
             table["used_by"] = sorted({t for t, s in structure.items() for x in s["links"] if x["to"] == name})
     totals["columns"] = sum(totals.values())
     first: dict[str, int] = {}
     for n, p in enumerate(places):
         first.setdefault(p["group"], n)  # the same order as the fix list
     ranked = sorted(out.values(), key=lambda t: (first.get(t["name"], len(places)), -t["rows"], t["name"]))
-    return {"tables": ranked, "totals": totals, "picture": places_schema.picture(ranked)}
+    counts: dict[str, int] = {}
+    for t in ranked:
+        for row in t["columns"]:
+            if row["category"]:
+                counts[row["category"]] = counts.get(row["category"], 0) + 1
+    held = [{**c, "n": counts[c["key"]]} for c in categories.every() if c["key"] in counts]
+    return {"tables": ranked, "totals": totals, "picture": places_schema.picture(ranked), "categories": held}
 
 
-def _about_a_person(places, tables, types) -> list[dict]:
-    """What the database knows about a person: one line for each group, with the worst status in it."""
+def _by_category(places, entries, types) -> list[dict]:
+    """What the database knows about a person, by category: the columns of each, and the worst status among them. A
+    category that holds only columns of no known type has no status: nobody checked how they are protected."""
+    from . import categories
+
     listed = {p["key"]: p for p in places}
+    held: dict[str, list] = {}
+    for e in entries:
+        if e.get("category"):
+            held.setdefault(e["category"], []).append(e)
+    out = []
+    for c in categories.every():
+        es = held.get(c["key"]) or []
+        if not es:
+            continue
+        ps = [p for e in es if (p := listed.get(f"{e['table']}.{e['column']}"))]
+        worst = next((s for s in ("fix", "check") if any(p["status"] == s for p in ps)), "ok")
+        first = next((p for p in places if p["status"] == worst and p in ps), None)  # the first on the list
+        typed = [t for t in dict.fromkeys(e.get("type") for e in es) if t]
+        out.append(
+            {
+                "title": c["label"],
+                "what": f"{_count(len(es), 'column', 'columns')}" + (f": {_labels(typed, types)}" if typed else ""),
+                "status": worst if typed or first else "",
+                "why": first["title"] if first else "No problem was found" if typed else "Listed by name only",
+                "key": first["key"] if first else "",
+                "category": c["key"],
+            }
+        )
+    order = {"fix": 0, "check": 1, "ok": 2, "": 3}
+    return sorted(out, key=lambda g: order[g["status"]])
+
+
+def _about_a_person(places, tables, types, entries=()) -> list[dict]:
+    """What the database knows about a person: one line for each group, with the worst status in it."""
+    if any(e.get("category") for e in entries):
+        return _by_category(places, entries, types)
+    listed = {p["key"]: p for p in places}  # a report from before the categories
     out, used = [], set()
     kinds: dict[str, list] = {}
     for t in tables.values():
@@ -488,7 +537,7 @@ def _build_database(report: dict) -> dict:
         "fix": fix,
         "check": len(places) - fix,
         "map": data_map(report, places, tables),
-        "person": _about_a_person(places, tables, types),
+        "person": _about_a_person(places, tables, types, inv.get("columns") or ()),
         "people": max(people, key=lambda t: t["rows_estimate"], default=None),
         "undeclared": undeclared(report),
     }
@@ -752,10 +801,25 @@ def column_rows(screen: dict) -> list[list[str]]:
         "waiting": "Waits for an answer",
         "unread": "Not read",
     }
-    out = [["Table", "Rows", "Column", "What it holds", "Group", "Status", "Why", "Data type", "Key", "Linked to"]]
+    out = [
+        [
+            "Table",
+            "Rows",
+            "Column",
+            "What it holds",
+            "Group",
+            "Status",
+            "Why",
+            "Data type",
+            "Key",
+            "Linked to",
+            "Category",
+        ]
+    ]
     for t in screen["maps"]["database"]["tables"]:
         for c in t["columns"]:
             status = STATUS[c["status"]][0] if c["status"] else ""
             built = [c.get("data_type") or "", "yes" if c.get("is_key") else "", (c.get("link") or {}).get("to", "")]
+            built.append(c.get("category_label") or "")
             out.append([t["name"], str(t["rows"]), c["name"], c["what"], groups[c["group"]], status, c["why"], *built])
     return out
