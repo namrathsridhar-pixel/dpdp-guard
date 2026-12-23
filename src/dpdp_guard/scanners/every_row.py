@@ -123,6 +123,7 @@ def judge(values: list[str], cat: str, context: list[str], column: str = "") -> 
     shape = re.compile(sampling._START + "(?P<v>" + SHAPES[cat] + ")" + sampling._END)
     same, good, named, rows, inside = set(), set(), set(), 0, 0
     counts: dict = {}  # {match: rows}
+    received = 0
     for v in values:
         shaped = list(shape.finditer(v))
         same |= {re.sub(r"[\s-]", "", m["v"]).casefold() for m in shaped}
@@ -145,6 +146,7 @@ def judge(values: list[str], cat: str, context: list[str], column: str = "") -> 
         rows += bool(accepted)
         inside += bool(accepted) and re.sub(r"[\s-]", "", v).casefold() not in accepted
         good |= accepted
+        received += cat == "PHONE" and any(worded.is_receiver(v, m.start("v")) for m in shaped)
         for a in accepted:
             counts[a] = counts.get(a, 0) + 1
     if not counts:
@@ -158,7 +160,7 @@ def judge(values: list[str], cat: str, context: list[str], column: str = "") -> 
     fits = len(good) / len(same | good)
     said = len(named) >= 2 and (cat not in ("AADHAAR", "CARD") or fits >= 0.5 or chance < CERTAIN)
     sure = said or (len(counts) >= 2 and (chance < CERTAIN or cat == "EMAIL") and alone)
-    why = proof.doubt(cat, column, proof.in_name(cat, column), counts, inside * 2 > rows)
+    why = proof.doubt(cat, column, proof.in_name(cat, column) or received * 2 > rows, counts, inside * 2 > rows)
     return {
         "rows": rows,
         "different": len(counts),

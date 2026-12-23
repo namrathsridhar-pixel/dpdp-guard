@@ -61,6 +61,7 @@ def _data() -> dict:
         "phone": {str(w).lower() for w in raw["phone"]["words"] if str(w).isascii()},
         "phone_local": tuple(str(w) for w in raw["phone"]["words"] if not str(w).isascii()),
         "between": {str(w).lower() for w in raw["phone"]["between"]},
+        "sending": {str(w).lower() for w in raw["phone"]["sending"]},
         "toward": {str(w).lower() for w in raw["phone"]["toward"]},
     }
 
@@ -183,6 +184,14 @@ def _named_by(words: list, at: int, kinds: set, small: bool = False) -> str:
         if says in kinds and (says in OFFICIAL or (at + on + 1 < len(words) and _is_marker(words[at + on + 1][0]))):
             return says
     return person
+
+
+def is_receiver(text: str, start: int) -> bool:
+    """Does the text say that something was sent to this number: "OTP sent to 98..."? Then it belongs to a person, also when
+    the same one stands on every row. "Questions? Call 98..." is the helpline of the organisation."""
+    d = _data()
+    words = [m.group().lower() for m in _WORD.finditer(_plain(text[max(0, start - 60) : start]))][-6:]
+    return bool(words) and words[-1] in d["toward"] and bool(d["sending"] & set(words))
 
 
 def says_phone(text: str, start: int) -> bool:

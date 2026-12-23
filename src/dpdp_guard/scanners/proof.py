@@ -11,6 +11,7 @@ import re
 from functools import lru_cache
 
 from .. import protection, rulepack
+from . import worded
 
 # The words that name a type. Whole words, so that "fluid" is no uid, "company" no pan and "cardboard" no card.
 WORDS = {
@@ -240,4 +241,7 @@ def called_phone(raw: str, column: str, table: str = "") -> bool:
     words, d = set(words_of(column)), _data()
     if words & d["phone_columns"] or any(w.startswith(("phone", "mobile", "msisdn", "whatsapp")) for w in words):
         return True
+    if not column.isascii():  # a name in an Indian script: फ़ोन
+        name = column.replace("_", " ") + " "
+        return worded.says_phone(name, len(name))
     return bool(words & d["receivers"]) and bool(set(words_of(table)) & d["message_tables"])

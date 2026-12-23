@@ -342,12 +342,13 @@ def read_column(
     def add(counts, key):
         counts[key] = counts.get(key, 0) + 1
 
-    def hit(cat, value, is_named, inside=False, said=False):
+    def hit(cat, value, is_named, inside=False, said=False, received=False):
         h = hits.setdefault(cat, {"count": 0, "inside": 0, "several": False, "named": False})
         if said:
             called.add(value)
         h["count"] += 1
         h["inside"] += inside  # part of a longer text, as in a log message
+        h["received"] = h.get("received", 0) + received
         h["several"] |= first.setdefault(cat, value) != value
         h["named"] |= is_named
         add(different.setdefault(cat, {}), value)
@@ -388,8 +389,9 @@ def read_column(
                 said = cat == "PHONE" and (
                     worded.says_phone(text, start) if inside else proof.called_phone(raw, name, table)
                 )
+                to = cat == "PHONE" and inside and worded.is_receiver(text, start)
                 own = name != column and bool(set(proof.words_of(name)) & proof.parties())  # merchant_vpa, shop_phone
-                hit(cat, bare, not own and cat == (named if name == column else clf.classify(name)), inside, said)
+                hit(cat, bare, not own and cat == (named if name == column else clf.classify(name)), inside, said, to)
         for cat, raw, _start, _end in named_:  # words that Presidio does not know, in ten scripts
             if cat == worded.PERSON_ID:
                 if "ISSUED_ID" not in seen:
@@ -465,7 +467,8 @@ def read_column(
                 h |= {"luck": True, "different": judged["different"], "same": judged["same"]}
         if cat == "PHONE" and not h["named"] and len(called) < (2 if h["several"] else 1):
             h["unsaid"] = True  # as many digits as an order number, and no word that tells them apart
-        why = proof.doubt(cat, column, h["named"], different[cat], h["inside"] * 2 > h["count"], test_copy)
+        sure = h["named"] or h.pop("received", 0) * 2 > h["count"]
+        why = proof.doubt(cat, column, sure, different[cat], h["inside"] * 2 > h["count"], test_copy)
         if why:
             h["doubt"] = why
     out |= {"free_text": free_text, "is_json": bool(docs)}

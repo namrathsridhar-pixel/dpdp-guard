@@ -43,4 +43,5 @@ phone:   # ten digits that begin with 6 to 9 are a phone number or an order numb
     मोबाइल, मोबाईल, फोन, फ़ोन, दूरभाष, व्हाट्सएप, व्हाट्सऐप, ओटीपी, एसएमएस, संपर्क, कॉल, மொபைல், கைபேசி, தொலைபேசி, போன், ஃபோன், வாட்ஸ்அப், மొబైల్, మొబైల్, ఫోన్, వాట్సాప్, ಮೊಬೈಲ್, ಫೋನ್, ದೂರವಾಣಿ, ವಾಟ್ಸಾಪ್, মোবাইল, ফোন, হোয়াটসঅ্যাপ, মোবাইল,
     મોબાઇલ, મોબાઈલ, ફોન, ਮੋਬਾਈਲ, ਫ਼ੋਨ, ਫੋਨ, മൊബൈൽ, ഫോൺ, ମୋବାଇଲ, ଫୋନ, موبائل, فون]
   between: [to, sent, is, was, "on", at, from, has, been, the, new, old, own, his, her, their, your, my, registered, verified, alternate, primary, successfully, "no", nos, num, number, numbers, nbr, को, पर, से, है, का, की, नया]
+  sending: [sent, send, sending, otp, sms, delivered, message, msg, dispatched, pushed]   # with "to" right before the number: a receiver
   toward: [to, "on"]   # the call or the message goes there

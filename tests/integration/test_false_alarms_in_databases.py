@@ -187,6 +187,8 @@ PERSONAL = {
     "a phone column": ("sms_log", {"msisdn": lambda r, i: mobile_like(r)}, 60),
     "the receiver of an SMS": ("sms_log", {"recipient": lambda r, i: mobile_like(r)}, 60),
     "phones in text": ("app_log", {"line": lambda r, i: f"OTP sent to {mobile_like(r)}"}, 60),
+    "one receiver on every row": ("app_log", {"line": text("OTP sent to 9845012345, try {i}")}, 60),
+    "phones in a column with a Hindi name": ("call_log", {"फ़ोन": lambda r, i: mobile_like(r)}, 60),
     "PANs in a column of codes": ("customers", {"ref_code": lambda r, i: pan_like(r)}, 60),
     "one PAN on every row": ("app_log", {"line": lambda r, i: f"kyc retry {i} for PAN ABCPK1234F"}, 60),
     "bank accounts of customers": ("customers", {"bank_account_no": account} | IFSC, 60),
