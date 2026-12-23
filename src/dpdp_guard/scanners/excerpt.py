@@ -135,9 +135,9 @@ def _around(source: str, suffix: str, line: int) -> list[dict]:
         out = [{"kind": "function", "text": f"{fn.name}()", "line": fn.lineno}]
         for d in fn.decorator_list:
             m = syntax._PY_ROUTE.search("@" + (ast.get_source_segment(source, d) or ""))
-            if m and _ROUTE.fullmatch(m[2]):
-                verb = "" if m[1].lower() in ("route", "api_route") else m[1].upper() + " "
-                out.insert(0, {"kind": "route", "text": f"{verb}{m[2]}", "line": d.lineno})
+            if m and _ROUTE.fullmatch(m["path"]):
+                verb = "" if m["verb"].lower() in ("route", "api_route") else m["verb"].upper() + " "
+                out.insert(0, {"kind": "route", "text": f"{verb}{m['path']}", "line": d.lineno})
                 break
         return out
     p = syntax.parser(syntax.LANG.get(suffix, "")) if suffix in syntax.LANG else None

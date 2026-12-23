@@ -335,9 +335,9 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
     out["functions"] = list(fn_facts.values())
 
-    def handler_of(args_node):
+    def handler_of(args_node, first=1):
         """The facts of a route's handler: the last function or function name among the route's arguments."""
-        for a in reversed(args_node.named_children[1:] if args_node is not None else []):
+        for a in reversed(args_node.named_children[first:] if args_node is not None else []):
             if a.type in ("argument", "attribute_argument") and a.named_children:  # PHP and C#
                 a = a.named_children[-1]
             if a.id in fn_facts:
@@ -356,8 +356,12 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         if node.type == "annotation" or node.type == "marker_annotation":  # Java route annotations
             name = node.child_by_field_name("name")
             if name is not None and ROUTE_JAVA.search(_text(src, name)):
-                path = _first_string(src, node.child_by_field_name("arguments")) or ""
                 method = node.parent.parent if node.parent is not None else None
+                if method is not None and method.type == "class_declaration":
+                    continue  # the prefix of every route in this class, read with each of them
+                path, verb = _java_route(src, node, method)
+                if path is None:
+                    continue  # @Path beside @GET: one route
                 handler = (
                     method.child_by_field_name("name")
                     if method is not None and method.type == "method_declaration"
@@ -367,7 +371,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     {
                         "line": line,
                         "text": f"{_text(src, name)} {path} {_text(src, handler) if handler else ''}",
-                        "method": _text(src, name).replace("Mapping", "").upper(),
+                        "method": verb,
                         "path": path,
                         "handler": fn_facts.get(method.id) if method is not None else None,
                     }
@@ -400,6 +404,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             or (lang == "go" and ROUTE_GO.search(callee) and not THIRD_PARTY.search(callee))  # http.Post sends
         ):
             path = _first_string(src, args)
+            if last == "route":
+                continue  # the address of the calls that follow it
             if path is not None and path.startswith("/"):
                 handler = [
                     _text(src, a)
@@ -415,6 +421,16 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                         "handler": handler_of(args),
                     }
                 )
+            continue
+        if (
+            lang in ("javascript", "typescript", "tsx")
+            and last in ("get", "post", "put", "patch", "delete", "all")
+            and args is not None
+            and ".route(" in callee
+            and (path := _chained_path(src, node))
+        ):
+            handler = {"method": last.upper(), "path": path, "handler": handler_of(args, 0)}
+            out["routes"].append({"line": line, "text": f"{last.upper()} {path}", **handler})
             continue
         is_log = (
             LOG_METHOD.search(last) and (LOGGER.search(obj) or obj in ("System.out", "System.err", "fmt", "log"))
@@ -931,8 +947,17 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
     return out
 
 
-_PY_ROUTE = re.compile(r"@[\w.]+\.(get|post|put|patch|delete|route|api_route)\(\s*['\"]([^'\"]+)['\"]", re.I)
+_PY_ROUTE = re.compile(
+    r"@(?=(?P<on>[\w.]+)\.)[\w.]+\.(?P<verb>get|post|put|patch|delete|route|api_route)\(\s*['\"](?P<path>[^'\"]*)['\"]",
+    re.I,
+)
+_PY_PREFIX = re.compile(r"(\w+)\s*=\s*\w*(?:Router|Blueprint)\(([^)]*)\)")
+_PY_VERB = re.compile(r"methods\s*=\s*[\[(]\s*['\"](\w+)['\"]\s*,?\s*[\])]")
 _PY_MODEL_BASE = re.compile(r"Model|Base|SQLModel|Document|Entity|Table|DeclarativeBase", re.I)
+# ModelViewSet, ModelSerializer, ModelForm and ModelAdmin show or change records; they are no table
+_PY_NO_TABLE = re.compile(
+    r"ViewSet|View\b|Serializer|Form\b|Admin|Filter|Manager|Mixin|Resource|TestCase|Factory|Command", re.I
+)
 
 
 def _python_proofs(tree, source: str, classify, out: dict) -> None:
@@ -941,6 +966,10 @@ def _python_proofs(tree, source: str, classify, out: dict) -> None:
 
     lines = source.splitlines()
     adult = ("18", *(m.group(1) for m in ADULT_CONST.finditer(source)))
+    prefixes = {}  # router = APIRouter(prefix="/me"), Blueprint("me", url_prefix="/me")
+    for m in _PY_PREFIX.finditer(source):
+        if p := re.search(r"prefix\s*=\s*['\"]([^'\"]+)", m.group(2)):
+            prefixes[m.group(1)] = p.group(1)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             body = list(node.body)
@@ -962,7 +991,11 @@ def _python_proofs(tree, source: str, classify, out: dict) -> None:
             head += "\n" + (lines[node.lineno - 1] if node.lineno <= len(lines) else "")
             facts = function_facts(node.name, node.lineno, head, _strip_comments(text, "python"), classify, adult)
             if m := _PY_ROUTE.search(head):
-                facts["route"] = {"method": m.group(1).upper(), "path": m.group(2)}
+                verb = m.group("verb").upper()
+                if verb.endswith("ROUTE") and (one := _PY_VERB.search(head)):
+                    verb = one.group(1).upper()
+                parts = (prefixes.get(m.group("on"), ""), m.group("path"))
+                facts["route"] = {"method": verb, "path": "/" + "/".join(p.strip("/") for p in parts if p.strip("/"))}
             elif "frappe.whitelist" in head:
                 facts["route"] = {"method": "POST", "path": "/" + node.name}
             out["functions"].append(facts)
@@ -996,7 +1029,7 @@ def _python_proofs(tree, source: str, classify, out: dict) -> None:
                 ):
                     encrypted.append(target.id)
             bases = " ".join(ast.unparse(b) for b in node.bases)
-            if len(fields) >= 2 and (table or _PY_MODEL_BASE.search(bases)):
+            if len(fields) >= 2 and (table or _PY_MODEL_BASE.search(bases)) and not _PY_NO_TABLE.search(bases):
                 out["schemas"].append(
                     {
                         "name": node.name,
@@ -1251,16 +1284,17 @@ def _wholes(src: bytes, node, wtaint=frozenset()) -> list[str]:
 # A control passes only when the code proves it. These read what one function does; repo.py joins them across files.
 # A write to stored data: SQL, a database or ORM call, an instance saved or deleted, or a field set and then committed.
 # Setting a field on a response, or updating a dictionary, is not a write.
-_STORE = (
-    r"(?:db|session|repo|repository|cursor|cur|conn|connection|prisma|knex|em|entityManager|collection|manager|tx|trx)"
-)
+_STORE = r"_?(?:db|dbcontext|context|session|repo|repository|cursor|cur|conn|connection|prisma|knex|em|entityManager|collection|manager|tx|trx)"
 WRITE_CALL = re.compile(
     r"(?i:\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b)|"
-    rf"(?i:\b{_STORE}\b)[\w.]*\.\s*(?i:save|update|update_one|updateOne|updateMany|delete|deleteOne|deleteMany|"
+    rf"(?i:\b{_STORE}\b)[\w.]{{0,120}}\.\s*(?i:save|update|update_one|updateOne|updateMany|delete|deleteOne|deleteMany|"
     r"delete_many|destroy|remove|insert|insertOne|insert_one|create|upsert|add|execute|executeUpdate|exec|commit|persist|"
     r"merge|flush)\s*\(|"
     r"\b[A-Z]\w*(?:\.objects)?\.(?:create|update|delete|destroy|insert|upsert|bulk_create|update_or_create|"
-    r"get_or_create|remove|deleteMany|updateMany|updateOne|insertMany|save)\s*\(|"
+    r"get_or_create|remove|deleteMany|updateMany|updateOne|insertMany|save|deleteOne|replaceOne|"
+    r"find(?:ById|One)And(?:Update|Delete|Remove|Replace))\s*\(|"
+    r"->\s*(?:save|delete|destroy|forceDelete|update|fill)\s*\(|"
+    r"\.\s*SaveChanges(?:Async)?\s*\(|"
     r"\b\w+(?:Repository|Repo)\.(?:save|saveAll|delete|deleteById|update|insert)\s*\(|"
     r"\.(?:save|delete|destroy)\(\s*\)"
 )
@@ -1270,13 +1304,13 @@ _FIELD_SET = re.compile(
 _COMMIT = re.compile(r"\.(commit|save|flush|saveChanges|SaveChanges)\s*\(")
 READ_CALL = re.compile(
     r"(?i:\bSELECT\b)|\bget_object_or_404\s*\(|"
-    rf"(?i:\b{_STORE}\b)[\w.]*\.\s*(?i:get|filter|filter_by|find|findOne|find_one|findById|findUnique|findFirst|"
+    rf"(?i:\b{_STORE}\b)[\w.]{{0,120}}\.\s*(?i:get|filter|filter_by|find|findOne|find_one|findById|findUnique|findFirst|"
     r"findMany|query|select|execute|fetch|fetchall|fetchone)\s*\(|"
     r"\b[A-Z]\w*(?:\.objects|\.query)?\.(?:get|filter|filter_by|find|findOne|findById|findAll|findByPk|findUnique|"
-    r"findFirst|findMany|all|first|where)\s*\(|\b\w+(?:Repository|Repo)\.find\w*\s*\("
+    r"findFirst|findMany|all|first|where)\s*\(|\b(?:GetUserAsync|Find(?:ById)?Async|(?:First|Single)OrDefault(?:Async)?)\s*\(|\b\w+(?:Repository|Repo)\.find\w*\s*\("
 )
 RETURNS_PERSON = re.compile(
-    r"(return|res\.json|res\.send|jsonify|JsonResponse|ResponseEntity\.ok)\s*\(?\s*"
+    r"(return|res\.json|res\.send|jsonify|JsonResponse|ResponseEntity\.ok)\s*+\(?+\s*+"
     r"(current_user|request\.user|req\.user|g\.user|currentUser)\b",
     re.I,
 )
@@ -1309,14 +1343,14 @@ SELF_SCHEDULE = re.compile(
     re.I,
 )
 AUDIT_CALL = re.compile(
-    r"\b([\w.]*(?:audit|access_?log|activity_?log)[\w.]*\.\s*(?:create|insert|insert_one|insertOne|save|log|record|"
-    r"write|emit|info|track|objects\.create))\s*\(|\b(\w*(?:audit|log_access|record_access)\w*)\s*\(|"
-    r"\b(INSERT\s+INTO\s+\w*audit\w*)",
+    r"\b([\w.]{0,80}(?:audit|access_?log|activity_?log)[\w.]{0,80}\.\s*(?:create|insert|insert_one|insertOne|save|log|record|"
+    r"write|emit|info|track|objects\.create))\s*\(|\b(\w{0,80}(?:audit|log_access|record_access)\w{0,80})\s*\(|"
+    r"\b(INSERT\s+INTO\s+\w{0,80}audit\w{0,80})",
     re.I,
 )
 PARENT_CONSENT = re.compile(
-    r"(parent|parental|guardian)\w*?[_ ]?(consent|approval|permission|verif)|"
-    r"(consent|approval|permission)\w*?[_ ]?(of[_ ]?)?(parent|guardian)",
+    r"(parent|parental|guardian)\w{0,40}?[_ ]?(consent|approval|permission|verif)|"
+    r"(consent|approval|permission)\w{0,40}?[_ ]?(of[_ ]?)?(parent|guardian)",
     re.I,
 )
 # "age", "user_age", "ageInYears", "years_old"; not "page", "usage", "message" and not the age of an account or a file
@@ -1339,6 +1373,23 @@ DELETE_TARGET = (
     re.compile(r"\b([A-Z]\w*)\.(?:objects|query|filter|where|delete|destroy|deleteMany|delete_many|remove)\b"),
     re.compile(r"\bdb\.(\w+)\.(?:deleteMany|delete_many|remove|delete)\b"),
 )
+_ON_WHAT = re.compile(
+    r"(?<![\w.)\]])([\w.]+?)\s*(?:\(\s*\))?\s*\.\s*(?:delete|destroy|remove|anonymi[sz]e|purge|erase)\s*\(", re.I
+)
+
+
+def _delete_target(ln: str) -> str | None:
+    """The table or record that a line deletes; "" when it is a database call that does not say; None when the line only
+    takes an item out of a list, a cache or a map (handlers.remove(h))."""
+    if found := next((m.group(1) for rx in DELETE_TARGET if (m := rx.search(ln))), ""):
+        return found
+    if re.search(r"DELETE\s+FROM|deleteMany|delete_many", ln, re.I) or re.search(rf"\b{_STORE}\b", ln, re.I):
+        return ""
+    on = _ON_WHAT.search(ln)
+    last = on.group(1).split(".")[-1] if on else ""
+    return last if last and _PERSON_NOUN.match(last) else None
+
+
 ENCRYPT_WORDS = {
     "encrypt", "encrypted", "encryption", "seal", "tokenise", "tokenize", "tokenised", "tokenized",
     "pseudonymise", "pseudonymize", "hmac",  # not "mask": masking a log line or a screen leaves the stored value readable
@@ -1383,7 +1434,9 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
     for ln in body.splitlines():
         if not DELETE_LINE.search(ln):
             continue
-        target = next((m.group(1) for rx in DELETE_TARGET if (m := rx.search(ln))), "")
+        target = _delete_target(ln)
+        if target is None:
+            continue
         aged = bool(OLDER_THAN.search(ln)) and bool(_DATE_WORD.search(ln)) and bool(TIME_REF.search(body))
         deletes.append({"target": target, "aged": aged})
     audit = [next(g for g in m.groups() if g) for m in AUDIT_CALL.finditer(code)]
@@ -1425,14 +1478,14 @@ LOOKUP_NAME = re.compile(
     r"retrieve|lookup|fetch\w*|load\w*|find\w*|get_\w+|get[A-Z]\w*|Get[A-Z]\w*|Find\w*|First|Take|"
     r"findOrFail|firstOrFail|FirstOrDefault\w*|SingleOrDefault\w*|Single\w*|First\w*|get_userdata|get_user_by|get_post)$"
 )
-_CALL = re.compile(r"([A-Za-z_$][\w.$]*)\s*\(([^;]*?)\)", re.S)
+_CALL = re.compile(r"(?<![\w$])([A-Za-z_$][\w.$]*+)\s*+\(([^;]*?)\)", re.S)
 _TOKEN = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 ID_NAME = re.compile(r"^(id|pk|uuid|guid|_id|[a-z]\w*_(id|pk|uuid|no)|[a-z]\w*(Id|Pk|Uuid|No))$")
 # The signed-in person bound to a name: user=Depends(get_current_user), me = req.user, @AuthenticationPrincipal User me
 _BOUND_USER = re.compile(
-    r"\b(\w+)\s*(?::\s*[\w\[\]., ]+)?\s*=\s*(?:await\s+)?(?:Depends\(\s*)?(?:" + PERSON_REF.pattern + r")|"
+    r"\b(\w++)\s*+(?::\s*+[\w\[\]., ]{1,120}+)?+\s*+=\s*(?:await\s+)?(?:Depends\(\s*)?(?:" + PERSON_REF.pattern + r")|"
     r"(?:AuthenticationPrincipal|CurrentUser)\s+\w+\s+(\w+)|\bPrincipal\s+(\w+)|"
-    r"\b(\w+)\s*(?::\s*[\w\[\]., ]+)?\s*=\s*(?:Depends|Security)\(\s*(?:get_)?current_\w+",
+    r"\b(\w++)\s*+(?::\s*+[\w\[\]., ]{1,120}+)?+\s*+=\s*(?:Depends|Security)\(\s*(?:get_)?current_\w+",
     re.I,
 )
 # Object permission or a role: whoever may open any record has been decided elsewhere, on purpose
@@ -1519,6 +1572,50 @@ _CHECKS = re.compile(r"\bif\b|\?|&&|\bfilter\b|\breturn\b|\bunless\b|\bwhen\b")
 
 
 _DECORATOR_VERB = {"Get", "Post", "Put", "Patch", "Delete", "All", "Head", "Options"}
+
+
+def _java_annotations(src: bytes, node) -> dict:
+    """{name: its text in brackets} of the annotations on a Java method or class."""
+    out = {}
+    for m in node.children if node is not None else ():
+        for a in m.children if m.type == "modifiers" else ():
+            if a.type in ("annotation", "marker_annotation"):
+                args = a.child_by_field_name("arguments")
+                out[_text(src, a.child_by_field_name("name"))] = _text(src, args) if args is not None else ""
+    return out
+
+
+def _java_route(src: bytes, node, method) -> tuple[str | None, str]:
+    """(path, verb) of a Spring or JAX-RS route, with the prefix that its class sets."""
+    name = _text(src, node.child_by_field_name("name"))
+    args = node.child_by_field_name("arguments")
+    text = _text(src, args) if args is not None else ""
+    own = _java_annotations(src, method)
+    if name == "Path" and any(v in own for v in ("GET", "POST", "PUT", "PATCH", "DELETE")):
+        return None, ""
+    cls = method.parent.parent if method is not None and method.parent is not None else None
+    above = _java_annotations(src, cls)
+    named = lambda t: next(iter(re.findall(r'(?:(?:value|path)\s*=\s*\{?\s*|[({]\s*)"([^"]*)"', t)), "")  # noqa: E731
+    parts = [named(above.get("RequestMapping") or above.get("Path") or ""), named(text) or named(own.get("Path", ""))]
+    verb = name.replace("Mapping", "").upper()
+    if m := re.search(r"RequestMethod\.(\w+)", text):
+        verb = m.group(1)
+    elif verb in ("REQUEST", "PATH"):
+        verb = "ANY"
+    return "/" + "/".join(p.strip("/") for p in parts if p.strip("/")), verb
+
+
+def _chained_path(src: bytes, node) -> str | None:
+    """The address in router.route('/me').get(show).delete(remove)."""
+    fn = node.child_by_field_name("function")
+    while fn is not None and fn.type == "member_expression":
+        call = fn.child_by_field_name("object")
+        if call is None or call.type != "call_expression":
+            return None
+        fn = call.child_by_field_name("function")
+        if fn is not None and re.fullmatch(r"(app|router|server|api|routes)\.route", _text(src, fn)):
+            return _first_string(src, _args(call))
+    return None
 
 
 def _decorator_route(src: bytes, node, fn_facts: dict) -> dict | None:

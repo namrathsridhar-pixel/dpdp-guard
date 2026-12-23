@@ -9,6 +9,7 @@ import os
 import queue
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -407,10 +408,10 @@ _DAYS = re.compile(
     r"\b(retention_in_days|retentionindays|retention_days|log_retention_days|logretentiondays)\b\W?\s*[:=]\s*(\d+)",
     re.I,
 )
-_HISTORY = re.compile(r"max_?history\b\W{0,3}\s*[:=>]?\s*(\d+)", re.I)
+_HISTORY = re.compile(r"max_?history\b\W{0,40}?(\d+)", re.I)
 _ROTATE = re.compile(r"^\s*rotate\s+(\d+)\b", re.I)
-_ROTATE_ANY = re.compile(r"^\s*rotate\s+\d", re.I | re.M)
-_PERIOD = re.compile(r"^\s*(daily|weekly|monthly|yearly)\s*$", re.I | re.M)
+_ROTATE_ANY = re.compile(r"^[ \t]*rotate[ \t]+\d", re.I | re.M)
+_PERIOD = re.compile(r"^[ \t]*(daily|weekly|monthly|yearly)[ \t]*$", re.I | re.M)
 _PERIOD_DAYS = {"daily": 1, "weekly": 7, "monthly": 30, "yearly": 365}
 
 
@@ -748,12 +749,13 @@ _ENTITY = re.compile(
 )
 _JAVA_FIELD = re.compile(r"(?:private|protected|public)\s+[\w<>,\[\]\s]+?\s+(\w+)\s*(?:=[^;]*)?;")
 _TS_FIELD = re.compile(
-    r"^\s*(?:@\w+\([^)]*\)\s*)*(?:public\s+|private\s+|readonly\s+)*(\w+)\s*[!?]?\s*:\s*[\w<>\[\]| ]+;", re.M
+    r"^[ \t]*(?:@\w+\([^)]*\)\s*+)*+(?:(?:public|private|readonly)\s++)*+(\w+)[ \t]*[!?]?[ \t]*:[ \t]*[\w<>\[\]| ]+;",
+    re.M,
 )
 _SCHEMA_OBJ = re.compile(
     r"(?:\b(\w+)\s*=\s*new\s+(?:mongoose\.)?Schema\(|sequelize\.define\(\s*['\"](\w+)['\"]\s*,)\s*\{(.*?)\n\s*\}", re.S
 )
-_OBJ_KEY = re.compile(r"^\s*['\"]?(\w+)['\"]?\s*:", re.M)
+_OBJ_KEY = re.compile(r"^[ \t]*['\"]?(\w+)['\"]?[ \t]*:", re.M)
 _MONGOOSE_MODEL = re.compile(r"model\(\s*['\"](\w+)['\"]\s*,\s*(\w+)")
 _WRITES = (
     re.compile(r"\b(\w+)\.objects\.(?:create|get_or_create|update_or_create|bulk_create)\b"),
@@ -775,8 +777,8 @@ _ELOQUENT = re.compile(r"class\s+(\w+)\s+extends\s+(?:\\?[\w\\]+\\)?(?:Model|Aut
 _FILLABLE = re.compile(r"\$(?:fillable|guarded|casts|hidden)\s*=\s*\[([^\]]*)\]", re.S)
 _DOCTRINE = re.compile(r"#\[ORM\\Entity[^\]]*\][\s\S]*?class\s+(\w+)[^{]*\{(.*?)\n\}", re.S)
 _PHP_PROP = re.compile(r"(?:private|protected|public)\s+(?:readonly\s+)?\??[\w\\]*\s*\$(\w+)")
-_CS_CLASS = re.compile(r"(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w+)[^{;]*?\{(.*?)\n\}", re.S)
-_CS_PROP = re.compile(r"public\s+(?:virtual\s+|required\s+)*[\w<>?\[\],\s]+?\s+(\w+)\s*\{\s*get;")
+_CS_CLASS = re.compile(r"(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w++)[^{;]*+\{(.*?)\n\}", re.S)
+_CS_PROP = re.compile(r"public\s++(?:(?:virtual|required)\s++)*+[\w<>?\[\], \t]{1,200}?[ \t](\w+)\s*+\{\s*+get;")
 _DBSET = re.compile(r"DbSet<(\w+)>\s+(\w+)")
 _SCHEDULED = (
     re.compile(r"schedule\.every\([^)]*\)(?:\.\w+(?:\([^)]*\))?)*\.do\(\s*([\w.]+)"),
@@ -1561,17 +1563,38 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+def _all_routes(pf: dict) -> list[dict]:
+    """The routes of every file. A Django address names its view, and the view stands in another file: its own file and
+    line are given. When several views have that name, the one beside the address list is taken, else none."""
+    views = defaultdict(list)
+    for f in pf["functions"]:
+        if f["file"].endswith(".py"):
+            views[f["name"]].append(f)
+    out = list(pf["routes"])
+    for u, name, file in pf["urls"]:
+        near = [f for f in views[name] if f["file"].rpartition("/")[0] == file.rpartition("/")[0]]
+        found = near if len(near) == 1 else views[name]
+        h = found[0] if len(found) == 1 else None
+        path = "/" + re.sub(r"^\^|\$$", "", u).lstrip("/")
+        out.append(
+            {
+                "method": "ANY",
+                "path": path,
+                "line": h["line"] if h else 0,
+                "handler": h,
+                "file": h["file"] if h else file,
+            }
+        )
+    return out
+
+
 def _more_code_checks(pf: dict) -> dict:
     """Stage B of feat/more-checks, from the facts of every function: {rule: {hits, could_not_confirm, checked, said}}.
     A hit is "please check"; what cannot be followed is "could not confirm"; nothing here is ever a pass.
     CODE-SEC-008: a route opens a record by a number from the request and ties it to nobody.
     CODE-SEC-009: personal data printed, downloaded or exported with no record of who did it.
     CODE-CON-003: a message or a session link sent before consent is saved in the same function."""
-    handlers = {f["name"]: f for f in pf["functions"] if f["file"].endswith(".py")}
-    routes = list(pf["routes"]) + [
-        {"method": "ANY", "path": "/" + u, "line": 0, "handler": handlers.get(h), "file": file}
-        for u, h, file in pf["urls"]
-    ]
+    routes = _all_routes(pf)
     out = {
         rid: {"hits": [], "could_not_confirm": [], "checked": 0}
         for rid in ("CODE-SEC-008", "CODE-SEC-009", "CODE-CON-003")
@@ -1606,6 +1629,7 @@ def _more_code_checks(pf: dict) -> dict:
         if not params and not (h or {}).get("request_input"):
             continue  # nothing from the request chooses the record
         if not h:
+            x["checked"] += 1
             x["could_not_confirm"].append(path)
             continue
         found = [
@@ -1717,16 +1741,21 @@ def _more_code_checks(pf: dict) -> dict:
         ),
     }
     for rid, x in out.items():
+        open_places = len(x["could_not_confirm"])  # two views may have the same name
         could = sorted(set(x["could_not_confirm"]))
         x["could_not_confirm"] = could
         one, many, none = said[rid]
-        ok = x["checked"] - len(could)
+        ok = max(0, x["checked"] - open_places)
         head = f"{none}." if not x["checked"] and not could else f"{ok} {one if ok == 1 else many}."
         if ok == 1 and rid == "CODE-SEC-008":
             head = "1 route that opens a record by a number from the request ties it to the signed-in person or a permission check."
         tail = f" Could not confirm {_plural(len(could), 'place')}: {', '.join(could[:5])}." if could else ""
         x["said"] = head + tail + " " + (_SAY_CANNOT if x["checked"] or could else _SAY_NONE)
     return out
+
+
+_OWN_VERB = {"CODE-DPR-001": ("GET", "ANY"), "CODE-DPR-002": ("DELETE", "PATCH", "PUT", "ANY")}
+_ACCOUNT = re.compile(r"(^|/)(accounts?|profiles?)(/|$)", re.I)
 
 
 def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
@@ -1780,11 +1809,7 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             out["CODE-CON-001"] = (None, best)
 
     # Rights routes: a route whose handler does the job (not a stub) for the signed-in person
-    handlers = {f["name"]: f for f in pf["functions"] if f["file"].endswith(".py")}
-    routes = list(pf["routes"]) + [
-        {"method": "ANY", "path": "/" + u, "line": 0, "handler": handlers.get(h), "file": file}
-        for u, h, file in pf["urls"]
-    ]
+    routes = _all_routes(pf)
     endpoints = {k: re.compile(v, re.I) for k, v in rulepack.load()["patterns"]["endpoints"].items()}
     for rule, rx in endpoints.items():
         what, needs = ROUTE_NEEDS[rule]
@@ -1792,8 +1817,13 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
         for r in routes:
             h = r.get("handler") or {}
             text = f'{r["method"]} {r["path"]} .{str(r["method"]).lower()}("{r["path"]}") {h.get("name", "")}'
-            if not rx.search(text):
+            own = (
+                _OWN_VERB.get(rule) and h.get("person") and re.search(r"/(accounts?|profile)/?$", r["path"] or "", re.I)
+            )
+            if not rx.search(text) and not (own and str(r["method"]).upper() in _OWN_VERB[rule]):
                 continue
+            if h and _ACCOUNT.search(r["path"]) and not h.get("person"):
+                continue  # an account may be a bank account or a customer's: it is the own one only for who signed in
             where = f"{r['file']}:{r['line'] or h.get('line', '')}"
             lacks = [_FACT_SAYS[k] for k in needs if not h.get(k)]
             if h and not h.get("stub") and not lacks:
@@ -1818,6 +1848,8 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
     scheduled = pf["scheduled"]
     partial = None
     for f in pf["functions"]:
+        if re.search(r"(^|/)(migrations?|alembic)/", f["file"]):
+            continue  # a change of the database's shape, run once
         command = pf["commands"].get(f["file"])
         runs = f.get("scheduled") or f["name"].lower() in scheduled or (command and command.lower() in scheduled)
         for d in f.get("deletes", ()):
@@ -1830,7 +1862,12 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             lacks = [
                 s
                 for s, ok in (
-                    (f"{d['target'] or 'the rows'} is not a table about people", personal),
+                    (
+                        f"{d['target']} is not a table about people"
+                        if d["target"]
+                        else "it could not be seen which table",
+                        personal,
+                    ),
                     ("it has no age rule", d["aged"]),
                     (f"nothing was found that runs {f['name']} on a schedule", runs),
                 )
@@ -1927,6 +1964,37 @@ def _span(days: int) -> str:
     return "1 day" if days == 1 else f"{days} days"
 
 
+_NEXT_APP = re.compile(r"(?:^|/)app/((?:[^/]+/)*)route\.[cm]?[jt]sx?$")
+_NEXT_PAGES = re.compile(r"(?:^|/)pages/(api/.+?)(?:/index)?\.[cm]?[jt]sx?$")
+
+
+def _next_routes(rel: str, functions, text: str) -> list[dict]:
+    """The routes of Next.js, whose address is the path of the file: app/api/me/route.ts exports GET and DELETE,
+    pages/api/me.ts exports one handler for every method."""
+    app, pages = _NEXT_APP.search(rel), _NEXT_PAGES.search(rel)
+    if not app and not pages:
+        return []
+    parts = (app or pages).group(1).strip("/").split("/")
+    path = "/" + "/".join(
+        re.sub(r"^\[+(?:\.\.\.)?(\w+)\]+$", r":\1", p) for p in parts if p and not p.startswith(("(", "@"))
+    )
+    if app:
+        verbs = ("GET", "POST", "PUT", "PATCH", "DELETE")
+        found = [(f["name"], f) for f in functions if f["name"] in verbs]
+        found += [
+            (v, None) for v in verbs if v not in {n for n, _ in found} and re.search(rf"export\s+const\s+{v}\b", text)
+        ]
+    else:
+        m = re.search(r"export\s+default\s+(?:async\s+)?(?:function\s+)?(\w+)?", text)
+        name = m.group(1) if m else None
+        h = next((f for f in functions if f["name"] == name), None) or (functions[0] if len(functions) == 1 else None)
+        found = [("ANY", h)] if m else []
+    return [
+        {"method": v, "path": path, "line": (h or {}).get("line", 1), "handler": h, "text": f"{v} {path}"}
+        for v, h in found
+    ]
+
+
 PARALLEL_MIN = 300  # files: below this, starting worker processes costs more than it saves
 
 
@@ -1935,6 +2003,11 @@ def _file_rules():
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     return pat, Classifier(rp["pii"])
+
+
+_YES_OR_NO = re.compile(
+    r"(?:is|has|should|can|allow|enable|disable|show|hide|send|use|verify|needs?|require)(?=_|[A-Z])"
+)
 
 
 @lru_cache(maxsize=8)
@@ -1947,6 +2020,8 @@ def _names_in_code(own: str = "[]"):
 
     def in_log(name):
         """The type of a name that must not reach a log: every tier, except those a log may hold (an IP address)."""
+        if _YES_OR_NO.match(name):
+            return None  # sendEmailToOwner, hasPhone: a setting, not the address
         c = main.classify(name) or extra.classify(name)
         return None if c and (protection.types().get(c) or {}).get("logs_ok") else c
 
@@ -1995,6 +2070,18 @@ def read_alone():
 
 
 START_SECONDS = 60.0  # and for the start of a worker, on a slow computer: never counted as time for a file
+
+
+def wipe(folder) -> None:
+    """Delete a copy of somebody's code, all of it. Git marks its files read-only, and Windows does not delete those: the
+    whole history stayed in the temporary folder there."""
+    for where, _, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(where, name)
+            with contextlib.suppress(OSError):
+                if not os.path.islink(path):  # never the file a link points to
+                    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 class _Reader:
@@ -2070,7 +2157,7 @@ def _file_results(
     workers = _workers(len(files))
     if workers < 2 and not alone:
         for p in files:
-            yield p, _analyse_file(root, p, own)
+            yield p, _read_one(root, p, own)
         return
     # Worker k reads files k, k+W, k+2W...; asking the workers in turn restores the file order.
     readers: list[_Reader | None] = []
@@ -2114,12 +2201,73 @@ def _file_results(
                     note()
             if not readers[k] or (res and "error" in res and "path" not in res):
                 # read here: a file the worker could not analyse then fails or succeeds exactly as a serial read would
-                res = _analyse_file(root, p, own)
+                res = _read_one(root, p, own)
             yield p, res
     finally:
         for reader in readers:  # stops unfinished work when the reader stops early (time limit) or fails
             if reader:
                 reader.stop()
+
+
+def _read_one(root: Path, p: Path, own: str) -> dict | None:
+    """One file, read in this process. A file with thousands of brackets or "+" inside one another is too deep for the
+    parsers; it is left out and named, and the rest of the scan goes on."""
+    try:
+        return _analyse_file(root, p, own)
+    except (RecursionError, MemoryError):
+        return {"unread": "it is nested too deeply"}
+
+
+# A word that means something else in this file: {type: (the words, what shows the other meaning, what shows this one)}
+_TWO_MEANINGS = {
+    "CHILD": (
+        re.compile(r"kids?|pupils?|wards?", re.I),
+        re.compile(r"\bjwt|\bjwk|\bjws|jose\b|get_unverified_header|\balg\b|\biris\b|dilat|light_?reaction|\beyes?\b|hospital|\bicu\b|pupil_?(?:size|left|right)|(?:left|right)_?pupil", re.I),
+        re.compile(r"student|school|guardian|parent|child|teacher|admission|toddler|minor", re.I),
+    ),
+    "PASSPORT": (
+        re.compile(r"passport", re.I),
+        re.compile(r"passport\.(?:use|authenticate|initialize|session|serializeUser|deserializeUser)|(?:from|require\(|import)\s*['\"]passport|passport-(?:local|jwt|google|oauth)", re.I),
+        re.compile(r"passport_?(?:no|num|number|expiry|issue|country)|nationality|\bvisa\b", re.I),
+    ),
+    "PAN": (
+        re.compile(r"(?:on|is|max|min|start|end|enable|can)?_?pan(?:_?(?:x|y|zoom|start|end|move|to|by|gesture|responder|enabled|speed|offset|handler))?", re.I),
+        re.compile(r"\bzoom|panResponder|\bcamera\b|gesture|viewport|\btilt\b|drag(?:ging)?\b|\bstereo", re.I),
+        re.compile(r"aadhaar|\bgst|income_?tax|\bkyc\b|pan_?(?:no|num|number|card)|taxpayer", re.I),
+    ),
+}  # fmt: skip
+
+
+_EYE = re.compile(
+    r"pupil\w*(?:size|react|light|dilat|diameter|shape)|(?:left|right|both|equal)_?pupil", re.I
+)  # of an eye
+
+
+class _InThisFile:
+    """The classifier for one file. "kid" is the number of a signing key in a file about signed tokens, "passport" is a
+    sign-in library, and "pan" moves a map. Such a word counts only when the file also speaks of children, travel papers
+    or tax. Database columns are not judged this way: a table says what it holds."""
+
+    def __init__(self, clf, text: str):
+        self._clf = clf
+        self._off = [
+            (c, w) for c, (w, other, this) in _TWO_MEANINGS.items() if other.search(text) and not this.search(text)
+        ]
+
+    def classify(self, name: str):
+        got = self._clf.classify(name)
+        if got == "CHILD" and _EYE.search(name):
+            return None
+        if not got or not self._off:
+            return got
+        words = split_ident(name)
+        for c, w in self._off:
+            if got == c and (w.fullmatch(name) or (c == "CHILD" and any(w.fullmatch(x) for x in words))):
+                return None
+        return got
+
+    def __getattr__(self, name):
+        return getattr(self._clf, name)
 
 
 def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
@@ -2132,6 +2280,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
         return None
+    text = "\n".join(lines)
+    clf, extra = _InThisFile(clf, text), _InThisFile(extra, text)
     out = {"path": rel}
     sample = is_sample(rel)  # tests, mocks, fixtures, examples, docs: no inventory, controls or routes from here
     rel = _location(rel)
@@ -2159,7 +2309,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     contacts: set = set()
     contact_line = 0
     deadline = time.monotonic() + 30 if big else None
-    no_comments, bare = strip_lines(lines, p.suffix) if is_code else (lines, lines)
+    kind = ".env" if p.name.startswith(".env") else p.suffix  # ".env.example" is written like ".env"
+    no_comments, bare = strip_lines(lines, kind) if is_code else (lines, lines)
     whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     proofs: dict = {"functions": [], "protections": [], "schemas": [], "routes": []}  # what can prove a control
@@ -2198,7 +2349,11 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     },
                     confidence="Confirmed" if h["direct"] and syntax.PROMOTED.get("CODE-SEC-004") else None,
                 )
-        for r in tree["routes"] if not sample else ():
+        for r in (
+            [*tree["routes"], *_next_routes(rel, tree.get("functions", ()), "\n".join(no_comments))]
+            if not sample
+            else ()
+        ):
             routes.append((r["text"], f"{rel}:{r['line']}"))
             framework_at = framework_at or f"{rel}:{r['line']}"
             proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler", "ref", "authz")})
@@ -2633,8 +2788,12 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
             text = body[int(lk.get("StartLine") or 1) - 1]
         except Exception:
             text = ""
-        if body and secret_doubt(body, lk, _is_program(file)) == "no":
+        doubt = secret_doubt(body, lk, _is_program(file)) if body else ""
+        if doubt == "no":
             continue
+        at = int(lk.get("StartLine") or 1)
+        if body and not doubt and lk.get("RuleID") in ("generic-api-key", "jwt") and in_example(file, body, at):
+            doubt = EXAMPLE  # the same question as for the files of today
         candidates.insert(
             0,
             {
@@ -2645,6 +2804,7 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
                 "kind": None,
                 "text": text,
                 "rule": lk.get("RuleID"),
+                "doubt": doubt,
             },
         )
     # 3. only what is no longer in the files: a password still there is the current scan's finding
@@ -2797,8 +2957,8 @@ def _inspect(
             if res.get("late"):
                 timed_out = True
                 break
-            if res.get("slow"):
-                not_read.append((_p.relative_to(root).as_posix(), "it took too long to read"))
+            if res.get("slow") or res.get("unread"):
+                not_read.append((_p.relative_to(root).as_posix(), res.get("unread") or "it took too long to read"))
                 continue
             # Replay what the file contributed, in the order the file was read: results match a one-by-one read.
             paths.append(res["path"])
@@ -2960,9 +3120,9 @@ def _inspect(
                 "history": True,
                 "snippet": f"{what.capitalize()} is only in old versions of {f} (commit {h['commit']}, {h['date']}); the "
                 "files no longer hold it (value not kept). Change it.",
-                "reason": _OLD_FIX,
+                "reason": h.get("doubt") or _OLD_FIX,
             },
-            confidence=h["kind"],
+            confidence="Possible" if h.get("doubt") else h["kind"],
             sample=is_sample(h["file"]),
             doc=is_doc(h["file"]),
         )
@@ -3085,13 +3245,15 @@ def _inspect(
     absent("CODE-SEC-007", "log_retention", has_pii, "No log retention configuration found")
     absent("CODE-CON-001", "consent_model", has_pii, "No consent records/model found")
     absent("CODE-RET-001", "deletion", has_pii, "No deletion/retention logic found")
-    absent("CODE-CHD-001", "age_gate", child, "Child/guardian data found but no age-gate or parental consent")
+    kids = ", ".join(sorted(inventory["CHILD"]["fields"])[:4]) if child and "CHILD" in inventory else ""
+    kids = f" (names in the code: {kids})" if kids else ""
+    absent("CODE-CHD-001", "age_gate", child, f"Child/guardian data found{kids} but no age-gate or parental consent")
     if child:
         tracking = [s["name"] for s in sdks if s.get("tracking")]
         if tracking:
             add(
                 "CODE-CHD-002",
-                {"file": "(dependencies)", "snippet": "Tracking SDKs with child data: " + ", ".join(tracking)},
+                {"file": "(dependencies)", "snippet": f"Tracking SDKs with child data{kids}: " + ", ".join(tracking)},
             )
     else:
         skipped.add("CODE-CHD-002")
@@ -3113,7 +3275,13 @@ def _inspect(
             if truncated:
                 unread.add(rule)
             else:
-                add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
+                add(
+                    rule,
+                    {
+                        "file": "(API routes)",
+                        "snippet": "No address for this was recognised among the routes. It may have a name that the scan does not know",
+                    },
+                )
             continue
         # A route whose name fits is a weak sign only: its handler may do something else, or nothing (Rule 14)
         m = rx.search(route_ctx[n])
@@ -3448,7 +3616,7 @@ def scan_repo(
                 # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
                 if not token or e.reason != ScanError.reasons["access"]:
                     raise
-                shutil.rmtree(dest, ignore_errors=True)
+                wipe(dest)
                 try:
                     clone(
                         url,
@@ -3500,4 +3668,4 @@ def scan_repo(
                 result["stats"]["scope_hash"] = digest([result["stats"]["scope_hash"], branch])
         return result
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        wipe(tmp)

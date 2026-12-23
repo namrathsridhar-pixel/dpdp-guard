@@ -1,10 +1,12 @@
 """One small ordinary JavaScript file stopped a scan for ever: a pattern doubled its time with every backslash, and the time
 limit was looked at only after a file had been read."""
 
+import contextlib
 import time
 
 import pytest
 
+from dpdp_guard import gazetteer, validators
 from dpdp_guard.scanners import repo, syntax
 
 CHECKS = r"""export function check(kind, value) {
@@ -111,3 +113,98 @@ def test_a_worker_that_never_starts_is_replaced(tmp_path, monkeypatch):
     monkeypatch.setattr(repo, "START_SECONDS", 1.0)
     r = quick(lambda: repo.scan_path(root, time_budget_s=200, alone=True), 60)
     assert [s["evidence"]["file"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-001"] == ["z.py"]
+
+
+@pytest.mark.parametrize(
+    "name,text",
+    [
+        ("x.py", "x = " + " + ".join(["'a'"] * 6000)),
+        (
+            "x.py",
+            "def f(a):\n    if a == 0:\n        pass\n"
+            + "".join(f"    elif a == {i}:\n        pass\n" for i in range(6000)),
+        ),
+        ("X.java", "class X { String x = " + " + ".join(['"a"'] * 6000) + "; }"),
+        ("x.php", "<?php $x = " + " . ".join(["'a'"] * 6000) + ";"),
+    ],
+    ids=["python sum", "python elif", "java", "php"],
+)
+def test_one_very_deep_file_does_not_end_the_scan(tmp_path, name, text):
+    (tmp_path / name).write_text(text)
+    (tmp_path / "z.py").write_text('pan_number = "ABCPK' + '1234F"\n')
+    r = repo.scan_path(tmp_path)
+    assert [s["evidence"]["file"] for s in r["signals"] if s["rule_id"] == "CODE-SEC-001"] == ["z.py"]
+    assert name in str(r["unproven"].get("CODE-SEC-001")) and "nested too deeply" in str(r["unproven"])
+
+
+@pytest.mark.parametrize(
+    "pattern,text",
+    [
+        (lambda: repo._CS_PROP, "public virtual" + "\n" * 20_000),
+        (lambda: repo._PERIOD, "\n" * 50_000),
+        (lambda: repo._OBJ_KEY, "\n" * 50_000),
+        (lambda: repo._TS_FIELD, "public" + "\n" * 50_000),
+        (lambda: syntax._BOUND_USER, "a:" + " " * 20_000),
+        (lambda: syntax.AUDIT_CALL, "audit" + "." * 20_000),
+        (lambda: syntax.WRITE_CALL, "db" + "." * 20_000),
+        (lambda: syntax._CALL, "a" + "_" * 50_000),
+        (lambda: gazetteer._HOUSE, "house" + "\n" * 50_000),
+        (lambda: validators._ACCOUNT, "ac" + "\n" * 50_000),
+    ],
+)
+def test_no_pattern_grows_faster_than_the_text(pattern, text):
+    """Empty lines or dots in a row once took four times as long for twice as many of them."""
+    quick(lambda: list(pattern().finditer(text)))
+
+
+def test_what_the_patterns_find_is_unchanged():
+    assert repo._CS_PROP.findall("public virtual List<string> Names { get; set; }\npublic int? Age\n{\n  get;") == [
+        "Names",
+        "Age",
+    ]
+    assert repo._TS_FIELD.findall(
+        "  @Column({ name: 'x' })\n  private readonly email?: string;\n  public: number;"
+    ) == ["email", "public"]
+    assert repo._PERIOD.findall("daily\n  weekly  \nnot daily") == ["daily", "weekly"]
+    assert (
+        repo._HISTORY.search("<maxHistory>30</maxHistory>")[1] == "30"
+        and repo._HISTORY.search("max_history = 7")[1] == "7"
+    )
+    assert (
+        gazetteer._HOUSE.search("House No. 12")
+        and gazetteer._HOUSE.search("Flat no B12")
+        and not gazetteer._HOUSE.search("household")
+    )
+    assert (
+        validators._ACCOUNT.search("Account number: 123456789012")[1]
+        == validators._ACCOUNT.search("a/c no.123456789012")[1]
+    )
+
+
+def test_a_copy_of_the_code_is_deleted_when_its_files_are_read_only(tmp_path, monkeypatch):
+    """Git marks its files read-only, and Windows refuses to delete those: the whole history stayed behind."""
+    import os
+    import stat
+
+    copy = tmp_path / "copy"
+    (copy / ".git" / "objects").mkdir(parents=True)
+    pack = copy / ".git" / "objects" / "x.pack"
+    pack.write_bytes(b"history")
+    pack.chmod(stat.S_IREAD)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not ours")
+    outside.chmod(stat.S_IREAD)
+    with contextlib.suppress(OSError):  # Windows allows links only to some users
+        (copy / "link.txt").symlink_to(outside)
+    real = os.unlink
+
+    def as_on_windows(path, *a, dir_fd=None, **k):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(13, "Access is denied", path)
+        return real(path, *a, dir_fd=dir_fd, **k)
+
+    monkeypatch.setattr(os, "unlink", as_on_windows)
+    monkeypatch.setattr(os, "remove", as_on_windows)
+    repo.wipe(copy)
+    assert not copy.exists()
+    assert outside.read_text() == "not ours" and not outside.stat().st_mode & stat.S_IWRITE  # a link is not followed

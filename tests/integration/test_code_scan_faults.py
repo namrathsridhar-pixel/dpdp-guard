@@ -248,3 +248,35 @@ def test_a_saved_sign_in_token_is_a_question_only_when_it_has_expired(end, doubt
     line = f'"value": "Bearer {token(end)}"'
     assert repo.secret_doubt([line], {"RuleID": "jwt", "StartLine": 1}) == doubt
     assert not repo.in_example("document/postman/shop.postman_collection.json", [line], 1)
+
+
+@pytest.mark.parametrize("ends,sure", [(1_600_000_000, False), (4_000_000_000, True)])
+def test_a_token_in_an_old_version_is_judged_like_one_in_the_files(tmp_path, monkeypatch, ends, sure):
+    """A sign-in token that ended years ago was "please check" in the files of today and a Fix in an old version."""
+    import base64
+    import json
+    import subprocess
+
+    part = lambda x: base64.urlsafe_b64encode(json.dumps(x).encode()).decode().rstrip("=")  # noqa: E731
+    token = f"{part({'alg': 'HS256', 'typ': 'JWT'})}.{part({'sub': 'made-up', 'exp': ends})}.{'c2lnbmF0dXJl' * 3}"
+    git = lambda *a: subprocess.run(  # noqa: E731
+        ["git", "-C", str(tmp_path), "-c", "user.name=x", "-c", "user.email=x@example.com", *a],
+        check=True,
+        capture_output=True,
+    )
+    (tmp_path / "auth.js").write_text(f"const t = '{token}';\n")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "one")
+    (tmp_path / "auth.js").write_text("const t = process.env.TOKEN;\n")
+    git("commit", "-qam", "two")
+    leak = {"RuleID": "jwt", "File": "auth.js", "StartLine": 1, "Date": "2026-01-01", "Match": "REDACTED"}
+    first = subprocess.run(
+        ["git", "-C", str(tmp_path), "rev-list", "--reverse", "HEAD"], capture_output=True, text=True
+    ).stdout.split()[0]
+    monkeypatch.setattr(repo, "_history_gitleaks", lambda *a: [{**leak, "Commit": first}])
+    monkeypatch.setattr(repo, "run_gitleaks", lambda root, **_: [])
+    r = repo.scan_path(tmp_path, history_commits=10)
+    got = [s for s in r["signals"] if s["rule_id"] == "CODE-SEC-003"]
+    assert len(got) == 1 and (got[0].get("confidence") != "Possible") is sure
+    assert ("has expired" in got[0]["evidence"]["reason"]) is not sure

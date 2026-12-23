@@ -50,8 +50,8 @@ CHANNEL_WORDS = {
 _NOT_A_MESSAGE_PATH = {"locale", "locales", "i18n", "l10n", "lang", "langs", "translations", "test", "tests"}
 # {{ name }}, {{{ name }}}, ${name}, {name}, %(name)s, <%= name %>, {{1}}
 PLACEHOLDER = re.compile(
-    r"\{\{\{?\s*([A-Za-z_][\w.]*)[^}]*\}?\}\}|\$\{\s*([A-Za-z_][\w.]*)[^}]*\}|(?<![{$\w])\{\s*([A-Za-z_][\w.]*)(?:[!:][^}]*)?\}(?!\})|"
-    r"%\(([A-Za-z_]\w*)\)[sd]|<%[=-]?\s*([A-Za-z_][\w.]*)[^%]*%>|\{\{\s*(\d+)\s*\}\}"
+    r"\{\{\{?\s*([A-Za-z_][\w.]*+)[^}]*\}?\}\}|\$\{\s*([A-Za-z_][\w.]*+)[^}]*\}|(?<![{$\w])\{\s*([A-Za-z_][\w.]*+)(?:[!:][^}]*)?\}(?!\})|"
+    r"%\(([A-Za-z_]\w*)\)[sd]|<%[=-]?\s*([A-Za-z_][\w.]*+)[^%]*%>|\{\{\s*(\d+)\s*\}\}"
 )
 MASKED = re.compile(r"mask|last_?4|last_?four|ending|partial|redact|hidden|slice\(\s*-4|\[-4:\]|xxxx", re.I)
 PRIVATE = {
@@ -158,8 +158,8 @@ INDIA = {
     *("ap-south-1", "ap-south-2", "asia-south1", "asia-south2", "centralindia", "southindia", "westindia"),
     *("jioindiawest", "jioindiacentral", "ap-mumbai-1", "ap-hyderabad-1", "in-mum-1", "in-del-1"),
 }
-_TF_BLOCK = re.compile(r'^\s*(resource|provider|variable)\s+"([^"]+)"(?:\s+"([^"]+)")?\s*\{', re.M)
-_TF_ATTR = re.compile(r"^\s*(\w+)\s*=\s*(.+?)\s*$", re.M)
+_TF_BLOCK = re.compile(r'^[ \t]*(resource|provider|variable)[ \t]+"([^"]+)"(?:\s+"([^"]+)")?\s*\{', re.M)
+_TF_ATTR = re.compile(r"^[ \t]*(\w+)[ \t]*=[ \t]*(\S.*?)[ \t]*$", re.M)
 
 
 def _block(text: str, start: int) -> str:

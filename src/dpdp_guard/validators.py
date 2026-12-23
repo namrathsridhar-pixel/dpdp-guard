@@ -310,7 +310,8 @@ def _phones(text: str):
 
 
 _ACCOUNT = re.compile(
-    r"(?:\ba/?c\b|\bacct\b|\baccount\b|\bkhata\b)\s*(?:no|num|number|sankhya)?\s*[.#:=-]*\s*(\d{9,18})(?![\d-])", re.I
+    r"(?:\ba/?c\b|\bacct\b|\baccount\b|\bkhata\b)\s*+(?:number|num|no|sankhya)?+\s*+[.#:=-]*+\s*+(\d{9,18})(?![\d-])",
+    re.I,
 )
 _IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
 _BANK_WORDS = {"bank", "ifsc", "beneficiary", "neft", "rtgs", "imps", "khata"}
