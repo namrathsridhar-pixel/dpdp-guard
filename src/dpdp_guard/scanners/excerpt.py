@@ -121,7 +121,7 @@ def _around(source: str, suffix: str, line: int) -> list[dict]:
         import ast
 
         try:
-            tree = ast.parse(source)
+            tree = syntax.parse_quietly(source)
         except (SyntaxError, ValueError):
             return []
         inside = [

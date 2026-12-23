@@ -449,7 +449,25 @@ def _identifier_doubt(cat: str, val: str, text: str, context: str) -> str | None
 
 # Passwords written in code or settings (A1, decision 6a): never Failed, never kept or printed
 _PW_ASSIGN = re.compile(
-    r"""(?i)(?:^|[\s{,;(])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*(["']?)([^\s"'#;,]{4,})\2"""
+    r"""(?i)(?:^|[\s{,;(])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*"""
+    r"""(?:(["'])((?:\\.|(?!\2)[^\\\n]){1,200})\2|([^\s"']{4,}))"""
+)
+# What Gitleaks' generic rule can read in a value: a value with any other sign (#, ;, /, !, @ ...) is invisible to it, so
+# this scan decides with the same thresholds (feat/code-gaps 1a): 10 characters or more and a Shannon entropy of 3.5
+_GITLEAKS_CHARS = re.compile(r"^[\w.=\-]+$")
+_OLD_REACH = re.compile(r"""^[^\s"'#;,]{4,}$""")  # what this rule read before: no change for these values
+# Names of settings about a password that are not the password itself (a pattern, a field, a page, a rule ...)
+_PW_NOT_SECRET = {
+    *("pattern", "regex", "regexp", "field", "selector", "input", "label", "title", "hint", "help", "policy", "rules"),
+    *("rule", "url", "uri", "docs", "doc", "endpoint", "route", "path", "file", "env", "mask", "placeholder", "column"),
+    *("param", "message", "msg", "error", "validation", "validator", "strength", "length", "min", "max", "prompt"),
+    *("text", "note", "sql", "query", "id", "aria", "ref", "schema", "anchor", "hash", "hasher", "algo", "cookie"),
+    *("header", "color", "colour", "bg", "border", "example", "sample", "dummy", "reset", "forgot", "template", "key"),
+}
+_PW_NOT_VALUE = re.compile(
+    r"://|^[/.#$%{<*~]|\(\?|\\[dws]|\{\d|\[[^\]]*\]|^#?[0-9a-f]{3,8};?$|passw|pwd|example|sample|dummy|test|"
+    r"changeme|placeholder|your|todo|xxx",
+    re.I,
 )
 _PW_URL = re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@'\"]+:([^\s@/'\"]+)@", re.I)
 _PW_PLACEHOLDER = re.compile(
@@ -461,18 +479,55 @@ _CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".conf", ".ini", ".toml",
 
 def _password_at(line: str, config: bool) -> bool:
     """True when a line writes a real-looking password: not empty, not a placeholder, not read from the environment."""
+    return _password_kind(line, config) is not None
+
+
+def _entropy(v: str) -> float:
+    from collections import Counter
+    from math import log2
+
+    n = len(v)
+    return -sum(c / n * log2(c / n) for c in Counter(v).values()) if n else 0.0
+
+
+def _password_kind(line: str, config: bool) -> str | None:
+    """ "Confirmed", "Possible" or None for one line. Confirmed only for a value Gitleaks cannot read (it holds #, ; / or
+    another sign) that passes the thresholds Gitleaks uses for the same password without the sign; a value Gitleaks can
+    read is left to Gitleaks, as before. A comment after a value is never part of it. The value is never kept."""
+    kind = None
     for m in _PW_URL.finditer(line):
         v = m.group(1)
         if not v.startswith(("$", "{", "%", "<")) and not _PW_PLACEHOLDER.search(v):
-            return True
+            kind = "Possible"
     for m in _PW_ASSIGN.finditer(line):
-        quoted, v = m.group(2), m.group(3)
-        if not (quoted or config) or v.startswith(("$", "{", "%", "<", "=", "(", "[")):
+        key, quoted = m.group(1), m.group(2)
+        v = (m.group(3) if quoted else (m.group(4) or "").rstrip(",;")) or ""
+        if len(v) < 4 or not (quoted or config) or v.startswith(("$", "{", "%", "<", "=", "(", "[")):
             continue
         if re.search(r"environ|getenv|process\.env|ENV\[|\(|\[|\{", v) or _PW_PLACEHOLDER.search(v):
             continue
-        return True
-    return False
+        old = bool(_OLD_REACH.match(v))
+        if not old and (re.search(r"\s", v) or not quoted and not config):
+            continue  # words with spaces are a message, not a password
+        strict = (
+            not set(split_ident(key.replace(".", "_").replace("-", "_"))) & _PW_NOT_SECRET
+            and not _PW_NOT_VALUE.search(v)
+            and sum(ch.isalnum() for ch in v) >= 6
+        )
+        if not old and not strict:
+            continue
+        kind = kind or "Possible"
+        blind = not _GITLEAKS_CHARS.match(v)  # Gitleaks cannot read it: decide here, with its thresholds
+        if (
+            blind
+            and strict
+            and len(v) >= 10
+            and _entropy(v) >= 3.5
+            and re.search(r"[A-Za-z]", v)
+            and re.search(r"\d", v)
+        ):
+            return "Confirmed"
+    return kind
 
 
 # Several personal-looking e-mails, UPI IDs or dates of birth in one file (A1, decision 8): one Needs Review, a count
@@ -1044,7 +1099,7 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     import ast
 
     try:
-        tree = ast.parse(source)
+        tree = syntax.parse_quietly(source)
     except (SyntaxError, ValueError):
         return [], False
     out = []
@@ -1867,7 +1922,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             break
         if line.strip():
             checked_lines += 1
-        if _password_at(line, config):
+        pw_kind = _password_kind(line, config)
+        if pw_kind:
             reason = (
                 f"A password is written at {rel}:{i}. Keep it in a secret store or the environment, not in the code."
             )
@@ -1879,7 +1935,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     "snippet": "A password is written in code or settings (value not kept)",
                     "reason": reason,
                 },
-                confidence="Possible",
+                confidence=pw_kind,
             )
         if count_contacts and len(contacts) < 50 and ("@" in line or _DATE.search(line)):
             if not _AUTHOR_LINE.search(line):

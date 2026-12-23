@@ -115,6 +115,16 @@ def parser(lang: str):
     return p
 
 
+def parse_quietly(source: str):
+    """ast.parse without the warnings a scanned file raises (an odd escape in a string is not ours to report)."""
+    import ast
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ast.parse(source)
+
+
 def supported(suffix: str) -> bool:
     """True if a syntax-tree parser is available for this file suffix."""
     return suffix.lower() in LANG and parser(LANG[suffix.lower()]) is not None
@@ -358,7 +368,7 @@ def python_flows(source: str, classify) -> list[dict]:
     import ast
 
     try:
-        tree = ast.parse(source)
+        tree = parse_quietly(source)
     except (SyntaxError, ValueError):
         return []
 
@@ -495,7 +505,7 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
     import ast
 
     try:
-        tree = ast.parse(source)
+        tree = parse_quietly(source)
     except (SyntaxError, ValueError):
         return None
     in_log = in_log or classify
