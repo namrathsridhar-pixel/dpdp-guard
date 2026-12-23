@@ -212,6 +212,23 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     src = text.encode("utf-8", "ignore")
     tree = p.parse(src)
     out = {"language": lang, "logs": [], "hashes": [], "routes": [], "flows": [], "errors": tree.root_node.has_error}
+    sdk_objs, http_objs, consts, taint, wtaint = _js_bindings(src, tree, lang)
+    out["functions"], out["protections"] = [], []
+    fn_facts = _tree_functions(src, tree, lang, classify)
+    by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
+    out["functions"] = list(fn_facts.values())
+
+    def handler_of(args_node):
+        """The facts of a route's handler: the last function or function name among the route's arguments."""
+        for a in reversed(args_node.named_children[1:] if args_node is not None else []):
+            if a.id in fn_facts:
+                return fn_facts[a.id]
+            if a.type == "identifier" and _text(src, a) in by_name:
+                return by_name[_text(src, a)]
+            if a.type in ("member_expression", "selector_expression"):
+                return by_name.get(_text(src, a).split(".")[-1])
+        return None
+
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
@@ -228,17 +245,26 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     else None
                 )
                 out["routes"].append(
-                    {"line": line, "text": f"{_text(src, name)} {path} {_text(src, handler) if handler else ''}"}
+                    {
+                        "line": line,
+                        "text": f"{_text(src, name)} {path} {_text(src, handler) if handler else ''}",
+                        "method": _text(src, name).replace("Mapping", "").upper(),
+                        "path": path,
+                        "handler": fn_facts.get(method.id) if method is not None else None,
+                    }
                 )
             continue
         if node.type not in CALLS:
             continue
-        callee = _callee(src, node)
+        callee = re.sub(r"^(window|globalThis|self|this)\.", "", _callee(src, node))
         last = callee.split(".")[-1]
+        head = callee.split(".")[0]
         obj = callee.rsplit(".", 1)[0] if "." in callee else ""
         args = _args(node)
-        if (lang in ("javascript", "typescript", "tsx") and ROUTE_JS.search(callee)) or (
-            lang == "go" and ROUTE_GO.search(callee)
+        if (
+            head not in http_objs
+            and (lang in ("javascript", "typescript", "tsx") and ROUTE_JS.search(callee))
+            or (lang == "go" and ROUTE_GO.search(callee))
         ):
             path = _first_string(src, args)
             if path is not None and path.startswith("/"):
@@ -247,13 +273,24 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     for a in (args.named_children[1:] if args is not None else [])
                     if a.type in IDENTS or a.type in ("member_expression", "selector_expression")
                 ]
-                out["routes"].append({"line": line, "text": f"{last.upper()} {path} {' '.join(handler)[:80]}"})
+                out["routes"].append(
+                    {
+                        "line": line,
+                        "text": f"{last.upper()} {path} {' '.join(handler)[:80]}",
+                        "method": last.upper(),
+                        "path": path,
+                        "handler": handler_of(args),
+                    }
+                )
             continue
         is_log = (
             LOG_METHOD.search(last) and (LOGGER.search(obj) or obj in ("System.out", "System.err", "fmt", "log"))
         ) or callee in ("print", "println")
         if WEAK.search(callee):
             first = (_first_string(src, args) or "").lower()
+            if not first and args is not None and args.named_children and args.named_children[0].type == "identifier":
+                first = consts.get(_text(src, args.named_children[0]), "").lower()  # const ALG = 'md5'
+            first = first.replace("-", "") if first in ("sha-1",) else first
             if not callee.endswith(("createHash", "getInstance")) or first in ("md5", "sha1", "sha-1"):
                 operands = _names(src, args, [])
                 chain = node.parent  # crypto.createHash('md5').update(password): the hashed data is in .update()
@@ -280,21 +317,33 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             continue
         if args is None:
             continue
-        sink = (
-            "log"
-            if is_log
-            else ("third-party" if THIRD_PARTY.search(callee) else ("storage" if STORAGE.search(callee) else None))
+        if prot := protection_of(callee, _classify(_names(src, args, []), classify)[0]):
+            out["protections"].append({**prot, "line": line})
+        third = (
+            bool(THIRD_PARTY.search(callee)) or head in sdk_objs or head in http_objs or bool(SDK_GLOBAL.match(head))
         )
+        if third and head not in sdk_objs and head not in http_objs:
+            url = _first_string(src, args)
+            if url is not None and url.startswith(("/", "./", "../")):
+                third = False  # the app's own address, not another company
+        sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(callee) else None))
         if not sink:
             continue
         kind = in_log if sink == "log" else classify
-        cats, fields = _classify(_names(src, args, []), kind)
-        if not cats:
+        got = _names(src, args, [])
+        got += [t for n in got for t in taint.get(n, [])]
+        cats, fields = _classify(got, kind)
+        whole = [] if sink == "storage" else _wholes(src, args, wtaint)
+        if not cats and not whole:
             continue
         if sink == "log":
-            out["logs"].append({"line": line, "categories": cats})
+            out["logs"].append({"line": line, "categories": cats, "whole": sorted(set(whole))[:3]})
         for f in sorted(set(fields))[:4]:
             out["flows"].append({"line": line, "field": f, "category": kind(f), "sink": sink, "call": callee[:60]})
+        for w in sorted(set(whole))[:2]:
+            out["flows"].append(
+                {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": callee[:60]}
+            )
     return out
 
 
@@ -352,4 +401,686 @@ def python_flows(source: str, classify) -> list[dict]:
         fields = [n for a in [*node.args, *[k.value for k in node.keywords]] for n in names(a) if classify(n)]
         for f in sorted(set(fields))[:4]:
             out.append({"line": node.lineno, "field": f, "category": classify(f), "sink": sink, "call": callee[:60]})
+    return out
+
+
+# ---------------------------------------------------------------- shared rules for following data (stage A1, row 8)
+SANITIZER_WORDS = {
+    "mask", "masked", "redact", "redacted", "hash", "hashed", "encrypt", "encrypted", "anonymise", "anonymize",
+    "anonymised", "anonymized", "pseudonymise", "pseudonymize", "pseudonymous", "pseudonym", "tokenise", "tokenize",
+    "tokenised", "tokenized", "obfuscate", "scrub", "sanitize", "sanitise", "lastfour", "last4",
+}  # fmt: skip
+SECRET_WORDS = {
+    "pw",
+    "pwd",
+    "pass",
+    "passwd",
+    "password",
+    "passwords",
+    "passphrase",
+    "passcode",
+    "pin",
+    "otp",
+    "secret",
+}
+# A whole record about a person, or a whole request body, reaching a log or another company (Needs Review)
+PERSON_OBJECT = re.compile(
+    r"^(user|users|customer|customers|member|members|patient|patients|student|students|employee|employees|profile|"
+    r"account|person|people|applicant|applicants|subscriber|lead|candidate|borrower|guest|visitor|citizen|"
+    r"beneficiary|guardian|current_user|currentuser|me)$",
+    re.I,
+)
+WHOLE_REQUEST = re.compile(
+    r"^(request|req|ctx\.request|self\.request|flask\.request)\.(json|data|form|POST|GET|body|args|values|query|params|"
+    r"query_params)$"
+)
+WHOLE_CALL = {"to_dict", "dict", "model_dump", "as_dict", "asdict", "serialize", "get_json", "toJSON", "vars"}
+SDK_GLOBAL = re.compile(
+    r"^(clevertap|moengage|Moengage|webengage|mixpanel|amplitude|posthog|heap|analytics|gtag|fbq|ttq|snaptr|_hsq|"
+    r"Intercom|FS|LogRocket|hj|braze|appboy|Sentry|dataLayer|branch|AppsFlyer|firebase)$"
+)
+
+
+def _words(name: str) -> set[str]:
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name or "")
+    return {p for p in re.split(r"[^a-z0-9]+", s.lower()) if p}
+
+
+def is_sanitizer(callee: str) -> bool:
+    """A masking or hashing helper, by whole words of its name: mask_email, hashPhone; never rehash_table."""
+    return bool(_words(callee.split(".")[-1]) & SANITIZER_WORDS)
+
+
+def is_secret(name: str) -> bool:
+    return bool(_words(name) & SECRET_WORDS)
+
+
+def _sdk_names() -> list[str]:
+    from .. import rulepack
+
+    return [s["match"].lower().strip("@/") for s in rulepack.load()["sdks"]["sdks"]]
+
+
+# ---------------------------------------------------------------- Python: imports, aliases and simple assignments
+_PY_LOGGER_FACTORY = re.compile(r"(^|\.)(getLogger|get_logger|getChild)$")
+_PY_HTTP_CLIENT = re.compile(
+    r"^(requests\.(Session|session)|httpx\.(Client|AsyncClient)|aiohttp\.ClientSession|urllib3\.PoolManager)$"
+)
+_PY_THIRD_PARTY = re.compile(
+    r"^(urllib\.request\.(urlopen|Request)|http\.client\.\w+|aiohttp\.\w+|urllib3\.\w+|httpx\.\w+)$"
+)
+_PY_WEAK = {
+    "hashlib.md5",
+    "hashlib.sha1",
+    "Crypto.Hash.MD5.new",
+    "Crypto.Hash.SHA1.new",
+    "md5.new",
+    "sha.new",
+    "_md5.md5",
+}
+_PY_LOG_PLAIN = {"print", "pprint.pprint", "sys.stdout.write", "sys.stderr.write"}
+PY_LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
+PY_LOGGER_NAME = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
+
+
+def python_analysis(source: str, classify, in_log=None) -> dict | None:
+    """Logs, flows to other companies and storage, weak hashes and Sentry settings in Python source, following
+    imports (`import requests as rq`, `from requests import post`), simple assignments (a logger, a session, a hash
+    object, a payload or a renamed field built earlier) and whole objects. None when the file does not parse."""
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    in_log = in_log or classify
+    alias: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                alias[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for a in node.names:
+                alias[a.asname or a.name] = f"{node.module}.{a.name}"
+
+    def dotted(fn) -> str:
+        parts = []
+        while True:
+            if isinstance(fn, ast.Attribute):
+                parts.append(fn.attr)
+                fn = fn.value
+            elif isinstance(fn, ast.Call):
+                parts.append("()")
+                fn = fn.func
+            else:
+                break
+        if not isinstance(fn, ast.Name):
+            return ""
+        parts.append(alias.get(fn.id, fn.id))
+        return ".".join(reversed(parts)).replace(".()", "()")
+
+    loggers: set[str] = set()
+    log_funcs: set[str] = set()
+    clients: set[str] = set()
+    weak_objs: set[str] = set()
+    consts: dict[str, str] = {}
+    taint: dict[str, list[str]] = {}
+    whole_taint: set[str] = set()
+
+    def names(node) -> list[str]:
+        """Names whose values reach an expression; anything wrapped by a masking helper is left out."""
+        if node is None:
+            return []
+        if isinstance(node, ast.Call):
+            if is_sanitizer(dotted(node.func) or getattr(node.func, "attr", "")):
+                return []
+            got = [n for a in [*node.args, *[k.value for k in node.keywords]] for n in names(a)]
+            return got + (names(node.func.value) if isinstance(node.func, ast.Attribute) else [])
+        if isinstance(node, ast.Name):
+            return [node.id, *taint.get(node.id, [])]
+        if isinstance(node, ast.Attribute):
+            return [node.attr]
+        if isinstance(node, ast.Subscript):
+            k = node.slice
+            return names(node.value) + ([k.value] if isinstance(k, ast.Constant) and isinstance(k.value, str) else [])
+        if isinstance(node, ast.JoinedStr):
+            return [n for v in node.values if isinstance(v, ast.FormattedValue) for n in names(v.value)]
+        if isinstance(node, ast.FormattedValue):
+            return names(node.value)
+        if isinstance(node, ast.Dict):
+            keys = [k.value for k in node.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)]
+            return keys + [n for v in node.values for n in names(v)]
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return [n for e in node.elts for n in names(e)]
+        if isinstance(node, ast.BinOp):
+            return names(node.left) + names(node.right)
+        if isinstance(node, ast.BoolOp):
+            return [n for v in node.values for n in names(v)]
+        if isinstance(node, ast.IfExp):
+            return names(node.body) + names(node.orelse)
+        if isinstance(node, (ast.Starred, ast.Await)):
+            return names(node.value)
+        return []
+
+    def wholes(node) -> list[str]:
+        """Whole person records and whole request bodies that reach an expression."""
+        if node is None:
+            return []
+        if isinstance(node, ast.Name):
+            return [node.id] if PERSON_OBJECT.match(node.id) or node.id in whole_taint else []
+        if isinstance(node, ast.Attribute):
+            d = dotted(node)
+            return [d] if WHOLE_REQUEST.match(d) or node.attr == "__dict__" else []
+        if isinstance(node, ast.Call):
+            d = dotted(node.func) or getattr(node.func, "attr", "")
+            last = d.split(".")[-1]
+            if is_sanitizer(d):
+                return []
+            if last in WHOLE_CALL:
+                inner = (
+                    node.args[0]
+                    if (not isinstance(node.func, ast.Attribute) and node.args)
+                    else getattr(node.func, "value", None)
+                )
+                if inner is not None and (
+                    wholes(inner) or (isinstance(inner, ast.Name) and PERSON_OBJECT.match(inner.id))
+                ):
+                    return [f"{getattr(inner, 'id', 'record')}.{last}()"]
+                if last == "get_json" and "request" in d:
+                    return [d]
+            return [w for a in [*node.args, *[k.value for k in node.keywords]] for w in wholes(a)]
+        if isinstance(node, ast.Dict):
+            return [w for v in node.values for w in wholes(v)]
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return [w for e in node.elts for w in wholes(e)]
+        if isinstance(node, ast.BoolOp):
+            return [w for v in node.values for w in wholes(v)]
+        if isinstance(node, ast.IfExp):
+            return wholes(node.body) + wholes(node.orelse)
+        if isinstance(node, ast.JoinedStr):
+            return [w for v in node.values if isinstance(v, ast.FormattedValue) for w in wholes(v.value)]
+        return []
+
+    def is_weak_call(call) -> bool:
+        d = dotted(call.func)
+        if d in _PY_WEAK:
+            return True
+        first = call.args[0] if call.args else None
+        alg = first.value if isinstance(first, ast.Constant) else consts.get(getattr(first, "id", ""), "")
+        return d == "hashlib.new" and str(alg).lower().replace("-", "") in ("md5", "sha1")
+
+    def log_target(fn) -> bool:
+        if not isinstance(fn, ast.Attribute) or fn.attr not in PY_LOG_METHODS:
+            return False
+        v = fn.value
+        if isinstance(v, ast.Name):
+            return (
+                v.id in loggers or bool(PY_LOGGER_NAME.search(v.id)) or alias.get(v.id) in ("logging", "loguru.logger")
+            )
+        if isinstance(v, ast.Attribute):
+            return bool(PY_LOGGER_NAME.search(v.attr))
+        if isinstance(v, ast.Call):
+            return bool(_PY_LOGGER_FACTORY.search(dotted(v.func)))
+        return False
+
+    assigns = sorted(
+        (n for n in ast.walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None),
+        key=lambda n: (n.lineno, n.col_offset),
+    )
+    for _ in range(2):  # twice, so a name assigned from another assigned name is followed
+        for n in assigns:
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            tnames = [t.id for t in targets if isinstance(t, ast.Name)]
+            tnames += [t.attr for t in targets if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name)]
+            v = n.value
+            for t in tnames:
+                if isinstance(v, ast.Call) and _PY_LOGGER_FACTORY.search(dotted(v.func)):
+                    loggers.add(t)
+                elif isinstance(v, ast.Call) and _PY_HTTP_CLIENT.match(dotted(v.func)):
+                    clients.add(t)
+                elif isinstance(v, ast.Call) and is_weak_call(v):
+                    weak_objs.add(t)
+                elif isinstance(v, ast.Attribute) and log_target(v):
+                    log_funcs.add(t)
+                elif isinstance(v, ast.Constant) and isinstance(v.value, str):
+                    consts[t] = v.value
+                else:
+                    got = [x for x in names(v) if x != t]
+                    if got:
+                        taint[t] = got[:20]
+                    if wholes(v):
+                        whole_taint.add(t)
+
+    out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": [], "protections": [], "functions": [], "schemas": []}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        d = dotted(node.func)
+        args = [*node.args, *[k.value for k in node.keywords]]
+        line = node.lineno
+        callee = d or getattr(node.func, "attr", "")
+        if callee and (
+            prot := protection_of(callee, sorted({c for a in args for n in names(a) if (c := classify(n))}))
+        ):
+            out["protections"].append({**prot, "line": line})
+        if d == "sentry_sdk.init":
+            kw = {k.arg: k.value for k in node.keywords if k.arg}
+            pii = kw.get("send_default_pii")
+            out["sentry"].append(
+                {
+                    "line": line,
+                    "send_default_pii": isinstance(pii, ast.Constant) and pii.value is True,
+                    "data_collection": "data_collection" in kw,
+                }
+            )
+            continue
+        weak = is_weak_call(node)
+        if not weak and isinstance(node.func, ast.Attribute) and node.func.attr == "update":
+            weak = isinstance(node.func.value, ast.Name) and node.func.value.id in weak_objs
+        if weak:
+            operands = [n for a in args for n in names(a)]
+            if operands:
+                cats = sorted({c for n in operands if (c := classify(n))})
+                out["hashes"].append(
+                    {
+                        "line": line,
+                        "categories": cats,
+                        "callee": d[:60] or "update",
+                        "password": any(is_secret(n) for n in operands),
+                        "direct": any(is_secret(n) for n in operands),
+                    }
+                )
+            continue
+        is_log = (
+            d in _PY_LOG_PLAIN
+            or (d.startswith("logging.") and d.split(".")[-1] in PY_LOG_METHODS)
+            or (isinstance(node.func, ast.Name) and node.func.id in log_funcs)
+            or log_target(node.func)
+        )
+        third = bool(THIRD_PARTY.search(d) or _PY_THIRD_PARTY.match(d)) or (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in clients
+            and node.func.attr in ("post", "put", "patch", "get", "request", "send", "delete")
+        )
+        sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(d) else None))
+        if not sink:
+            continue
+        kind = in_log if sink == "log" else classify
+        fields = [n for a in args for n in names(a)]
+        cats = sorted({c for n in fields if (c := kind(n))})
+        whole = sorted({w for a in args for w in wholes(a)}) if sink != "storage" else []
+        if sink == "log" and (cats or whole):
+            out["logs"].append({"line": line, "categories": cats, "whole": whole[:3]})
+        for f in sorted({n for n in fields if kind(n)})[:4]:
+            out["flows"].append({"line": line, "field": f, "category": kind(f), "sink": sink, "call": d[:60]})
+        for w in whole[:2]:
+            out["flows"].append(
+                {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": d[:60]}
+            )
+    _python_proofs(tree, source, classify, out)
+    return out
+
+
+_PY_ROUTE = re.compile(r"@[\w.]+\.(get|post|put|patch|delete|route|api_route)\(\s*['\"]([^'\"]+)['\"]", re.I)
+_PY_MODEL_BASE = re.compile(r"Model|Base|SQLModel|Document|Entity|Table|DeclarativeBase", re.I)
+
+
+def _python_proofs(tree, source: str, classify, out: dict) -> None:
+    """Functions (what each one does, and the route it serves) and table classes (fields, encrypted fields, history)."""
+    import ast
+
+    lines = source.splitlines()
+    adult = ("18", *(m.group(1) for m in ADULT_CONST.finditer(source)))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = list(node.body)
+            first = body[0] if body else None
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                body = body[1:]  # a docstring says nothing about what the code does
+            if body:
+                start, end = body[0].lineno, max(getattr(b, "end_lineno", b.lineno) or b.lineno for b in body)
+                text = "\n".join(lines[start - 1 : end])
+                if start == node.lineno:  # one-line function: keep only what follows the colon
+                    text = text.split(":", 1)[-1] if text.lstrip().startswith(("def ", "async def ")) else text
+            else:
+                text = ""
+            head = "\n".join("@" + (ast.get_source_segment(source, d) or "") for d in node.decorator_list)
+            head += "\n" + (lines[node.lineno - 1] if node.lineno <= len(lines) else "")
+            facts = function_facts(node.name, node.lineno, head, _strip_comments(text, "python"), classify, adult)
+            if m := _PY_ROUTE.search(head):
+                facts["route"] = {"method": m.group(1).upper(), "path": m.group(2)}
+            elif "frappe.whitelist" in head:
+                facts["route"] = {"method": "POST", "path": "/" + node.name}
+            out["functions"].append(facts)
+        elif isinstance(node, ast.ClassDef):
+            fields, encrypted, table, history = [], [], None, False
+            for st in node.body:
+                target = (
+                    st.targets[0]
+                    if isinstance(st, ast.Assign) and len(st.targets) == 1
+                    else getattr(st, "target", None)
+                )
+                value = getattr(st, "value", None)
+                if not isinstance(target, ast.Name):
+                    continue
+                if target.id == "__tablename__" and isinstance(value, ast.Constant):
+                    table = str(value.value)
+                    continue
+                code = ast.unparse(value) if value is not None else ""
+                if "HistoricalRecords(" in code:
+                    history = True
+                    continue
+                fields.append(target.id)
+                calls = [x for x in ast.walk(value) if isinstance(x, ast.Call)] if value is not None else []
+                if any(
+                    _words(ast.unparse(c.func).replace(".", "_")) & {"encrypted", "encrypt", "encryptedtype"}
+                    or any(
+                        k.arg == "encrypted" and isinstance(k.value, ast.Constant) and k.value.value is True
+                        for k in c.keywords
+                    )
+                    for c in calls
+                ):
+                    encrypted.append(target.id)
+            bases = " ".join(ast.unparse(b) for b in node.bases)
+            if len(fields) >= 2 and (table or _PY_MODEL_BASE.search(bases)):
+                out["schemas"].append(
+                    {
+                        "name": node.name,
+                        "table": table,
+                        "fields": fields[:60],
+                        "line": node.lineno,
+                        "encrypted": encrypted,
+                        "history": history,
+                    }
+                )
+
+
+# ---------------------------------------------------------------- JavaScript: imports, instances and assignments
+def _js_bindings(src: bytes, tree, lang: str):
+    """(SDK objects, HTTP instances with another company's base address, string constants, names assigned from
+    personal data, names assigned from whole records) for JavaScript and TypeScript."""
+    sdk_objs: set[str] = set()
+    http_objs: set[str] = set()
+    consts: dict[str, str] = {}
+    taint: dict[str, list[str]] = {}
+    wtaint: set[str] = set()
+    if lang not in ("javascript", "typescript", "tsx"):
+        return sdk_objs, http_objs, consts, taint, wtaint
+    words = _sdk_names()
+
+    def sdk(mod: str) -> bool:
+        mod = mod.lower()
+        return bool(mod) and not mod.startswith(".") and any(w and w in mod for w in words)
+
+    stack = [tree.root_node]
+    while stack:
+        nd = stack.pop()
+        stack.extend(nd.children)
+        if nd.type == "import_statement":
+            source = nd.child_by_field_name("source")
+            if source is not None and sdk(_text(src, source).strip("'\"`")):
+                inner = [nd]
+                while inner:
+                    x = inner.pop()
+                    inner.extend(x.children)
+                    if x.type == "identifier":
+                        sdk_objs.add(_text(src, x))
+            continue
+        if nd.type != "variable_declarator":
+            continue
+        name, val = nd.child_by_field_name("name"), nd.child_by_field_name("value")
+        if name is None or val is None or name.type != "identifier":
+            continue
+        nm = _text(src, name)
+        if val.type == "call_expression":
+            c = _callee(src, val)
+            if c == "require":
+                if sdk(_first_string(src, _args(val)) or ""):
+                    sdk_objs.add(nm)
+                continue
+            if c.endswith("axios.create") or c == "create" and "axios" in _text(src, val):
+                if re.search(r"https?://", _text(src, _args(val)) if _args(val) is not None else ""):
+                    http_objs.add(nm)
+                continue
+        if val.type == "string":
+            consts[nm] = _text(src, val).strip("'\"`")
+            continue
+        got = [x for x in _names(src, val, []) if x != nm]
+        if got:
+            taint[nm] = got[:20]
+        if _wholes(src, val, wtaint):
+            wtaint.add(nm)
+    return sdk_objs, http_objs, consts, taint, wtaint
+
+
+def _wholes(src: bytes, node, wtaint=frozenset()) -> list[str]:
+    """Whole person records and whole request bodies passed on (user, req.body, JSON.stringify(customer))."""
+    if node is None:
+        return []
+    t = node.type
+    if t in ("identifier", "shorthand_property_identifier"):
+        n = _text(src, node)
+        return [n] if PERSON_OBJECT.match(n) or n in wtaint else []
+    if t == "member_expression":
+        txt = re.sub(r"\s+", "", _text(src, node))
+        return [txt] if WHOLE_REQUEST.match(txt) else []
+    if t in CALLS:
+        c = _callee(src, node)
+        if is_sanitizer(c):
+            return []
+        return _wholes(src, _args(node), wtaint)
+    if t == "pair":
+        return _wholes(src, node.child_by_field_name("value"), wtaint)
+    if t in (
+        "arguments",
+        "object",
+        "array",
+        "spread_element",
+        "parenthesized_expression",
+        "template_string",
+        "template_substitution",
+        "ternary_expression",
+        "binary_expression",
+        "argument_list",
+    ):
+        return [w for ch in node.named_children for w in _wholes(src, ch, wtaint)]
+    return []
+
+
+# ---------------------------------------------------------------- proofs of controls (A1 follow-up)
+# A control passes only when the code proves it. These read what one function does; repo.py joins them across files.
+# A write to stored data: SQL, a database or ORM call, an instance saved or deleted, or a field set and then committed.
+# Setting a field on a response, or updating a dictionary, is not a write.
+_STORE = (
+    r"(?:db|session|repo|repository|cursor|cur|conn|connection|prisma|knex|em|entityManager|collection|manager|tx|trx)"
+)
+WRITE_CALL = re.compile(
+    r"(?i:\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b)|"
+    rf"(?i:\b{_STORE}\b)[\w.]*\.\s*(?i:save|update|update_one|updateOne|updateMany|delete|deleteOne|deleteMany|"
+    r"delete_many|destroy|remove|insert|insertOne|insert_one|create|upsert|add|execute|executeUpdate|exec|commit|persist|"
+    r"merge|flush)\s*\(|"
+    r"\b[A-Z]\w*(?:\.objects)?\.(?:create|update|delete|destroy|insert|upsert|bulk_create|update_or_create|"
+    r"get_or_create|remove|deleteMany|updateMany|updateOne|insertMany|save)\s*\(|"
+    r"\b\w+(?:Repository|Repo)\.(?:save|saveAll|delete|deleteById|update|insert)\s*\(|"
+    r"\.(?:save|delete|destroy)\(\s*\)"
+)
+_FIELD_SET = re.compile(
+    r"\b(?!res\b|response\b|resp\b|reply\b|ctx\b|request\b|req\b|this\b|self\b)\w+(?:\.\w+)+\s*=(?!=)\s*\S"
+)
+_COMMIT = re.compile(r"\.(commit|save|flush|saveChanges|SaveChanges)\s*\(")
+READ_CALL = re.compile(
+    r"(?i:\bSELECT\b)|\bget_object_or_404\s*\(|"
+    rf"(?i:\b{_STORE}\b)[\w.]*\.\s*(?i:get|filter|filter_by|find|findOne|find_one|findById|findUnique|findFirst|"
+    r"findMany|query|select|execute|fetch|fetchall|fetchone)\s*\(|"
+    r"\b[A-Z]\w*(?:\.objects|\.query)?\.(?:get|filter|filter_by|find|findOne|findById|findAll|findByPk|findUnique|"
+    r"findFirst|findMany|all|first|where)\s*\(|\b\w+(?:Repository|Repo)\.find\w*\s*\("
+)
+RETURNS_PERSON = re.compile(
+    r"(return|res\.json|res\.send|jsonify|JsonResponse|ResponseEntity\.ok)\s*\(?\s*"
+    r"(current_user|request\.user|req\.user|g\.user|currentUser)\b",
+    re.I,
+)
+_DATE_WORD = re.compile(
+    r"_at\b|date|time|login|seen|created|updated|closed|expir|cutoff|threshold|\bago\b|before|last_", re.I
+)
+_STRING_TEXT = re.compile(r"(\"\"\"|\'\'\'|\"|\'|`)(?:\\.|(?!\1).)*?\1", re.S)
+STUB = re.compile(
+    r"\b501\b|not[ _]?implemented|NotImplemented|HttpStatus\.NOT_IMPLEMENTED|unimplemented!\(|todo!\(", re.I
+)
+PERSON_REF = re.compile(
+    r"current_user|currentUser|request\.user|req\.user|\bg\.user|get_current_user|getCurrentUser|AuthenticationPrincipal|"
+    r"req\.auth|ctx\.state\.user|session\[\s*['\"]user|frappe\.session\.user|get_jwt_identity|Auth::user|"
+    r"request\.auth|SecurityContextHolder|User\.Identity|authenticated_user",
+    re.I,
+)
+CONSENT_WORD = re.compile(r"consent|subscri|marketing|preference|opt[_-]?(out|in)\b|newsletter", re.I)
+SELF_SCHEDULE = re.compile(
+    r"@(periodic_task|scheduled_job|repeat_every|Scheduled|Cron|crontab|db_periodic_task|huey\.periodic_task|"
+    r"\w+\.scheduled_job|\w+\.periodic_task|\w+\.cron)\b",
+    re.I,
+)
+AUDIT_CALL = re.compile(
+    r"\b([\w.]*(?:audit|access_?log|activity_?log)[\w.]*\.\s*(?:create|insert|insert_one|insertOne|save|log|record|"
+    r"write|emit|info|track|objects\.create))\s*\(|\b(\w*(?:audit|log_access|record_access)\w*)\s*\(|"
+    r"\b(INSERT\s+INTO\s+\w*audit\w*)",
+    re.I,
+)
+PARENT_CONSENT = re.compile(
+    r"(parent|parental|guardian)\w*?[_ ]?(consent|approval|permission|verif)|"
+    r"(consent|approval|permission)\w*?[_ ]?(of[_ ]?)?(parent|guardian)",
+    re.I,
+)
+AGE_NAME = r"\w*(?:age|years|dob|birth)\w*"
+ADULT_CONST = re.compile(r"\b(MIN_?AGE|ADULT_?AGE|AGE_?OF_?MAJORITY|MAJORITY_?AGE|LEGAL_?AGE)\s*=\s*18\b", re.I)
+TIME_REF = re.compile(
+    r"\bnow\b|timedelta|interval|\bdays?\b|DATE_SUB|CURRENT_DATE|CURRENT_TIMESTAMP|datetime|Date\.now|\bago\b|"
+    r"subtract|minus(Days|Months|Years)|relativedelta|dayjs|moment\(",
+    re.I,
+)
+OLDER_THAN = re.compile(r"__lte?\s*=|\$lte?\b|\blte?\s*:|Op\.lte?\b|<=?|LessThan|isBefore|\bbefore\b", re.I)
+DELETE_LINE = re.compile(
+    r"DELETE\s+FROM|\.\s*(delete|destroy|deleteMany|delete_many|remove|anonymi[sz]e|purge|erase)\s*\(", re.I
+)
+DELETE_TARGET = (
+    re.compile(r"DELETE\s+FROM\s+[`\"\[]?(\w+)", re.I),
+    re.compile(r"\bprisma\.(\w+)\.(?:deleteMany|delete)\b"),
+    re.compile(r"\bsession\.query\(\s*(\w+)"),
+    re.compile(r"\bdelete\(\s*([A-Z]\w*)\s*\)"),
+    re.compile(r"\b([A-Z]\w*)\.(?:objects|query|filter|where|delete|destroy|deleteMany|delete_many|remove)\b"),
+    re.compile(r"\bdb\.(\w+)\.(?:deleteMany|delete_many|remove|delete)\b"),
+)
+ENCRYPT_WORDS = {
+    "encrypt", "encrypted", "encryption", "seal", "tokenise", "tokenize", "tokenised", "tokenized",
+    "pseudonymise", "pseudonymize", "mask", "masked", "redact", "hmac",
+}  # fmt: skip
+PASSWORD_HASH_WORDS = {"bcrypt", "hashpw", "argon2", "scrypt", "pbkdf2", "make_password", "hashsync", "password_hash"}
+PASSWORD_HASH_WORDS |= {"generate_password_hash", "set_password", "passlib"}
+_NOOP = re.compile(r"^(pass|\.\.\.|return|returnNone|returnnull|return\w+|\{\}|\{return\w*\})*$")
+
+
+def _strip_comments(text: str, lang: str) -> str:
+    if lang == "python":
+        return re.sub(r"(?m)(^|\s)#[^\n]*", r"\1", text)
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    return re.sub(r"(?m)(^|[^:'\"\\])//[^\n]*", r"\1", text)
+
+
+def function_facts(name: str, line: int, head: str, body: str, classify, adult=("18",)) -> dict:
+    """What one function does, for the control proofs: whether it reads, writes, returns, uses the signed-in person or
+    consent, deletes old rows (and of which table), writes an audit record, checks an age against 18 together with a
+    parent's consent, or does nothing at all. head: decorators and signature; body: the body without comments."""
+    flat = re.sub(r"[\s;]+", "", body)
+    code = _STRING_TEXT.sub('""', body)  # string text says nothing about what the code does (SQL is read from body)
+    ages = "|".join(re.escape(a) for a in adult)
+    age = re.search(rf"\b{AGE_NAME}\s*(?:\)\s*)?(<|<=)\s*({ages})\b|\b({ages})\s*(>|>=)\s*{AGE_NAME}", code, re.I)
+    deletes = []
+    for ln in body.splitlines():
+        if not DELETE_LINE.search(ln):
+            continue
+        target = next((m.group(1) for rx in DELETE_TARGET if (m := rx.search(ln))), "")
+        aged = bool(OLDER_THAN.search(ln)) and bool(_DATE_WORD.search(ln)) and bool(TIME_REF.search(body))
+        deletes.append({"target": target, "aged": aged})
+    audit = [next(g for g in m.groups() if g) for m in AUDIT_CALL.finditer(code)]
+    audit += [m.group(3) for m in AUDIT_CALL.finditer(body) if m.group(3)]  # INSERT INTO audit_log ... (SQL text)
+    words = {w for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body) for w in [t]}
+    return {
+        "name": name,
+        "line": line,
+        "stub": bool(STUB.search(body)) or bool(_NOOP.match(flat)),
+        "noop": bool(_NOOP.match(flat)),
+        "writes": bool(
+            WRITE_CALL.search(code) or re.search(r"\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b", body, re.I)
+        )
+        or bool(_FIELD_SET.search(code) and _COMMIT.search(code)),
+        "reads": bool(READ_CALL.search(code) or re.search(r"\bSELECT\b", body)) or bool(RETURNS_PERSON.search(code)),
+        "person": bool(PERSON_REF.search(head + "\n" + code)),
+        "consent": bool(CONSENT_WORD.search(head + "\n" + body)),
+        "scheduled": bool(SELF_SCHEDULE.search(head)),
+        "deletes": deletes[:5],
+        "audit": [a.strip()[:60] for a in audit][:5],
+        "pii": sorted({c for w in words if (c := classify(w))})[:8],
+        "age": bool(age),
+        "parent": bool(PARENT_CONSENT.search(code)),
+    }
+
+
+def protection_of(callee: str, categories: list[str]) -> dict | None:
+    """An encryption, tokenisation or masking call on personal data, or a password hash on a password."""
+    words = _words(callee.replace(".", "_"))
+    if not categories:
+        return None
+    if words & ENCRYPT_WORDS or (words & PASSWORD_HASH_WORDS and "CREDENTIAL" in categories):
+        return {"callee": callee[:60], "categories": categories, "password_only": not (words & ENCRYPT_WORDS)}
+    return None
+
+
+FUNCTION_NODES = {
+    "function_declaration",
+    "generator_function_declaration",
+    "function_expression",
+    "arrow_function",
+    "method_definition",
+    "method_declaration",
+    "constructor_declaration",
+    "func_literal",
+}
+
+
+def _tree_functions(src: bytes, tree, lang: str, classify) -> dict:
+    """{node id: facts} for every function in a JavaScript, TypeScript, Java or Go file."""
+    text = src.decode("utf-8", "ignore")
+    adult = ("18", *(m.group(1) for m in ADULT_CONST.finditer(text)))
+    out = {}
+    stack = [tree.root_node]
+    while stack:
+        nd = stack.pop()
+        stack.extend(nd.children)
+        if nd.type not in FUNCTION_NODES:
+            continue
+        name_node = nd.child_by_field_name("name")
+        if name_node is None and nd.parent is not None and nd.parent.type == "variable_declarator":
+            name_node = nd.parent.child_by_field_name("name")
+        if name_node is None and nd.parent is not None and nd.parent.type == "pair":
+            name_node = nd.parent.child_by_field_name("key")
+        body = nd.child_by_field_name("body")
+        body_text = _text(src, body) if body is not None else ""
+        head = src[nd.start_byte : body.start_byte if body is not None else nd.end_byte].decode("utf-8", "ignore")
+        if body is not None and body.type not in ("statement_block", "block"):
+            body_text = "return " + body_text  # an arrow function with an expression body returns it
+        inner = body_text.strip()
+        if inner.startswith("{") and inner.endswith("}"):
+            inner = inner[1:-1]
+        out[nd.id] = function_facts(
+            _text(src, name_node) if name_node is not None else "<anonymous>",
+            nd.start_point[0] + 1,
+            head,
+            _strip_comments(inner, lang),
+            classify,
+            adult,
+        )
     return out

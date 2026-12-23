@@ -117,10 +117,13 @@ def test_gitleaks_matches_in_docs_are_labelled_example_keys(tmp_path, monkeypatc
     monkeypatch.setattr(repo_mod, "run_gitleaks", leaks)
     r = run_scan(repo_url=str(root), allow_local=True)
     real = [f for f in r["findings"] if f["rule_id"] == "CODE-SEC-003"]
-    doc = [f for f in r["sample_findings"] if f["rule_id"] == "CODE-SEC-003"]
-    assert [f["evidence"]["file"] for f in real] == ["app/settings.py"]
-    assert [f["evidence"]["file"] for f in doc] == ["docs/setup.md"] and "example key" in doc[0]["evidence"]["snippet"]
-    assert "secret redacted" in real[0]["evidence"]["snippet"]
+    # Stage A1 (decision 6c): a key in docs/ now counts, as Needs review only (never Confirmed), labelled an example key
+    by_file = {f["evidence"]["file"]: f for f in real}
+    assert set(by_file) == {"app/settings.py", "docs/setup.md"}
+    assert "example key" in by_file["docs/setup.md"]["evidence"]["snippet"]
+    assert by_file["docs/setup.md"]["confidence"] == "Possible"
+    assert "secret redacted" in by_file["app/settings.py"]["evidence"]["snippet"]
+    assert not [f for f in r["sample_findings"] if f["rule_id"] == "CODE-SEC-003"]
 
 
 def test_library_endpoint_and_consent_checks_do_not_apply_with_the_reason(tmp_path):
