@@ -124,7 +124,7 @@
   },
   "CODE-DPR-001": {
    "title": "No data access or export route found",
-   "review_hint": "Check the user portal and support process for a way to request a copy or summary.",
+   "review_hint": "Check the user portal and support process for a way to request a summary.",
    "review_reason": "No access or export route was found; requests may be handled by another service or a manual support process."
   },
   "CODE-DPR-002": {

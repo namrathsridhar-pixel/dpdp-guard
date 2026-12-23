@@ -5,9 +5,12 @@
 version: 1.0.0
 questions:
   - id: in_scope
-    text: Do you process personal data of people in India, or offer goods or services to them?
+    text: Do you process digital personal data in India, or offer goods or services to people in India?
     ref: s.3
     type: yesno
+    detail: >-
+      Processing in India counts wherever the people live. If you only process data of people abroad for a foreign
+      company under a contract, answer Yes and see the question about section 17(1).
   - id: sdf
     text: Has the Central Government notified you as a Significant Data Fiduciary?
     ref: s.10, Rule 13
@@ -47,7 +50,9 @@ questions:
     text: Do any processing activities rely on a s.17(1) exemption (legal claims, courts, crime, foreign contract, mergers, loan default)?
     ref: s.17(1)
     type: yesno
-    detail: Exemptions apply per activity, not to the whole organisation. List the activities in the note.
+    detail: >-
+      Exemptions apply per activity, not to the whole organisation, so this answer alone changes no duty. List the
+      activities in the note. Security (s.8(1), s.8(5)) stays due for each of them.
   - id: research_only
     text: Is all your processing research, archiving or statistics with no decision about any individual, meeting the Second Schedule standards?
     ref: s.17(2)(b), Rule 16
@@ -56,7 +61,9 @@ questions:
     text: Are you a State body, or a startup or class notified under s.17(3)?
     ref: s.17(3), s.17(4)
     type: yesno
-    detail: If yes, record the notification reference in the note. No notification is assumed.
+    detail: >-
+      This answer alone changes no duty. A State body need not erase under s.8(7) and s.12(3) (s.17(4)). A notified
+      start-up is free of s.5, 8(3), 8(7), 10 and 11 (s.17(3)). Record the notification in the note, and let a lawyer confirm.
 
 # Each trigger: the duties it governs, the condition under which they apply, and the clause quoted
 # when they do not. A condition reads answers by question id. Missing answers -> "Applicability unknown".
@@ -64,7 +71,7 @@ triggers:
   - id: scope
     duties: ALL
     applies_if: {in_scope: yes}
-    reason: The Act applies only to processing in India, or outside India when offering goods or services to people in India.
+    reason: The Act applies to processing of digital personal data in India, and outside India when goods or services are offered to people in India.
     ref: s.3
   - id: research
     duties: ALL_EXCEPT_SECURITY

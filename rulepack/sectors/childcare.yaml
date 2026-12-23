@@ -1,0 +1,33 @@
+order: 4
+label: Crèche, day care or school transport
+hint: crèche, child day care centre, school bus
+exemption:
+  question: care_exemption
+  text: >-
+    You rely on the exemption for crèches, day care centres and school transport (Rule 12, Fourth Schedule, Part A, 4 and 5). It
+    covers tracking for the safety of the children in your care only. A lawyer should confirm the limits
+  tracking: >-
+    children are tracked: a crèche or day care centre may do this only for the safety of the children in its care, and a
+    transport service only for where they are during the journey; advertising is never covered
+questions:
+  - step: children
+    after: method_note
+    id: care_exemption
+    kind: yn
+    short: Exemption for child care or school transport used
+    text: Do you rely on the exemption for crèches, day care centres or school transport for any child's data?
+    help: >-
+      Rule 12 and the Fourth Schedule, Part A: a crèche or day care centre may track and monitor the children in its care for
+      their safety. A transport service for a school, crèche or day care centre may track where the children are during the
+      journey. Advertising is never covered, and nothing may harm the child (s.9(2)).
+    show: [processes_children, "Yes"]
+    info: true
+    tag: Child care
+  - step: children
+    after: care_exemption
+    id: care_rest
+    kind: yn
+    short: Parents are asked for everything outside the child care exemption
+    text: For everything else, such as marketing or photos on social media, does a parent agree first?
+    ob: [K1]
+    show: [care_exemption, "Yes"]
