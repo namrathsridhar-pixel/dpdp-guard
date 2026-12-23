@@ -25,7 +25,18 @@ from decimal import Decimal
 from .. import datatypes, gazetteer, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
-from . import access, db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling, value_links
+from . import (
+    access,
+    db_children,
+    db_consent,
+    db_dates,
+    every_row,
+    jsonwalk,
+    linkage,
+    rowlocators,
+    sampling,
+    value_links,
+)
 from .db_consent import links as consent_links
 from .db_secrets import is_secret as is_credential
 from .repo import split_ident
@@ -40,6 +51,8 @@ DEFAULT_BUDGET_S = 600  # when the caller names no mode
 STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_MS = 1000
 CONCURRENCY = 2
+SEARCH_ROWS = 1_000_000  # Standard searches every row of a table up to this size; In-depth has no limit
+SEARCH_SECONDS = 60  # for one table
 MAX_COUNTED = 40  # flagged columns whose matching rows are counted by the database
 FILE_COLUMN = re.compile(
     r"(photo|scan|image|picture|selfie|signature|kyc|document|proof|aadhaar|aadhar|passport|certificate)", re.I
@@ -684,10 +697,24 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
     """True when the matches are a person's data beyond doubt: two different values, or a value of the type the column is
     named after. A single number in a settings table may be the organisation's own. In a clear log one value repeated
     on many rows still shows that such values are written there."""
+    if hit.get("searched"):
+        return hit["sure"]  # judged against luck already (every_row.py)
     if hit["several"] or hit["named"]:
         return True
     in_log = protection.place(table) != "app" and not protection.place_is_ambiguous(table)
     return category != "DOB" and hit["count"] > 1 and in_log
+
+
+def _why_not_sure(v: dict, col: dict) -> str:
+    if v.get("searched"):
+        return (
+            f"{v['different']} of {v['same']} different numbers of this shape pass the check. Random numbers sometimes pass "
+            "too, so this is no proof. Someone who knows this column should look."
+        )
+    return (
+        f"Only one such value was found in {col['sampled']} values, in a column whose name does not say what it holds. "
+        "It may be the organisation's own number."
+    )
 
 
 def _left_open(
@@ -977,6 +1004,65 @@ def scan_database(
                     )
             return key, found, None
 
+        row_search: dict = {"tables": 0, "left": 0}
+
+        def search_every_row():
+            """Values that are too rare for a sample (every_row.py), in the columns where the sample showed none."""
+            todo: dict = {}
+            for key, (found, _) in sampled.items():
+                if methods.get(key) == "all":
+                    continue  # the sample was every row already
+                types_ = dict(cols.get(key) or [])
+                for c, d in (found or {}).items():
+                    proven = any(k in every_row.NUMBERS and _is_sure(k, v, key[1]) for k, v in d["hits"].items())
+                    if not proven and every_row.can_hold(types_.get(c, ""), backend):
+                        todo.setdefault(key, []).append(c)
+
+            def ask(key, columns, cats, seconds):
+                with eng.connect() as c2:
+                    return sampling.search(
+                        c2,
+                        backend,
+                        _fq(q, key),
+                        [q(c) for c in columns],
+                        every_row.in_database(cats),
+                        every_row.BACK,
+                        seconds,
+                    )
+
+            finds, said = every_row.search(
+                ask,
+                reading_order(list(todo), cols, clf),
+                todo,
+                lambda key: protection.place(key[1]) != "app" or test_copy,
+                lambda key, c: context_words(c),
+                lambda cat: CATEGORY_WORDS.get(cat, ()),
+                (budget_s - (time.monotonic() - t0)) / 3,
+                SEARCH_SECONDS,
+                stop,
+                0 if max_values >= 1000 else SEARCH_ROWS,
+                lambda key: est.get(key, 0),
+            )
+            row_search.update(said)
+            for (key, c), types_ in finds.items():
+                d = sampled[key][0][c]
+                for cat, f in types_.items():
+                    before = d["hits"].get(cat)
+                    if (before and (_is_sure(cat, before, key[1]) or not f["sure"])) or not column_supports(c, cat):
+                        continue
+                    d["hits"][cat] = {
+                        "count": f["rows"],
+                        "inside": f["inside"],
+                        "several": f["different"] > 1,
+                        "named": False,
+                        "searched": True,
+                        "sure": f["sure"],
+                        "different": f["different"],
+                        "same": f["same"],
+                        "exact": f["exact"],
+                    }
+                    d["states"]["readable"] = d["states"].get("readable", 0) + f["rows"]
+
         def count_exactly():
             """Ask the database how many rows of each flagged column match, within a quarter of the time left."""
             end = time.monotonic() + max(0, t0 + budget_s - time.monotonic()) / 4
@@ -986,6 +1072,8 @@ def scan_database(
                     if methods.get(key) == "all":
                         hit["exact"] = hit["count"]  # every row was read
                         continue
+                    if hit.get("exact"):
+                        continue  # counted while every row was searched
                     left = min(end - time.monotonic(), STATEMENT_TIMEOUT_MS / 1000)
                     if stop.is_set() or left <= 0:
                         return
@@ -1010,6 +1098,8 @@ def scan_database(
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
             sampled = {k: (f, err) for k, f, err in ex.map(sample, reading_order(tables, cols, clf))}
         if max_values and not stop.is_set():
+            progress("Searching every row for rare numbers")
+            search_every_row()
             progress("Counting matching rows")
             count_exactly()
             count_children()
@@ -1120,6 +1210,11 @@ def scan_database(
                     # counts only, never values; exact is None when the database could not count in time
                     "values": {
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
+                        | (
+                            {"searched": True, "different": v["different"], "same": v["same"]}
+                            if v.get("searched")
+                            else {}
+                        )
                         for k, v in vh.items()
                     },
                     "json": (found or {}).get(c, {}).get("json", {}),  # field paths and types only
@@ -1250,11 +1345,16 @@ def scan_database(
                                     if v["sure"]
                                     else {
                                         "weak": True,
-                                        "reason": f"Only one such value was found in {col['sampled']} values, in a column whose name "
-                                        "does not say what it holds. It may be the organisation's own number.",
+                                        "reason": _why_not_sure(v, col),
                                     }
                                 ),
-                                "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
+                                "snippet": f"{col['name']}: "
+                                + (
+                                    f"{v.get('exact') or v['count']:,} rows, found by searching every row,"
+                                    if v.get("searched")
+                                    else f"{v['count']} of {col['sampled']} sampled values"
+                                )
+                                + f" look like a valid {meta.get(cat, {}).get('label', cat.title())}",
                                 "categories": [cat],
                             },
                         }
@@ -1743,6 +1843,7 @@ def scan_database(
             "binary_columns": len(files),
             "file_columns": sum(1 for k in files.values() if k),
             "cells_limit": max_cells,
+            "every_row": row_search,
             "value_links": matched["stats"],
             "rows_for_each_column": share if max_values else 0,
             "cells_capped": cells["capped"],
@@ -1876,10 +1977,14 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             col = next((c for c in tb.get("columns", []) if c["name"] == column), {})
             n = matched_rows(col, cats)
             how = f"{n:,} of {col.get('sampled', 0):,} sampled values matched"
+            rare = [v for k, v in (col.get("values") or {}).items() if v.get("searched") and (not cats or k in cats)]
+            if rare:  # too rare for the sample
+                how = f"{max(v.get('exact') or v['count'] for v in rare):,} rows, found by searching every row"
+                ev["how_much"] = how
             exact = [
                 v["exact"] for k, v in (col.get("values") or {}).items() if v.get("exact") and (not cats or k in cats)
             ]
-            if exact and tb.get("sampling") != sampling.METHODS["all"]:
+            if exact and not rare and tb.get("sampling") != sampling.METHODS["all"]:
                 how += f"; {max(exact):,} rows in the whole table have this format"
         elif rid == "DB-INV-001":
             how = f"{len(tb.get('columns', []))} personal-data columns, about {rows:,} rows"
@@ -1919,6 +2024,8 @@ def personal_data_found(signals: list, inv_tables: list, meta: dict) -> list:
             matched = sum(v.get("count", 0) for v in (c.get("values") or {}).values())
             if c.get("sampled"):
                 count = f"{matched:,} of {c['sampled']:,} sampled values matched"
+                if rare := [v for v in (c.get("values") or {}).values() if v.get("searched")]:
+                    count = f"{max(v.get('exact') or v['count'] for v in rare):,} rows, found by searching every row"
             else:
                 count = f"about {t.get('rows_estimate') or 0:,} rows (column name only, no values sampled)"
             rows.append(

@@ -359,6 +359,9 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
 def _unread(report):
     """How many pages of a website were found but not read, and why; for a large database, what the limit left out."""
     st = (report.get("stats") or {}).get("database") or {}
+    unsearched = (st.get("every_row") or {}).get("left") or 0
+    if unsearched and not st.get("cells_capped"):
+        return [f"Rare numbers in {_plural(unsearched, 'large table')}: not every row was searched. In-depth does that"]
     if st.get("cells_capped"):
         left, rows = st.get("tables_unsampled") or 0, st.get("rows_for_each_column") or 0
         if left:

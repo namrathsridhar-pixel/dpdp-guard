@@ -210,6 +210,13 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
         }
     k, v = max(values.items(), key=lambda x: (x[1].get("exact") or 0, x[1]["count"]))
     read = col.get("sampled") or 0
+    if v.get("searched"):
+        many = f"{num(v.get('exact') or v['count'])} rows"
+        text = f"Too rare for our sample, so the database searched every row: {many}. "
+        text += f"{num(v['different'])} of {num(v['same'])} different numbers of this shape pass the check."
+        if finding.get("confidence") == "Confirmed":
+            return {"level": "Sure", "text": text + " By luck that would happen less than once in a million."}
+        return {"level": "Not sure", "text": text + " Random numbers sometimes pass too, so this is no proof."}
     test = {"AADHAAR": "pass the Aadhaar check digit", "CARD": "pass the card check digit"}.get(
         k, "have the right format"
     )

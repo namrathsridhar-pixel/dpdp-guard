@@ -22,6 +22,11 @@ so the dates below are the dates the work landed, not release dates.
   expects, and which company receives which data. A company is named only when its own name is in the call.
 - Several sources in one scan share one Fix list and one set of numbers, with a Data map for each.
 - A website result has the same tabs and words, by part of the site: connection, cookies and consent, forms, privacy notice.
+- Rare values: the database itself searches every row for Aadhaar, PAN, card, UPI and ABHA numbers (in logs also phone and
+  email) and gives back only the rows that match. A sample of 100 rows misses a number in 2% of the rows about one time in
+  eight. Such a find is a Fix only when luck is ruled out; else it is a question. Standard searches tables up to 1 million
+  rows, In-depth all of them, and the result says what was not searched.
+- For names, addresses and illnesses, which have no format to search for, the result says how sure the sample is.
 - Links that no key and no name shows: when the values of a column are the key of a table about people, that table is about
   people too. The database compares and answers with counts; no value leaves it. Small or running numbers prove nothing and
   only become a hint in the question. Such a link lists columns and can never fail a check.

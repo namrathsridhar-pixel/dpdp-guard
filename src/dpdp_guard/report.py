@@ -959,6 +959,11 @@ def _how_by_value(cats) -> str:
     return " · ".join(d["how_label"][h] for h in ("checksum", "format", "context", "list") if h in found)
 
 
+def _percent(share: float) -> str:
+    """The statistical "rule of three": nothing seen in n rows means at most 3/n of all rows, with 95% confidence."""
+    return f"{100 * share:.0f}%" if share >= 0.01 else f"{100 * share:.1f}%"
+
+
 def coverage_box(report: dict) -> list[dict]:
     """What a database scan looked at and what it did not: {title, text, state (yes, part, no)} per line. Reports made
     before these numbers were kept show only the lines they have."""
@@ -986,6 +991,27 @@ def coverage_box(report: dict) -> list[dict]:
         if values
         else ("Names and addresses in text", quick, "no")
     )
+    if searched := st.get("every_row"):
+        n_t, left = searched.get("tables") or 0, searched.get("left") or 0
+        if n_t or left:
+            out.append(
+                (
+                    "Rare numbers",
+                    f"every row of {n_t:,} table{'s' if n_t != 1 else ''} was searched for Aadhaar, PAN, card, UPI and ABHA numbers"
+                    + (f"; {left:,} not, because of size or time" if left else ""),
+                    "part" if left else "yes",
+                )
+            )
+        rows = st.get("rows_for_each_column") or 0
+        if rows and n_t + left:
+            out.append(
+                (
+                    "What has no number format",
+                    f"names, addresses and illnesses in text can only be seen in the {rows:,} rows we read. Where we saw none, "
+                    f"we can be 95% sure that fewer than {_percent(3 / rows)} of the rows hold one we would recognise",
+                    "part",
+                )
+            )
     out.append(
         (
             "Linked tables",
@@ -1094,6 +1120,9 @@ def personal_data_view(report: dict) -> dict:
                 total = t.get("rows_estimate") or 0
                 if t.get("sampling") == "every row":
                     exact = "every row was read"
+                elif top.get("searched"):
+                    rows = "not in the sample; found by searching every row"
+                    exact = f"{top.get('exact') or top['count']:,} rows match in the whole table"
                 elif top.get("exact"):
                     exact = f"{top['exact']:,} rows match in the whole table"
                 elif "exact" in top and total > sampled:

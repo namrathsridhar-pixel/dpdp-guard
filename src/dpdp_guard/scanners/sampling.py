@@ -158,6 +158,47 @@ def exact_count(conn, backend: str, table: str, column: str, category: str, seco
             raw.set_progress_handler(None, 0)
 
 
+def search(conn, backend: str, table: str, columns: list[str], rx: str, rows: int, seconds: float) -> list | None:
+    """The rows in which one of these columns matches the pattern; None when the database could not finish in time. table
+    and columns are already quoted. This reads the whole table, so it has a time limit of its own."""
+    from sqlalchemy import text
+
+    kind, ms, raw = family(backend), max(1, int(seconds * 1000)), None
+    limits = {
+        "postgresql": [f"SET LOCAL statement_timeout = {ms}"],  # until the end of this transaction
+        "mysql": [f"SET SESSION max_execution_time = {ms}", f"SET SESSION max_statement_time = {ms / 1000}"],
+    }.get(kind, [])
+    usual = []
+    try:
+        if kind == "sqlite":
+            raw, compiled = conn.connection.driver_connection, re.compile(rx)
+            raw.create_function("dpdp_search", 1, lambda v: v is not None and bool(compiled.search(str(v))))
+            late = time.monotonic() + seconds
+            raw.set_progress_handler(lambda: int(time.monotonic() > late), 10_000)
+        for sql in limits:
+            try:
+                name = sql.split()[2]
+                usual += [(name, conn.execute(text(f"SELECT @@SESSION.{name}")).scalar())] if kind == "mysql" else []
+                conn.execute(text(sql))
+                break
+            except Exception:  # MariaDB and MySQL have different names for it
+                conn.rollback()
+        test = {
+            "sqlite": lambda c: f"dpdp_search({c})",
+            "postgresql": lambda c: f"CAST({c} AS text) ~ :p",
+        }.get(kind, lambda c: f"CAST({c} AS CHAR) REGEXP :p")
+        sql = f"SELECT {', '.join(columns)} FROM {table} WHERE {' OR '.join(map(test, columns))} LIMIT {rows}"
+        return [tuple(r) for r in conn.execute(text(sql), {} if raw else {"p": rx}).fetchall()]
+    except Exception:
+        conn.rollback()
+        return None
+    finally:
+        if raw:
+            raw.set_progress_handler(None, 0)
+        for name, value in usual:
+            conn.execute(text(f"SET SESSION {name} = {value}"))
+
+
 # ---------------------------------------------------------------- stored files
 def file_type(head) -> str | None:
     """JPEG image, PNG image, PDF document...: from the first bytes only."""

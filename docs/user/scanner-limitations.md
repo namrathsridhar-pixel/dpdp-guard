@@ -109,7 +109,6 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   Small tables use a random sort, large PostgreSQL tables use `TABLESAMPLE`, and other large tables are read from random
   places by primary key. A large MySQL table without a number as its primary key, or a database that refuses, gives the
   first rows; the report says which method each table got.
-- **Rare values** can still be missed. The exact count is made only for columns where the sample already found something.
 - **Exact counts** are rows that match the format. SQLite also applies the check digit; PostgreSQL and MySQL cannot, so
   their count can be slightly high. If the database does not answer in time, an estimate is shown and labelled.
 - **JSON columns** are read field by field, up to 200 fields a row and 8 levels deep. A field name that may itself be
@@ -118,6 +117,14 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   and there is no OCR, so the scan cannot say what they show.
 - **Linked tables** are followed for up to 3 links. Links that are not declared are guessed from column names and shown
   as such.
+- **Rare numbers.** A sample can miss what is in a few rows only. So the database searches every row for Aadhaar, PAN, card,
+  UPI and ABHA numbers (in logs and test copies also phone numbers and email addresses). Standard does this for tables up to
+  1 million rows, In-depth for all, within a time limit of one minute for each table. About one random 12-digit number in ten
+  passes the Aadhaar check digit, so a find counts as Fix only when luck is ruled out (less than one chance in a million),
+  or when the word for it stands before the number. Real numbers hidden among thousands of other numbers of the same length
+  in one column cannot be told apart. A search reads whole tables: use a replica or a quiet hour for a busy database.
+- **What has no number format**, such as names, addresses and illnesses in text, is seen in the sample only. The result says
+  how sure that is.
 - **Links by values** are looked for when no key and no name shows one: at least 5 different values, 95% of them found in a
   key of a table about people. Numbers up to 5 digits, and numbers without gaps, prove nothing and only become a hint in the
   question. The search takes at most a minute; what was not compared is said under "How this was checked". Such a link lists
