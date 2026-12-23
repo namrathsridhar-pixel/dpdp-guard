@@ -15,6 +15,7 @@ from dpdp_guard.scanners import repo
 
 PW = "Spring" + "2026xQ9Lm"  # made up; Gitleaks' generic rule reads it
 SIGN = "Autumn" + "#" + "2026kP4r"  # made up; only this scan's own rule reads it (1a)
+WHOLE = "complete" if shutil.which("gitleaks") else "partial"  # without Gitleaks only the own rule reads old versions
 ENV = {
     "GIT_AUTHOR_NAME": "Test Author",
     "GIT_AUTHOR_EMAIL": "author@example.invalid",
@@ -85,7 +86,7 @@ def test_a_password_deleted_from_the_files_is_found_in_the_history(history):
         assert by_file["app/settings.py"]["commit"] == first[:8] and by_file["app/settings.py"]["date"] == "2025-03-01"
         assert check["outcome"] == "Failed"
     h = r["stats"]["history"]
-    assert h["state"] == "complete" and h["commits_read"] == 3 and h["commits_available"] == 3
+    assert h["state"] == WHOLE and h["commits_read"] == 3 and h["commits_available"] == 3
     text = str(r)
     assert PW not in text and SIGN not in text and "2026xQ9" not in text and "2026kP4r" not in text
 
@@ -119,7 +120,9 @@ def test_a_clone_without_history_is_could_not_confirm(history, tmp_path):
     h = r["stats"]["history"]
     assert h["state"] == "none" and "could not confirm" in h["said"].lower()
     assert not [s for s in sigs if s["evidence"].get("history")]
-    assert check["outcome"] == "Not Tested" and "could not confirm" in check["evidence"][0].lower()
+    assert check["outcome"] == "Not Tested"
+    if shutil.which("gitleaks"):  # else the first reason is that Gitleaks is missing
+        assert "could not confirm" in check["evidence"][0].lower()
 
 
 def test_a_shallow_clone_with_some_history_reads_what_it_has(history, tmp_path):
@@ -170,9 +173,23 @@ def test_a_shallow_clone_is_deepened_from_the_same_repository(history, tmp_path)
 def test_a_local_scan_reads_the_original_folders_history(history):
     root, _, _ = history
     r = repo.scan_repo(str(root), allow_local=True, max_files=10_000, time_budget_s=120)
-    assert r["stats"]["history"]["state"] == "complete" and r["stats"]["history"]["commits_read"] == 3
+    assert r["stats"]["history"]["state"] == WHOLE and r["stats"]["history"]["commits_read"] == 3
 
 
 @pytest.mark.parametrize("files,commits", [(None, 500), (500, 50), (10_000, 200), (100_000, 1000)])
 def test_how_much_history_each_mode_reads(files, commits):
     assert repo.history_for(files) == commits
+
+
+def test_the_history_is_read_on_windows_too(history, monkeypatch):
+    """Windows ends a line of a text file with two characters. Git then looked for the folder "objects\\r", found no old
+    version, and every scan on Windows said that the history could not be read."""
+
+    def as_on_windows(self, data, encoding=None, errors=None, newline=None):
+        text = data if newline == "\n" else data.replace("\n", "\r\n")
+        return self.write_bytes(text.encode(encoding or "utf-8"))
+
+    root, _, _ = history
+    monkeypatch.setattr(Path, "write_text", as_on_windows)
+    with repo.own_view(root) as view:
+        assert repo._git_text(view, "rev-list", "--count", "HEAD", timeout=10).strip() == "3"

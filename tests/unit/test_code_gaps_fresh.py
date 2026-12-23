@@ -2,6 +2,7 @@
 expectation is what a careful reviewer would say. Made-up passwords (built from parts), people and code only."""
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from dpdp_guard import engine
 from dpdp_guard.scanners import repo
 
 S = "#"  # built from parts: no file of this repository holds a made-up password whole
+WHOLE = "complete" if shutil.which("gitleaks") else "partial"  # without Gitleaks only the own rule reads old versions
 ENV = {
     "GIT_AUTHOR_NAME": "Fresh Case",
     "GIT_AUTHOR_EMAIL": "fresh@example.invalid",
@@ -136,7 +138,7 @@ def test_fresh_history_beyond_the_limit(tmp_path):
 
 def test_fresh_history_binary_file(tmp_path):
     r, old = history_case(tmp_path, [({"logo.png": bytes(range(256)) * 4}, None), ({"logo.png": None}, None)])
-    assert old == [] and r["stats"]["history"]["state"] == "complete"
+    assert old == [] and r["stats"]["history"]["state"] == WHOLE
 
 
 def test_fresh_history_test_fixture_never_fails(tmp_path):
@@ -149,7 +151,7 @@ def test_fresh_history_test_fixture_never_fails(tmp_path):
 
 def test_fresh_history_single_full_commit(tmp_path):
     r, old = history_case(tmp_path, [({"a.py": "x = 1\n"}, None)])
-    assert r["stats"]["history"]["state"] == "complete" and r["stats"]["history"]["commits_read"] == 1
+    assert r["stats"]["history"]["state"] == WHOLE and r["stats"]["history"]["commits_read"] == 1
 
 
 # ---------------------------------------------------------------- 1c: PHP and C# (15)

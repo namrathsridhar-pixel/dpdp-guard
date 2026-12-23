@@ -267,10 +267,24 @@ def day(at: float) -> str:
     return datetime.fromtimestamp(at).strftime("%d %b %Y")
 
 
-def _cell(v) -> str:
+def cell(v) -> str:
     """Text for a spreadsheet: a name that starts like a formula is kept as text."""
     s = "" if v is None else str(v)
     return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+
+class writer:
+    """A csv.writer that never lets a value of a scan or of a form start a formula."""
+
+    def __init__(self, out):
+        self._w = csv.writer(out)
+
+    def writerow(self, row):
+        self._w.writerow([cell(v) for v in row])
+
+    def writerows(self, rows):
+        for row in rows:
+            self.writerow(row)
 
 
 def gaps_csv(rows: list[dict]) -> str:
@@ -305,7 +319,7 @@ def gaps_csv(rows: list[dict]) -> str:
             g["last"]["id"],
             end["id"] if end else "",
         ]
-        w.writerow([_cell(x) for x in line])
+        w.writerow([cell(x) for x in line])
     return out.getvalue()
 
 
@@ -346,5 +360,5 @@ def scans_csv(rows: list[dict]) -> str:
             "Yes" if t.get("checks_changed") else "",
             r["id"],
         ]
-        w.writerow([_cell(x) for x in line])
+        w.writerow([cell(x) for x in line])
     return out.getvalue()

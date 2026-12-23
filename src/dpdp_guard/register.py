@@ -413,7 +413,8 @@ def read_table(filename: str, data: bytes):
     import io
 
     text = data.decode("utf-8-sig", errors="replace")
-    return [r for r, _ in zip(csv.reader(io.StringIO(text)), range(MAX_ROWS + 2), strict=False)]
+    plain = lambda v: v[1:] if v[:1] == "'" and v[1:2] in ("=", "+", "-", "@") else v  # as our own export writes it
+    return [[plain(v) for v in r] for r, _ in zip(csv.reader(io.StringIO(text)), range(MAX_ROWS + 2), strict=False)]
 
 
 def suggest_purposes(report) -> dict:
