@@ -1180,7 +1180,7 @@ class Source:
                 }
             )
         unread = sum(self.not_read.values())
-        kinds = ", ".join(f"{n:,} {k}" for k, n in self.not_read.most_common())
+        kinds = ", ".join(f"{k}: {n:,}" for k, n in self.not_read.most_common())
         files_read = len({t.entry.parts for t in self.tables.values()})
         summary = (
             f"{_number(len(read), 'table')} from {_number(files_read, 'file')} read"

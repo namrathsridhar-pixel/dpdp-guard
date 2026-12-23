@@ -320,6 +320,7 @@ def test_27_a_folder_of_scans_and_letters(tmp_path):
     kinds_ = {x["kind"]: x["number"] for x in out["inventory"]["files"]["not_read"]}
     assert kinds_["Photos and pictures"] == 12 and kinds_["Word documents"] == 1
     assert outcome(out, "DB-SEC-001") == "Not Tested" and "Photos and pictures (12)" in why(out, "DB-SEC-001")
+    assert "(Photos and pictures: 12, Word documents: 1" in out["inventory"]["files"]["summary"]
 
 
 def test_28_a_csv_inside_a_packed_file_is_named_not_read(tmp_path):
