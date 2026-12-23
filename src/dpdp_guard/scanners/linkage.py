@@ -227,7 +227,30 @@ WORD_SETS = {
     "gender": {"m", "f", "o", "male", "female", "other", "t"},
     "marital status": {"single", "married", "divorced", "widowed", "widow", "unmarried"},
     "food habit": {"veg", "nonveg", "non-veg", "egg", "jain"},
+    "mental health condition": {
+        *("depression", "anxiety", "anxiety disorder", "bipolar", "bipolar disorder", "schizophrenia", "ptsd", "ocd"),
+        *("adhd", "panic disorder", "eating disorder", "psychosis"),
+    },
 }
+# The word lists that name one of the types that need extra care (feat/more-checks, stage A): only in tables about people
+WORD_SET_TYPES = {"religion": "RELIGION", "caste or category": "CASTE", "mental health condition": "MENTAL_HEALTH"}
+# Column names in Indian scripts for those types: the name classifier reads Latin letters only
+SCRIPT_NAMES = {
+    **dict.fromkeys(("जाति", "जात", "उपजाति", "गोत्र", "जात_प्रवर्ग"), "CASTE"),
+    **dict.fromkeys(("धर्म", "मज़हब", "मजहब"), "RELIGION"),
+    **dict.fromkeys(("वेतन", "आय", "तनख्वाह", "तनख़्वाह", "मासिक_आय", "वार्षिक_आय", "मजदूरी", "मज़दूरी"), "INCOME"),
+    **dict.fromkeys(("गर्भावस्था", "गर्भवती", "प्रसव", "प्रसूति"), "PREGNANCY"),
+    **dict.fromkeys(("मानसिक_स्वास्थ्य", "मानसिक_रोग"), "MENTAL_HEALTH"),
+}
+
+
+def review_types() -> set:
+    """Types that are listed or "please check", never Failed (dictionaries/pii_fields.yaml, review: true)."""
+    from .. import rulepack
+
+    return {k for k, v in rulepack.load()["pii"]["categories"].items() if v.get("review")}
+
+
 _HARM_WORDS = re.compile(
     r"health|diagnos|disease|medic|hiv|pregnan|caste|religion|dharm|jaati|salary|income|ctc|wage|loan|debt|child|"
     r"minor|kid|location|lat|lng|gps|address",
@@ -405,6 +428,7 @@ def account(
 
     # ---- each column
     out, questions, bulk = [], [], []
+    review = review_types()
     for key, cl in cols.items():
         t, i = tname(key), info[key]
         about = key in dist
@@ -419,7 +443,9 @@ def account(
         for c, ty in cl:
             f = (found.get(key) or {}).get(c) or {}
             facts = f.get("facts") or {}
-            typ = types.get((key, c))
+            typ = types.get((key, c)) or SCRIPT_NAMES.get(c)
+            if typ in review and not about:
+                typ = None  # caste, religion, salary, pregnancy, mental health by name: only in tables about people
             if typ in ("PHONE", "EMAIL", "PAN", "AADHAAR") and (f.get("profile") or {}).get("length", [0, 99])[1] <= 2:
                 typ = None
             proven = _proven_type(f, any_hit=True)
@@ -460,8 +486,13 @@ def account(
                     if _EDITOR.search(c)
                     else "names a person in a table about something else"
                 )
-            elif facts.get("word_set") and i["kind"] != "not" and (about or not i["thing"]):
-                state, reason, kind = STATE_LIKELY, f"the values are a known personal list: {facts['word_set']}", None
+            elif (
+                facts.get("word_set")
+                and i["kind"] != "not"
+                and (about or (not i["thing"] and facts["word_set"] not in WORD_SET_TYPES))
+            ):
+                state, reason = STATE_LIKELY, f"the values are a known personal list: {facts['word_set']}"
+                kind = WORD_SET_TYPES.get(facts["word_set"])
             elif why_unread and has_values:
                 state, reason = STATE_UNCHECKED, f"not read: {why_unread}"
             elif i["kind"] == "not":
@@ -545,6 +576,11 @@ LABELS = {
     "UPI": "a UPI ID",
     "DOB": "a date of birth",
     "ADDRESS": "an address",
+    "CASTE": "caste or tribe",
+    "RELIGION": "religion or belief",
+    "INCOME": "income or salary",
+    "PREGNANCY": "pregnancy or maternity",
+    "MENTAL_HEALTH": "mental health",
 }
 
 

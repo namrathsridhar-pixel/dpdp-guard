@@ -75,13 +75,18 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 | Password / credential | Never read | Yes | Never readable | No |
 | Phone number | Format: Indian numbering plan (phonenumbers library) | Yes | Allowed with access controls | Only in logs, analytics or test copies |
 | Email | Format: Email format; shared mailboxes and example domains are not counted | Yes | Allowed with access controls | Only in logs, analytics or test copies |
-| Name | Offline name and place list: Offline list of Indian names: needs review, never proof | Yes | Allowed with access controls | No |
-| Address | Offline name and place list: PIN code with an address word or an Indian place: needs review, never proof | Yes | Allowed with access controls | No |
+| Name | Offline list: Offline list of Indian names: needs review, never proof | Yes | Allowed with access controls | No |
+| Address | Offline list: PIN code with an address word or an Indian place: needs review, never proof | Yes | Allowed with access controls | No |
 | Location | Format and context: Latitude and longitude pair next to a location word | Yes | Allowed with access controls | Only in logs, analytics or test copies |
 | Date of birth / age | Format and context: A date or age from 0 to 120 in a birth-date or age column | Yes | Allowed with access controls | Only in logs, analytics or test copies |
 | Child / guardian data | No | Yes | Protect | No |
 | Gender | No | Yes | Allowed with access controls | No |
 | Device / online identifier | Format and context: IMEI by its check digit, MAC address, IP address next to a device word | Yes | Allowed with access controls | Only in analytics or test copies |
+| Caste or tribe | Offline list: GEN, OBC, SC, ST or EWS in a table about people: needs review, never proof | Yes | Protect | No |
+| Religion or belief | Offline list: A short list of religions in a table about people: needs review, never proof | Yes | Protect | No |
+| Income or salary | No | Yes | Protect | No |
+| Pregnancy or maternity | No | Yes | Protect | No |
+| Mental health | Offline list: A short list of conditions in a table about people: needs review, never proof | Yes | Protect | No |
 | Identifier you issue (employee code, enrolment ID) | No | Your own ID columns | Allowed with access controls | No |
 <!-- types:end -->
 

@@ -771,6 +771,7 @@ class Classifier:
     def __init__(self, pii):
         self.ignore = set(pii.get("ignore", []))
         self.ignore_parts = set(pii.get("ignore_parts", []))
+        self.ignore_runs = [r.split("_") for r in pii.get("ignore_runs", [])]  # "income_statement", "good_faith"
         self.terms = []  # (parts, category)
         self.meta = pii["categories"]
         for cat, c in pii["categories"].items():
@@ -790,7 +791,12 @@ class Classifier:
         parts = split_ident(tok)
         joined = "_".join(parts)
         res = None
-        if joined not in self.ignore and len(parts) <= 6 and not self.ignore_parts.intersection(parts):
+        if (
+            joined not in self.ignore
+            and len(parts) <= 6
+            and not self.ignore_parts.intersection(parts)
+            and not any(parts[i : i + len(r)] == r for r in self.ignore_runs for i in range(len(parts)))
+        ):
             best = len(self.terms)
             for i, part in enumerate(parts):
                 for rank, term, cat in self.by_first.get(part, ()):
@@ -1057,6 +1063,12 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     return out, True
 
 
+# Five kinds of personal data that need extra care (dictionaries/pii_fields.yaml, review: true): a name says what they are,
+# never a format, so a check that uses only them asks a person and never fails (feat/more-checks, stage A)
+REVIEW_REASON = (
+    "Only data that needs extra care (caste, religion, income, pregnancy or mental health) is involved, found by a "
+    "name: please check. It is never a failed check by itself."
+)
 CONTROL_KEYS = ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate")
 # What a control check still needs when only a word was found (stage A1: a word is never proof)
 CONTROL_NEEDS = {
@@ -1794,6 +1806,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
     meta = rp["pii"]["categories"]
+    review_types = {k for k, v in meta.items() if v.get("review")}
 
     signals = defaultdict(list)
     inventory = defaultdict(lambda: {"count": 0, "files": set(), "fields": set()})
@@ -1820,6 +1833,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     current = {"rel": None, "sample": False, "doc": False}
 
     def add(rule, evidence, confidence=None, sample=None, doc=None):
+        own = set(evidence.get("categories") or ())
+        if own and own <= review_types:
+            # caste, religion, income, pregnancy, mental health only: "please check", never Failed (stage A)
+            confidence = "Possible"
+            evidence = {**evidence, "weak": True, "reason": REVIEW_REASON}
         if sample is None:
             sample = current["sample"] and evidence.get("file") == current["rel"]
         if doc is None:
@@ -2187,6 +2205,24 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         }
         for c, v in sorted(inventory.items(), key=lambda x: -x[1]["count"])
     ]
+    review_found = [x for x in inv_list if x["category"] in review_types]
+    if review_found and "CODE-INV-002" in rp["rules"]:  # proposed check: on once the reviewer adds it to rules.yaml
+        signals["CODE-INV-002"].append(
+            {
+                "rule_id": "CODE-INV-002",
+                "confidence": "Possible",
+                "evidence": {
+                    "file": "(codebase)",
+                    "categories": [x["category"] for x in review_found],
+                    "snippet": "Fields about "
+                    + ", ".join(f"{x['label'].lower()} ({', '.join(x['fields'][:3])})" for x in review_found)
+                    + ". Please check that you need them, say why in your notice and limit who can read them.",
+                    "where": [f for x in review_found for f in x["files"]][:5],
+                    "weak": True,
+                    "reason": REVIEW_REASON,
+                },
+            }
+        )
     executed = {}
     if timed_out:
         errors.append(

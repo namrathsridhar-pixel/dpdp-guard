@@ -102,6 +102,8 @@ class _Eval:
         self.version = rulepack.load()["version"]
         self.owner = urlsplit(obs.get("start", {}).get("url", "")).hostname or ""
         self.out: dict[str, list] = {r: [] for r in WEB_RULES}
+        if "WEB-INV-002" in rulepack.load()["rules"]:  # proposed: forms asking for data that needs extra care
+            self.out["WEB-INV-002"] = []
 
     def add(
         self,
@@ -2013,19 +2015,44 @@ class _Eval:
 
     def inv001(self):
         rid = "WEB-INV-001"
-        forms = [(p, f) for p in self.pages() for f in p.get("forms", []) if f.get("fields")]
+        care = _care_types()
+        forms = [
+            (p, f)
+            for p in self.pages()
+            for f in p.get("forms", [])
+            if f.get("fields") or care.keys() & set(f.get("types") or ())
+        ]
         for p, f in forms:
+            extra = [care[t] for t in sorted(care.keys() & set(f.get("types") or ()))]
             self.add(
                 rid,
                 "Informational",
                 "form_inventory",
                 "Inventory of forms and field categories",
-                "Form asks for: " + ", ".join(sorted({x["category"] for x in f["fields"]})),
+                "Form asks for: " + ", ".join([*sorted({x["category"] for x in f.get("fields", [])}), *extra]),
                 page=p["url"],
                 component=f"form:{f['id']}",
                 evidence=[f"{len(f['fields'])} field(s); no values stored"],
                 applicability="inventory",
             )
+        if "WEB-INV-002" in self.out:  # proposed check: on once the reviewer adds it to rules.yaml
+            for p, f in forms:
+                asked = [care[t] for t in sorted(care.keys() & set(f.get("types") or ()))]
+                if asked:
+                    self.add(
+                        "WEB-INV-002",
+                        "Needs Review",
+                        "asks_for_data_that_needs_care",
+                        "A form asks only for what it needs",
+                        "This form asks for "
+                        + ", ".join(a.lower() for a in asked)
+                        + ". Please check that you need it, "
+                        "that the notice next to the form says why, and that answering is optional where it can be.",
+                        page=p["url"],
+                        component=f"form:{f['id']}",
+                        journey="form-notice",
+                        confidence="Low",
+                    )
         if not forms:
             self.add(
                 rid,
@@ -2037,6 +2064,11 @@ class _Eval:
                 component="forms",
                 applicability="inventory",
             )
+
+
+def _care_types() -> dict:
+    """{type: label} of the types that need extra care (caste, religion, income, pregnancy, mental health)."""
+    return {k: v["label"] for k, v in rulepack.load()["pii"]["categories"].items() if v.get("review")}
 
 
 def passages(text: str) -> dict[str, str]:
