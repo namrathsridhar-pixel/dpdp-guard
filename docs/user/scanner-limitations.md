@@ -101,8 +101,21 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   protection from the shape of the values. A misleading name does not help or harm: readable values are always checked
   (`pan_encrypted` with readable PANs fails, and so does an Aadhaar number in `note_code`). A column with a vague name that
   holds only hidden values is not identified. Declare it in the data register.
-- **Engines:** PostgreSQL and MySQL/MariaDB in the app; SQLite from the command line and for the bundled samples. SQL
-  Server and MongoDB are not supported yet.
+- **Engines:** PostgreSQL, MySQL/MariaDB, SQL Server, Oracle and MongoDB in the app; SQLite from the command line and for
+  the bundled samples. The same made-up shop gives the same findings and counts on all of them. SQL Server was tested with
+  version 2022, Oracle with 26ai Free and MongoDB with 7.0; other versions were not tried.
+- **SQL Server** has no read-only session. The scan sends only `SELECT` and never commits, and "Test connection" says so when
+  the account could change data. The line is always encrypted; the certificate is checked for Azure SQL only.
+- **Oracle:** the name of the service is asked for, not the older SID. Every transaction is read-only. The scan does not
+  encrypt the line itself (the password is never sent as it is): use a private network. XML and LONG columns are read in
+  the sample, but not searched row by row. Oracle refuses a table that was changed a second before the scan;
+  the result then says that it could not be read.
+- **MongoDB:** a collection is shown as a table and a field as a column; a field inside another is written
+  `contact > email`, and a list is read as JSON. Up to 100,000 documents (or 60 MB) of a collection are copied into memory,
+  never to disk. Of a larger one the scan copies a random sample of up to 20,000; the search for rare numbers, the counts and
+  the retention check then run on the server, for every document. Consent dates and links by value between such large
+  collections are not compared, and the result says so. Fields whose names look like values (a phone number as a key) are not
+  read one by one. MongoDB has no declared keys, so links between collections come from names and values.
 - **Access:** a scan sees only what the read-only user sees. Dynamic masking for that user can make readable storage
   look masked.
 - **Random sample, not every row:** Standard reads up to 100 values per column and In-depth up to 1,000, chosen at random.

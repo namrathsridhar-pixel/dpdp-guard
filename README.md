@@ -33,8 +33,8 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **Repository:** validated Aadhaar, PAN, card and phone values; personal data in logs; committed secrets (Gitleaks);
   weak hashing; consent, rights, grievance and erasure endpoints; data flows (field → log, third party, storage) for
   Python, JavaScript/TypeScript, Java and Go; PR mode for changed files only.
-- **Database:** read-only passes (catalogue, statistics, bounded sample, aggregate counts) on PostgreSQL and
-  MySQL/MariaDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
+- **Database:** read-only passes (catalogue, statistics, bounded sample, aggregate counts) on PostgreSQL,
+  MySQL/MariaDB, SQL Server, Oracle and MongoDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
   no AI model); a **Personal data** tab per table and column; data used after consent is withdrawn; rows kept past the
   declared retention period; children's data without parental consent. Counts only, never values.
 - **Live scans:** a progress page shows each stage, what is happening and the issues found so far.

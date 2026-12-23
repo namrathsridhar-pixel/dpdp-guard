@@ -13,7 +13,7 @@ import time
 from math import exp, lgamma, log
 
 from ..validators import UPI_HANDLES, detect_all, luhn_ok, verhoeff_ok
-from . import sampling, worded
+from . import dialects, sampling, worded
 
 NUMBERS = ("AADHAAR", "PAN", "CARD", "UPI", "HEALTH")
 WORDED = worded.OFFICIAL  # passport, voter ID, licence, bank account: only where a word names the number
@@ -51,6 +51,21 @@ def in_database(cats) -> str:
     parts += ["[A-Za-z0-9._-]@(" + "|".join(sorted(UPI_HANDLES)) + ")" + sampling._END] if "UPI" in cats else []
     parts += ["[A-Za-z0-9._%+-]@[A-Za-z0-9-]+[.][A-Za-z0-9]"] if "EMAIL" in cats else []
     return "|".join(parts)
+
+
+def pieces(backend: str, cats) -> tuple:
+    """The same search in parts, for a database that has no regular expressions or allows only short ones."""
+    if backend == "mssql":
+        return (cats, worded.names())
+    if backend == "oracle":
+        return ({c: _short(c) for c in cats}, worded.in_short_patterns())
+    return ()
+
+
+def _short(cat: str) -> list[str]:
+    if cat != "UPI":
+        return [in_database((cat,))]
+    return dialects.chunks(sorted(UPI_HANDLES), "[A-Za-z0-9._-]@", sampling._END)
 
 
 def by_luck(n: int, fits: int, luck: float) -> float:

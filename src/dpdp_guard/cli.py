@@ -30,7 +30,8 @@ def main():
         "--db",
         default=os.environ.get("DPDP_SCAN_DB_URL"),
         help="Database connection string, read-only user (or DPDP_SCAN_DB_URL). "
-        "postgresql://user:pass@host:5432/db, mysql://..., sqlite:///path/file.db",
+        "postgresql://user:pass@host:5432/db, mysql://..., mssql://..., oracle://.../service, mongodb://..., "
+        "sqlite:///path/file.db",
     )
     s.add_argument("--out", default="dpdp-report")
     s.add_argument("--no-pdf", action="store_true")

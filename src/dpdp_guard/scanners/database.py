@@ -30,9 +30,11 @@ from . import (
     db_children,
     db_consent,
     db_dates,
+    dialects,
     every_row,
     jsonwalk,
     linkage,
+    mongo,
     rowlocators,
     sampling,
     structure,
@@ -59,7 +61,6 @@ MAX_COUNTED = 40  # flagged columns whose matching rows are counted by the datab
 FILE_COLUMN = re.compile(
     r"(photo|scan|image|picture|selfie|signature|kyc|document|proof|aadhaar|aadhar|passport|certificate)", re.I
 )
-SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
 ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "masked", "digest")
 # Rule 14(5): an "identifier" is a sequence issued by the Data Fiduciary to identify the person (enrolment ID,
 # application reference, customer identification file number, licence number ...). Text columns only: an integer
@@ -90,6 +91,15 @@ def safe_label(url: str) -> str:
 
 
 def _engine(url: str):
+    try:
+        return _open(url)
+    except ModuleNotFoundError as e:
+        raise ValueError(
+            f"A part for this kind of database is not installed ({e.name}). Install DPDP Guard again."
+        ) from None
+
+
+def _open(url: str):
     from sqlalchemy import create_engine, event
     from sqlalchemy.engine import make_url
 
@@ -129,8 +139,12 @@ def _engine(url: str):
                 cur.execute(f"SET SESSION max_statement_time = {STATEMENT_TIMEOUT_MS / 1000}")
             cur.execute(f"SET SESSION innodb_lock_wait_timeout = {max(1, LOCK_TIMEOUT_MS // 1000)}")
             cur.close()
+    elif backend == "mssql":
+        eng = dialects.sql_server(dialects.address(u), STATEMENT_TIMEOUT_MS, LOCK_TIMEOUT_MS, CONCURRENCY)
+    elif backend == "oracle":
+        eng = dialects.oracle(dialects.address(u), STATEMENT_TIMEOUT_MS, CONCURRENCY)
     else:
-        raise ValueError(f"Unsupported database type: {backend}. Supported: PostgreSQL, MySQL/MariaDB, SQLite")
+        raise ValueError(f"Unsupported database type: {backend}. Supported: {dialects.SUPPORTED}")
     return eng, backend
 
 
@@ -156,6 +170,23 @@ def _row_estimates(conn, backend, insp, tables):
                 )
             ):
                 est[(s, t)] = int(n or 0)
+        elif backend == "mssql":
+            for s, t, n in conn.execute(
+                text(
+                    "SELECT s.name, t.name, SUM(p.rows) FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id "
+                    "JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) GROUP BY s.name, t.name"
+                )
+            ):
+                est[(s, t)] = int(n or 0)
+        elif backend == "oracle":
+            name = conn.dialect.normalize_name
+            for s, t, n in conn.execute(text("SELECT owner, table_name, num_rows FROM all_tables")):
+                est[(name(s), name(t))] = int(n or 0)
+            for s, t in tables:  # never analysed, or empty when it was: a count that stops early is cheap and true
+                if not est.get((s, t)):
+                    quote = conn.dialect.identifier_preparer.quote
+                    few = dialects.limit(backend, f"SELECT 1 AS x FROM {_fq(quote, (s, t))}", 100_001)
+                    est[(s, t)] = int(conn.execute(text(f"SELECT COUNT(*) FROM ({few})")).scalar() or 0)
         else:
             for s, t in tables:  # SQLite files are local and small enough for a bounded count
                 q = f"SELECT COUNT(*) FROM (SELECT 1 FROM {conn.dialect.identifier_preparer.quote(t)} LIMIT 1000001)"
@@ -299,7 +330,9 @@ def is_not_personal(category: str, raw: str, text: str, start: int, end: int) ->
 
 
 _VIRTUAL_ID = re.compile(r"(?:aadhaa?r_?(?:vid|virtual_?id)|uidai_?vid|vid)", re.I)
-_SENTENCE = re.compile(r"[^\W\d_][^\s\d]+\s+[^\W\d_]")  # two words, in any script
+_SENTENCE = re.compile(
+    r"(?<![^\s\d])(?:(?![^\W\d_])[^\s\d])*+[^\W\d_][^\s\d]++\s++[^\W\d_]"
+)  # two words, in any script
 _WORDS_IN_TEXT = (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address), ("HEALTH", gazetteer.has_health))
 
 
@@ -511,7 +544,7 @@ def _fq(q, key):
     return f"{q(s)}.{q(t)}" if s else q(t)
 
 
-def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
+def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None):
     """Pass 4b: aggregate COUNT checks across tables. Each statement returns numbers only; no value leaves the database.
 
     errors: something could not be counted. open: {check: what stayed open}, so that check cannot pass."""
@@ -547,6 +580,11 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
             out["errors"].append("Time budget reached before every consent link was checked")
             out["open"]["DB-CON-001"] = "The time ran out before every consent record was compared"
             break
+        if source and (large := [k[1] for k in (link["consent"], link["processing"]) if source.is_part(k[1])]):
+            out["open"]["DB-CON-001"] = (
+                f"{' and '.join(large)}: too large to compare document by document, so this could not be confirmed"
+            )
+            continue
         try:
             gaps = db_consent.unmatched(link, types, backend, q, _fq)
             whole = gaps is not None and not any(row(*g) for g in gaps)
@@ -594,7 +632,10 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
             f"FROM {_fq(q, key)}"
         )
         try:
-            n, unreadable = row(sql, {"cut": cut.isoformat() if backend == "sqlite" else cut})
+            if source and source.is_part(key[1]):
+                n, unreadable = source.older(key[1], age["column"], cut) or (0, source.tables[key[1]].count)
+            else:
+                n, unreadable = row(sql, {"cut": cut.isoformat() if backend == "sqlite" else cut})
         except Exception as e:
             out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
             out["open"]["DB-RET-002"] = f"The database could not count the old rows of {key[1]}"
@@ -865,6 +906,32 @@ def scan_database(
     passes it only for an In-depth scan of an organisation source (storage.locators_wanted).
 
     only: read this one table (as a result names it) and nothing else, to check it again after a fix."""
+    if not mongo.is_address(url):
+        return _scan(url, progress, stop, max_values, max_cells, time_budget_s, policy, locate, only)
+    stop, began = stop or threading.Event(), time.monotonic()
+    budget = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
+    progress("Connecting to database")
+    source = mongo.Source(url, progress, stop, budget / 2, bool(max_values), only, MAX_TABLES)
+    try:
+        left = max(1, int(budget - (time.monotonic() - began)))
+        return _scan(url, progress, stop, max_values, max_cells, left, policy, locate, only, source)
+    finally:
+        source.close()
+
+
+def _scan(
+    url: str,
+    progress=lambda m: None,
+    stop: threading.Event | None = None,
+    max_values: int = MAX_VALUES,
+    max_cells: int | None = None,
+    time_budget_s: int | None = None,
+    policy: dict | None = None,
+    locate=None,
+    only: str = "",
+    source=None,
+) -> dict:
+    """source: a copy in memory of a database that has no SQL (mongo.py)."""
     policy = policy or {}
     tiers = policy.get("protection") or {}  # stricter tiers the organisation chose; never looser than the default
     test_copy = bool(policy.get("non_production"))
@@ -883,13 +950,14 @@ def scan_database(
     meta = datatypes.categories(custom)
     own_patterns = datatypes.own_patterns(custom)
     progress("Connecting to database")
-    eng, backend = _engine(url)
+    eng, backend = (source.engine, "sqlite") if source else _engine(url)
+    errors += source.errors if source else []
     label = safe_label(url)
     try:
         with eng.connect() as conn:
             progress("Reading database structure")
             insp = inspect(conn)
-            schemas = [None] if backend == "sqlite" else [s for s in insp.get_schema_names() if s not in SYSTEM_SCHEMAS]
+            schemas = dialects.user_schemas(conn, backend, insp)
             tables, views, unlisted = [], [], []
             listed: set = set()  # columns whose type is a list of allowed values
             notes: dict = {}  # what the database says about a column: read for its category, never kept or shown
@@ -913,7 +981,7 @@ def scan_database(
                 for s_, t_ in rest[:MAX_LISTED]:
                     try:
                         built = insp.get_columns(t_, schema=s_)
-                        over_limit[(s_, t_)] = [(c["name"], str(c["type"])) for c in built]
+                        over_limit[(s_, t_)] = [(c["name"], dialects.type_name(c["type"])) for c in built]
                         notes |= {((s_, t_), c["name"]): c["comment"] for c in built if c.get("comment")}
                     except Exception:
                         unlisted.append((s_, t_))
@@ -922,7 +990,9 @@ def scan_database(
             for s, t in tables:
                 try:
                     built = insp.get_columns(t, schema=s)
-                    cols[(s, t)] = [(c["name"], str(c["type"])) for c in built]
+                    cols[(s, t)] = [(c["name"], dialects.type_name(c["type"])) for c in built]
+                    if source:  # the types of the documents, which the copy only imitates
+                        cols[(s, t)] = [(c, f.sql_type) for c, f in source.tables[t].fields.items()]
                     notes |= {((s, t), c["name"]): c["comment"] for c in built if c.get("comment")}
                     listed |= {(".".join(filter(None, (s, t))), c["name"]) for c in built if _is_list(c["type"])}
                 except Exception as e:
@@ -937,11 +1007,16 @@ def scan_database(
                         parent = (fk.get("referred_schema") or schema, fk.get("referred_table"))
                         for col in fk["constrained_columns"]:
                             declared_links[((schema, table), col)] = parent
-                except Exception:
-                    continue
+                except Exception as e:  # without its keys a table can look as if it led to nobody
+                    errors.append(f"Could not read the keys of {table}: {type(e).__name__}")
             person = {k for k, cl in cols.items() if {clf.classify(c, k[1]) for c, _ in cl} & linkage.PERSON_TYPES}
             links = linkage.paths(linkage.edges(cols, declared_links, keys), person)
             est = _row_estimates(conn, backend, insp, tables) if max_values else {}
+            if source:
+                views = source.views
+                unlisted += [(None, n) for n in source.beyond]
+                est = {(None, t): x.count for t, x in source.tables.items()} if max_values else {}
+                keys = {(None, t): ["_id"] for t in source.tables}
             readers = access.who_can_read(conn, backend, tables)
         q = eng.dialect.identifier_preparer.quote
 
@@ -978,6 +1053,8 @@ def scan_database(
             types_by_name = {c: clf.classify(c, t) for c, _ in cl}
             text_cols = [c for c, ty in cl if _is_read(c, ty, types_by_name[c], backend)]
             bank_table = any("ifsc" in c.lower() for c, _ in cl)  # an account number next to an IFSC is a bank account
+            if source and not source.tables[t].read:
+                return key, None, "its documents could not be read"
             blobs = [
                 c
                 for c, ty in cl
@@ -1004,7 +1081,7 @@ def scan_database(
             try:
                 with eng.connect() as c2:
                     pk = keys.get(key) or []
-                    jump = q(pk[0]) if len(pk) == 1 else "rowid" if backend == "sqlite" else None
+                    jump = q(pk[0]) if len(pk) == 1 and not source else "rowid" if backend == "sqlite" else None
                     rows, methods[key] = sampling.fetch(
                         c2, backend, _fq(q, key), [q(c) for c in text_cols], est.get(key, 0), nrows, jump
                     )
@@ -1065,6 +1142,8 @@ def scan_database(
                         todo.setdefault(key, []).append(c)
 
             def ask(key, columns, cats, seconds, most):
+                if source and source.is_part(key[1]):
+                    return source.search(key[1], columns, cats, most, seconds)
                 with eng.connect() as c2:
                     return sampling.search(
                         c2,
@@ -1075,6 +1154,8 @@ def scan_database(
                         most,
                         seconds,
                         worded.in_database(),
+                        every_row.pieces(backend, cats),
+                        [w for w in (dialects.searchable(backend, q(c), dict(cols[key])[c]) for c in columns) if w],
                     )
 
             finds, said = every_row.search(
@@ -1097,6 +1178,8 @@ def scan_database(
                     before = d["hits"].get(cat)
                     if before and cat in worded.OFFICIAL and f["exact"] and f["exact"] >= before["count"]:
                         before["exact"] = f["exact"]  # the sample met some of them: the search counted them all
+                    if before and cat in worded.OFFICIAL and not _is_sure(cat, before, key[1]):
+                        before["word"] = True  # the same explanation, whether the sample met the row or not
                     if (before and (_is_sure(cat, before, key[1]) or not f["sure"])) or not column_supports(c, cat):
                         continue
                     d["hits"][cat] = {
@@ -1127,14 +1210,19 @@ def scan_database(
                     left = min(end - time.monotonic(), STATEMENT_TIMEOUT_MS / 1000)
                     if stop.is_set() or left <= 0:
                         return
-                    with eng.connect() as c2:
-                        n = sampling.exact_count(c2, backend, _fq(q, key), q(col), cat, left)
+                    if source and source.is_part(key[1]):
+                        n = source.count(key[1], col, cat, left)
+                    else:
+                        with eng.connect() as c2:
+                            n = sampling.exact_count(c2, backend, _fq(q, key), q(col), cat, left)
                     hit["exact"] = n if n is not None and n >= hit["count"] else None
 
         def count_children():
             """How many people under 18 have no parent's yes, counted by the database for every row."""
             for key, cl in cols.items():
                 asked = db_children.count_sql(key, cols, {c: clf.classify(c, key[1]) for c, _ in cl}, backend, q, _fq)
+                if source and source.is_part(key[1]):
+                    continue  # the copy is not the whole collection: the sample speaks for it
                 if not asked or stop.is_set() or time.monotonic() - t0 > budget_s:
                     continue
                 try:
@@ -1156,7 +1244,7 @@ def scan_database(
         aggregates = None
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
-            aggregates = _aggregates(eng, backend, cols, clf, policy, q, t0 + budget_s, stop)
+            aggregates = _aggregates(eng, backend, cols, clf, policy, q, t0 + budget_s, stop, source)
     finally:
         eng.dispose()
 
@@ -1262,7 +1350,7 @@ def scan_database(
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
                         | (
                             {k: v[k] for k in ("searched", "luck", "different", "same", "word") if v.get(k)}
-                            if v.get("searched") or v.get("luck")
+                            if v.get("searched") or v.get("luck") or v.get("word")
                             else {}
                         )
                         for k, v in vh.items()
@@ -1637,9 +1725,12 @@ def scan_database(
                 _fq,
                 stop,
                 (budget_s - (time.monotonic() - t0)) / 2,
+                backend,
             )
         finally:
             eng.dispose()  # used again after the reading ended: no session stays open on the database
+        if source:  # links to and from a copy that is not whole stay open
+            matched["stats"]["left"] += sum(source.is_part(t) for t in source.tables)
         if matched["links"] or matched["mentions"] or matched["hints"]:
             accounted = linkage.account(*known, has_values=True, matched=matched, notes=notes)
     # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
@@ -1880,7 +1971,7 @@ def scan_database(
         "inapplicable_reasons": inapplicable_reasons,
         "inventory": {
             "label": label,
-            "backend": backend,
+            "backend": source.name if source else backend,
             "tables": inv_tables,
             "types": {t["key"]: t["name"] for t in custom},  # names of your own types, for the report
             "personal_data_found": personal_data_found(signals, inv_tables, meta),

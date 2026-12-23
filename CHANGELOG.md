@@ -10,6 +10,10 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- SQL Server, Oracle and MongoDB can be scanned, with the same checks as PostgreSQL and MySQL: every column and nested field,
+  the search of every row, exact counts, links, consent and retention. The connection form, "Test connection", the set-up
+  steps and the queries to copy know each of them. What differs between databases is in `scanners/dialects.py`; MongoDB is
+  read by `scanners/mongo.py`. PostgreSQL, MySQL, MariaDB and SQLite get exactly the statements they got before.
 - 16 categories of personal data (`rulepack/dictionaries/categories.yaml`): every column about a person now says what it is
   about, also when its exact type is not known. It comes from the type, the column's name (short forms and typing errors
   included) or the note in the database. The Overview shows the categories with the worst status first, and the Data map
@@ -74,6 +78,9 @@ so the dates below are the dates the work landed, not release dates.
 - A clinic that relies on the exemption is asked to have its limits confirmed. It is neither passed nor failed.
 
 ### Fixed
+- A very long text without a space (a picture stored as text) could hold up a database scan for half a minute per value.
+- A single official number that a word names got a vaguer explanation when the sample happened to meet it.
+- If the keys of a table cannot be read, the result says so. Before, its links were left out without a word.
 - A rare passport, voter ID, licence, bank or ABHA number gave a different result from scan to scan, because it depended on
   which rows the random sample met. The database now searches every row for them.
 - "Passport office sent parcel M1234567" was read as a passport number. The nearest word now decides.

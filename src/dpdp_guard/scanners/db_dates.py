@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime
 
+from . import dialects
 from .repo import split_ident
 
 _DATE_WORDS = {"at", "on", "date", "time", "timestamp", "datetime", "ts", "epoch", "dt", "day"}
@@ -44,7 +45,7 @@ def _words(name: str) -> set[str]:
 
 def is_typed(coltype: str, backend: str) -> bool:
     """True when the database itself guarantees a date. SQLite stores any text in a DATE column."""
-    return backend != "sqlite" and (coltype or "").upper().startswith(("DATE", "TIMESTAMP"))
+    return dialects.is_date(backend, coltype)
 
 
 def looks_dated(name: str, coltype: str) -> bool:
@@ -108,6 +109,8 @@ def as_date_sql(column: str, coltype: str, backend: str) -> str | None:
     """The SQL that gives a column (already quoted) as a date, or None when this database cannot tell."""
     if backend == "sqlite":
         return iso_sql(column)
+    if backend == "oracle" and is_typed(coltype, backend):
+        return f"CAST({column} AS DATE)"  # a TIMESTAMP WITH TIME ZONE does not compare with a plain date
     return column if is_typed(coltype, backend) else None
 
 

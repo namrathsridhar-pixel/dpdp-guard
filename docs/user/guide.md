@@ -190,8 +190,8 @@ with the Academy example" loads the fictional Academy organisation into one page
 
 ## Databases
 
-Use a **read-only** user, ideally on a replica. The **Data sources** page has the SQL for PostgreSQL and MySQL. An
-Admin or Engineer adds the host under **Database hosts** first. On a saved database source, **Consent links** say which
+Use a **read-only** user, ideally on a replica. The **Data sources** page has the commands for PostgreSQL,
+MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer adds the host under **Database hosts** first. On a saved database source, **Consent links** say which
 table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
 reported as Failed. Retention periods come from the data register.
 

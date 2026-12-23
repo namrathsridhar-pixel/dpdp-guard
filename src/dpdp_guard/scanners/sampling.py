@@ -13,7 +13,15 @@ import random
 import re
 import time
 
-SORT_LIMIT = {"sqlite": 300_000, "postgresql": 20_000, "mysql": 20_000}  # rows a random sort may cover
+from . import dialects
+
+SORT_LIMIT = {
+    "sqlite": 300_000,
+    "postgresql": 20_000,
+    "mysql": 20_000,
+    "mssql": 20_000,
+    "oracle": 20_000,
+}  # rows a random sort may cover
 METHODS = {
     "all": "every row",
     "random": "random rows",
@@ -32,9 +40,7 @@ SIGNATURES = (
 )
 
 
-def family(backend: str) -> str:
-    """mysql for both MySQL and MariaDB."""
-    return "mysql" if backend in ("mysql", "mariadb") else backend
+family = dialects.family
 
 
 def fetch(conn, backend: str, table: str, columns: list[str], estimate: int, rows: int, key: str | None):
@@ -44,7 +50,7 @@ def fetch(conn, backend: str, table: str, columns: list[str], estimate: int, row
     from sqlalchemy import text
 
     kind, sel = family(backend), ", ".join(columns)
-    first = f"SELECT {sel} FROM {table} LIMIT {rows}"
+    first = dialects.limit(backend, f"SELECT {sel} FROM {table}", rows)
 
     def run(sql, method, **params):
         got = [tuple(r) for r in conn.execute(text(sql), params).fetchall()]
@@ -54,8 +60,8 @@ def fetch(conn, backend: str, table: str, columns: list[str], estimate: int, row
         return run(first, "all")
     try:
         if 0 < estimate <= SORT_LIMIT.get(kind, 0):
-            order = "RAND()" if kind == "mysql" else "random()"
-            got, _ = run(f"SELECT {sel} FROM {table} ORDER BY {order} LIMIT {rows}", "random")
+            order = dialects.random_order(backend)
+            got, _ = run(dialects.limit(backend, f"SELECT {sel} FROM {table} ORDER BY {order}", rows), "random")
             return got, "all" if len(got) < rows else "random"
         if kind == "postgresql" and estimate:
             how = "BERNOULLI" if estimate <= 1_000_000 else "SYSTEM"  # SYSTEM reads whole pages: cheaper, less even
@@ -67,13 +73,25 @@ def fetch(conn, backend: str, table: str, columns: list[str], estimate: int, row
             )
             if len(got[0]) >= rows // 2:
                 return got
+        if kind in ("mssql", "oracle") and estimate:
+            pct = max(0.0001, min(99.0, rows * 40 * 100.0 / estimate))  # whole pages, then random rows of them
+            how = f"TABLESAMPLE ({pct:.4f} PERCENT)" if kind == "mssql" else f"SAMPLE BLOCK ({pct:.4f})"
+            inner = f"SELECT {sel} FROM {table} {how}"
+            order = dialects.random_order(backend)
+            got = run(dialects.limit(backend, f"SELECT * FROM ({inner}) s ORDER BY {order}", rows), "blocks")
+            if len(got[0]) >= rows // 2:
+                return got
         if key and estimate:
             low, high = conn.execute(text(f"SELECT MIN({key}), MAX({key}) FROM {table}")).fetchone()
             if isinstance(low, int) and isinstance(high, int) and high > low:
                 got, parts = [], 20
                 for start in sorted(random.randint(low, high) for _ in range(parts)):
                     got += run(
-                        f"SELECT {sel} FROM {table} WHERE {key} >= :start ORDER BY {key} LIMIT {max(1, rows // parts)}",
+                        dialects.limit(
+                            backend,
+                            f"SELECT {sel} FROM {table} WHERE {key} >= :start ORDER BY {key}",
+                            max(1, rows // parts),
+                        ),
                         "",
                         start=start,
                     )[0]
@@ -126,9 +144,14 @@ def register(dbapi_conn, seconds: float):
     dbapi_conn.set_progress_handler(lambda: int(time.monotonic() > end), 10_000)
 
 
-def match_sql(backend: str, column: str) -> str:
-    """The WHERE condition that finds matching rows; column is already quoted, :p is the pattern or the type."""
+def match_sql(backend: str, column: str, category: str = "", params: dict | None = None) -> str:
+    """The WHERE condition that finds matching rows; column is already quoted, :p is the pattern or the type. SQL Server
+    has no regular expressions: its condition is written for the category, and its patterns are added to params."""
     kind = family(backend)
+    if kind == "mssql":
+        return dialects.like_edges(column, category, params if params is not None else {})
+    if kind == "oracle":
+        return f"REGEXP_LIKE({column}, :p)"
     if kind == "sqlite":
         return f"dpdp_match(:p, {column})"
     if kind == "postgresql":
@@ -148,8 +171,9 @@ def exact_count(conn, backend: str, table: str, column: str, category: str, seco
         if family(backend) == "sqlite":
             raw = conn.connection.driver_connection
             register(raw, seconds)
-        sql = f"SELECT COUNT(*) FROM {table} WHERE {match_sql(backend, column)}"
-        return int(conn.execute(text(sql), {"p": category if raw else rx}).scalar() or 0)
+        params = {} if backend == "mssql" else {"p": category if raw else rx}
+        sql = f"SELECT COUNT(*) FROM {table} WHERE {match_sql(backend, column, category, params)}"
+        return int(conn.execute(text(sql), params).scalar() or 0)
     except Exception:
         conn.rollback()
         return None
@@ -159,11 +183,21 @@ def exact_count(conn, backend: str, table: str, column: str, category: str, seco
 
 
 def search(
-    conn, backend: str, table: str, columns: list[str], rx: str, rows: int, seconds: float, every: tuple = ()
+    conn,
+    backend: str,
+    table: str,
+    columns: list[str],
+    rx: str,
+    rows: int,
+    seconds: float,
+    every: tuple = (),
+    pieces: tuple = (),
+    where: list | None = None,
 ) -> list | None:
     """The rows in which one of these columns matches the pattern, or all the patterns of "every"; None when the database
     could not finish in time. table and columns are already quoted. This reads the whole table, so it has a time limit
-    of its own."""
+    of its own. pieces: the same search for a database without such patterns (every_row.pieces); where: what to compare,
+    when that is not the column itself."""
     from sqlalchemy import text
 
     kind, ms, raw = family(backend), max(1, int(seconds * 1000)), None
@@ -172,6 +206,7 @@ def search(
         "mysql": [f"SET SESSION max_execution_time = {ms}", f"SET SESSION max_statement_time = {ms / 1000}"],
     }.get(kind, [])
     usual = []
+    before = dialects.wait(conn, kind, seconds)
     try:
         if kind == "sqlite":
             raw, compiled = conn.connection.driver_connection, re.compile(rx)
@@ -194,11 +229,17 @@ def search(
             all_ = " AND ".join(sql.format(c=c, p=f"e{i}") for i in range(len(every)))
             return f"({sql.format(c=c, p='p')}{f' OR ({all_})' if every else ''})"
 
+        if pieces:
+            said = {}
         test = {
             "sqlite": lambda c: f"dpdp_search({c})",
+            "mssql": lambda c: dialects.like_sql(c, *pieces, said),
+            "oracle": lambda c: dialects.regexp_like(c, *pieces, said),
             "postgresql": lambda c: one("CAST({c} AS text) ~ :{p}", c),
         }.get(kind, lambda c: one("CAST({c} AS CHAR) REGEXP :{p}", c))
-        sql = f"SELECT {', '.join(columns)} FROM {table} WHERE {' OR '.join(map(test, columns))} LIMIT {rows}"
+        sql = dialects.limit(
+            backend, f"SELECT {', '.join(columns)} FROM {table} WHERE {' OR '.join(map(test, where or columns))}", rows
+        )
         return [tuple(r) for r in conn.execute(text(sql), {} if raw else said).fetchall()]
     except Exception:
         conn.rollback()
@@ -208,6 +249,8 @@ def search(
             raw.set_progress_handler(None, 0)
         for name, value in usual:
             conn.execute(text(f"SET SESSION {name} = {value}"))
+        if before is not None and not conn.invalidated:
+            dialects.wait(conn, kind, before)
 
 
 # ---------------------------------------------------------------- stored files
@@ -225,8 +268,11 @@ def file_types(conn, backend: str, table: str, column: str, rows: int = 20) -> d
     """The kinds of file a binary column holds. Only the first 16 bytes of a few rows leave the database."""
     from sqlalchemy import text
 
-    fn = "substring" if family(backend) != "sqlite" else "substr"
-    sql = f"SELECT {fn}({column}, 1, {FILE_HEAD}) FROM {table} WHERE {column} IS NOT NULL LIMIT {rows}"
+    head = {
+        "sqlite": f"substr({column}, 1, {FILE_HEAD})",
+        "oracle": f"DBMS_LOB.SUBSTR({column}, {FILE_HEAD}, 1)",
+    }.get(family(backend), f"substring({column}, 1, {FILE_HEAD})")
+    sql = dialects.limit(backend, f"SELECT {head} FROM {table} WHERE {column} IS NOT NULL", rows)
     out: dict[str, int] = {}
     for (head,) in conn.execute(text(sql)).fetchall():
         kind = file_type(head)
