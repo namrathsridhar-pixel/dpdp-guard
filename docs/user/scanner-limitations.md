@@ -118,11 +118,20 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 - **Linked tables** are followed for up to 3 links. Links that are not declared are guessed from column names and shown
   as such.
 - **Rare numbers.** A sample can miss what is in a few rows only. So the database searches every row for Aadhaar, PAN, card,
-  UPI and ABHA numbers (in logs and test copies also phone numbers and email addresses). Standard does this for tables up to
+  UPI and ABHA numbers (in logs and test copies also phone numbers and email addresses). It also searches for passport,
+  voter ID, driving licence and bank account numbers, but only where a word names the number ("passport no. M1234567",
+  in English and ten Indian scripts): one letter and seven digits alone can be an order code, and is not reported. An
+  account is a bank account only when the text also speaks of a bank or a payment; else it is listed as an ID number. On
+  153 made-up sentences kept apart while building, 84% of such numbers were found, with no false alarm in 89 others. A column
+  with more than 3,000 look-alikes is not searched to its end, and the result says so. Standard does this for tables up to
   1 million rows, In-depth for all, within a time limit of one minute for each table. About one random 12-digit number in ten
   passes the Aadhaar check digit, so a find counts as Fix only when luck is ruled out (less than one chance in a million),
   or when the word for it stands before the number. Real numbers hidden among thousands of other numbers of the same length
   in one column cannot be told apart. A search reads whole tables: use a replica or a quiet hour for a busy database.
+- **Categories.** Every column about a person gets one of 16 categories, such as health or money, from its type, its name or
+  the note that the database keeps about it. The text of a note is read and never kept. A category is a label: it never
+  passes or fails a check. On 170 made-up columns kept apart while building, 78% got the right one, 12% a wrong one and 10%
+  none. A name that says nothing, without a note, stays "about a person".
 - **What has no number format**, such as names, addresses and illnesses in text, is seen in the sample only. The result says
   how sure that is.
 - **Links by values** are looked for when no key and no name shows one: at least 5 different values, 95% of them found in a

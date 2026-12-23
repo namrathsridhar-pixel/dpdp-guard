@@ -44,6 +44,8 @@ def load():
         "patterns": y("dictionaries/code_patterns.yaml"),
         "protection": y("dictionaries/protection.yaml"),
         "columns": y("dictionaries/columns.yaml"),
+        "categories16": y("dictionaries/categories.yaml"),
+        "id_words": y("dictionaries/id_words.yaml"),
         "gazetteer": y("dictionaries/gazetteer.yaml"),
         "sdks": y("dictionaries/sdks.yaml"),
         "website": y("dictionaries/website.yaml"),

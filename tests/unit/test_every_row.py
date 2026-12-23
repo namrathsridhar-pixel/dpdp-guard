@@ -10,7 +10,7 @@ from sqlalchemy import text as sql
 
 from dpdp_guard import engine, places, scenarios
 from dpdp_guard.report import coverage_box, render_html
-from dpdp_guard.scanners import database
+from dpdp_guard.scanners import database, every_row
 
 R = random.Random(9)
 WORDS = "the parcel came late and nobody was at home so we called again".split()
@@ -241,3 +241,64 @@ def test_on_a_real_server(name):
     finally:
         with eng.begin() as c:
             c.execute(text("DROP TABLE zz_rare"))
+
+
+# ---------------------------------------------------------------- numbers that a word names
+WORDED = {
+    "PASSPORT": ("passport no. {} of the guest", lambda k: f"M{1234567 + k * 7}"),
+    "VOTER_ID": ("मतदाता पहचान पत्र {} दिखाया", lambda k: f"ABX{2234567 + k * 7}"),
+    "DRIVING_LICENSE": ("driving licence {} checked", lambda k: f"KA05 2019{1234567 + k * 7:07d}"),
+    "BANK": ("refund to account no {} of the customer", lambda k: str(502100123450 + k * 7)),
+    "HEALTH": ("ABHA {} linked", lambda k: f"91-{1234 + k}-{2345 + k}-{3456 + k}"),
+}
+
+
+@pytest.mark.parametrize("kind", WORDED)
+@pytest.mark.parametrize("met", [False, True], ids=["the sample met none", "the sample met one"])
+def test_a_rare_number_with_its_word_is_a_fix_whatever_the_sample_met(tmp_path, monkeypatch, kind, met):
+    sample_is(monkeypatch, "id between 200 and 299" if met else "id < 200")
+    form, value = WORDED[kind]
+    values = [value(k) for k in range(12)]
+    rare = spread(12, 6000, [form.format(v) for v in values], "f_2")
+    got, d = result(make(tmp_path / "w.db", 6000, {"f_1": lambda r, i: "ok", "f_2": lambda r, i: note(r)}, rare))
+    assert got == {("DB-SEC-001", "f_2"): "Failed"}
+    e = next(s["evidence"] for s in d["signals"] if s["rule_id"] == "DB-SEC-001")
+    assert "12 rows, found by searching every row" in e["snippet"] and e["categories"] == [kind]
+    assert not [v for v in values if v in json.dumps(d, default=str)]
+
+
+@pytest.mark.parametrize("kind", ["PASSPORT", "VOTER_ID", "DRIVING_LICENSE", "BANK"])
+def test_the_same_forms_beside_a_word_for_a_thing_are_nothing(tmp_path, kind):
+    values = [WORDED[kind][1](k) for k in range(40)]
+    words = ("order {}", "passport office sent parcel {}", "invoice {} for the driving school", "batch {}")
+    cells = [words[k % 4].format(v) for k, v in enumerate(values)]
+    url = make(tmp_path / "t.db", 3000, {"f_1": lambda r, i: note(r)}, spread(40, 3000, cells, "f_1"))
+    assert "Failed" not in result(url)[0].values()
+
+
+def test_a_single_number_with_its_word_is_a_question(tmp_path):
+    url = make(tmp_path / "o.db", 3000, {"f_1": lambda r, i: note(r)}, {1500: {"f_1": "our passport no. M1234567"}})
+    got, d = result(url)
+    assert got == {("DB-SEC-001", "f_1"): "Needs Review"}
+    assert "the word beside it says what it is" in str(d["signals"])
+
+
+def test_a_column_that_was_not_searched_to_its_end_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(every_row, "MANY", 400)
+    r = random.Random(3)
+    cells = {"f_1": lambda _r, i: f"order {number(r, 12)}"}
+    _, d = result(make(tmp_path / "m.db", 3000, cells, {}))
+    assert d["stats"]["every_row"]["left"] == 1
+
+
+def test_luck_is_computed_for_thousands_of_numbers():
+    assert every_row.by_luck(3000, 300, 0.1) == pytest.approx(0.51, abs=0.02)
+    assert every_row.by_luck(3000, 600, 0.1) < 1e-40 and every_row.by_luck(2, 2, 0.1) == pytest.approx(0.01)
+
+
+def test_other_id_numbers_in_text_are_listed_and_never_fail(tmp_path):
+    cells = {"full_name": lambda r, i: "Asha Verma", "f_2": lambda r, i: f"membership no. {88213 + i} renewed"}
+    got, d = result(make(tmp_path / "p.db", 60, cells, {}))
+    assert not [k for k in got if k[1] == "f_2"]
+    col = next(c for t in d["inventory"]["tables"] for c in t["columns"] if c["name"] == "f_2")
+    assert "ISSUED_ID" in col["observed"]

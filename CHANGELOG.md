@@ -10,6 +10,13 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- 16 categories of personal data (`rulepack/dictionaries/categories.yaml`): every column about a person now says what it is
+  about, also when its exact type is not known. It comes from the type, the column's name (short forms and typing errors
+  included) or the note in the database. The Overview shows the categories with the worst status first, and the Data map
+  can show one category. Labels only: they never pass or fail a check.
+- Numbers that a word names (`scanners/worded.py`): passport, voter ID, driving licence and bank account numbers in text, in
+  English and ten Indian scripts, before or after the number, in the sample and in the search of every row. Membership,
+  patient and other ID numbers in text are listed.
 - The Data map shows the structure of a database: a picture of how the tables lead to a person, and for each table its
   primary key, the data type of every column in plain words, what a column points at, and which tables use it. An arrow
   that is not a key in the database is dashed. The column list (CSV) has the same three facts.
@@ -67,6 +74,10 @@ so the dates below are the dates the work landed, not release dates.
 - A clinic that relies on the exemption is asked to have its limits confirmed. It is neither passed nor failed.
 
 ### Fixed
+- A rare passport, voter ID, licence, bank or ABHA number gave a different result from scan to scan, because it depended on
+  which rows the random sample met. The database now searches every row for them.
+- "Passport office sent parcel M1234567" was read as a passport number. The nearest word now decides.
+- A column with more look-alikes than may come back from the database was called fully searched.
 - Two random numbers that pass a check digit in the sample were called sure in about 2 of 100 columns of tracking or order
   numbers. The sample is now judged against luck like the search of every row, which decides when the sample cannot.
 - Requests and breaches could be opened by anyone signed in, and were not kept apart by organisation.

@@ -158,9 +158,12 @@ def exact_count(conn, backend: str, table: str, column: str, category: str, seco
             raw.set_progress_handler(None, 0)
 
 
-def search(conn, backend: str, table: str, columns: list[str], rx: str, rows: int, seconds: float) -> list | None:
-    """The rows in which one of these columns matches the pattern; None when the database could not finish in time. table
-    and columns are already quoted. This reads the whole table, so it has a time limit of its own."""
+def search(
+    conn, backend: str, table: str, columns: list[str], rx: str, rows: int, seconds: float, every: tuple = ()
+) -> list | None:
+    """The rows in which one of these columns matches the pattern, or all the patterns of "every"; None when the database
+    could not finish in time. table and columns are already quoted. This reads the whole table, so it has a time limit
+    of its own."""
     from sqlalchemy import text
 
     kind, ms, raw = family(backend), max(1, int(seconds * 1000)), None
@@ -172,7 +175,9 @@ def search(conn, backend: str, table: str, columns: list[str], rx: str, rows: in
     try:
         if kind == "sqlite":
             raw, compiled = conn.connection.driver_connection, re.compile(rx)
-            raw.create_function("dpdp_search", 1, lambda v: v is not None and bool(compiled.search(str(v))))
+            parts = [re.compile(x) for x in every]
+            fits = lambda v: bool(compiled.search(v)) or (bool(parts) and all(x.search(v) for x in parts))  # noqa: E731
+            raw.create_function("dpdp_search", 1, lambda v: v is not None and fits(str(v)))
             late = time.monotonic() + seconds
             raw.set_progress_handler(lambda: int(time.monotonic() > late), 10_000)
         for sql in limits:
@@ -183,12 +188,18 @@ def search(conn, backend: str, table: str, columns: list[str], rx: str, rows: in
                 break
             except Exception:  # MariaDB and MySQL have different names for it
                 conn.rollback()
+        said = {"p": rx} | {f"e{i}": x for i, x in enumerate(every)}
+
+        def one(sql, c):
+            all_ = " AND ".join(sql.format(c=c, p=f"e{i}") for i in range(len(every)))
+            return f"({sql.format(c=c, p='p')}{f' OR ({all_})' if every else ''})"
+
         test = {
             "sqlite": lambda c: f"dpdp_search({c})",
-            "postgresql": lambda c: f"CAST({c} AS text) ~ :p",
-        }.get(kind, lambda c: f"CAST({c} AS CHAR) REGEXP :p")
+            "postgresql": lambda c: one("CAST({c} AS text) ~ :{p}", c),
+        }.get(kind, lambda c: one("CAST({c} AS CHAR) REGEXP :{p}", c))
         sql = f"SELECT {', '.join(columns)} FROM {table} WHERE {' OR '.join(map(test, columns))} LIMIT {rows}"
-        return [tuple(r) for r in conn.execute(text(sql), {} if raw else {"p": rx}).fetchall()]
+        return [tuple(r) for r in conn.execute(text(sql), {} if raw else said).fetchall()]
     except Exception:
         conn.rollback()
         return None

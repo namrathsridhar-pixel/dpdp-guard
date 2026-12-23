@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import re
 import time
-from math import comb
+from math import exp, lgamma, log
 
-from ..validators import UPI_HANDLES, detect_all
-from . import sampling
+from ..validators import UPI_HANDLES, detect_all, luhn_ok, verhoeff_ok
+from . import sampling, worded
 
 NUMBERS = ("AADHAAR", "PAN", "CARD", "UPI", "HEALTH")
+WORDED = worded.OFFICIAL  # passport, voter ID, licence, bank account: only where a word names the number
 CONTACTS = ("PHONE", "EMAIL")  # only where they may not be: logs, analytics, test copies
 SHAPES = {  # looser than sampling.FORMATS: every text of the same shape comes back, so that luck can be judged
     "AADHAAR": r"[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}",
@@ -34,6 +35,7 @@ LUCK = {  # how often a random text of that shape passes
 }
 CERTAIN = 1e-6
 BACK = 300  # matching rows that come back for one table
+MANY = 3000  # and for one column, when a table has more
 SHORTEST = 6  # characters: a@ybl and the like
 
 
@@ -53,7 +55,10 @@ def in_database(cats) -> str:
 
 def by_luck(n: int, fits: int, luck: float) -> float:
     """The chance that at least "fits" of n random numbers pass."""
-    return sum(comb(n, k) * luck**k * (1 - luck) ** (n - k) for k in range(fits, n + 1))
+    one = lambda k: (  # with logarithms: the plain numbers are too large from about a thousand on  # noqa: E731
+        lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1) + k * log(luck) + (n - k) * log(1 - luck)
+    )
+    return min(1.0, sum(exp(one(k)) for k in range(fits, n + 1)))
 
 
 def can_hold(coltype: str, backend: str) -> bool:
@@ -67,16 +72,48 @@ def can_hold(coltype: str, backend: str) -> bool:
     return not size or int(size[1]) >= SHORTEST
 
 
+def judge_worded(values: list[str]) -> dict:
+    """{type: what the rows say}: numbers that a word names. Two different ones are proof; a single one may be the
+    organisation's own."""
+    found: dict[str, dict] = {}
+    for v in values:
+        seen = {(k, re.sub(r"[\s/.-]", "", x).casefold()) for k, x, _, _ in worded.find(v) if k in WORDED}
+        for k, bare in seen:
+            found.setdefault(k, {"rows": 0, "values": set()})["values"].add(bare)
+        for k in {k for k, _ in seen}:
+            found[k]["rows"] += 1
+    return {
+        k: {
+            "rows": f["rows"],
+            "different": len(f["values"]),
+            "same": len(f["values"]),
+            "sure": len(f["values"]) > 1,
+            "inside": f["rows"],
+            "named": True,
+        }
+        for k, f in found.items()
+    }
+
+
+def _may_pass(cat: str, value: str) -> bool:
+    """False when the check digit of this value is wrong. Everything else needs the full test."""
+    check = {"AADHAAR": verhoeff_ok, "CARD": luhn_ok}.get(cat)
+    return not check or check(re.sub(r"\D", "", value))
+
+
 def judge(values: list[str], cat: str, context: list[str], words) -> dict | None:
     """What the matching rows say about one type: {"rows", "different", "sure", "inside", "why"}, or None. words: the words
     that name the type when they stand right before a number."""
     shape = re.compile(sampling._START + "(?P<v>" + SHAPES[cat] + ")" + sampling._END)
     same, good, named, rows, inside, persons = set(), set(), set(), 0, 0, set()
     for v in values:
+        shaped = list(shape.finditer(v))
+        same |= {re.sub(r"[\s-]", "", m["v"]).casefold() for m in shaped}
+        if not any(_may_pass(cat, m["v"]) for m in shaped):
+            continue  # nine of ten random numbers end here: the full test takes a hundred times longer
         accepted = {re.sub(r"[\s-]", "", h[1]).casefold() for h in detect_all(v, context) if h[0] == cat and h[-1]}
-        for m in shape.finditer(v):
+        for m in shaped:
             bare = re.sub(r"[\s-]", "", m["v"]).casefold()
-            same.add(bare)
             if bare in accepted and any(w in v[max(0, m.start("v") - 40) : m.start("v")].lower() for w in words):
                 named.add(bare)
         rows += bool(accepted)
@@ -105,8 +142,9 @@ def search(
 ):
     """({(table, column): {type: judge(...) | {"exact": rows or None}}}, {"tables", "left", "single"}).
 
-    ask(table, columns, cats, seconds) -> rows, or None when the database could not finish. todo: {table: [columns]};
-    size(table) -> rows, 0 when not known; most: the largest table to search, 0 for no limit."""
+    ask(table, columns, cats, seconds, most rows) -> rows, or None when the database could not finish. todo: {table:
+    [columns]}; size(table) -> rows, 0 when not known; most: the largest table to search, 0 for no limit. A column with
+    more matching rows than may come back was not searched to its end: it counts as left, unless something was found."""
     end = time.monotonic() + max(0.0, seconds)
     out: dict = {}
     said = {"tables": 0, "left": 0}
@@ -119,31 +157,37 @@ def search(
         if stop.is_set() or left <= 0 or (most and size(key) > most):
             said["left"] += 1
             continue
-        rows = ask(key, columns, cats, left)
+        rows = ask(key, columns, cats, left, BACK)
         if rows is None:
             said["left"] += 1
             continue
         said["tables"] += 1
         full = dict.fromkeys(columns, rows)
-        if len(rows) >= BACK and len(columns) > 1:  # one column with many look-alikes may hide the others: one by one
+        limit = BACK
+        if len(rows) >= BACK:  # one column with many look-alikes may hide the others: one by one, and more of them
+            limit = MANY
             for c in columns:
                 left = min(each, end - time.monotonic())
-                got = ask(key, [c], cats, left) if left > 0 and not stop.is_set() else None
+                got = ask(key, [c], cats, left, MANY) if left > 0 and not stop.is_set() else None
                 if got is None:
                     said["left"] += 1
                     break
                 full[c] = got
-        rx = re.compile(pattern(cats))
+        rx, cut = re.compile(pattern(cats)), False
         for i, c in enumerate(columns):
             cells = [
                 str(r[0] if full[c] is not rows else r[i])
                 for r in full[c]
                 if (r[0] if full[c] is not rows else r[i]) is not None
             ]
+            finds = judge_worded(cells)
             cells = [v for v in cells if rx.search(v)]
-            for cat in cats if cells else ():
-                found = judge(cells, cat, context(key, c), words(cat))
-                if found:
-                    found["exact"] = found["rows"] if len(full[c]) < BACK else None
-                    out.setdefault((key, c), {})[cat] = found
+            finds |= {
+                cat: f for cat in (cats if cells else ()) if (f := judge(cells, cat, context(key, c), words(cat)))
+            }
+            for cat, found in finds.items():
+                found["exact"] = found["rows"] if len(full[c]) < limit else None
+                out.setdefault((key, c), {})[cat] = found
+            cut |= limit <= len(full[c]) and not any(f["sure"] for f in finds.values())
+        said["left"] += cut
     return out, said

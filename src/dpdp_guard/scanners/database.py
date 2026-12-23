@@ -37,6 +37,7 @@ from . import (
     sampling,
     structure,
     value_links,
+    worded,
 )
 from .db_consent import links as consent_links
 from .db_secrets import is_secret as is_credential
@@ -177,6 +178,7 @@ CATEGORY_WORDS = {
     "PASSPORT": ("passport",),
     "VOTER_ID": ("voter", "epic"),
     "BANK": ("iban", "bank", "account", "acct"),
+    "HEALTH": ("abha", "ayushman", "abdm", "ndhm", "health id"),
 }
 
 
@@ -301,6 +303,9 @@ _SENTENCE = re.compile(r"[^\W\d_][^\s\d]+\s+[^\W\d_]")  # two words, in any scri
 _WORDS_IN_TEXT = (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address), ("HEALTH", gazetteer.has_health))
 
 
+WORD_DECIDES = {"IN_PASSPORT", "IN_VOTER", "IN_DRIVING_LICENCE"}  # forms that many a code has as well
+
+
 def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
     """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
     show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
@@ -337,9 +342,14 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     def look(text, name, words, whole, seen):
         """Count each type once per row; returns the types seen in this text."""
         here = set()
+        named_ = worded.find(text)
+        by_word = {(k, s) for k, _, s, _ in named_}
         for cat, raw, start, end, entity, certain in detect_all(text, words):
             if is_not_personal(cat, raw, text, start, end):
                 continue
+            if entity in WORD_DECIDES and raw.strip() != text.strip() and (cat, start) not in by_word:
+                if cat != (named if name == column else clf.classify(name)):
+                    continue  # in a sentence the nearest word decides: "passport office sent parcel M1234567"
             if not (cat in proves and name == column) and not column_supports(name, cat, text, raw):
                 add(set_aside, cat)
                 continue
@@ -358,6 +368,16 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
             else:
                 bare = re.sub(r"[\s-]", "", raw).casefold()
                 hit(cat, bare, cat == (named if name == column else clf.classify(name)), raw.strip() != whole.strip())
+        for cat, raw, _start, _end in named_:  # words that Presidio does not know, in ten scripts
+            if cat == worded.PERSON_ID:
+                if "ISSUED_ID" not in seen:
+                    seen.add("ISSUED_ID")
+                    here.add("ISSUED_ID")
+                    add(inventory, "ISSUED_ID")
+            elif cat not in seen:
+                seen.add(cat)
+                here.add(cat)
+                hit(cat, re.sub(r"[\s/.-]", "", raw).casefold(), False, True)
         return here
 
     for v in vals:
@@ -723,6 +743,8 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
 
 
 def _why_not_sure(v: dict, col: dict) -> str:
+    if v.get("word"):
+        return "One such number was found, and the word beside it says what it is. It may be the organisation's own number."
     if v.get("searched") or v.get("luck"):
         return (
             f"{v['different']} of {v['same']} different numbers of this shape pass the check. Random numbers sometimes pass "
@@ -870,6 +892,7 @@ def scan_database(
             schemas = [None] if backend == "sqlite" else [s for s in insp.get_schema_names() if s not in SYSTEM_SCHEMAS]
             tables, views, unlisted = [], [], []
             listed: set = set()  # columns whose type is a list of allowed values
+            notes: dict = {}  # what the database says about a column: read for its category, never kept or shown
             for s in schemas:
                 for t in insp.get_table_names(schema=s):
                     tables.append((s, t))
@@ -889,7 +912,9 @@ def scan_database(
                 unlisted = rest[MAX_LISTED:]
                 for s_, t_ in rest[:MAX_LISTED]:
                     try:
-                        over_limit[(s_, t_)] = [(c["name"], str(c["type"])) for c in insp.get_columns(t_, schema=s_)]
+                        built = insp.get_columns(t_, schema=s_)
+                        over_limit[(s_, t_)] = [(c["name"], str(c["type"])) for c in built]
+                        notes |= {((s_, t_), c["name"]): c["comment"] for c in built if c.get("comment")}
                     except Exception:
                         unlisted.append((s_, t_))
                 tables = [k for k in tables if k in keep]
@@ -898,6 +923,7 @@ def scan_database(
                 try:
                     built = insp.get_columns(t, schema=s)
                     cols[(s, t)] = [(c["name"], str(c["type"])) for c in built]
+                    notes |= {((s, t), c["name"]): c["comment"] for c in built if c.get("comment")}
                     listed |= {(".".join(filter(None, (s, t))), c["name"]) for c in built if _is_list(c["type"])}
                 except Exception as e:
                     errors.append(f"Could not read columns of {t}: {type(e).__name__}")
@@ -1038,7 +1064,7 @@ def scan_database(
                     if not proven and every_row.can_hold(types_.get(c, ""), backend):
                         todo.setdefault(key, []).append(c)
 
-            def ask(key, columns, cats, seconds):
+            def ask(key, columns, cats, seconds, most):
                 with eng.connect() as c2:
                     return sampling.search(
                         c2,
@@ -1046,8 +1072,9 @@ def scan_database(
                         _fq(q, key),
                         [q(c) for c in columns],
                         every_row.in_database(cats),
-                        every_row.BACK,
+                        most,
                         seconds,
+                        worded.in_database(),
                     )
 
             finds, said = every_row.search(
@@ -1068,6 +1095,8 @@ def scan_database(
                 d = sampled[key][0][c]
                 for cat, f in types_.items():
                     before = d["hits"].get(cat)
+                    if before and cat in worded.OFFICIAL and f["exact"] and f["exact"] >= before["count"]:
+                        before["exact"] = f["exact"]  # the sample met some of them: the search counted them all
                     if (before and (_is_sure(cat, before, key[1]) or not f["sure"])) or not column_supports(c, cat):
                         continue
                     d["hits"][cat] = {
@@ -1080,6 +1109,7 @@ def scan_database(
                         "different": f["different"],
                         "same": f["same"],
                         "exact": f["exact"],
+                        "word": cat in worded.OFFICIAL,
                     }
                     d["states"]["readable"] = d["states"].get("readable", 0) + f["rows"]
 
@@ -1092,8 +1122,8 @@ def scan_database(
                     if methods.get(key) == "all":
                         hit["exact"] = hit["count"]  # every row was read
                         continue
-                    if hit.get("exact"):
-                        continue  # counted while every row was searched
+                    if hit.get("exact") or (cat in worded.OFFICIAL and hit["inside"]):
+                        continue  # counted while every row was searched; by its form alone an order code would count too
                     left = min(end - time.monotonic(), STATEMENT_TIMEOUT_MS / 1000)
                     if stop.is_set() or left <= 0:
                         return
@@ -1231,7 +1261,7 @@ def scan_database(
                     "values": {
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
                         | (
-                            {k: v[k] for k in ("searched", "luck", "different", "same") if k in v}
+                            {k: v[k] for k in ("searched", "luck", "different", "same", "word") if v.get(k)}
                             if v.get("searched") or v.get("luck")
                             else {}
                         )
@@ -1589,7 +1619,7 @@ def scan_database(
         unread_tables,
         policy.get("column_answers"),
     )
-    accounted = linkage.account(*known, has_values=bool(max_values))
+    accounted = linkage.account(*known, has_values=bool(max_values), notes=notes)
     matched: dict = {"stats": {"compared": 0, "found": 0, "left": 0}}
     if (
         max_values and not stop.is_set()
@@ -1611,7 +1641,7 @@ def scan_database(
         finally:
             eng.dispose()  # used again after the reading ended: no session stays open on the database
         if matched["links"] or matched["mentions"] or matched["hints"]:
-            accounted = linkage.account(*known, has_values=True, matched=matched)
+            accounted = linkage.account(*known, has_values=True, matched=matched, notes=notes)
     # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
     # the table is about people, and the rest of the time the table's question covers them (feat/more-checks, stage A)
     state_of = {(x["table"], x["column"]): x for x in accounted["columns"]}
