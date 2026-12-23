@@ -21,6 +21,9 @@ _KEY_WORDS = {"id", "no", "num", "number", "code", "ref", "key"}
 _EDITOR = re.compile(
     r"(created|updated|modified|approved|deleted|assigned|reviewed|uploaded)_?by|^(owner|author|editor)_id", re.I
 )
+# Key names that many tables share (entity-attribute tables, generic records): a column named like another table's
+# own key of this kind links nothing on its name alone (file 16: product_attr was linked to customers by accident)
+GENERIC_KEYS = ("entity_id", "object_id", "record_id", "row_id", "item_id", "ref_id", "key_id", "rec_id", "node_id")
 _TABLE_NOISE = {"tbl", "table", "master", "mst", "data", "info", "details", "detail", "records", "record", "list"}
 
 
@@ -44,7 +47,7 @@ def edges(cols: dict, declared: dict, keys: dict) -> dict:
         by_stem.setdefault((key[0], _stem(split_ident(key[1]))), []).append(key)
     by_pk: dict = {}
     for key, pk in keys.items():
-        if len(pk) == 1 and pk[0].lower() not in ("id", "uuid", "pk"):
+        if len(pk) == 1 and pk[0].lower() not in ("id", "uuid", "pk", *GENERIC_KEYS):
             by_pk.setdefault((key[0], pk[0].lower()), []).append(key)
     out: dict = {key: {} for key in cols}
     for (key, column), parent in declared.items():
@@ -155,3 +158,468 @@ def combination(columns: list[dict]) -> list[str]:
                 held.setdefault(kind, c["name"])
     best = max((combo for combo in COMBINATIONS if all(k in held for k in combo)), key=len, default=())
     return [held[k] for k in best]
+
+
+# ---------------------------------------------------------------- account for every column (specs/16, stage C1)
+# Not "is this column on our list?" but "is this table about a person?". In a table about a person every column is
+# personal unless a technical reason is proven by its name AND its values; a table that cannot be placed is asked about,
+# one question per table, and tables that look like things go into one list per database. Never silenced by a name.
+STATE_PROVEN = "Proven"
+STATE_LIKELY = "Likely"
+STATE_ABOUT = "About a person, type not known"
+STATE_NOT = "Not personal"
+STATE_UNCHECKED = "Not checked"
+STATES = (STATE_PROVEN, STATE_LIKELY, STATE_ABOUT, STATE_NOT, STATE_UNCHECKED)
+PERSONAL_STATES = (STATE_PROVEN, STATE_LIKELY, STATE_ABOUT)
+# s.2(t): the date a person's row was written is "in relation to" that person. Whether the Board reads it so is for a
+# lawyer (file 16, section 6); change it here only.
+RECORD_DATES_ARE_PERSONAL = True
+
+PERSON_WORDS = set(
+    """person people human individual customer cust client consumer user usr member subscriber employee emp staff worker
+labour labourer student pupil learner patient applicant candidate beneficiary borrower debtor debitor guarantor nominee
+tenant occupant resident guest visitor passenger driver rider donor donee voter elector citizen farmer teacher doctor
+nurse agent officer contact lead prospect participant attendee player artist author survivor victim inmate accused
+witness child children kid parent guardian family household profile account subject insured policyholder holder owner
+grahak karmchari vidyarthi chhatra chhatr nagrik mareez marij bimar rogi kisan karzdar sadasya labharthi yatri matdata
+bacche shramik majdoor bhakt devotee ग्राहक कर्मचारी छात्र मरीज़ मरीज किसान सदस्य लाभार्थी यात्री मतदाता""".split()
+)
+# A table whose last noun is one of these describes a thing, even when a person is mentioned in it. It is never
+# silenced: its columns wait in the database's one list of "tables that look like things".
+THING_WORDS = set(
+    """product item sku stock inventory catalog catalogue menu dish category genre brand model plan scheme tariff band
+rule config configuration setting option flag feature translation country state district city pincode holiday calendar
+currency rate fx warehouse branch store shop department dept location site building room ward bed bus vehicle truck
+machine device server host rack tower station node port deployment job queue release template lesson course chapter
+book movie film song club team company vendor supplier manufacturer ledger gl budget grant log logs metric weather
+reading sensor question form page icon sticker lift fridge drug medicine post title attr attribute event events
+error errors audit migration""".split()
+)
+ROLE_WORDS = set(
+    "contact manager owner incharge director president head author reporter signatory representative poc deployed "
+    "created approved".split()
+)
+_NOT_A_PERSON_NOUN = {"account", "profile", "subject", "contact", "household", "family", "card"}
+_CONTEXT_TYPES = {"ADDRESS", "LOCATION", "DOB", "GENDER", "DEVICE_ID", "BANK", "CREDENTIAL"}  # also describe things
+_HASH_WORDS = {"hash", "checksum", "sha", "sha1", "sha256", "md5", "digest"}
+# Exact names of sync, version and load markers. Bare batch, partition, version and is_deleted are NOT here: in a
+# table about people they can say something about the person (file 16, technical exclusions).
+TECH_NAME = re.compile(
+    r"^(row_?version|row_?ver|etl_batch(_id)?|etl_run(_id)?|sync_status|is_synced|synced|sync_flag|lsn|shard_id|"
+    r"tenant_db|schema_ver(sion)?|loaded_at|load_dt|load_ts|replicated_at|replication_id|cdc_\w+|etag|is_test)$",
+    re.I,
+)
+WRITE_TIME = re.compile(
+    r"^(created|updated|modified|inserted|changed|last_updated|last_modified)(_?(at|on|dt|date|ts|time))?$|"
+    r"^(row_)?(ins|upd|crt|mod)_(dt|ts)$|^lst_upd_(dt|ts)$",
+    re.I,
+)
+WORD_SETS = {
+    "religion": {"hindu", "muslim", "sikh", "christian", "jain", "parsi", "buddhist", "isai"},
+    "caste or category": {"obc", "sc", "st", "gen", "general", "ews"},
+    "blood group": {"a+", "b+", "o+", "ab+", "a-", "b-", "o-", "ab-"},
+    "gender": {"m", "f", "o", "male", "female", "other", "t"},
+    "marital status": {"single", "married", "divorced", "widowed", "widow", "unmarried"},
+    "food habit": {"veg", "nonveg", "non-veg", "egg", "jain"},
+}
+_HARM_WORDS = re.compile(
+    r"health|diagnos|disease|medic|hiv|pregnan|caste|religion|dharm|jaati|salary|income|ctc|wage|loan|debt|child|"
+    r"minor|kid|location|lat|lng|gps|address",
+    re.I,
+)
+_NAMEISH = re.compile(r"^[A-Z][A-Za-z']+ [A-Z][A-Za-z']+$")
+_HEX_HASH = re.compile(r"^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$")
+
+
+def value_facts(values: list) -> dict:
+    """What a sample of one column says, without keeping any value: how many distinct values, whether they read as
+    people's names, whether all are hex hashes, whether they are a known personal word list, and whether they are
+    yes/no or few small numbers."""
+    from .. import gazetteer
+
+    texts = [str(v).strip() for v in values if v is not None and str(v).strip() != ""]
+    distinct = set(texts)
+    lowered = {t.lower() for t in distinct}
+    word_set = None
+    if 2 <= len(lowered) <= 10:
+        word_set = next(
+            (
+                k
+                for k, s in WORD_SETS.items()
+                if len(lowered & s) >= min(3, len(lowered)) and len(lowered & s) / len(lowered) >= 0.75
+            ),
+            None,
+        )
+    names = sum(bool(_NAMEISH.match(t)) or gazetteer.has_name(t) for t in texts) / len(texts) if texts else 0.0
+    return {
+        "n": len(texts),
+        "distinct": len(distinct),
+        "names": round(names, 2),
+        "hex": bool(texts) and all(_HEX_HASH.match(t) for t in texts),
+        "word_set": word_set,
+        "few": bool(texts)
+        and (lowered <= {"0", "1", "true", "false", "t", "f", "y", "n", "yes", "no"} or len(distinct) <= 20),
+    }
+
+
+def _words(name: str) -> list[str]:
+    """Words of a name. Vowel signs of Indian scripts are marks, not letters: they must not split a word (मरीज़)."""
+    return split_ident(re.sub(r"[^\w\u0900-\u0DFF]+", "_", name or "")) or [name or ""]
+
+
+def _sing(word: str) -> str:
+    a = word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+    b = _singular(word)
+    return a if a in THING_WORDS | PERSON_WORDS else b
+
+
+def account(
+    cols: dict,
+    keys: dict,
+    edges_: dict,
+    types: dict,
+    found: dict,
+    unread: dict,
+    answers: list | None = None,
+    has_values: bool = True,
+) -> dict:
+    """Every column of every table with a state and a reason (file 16, C1). Names only, never a value.
+
+    cols: {key: [(column, type)]}; keys: {key: [pk columns]}; edges_: linkage.edges(...); types: {(key, column):
+    category by name}; found: {key: {column: what the sample showed}} (hits, profile, facts); unread: {key: why the
+    table's values were not read}; answers: earlier answers of a person (table or column), reused while the column has
+    not changed; has_values: False in Quick mode (schema only)."""
+    answers = answers or []
+    by_table = {a["table"]: a for a in answers if not a.get("column")}
+    by_column = {(a["table"], a["column"]): a for a in answers if a.get("column")}
+    dates = by_table.pop("*record_dates", None)  # one answer for the whole database
+    reopened: set = set()
+
+    def tname(key):
+        return ".".join(filter(None, key))
+
+    # ---- which tables are about a person, which only mention one, which look like things
+    info = {}
+    for key, cl in cols.items():
+        t = key[1]
+        w = [
+            _sing(x) for x in _words(t) if x not in _TABLE_NOISE and x not in ("tbl", "mst", "mstr") and not x.isdigit()
+        ]
+        thing = bool(w) and (w[-1] in THING_WORDS or "_".join(w) in THING_WORDS)
+        named_person = any(x in PERSON_WORDS for x in w) and not thing
+        anchors, roles = [], []
+        for c, ty in cl:
+            f = (found.get(key) or {}).get(c) or {}
+            facts = f.get("facts") or {}
+            typ = types.get((key, c))
+            if typ in ("PHONE", "EMAIL", "PAN", "AADHAAR") and (f.get("profile") or {}).get("length", [0, 99])[1] <= 2:
+                typ = None  # a one- or two-character code is not a phone number, whatever the column is called
+            proven = _proven_type(f)
+            if (
+                typ
+                and thing
+                and (any(x in ty.upper() for x in ("BOOL", "BIT")) or (facts.get("n") and typ != _proven_type(f, True)))
+            ):
+                typ = None  # in a table about things a name counts only when the values agree
+            cw = [_sing(x) for x in _words(c)]
+            if _EDITOR.search(c):
+                roles.append(c)
+                continue
+            strong = (typ in PERSON_TYPES) or (proven in PERSON_TYPES and proven)
+            nameish = (
+                facts.get("names", 0) >= 0.7
+                and facts.get("distinct", 0) >= 20
+                and "CHAR" in ty.upper()
+                or (facts.get("names", 0) >= 0.7 and facts.get("distinct", 0) >= 20 and "TEXT" in ty.upper())
+            )
+            json_person = any(  # a JSON column whose field names or values name a person (prototype: json_person)
+                (x.get("category") in PERSON_TYPES)
+                for x in ((f.get("json") or {}).get("fields") or [])
+                if isinstance(x, dict)
+            ) or bool(f.get("is_json") and set(f.get("inventory") or {}) & PERSON_TYPES)
+            noun = (
+                bool(cw)
+                and cw[-1] in PERSON_WORDS - _NOT_A_PERSON_NOUN
+                and facts.get("distinct", 0) >= 20
+                and any(x in ty.upper() for x in ("CHAR", "TEXT", "STRING"))
+            )
+            if strong or nameish or json_person or noun:
+                # "contact_person" of a supplier mentions someone; "head_of_family" of a ration card is the person
+                role = set(cw) & ROLE_WORDS and (len(cw) > 1 or thing)
+                if role and not thing and set(cw) & (PERSON_WORDS - ROLE_WORDS - {"contact"}):
+                    role = False
+                (roles if role else anchors).append(c)
+        if thing and anchors:
+            roles, anchors = roles + anchors, []
+        answer = by_table.get(tname(key))
+        if answer and answer.get("fingerprint") and answer["fingerprint"] != table_fingerprint(cl):
+            reopened.add(key)  # the table's columns changed since the answer: ask again
+            answer = None
+        if answer and answer.get("answer") == "about":
+            kind = "person"
+        elif answer and answer.get("answer") == "not":
+            kind = "not"
+        else:
+            kind = "person" if named_person or anchors else "mentions" if roles else None
+        info[key] = {"thing": thing, "anchors": anchors, "roles": roles, "kind": kind, "answer": answer}
+
+    # ---- follow links outward from tables about a person, up to three steps; never through "edited by"
+    dist = {k: 0 for k, v in info.items() if v["kind"] == "person"}
+    children: dict = {}
+    for k, links in edges_.items():
+        for c, (parent, declared) in links.items():
+            if not _EDITOR.search(c):
+                children.setdefault(parent, []).append((k, c, declared))
+    queue = deque(dist)
+    while queue:
+        p = queue.popleft()
+        for k, _c, declared in children.get(p, []):
+            if k in dist or info[k]["kind"] == "not" or (info[k]["thing"] and dist[p] > 0 and not declared):
+                continue  # a thing reached through another table is never pulled in ("never backwards")
+            dist[k] = dist[p] + 1
+            if dist[k] < MAX_HOPS:
+                queue.append(k)
+    route = paths(edges_, {k for k, d in dist.items() if d == 0})
+
+    # ---- each column
+    out, questions, bulk = [], [], []
+    for key, cl in cols.items():
+        t, i = tname(key), info[key]
+        about = key in dist
+        why_unread = unread.get(key)
+        if about or i["kind"] == "not":
+            table_state = None
+        elif i["thing"]:
+            table_state = "bulk"
+        else:
+            table_state = "table"
+        harm = 0
+        for c, ty in cl:
+            f = (found.get(key) or {}).get(c) or {}
+            facts = f.get("facts") or {}
+            typ = types.get((key, c))
+            if typ in ("PHONE", "EMAIL", "PAN", "AADHAAR") and (f.get("profile") or {}).get("length", [0, 99])[1] <= 2:
+                typ = None
+            proven = _proven_type(f, any_hit=True)
+            if proven in _CONTEXT_TYPES and not about:
+                proven = None  # an address, a place, a date or a device ID also describes things: the table decides
+            if typ and not about and any(x in (ty or "").upper() for x in ("BOOL", "BIT")):
+                typ = None  # a yes/no column of a table about things holds no phone number, whatever its name
+            if typ and not about and i["thing"] and facts.get("n") and typ != _proven_type(f, any_hit=True):
+                typ = None  # in a table about things, a name alone says nothing when the values read disagree
+            link = route.get((key, c))
+            link_text = " → ".join(tname(k) for k in [key, *link["path"]]) if link else None
+            if not link and about and dist[key]:
+                via = next((route.get((key, x)) for x, _ in cl if route.get((key, x))), None)
+                link_text = " → ".join(tname(k) for k in [key, *via["path"]]) if via else None
+            state, reason, question, kind = None, None, None, typ or proven
+            col_answer = by_column.get((t, c))
+            changed = bool(col_answer and col_answer.get("fingerprint") != fingerprint(ty, f, link))
+            if changed:
+                col_answer = None  # the column changed since the answer: ask again
+            if proven:
+                state, reason = (
+                    STATE_PROVEN,
+                    f"{_rows(f, proven)} have the format of {LABELS.get(proven, proven.lower())}",
+                )
+            elif col_answer:
+                state = STATE_NOT if col_answer["answer"] == "not" else STATE_ABOUT
+                reason = f"{col_answer.get('reason') or 'Answered'} ({col_answer.get('by', 'a person')}, {col_answer.get('at', '')[:10]})"
+            elif typ and (about or typ not in _CONTEXT_TYPES):
+                state, reason = STATE_LIKELY, f"the column's name says {LABELS.get(typ, typ.lower())}"
+            elif c in i["roles"]:
+                state = STATE_LIKELY
+                reason = (
+                    (
+                        "names the person who changed the row (never followed as a link)"
+                        if re.search(r"by$", c, re.I)
+                        else "names the person who owns or wrote this row (not followed as a link)"
+                    )
+                    if _EDITOR.search(c)
+                    else "names a person in a table about something else"
+                )
+            elif facts.get("word_set") and i["kind"] != "not" and (about or not i["thing"]):
+                state, reason, kind = STATE_LIKELY, f"the values are a known personal list: {facts['word_set']}", None
+            elif why_unread and has_values:
+                state, reason = STATE_UNCHECKED, f"not read: {why_unread}"
+            elif i["kind"] == "not":
+                a = i["answer"] or {}
+                state = STATE_NOT
+                reason = f"{a.get('reason') or 'a person said this table is not about people'} ({a.get('by', 'a person')}, {a.get('at', '')[:10]})"
+            elif about and dates and dates.get("answer") == "not" and WRITE_TIME.search(c):
+                state = STATE_NOT
+                reason = f"a person said record dates are not personal here ({dates.get('by', 'a person')}, {dates.get('at', '')[:10]})"
+            elif about:
+                state, reason = _in_person_table(key, c, ty, f, facts, keys, dist[key], link, info, has_values)
+            else:
+                state = STATE_UNCHECKED
+                question = table_state
+                reason = (
+                    "this table looks like it is about a thing: confirm it in the list for this database"
+                    if table_state == "bulk"
+                    else "we could not tell whether this table is about people: one answer covers the table"
+                )
+            if changed or key in reopened:
+                reason += " (asked again: it changed since the last answer)"
+            harm += bool(_HARM_WORDS.search(c)) + (kind in ("HEALTH", "CHILD"))
+            out.append(
+                {
+                    "table": t,
+                    "column": c,
+                    "state": state,
+                    "reason": reason,
+                    "type": kind if state in (STATE_PROVEN, STATE_LIKELY) else None,
+                    "link": link_text if state in PERSONAL_STATES else None,
+                    "question": question,
+                    "data_type": ty,
+                    "fingerprint": fingerprint(ty, f, link),
+                }
+            )
+        if table_state == "table" and not why_unread:
+            questions.append(
+                {
+                    "kind": "table",
+                    "table": t,
+                    "columns": len(cl),
+                    "harm": harm,
+                    "fingerprint": table_fingerprint(cl),
+                    "asked_again": key in reopened,
+                }
+            )
+        elif table_state == "bulk" and not why_unread:
+            bulk.append({"table": t, "harm": harm, "fingerprint": table_fingerprint(cl)})
+    questions.sort(key=lambda q: (-q["harm"], q["table"]))
+    if bulk:
+        bulk.sort(key=lambda q: (-q["harm"], q["table"]))
+        questions.append(
+            {
+                "kind": "bulk",
+                "tables": [b["table"] for b in bulk],
+                "fingerprints": {b["table"]: b["fingerprint"] for b in bulk},
+                "text": f"These {len(bulk)} tables look like things, not people. Confirm all, or open any.",
+            }
+        )
+    if RECORD_DATES_ARE_PERSONAL and any("record date" in (c["reason"] or "") for c in out):
+        if not dates:
+            questions.append(
+                {
+                    "kind": "record_dates",
+                    "text": "Dates when a person's row was written are listed as that person's data. Confirm once for this database.",
+                }
+            )
+    return {"columns": out, "questions": questions, "unknown": _unknown(out), "totals": totals(out)}
+
+
+LABELS = {
+    "NAME": "a person's name",
+    "EMAIL": "an e-mail address",
+    "PHONE": "a phone number",
+    "AADHAAR": "an Aadhaar number",
+    "PAN": "a PAN",
+    "PASSPORT": "a passport number",
+    "VOTER_ID": "a voter ID",
+    "CARD": "a payment card number",
+    "BANK": "a bank account",
+    "UPI": "a UPI ID",
+    "DOB": "a date of birth",
+    "ADDRESS": "an address",
+}
+
+
+def _proven_type(f: dict, any_hit: bool = False) -> str | None:
+    """The type the values prove: at least 70% of sampled values for a table anchor; any validated value is proof that
+    the column holds that type (an e-mail inside a log message)."""
+    hits = f.get("hits") or {}
+    if not hits:
+        return None
+    n = max(1, int(f.get("sampled") or 0))
+    best = max(hits, key=lambda k: hits[k].get("count", 0))
+    count = hits[best].get("count", 0)
+    if any_hit:
+        return best if count else None
+    return best if count >= 0.7 * n else None
+
+
+def _rows(f: dict, kind: str) -> str:
+    hit = (f.get("hits") or {}).get(kind) or {}
+    return f"{hit.get('count', 0)} of {f.get('sampled', 0)} values read"
+
+
+def _in_person_table(key, c, ty, f, facts, keys, steps, link, info, has_values) -> tuple[str, str]:
+    """A column of a table about a person: personal unless its name AND its values prove a technical reason."""
+    words = set(_words(c))
+    n = facts.get("n", 0)
+    if WRITE_TIME.search(c) and RECORD_DATES_ARE_PERSONAL:
+        return STATE_ABOUT, "a record date of this person's row (confirm once for the whole database)"
+    if has_values and n >= 20 and words & _HASH_WORDS and facts.get("hex"):
+        return STATE_NOT, "a hash of the row: the name says so and every value read is a hex hash"
+    agree = (has_values and n >= 20 and facts.get("few")) or any(x in (ty or "").upper() for x in ("BOOL", "BIT"))
+    if TECH_NAME.search(c) and agree:  # a yes/no column cannot hold more than a flag, whatever was read
+        return STATE_NOT, "a sync or version marker: the name says so and the values are a few flags or numbers"
+    if link:
+        return STATE_ABOUT, "points at " + ".".join(filter(None, link["path"][-1])) + " (the person's record)"
+    if c in (keys.get(key) or []):
+        return STATE_ABOUT, "the row number of a record about a person"
+    where = (
+        "in a table about a person"
+        if not steps
+        else f"in a table linked to a person ({steps} step{'s' if steps > 1 else ''})"
+    )
+    return STATE_ABOUT, where
+
+
+def table_fingerprint(columns: list) -> str:
+    """A table's columns and their types, hashed: an answer about the table goes stale when they change."""
+    import hashlib
+
+    names = "|".join(sorted(f"{c}:{(ty or '').upper()}" for c, ty in columns))
+    return hashlib.sha256(names.encode()).hexdigest()[:16]
+
+
+def fingerprint(ty: str, f: dict, link) -> str:
+    """What makes an answer go stale: the column's data type, the shape of its values in words, and its link. Never a
+    value."""
+    shape = (f.get("profile") or {}).get("shape", "")
+    to = ".".join(filter(None, link["path"][-1])) if link else ""
+    return f"{(ty or '').upper()}|{shape}|{to}"
+
+
+def _unknown(columns: list) -> list:
+    """What needs a person: columns about people with no known type, and columns of tables waiting for an answer."""
+    return [
+        {"table": c["table"], "column": c["column"], "about_people": c["state"] == STATE_ABOUT}
+        for c in columns
+        if c["state"] == STATE_ABOUT or (c["state"] == STATE_UNCHECKED and c["question"])
+    ]
+
+
+def totals(columns: list) -> dict:
+    """Counts that add up: personal + not personal + not checked = every column."""
+    personal = sum(c["state"] in PERSONAL_STATES for c in columns)
+    unknown = sum(c["state"] == STATE_ABOUT for c in columns)
+    notp = sum(c["state"] == STATE_NOT for c in columns)
+    waiting = [c for c in columns if c["state"] == STATE_UNCHECKED and c["question"]]
+    unread = sum(c["state"] == STATE_UNCHECKED and not c["question"] for c in columns)
+    tables = len({c["table"] for c in waiting})
+    line = (
+        f"{len(columns)} columns: {personal} listed as personal ({unknown} type not known), "
+        f"{notp} not personal with a reason, {len(waiting) + unread} not checked"
+    )
+    parts = []
+    if waiting:
+        parts.append(f"{len(waiting)} in {tables} table{'s' if tables != 1 else ''} waiting for your answer")
+    if unread:
+        parts.append(f"{unread} not read")
+    if parts:
+        line += " (" + ", ".join(parts) + ")"
+    return {
+        "columns": len(columns),
+        "personal": personal,
+        "type_not_known": unknown,
+        "not_personal": notp,
+        "not_checked": len(waiting) + unread,
+        "waiting": len(waiting),
+        "waiting_tables": tables,
+        "unread": unread,
+        "line": line + ".",
+    }

@@ -216,6 +216,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div>{% endif %}
 {% if dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
 {% set pv = pd_view(r) %}{% set sm = pv.summary %}{% set dbs = r.stats.database %}
+{% if pv.every %}{% include "_every_column.html" %}{% endif %}
 <div class="card pdv">
 <div class="card-h"><div><h2>Personal data</h2><p class="muted small">{{ dbi.label }} · {{ dbs.tables_scanned }} tables checked · {{ sm.columns }} column{{ 's' if sm.columns != 1 }} with personal data in {{ pv.tables|length }} table{{ 's' if pv.tables|length != 1 }}</p></div>{% if rtf and not printable %}<a class="btn btn-sm" href="/scan/{{ scan_id }}/fix-list.csv" title="Primary keys only. Kept encrypted until {{ rtf.until }}, then deleted">Export fix list (CSV)</a>{% endif %}</div>
 <div class="pdv-sum">
@@ -239,7 +240,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <td class="small">{% if c.required %}{{ c.required }}<div class="pdv-obs"><span aria-hidden="true">→</span> <span class="pdv-st s-{{ c.state }}">{{ c.protection }}</span></div>{% else %}<span class="pdv-st s-{{ c.state }}">{{ c.protection }}</span>{% endif %}</td>
 <td class="small">{% if c.verdict %}<b class="pdv-v s-{{ c.state }}">{{ c.verdict }}</b>: {{ c.reason }}{% if c.law %}<div class="law xs">{{ c.law|join(', ') }}</div>{% endif %}{% endif %}{% for i in c.issues %}<div><a href="#f-{{ i.rule_id }}">{{ i.title }}</a>{% if i.ref %} <span class="law xs">{{ i.ref[:2]|join(', ') }}</span>{% endif %}</div>{% else %}{% if not c.verdict %}<span class="muted">—</span>{% endif %}{% endfor %}</td></tr>{% endfor %}
 </tbody></table></div></details>
-{% else %}<div class="empty"><div class="big">No personal data indicators detected</div>This is not proof that none exists: only names and a small sample were checked.</div>{% endfor %}
+{% else %}{% if pv.every and (pv.every.totals.not_checked or pv.every.totals.personal) %}<div class="empty"><div class="big">No identifier with a known format was found</div>Every column is listed above with its state{% if pv.every.totals.not_checked %}: {{ pv.every.totals.not_checked }} {{ 'are' if pv.every.totals.not_checked != 1 else 'is' }} still unanswered or unread{% endif %}.</div>{% else %}<div class="empty"><div class="big">No personal data indicators detected</div>This is not proof that none exists: only names and a small sample were checked.</div>{% endif %}{% endfor %}
 {% if rtf.consent and not printable %}<div class="pdv-con"><b>Rows processed after consent was withdrawn</b>{% for x in rtf.consent %}<div class="small"><span class="mono">{{ x.table }}</span> {{ rows_to_fix(x, rtf.until) }}</div>{% endfor %}</div>{% endif %}
 </div>
 <style>

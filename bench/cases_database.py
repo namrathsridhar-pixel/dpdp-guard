@@ -42,6 +42,14 @@ def cases() -> list[Scenario]:
             None,
         )
 
+    def tables(key, expected, *spec):
+        """Stage C1 (specs/16-every-column.md): a table nobody can place is asked about, never passed."""
+        return key, "DB-INV-003", expected, list(spec), None
+
+    members = (
+        "CREATE TABLE members (id INTEGER, email TEXT, plan TEXT)",
+        [(i, f"asha{i}@gmail.com", "gold") for i in range(30)],
+    )
     rows = [
         one("token-readable", "DB-SEC-001", "Failed", "kyc_token", lambda i: number()),
         one("token-real", "DB-SEC-001", "Passed", "aadhaar_token", lambda i: f"tok_{sha(str(i))[:24]}"),
@@ -72,6 +80,33 @@ def cases() -> list[Scenario]:
         one("no-children", "DB-CHD-001", "Not Applicable", "title", lambda i: "Panchatantra", "children_books"),
         sent("withdrawn-case", "Needs Review", [(1, "Offers ", "2025-01-01", "2026-01-05")]),
         sent("agreed-again", "Passed", [(1, "offers", "2025-01-01", "2026-01-05"), (1, "offers", "2026-02-01", None)]),
+        # C1: these three were Passed before every column was accounted for
+        tables(
+            "c1-unplaced",
+            "Needs Review",
+            ("CREATE TABLE fld_t001 (fld_01 TEXT, fld_02 INTEGER)", [(f"X{i}", i % 9) for i in range(30)]),
+        ),
+        tables(
+            "c1-things-only",
+            "Not Tested",
+            ("CREATE TABLE products (sku TEXT, price INTEGER)", [(f"S{i}", 10 + i) for i in range(30)]),
+            ("CREATE TABLE kyc_queue (id INTEGER, decision TEXT)", [(i, "ok") for i in range(30)]),
+        ),
+        tables(
+            "c1-edited-by",
+            "Not Tested",
+            ("CREATE TABLE users (id INTEGER, email TEXT)", [(i, f"asha{i}@gmail.com") for i in range(30)]),
+            (
+                "CREATE TABLE catalogue_items (id INTEGER, price INTEGER, updated_by INTEGER REFERENCES users(id))",
+                [(i, 10 + i, 1 + i % 5) for i in range(30)],
+            ),
+        ),
+        tables(
+            "c1-people-and-unplaced",
+            "Needs Review",
+            members,
+            ("CREATE TABLE tbl_x9 (c1 TEXT, c2 INTEGER)", [(f"v{i}", i) for i in range(30)]),
+        ),
     ]
     return [
         Scenario(f"db-trust-{key}", "database", "saas", rule, expected, build=_db(spec), policy=policy)
