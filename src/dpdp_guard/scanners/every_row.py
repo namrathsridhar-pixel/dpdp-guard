@@ -129,7 +129,11 @@ def judge(values: list[str], cat: str, context: list[str], words) -> dict | None
         accepted = {re.sub(r"[\s-]", "", h[1]).casefold() for h in detect_all(v, context) if h[0] == cat and h[-1]}
         for m in shaped:
             bare = re.sub(r"[\s-]", "", m["v"]).casefold()
-            if bare in accepted and any(w in v[max(0, m.start("v") - 40) : m.start("v")].lower() for w in words):
+            if bare in accepted and (
+                worded.says_phone(v, m.start("v"))
+                if cat == "PHONE"
+                else any(w in v[max(0, m.start("v") - 40) : m.start("v")].lower() for w in words)
+            ):
                 named.add(bare)
         rows += bool(accepted)
         inside += bool(accepted) and re.sub(r"[\s-]", "", v).casefold() not in accepted
@@ -141,7 +145,9 @@ def judge(values: list[str], cat: str, context: list[str], words) -> dict | None
     chance = by_luck(len(same | good), len(good), LUCK[cat])
     if persons:
         chance = min(chance, by_luck(len(same), len(persons), 1 / 26))
-    sure = len(named) >= 2 or (len(good) >= 2 and chance < CERTAIN)
+    # a phone number in a sentence needs a word for it (an order number has the same form); two addresses are never luck
+    alone = cat != "PHONE" or inside * 2 <= rows
+    sure = len(named) >= 2 or (len(good) >= 2 and (chance < CERTAIN or cat == "EMAIL") and alone)
     return {
         "rows": rows,
         "different": len(good),
@@ -149,6 +155,7 @@ def judge(values: list[str], cat: str, context: list[str], words) -> dict | None
         "sure": sure,
         "inside": inside,
         "named": bool(named),
+        "unsaid": not sure and not alone,
     }
 
 

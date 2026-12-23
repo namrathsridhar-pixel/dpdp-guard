@@ -93,6 +93,10 @@ fixes:
     - name: Look once and tell us
       best: ""
       steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+  DB-SEC-005:
+    - name: Send less in the message
+      best: ""
+      steps: ["Write the last four digits only, or leave the detail out.", "If the person needs it, send a link that asks them to sign in.", "Change the template in the tool that manages it, so that an update does not bring the old text back."]
   CODE-SEC-001:
     - name: Take the number out
       best: ""

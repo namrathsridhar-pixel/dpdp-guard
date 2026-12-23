@@ -89,6 +89,25 @@ def _private(text: str, classify) -> tuple[list, list, bool]:
     return sorted(set(kinds)), sorted(set(names))[:5], numbered and not named
 
 
+# Forms that message tools use in a database: ##name##, [[name]], %name%
+_IN_TOOLS = re.compile(r"##([A-Za-z_]\w*)##|\[\[\s*([A-Za-z_][\w.]*)\s*\]\]|%([A-Za-z_]\w*)%")
+
+
+def in_a_database(values: list[str], classify) -> dict:
+    """Message templates among the values of a column: {"count", "kinds", "names"} of those that put a private detail
+    into the message, or {}. Told by the placeholders in the text, not by the name of the table. Only types and the names
+    of fields come back, never a text."""
+    count, kinds, names = 0, set(), set()
+    for v in values:
+        if not re.search(r"[{#\[%<$]", v):
+            continue
+        ks, ns, _ = _private(_IN_TOOLS.sub(lambda m: "{{" + next(g for g in m.groups() if g) + "}}", v), classify)
+        count += bool(ks)
+        kinds |= set(ks)
+        names |= {n for n in ns if re.fullmatch(r"[A-Za-z][A-Za-z_]{1,40}\d{0,2}", n)}
+    return {"count": count, "kinds": sorted(kinds), "names": sorted(names)[:5]} if count else {}
+
+
 def templates(rel: str, lines: list[str], suffix: str, is_code: bool, classify) -> dict:
     """Message templates in one file: template files under a channel's folder, strings passed to a send call, and
     constants named after a channel (SMS_TEMPLATES)."""

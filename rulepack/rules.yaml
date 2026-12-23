@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.15.0
+version: 1.16.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -732,6 +732,16 @@ rules:
     ref: [s.2(t), Rule 14(5)]
     rationale: Rule 14(5) treats an identifier issued by the Data Fiduciary (enrolment ID, application reference, customer file number) as identifying the person. It is personal data to declare and protect like any other.
     remediation: Declare these identifiers in the data register and use them, not names or phone numbers, as the reference in logs and rights requests.
+  - id: DB-SEC-005
+    target: database
+    title: "A message template kept in the database carries a private detail"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: "A message passes through other companies and shows on a locked screen. An ID number, an account number or a health detail in it is readable on the way."
+    remediation: "Send only what the person needs: the last four digits, or a link to sign in."
   - id: DB-INV-004
     target: database
     title: "The database holds data that needs extra care"

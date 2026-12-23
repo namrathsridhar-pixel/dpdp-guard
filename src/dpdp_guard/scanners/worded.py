@@ -55,6 +55,10 @@ def _data() -> dict:
         "bank_local": tuple(str(w) for w in raw["bank"] if not str(w).isascii()),
         "marker": {str(w).lower() for w in raw["marker"]},
         "marker_local": tuple(str(w) for w in raw["marker"] if not str(w).isascii()),
+        "phone": {str(w).lower() for w in raw["phone"]["words"] if str(w).isascii()},
+        "phone_local": tuple(str(w) for w in raw["phone"]["words"] if not str(w).isascii()),
+        "between": {str(w).lower() for w in raw["phone"]["between"]},
+        "toward": {str(w).lower() for w in raw["phone"]["toward"]},
     }
 
 
@@ -163,6 +167,27 @@ def _named_by(words: list, at: int, kinds: set, small: bool = False) -> str:
         if says in kinds and (says in OFFICIAL or (at + on + 1 < len(words) and _is_marker(words[at + on + 1][0]))):
             return says
     return person
+
+
+def says_phone(text: str, start: int) -> bool:
+    """Does the text call the number at this place a phone number? The country code does, or the nearest word before it:
+    "OTP sent to 98...", but not "mobile order 98...". With "to" or "on" right before it, up to two other words may stand
+    between ("call the venue on 98..."), but none that names a thing."""
+    before = text[:start]
+    if re.match(r"\+\s?91", text[start:]) or re.search(r"\+\s?91[ -]?$", before):
+        return True
+    d = _data()
+    words = [m.group().lower() for m in _WORD.finditer(before[-80:])][::-1]
+    others = 2 if words and words[0] in d["toward"] else 0
+    for w in words:
+        if w in d["phone"] or (not w.isascii() and w.startswith(d["phone_local"])):
+            return True
+        if w in d["between"] or (not w.isascii() and w.startswith(d["marker_local"])):
+            continue
+        if not others or _says(w) or _is_marker(w):
+            return False
+        others -= 1
+    return False
 
 
 def find(text: str) -> list[tuple[str, str, int, int]]:

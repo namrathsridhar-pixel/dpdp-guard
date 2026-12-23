@@ -32,7 +32,7 @@ cannot see, and your data register is compared with what the scans find. Everyth
   withdrawal, preferences), trackers and cookies, privacy notice analysis (HTML and PDF, Indian languages), forms.
 - **Repository:** validated Aadhaar, PAN, card and phone values; personal data in logs; committed secrets (Gitleaks);
   weak hashing; consent, rights, grievance and erasure endpoints; data flows (field → log, third party, storage) for
-  Python, JavaScript/TypeScript, Java and Go; PR mode for changed files only.
+  Python, JavaScript/TypeScript, Java, Go, PHP and C#; PR mode for changed files only.
 - **Database:** read-only passes (catalogue, statistics, bounded sample, aggregate counts) on PostgreSQL,
   MySQL/MariaDB, SQL Server, Oracle and MongoDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
   no AI model); a **Personal data** tab per table and column; data used after consent is withdrawn; rows kept past the

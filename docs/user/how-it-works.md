@@ -7,7 +7,7 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 | | |
 |---|---|
 | **58** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
-| **75** | automated checks: 35 website, 27 code, 13 database |
+| **76** | automated checks: 35 website, 27 code, 14 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (policy profile) |
 | **10** | DPDP areas every result rolls up into |
 
