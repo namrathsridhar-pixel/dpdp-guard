@@ -105,5 +105,6 @@ proof:
   one_person: [person, employee, emp, staff, proprietor, owner, individual, customer, user, member, student, patient, nominee, payer, gender, dob, aadhaar, father, mother]
   parties: [vendor, supplier, company, companies, firm, branch, branches, store, shop, outlet, merchant, dealer, distributor, partner, own, corporate, organisation, organization]
   things: [cattle, animal, pet, livestock, herd, cow, dog, horse, poultry, machine, equipment, asset, vehicle, fleet, truck, inventory, stock, product, cache, server, building, plant, tree, crop, device, sensor]
+  machines: [server, network, net, host, router, switch, firewall, node, cluster, infra, atm, kiosk, weather, station, tower, cdn, gateway, telemetry, telematics, tracker, meter, iot, pump, printer, camera]
   two_meanings: [warehouse, audit, journal, error]   # "warehouse_managers" is a list of people, "audit_log" is a log
   listed_people: [manager, supervisor, contact, partner, firm, member, author, vendor, supplier, staff, subscriber, editor, reviewer, auditor, customer, client, employee, worker, team, committee, user, owner, visitor, driver]

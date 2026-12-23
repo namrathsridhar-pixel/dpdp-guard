@@ -176,8 +176,8 @@ The same list is used for databases, code and website forms. "Can fail a check" 
   numbers have no check digit, so in such a column they are a question.
 - **Copies for tests:** series such as user001@, user002@ are a question. Realistic made-up names cannot be told from real ones.
 - **Use after withdrawal** (DB-CON-001) is Failed only with a confirmed consent link on the source, and when the data was
-  used on a later day than the withdrawal. Use on the same day, a status or a decision the scan does not know, and orders and
-  deliveries (s.6(5): goods already ordered and paid for) are Needs review. So is a link that the scan found by itself.
+  used on a later day than the withdrawal. Use on the same day, a status or a decision the scan does not know, and the delivery of
+  goods (s.6(5): goods already ordered and paid for) are Needs review. So is a link that the scan found by itself.
 - **Credential columns** (password, token, OTP, secret, key) are classified by name only. Their values are never read. A
   column named for a protected identifier, such as `card_token`, is read to see that it really holds tokens.
 - **No inferences from samples:** encryption at rest is never inferred from sampled values, and a retention breach is

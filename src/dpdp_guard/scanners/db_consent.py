@@ -77,7 +77,7 @@ OTHER_LAW = (
         "safety",
         "security",
     ),
-    *("order", "deliver", "supply", "shipment", "shipping", "booking"),  # s.6(5): goods already ordered and paid for
+    *("deliver", "supply", "shipment", "shipping", "fulfil"),  # s.6(5): goods already ordered and paid for
 )
 EVERY = ("all", "any", "*", "all purposes", "everything")  # a consent or a withdrawal for every purpose at once
 MAX_LINKS = 20

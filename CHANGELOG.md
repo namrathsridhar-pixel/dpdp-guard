@@ -16,7 +16,7 @@ so the dates below are the dates the work landed, not release dates.
   codes are no longer a Fix. The real case beside each one still is. The reason for a doubt stands beside the find
   (`scanners/proof.py`).
 - Use after withdrawal (DB-CON-001) compares days and hours, not text: a message sent before the withdrawal, or a person who
-  never withdrew, is no longer Failed. A withdrawal for "all" purposes counts, and orders already paid for are a question.
+  never withdrew, is no longer Failed. A withdrawal for "all" purposes counts, and the delivery of goods already paid for is a question.
 - On Windows the scan could not read old versions of a repository: it said "could not be read" each time, so a password deleted
   from the files was not found.
 

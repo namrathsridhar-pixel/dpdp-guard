@@ -221,8 +221,8 @@ def about_a_thing(category: str, table: str, column: str, columns) -> bool:
     names = set(words_of(table)) | {w for c in columns for w in words_of(c)}
     one = names | {w.removesuffix("s") for w in names}
     here = set(words_of(table)) | {w.removesuffix("s") for w in words_of(table)}
-    if category in PEOPLE_FOR:
-        return not one & d["people"]
+    if category in PEOPLE_FOR:  # a name that says nothing is no reason to doubt
+        return bool(one & (d["machines"] | d["things"])) and not one & d["people"]
     if category in ("BANK", "UPI"):
         return bool(here & d["parties"]) and not one & d["one_person"]
     if category == "DRIVING_LICENSE":  # DL is Delhi too
