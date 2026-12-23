@@ -1105,7 +1105,63 @@ def personal_data_view(report: dict) -> dict:
             }
         )
     tables.sort(key=lambda x: ({"readable": 0, "review": 1}.get(x["worst"], 2), x["name"]))
-    return {"tables": tables, "summary": summary, "label": inv.get("label", "")}
+    return {"tables": tables, "summary": summary, "label": inv.get("label", ""), "every": every_column_view(report)}
+
+
+STATE_SIGN = {  # a word and a sign for each state, never colour alone
+    "Proven": ("✓", "proven"),
+    "Likely": ("≈", "likely"),
+    "About a person, type not known": ("?", "about"),
+    "Not personal": ("–", "not"),
+    "Not checked": ("…", "unchecked"),
+}
+
+
+def every_column_view(report: dict) -> dict | None:
+    """Every column of the database, its state and reason, the questions that wait for a person, and the answers
+    already given for this saved database (file 16, C1). Names and counts only."""
+    inv = ((report or {}).get("inventory") or {}).get("database") or {}
+    columns = inv.get("columns")
+    if columns is None:
+        return None  # a report from before every column was accounted for
+    answers: list = []
+    source_id = None
+    scan_id = ((report or {}).get("meta") or {}).get("scan_id")
+    if scan_id:
+        try:
+            from . import storage
+
+            source_id, answers = storage.column_answers_for_scan(scan_id)
+        except Exception:
+            answers = []
+    given = {(a["table"], a["column"]): a for a in answers}
+    tables: dict = {}
+    for c in columns:
+        sign, css = STATE_SIGN.get(c["state"], ("", ""))
+        tables.setdefault(c["table"], []).append({**c, "sign": sign, "css": css})
+    questions = []
+    for q in inv.get("questions") or []:
+        if q["kind"] == "table":
+            questions.append({**q, "answered": given.get((q["table"], None))})
+        elif q["kind"] == "bulk":
+            questions.append({**q, "answered": {t: given.get((t, None)) for t in q["tables"] if given.get((t, None))}})
+        else:
+            questions.append({**q, "answered": given.get(("*record_dates", None))})
+    order = {s: i for i, s in enumerate(STATE_SIGN)}
+    return {
+        "totals": inv.get("totals") or {},
+        "questions": questions,
+        "tables": [
+            {
+                "name": t,
+                "columns": sorted(cs, key=lambda c: order.get(c["state"], 9)),
+                "personal": sum(c["css"] in ("proven", "likely", "about") for c in cs),
+            }
+            for t, cs in tables.items()
+        ],
+        "source_id": source_id,
+        "answers": len(answers),
+    }
 
 
 env.globals["type_labels"] = lambda keys, own=None: [

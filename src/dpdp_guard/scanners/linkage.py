@@ -288,6 +288,8 @@ def account(
     answers = answers or []
     by_table = {a["table"]: a for a in answers if not a.get("column")}
     by_column = {(a["table"], a["column"]): a for a in answers if a.get("column")}
+    dates = by_table.pop("*record_dates", None)  # one answer for the whole database
+    reopened: set = set()
 
     def tname(key):
         return ".".join(filter(None, key))
@@ -339,7 +341,10 @@ def account(
                 (roles if set(cw) & ROLE_WORDS and (len(cw) > 1 or thing) else anchors).append(c)
         if thing and anchors:
             roles, anchors = roles + anchors, []
-        answer = by_table.get(t)
+        answer = by_table.get(tname(key))
+        if answer and answer.get("fingerprint") and answer["fingerprint"] != table_fingerprint(cl):
+            reopened.add(key)  # the table's columns changed since the answer: ask again
+            answer = None
         if answer and answer.get("answer") == "about":
             kind = "person"
         elif answer and answer.get("answer") == "not":
@@ -399,7 +404,8 @@ def account(
                 link_text = " → ".join(tname(k) for k in [key, *via["path"]]) if via else None
             state, reason, question, kind = None, None, None, typ or proven
             col_answer = by_column.get((t, c))
-            if col_answer and col_answer.get("fingerprint") != fingerprint(ty, f, link):
+            changed = bool(col_answer and col_answer.get("fingerprint") != fingerprint(ty, f, link))
+            if changed:
                 col_answer = None  # the column changed since the answer: ask again
             if proven:
                 state, reason = (
@@ -426,6 +432,9 @@ def account(
                 a = i["answer"] or {}
                 state = STATE_NOT
                 reason = f"{a.get('reason') or 'a person said this table is not about people'} ({a.get('by', 'a person')}, {a.get('at', '')[:10]})"
+            elif about and dates and dates.get("answer") == "not" and WRITE_TIME.search(c):
+                state = STATE_NOT
+                reason = f"a person said record dates are not personal here ({dates.get('by', 'a person')}, {dates.get('at', '')[:10]})"
             elif about:
                 state, reason = _in_person_table(key, c, ty, f, facts, keys, dist[key], link, info, has_values)
             else:
@@ -436,6 +445,8 @@ def account(
                     if table_state == "bulk"
                     else "we could not tell whether this table is about people: one answer covers the table"
                 )
+            if changed or key in reopened:
+                reason += " (asked again: it changed since the last answer)"
             harm += bool(_HARM_WORDS.search(c)) + (kind in ("HEALTH", "CHILD"))
             out.append(
                 {
@@ -451,9 +462,18 @@ def account(
                 }
             )
         if table_state == "table" and not why_unread:
-            questions.append({"kind": "table", "table": t, "columns": len(cl), "harm": harm, "rows": i.get("rows", 0)})
+            questions.append(
+                {
+                    "kind": "table",
+                    "table": t,
+                    "columns": len(cl),
+                    "harm": harm,
+                    "fingerprint": table_fingerprint(cl),
+                    "asked_again": key in reopened,
+                }
+            )
         elif table_state == "bulk" and not why_unread:
-            bulk.append({"table": t, "harm": harm})
+            bulk.append({"table": t, "harm": harm, "fingerprint": table_fingerprint(cl)})
     questions.sort(key=lambda q: (-q["harm"], q["table"]))
     if bulk:
         bulk.sort(key=lambda q: (-q["harm"], q["table"]))
@@ -461,11 +481,12 @@ def account(
             {
                 "kind": "bulk",
                 "tables": [b["table"] for b in bulk],
+                "fingerprints": {b["table"]: b["fingerprint"] for b in bulk},
                 "text": f"These {len(bulk)} tables look like things, not people. Confirm all, or open any.",
             }
         )
     if RECORD_DATES_ARE_PERSONAL and any("record date" in (c["reason"] or "") for c in out):
-        if "*record_dates" not in by_table:
+        if not dates:
             questions.append(
                 {
                     "kind": "record_dates",
@@ -531,6 +552,14 @@ def _in_person_table(key, c, ty, f, facts, keys, steps, link, info, has_values) 
         else f"in a table linked to a person ({steps} step{'s' if steps > 1 else ''})"
     )
     return STATE_ABOUT, where
+
+
+def table_fingerprint(columns: list) -> str:
+    """A table's columns and their types, hashed: an answer about the table goes stale when they change."""
+    import hashlib
+
+    names = "|".join(sorted(f"{c}:{(ty or '').upper()}" for c, ty in columns))
+    return hashlib.sha256(names.encode()).hexdigest()[:16]
 
 
 def fingerprint(ty: str, f: dict, link) -> str:

@@ -3717,3 +3717,7 @@ def register_delete(request: Request, rid: str):
 from . import schedule as _schedule  # noqa: E402  (daily and weekly rescans, opt-in: DPDP_SCHEDULES=1)
 
 _schedule.start(launch)
+
+from .routes_columns import router as _columns_router  # noqa: E402  (answers about tables and columns, file 16 C1)
+
+app.include_router(_columns_router)

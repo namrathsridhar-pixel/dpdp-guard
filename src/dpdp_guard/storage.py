@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS policy_history(
   org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL);
 CREATE TABLE IF NOT EXISTS products(
   id TEXT PRIMARY KEY, org_id TEXT, name TEXT, description TEXT, owner TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS column_answers(
+  id TEXT PRIMARY KEY, org_id TEXT, source_id TEXT, tbl TEXT, col TEXT, answer TEXT, reason TEXT, fingerprint TEXT,
+  actor TEXT, at REAL);
+CREATE INDEX IF NOT EXISTS column_answers_src ON column_answers(org_id, source_id, tbl, col, at);
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -1402,3 +1406,96 @@ def live_items(scan_id: str, after: int = 0) -> list:
     """Live findings of a scan after a sequence number."""
     row = db().execute("SELECT live FROM scans WHERE id=?", (scan_id,)).fetchone()
     return [i for i in json.loads((row["live"] if row else None) or "[]") if i.get("n", 0) > after]
+
+
+# ---------------------------------------------------------------- answers about tables and columns (file 16, C1)
+COLUMN_ANSWERS = ("about", "not", "cleared")
+
+
+def column_answer_save(
+    source_id: str,
+    table: str,
+    column: str | None,
+    answer: str,
+    reason: str,
+    fingerprint: str,
+    actor: str,
+    org_id="default",
+) -> str:
+    """Keep one answer about a table (column None) or a column of a saved database. Every answer is kept: the latest one
+    counts, "cleared" withdraws it. Only names, the answer, a short reason and the column's fingerprint (its type, the
+    shape of its values in words and its link) are stored, never a value."""
+    if answer not in COLUMN_ANSWERS:
+        raise ValueError("Choose about people, not about people, or clear the answer")
+    aid = uuid.uuid4().hex[:12]
+    _exec(
+        "INSERT INTO column_answers(id, org_id, source_id, tbl, col, answer, reason, fingerprint, actor, at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (
+            aid,
+            org_id,
+            source_id,
+            table,
+            column or "",
+            answer,
+            (reason or "")[:200],
+            fingerprint or "",
+            actor,
+            time.time(),
+        ),
+    )
+    audit(actor, "columns.answer", source_id, f"{table}{'.' + column if column else ''}: {answer}")
+    return aid
+
+
+def column_answers(source_id: str, org_id="default") -> list[dict]:
+    """The answers that count now for one saved database: the latest per table or column, without cleared ones."""
+    rows = (
+        db()
+        .execute("SELECT * FROM column_answers WHERE org_id=? AND source_id=? ORDER BY at", (org_id, source_id))
+        .fetchall()
+    )
+    latest: dict = {}
+    for r in rows:
+        latest[(r["tbl"], r["col"])] = r
+    return [
+        {
+            "table": r["tbl"],
+            "column": r["col"] or None,
+            "answer": r["answer"],
+            "reason": r["reason"],
+            "fingerprint": r["fingerprint"],
+            "by": r["actor"],
+            "at": time.strftime("%Y-%m-%d", time.localtime(r["at"])),
+        }
+        for r in latest.values()
+        if r["answer"] != "cleared"
+    ]
+
+
+def column_answer_history(source_id: str, org_id="default") -> list[dict]:
+    """Every answer ever given for one saved database, oldest first."""
+    rows = (
+        db()
+        .execute(
+            "SELECT tbl, col, answer, reason, actor, at FROM column_answers WHERE org_id=? AND source_id=? ORDER BY at",
+            (org_id, source_id),
+        )
+        .fetchall()
+    )
+    return [dict(r) for r in rows]
+
+
+def column_answers_for_scan(scan_id: str) -> tuple[str | None, list[dict]]:
+    """(saved source, its answers) for a scan of an organisation's saved database; (None, []) for an external check."""
+    row = (
+        db()
+        .execute(
+            "SELECT s.source_id, src.org_id FROM scans s JOIN sources src ON src.id = s.source_id WHERE s.id=?",
+            (scan_id,),
+        )
+        .fetchone()
+    )
+    if not row or not row["source_id"]:
+        return None, []
+    return row["source_id"], column_answers(row["source_id"], row["org_id"] or "default")
