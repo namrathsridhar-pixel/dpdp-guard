@@ -9,6 +9,10 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Fixed
+- On Windows the scan could not read old versions of a repository: it said "could not be read" each time, so a password deleted
+  from the files was not found.
+
 ### Security
 - Another website, open in the same browser, can no longer change settings or data. Without a sign-in the app answers only
   under its own address; `DPDP_ALLOWED_HOSTS` adds more names. No other site can show the app inside its own page.

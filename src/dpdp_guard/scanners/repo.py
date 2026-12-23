@@ -2287,8 +2287,10 @@ def own_view(root: Path):
     with tempfile.TemporaryDirectory(prefix="dpdp-history-") as tmp:
         view = Path(tmp) / "view.git"
         subprocess.run(["git", "init", "-q", "--bare", str(view)], check=True, capture_output=True, timeout=20)
+        # in bytes: Windows ends a line of a text file with two characters, and Git takes the first for a part of the name
+        put = lambda name, line: (view / name).write_bytes(line.encode() + b"\n")  # noqa: E731
         objects = (root / say("rev-parse", "--git-path", "objects")).resolve()
-        (view / "objects" / "info" / "alternates").write_text(objects.as_posix() + "\n", encoding="utf-8")
+        put("objects/info/alternates", objects.as_posix())
         shallow = root / say("rev-parse", "--git-path", "shallow")
         if shallow.is_file():
             shutil.copyfile(shallow, view / "shallow")
@@ -2296,8 +2298,8 @@ def own_view(root: Path):
         if not re.fullmatch(r"[0-9a-f]{40,64}", head):
             raise ValueError("no commit")
         (view / "refs" / "heads").mkdir(parents=True, exist_ok=True)
-        (view / "refs" / "heads" / "scan").write_text(head + "\n", encoding="utf-8")
-        (view / "HEAD").write_text("ref: refs/heads/scan\n", encoding="utf-8")
+        put("refs/heads/scan", head)
+        put("HEAD", "ref: refs/heads/scan")
         yield view
 
 
@@ -2305,7 +2307,7 @@ def _git_text(root: Path, *args, timeout: float) -> str:
     return subprocess.run(
         ["git", "-C", str(root), "-c", "core.quotepath=off", *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # what Git writes; Windows would read it in its own old code page
         errors="replace",
         timeout=max(0.5, timeout),
         env={**os.environ, **_HISTORY_ENV},
@@ -2385,7 +2387,7 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            text=True,
+            encoding="utf-8",
             errors="replace",
             env={**os.environ, **_HISTORY_ENV},
         )
