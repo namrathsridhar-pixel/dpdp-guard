@@ -129,7 +129,14 @@ def test_edited_by_is_never_followed(shop):
 def test_a_tables_name_never_silences_it(shop):
     s = states(shop)
     assert s["error_logs.message"] == "Proven"
-    for c in ("kyc_queue.liveness", "kyc_queue.decision", "config.value", "error_logs.level"):
+    for c in (
+        "kyc_queue.face_match_score",
+        "kyc_queue.liveness",
+        "kyc_queue.document_kind",
+        "kyc_queue.decision",
+        "config.value",
+        "error_logs.level",
+    ):
         assert s[c] == "Not checked", c
         assert column(shop, c)["question"] == "bulk", c
 
@@ -239,3 +246,30 @@ def test_a_table_that_was_not_read_is_not_checked_not_dropped():
     assert unread
     t = r["inventory"]["totals"]
     assert t["personal"] + t["not_personal"] + t["not_checked"] == t["columns"]
+
+
+def test_five_hundred_tables_stay_inside_the_time_limit_and_tables_over_the_limit_are_listed(monkeypatch):
+    import sqlite3
+    import tempfile
+    import time
+    from pathlib import Path
+
+    from dpdp_guard.scanners import database
+
+    monkeypatch.setattr(database, "MAX_TABLES", 500)
+    path = Path(tempfile.mkdtemp()) / "big.db"
+    con = sqlite3.connect(path)
+    for i in range(520):  # 20 over the limit
+        name = ["customers", "orders", "products", "fld_t", "audit_events"][i % 5] + f"_{i}"
+        con.execute(f'CREATE TABLE "{name}" (id INTEGER PRIMARY KEY, label TEXT, amount INTEGER, note TEXT)')
+        con.executemany(f'INSERT INTO "{name}" VALUES (?,?,?,?)', [(j, f"L{j}", j * 3, "ok") for j in range(25)])
+    con.commit()
+    con.close()
+    t0 = time.monotonic()
+    r = database.scan_database(f"sqlite:///{path}", max_values=100, time_budget_s=300)
+    assert time.monotonic() - t0 < 120  # the standard scan's limit is far above this
+    inv = r["inventory"]
+    assert len(inv["columns"]) == 520 * 4 and inv["totals"]["columns"] == 520 * 4
+    over = [c for c in inv["columns"] if "over the limit" in c["reason"]]
+    assert len(over) == 20 * 4 and all(c["state"] == "Not checked" for c in over)
+    assert states(r)["products_2.amount"] == "Not checked" and column(r, "products_2.amount")["question"] == "bulk"

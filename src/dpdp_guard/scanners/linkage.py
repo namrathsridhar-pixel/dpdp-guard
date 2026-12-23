@@ -298,7 +298,9 @@ def account(
     info = {}
     for key, cl in cols.items():
         t = key[1]
-        w = [_sing(x) for x in _words(t) if x not in _TABLE_NOISE and x not in ("tbl", "mst", "mstr")]
+        w = [
+            _sing(x) for x in _words(t) if x not in _TABLE_NOISE and x not in ("tbl", "mst", "mstr") and not x.isdigit()
+        ]
         thing = bool(w) and (w[-1] in THING_WORDS or "_".join(w) in THING_WORDS)
         named_person = any(x in PERSON_WORDS for x in w) and not thing
         anchors, roles = [], []
