@@ -21,6 +21,9 @@ _KEY_WORDS = {"id", "no", "num", "number", "code", "ref", "key"}
 _EDITOR = re.compile(
     r"(created|updated|modified|approved|deleted|assigned|reviewed|uploaded)_?by|^(owner|author|editor)_id", re.I
 )
+# Key names that many tables share (entity-attribute tables, generic records): a column named like another table's
+# own key of this kind links nothing on its name alone (file 16: product_attr was linked to customers by accident)
+GENERIC_KEYS = ("entity_id", "object_id", "record_id", "row_id", "item_id", "ref_id", "key_id", "rec_id", "node_id")
 _TABLE_NOISE = {"tbl", "table", "master", "mst", "data", "info", "details", "detail", "records", "record", "list"}
 
 
@@ -44,7 +47,7 @@ def edges(cols: dict, declared: dict, keys: dict) -> dict:
         by_stem.setdefault((key[0], _stem(split_ident(key[1]))), []).append(key)
     by_pk: dict = {}
     for key, pk in keys.items():
-        if len(pk) == 1 and pk[0].lower() not in ("id", "uuid", "pk"):
+        if len(pk) == 1 and pk[0].lower() not in ("id", "uuid", "pk", *GENERIC_KEYS):
             by_pk.setdefault((key[0], pk[0].lower()), []).append(key)
     out: dict = {key: {} for key in cols}
     for (key, column), parent in declared.items():

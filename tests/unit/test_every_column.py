@@ -273,3 +273,26 @@ def test_five_hundred_tables_stay_inside_the_time_limit_and_tables_over_the_limi
     over = [c for c in inv["columns"] if "over the limit" in c["reason"]]
     assert len(over) == 20 * 4 and all(c["state"] == "Not checked" for c in over)
     assert states(r)["products_2.amount"] == "Not checked" and column(r, "products_2.amount")["question"] == "bulk"
+
+
+def test_a_generic_key_name_never_links_a_table_to_people():
+    url = build(
+        {
+            "member_entity": {
+                "entity_id": ("INTEGER", lambda r, i: i + 1),
+                "full_name": ("TEXT", lambda r, i: person_name(r)),
+            },
+            "widget_attrs": {
+                "entity_id": ("INTEGER", lambda r, i: r.randint(1, 60)),
+                "attr": ("TEXT", lambda r, i: "colour"),
+                "val": ("TEXT", lambda r, i: "red"),
+            },
+        }
+    )
+    with __import__("sqlite3").connect(url[len("sqlite:///") :]) as c:  # make entity_id the member table's own key
+        c.executescript(
+            "CREATE TABLE m2 (entity_id INTEGER PRIMARY KEY, full_name TEXT); INSERT INTO m2 SELECT * FROM member_entity;"
+            "DROP TABLE member_entity; ALTER TABLE m2 RENAME TO member_entity;"
+        )
+    r = scan(url)
+    assert not column(r, "widget_attrs.entity_id")["link"] and states(r)["widget_attrs.val"] == "Not checked"
