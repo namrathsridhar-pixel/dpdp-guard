@@ -1221,6 +1221,9 @@ def _scan(
                 d = sampled[key][0][c]
                 for cat, f in types_.items():
                     before = d["hits"].get(cat)
+                    if f.get("nothing") and not (before and _is_sure(cat, before, key[1])):
+                        d["hits"].pop(cat, None)  # one random number in ten passes a check digit: these did no better
+                        continue
                     if before and cat in worded.OFFICIAL and f["exact"] and f["exact"] >= before["count"]:
                         before["exact"] = f["exact"]  # the sample met some of them: the search counted them all
                     if before and cat in worded.OFFICIAL and not _is_sure(cat, before, key[1]):
@@ -1746,6 +1749,10 @@ def _scan(
     unread_tables |= dict.fromkeys(over_limit, f"over the limit of {MAX_TABLES} tables a scan reads")
     every = {**cols, **over_limit}
     facts_of = {k: (sampled.get(k, ({}, None))[0] or {}) for k in every}
+    for (_, t), read_here in facts_of.items():
+        for f in read_here.values():
+            for cat, h in f["hits"].items():
+                h["proven"] = _is_sure(cat, h, t)
     known = (
         every,
         keys,

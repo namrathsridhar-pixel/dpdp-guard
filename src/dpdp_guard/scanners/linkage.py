@@ -476,10 +476,12 @@ def account(
             changed = bool(col_answer and col_answer.get("fingerprint") != fingerprint(ty, f, link))
             if changed:
                 col_answer = None  # the column changed since the answer: ask again
-            if proven:
+            if proven and (f["hits"][proven].get("proven", True) or not typ):
+                sure = f["hits"][proven].get("proven", True)
                 state, reason = (
-                    STATE_PROVEN,
-                    f"{_rows(f, proven)} have the format of {LABELS.get(proven, proven.lower())}",
+                    STATE_PROVEN if sure else STATE_LIKELY,
+                    f"{_rows(f, proven)} have the format of {LABELS.get(proven, proven.lower())}"
+                    + ("" if sure else ", which is too few to be sure"),
                 )
             elif col_answer:
                 state = STATE_NOT if col_answer["answer"] == "not" else STATE_ABOUT

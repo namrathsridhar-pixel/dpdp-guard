@@ -185,8 +185,8 @@ categories:
     group: Person
     holds: Government IDs, customer and roll numbers
     types: [AADHAAR, PAN, PASSPORT, VOTER_ID, DRIVING_LICENSE, GOV_ID, ISSUED_ID]
-    strong: [aadhaar, aadhar, adhar, uidai, passport, epic, uan, pran, uhid, mrn, abha, udid, apaar, eshram, samagra, ssn, nric]
-    runs: [pan number, pan card, voter number, voter id, voter card, ration card, ration number, job card, driving licence, licence number, labour card,
+    strong: [aadhaar, aadhar, adhar, uidai, gstin, passport, epic, uan, pran, uhid, mrn, abha, udid, apaar, eshram, samagra, ssn, nric]
+    runs: [vehicle number, vehicle registration, registration plate, number plate, reg plate, license plate, licence plate, car number, bike number, rc number, pan number, pan card, voter number, voter id, voter card, ration card, ration number, job card, driving licence, licence number, labour card,
       health id, id number, id card, identity number, identity card, identity proof, id proof, id type, government id, national id, tax id, kyc number, ckyc number,
       customer number, customer code, customer id, client id, client code, client number, member number, member id, member code, membership number, membership id,
       patient number, patient id, patient code, student number, student id, student code, roll number, roll id, admission number, enrolment number, enrolment id,
