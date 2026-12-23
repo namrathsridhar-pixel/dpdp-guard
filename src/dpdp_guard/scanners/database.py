@@ -22,11 +22,12 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from .. import datatypes, gazetteer, protection, rulepack
+from .. import categories, datatypes, gazetteer, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
 from . import (
     access,
+    code_more,
     db_children,
     db_consent,
     db_dates,
@@ -361,12 +362,15 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     inventory, states, possible, set_aside = {}, {}, {}, {}
     chance, proves = by_chance(column, vals), whole_column_is(vals)
     first: dict = {}  # compared in memory only; never returned
+    called: set = set()  # the numbers that the text itself calls a phone number: counted, never returned
 
     def add(counts, key):
         counts[key] = counts.get(key, 0) + 1
 
-    def hit(cat, value, is_named, inside=False):
+    def hit(cat, value, is_named, inside=False, said=False):
         h = hits.setdefault(cat, {"count": 0, "inside": 0, "several": False, "named": False})
+        if said:
+            called.add(value)
         h["count"] += 1
         h["inside"] += inside  # part of a longer text, as in a log message
         h["several"] |= first.setdefault(cat, value) != value
@@ -400,7 +404,9 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                 add(inventory, cat)
             else:
                 bare = re.sub(r"[\s-]", "", raw).casefold()
-                hit(cat, bare, cat == (named if name == column else clf.classify(name)), raw.strip() != whole.strip())
+                inside = raw.strip() != whole.strip()
+                said = cat == "PHONE" and inside and worded.says_phone(text, start)
+                hit(cat, bare, cat == (named if name == column else clf.classify(name)), inside, said)
         for cat, raw, _start, _end in named_:  # words that Presidio does not know, in ten scripts
             if cat == worded.PERSON_ID:
                 if "ISSUED_ID" not in seen:
@@ -469,7 +475,15 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
             judged = every_row.judge(vals, cat, ctx, CATEGORY_WORDS.get(cat, ()))
             if judged and not judged["sure"]:
                 h |= {"luck": True, "different": judged["different"], "same": judged["same"]}
+        if (
+            cat == "PHONE"
+            and not h["named"]
+            and h["inside"] * 2 > h["count"]
+            and len(called) < (2 if h["several"] else 1)
+        ):
+            h["unsaid"] = True  # as many digits as an order number, and no word that tells them apart
     out |= {"free_text": free_text, "is_json": bool(docs)}
+    out["messages"] = code_more.in_a_database([v for v in vals if v not in docs], clf.classify)
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
 
@@ -775,6 +789,8 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
     on many rows still shows that such values are written there."""
     if hit.get("searched"):
         return hit["sure"]  # judged against luck already (every_row.py)
+    if hit.get("unsaid"):
+        return False  # ten digits in a sentence that does not call them a phone number
     if hit.get("luck"):
         return False  # as many as random numbers of this shape could give (read_column)
     if hit["several"] or hit["named"]:
@@ -783,7 +799,15 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
     return category != "DOB" and hit["count"] > 1 and in_log
 
 
+UNSAID = (
+    "These numbers have the form of a mobile number, but no word beside them says so. They may also be order or reference "
+    "numbers. Someone who knows this log should look."
+)
+
+
 def _why_not_sure(v: dict, col: dict) -> str:
+    if v.get("unsaid"):
+        return UNSAID
     if v.get("word"):
         return "One such number was found, and the word beside it says what it is. It may be the organisation's own number."
     if v.get("searched") or v.get("luck"):
@@ -868,6 +892,21 @@ def _left_open(
     else:
         opened = {k: v for k, v in opened.items() if k != "DB-RET-002"}
     return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}
+
+
+def _view(insp, key, clf) -> dict | None:
+    """The columns of a view, by name only. It shows data of the tables, so nothing in it is read or counted again."""
+    try:
+        built = insp.get_columns(key[1], schema=key[0])
+    except Exception:  # it points at a table that is gone, or may not be looked at
+        return None
+    out = []
+    for c in built:
+        kind = clf.classify(c["name"], key[1])
+        category = categories.of_column(c["name"], kind, c.get("comment") or "")[0]
+        ty = structure.plain_type(dialects.type_name(c["type"]))
+        out.append({"name": c["name"], "data_type": ty, "type": kind, "category": category})
+    return {"name": ".".join(filter(None, key)), "columns": out} if out else None
 
 
 def _not_listed(views: list, unlisted: list) -> list[str]:
@@ -958,7 +997,7 @@ def _scan(
             progress("Reading database structure")
             insp = inspect(conn)
             schemas = dialects.user_schemas(conn, backend, insp)
-            tables, views, unlisted = [], [], []
+            tables, views, unlisted, view_lists = [], [], [], []
             listed: set = set()  # columns whose type is a list of allowed values
             notes: dict = {}  # what the database says about a column: read for its category, never kept or shown
             for s in schemas:
@@ -966,9 +1005,15 @@ def _scan(
                     tables.append((s, t))
                 for kind in ("get_view_names", "get_materialized_view_names"):
                     try:
-                        views += [".".join(filter(None, (s, v))) for v in getattr(insp, kind)(schema=s)]
+                        found_ = [(s, v) for v in getattr(insp, kind)(schema=s)]
                     except Exception:  # this database has none of this kind
                         continue
+                    if kind == "get_materialized_view_names":  # it keeps a copy of the data: read like a table
+                        tables += [k for k in found_ if k not in tables]
+                        continue
+                    for k in found_ if not only else ():
+                        listed_ = _view(insp, k, clf) if len(view_lists) < MAX_LISTED else None
+                        view_lists.append(listed_) if listed_ else views.append(".".join(filter(None, k)))
             if only:
                 tables = [k for k in tables if only in (k[1], ".".join(filter(None, k)))]
                 views = []
@@ -1193,6 +1238,7 @@ def _scan(
                         "same": f["same"],
                         "exact": f["exact"],
                         "word": cat in worded.OFFICIAL,
+                        "unsaid": f.get("unsaid", False),
                     }
                     d["states"]["readable"] = d["states"].get("readable", 0) + f["rows"]
 
@@ -1349,8 +1395,8 @@ def _scan(
                     "values": {
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
                         | (
-                            {k: v[k] for k in ("searched", "luck", "different", "same", "word") if v.get(k)}
-                            if v.get("searched") or v.get("luck") or v.get("word")
+                            {k: v[k] for k in ("searched", "luck", "different", "same", "word", "unsaid") if v.get(k)}
+                            if v.get("searched") or v.get("luck") or v.get("word") or v.get("unsaid")
                             else {}
                         )
                         for k, v in vh.items()
@@ -1580,7 +1626,9 @@ def _scan(
                             **(
                                 {
                                     "weak": True,
-                                    "reason": "The table may not be a log, or the only value may be the organisation's own.",
+                                    "reason": UNSAID
+                                    if any(c["values"][k].get("unsaid") for c in read for k in here[c["name"]])
+                                    else "The table may not be a log, or the only value may be the organisation's own.",
                                 }
                                 if unsure
                                 else {}
@@ -1787,6 +1835,34 @@ def _scan(
                     },
                 }
             )
+    asked_templates = False
+    for key, (found, _) in sampled.items():
+        for col, f in (found or {}).items():
+            if not (m := f.get("messages")):
+                continue
+            asked_templates = True
+            t = ".".join(filter(None, key))
+            said = ", ".join((meta.get(k, {}).get("label") or k).lower() for k in m["kinds"])
+            signals.append(
+                {
+                    "rule_id": "DB-SEC-005",
+                    "confidence": "Possible",
+                    "evidence": {
+                        "file": f"{label}/{t}",
+                        "table": t,
+                        "column": col,
+                        "categories": m["kinds"],
+                        "count": m["count"],
+                        "where": [f"{t}.{col}"],
+                        "snippet": f"{col}: {m['count']} message template{'s put' if m['count'] != 1 else ' puts'} a private "
+                        f"detail into the message: {said} (field{'s' if len(m['names']) != 1 else ''} "
+                        f"{', '.join(m['names'])}). The texts were read in memory and not kept.",
+                        "weak": True,
+                        "reason": "Only the names of the fields in the text were read: whether the message needs them is "
+                        "for a person.",
+                    },
+                }
+            )
     # A table we could not place waits for its own answer: DB-INV-003 needs review (file 16, contract 3). Tables in the
     # list of "things" and columns about people with no known type block a clean pass, nothing more (set below).
     own_q = [q for q in accounted["questions"] if q["kind"] == "table"]
@@ -1938,6 +2014,13 @@ def _scan(
             "This is not proof that there is none."
         )
         nothing_to_ask.append("DB-INV-004")
+    if not asked_templates:
+        unproven["DB-SEC-005"] = (
+            "No message template with a private detail was seen in the values we read."
+            if max_values
+            else "Values are not read in this mode, so message templates were not looked at."
+        )
+        nothing_to_ask.append("DB-SEC-005")
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
@@ -1981,6 +2064,7 @@ def _scan(
             "questions": accounted["questions"],
             "totals": accounted["totals"],
             "structure": structure.describe(known[2], declared_links, matched, keys, accounted["tables"]),
+            **({"views": sorted(view_lists, key=lambda v: v["name"])} if view_lists else {}),
             **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),
         },
         "stats": {

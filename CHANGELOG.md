@@ -10,6 +10,12 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- The code scan reads PHP and C# by syntax tree (Laravel, Symfony, WordPress, ASP.NET Core, Entity Framework), finds
+  passwords with special characters, and looks for passwords and keys in old versions of the files.
+- The Data map lists the columns of database views. A stored view (materialized view) is read like a table: before, readable
+  numbers in such a copy were not seen.
+- Check DB-SEC-005 (rule pack 1.16.0): a message template kept in the database puts a private detail into the message. It
+  only asks; it never passes or fails.
 - SQL Server, Oracle and MongoDB can be scanned, with the same checks as PostgreSQL and MySQL: every column and nested field,
   the search of every row, exact counts, links, consent and retention. The connection form, "Test connection", the set-up
   steps and the queries to copy know each of them. What differs between databases is in `scanners/dialects.py`; MongoDB is
@@ -78,6 +84,12 @@ so the dates below are the dates the work landed, not release dates.
 - A clinic that relies on the exemption is asked to have its limits confirmed. It is neither passed nor failed.
 
 ### Fixed
+- Order numbers in a log are no longer called phone numbers. The nearest word or +91 decides, and the same data gives the same
+  result in every scan.
+- The web address of a product (`"url_key": "mens-grey-denim-jeans-28"`) and code that puts a key together are no longer called
+  a secret. A pointer to a secret store is not called a password.
+- A folder from somebody else can no longer start a program through its Git settings, and one very long line no longer holds
+  up the code scan.
 - A very long text without a space (a picture stored as text) could hold up a database scan for half a minute per value.
 - A single official number that a word names got a vaguer explanation when the sample happened to meet it.
 - If the keys of a table cannot be read, the result says so. Before, its links were left out without a word.

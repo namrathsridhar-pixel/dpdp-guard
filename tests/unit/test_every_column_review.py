@@ -63,14 +63,16 @@ def test_a_table_named_after_people_is_never_in_the_one_click_list():
     assert {x["table"] for x in q if x["kind"] == "table"} == {"customer_event", "student_form"}
 
 
-def test_views_are_named_as_not_read():
+def test_views_are_listed_and_not_read():
     url = build({"customers": {"id": seq, "full_name": name}})
     con = sqlite3.connect(url.removeprefix("sqlite:///"))
     con.execute("CREATE VIEW v_people AS SELECT full_name AS fn FROM customers")
     con.commit()
     con.close()
     inv = scan(url)["inventory"]
-    assert inv["not_listed"] == ["1 view was not read: v_people"]
+    assert "not_listed" not in inv  # listed with its columns, by name only: no value of it is read
+    assert [(v["name"], [c["name"] for c in v["columns"]]) for v in inv["views"]] == [("v_people", ["fn"])]
+    assert "v_people" not in {c["table"] for c in inv["columns"]}
     assert "not_listed" not in scan(build({"customers": {"id": seq, "full_name": name}}))["inventory"]
 
 

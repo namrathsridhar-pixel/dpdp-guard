@@ -409,6 +409,19 @@ rules:
     why: "A leak of such data can hurt a person badly."
     fix: "Ask whether you need each field. If yes, say why in your notice and limit who can read it."
     steps: ["Look at the fields named above", "Ask the product owner what each one is for"]
+  DB-SEC-005:
+    pick: "Message templates in the database carry no private details"
+    good: "The message templates we read carry no private detail"
+    check: "Whether message templates in the database carry private details"
+    gap: "A message template carries a private detail"
+    say: "A template for an SMS, e-mail, WhatsApp or push message puts an ID number, an account, a health detail or a similar field into the message."
+    why: "Messages pass through other companies and can be read on a locked phone."
+    fix: "Send the last four digits only, or a link that asks people to sign in."
+    steps:
+      - "Open the template and find the placeholder named in the finding."
+      - "Leave it out, or show the last four digits only."
+      - "If the person needs the detail, send a link that asks them to sign in."
+      - "Change it in the tool that manages the templates, then scan again."
   DB-INV-004:
     pick: "Data that needs extra care is really needed"
     good: "No column for caste, religion, income, pregnancy or mental health was seen"
