@@ -341,6 +341,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "clean": not scanned and bool(good) and not unseen and not (off & set(missed)),
         "items": items,
         "good": list(dict.fromkeys(good)),
+        "good_by": {i["rule_id"]: text(i["rule_id"], "good", i["title"]) for i in pts["passed"] if not ours(i)},
         "unseen": list(dict.fromkeys(unseen)),
         "left_out": [text(rid, "check", rid) for rid in missed if rid in off],
         "blind": [*_unread(report), *(x for k in kinds for x in BLIND[k])],

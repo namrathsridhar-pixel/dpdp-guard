@@ -10,7 +10,19 @@ from urllib.parse import quote, urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import __version__, criteria, dashboard, datatypes, engine, modes, points, protection, rulepack, whyfailed
+from . import (
+    __version__,
+    criteria,
+    dashboard,
+    datatypes,
+    engine,
+    modes,
+    places,
+    points,
+    protection,
+    rulepack,
+    whyfailed,
+)
 from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
 from .scanners.website import _launch, scan_website
@@ -163,6 +175,7 @@ def friendly(message: str) -> str:
 from .criteria import criterion_of as crit_of  # noqa: E402
 
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
+env.filters["moment"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b, %H:%M").lstrip("0")
 env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
 env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
@@ -493,8 +506,9 @@ def render_html(
     rows_to_fix=None,
     pictures=None,
     since=None,
+    plan=None,
 ) -> str:
-    """Render the report page for a scan. rows_to_fix: decrypted row locators, for the signed-in page only.
+    """Render the report page for a scan. plan: {work, again, people_names} for a result shown as places. rows_to_fix: decrypted row locators, for the signed-in page only.
     pictures: {key: page} of the page pictures kept for the scan. since: when each gap was first seen (record.py)."""
     from . import assurance, findings, points
     from .auth import ROLES
@@ -518,10 +532,18 @@ def render_html(
         }
         for d, n in sorted(by_day.items())
     ]
+    summary = None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    sources = sum(bool(report["inventory"].get(k)) for k in ("website", "repo", "database"))
+    PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id and sources == 1 else None
     return env.get_template("report.html").render(
         r=report,
         rtf=rows_to_fix or {},
-        summary=None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by")),
+        summary=summary,
+        PL=PL,
+        every=every_column_view(report) if PL else None,
+        STATUS=places.STATUS,
+        kind_of=lambda p: PL["kind"],
+        today=today.isoformat(),
         since=since or {},
         scan_id=scan_id,
         printable=printable,
@@ -537,6 +559,61 @@ def render_html(
         dismiss_reasons=points.DISMISS_REASONS,
         fix_snippets=fix_examples(),
         expand=expand,
+    )
+
+
+def places_of(report, scan_id, since=None, plan=None) -> dict | None:
+    """The places of a result as the screens show them, for the lists people download."""
+    from . import assurance, findings, points
+
+    if "review_items" not in report:
+        report = engine.reviewed(report, {})
+    a = report.get("assessment") or assurance.assess(report)
+    summary = findings.build(report, points.compute(report, a, UI_COPY.get("manual_review", {})))
+    return places.screens(report, summary, since, **(plan or {}))
+
+
+def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=None, **who) -> str | None:
+    """The page of one place, or None when it is not on the list. who: user, can, auth_mode, own, own_org, can_check."""
+    from datetime import date as _date
+
+    from . import findings, place_sql, points
+    from .auth import ROLES
+
+    p = places.one(report, key)
+    if not p:
+        return None
+    backend = ((report.get("inventory") or {}).get("database") or {}).get("backend") or ""
+    p["law"] = findings.law(p["lead"], p["findings"][0].get("ref") or [])
+    p["ways"] = places.fixes(p)
+    plan = plan or {}
+    undeclared = places.undeclared(report)
+    return env.get_template("place.html").render(
+        r=report,
+        p=p,
+        view=places.table_view(p, report),
+        look=place_sql.look(p, backend),
+        readers=place_sql.readers(p["group"], backend),
+        access=places.access_of(p, report),
+        words=findings.words()["rules"].get(p["lead"]) or {},
+        work=(plan.get("work") or {}).get(p["group"]) or {},
+        again=(plan.get("again") or {}).get(key),
+        seen=(since or {}).get(p["lead"]),
+        undeclared=[x for x in p["what"].split(", ") if x in undeclared],
+        fixrows=(
+            {f"{x['table']}.{x['column']}": x for x in (rows_to_fix or {}).get("consent") or []}
+            | ((rows_to_fix or {}).get("by") or {})
+        ).get(key),
+        until=(rows_to_fix or {}).get("until"),
+        reasons=points.DISMISS_REASONS,
+        STATUS=places.STATUS,
+        kind_of=lambda _: "database",
+        today=_date.today().isoformat(),
+        name=name,
+        scan_id=scan_id,
+        printable=False,
+        role_names=ROLES,
+        **who,
     )
 
 
@@ -1196,6 +1273,8 @@ def _short_where(value: str) -> str:
 
 
 env.filters["dmy"] = _dmy
+env.filters["num"] = places.num
+env.filters["tname"] = lambda name: str(name or "").removeprefix("public.")
 env.filters["short_where"] = _short_where
 ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's tooltip
     "scan.start": "Scan started",
@@ -1203,6 +1282,8 @@ ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's t
     "scan.unshared": "Report unshared",
     "login": "Signed in",
     "logout": "Signed out",
+    "work.saved": "Owner or date saved",
+    "place.checked": "One place checked again",
     "source.create": "Source added",
     "source.saved": "Source saved",
     "source.enabled": "Source switched on",

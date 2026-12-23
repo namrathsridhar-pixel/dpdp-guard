@@ -518,7 +518,9 @@ def account(
                 "kind": "bulk",
                 "tables": [b["table"] for b in bulk],
                 "fingerprints": {b["table"]: b["fingerprint"] for b in bulk},
-                "text": f"These {len(bulk)} tables look like things, not people. Confirm all, or open any.",
+                "text": "This table looks like a thing, not people. Confirm it, or open it."
+                if len(bulk) == 1
+                else f"These {len(bulk)} tables look like things, not people. Confirm all, or open any.",
             }
         )
     if RECORD_DATES_ARE_PERSONAL and any("record date" in (c["reason"] or "") for c in out):

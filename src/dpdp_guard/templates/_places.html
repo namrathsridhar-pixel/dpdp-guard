@@ -1,0 +1,4 @@
+{# Shared pieces of the screens that show places. Status words and signs come from places.STATUS. #}
+{% macro st(s) %}<span class="st {{ s }}"><i aria-hidden="true">{{ STATUS[s][1] }}</i>{{ STATUS[s][0] }}</span>{% endmacro %}
+{% macro at(p) %}{% if p.name %}{{ p.group|tname }}{{ '.' if kind_of(p) == 'database' else ', line ' }}<b>{{ p.name }}</b>{% else %}<b>{{ p.group|tname }}</b>{% endif %}{% endmacro %}
+{% macro row(p, scan_id, again) %}{% set c = again.get(p.key) %}<a class="pl-row" data-s="{{ p.status }}" data-p="{{ p.lead }}" href="/scan/{{ scan_id }}/place/{{ p.key|urlencode }}">{{ st(p.status) }}<span class="at">{{ at(p) }}</span><span class="wh">{{ p.title }}{% if c and c.status == 'fixed' %}<small>✓ Looks fixed, checked {{ c.at|moment }}. The next scan confirms it.</small>{% endif %}</span><span class="lw">{{ p.law.short if p.law }}</span><span class="go" aria-hidden="true">›</span></a>{% endmacro %}

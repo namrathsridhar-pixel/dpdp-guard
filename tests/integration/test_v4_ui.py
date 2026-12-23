@@ -35,8 +35,9 @@ def test_personal_data_view_has_a_real_type_and_an_honest_state_per_column(shop_
 
 def test_personal_data_tab_renders_without_values(shop_report):
     html = render_html(shop_report, scan_id="x")
-    assert 'class="pdv-sum"' in html and "How this was checked" in html and 'data-f="readable"' in html
+    assert 'id="pl-map"' in html and "How this was checked" in html and 'data-show="fix"' in html
     printable = render_html(shop_report, printable=True)
+    assert 'class="pdv-sum"' in printable
     assert 'class="table pdv-tbl"' in printable and 'id="pdv-q"' not in printable  # no filters in the PDF
 
 
@@ -129,4 +130,4 @@ def test_summary_names_the_personal_data_found(shop_report):
 
     assert all(split(x["label"]) == [x["label"]] for x in datatypes.catalogue())  # a comma in brackets is not a split
     html = render_html(shop_report, scan_id="x")
-    assert "Personal data in this database, and how safe it is" in html
+    assert "What this database knows about a person" in html

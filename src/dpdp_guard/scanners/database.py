@@ -24,7 +24,7 @@ from decimal import Decimal
 from .. import datatypes, gazetteer, protection
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
-from . import db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
+from . import access, db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
 from .db_consent import links as consent_links
 from .db_secrets import is_secret as is_credential
 from .repo import split_ident
@@ -300,6 +300,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         "minors": 0,
         "json": {},
         "cut": any(len(v) > MAX_CELL for v in full),
+        "branches": 0,  # values that are only an IFSC
         "sentences": False,  # free text in which names and facts have no format to look for
     }
     hits: dict = {}
@@ -328,6 +329,8 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                 continue
             if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
                 continue
+            if entity == "IN_IFSC":
+                out["branches"] += name == column and raw.strip() == whole.strip()
             if not certain and entity in CONTEXT:
                 continue  # the format alone: an invoice number shaped like a licence is not a licence
             here.add(cat)
@@ -727,6 +730,7 @@ def scan_database(
     time_budget_s: int | None = None,
     policy: dict | None = None,
     locate=None,
+    only: str = "",
 ) -> dict:
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10).
 
@@ -734,7 +738,9 @@ def scan_database(
     register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched.
 
     locate: optional callback that receives the primary keys of rows to fix. They are never part of the result. The app
-    passes it only for an In-depth scan of an organisation source (storage.locators_wanted)."""
+    passes it only for an In-depth scan of an organisation source (storage.locators_wanted).
+
+    only: read this one table (as a result names it) and nothing else, to check it again after a fix."""
     policy = policy or {}
     tiers = policy.get("protection") or {}  # stricter tiers the organisation chose; never looser than the default
     test_copy = bool(policy.get("non_production"))
@@ -768,6 +774,9 @@ def scan_database(
                         views += [".".join(filter(None, (s, v))) for v in getattr(insp, kind)(schema=s)]
                     except Exception:  # this database has none of this kind
                         continue
+            if only:
+                tables = [k for k in tables if only in (k[1], ".".join(filter(None, k)))]
+                views = []
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             over_limit: dict = {}  # tables left out by the limit: their columns are listed as not checked
             if skipped_tables:  # over the limit: leave out the tables whose names say least about people
@@ -801,6 +810,7 @@ def scan_database(
             person = {k for k, cl in cols.items() if {clf.classify(c, k[1]) for c, _ in cl} & linkage.PERSON_TYPES}
             links = linkage.paths(linkage.edges(cols, declared_links, keys), person)
             est = _row_estimates(conn, backend, insp, tables) if max_values else {}
+            readers = access.who_can_read(conn, backend, tables)
         q = eng.dialect.identifier_preparer.quote
 
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
@@ -1057,6 +1067,9 @@ def scan_database(
             columns[-1]["protection"] = protection.verdict(
                 columns[-1], place, protection.place_is_ambiguous(t), test_copy, tiers, declared, meta
             )
+            if n_sampled and n_sampled == (found or {}).get(c, {}).get("branches"):  # every value is an IFSC
+                columns[-1]["branch"] = True
+                columns[-1]["protection"] |= {"state": "ok", "reason": "Names a branch of a bank, not a person"}
         if not columns:
             continue
         pii_cols += len(columns)
@@ -1069,6 +1082,7 @@ def scan_database(
                 "columns": columns,
                 "place": place,
                 "sampling": sampling.METHODS.get(methods.get(key, ""), ""),
+                "access": readers.get(key),  # how many accounts can read it, never their names
             }
         )
         where = {"file": f"{label}/{name}", "table": name}
@@ -1187,6 +1201,8 @@ def scan_database(
                 or (looks == "none" and protection.weak(col["category"], "hashed") and "hash" in col["name"].lower())
             )
             shown = looks in protection.PROTECTED and not col["states"].get("unclear")
+            if col.get("branch"):
+                continue  # still listed as bank data, but there is nothing to protect in the name of a branch
             if must_protect and not col["values"] and col["category"] != "CREDENTIAL" and (weak or not shown):
                 signals.append(
                     {

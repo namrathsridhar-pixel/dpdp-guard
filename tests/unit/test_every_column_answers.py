@@ -164,8 +164,8 @@ def test_the_tab_shows_every_column_and_keeps_answers_for_the_saved_database(app
     client, storage, app_mod = app_env
     sid = seed(storage, app_mod, build(shop_tables()))
     page = client.get("/scan/s1?tab=evidence").text
-    assert "Every column" in page and "waiting for your answer" in page and "fld_t001" in page
-    assert "show you everything we don" in page
+    assert "Data map" in page and "for your answer" in page and "fld_t001" in page
+    assert "show you everything we do not recognise" in page
     r = client.post(
         "/scan/s1/columns/answer",
         data={"kind": "table", "table": "fld_t001", "answer": "about"},

@@ -1400,6 +1400,7 @@ def view(request: Request, scan_id: str):
             rows_to_fix=_rows_to_fix(u, scan_id),
             pictures=storage.pictures_list(scan_id),
             since=_since(row, u),
+            plan=_plan_of(row, row.get("org_id", "default")),
         )
     )
 
@@ -3822,3 +3823,8 @@ _schedule.start(launch)
 from .routes_columns import router as _columns_router  # noqa: E402  (answers about tables and columns, file 16 C1)
 
 app.include_router(_columns_router)
+
+from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each place, owners, a second look)
+from .routes_places import router as _places_router  # noqa: E402
+
+app.include_router(_places_router)

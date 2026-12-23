@@ -12,6 +12,14 @@ so the dates below are the dates the work landed, not release dates.
 ### Added
 - "Which of these are you?" in the policy profile: health, banking, education and more. Each sector is one small file in
   `rulepack/sectors/`. It can add questions and notes on other laws; it never hides a duty and changes no result by itself.
+- A database result is now shown as places: a column or a table is listed once, with one of four words (Fix, Check, OK, Your
+  answer), and every screen counts the same list. Overview, Fix list and Data map replace Summary and Personal data; "All
+  checks" stays for auditors, and the PDF is unchanged.
+- One page for each place: the table with dots in place of values, a masked query to see it yourself, how sure we are, ways
+  to fix it, and "Check this table again", which reads that table only. The scan itself stays as it was.
+- Owner and date for each table, kept for the next scan, and "Download as a plan (CSV)". The column list as CSV too.
+- Who can read a table: how many accounts, and whether everyone can. Account names are never kept.
+- A column that holds only IFSC codes is no longer a question: it names a branch of a bank, not a person.
 - Vendors: who decides about the data, and what each contract says. A contract without safeguards is named.
 
 ## [Merged 2026-12-23] — Requests and breaches, extra questions, healthcare (branch `feat/from-the-plan`)
