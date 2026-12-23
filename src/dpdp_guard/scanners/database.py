@@ -409,7 +409,9 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     for cat, h in hits.items():
         # Two different numbers that pass are no proof when numbers of that shape pass by luck: 2 in 100 columns of random
         # references were called sure. The sample is judged like the search of every row, which decides when it is not sure.
-        if cat in every_row.NUMBERS and h["several"] and not h["named"] and cat not in proves:
+        # A column in which every cell is such a number stays sure, however small (test_two_personal_identifiers).
+        whole = h["count"] == len(values) and not h["inside"]
+        if cat in every_row.NUMBERS and h["several"] and not h["named"] and cat not in proves and not whole:
             judged = every_row.judge(vals, cat, ctx, CATEGORY_WORDS.get(cat, ()))
             if judged and not judged["sure"]:
                 h |= {"luck": True, "different": judged["different"], "same": judged["same"]}

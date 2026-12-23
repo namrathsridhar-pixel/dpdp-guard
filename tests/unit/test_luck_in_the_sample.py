@@ -23,6 +23,16 @@ def test_a_few_numbers_that_pass_are_a_question(tmp_path, values):
     assert f"{len(values)} of {len(values)} different numbers of this shape pass" in why
 
 
+def test_a_small_column_that_holds_nothing_else_is_proof_and_one_other_value_makes_it_a_question(tmp_path):
+    clf = datatypes.ColumnClassifier()
+    sure = lambda values: [  # noqa: E731
+        database._is_sure(c, h, "zz_7")
+        for c, h in database.read_column("f_1", None, values, [], clf, {})["hits"].items()
+    ]
+    assert sure(AADHAAR[:2]) == [True]
+    assert sure([*AADHAAR[:2], "ORD-1"]) == [False] and sure([*AADHAAR[:2], None]) == [False]
+
+
 def test_many_that_pass_are_proof(tmp_path):
     assert few(tmp_path, [f"seen {v}" for v in AADHAAR[:8]])[0] == {("DB-SEC-001", "f_1"): "Failed"}
 
