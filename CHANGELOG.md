@@ -9,6 +9,16 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Added
+- **Every column.** The Personal data tab lists every column of a database with a state and a reason: proven, likely, about a
+  person with no known type, not personal, or not checked. A table we cannot place is asked about once, and the answer is used
+  again at the next scan until the table changes. Views and tables over the limit are named.
+
+### Fixed
+- A technical name alone never clears a column: `sync_status` that holds "hiv positive", `cdc_risk_group` or `face_digest` stay
+  listed as about a person. A table named after people is never in the list that one click confirms.
+- One test wrote Indian text in the old Windows character set, so the checks on Windows failed. The product was not affected.
+
 ## [Merged 2026-12-23] — Results you can trust (branch `test/joined-checks`)
 
 ### Added

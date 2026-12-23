@@ -201,12 +201,18 @@ ROLE_WORDS = set(
 )
 _NOT_A_PERSON_NOUN = {"account", "profile", "subject", "contact", "household", "family", "card"}
 _CONTEXT_TYPES = {"ADDRESS", "LOCATION", "DOB", "GENDER", "DEVICE_ID", "BANK", "CREDENTIAL"}  # also describe things
-_HASH_WORDS = {"hash", "checksum", "sha", "sha1", "sha256", "md5", "digest"}
+# A hash of the row itself. "patient_sha256" or "face_digest" is a hash of something about the person: still personal.
+ROW_HASH = re.compile(
+    r"^((row|record|rec|line|data|content|file|version|etl|src|source|load|change|diff)_?)?"
+    r"(hash|checksum|sha_?\d*|md5|digest)(_?(key|value|val|diff))?$",
+    re.I,
+)
 # Exact names of sync, version and load markers. Bare batch, partition, version and is_deleted are NOT here: in a
 # table about people they can say something about the person (file 16, technical exclusions).
 TECH_NAME = re.compile(
     r"^(row_?version|row_?ver|etl_batch(_id)?|etl_run(_id)?|sync_status|is_synced|synced|sync_flag|lsn|shard_id|"
-    r"tenant_db|schema_ver(sion)?|loaded_at|load_dt|load_ts|replicated_at|replication_id|cdc_\w+|etag|is_test)$",
+    r"tenant_db|schema_ver(sion)?|loaded_at|load_dt|load_ts|replicated_at|replication_id|etag|is_test|"
+    r"cdc_(op|operation|lsn|start_lsn|end_lsn|seq|seqval|ts|time|timestamp|version|offset|deleted))$",
     re.I,
 )
 WRITE_TIME = re.compile(
@@ -228,13 +234,20 @@ _HARM_WORDS = re.compile(
     re.I,
 )
 _NAMEISH = re.compile(r"^[A-Z][A-Za-z']+ [A-Z][A-Za-z']+$")
+_FLAGS = {"0", "1", "true", "false", "t", "f", "y", "n", "yes", "no"}
+# words a sync or load marker holds; any other word ("hiv positive" in sync_status) says something about the person
+_MARKER_WORDS = _FLAGS | set(
+    "ok done new open pending synced sync unsynced failed fail error success complete completed queued sent skipped "
+    "processed running retry active inactive i u d insert update delete".split()
+)
+_NUMBER_OR_DATE = re.compile(r"^[-+]?\d[\d\s:.,/TZ+-]*$")
 _HEX_HASH = re.compile(r"^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$")
 
 
 def value_facts(values: list) -> dict:
     """What a sample of one column says, without keeping any value: how many distinct values, whether they read as
     people's names, whether all are hex hashes, whether they are a known personal word list, and whether they are
-    yes/no or few small numbers."""
+    yes/no, a few numbers or dates, or the words of a sync marker. Other words never count as "few"."""
     from .. import gazetteer
 
     texts = [str(v).strip() for v in values if v is not None and str(v).strip() != ""]
@@ -258,7 +271,8 @@ def value_facts(values: list) -> dict:
         "hex": bool(texts) and all(_HEX_HASH.match(t) for t in texts),
         "word_set": word_set,
         "few": bool(texts)
-        and (lowered <= {"0", "1", "true", "false", "t", "f", "y", "n", "yes", "no"} or len(distinct) <= 20),
+        and len(distinct) <= 20
+        and all(t in _MARKER_WORDS or _NUMBER_OR_DATE.match(t) for t in lowered),
     }
 
 
@@ -306,7 +320,8 @@ def account(
             _sing(x) for x in _words(t) if x not in _TABLE_NOISE and x not in ("tbl", "mst", "mstr") and not x.isdigit()
         ]
         thing = bool(w) and (w[-1] in THING_WORDS or "_".join(w) in THING_WORDS)
-        named_person = any(x in PERSON_WORDS for x in w) and not thing
+        someone = any(x in PERSON_WORDS for x in w)
+        named_person = someone and not thing
         anchors, roles = [], []
         for c, ty in cl:
             f = (found.get(key) or {}).get(c) or {}
@@ -361,7 +376,14 @@ def account(
             kind = "not"
         else:
             kind = "person" if named_person or anchors else "mentions" if roles else None
-        info[key] = {"thing": thing, "anchors": anchors, "roles": roles, "kind": kind, "answer": answer}
+        info[key] = {
+            "thing": thing,
+            "someone": someone,
+            "anchors": anchors,
+            "roles": roles,
+            "kind": kind,
+            "answer": answer,
+        }
 
     # ---- follow links outward from tables about a person, up to three steps; never through "edited by"
     dist = {k: 0 for k, v in info.items() if v["kind"] == "person"}
@@ -389,7 +411,7 @@ def account(
         why_unread = unread.get(key)
         if about or i["kind"] == "not":
             table_state = None
-        elif i["thing"]:
+        elif i["thing"] and not i["someone"]:
             table_state = "bulk"
         else:
             table_state = "table"
@@ -547,11 +569,10 @@ def _rows(f: dict, kind: str) -> str:
 
 def _in_person_table(key, c, ty, f, facts, keys, steps, link, info, has_values) -> tuple[str, str]:
     """A column of a table about a person: personal unless its name AND its values prove a technical reason."""
-    words = set(_words(c))
     n = facts.get("n", 0)
     if WRITE_TIME.search(c) and RECORD_DATES_ARE_PERSONAL:
         return STATE_ABOUT, "a record date of this person's row (confirm once for the whole database)"
-    if has_values and n >= 20 and words & _HASH_WORDS and facts.get("hex"):
+    if has_values and n >= 20 and ROW_HASH.search(c) and facts.get("hex"):
         return STATE_NOT, "a hash of the row: the name says so and every value read is a hex hash"
     agree = (has_values and n >= 20 and facts.get("few")) or any(x in (ty or "").upper() for x in ("BOOL", "BIT"))
     if TECH_NAME.search(c) and agree:  # a yes/no column cannot hold more than a flag, whatever was read

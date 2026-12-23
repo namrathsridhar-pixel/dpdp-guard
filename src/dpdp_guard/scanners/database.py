@@ -32,6 +32,7 @@ from .repo import split_ident
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
 MAX_TABLES = int(os.environ.get("DPDP_DB_MAX_TABLES", "500"))
+MAX_LISTED = 5000  # tables over the limit whose columns are still listed as not checked
 TIME_BUDGET_S = int(os.environ.get("DPDP_DB_TIME_BUDGET", "1800"))  # the installation cap; a mode may set less
 DEFAULT_BUDGET_S = 600  # when the caller names no mode
 STATEMENT_TIMEOUT_MS = 5000
@@ -701,6 +702,22 @@ def _left_open(
     return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}
 
 
+def _not_listed(views: list, unlisted: list) -> list[str]:
+    """What the list of every column leaves out, in words: views (they show data of the tables) and tables over the
+    limit whose columns could not be listed."""
+    names = lambda x: ", ".join(x[:20]) + (f" and {len(x) - 20} more" if len(x) > 20 else "")
+    out = []
+    if views:
+        out.append(f"{len(views)} view{'s were' if len(views) != 1 else ' was'} not read: {names(sorted(views))}")
+    if unlisted:
+        plain = sorted(".".join(filter(None, k)) for k in unlisted)
+        out.append(
+            f"{len(plain)} table{'s' if len(plain) != 1 else ''} over the limit {'are' if len(plain) != 1 else 'is'} "
+            f"not listed below: {names(plain)}"
+        )
+    return out
+
+
 def scan_database(
     url: str,
     progress=lambda m: None,
@@ -742,19 +759,26 @@ def scan_database(
             progress("Reading database structure")
             insp = inspect(conn)
             schemas = [None] if backend == "sqlite" else [s for s in insp.get_schema_names() if s not in SYSTEM_SCHEMAS]
-            tables = []
+            tables, views, unlisted = [], [], []
             for s in schemas:
                 for t in insp.get_table_names(schema=s):
                     tables.append((s, t))
+                for kind in ("get_view_names", "get_materialized_view_names"):
+                    try:
+                        views += [".".join(filter(None, (s, v))) for v in getattr(insp, kind)(schema=s)]
+                    except Exception:  # this database has none of this kind
+                        continue
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             over_limit: dict = {}  # tables left out by the limit: their columns are listed as not checked
             if skipped_tables:  # over the limit: leave out the tables whose names say least about people
                 keep = set(sorted(tables, key=lambda k: not _about_people(k[1]))[:MAX_TABLES])
-                for s_, t_ in [k for k in tables if k not in keep][:5000]:
+                rest = [k for k in tables if k not in keep]
+                unlisted = rest[MAX_LISTED:]
+                for s_, t_ in rest[:MAX_LISTED]:
                     try:
                         over_limit[(s_, t_)] = [(c["name"], str(c["type"])) for c in insp.get_columns(t_, schema=s_)]
                     except Exception:
-                        over_limit[(s_, t_)] = []
+                        unlisted.append((s_, t_))
                 tables = [k for k in tables if k in keep]
             cols, keys, declared_links = {}, {}, {}
             for s, t in tables:
@@ -1558,6 +1582,7 @@ def scan_database(
             "unknown": accounted["unknown"],
             "questions": accounted["questions"],
             "totals": accounted["totals"],
+            **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),
         },
         "stats": {
             "mode_values_per_column": max_values,

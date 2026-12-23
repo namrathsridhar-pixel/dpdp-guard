@@ -22,7 +22,7 @@ def scan(files: dict, base: dict | None = None, mode: str = "standard", name: st
     for path, text in {**({"app.py": APP} if base is None else base), **files}.items():
         p = root / path
         p.parent.mkdir(parents=True, exist_ok=True)
-        (p.write_bytes if isinstance(text, bytes) else p.write_text)(text)
+        p.write_bytes(text if isinstance(text, bytes) else text.encode())  # UTF-8 on Windows too
     return run_scan(str(root), allow_local=True, mode=mode)
 
 
@@ -34,7 +34,7 @@ def raw(files: dict, base: dict | None = None):
     for path, text in {**({"app.py": APP} if base is None else base), **files}.items():
         p = root / path
         p.parent.mkdir(parents=True, exist_ok=True)
-        (p.write_bytes if isinstance(text, bytes) else p.write_text)(text)
+        p.write_bytes(text if isinstance(text, bytes) else text.encode())  # UTF-8 on Windows too
     return repo.scan_path(root)
 
 

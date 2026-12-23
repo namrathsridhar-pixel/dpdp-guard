@@ -28,7 +28,7 @@ def load():
 
     ids = [r.get("id") for r in rules]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
-    version = (ROOT / "VERSION").read_text().strip()
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     errors = [f"Rule {d}: duplicate ID" for d in dupes] + validate(rules, ob["obligations"], ob.get("legal_review"))
     if str(y("rules.yaml").get("version", version)) != version:
         errors.append("rules.yaml version does not match the pack VERSION")
@@ -37,7 +37,7 @@ def load():
     return {
         "legal_review": ob.get("legal_review", {"status": "draft"}),
         "effective_note": ob.get("effective_note", ""),
-        "version": (ROOT / "VERSION").read_text().strip(),
+        "version": (ROOT / "VERSION").read_text(encoding="utf-8").strip(),
         "obligations": ob["obligations"],
         "rules": {r["id"]: {"confidence": "Possible", **r} for r in rules},
         "pii": y("dictionaries/pii_fields.yaml"),

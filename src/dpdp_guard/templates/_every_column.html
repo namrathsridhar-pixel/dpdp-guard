@@ -5,6 +5,7 @@
 <div class="card-h"><div><h2>Every column</h2>
 <p class="muted small">We look for known types of personal data, and show you everything we don't recognise.</p></div></div>
 <p class="ec-line"><b>{{ tt.line }}</b></p>
+{% for x in ev.not_listed %}<p class="small">{{ x }}.</p>{% endfor %}
 {% if tt.not_checked %}<p class="small">Nothing here says "no personal data" while {{ tt.not_checked }} column{{ 's' if tt.not_checked != 1 }} {{ 'are' if tt.not_checked != 1 else 'is' }} unanswered or unread.</p>{% endif %}
 {% if ev.questions %}<h3 class="small" style="margin:12px 0 6px">Questions for you</h3>
 {% if not ev.source_id %}<p class="xs muted">This was an external check: answers are kept only for your organisation's own saved databases.</p>{% endif %}

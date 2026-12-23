@@ -41,6 +41,8 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
         "protection": {**stricter_tiers(storage.policy_get(org_id)), **{t["key"]: "B" for t in own if t["sensitive"]}},
         "custom_types": own,
         "non_production": bool(settings.get("non_production")),
+        # what people already answered about tables and columns of this database: used again, never asked twice
+        "column_answers": storage.column_answers(src["id"], org_id) if (src or {}).get("id") else [],
     }
 
 

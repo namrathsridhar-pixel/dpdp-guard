@@ -49,7 +49,7 @@ def _pages():
     import yaml
 
     f = rulepack.ROOT / "legal" / "pages.yaml"
-    return yaml.safe_load(f.read_text()) if f.exists() else {"act": {}, "rules": {}}
+    return yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {"act": {}, "rules": {}}
 
 
 def _page(table: dict, n: int):
@@ -1150,6 +1150,7 @@ def every_column_view(report: dict) -> dict | None:
     order = {s: i for i, s in enumerate(STATE_SIGN)}
     return {
         "totals": inv.get("totals") or {},
+        "not_listed": inv.get("not_listed") or [],
         "questions": questions,
         "tables": [
             {
