@@ -38,8 +38,12 @@ purpose_connectors: ['के लिए', 'to deliver', 'to send', 'to process', 
                      'in order to', 'so that we can', 'for the purpose of', 'used for', 'use it to', 'use them to', 'we use', 'to fulfil', 'to fulfill']
 generic_purpose_words: ['purpose', 'purposes']
 
-notice_link: ['privacy', 'data protection', 'data-protection', 'personal data', 'गोपनीयता', 'निजता']
-notice_heading: ['privacy notice', 'privacy policy', 'data protection notice', 'how we use your data', 'how we use your personal data']
+notice_link: ['privacy', 'data protection', 'data-protection', 'personal data', 'data policy', 'data-policy', 'data notice', 'how we use your data',
+              'गोपनीयता', 'निजता', 'प्राइवेसी', 'प्रायव्हसी', 'डेटा संरक्षण', 'গোপনীয়তা', 'গোপনীয়তা', 'প্রাইভেসি', 'தனியுரிமை', 'பிரைவசி', 'గోప్యత', 'ప్రైవసీ',
+              'ಗೌಪ್ಯತ', 'ಗೌಪ್ಯತಾ', 'ಪ್ರೈವಸಿ', 'ગોપનીયતા', 'પ્રાઇવસી', 'പ്രൈവസി', 'സ്വകാര്യത', 'ਪਰਦੇਦਾਰੀ', 'ਗੋਪਨੀਯਤਾ', 'ਪ੍ਰਾਈਵੇਸੀ', 'ଗୋପନୀୟତା', 'رازداری', 'پرائیویسی']
+# A thing that is sold, not a notice: "privacy screen guard", "privacy glass"
+notice_not_link: '\bprivacy[- ](?:screen|glass|film|filter|curtains?|fence|blinds?|guard|tempered|shield|cover|settings|cent(?:er|re)|choices)\b'
+notice_heading: ['privacy notice', 'privacy policy', 'data policy', 'गोपनीयता', 'प्राइवेसी', 'தனியுரிமை', 'గోప్యత', 'ಗೌಪ್ಯತ', 'গোপনীয়তা', 'ગોપનીયતા', 'സ്വകാര്യത', 'ਗੋਪਨੀਯਤਾ', 'data protection notice', 'how we use your data', 'how we use your personal data']
 
 withdrawal: ['withdraw your consent', 'withdraw consent', 'withdrawal of consent', 'revoke your consent', 'सहमति वापस']
 withdrawal_generic: ['opt out', 'opt-out', 'unsubscribe']
@@ -77,6 +81,9 @@ contact_generic: ['contact us', 'get in touch', 'reach us']
 grievance: ['grievance redressal', 'grievance officer', 'raise a grievance', 'submit a grievance', 'grievance', 'शिकायत']
 grievance_generic: ['complaint', 'complaints', 'feedback']
 nomination: ['नामित कर सकते हैं', 'nominate another individual', 'nominate another person', 'nominate someone', 'nominate a person', 'nominate an individual', 'nominate one or more', 'right to nominate', 'right of nomination']
+# Whom to nominate for what: not "nominate a person for our Best Customer award"
+nomination_about: '\bright|\bdeath\b|\bdie\b|incapacit|\bbehalf\b|\bdata\b|\bprivacy\b|\bexercis|[^\x00-\x7f]'
+not_about_data: '\b(?:awards?|prizes?|contests?|competitions?|scholarships?|hall of fame|employee of the month)\b'
 nomination_generic: ['nominee', 'nomination']
 sharing: ['share your personal data', 'share your data', 'we share', 'partners', 'disclose your personal data', 'third parties', 'service providers', 'data processors', 'processors']
 retention_specific: ['\b\d+\s*(day|days|month|months|year|years)\b', 'until you withdraw', 'until your account is closed', 'as long as your account']
@@ -86,12 +93,12 @@ transfers: ['outside india', 'cross-border', 'cross border', 'transferred to', '
 children: ['children', 'child', 'under 18', 'under the age of 18', 'verifiable consent of the parent', 'parental consent', 'guardian']
 
 # Consent controls. Only exact or whole-phrase matches inside the banner are clicked.
-reject_labels: ['सभी अस्वीकार करें', 'अस्वीकार करें', 'ಎಲ್ಲವನ್ನೂ ತಿರಸ್ಕರಿಸಿ', 'ತಿರಸ್ಕರಿಸಿ', 'அனைத்தையும் நிராகரி', 'সব প্রত্যাখ্যান করুন', 'reject all', 'reject', 'decline', 'decline all', 'deny', 'deny all', 'necessary only', 'only necessary',
+reject_labels: ['तिरस्कार करें', 'नाकारा', 'సర్వం తిరస్కరించు', 'అన్నీ తిరస్కరించు', 'తిరస్కరించు', 'తిరస్కరించండి', 'நிராகரி', 'நிராகரிக்கவும்', 'প্রত্যাখ্যান', 'প্রত্যাখ্যান করুন', 'નકારો', 'બધા નકારો', 'ਰੱਦ ਕਰੋ', 'നിരസിക്കുക', 'എല്ലാം നിരസിക്കുക', 'ପ୍ରତ୍ୟାଖ୍ୟାନ କରନ୍ତୁ', 'मना करें', 'सभी अस्वीकार करें', 'अस्वीकार करें', 'ಎಲ್ಲವನ್ನೂ ತಿರಸ್ಕರಿಸಿ', 'ತಿರಸ್ಕರಿಸಿ', 'அனைத்தையும் நிராகரி', 'সব প্রত্যাখ্যান করুন', 'reject all', 'reject', 'decline', 'decline all', 'deny', 'deny all', 'necessary only', 'only necessary',
                 'allow necessary only', 'accept necessary only', 'allow only necessary', 'accept only necessary', 'necessary cookies only',
                 'only necessary cookies', 'use necessary cookies only', 'strictly necessary only', 'accept essential only', 'essential cookies only',
                 'reject all cookies', 'reject optional cookies', 'decline optional cookies', 'reject additional cookies', 'continue without accepting',
                 'essential only', 'only essential', 'reject non-essential', 'refuse', 'refuse all', 'अस्वीकार']
-accept_labels: ['सभी स्वीकार करें', 'ಎಲ್ಲವನ್ನೂ ಒಪ್ಪಿಕೊಳ್ಳಿ', 'அனைத்தையும் ஏற்கவும்', 'accept all', 'accept', 'agree', 'i agree', 'allow all', 'accept cookies', 'स्वीकार']
+accept_labels: ['स्वीकार करें', 'स्वीकारा', 'అన్నీ అంగీకరించు', 'అంగీకరించు', 'అంగీకరిస్తున్నాను', 'ஏற்கவும்', 'ஏற்றுக்கொள்', 'গ্রহণ করুন', 'সব গ্রহণ করুন', 'સ્વીકારો', 'બધા સ્વીકારો', 'ਸਵੀਕਾਰ ਕਰੋ', 'സ്വീകരിക്കുക', 'എല്ലാം സ്വീകരിക്കുക', 'ଗ୍ରହଣ କରନ୍ତୁ', 'ಒಪ್ಪಿಕೊಳ್ಳಿ', 'accept all cookies', 'allow cookies', 'allow all cookies', 'got it', 'सभी स्वीकार करें', 'ಎಲ್ಲವನ್ನೂ ಒಪ್ಪಿಕೊಳ್ಳಿ', 'அனைத்தையும் ஏற்கவும்', 'accept all', 'accept', 'agree', 'i agree', 'allow all', 'accept cookies', 'स्वीकार']
 preference_labels: ['manage preferences', 'preferences', 'cookie settings', 'settings', 'manage', 'customise', 'customize', 'manage cookies', 'options', 'प्राथमिकता']
 save_labels: ['save preferences', 'save', 'save my choices', 'confirm my choices', 'save settings', 'confirm']
 necessary_words: ['necessary', 'essential', 'strictly', 'required']
@@ -203,6 +210,15 @@ notice_language:
   other_actor: ['\b(?:we|they|vendors?|suppliers?|staff|employees?|partners?|providers?|processors?|authorities|third parties|affiliates|teams?)\b(?!.*\b(?:on|at|upon) (?:your )?request\b)[^.]{0,30}$']
   person_asks: ['\b(?:asks?|request|require|right|entitled|want|instruct)\b']
   # names of things that hold a word such as "name" or "address"
+  # A page that stands in for a notice
+  empty_page: ['\bpage (?:was |could |can)?(?:not|n''t) (?:be )?found\b', '\b(?:page|url) (?:does not|doesn''t|no longer) exists?\b', '\b(?:error|status) 404\b', '^404\b', '\bunder construction\b', '\bcoming soon\b',
+               '\blorem ipsum\b', '\bcontent (?:goes|will be added) here\b']
+  cookie_line: ['\b(?:use|uses|using|store|set)\b[^.]{0,30}\bcookies?\b', '\bcookies?\b[^.]{0,40}\b(?:use|used|improve|experience)\b']
+  asks_reader: ['\s*(?:please )?(?:enter|type|fill|submit|provide|leave|share|give us|sign up|subscribe|register|log ?in)\b']
+  # A right or a contact for people outside India only
+  somewhere_else: ['\bif you (?:live|are|reside|are located|are based|are a resident)\b[^.,]{0,40}\b(?:european|eea|eu|uk|united kingdom|california\w*|gdpr|ccpa|brazil|switzerland|usa|united states)\b',
+                   '\b(?:eu|eea|uk|european|californian?|us|swiss|brazilian)\b (?:residents?|users?|citizens?|visitors?|customers?|data subjects?)\b', '\bresidents? of (?:the )?(?:european|eea|eu|uk|united kingdom|california|usa|united states)\b']
+  not_in_india: ['\b(?:not|n''t)\b[^.]{0,30}\bindia\w*\b']
   not_personal_data: ['\b(?:domain|brand|company|product|file|business|branch|trade|host|app|site|package|model|event) names?\b',
     '\be-?mail (?:provider|client|server|service|template|software|system)s?\b', '\bpan[- ]india\b', '\b(?:under|above|over|below|of) the age of \w+\b', '\b(?:web|url) address(?:es)?\b']
   data: ['\bpersonal (?:data|information|details)\b', '\byour (?:[\w,/&’''-]+ ){0,8}?(?:information|data|details|name|e-?mail|phone|mobile|numbers?|address|photo\w*|location|age|gender|documents?)\b',
