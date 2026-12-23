@@ -370,3 +370,51 @@ def test_no_value_is_kept(sectors):
 def test_the_lookalike_lists_are_large_enough():
     assert all(len(LOOKALIKE[k]) >= 50 for k in TYPES)
     assert random.Random(1)  # made-up data only: no fixture reads a real value
+
+
+# ---------------------------------------------------------------- the fixes after the fresh cases, each with look-alikes
+@pytest.mark.parametrize(
+    "label,kind",
+    [
+        ("Are you currently receiving treatment for depression or anxiety?", "MENTAL_HEALTH"),
+        ("Have you ever been diagnosed with bipolar disorder or schizophrenia", "MENTAL_HEALTH"),
+        ("Do you want depression-era recipes?", None),
+        ("Anxiety relief tea flavour", None),
+        ("Due date of your baby", "PREGNANCY"),
+        ("Is your baby due for vaccination?", None),
+        ("When is your baby's next vaccination due date?", None),
+        ("Your expected delivery date for this order", None),
+    ],
+)
+def test_questions_put_to_the_person(label, kind):
+    assert asks_for("", "", label, NAMES) == kind
+
+
+@pytest.mark.parametrize(
+    "name,kind",
+    [
+        ("religious_holiday_calendar", None),
+        ("religiousFestivalsList", None),
+        ("employee_religion", "RELIGION"),
+        ("forecastSalaryBudget", None),
+        ("salary_budget_2027", None),
+        ("monthly_salary", "INCOME"),
+        ("maternity_pad_sku", None),
+        ("prenatalVitaminSku", None),
+        ("is_pregnant", "PREGNANCY"),
+        ("gravida_count", "PREGNANCY"),
+        ("gravity", None),
+        ("income_bracket", "INCOME"),
+        ("tax_bracket", None),
+    ],
+)
+def test_names_after_the_fresh_cases(name, kind):
+    assert NAMES.classify(name) == kind
+
+
+@pytest.mark.parametrize(
+    "column,kind",
+    [("gross_monthly_pay", "INCOME"), ("net_monthly_pay", "INCOME"), ("pay_monthly", None), ("monthly_payment", None)],
+)
+def test_monthly_pay_in_a_table_about_people(column, kind):
+    assert NAMES.classify(column) == kind

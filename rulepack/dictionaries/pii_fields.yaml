@@ -35,12 +35,13 @@ categories:
   INCOME:    {sensitive: false, review: true, label: Income or salary, terms: [salary, salaries, monthly_salary, annual_salary,
     gross_salary, net_salary, basic_salary, salary_amount, ctc, annual_ctc, current_ctc, expected_ctc, take_home, take_home_pay,
     net_pay, gross_pay, basic_pay, annual_income, monthly_income, household_income, family_income, income_proof, income_certificate,
-    stipend, pension_amount, payslip, pay_slip, salary_slip, net_worth, vetan, masik_aay, varshik_aay, mazdoori]}
+    stipend, pension_amount, payslip, pay_slip, salary_slip, net_worth, vetan, masik_aay, varshik_aay, mazdoori, income_bracket,
+    income_group, income_level, income_band, income_slab]}
   PREGNANCY: {sensitive: false, review: true, label: Pregnancy or maternity, terms: [pregnancy, pregnant, is_pregnant,
     pregnancy_status, pregnancy_trimester, gestation, gestational_age, gestation_weeks, lmp_date, last_menstrual_period,
     menstrual, menstrual_cycle, antenatal, antenatal_visit, anc_visit, anc_registration, prenatal, postnatal, maternity_leave,
     maternity_benefit, miscarriage, abortion, ivf, ivf_cycle, garbh, garbhavastha, garbhvati, prasav, prasav_tithi,
-    lactating_mother, breastfeeding, caesarean, c_section]}
+    lactating_mother, breastfeeding, caesarean, c_section, gravida, primigravida, multigravida]}
   MENTAL_HEALTH: {sensitive: false, review: true, label: Mental health, terms: [mental_health, mental_illness, mental_disorder,
     mental_health_status, psychiatric, psychiatry, psychiatrist, depression_score, depression_screening, clinical_depression,
     depressive_disorder, anxiety_score, anxiety_level, anxiety_disorder, phq9, phq_9, gad7, gad_7, suicidal, suicidal_ideation,
@@ -54,8 +55,10 @@ ignore: [pan_zoom, panel, pandas, company, expand, span, japan, timespan, page, 
 # "good faith", a weather depression. They cancel the whole name.
 ignore_runs: [good_faith, bad_faith, salary_structure, salary_component, salary_head, salary_range, pay_range, income_statement,
   income_account, income_ledger, operating_income, other_income, income_tax_rate, income_tax_section, income_tax_slab,
-  tropical_depression, soil_fertility]
+  tropical_depression, soil_fertility, religious_holiday, religious_holidays, religious_festival, religious_festivals,
+  salary_budget, salary_forecast, payroll_budget]
 # Identifier parts that indicate UI/config/infra rather than personal data (e.g. MOBILE_BREAKPOINT, SIDEBAR_COOKIE_MAX_AGE)
 ignore_parts: [breakpoint, sidebar, width, height, layout, view, open, icon, button, style, css, label, placeholder, i18n,
   regex, pattern, validator, error, errors, msg, template, expire, hours, enabled, link, from, server, smtp, host, port, field, input,
-  form, column, schema, test, mock, fixture, max, min, length, header, bearer, request, oauth2, change, reset, new, verify, form]
+  form, column, schema, test, mock, fixture, max, min, length, header, bearer, request, oauth2, change, reset, new, verify, form,
+  sku]

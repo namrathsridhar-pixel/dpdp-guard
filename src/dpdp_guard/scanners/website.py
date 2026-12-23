@@ -412,13 +412,45 @@ CLICK_BUTTON_JS = r"""(label) => {
 _LABEL_FILLER = {"do", "you", "are", "is", "have", "a", "an", "the", "of", "to", "or", "and", "any", "your", "belong"}
 
 
+_CARE_WORDS = {
+    "treatment",
+    "treated",
+    "diagnosed",
+    "diagnosis",
+    "suffer",
+    "suffering",
+    "history",
+    "medication",
+    "therapy",
+}
+_VACCINE = {"vaccination", "vaccine", "vaccines", "immunisation", "immunization", "dose"}
+_ASKED_CONDITION = {
+    "depression",
+    "anxiety",
+    "bipolar",
+    "schizophrenia",
+    "ptsd",
+    "ocd",
+    "adhd",
+    "psychiatric",
+    "psychiatrist",
+}
+
+
 def asks_for(name: str, auto: str, label: str, names) -> str | None:
     """The type a form field asks for: its autocomplete token, name or the start of its label (datatypes.field_type),
-    then any run of up to three words later in a long label ("Do you belong to a Scheduled Caste ...?")."""
+    then any run of up to three words later in a long label ("Do you belong to a Scheduled Caste ...?"), then a
+    question put to the person that names a condition or a baby that is due."""
     found = datatypes.field_type(name, auto, label, names)
     if found or not label:
         return found
     raw = split_ident(re.sub(r"[^A-Za-z0-9]+", "_", label[:120]))
+    said = set(raw)
+    if {"you", "your"} & said and not names.ignore_parts.intersection(raw):
+        if _ASKED_CONDITION & said and (_CARE_WORDS & said or {"psychiatric", "psychiatrist"} & said):
+            return "MENTAL_HEALTH"  # "Are you receiving treatment for depression?", not "depression-era recipes"
+        if {"pregnant", "expecting"} & said or ({"due", "date", "baby"} <= said and not _VACCINE & said):
+            return "PREGNANCY"  # "Due date of your baby", not "Is your baby due for a vaccination?"
     words = [w for w in raw if w not in _LABEL_FILLER]
     if len(raw) <= 5 or names.ignore_parts.intersection(words):
         return None  # a short label was read whole; "max salary" or a button stays what it is
