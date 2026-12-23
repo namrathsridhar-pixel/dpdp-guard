@@ -1180,40 +1180,65 @@ def iter_files(root: Path, skipped: list | None = None):
 
 def run_gitleaks(root: Path, timeout_s: float = 300):
     """Run Gitleaks with --redact if it is installed; None when it is not or it fails. TimeoutError when it does not
-    finish within its share of the scan time: secrets are then Not checked, never passed."""
+    finish within its share of the scan time: secrets are then Not checked, never passed.
+
+    The repository under test does not decide what is looked for. Its own .gitleaks.toml and "gitleaks:allow" comments
+    are read afterwards: what they would have hidden comes back with "excused", and a person decides."""
     if not shutil.which("gitleaks"):
         return None
-    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
-        out = tf.name
+    end = time.monotonic() + timeout_s
+    leaks = _gitleaks(root, None, timeout_s)
+    own = root / ".gitleaks.toml"
+    if not leaks:
+        return leaks
+    kept = None
+    if own.is_file():
+        try:
+            left = _gitleaks(root, own, max(1.0, end - time.monotonic()))
+            kept = None if left is None else {(x.get("File"), x.get("StartLine")) for x in left}
+        except TimeoutError:
+            pass  # without this answer every find counts, which is the stricter way
+    for x in leaks:
+        if kept is not None and (x.get("File"), x.get("StartLine")) not in kept:
+            x["excused"] = "the file .gitleaks.toml of this repository leaves it out"
+        elif "gitleaks:allow" in _line_of(root / _rel(root, x.get("File", "")), x.get("StartLine")):
+            x["excused"] = "a comment in the line (gitleaks:allow) asks to leave it out"
+    return leaks
+
+
+def _line_of(file: Path, n) -> str:
     try:
-        res = subprocess.run(
-            [
-                "gitleaks",
-                "detect",
-                "--no-git",
-                "--no-banner",
-                "--redact",
-                "--exit-code",
-                "0",
-                "-s",
-                str(root),
-                "-r",
-                out,
-                "-f",
-                "json",
-            ],
-            capture_output=True,
-            timeout=timeout_s,
-        )
-        if res.returncode != 0:  # with --exit-code 0, any non-zero exit means the tool itself failed
+        return file.read_text(encoding="utf-8", errors="ignore").splitlines()[int(n or 1) - 1]
+    except (OSError, IndexError, ValueError):
+        return ""
+
+
+def _gitleaks(root: Path, config: Path | None, timeout_s: float):
+    """One run over the files. config: rules of the repository, else the standard rules of Gitleaks."""
+    with tempfile.TemporaryDirectory(prefix="dpdp-gitleaks-") as tmp:
+        out, rules = Path(tmp) / "out.json", config or Path(tmp) / "standard.toml"
+        if config is None:
+            rules.write_text("[extend]\nuseDefault = true\n", encoding="utf-8")
+        cmd = [
+            "gitleaks",
+            "detect",
+            "--no-git",
+            "--no-banner",
+            "--redact",
+            "--exit-code",
+            "0",
+            "--ignore-gitleaks-allow",
+        ]
+        cmd += ["-s", str(root), "-c", str(rules), "-i", tmp, "-r", str(out), "-f", "json"]
+        try:
+            res = subprocess.run(cmd, capture_output=True, timeout=timeout_s)
+            if res.returncode != 0:  # with --exit-code 0, any non-zero exit means the tool itself failed
+                return None
+            return json.loads(out.read_text(encoding="utf-8") or "[]")
+        except subprocess.TimeoutExpired:
+            raise TimeoutError from None
+        except Exception:
             return None
-        return json.loads(Path(out).read_text(encoding="utf-8") or "[]")
-    except subprocess.TimeoutExpired:
-        raise TimeoutError from None
-    except Exception:
-        return None
-    finally:
-        Path(out).unlink(missing_ok=True)
 
 
 def _rel(root, f) -> str:
@@ -2296,7 +2321,8 @@ def _history_gitleaks(root: Path, n: int, timeout_s: float):
         out = tf.name
     try:
         res = subprocess.run(
-            ["gitleaks", "detect", "--no-banner", "--redact", "--exit-code", "0", "-s", str(root)]
+            ["gitleaks", "detect", "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow"]
+            + ["-s", str(root)]
             + ["--log-opts", f"--max-count={n} HEAD", "-r", out, "-f", "json"],
             capture_output=True,
             timeout=timeout_s,
@@ -2690,12 +2716,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 continue
             sample = is_sample(where)
             label = "example key" if sample else "secret redacted"  # docs and mocks carry sample keys
-            add(
-                "CODE-SEC-003",
-                {"file": _location(where), "line": l.get("StartLine"), "snippet": f"[{label}] ({l.get('RuleID')})"},
-                sample=sample,
-                doc=is_doc(where),
-            )
+            e = {"file": _location(where), "line": l.get("StartLine"), "snippet": f"[{label}] ({l.get('RuleID')})"}
+            if why_not := l.get("excused"):  # perhaps judged by a developer, perhaps hidden: a person decides
+                e["snippet"] += f": {why_not}"
+                e["reason"] = "Somebody marked this as no secret. Please check that it is none, or that it was changed."
+            add("CODE-SEC-003", e, confidence="Possible" if why_not else None, sample=sample, doc=is_doc(where))
 
     history = old.result() if old is not None else {"state": "absent", "said": "", "found": []}
     for h in history["found"]:

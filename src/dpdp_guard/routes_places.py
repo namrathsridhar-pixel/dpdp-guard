@@ -161,7 +161,7 @@ def judge(p: dict, d: dict, engine) -> tuple[str, str]:
 
 def _csv(rows: list[list[str]], name: str) -> Response:
     out = io.StringIO()
-    csv.writer(out).writerows([record._cell(v) for v in line] for line in rows)
+    csv.writer(out).writerows([record.cell(v) for v in line] for line in rows)
     return Response(
         "\ufeff" + out.getvalue(),
         media_type="text/csv; charset=utf-8",
