@@ -260,7 +260,8 @@ def value_facts(values: list) -> dict:
 
 
 def _words(name: str) -> list[str]:
-    return split_ident(re.sub(r"[^\w]+", "_", name or "")) or [name or ""]
+    """Words of a name. Vowel signs of Indian scripts are marks, not letters: they must not split a word (मरीज़)."""
+    return split_ident(re.sub(r"[^\w\u0900-\u0DFF]+", "_", name or "")) or [name or ""]
 
 
 def _sing(word: str) -> str:
@@ -340,7 +341,11 @@ def account(
                 and any(x in ty.upper() for x in ("CHAR", "TEXT", "STRING"))
             )
             if strong or nameish or json_person or noun:
-                (roles if set(cw) & ROLE_WORDS and (len(cw) > 1 or thing) else anchors).append(c)
+                # "contact_person" of a supplier mentions someone; "head_of_family" of a ration card is the person
+                role = set(cw) & ROLE_WORDS and (len(cw) > 1 or thing)
+                if role and not thing and set(cw) & (PERSON_WORDS - ROLE_WORDS - {"contact"}):
+                    role = False
+                (roles if role else anchors).append(c)
         if thing and anchors:
             roles, anchors = roles + anchors, []
         answer = by_table.get(tname(key))
@@ -422,7 +427,11 @@ def account(
             elif c in i["roles"]:
                 state = STATE_LIKELY
                 reason = (
-                    "names the person who changed the row (never followed as a link)"
+                    (
+                        "names the person who changed the row (never followed as a link)"
+                        if re.search(r"by$", c, re.I)
+                        else "names the person who owns or wrote this row (not followed as a link)"
+                    )
                     if _EDITOR.search(c)
                     else "names a person in a table about something else"
                 )
