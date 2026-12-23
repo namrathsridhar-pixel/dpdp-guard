@@ -2123,13 +2123,13 @@ class _Eval:
 
     def _needs_scripts(self, rid):
         exp = "The privacy notice can be read without scripts"
-        docs = [n for n in self.notices() if n["kind"] == "linked" and len(n.get("text") or "") >= 400]
+        docs = [n for n in self.notices() if n["kind"] == "linked" and len(n.get("text") or "") >= 100]
         unread = 0
         for n in docs:
             k, full = n.get("scriptless_chars"), len(n["text"])
             if k is None:
                 unread += 1
-            elif k < max(200, full // 4):
+            elif k < max(min(200, full // 2), full // 4):  # most of it, or for a short notice half of it
                 self.add(
                     rid,
                     "Needs Review",

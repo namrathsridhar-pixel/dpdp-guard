@@ -58,6 +58,11 @@ PRIVATE = {
     *("AADHAAR", "PAN", "PASSPORT", "VOTER_ID", "DRIVING_LICENSE", "GOV_ID", "BANK", "CARD", "UPI", "HEALTH"),
     *("BIOMETRIC", "CREDENTIAL", "DOB", "CASTE", "RELIGION", "INCOME", "PREGNANCY", "MENTAL_HEALTH"),
 }
+# In a message, these whole names say what treatment a person gets (never parts: "product_condition" is not health)
+_HEALTH_IN_MESSAGE = {
+    *("condition", "medicine", "medicine_name", "medicines", "medication", "medications", "drug_name", "symptoms"),
+    *("treatment", "therapy", "dosage", "test_name", "lab_test", "report_result"),
+}
 _ASKED_CODE = re.compile(r"otp|one_?time|code|pin\b", re.I)  # the code the person asked for is the message itself
 _TEMPLATE_NAME = re.compile(r"^\s*(?:export\s+)?(?:const\s+|let\s+|var\s+|final\s+|static\s+)*([A-Za-z_]\w*)\s*[:=]")
 
@@ -76,7 +81,7 @@ def _private(text: str, classify) -> tuple[list, list, bool]:
         name = next(g for g in m.groups()[:5] if g)
         named = True
         last = name.split(".")[-1]
-        kind = classify(last)
+        kind = classify(last) or ("HEALTH" if last.lower() in _HEALTH_IN_MESSAGE else None)
         if kind not in PRIVATE or MASKED.search(m.group(0)) or (kind == "CREDENTIAL" and _ASKED_CODE.search(last)):
             continue
         kinds.append(kind)
@@ -96,7 +101,7 @@ def templates(rel: str, lines: list[str], suffix: str, is_code: bool, classify) 
     if _NOT_A_MESSAGE_PATH & set(words):
         return out
     channel = _channel(words)
-    if channel and (suffix in TEMPLATE_EXT or suffix in (".txt", ".html", ".htm", ".json", ".md")):
+    if channel and (suffix in TEMPLATE_EXT or suffix in (".txt", ".html", ".htm", ".json", ".md", ".yml", ".yaml")):
         text = "\n".join(lines)
         kinds, names, numbered = _private(text, classify)
         first = next((i for i, ln in enumerate(lines, 1) if PLACEHOLDER.search(ln)), 1)

@@ -168,3 +168,14 @@ def test_never_failed_never_passed(proposed):
 def test_off_without_the_proposed_ids():
     o = form(obs(), age={"asked": True, "required": False, "how": "age"})
     assert not set(PROPOSED) & set(wr.evaluate(o)["rules"])
+
+
+@pytest.mark.parametrize(
+    "full,chars,want",
+    [(300, 0, "Needs Review"), (150, 100, "Not Tested"), (90, 0, "Not Tested"), (300, 180, "Not Tested")],
+)
+def test_short_notices(proposed, full, chars, want):
+    o = obs()
+    o["notice_docs"][0]["text"] = ("We collect your name to deliver orders. " * 20)[:full]
+    o["notice_docs"][0]["scriptless_chars"] = chars
+    assert rule(o, "WEB-NOT-015")[0] == want

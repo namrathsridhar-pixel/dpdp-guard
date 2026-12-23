@@ -213,3 +213,21 @@ def test_never_failed_never_passed_and_off_without_the_ids(tmp_path, proposed, m
         monkeypatch.delitem(rulepack.load()["rules"], rid)
     r3, _ = run(tmp_path / "off", {**TEMPLATES, "infra/main.tf": MAIN_TF, **JS})
     assert not any(hits(r3, rid) for rid in PROPOSED) and not set(PROPOSED) & set(r3["unproven"])
+
+
+# ---------------------------------------------------------------- look-alikes for each fix made after the fresh cases
+@pytest.mark.parametrize(
+    "files,want",
+    [
+        ({"templates/push/dose.hbs": "Time for your {{ medication }}"}, True),
+        ({"templates/sms/listing.txt": "Your phone in {{ product_condition }} condition is listed"}, False),
+        ({"templates/email/terms.html": "Read the {{ conditions_url }} before you buy"}, False),
+        ({"config/sms_templates.yml": 'kyc: "PAN {pan_number} verified"\n'}, True),
+        ({"config/notifications.yaml": 'shipped: "Order {order_id} shipped to {city}"\n'}, False),
+        ({"locales/en/sms.yml": 'ask_pan: "Enter your {pan_number}"\n'}, False),
+        ({"config/sms.yml": 'otp: "{otp} is your code"\n'}, False),
+    ],
+)
+def test_template_lookalikes(tmp_path, proposed, files, want):
+    r, _ = run(tmp_path, files)
+    assert bool(hits(r, "CODE-SEC-010")) is want, [e["snippet"] for e in hits(r, "CODE-SEC-010")]
