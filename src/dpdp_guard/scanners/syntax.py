@@ -254,6 +254,11 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     }
                 )
             continue
+        if node.type == "decorator" and lang in ("typescript", "tsx", "javascript"):
+            route = _decorator_route(src, node, fn_facts)
+            if route:
+                out["routes"].append({"line": line, **route})
+            continue
         if node.type not in CALLS:
             continue
         callee = re.sub(r"^(window|globalThis|self|this)\.", "", _callee(src, node))
@@ -1072,7 +1077,8 @@ ID_NAME = re.compile(r"^(id|pk|uuid|guid|_id|[a-z]\w*_(id|pk|uuid|no)|[a-z]\w*(I
 # The signed-in person bound to a name: user=Depends(get_current_user), me = req.user, @AuthenticationPrincipal User me
 _BOUND_USER = re.compile(
     r"\b(\w+)\s*(?::\s*[\w\[\]., ]+)?\s*=\s*(?:await\s+)?(?:Depends\(\s*)?(?:" + PERSON_REF.pattern + r")|"
-    r"(?:AuthenticationPrincipal|CurrentUser)\s+\w+\s+(\w+)|\bPrincipal\s+(\w+)",
+    r"(?:AuthenticationPrincipal|CurrentUser)\s+\w+\s+(\w+)|\bPrincipal\s+(\w+)|"
+    r"\b(\w+)\s*(?::\s*[\w\[\]., ]+)?\s*=\s*(?:Depends|Security)\(\s*(?:get_)?current_\w+",
     re.I,
 )
 # Object permission or a role: whoever may open any record has been decided elsewhere, on purpose
@@ -1138,12 +1144,60 @@ def split_ident(tok: str) -> list[str]:
     return [p for p in s.lower().split("_") if p]
 
 
+SQL_CALLS = {"execute", "query", "raw", "Query", "QueryRow", "QueryRowContext", "QueryContext", "queryForObject", "one"}
+# Who did it, in a log line: the signed-in person, or a name such as requested_by, actor or operator
+_ACTOR = re.compile(
+    r"\b\w*_by\b|\b\w*By\b|\bactor\b|\boperator\b|\brequester\b|\binitiator\b|\buser(name|_?id)?\b", re.I
+)
+_CHECKS = re.compile(r"\bif\b|\?|&&|\bfilter\b|\breturn\b|\bunless\b|\bwhen\b")
+
+
+_DECORATOR_VERB = {"Get", "Post", "Put", "Patch", "Delete", "All", "Head", "Options"}
+
+
+def _decorator_route(src: bytes, node, fn_facts: dict) -> dict | None:
+    """@Get(':id') before a method (NestJS and similar), with the @Controller('tickets') prefix of its class."""
+    call = next((c for c in node.named_children if c.type == "call_expression"), None)
+    fn = call.child_by_field_name("function") if call is not None else None
+    verb = _text(src, fn) if fn is not None else ""
+    if verb not in _DECORATOR_VERB:
+        return None
+    method = node.next_named_sibling
+    while method is not None and method.type == "decorator":
+        method = method.next_named_sibling
+    if method is None or method.type != "method_definition":
+        return None
+    own = _first_string(src, call.child_by_field_name("arguments")) or ""
+    prefix, cls = "", method.parent
+    while cls is not None and cls.type not in ("class_declaration", "class"):
+        cls = cls.parent
+    holders = [cls, cls.parent] if cls is not None else []
+    for h in holders:
+        for d in h.named_children if h is not None else []:
+            c = (
+                next((x for x in d.named_children if x.type == "call_expression"), None)
+                if d.type == "decorator"
+                else None
+            )
+            if c is not None and _text(src, c.child_by_field_name("function")) == "Controller":
+                prefix = _first_string(src, c.child_by_field_name("arguments")) or ""
+    path = "/" + "/".join(x.strip("/") for x in (prefix, own) if x.strip("/"))
+    name = method.child_by_field_name("name")
+    return {
+        "text": f"{verb.upper()} {path} {_text(src, name) if name is not None else ''}",
+        "method": verb.upper(),
+        "path": path,
+        "handler": fn_facts.get(method.id),
+    }
+
+
 def _ids(args: str, classify) -> set:
     """Names in a call's arguments that hold a record's number: order_id, pk, req.params.id; never a personal type."""
     out = set()
     for t in _TOKEN.findall(args):
         last = t.split(".")[-1]
-        if ID_NAME.match(last) and not classify(last):
+        numbered = re.search(r"(id|pk|uuid|Id|Pk|Uuid)$", last)
+        if ID_NAME.match(last) and (numbered or not classify(last)):  # phone_no is a phone; payslip_id is a number
             out.add(last.lower())
     return out
 
@@ -1160,7 +1214,8 @@ def more_facts(head: str, body: str, code: str, classify) -> dict:
         callee, args = m.group(1), m.group(2)
         last = callee.split(".")[-1]
         ids = _ids(args, classify)
-        if LOOKUP_NAME.match(last) or (last in ("execute", "query", "raw") and "select" in args.lower()):
+        sql = last in SQL_CALLS and (re.search(r"\bSELECT\b", args, re.I) or re.search(r"\bSELECT\b", body, re.I))
+        if LOOKUP_NAME.match(last) or sql:
             if ids or mine.search(args):
                 words = [w for x in [callee, *_TOKEN.findall(args)[:1]] for w in split_ident(x.replace(".", "_"))]
                 lookups.append({"ids": sorted(ids), "owned": bool(mine.search(args)), "nouns": sorted(set(words))[:8]})
@@ -1170,14 +1225,19 @@ def more_facts(head: str, body: str, code: str, classify) -> dict:
     words = {w for t in _TOKEN.findall(whole) for x in t.split(".") for w in split_ident(x)}
     nouns = sorted(w for w in words if RECORD_NOUN.match(w) or _PERSON_NOUN.match(w))[:8]
     lines = body.splitlines()
-    sends, saves, calls = [], [], []
+    sends, saves, calls, checks = [], [], [], []
     for i, ln in enumerate(lines):
         if (SEND.search(ln) or SESSION_LINK.search(ln)) and not NOT_A_MESSAGE.search(ln):
             sends.append(i)
         if CONSENT_SAVE.search(ln):
             saves.append(i)
-        calls += [(n, i) for n in re.findall(r"\b([A-Za-z_]\w*)\s*\(", _STRING_TEXT.sub('""', ln))]
-    logged = bool(AUDIT_CALL.search(code)) or any(LOG_CALL.search(ln) and mine.search(ln) for ln in lines)
+        for dotted in re.findall(r"\b([A-Za-z_][\w.]*)\s*\(", _STRING_TEXT.sub('""', ln)):
+            calls += [(n, i) for n in {dotted.split(".")[0], dotted.split(".")[-1]}]  # task.delay(), send()
+        if CONSENT_WORD.search(ln) and _CHECKS.search(ln) and not CONSENT_SAVE.search(ln):
+            checks.append(i)
+    logged = bool(AUDIT_CALL.search(code)) or any(
+        LOG_CALL.search(ln) and (mine.search(ln) or _ACTOR.search(_STRING_TEXT.sub('""', ln))) for ln in lines
+    )
     return {
         "lookups": lookups[:8],
         "passes": sorted(passes)[:8],
@@ -1189,6 +1249,7 @@ def more_facts(head: str, body: str, code: str, classify) -> dict:
         "logged": logged or bool(re.search(r"@\w*(audit|access_?log)\w*", head, re.I)),
         "sends": sends[:8],
         "consent_saves": saves[:8],
+        "consent_checks": checks[:8],
         "consent_said": bool(CONSENT_WORD.search(body)),
         "calls": calls[:60],
         "not_a_message": bool(NOT_A_MESSAGE.search(head.split("(")[0])),

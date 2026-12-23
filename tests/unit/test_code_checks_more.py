@@ -399,3 +399,171 @@ def test_without_the_proposed_ids_nothing_is_said(tmp_path):
     r, out = run(tmp_path, {"app.py": FLASK})
     assert not any(hits(r, rid) for rid in PROPOSED)
     assert not set(PROPOSED) & set(r.get("unproven", {}))
+
+
+# ---------------------------------------------------------------- look-alikes for each fix made after the fresh cases
+LOOKALIKES = {
+    # a task started with .delay() counts as the message it sends
+    "task-after-consent": (
+        {
+            "tasks.py": '@shared_task\ndef send_offer_sms(uid):\n    sms.send(User.objects.get(id=uid).phone, "Offers")\n',
+            "views.py": 'def join(request):\n    u = User.objects.create(phone=request.POST["phone"])\n    Consent.objects.create(user=u, purpose="offers")\n    send_offer_sms.delay(u.id)\n',
+        },
+        "CODE-CON-003",
+        "quiet",
+        "join",
+    ),
+    "non-sending-task-first": (
+        {
+            "tasks.py": "@shared_task\ndef rebuild_index(uid):\n    search.reindex(uid)\n",
+            "views.py": 'def join2(request):\n    u = User.objects.create(phone=request.POST["phone"])\n    rebuild_index.delay(u.id)\n    Consent.objects.create(user=u, purpose="offers")\n',
+        },
+        "CODE-CON-003",
+        "quiet",
+        "join2",
+    ),
+    # a number in a name that also names a type is still a record's number; a phone number is not
+    "lookup-by-phone": (
+        {
+            "a.py": '@app.get("/by-phone/<phone_no>")\ndef by_phone(phone_no):\n    u = User.query.filter_by(phone_no=phone_no).first()\n    return {"email": u.email}\n'
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "by_phone",
+    ),
+    "salary-slip-number": (
+        {
+            "a.py": '@app.get("/salary-slips/<salary_slip_id>")\ndef slip(salary_slip_id):\n    s = SalarySlip.query.get(salary_slip_id)\n    return {"net": s.net_pay}\n'
+        },
+        "CODE-SEC-008",
+        "hit",
+        "slip",
+    ),
+    # SQL written as text
+    "sql-owned": (
+        {
+            "a.js": "app.get('/statements/:id', auth, async (req, res) => {\n  const st = await db.query('SELECT * FROM statements WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);\n  res.json({ account: st.rows[0].account_number });\n});\n"
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "/statements/:id",
+    ),
+    "sql-update-counter": (
+        {
+            "a.js": "app.post('/articles/:id/hit', async (req, res) => {\n  await db.query('UPDATE articles SET hits = hits + 1 WHERE id = $1', [req.params.id]);\n  res.json({ ok: true });\n});\n"
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "/articles/:id/hit",
+    ),
+    # a dependency named current_* is the signed-in person; get_db is not
+    "depends-db-only": (
+        {
+            "a.py": '@app.get("/claims/{claim_id}")\ndef claim(claim_id: int, db=Depends(get_db)):\n    c = db.get(Claim, claim_id)\n    return {"diagnosis": c.diagnosis}\n'
+        },
+        "CODE-SEC-008",
+        "hit",
+        "claim",
+    ),
+    "depends-current-member": (
+        {
+            "a.py": '@app.get("/cards/{card_id}")\ndef card(card_id: int, member=Depends(current_member), db=Depends(get_db)):\n    c = db.query(Card).filter(Card.id == card_id, Card.member_id == member.id).first()\n    return {"name": c.holder_name}\n'
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "card",
+    ),
+    # places alone are not about a person; a name with a place is
+    "names-and-cities": (
+        {
+            "a.py": "import csv\n\n\ndef write_members(out):\n    w = csv.writer(out)\n    for m in Member.query.all():\n        w.writerow([m.full_name, m.city])\n"
+        },
+        "CODE-SEC-009",
+        "hit",
+        "write_members",
+    ),
+    "pincode-counts": (
+        {
+            "a.py": "import csv\n\n\ndef write_pin_counts(out, counts):\n    w = csv.writer(out)\n    for pincode, n in counts.items():\n        w.writerow([pincode, n])\n"
+        },
+        "CODE-SEC-009",
+        "quiet",
+        "write_pin_counts",
+    ),
+    # a log line must say who did it
+    "log-without-who": (
+        {
+            "a.py": 'import logging\nimport pandas as pd\nlogger = logging.getLogger(__name__)\n\n\ndef export_members(path):\n    rows = [(m.full_name, m.email) for m in Member.query.all()]\n    pd.DataFrame(rows).to_excel(path)\n    logger.info("exported %d rows", len(rows))\n'
+        },
+        "CODE-SEC-009",
+        "hit",
+        "export_members",
+    ),
+    "log-with-actor": (
+        {
+            "a.py": 'import logging\nimport pandas as pd\nlogger = logging.getLogger(__name__)\n\n\ndef export_members2(path, actor):\n    rows = [(m.full_name, m.email) for m in Member.query.all()]\n    pd.DataFrame(rows).to_excel(path)\n    logger.info("export by %s", actor)\n'
+        },
+        "CODE-SEC-009",
+        "quiet",
+        "export_members2",
+    ),
+    # consent read before the message: fine; read only after it: cannot tell
+    "consent-checked-after": (
+        {
+            "a.js": "async function promo(user) {\n  await sendSms(user.phone, 'Sale today');\n  if (user.marketingConsent) {\n    await sendEmail(user.email, 'Sale today');\n  }\n}\n"
+        },
+        "CODE-CON-003",
+        "could",
+        "promo",
+    ),
+    "consent-filtered-first": (
+        {
+            "a.py": 'def blast(users):\n    for u in [x for x in users if x.marketing_consent]:\n        send_sms(u.phone, "Sale today")\n'
+        },
+        "CODE-CON-003",
+        "quiet",
+        "blast",
+    ),
+    # NestJS routes
+    "nest-owned": (
+        {
+            "notes.controller.ts": "@Controller('notes')\nexport class NotesController {\n  @Get(':id')\n  one(@Param('id') id: string, @Req() req) {\n    return this.repo.findOne({ where: { id, ownerId: req.user.id } });\n  }\n}\n"
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "/notes/:id",
+    ),
+    "nest-list-without-number": (
+        {
+            "notes.controller.ts": "@Controller('notes')\nexport class NotesController {\n  @UseGuards(AuthGuard)\n  @Get()\n  all() {\n    return this.repo.find();\n  }\n}\n"
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "/notes",
+    ),
+    # class-based views
+    "viewset-scoped": (
+        {
+            "v.py": "class InvoiceViewSet(viewsets.ModelViewSet):\n    serializer_class = InvoiceSerializer\n\n    def get_queryset(self):\n        return Invoice.objects.filter(customer=self.request.user)\n"
+        },
+        "CODE-SEC-008",
+        "quiet",
+        "InvoiceViewSet",
+    ),
+    "list-view-only": (
+        {"v.py": "class CityList(generics.ListAPIView):\n    queryset = City.objects.all()\n"},
+        "CODE-SEC-008",
+        "quiet",
+        "CityList",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(LOOKALIKES))
+def test_lookalikes_for_each_fix(case, tmp_path, proposed):
+    files, rid, want, target = LOOKALIKES[case]
+    r, _ = run(tmp_path, files)
+    named = [e for e in hits(r, rid) if target == e.get("function") or target in e.get("snippet", "")]
+    could = (r["stats"].get("more_checks") or {}).get(rid, {}).get("could_not_confirm", [])
+    got = "hit" if named else "could" if any(target in c for c in could) else "quiet"
+    assert got == want, (case, got, [e["snippet"] for e in hits(r, rid)], could)

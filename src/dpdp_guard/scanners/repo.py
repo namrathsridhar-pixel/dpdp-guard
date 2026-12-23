@@ -574,6 +574,28 @@ ACCESS_MIDDLEWARE = re.compile(
 )
 
 
+_RECORD_VIEW = re.compile(
+    r"^class\s+(\w+)\s*\(([^)]*\b(?:ModelViewSet|ReadOnlyModelViewSet|RetrieveModelMixin|RetrieveAPIView|"
+    r"RetrieveUpdateAPIView|RetrieveUpdateDestroyAPIView|RetrieveDestroyAPIView|DetailView|UpdateView|DeleteView)\b[^)]*)\)\s*:",
+    re.M,
+)
+_VIEW_OWNED = re.compile(
+    r"def\s+get_queryset[\s\S]*?request\.user|has_object_permission|IsOwner\w*|Owner\w*Permission|"
+    r"UserPassesTestMixin|PermissionRequiredMixin|filter_queryset[\s\S]*?request\.user"
+)
+
+
+def _record_views(text: str) -> list[dict]:
+    """Class-based views that open one record by its number from the URL, and whether the class ties it to the person."""
+    out = []
+    starts = list(_RECORD_VIEW.finditer(text))
+    for i, m in enumerate(starts):
+        body = text[m.end() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
+        body = re.split(r"\n(?=\S)", body, maxsplit=1)[0]  # up to the next top-level statement
+        out.append({"name": m.group(1), "owned": bool(_VIEW_OWNED.search(body))})
+    return out[:30]
+
+
 def _file_proof_facts(text: str, path: str) -> dict:
     """Tables (with their fields), writes to tables, scheduled job names, audit registrations, Django routes and
     encrypted fields in one file. text: the file without comments (strings kept: SQL lives in strings)."""
@@ -625,6 +647,7 @@ def _file_proof_facts(text: str, path: str) -> dict:
         "scheduled": sorted({x.lower() for x in scheduled if x})[:100],
         "audit_reg": [a or b for a, b in _AUDIT_REG.findall(text)][:20],
         "access_mw": bool(ACCESS_MIDDLEWARE.search(text)),
+        "viewsets": _record_views(text) if path.endswith(".py") else [],
         "urls": [[u, h.split(".")[-1]] for u, h in _DJANGO_URL.findall(text)][:200],
         "encrypted": [w for g in _ENC_FIELD.findall(text) for x in g if x for w in re.findall(r"\w+", x)][:50],
         "command": command.group(1) if command else None,
@@ -1212,7 +1235,8 @@ def _more_code_checks(pf: dict) -> dict:
     route_of = {}
 
     def personal(h, path=""):
-        return bool(h.get("pii") or h.get("nouns")) or any(
+        people = set(h.get("pii") or ()) - {"ADDRESS", "LOCATION"}  # a city or a PIN code alone describes a place
+        return bool(people or h.get("nouns")) or any(
             syntax.RECORD_NOUN.match(w) or PERSON_TABLE.match(w) for w in split_ident(re.sub(r"\W+", "_", path))
         )
 
@@ -1253,6 +1277,11 @@ def _more_code_checks(pf: dict) -> dict:
         elif params & set(h.get("passes", ())) and personal(h, path):
             x["checked"] += 1
             x["could_not_confirm"].append(name(h, r))  # the number goes to code we do not follow
+
+    for v in pf.get("viewsets", ()):  # DRF viewsets and Django detail views: the number comes from the URL
+        x["checked"] += 1
+        if not v["owned"]:
+            x["could_not_confirm"].append(v["name"])  # permissions may be set for every view in settings
 
     x = out["CODE-SEC-009"]
     for f in pf["functions"]:
@@ -1304,6 +1333,8 @@ def _more_code_checks(pf: dict) -> dict:
                         "reason": _SAY_CANNOT,
                     }
                 )
+        elif f.get("consent_checks") and min(f["consent_checks"]) < sends[0]:
+            x["checked"] += 1  # the person's consent is read before the message: nothing is sent without it
         elif f.get("consent_said"):
             x["checked"] += 1
             x["could_not_confirm"].append(
@@ -2037,7 +2068,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
-    pf["access_mw"] = []
+    pf["access_mw"], pf["viewsets"] = [], []
     sentry_hits: list = []
 
     not_read: list = []  # files of the organisation's own that could not be read (too big, or a format not read)
@@ -2104,6 +2135,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             pf["audit_reg"] += got.get("audit_reg", [])
             if got.get("access_mw"):
                 pf["access_mw"].append(rel)
+            pf["viewsets"] += got.get("viewsets", [])
             pf["urls"] += [(u, h, rel) for u, h in got.get("urls", ())]
             pf["encrypted"] += got.get("encrypted", [])
             pf["scheduled"].update(got.get("scheduled", ()))
