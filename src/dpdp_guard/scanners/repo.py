@@ -1,6 +1,7 @@
 """Repository scanner (FR-2): clone, Gitleaks, PII dictionary, pattern checks -> signals."""
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -499,6 +500,53 @@ def _password_at(line: str, config: bool) -> bool:
     return _password_kind(line, config) is not None
 
 
+_PART = re.compile(
+    r"[a-z][a-z0-9_.\-]*|[A-Z][a-z0-9_.\-]*|[A-Z0-9_]+|\d+[a-z]{0,8}"
+)  # a word or a number, not a random mix
+
+
+def _is_pointer(v: str) -> bool:
+    """Is this the place where a secret is kept, such as arn:aws:...:secret/db#1 or projects/7/secrets/db? Told by its
+    form, not by a list of products: words and numbers with signs between them. A password that is made of plain words
+    in this way looks the same, so a person decides about it."""
+    parts = [p for p in re.split(r"[/:;,#=@]+", v) if p]
+    return len(parts) >= 2 and bool(re.search(r"[/:]", v)) and all(_PART.fullmatch(p) for p in parts)
+
+
+_SPOKEN = re.compile(r"[A-Za-z]{2,}\d{0,2}|\d{1,4}")  # a word, or a short number, as people write them
+
+
+def is_a_secret(file: Path, leak: dict) -> bool:
+    """looks_secret() for a find in a file. A file that cannot be read again keeps its find."""
+    try:
+        text = file.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return True
+    return looks_secret(text.splitlines(), leak)
+
+
+def looks_secret(text: list[str], leak: dict) -> bool:
+    """Is this find of Gitleaks more than a name? Its rule "generic-api-key" goes by a word such as "key" and a value with
+    some variety: "url_key": "mens-grey-denim-jeans-28" passes. A value of four or more plain words is no secret, and a
+    private key needs its body. The value is looked at in memory and never kept. In doubt the find stays."""
+    rule, at = leak.get("RuleID"), int(leak.get("StartLine") or 1)
+    if rule not in ("generic-api-key", "private-key"):
+        return True
+    lines = text[at - 1 : at + 3]
+    if not lines:
+        return True
+    if rule == "private-key":
+        return bool(re.search(r"[A-Za-z0-9+/]{40}", " ".join(lines)))
+    m = re.search(r"""[=:>]\s*["'`]?([^\s"'`,;]{8,})""", lines[0])
+    parts = [p for p in re.split(r"[-_./:]+", m.group(1)) if p] if m else []
+    return not (
+        len(parts) >= 4
+        and all(_SPOKEN.fullmatch(p) for p in parts)
+        and sum(p.isalpha() for p in parts) >= 3
+        and len({len(p) for p in parts}) > 1
+    )  # equal groups (abcd-efgh-ijkl) are how generated passwords look
+
+
 def _entropy(v: str) -> float:
     from collections import Counter
     from math import log2
@@ -507,10 +555,17 @@ def _entropy(v: str) -> float:
     return -sum(c / n * log2(c / n) for c in Counter(v).values()) if n else 0.0
 
 
+LONG_LINE = 2000  # signs
+
+
 def _password_kind(line: str, config: bool) -> str | None:
     """ "Confirmed", "Possible" or None for one line. Confirmed only for a value Gitleaks cannot read (it holds #, ; / or
     another sign) that passes the thresholds Gitleaks uses for the same password without the sign; a value Gitleaks can
     read is left to Gitleaks, as before. A comment after a value is never part of it. The value is never kept."""
+    if len(line) > LONG_LINE:  # minified code or data in one line: in pieces, or the time grows with its square
+        steps = range(0, len(line), LONG_LINE - 400)
+        kinds = {_password_kind(line[k : k + LONG_LINE], config) for k in steps}
+        return "Confirmed" if "Confirmed" in kinds else "Possible" if "Possible" in kinds else None
     kind = None
     for m in _PW_URL.finditer(line):
         v = m.group(1)
@@ -542,7 +597,8 @@ def _password_kind(line: str, config: bool) -> str | None:
         if (
             blind
             and strict
-            and len(v) >= 10
+            and 10 <= len(v) <= 100  # longer: an encrypted value or a certificate
+            and not _is_pointer(v)
             and _entropy(v) >= 3.5
             and re.search(r"[A-Za-z]", v)
             and re.search(r"\d", v)
@@ -2197,6 +2253,29 @@ _OLD_FIX = (
 )
 
 
+@contextlib.contextmanager
+def own_view(root: Path):
+    """A git folder of our own that borrows the commits of another one. The settings of a folder that somebody sent can
+    name programs that git starts while it shows a change; here only our own, empty settings count. Nothing is written to
+    the other folder, and nothing is copied but the name of its newest commit."""
+    say = lambda *a: _git_text(root, *a, timeout=10).strip()  # noqa: E731
+    with tempfile.TemporaryDirectory(prefix="dpdp-history-") as tmp:
+        view = Path(tmp) / "view.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(view)], check=True, capture_output=True, timeout=20)
+        objects = (root / say("rev-parse", "--git-path", "objects")).resolve()
+        (view / "objects" / "info" / "alternates").write_text(objects.as_posix() + "\n", encoding="utf-8")
+        shallow = root / say("rev-parse", "--git-path", "shallow")
+        if shallow.is_file():
+            shutil.copyfile(shallow, view / "shallow")
+        head = say("rev-parse", "HEAD")
+        if not re.fullmatch(r"[0-9a-f]{40,64}", head):
+            raise ValueError("no commit")
+        (view / "refs" / "heads").mkdir(parents=True, exist_ok=True)
+        (view / "refs" / "heads" / "scan").write_text(head + "\n", encoding="utf-8")
+        (view / "HEAD").write_text("ref: refs/heads/scan\n", encoding="utf-8")
+        yield view
+
+
 def _git_text(root: Path, *args, timeout: float) -> str:
     return subprocess.run(
         ["git", "-C", str(root), "-c", "core.quotepath=off", *args],
@@ -2248,8 +2327,18 @@ def read_history(root: Path, max_commits: int, deadline: float) -> dict:
         )
         return out
     try:
-        shallow = _git_text(root, "rev-parse", "--is-shallow-repository", timeout=10).strip() == "true"
-        total = int(_git_text(root, "rev-list", "--count", "HEAD", timeout=20).strip() or 0)
+        with own_view(root) as view:
+            return _read_history(root, view, max_commits, deadline, out)
+    except Exception:
+        out["said"] = "The version history could not be read, so old versions could not be confirmed."
+        return out
+
+
+def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out: dict) -> dict:
+    """root: the files of today. view: the history (own_view)."""
+    try:
+        shallow = _git_text(view, "rev-parse", "--is-shallow-repository", timeout=10).strip() == "true"
+        total = int(_git_text(view, "rev-list", "--count", "HEAD", timeout=20).strip() or 0)
     except Exception:
         out["said"] = "The version history could not be read, so old versions could not be confirmed."
         return out
@@ -2263,8 +2352,8 @@ def read_history(root: Path, max_commits: int, deadline: float) -> dict:
         return out
     # 1. this scan's own password rule on every line a commit added (it reads values Gitleaks cannot)
     candidates, seen, cut = [], 0, ""
-    cmd = ["git", "-C", str(root), "-c", "core.quotepath=off", "log", f"--max-count={n}", "--format=%x01%H %cs"]
-    cmd += ["-p", "--unified=0", "--no-color", "--no-renames", "--no-ext-diff", "HEAD", "--"]
+    cmd = ["git", "-C", str(view), "-c", "core.quotepath=off", "log", f"--max-count={n}", "--format=%x01%H %cs"]
+    cmd += ["-p", "--unified=0", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", "HEAD", "--"]
     try:
         proc = subprocess.Popen(
             cmd,
@@ -2318,14 +2407,19 @@ def read_history(root: Path, max_commits: int, deadline: float) -> dict:
         proc.wait()
     read = n if not cut else max(0, seen - 1)  # the commit being read when the limit came is not counted
     # 2. Gitleaks over the same commits, with the time that is left
-    leaks = _history_gitleaks(root, read, deadline - time.monotonic()) if read else None
+    leaks = _history_gitleaks(view, read, deadline - time.monotonic()) if read else None
     for lk in leaks or ():
         file, c = lk.get("File", ""), lk.get("Commit", "")
+        body = []
         try:
-            body = _git_text(root, "show", f"{c}:{file}", timeout=max(1.0, deadline - time.monotonic())).splitlines()
+            body = _git_text(
+                view, "show", "--no-textconv", f"{c}:{file}", timeout=max(1.0, deadline - time.monotonic())
+            ).splitlines()
             text = body[int(lk.get("StartLine") or 1) - 1]
         except Exception:
             text = ""
+        if body and not looks_secret(body, lk):
+            continue
         candidates.insert(
             0,
             {
@@ -2592,6 +2686,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     else:
         for l in leaks:
             where = _rel(root, l.get("File", ""))
+            if not is_a_secret(root / where, l):
+                continue
             sample = is_sample(where)
             label = "example key" if sample else "secret redacted"  # docs and mocks carry sample keys
             add(
