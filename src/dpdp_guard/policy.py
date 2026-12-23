@@ -75,6 +75,14 @@ PARENT_CHECK = {  # Rule 10(1): how to check that the person who consents for a 
     "token": "A virtual token from an authorised entity, for example through DigiLocker",
 }
 
+GOOD_PRACTICE = "Good practice"
+OWN_DEVICES = {
+    "none": "No",
+    "managed": "Yes, and we control the device or the app",
+    "open": "Yes, without control",
+    "unsure": "Not sure",
+}
+
 # ---------------------------------------------------------------- the guided questionnaire (v5)
 # Built like the records-of-processing and readiness assessments in privacy tools (sections, one topic per step,
 # conditional follow-ups, a check-your-answers summary) and like GOV.UK question pages. Every question names the DPDP
@@ -82,6 +90,12 @@ PARENT_CHECK = {  # Rule 10(1): how to check that the person who consents for a 
 # organisation, never personal data about customers.
 #   kind: yn (Yes / No / Not sure), text, email, url, number, date, select, multi, list (processors, purposes)
 #   show: (question id, value) the question applies only when that answer is given (in this step or "organisation")
+#   also: (question id, value) a second condition, always read from "organisation"
+#   extra: beyond the letter of the DPDP Act or for some organisations only. It can stay empty: the step is still
+#          complete, and a profile from before the question existed keeps its results
+#   tag: what an extra question rests on ("Good practice", another law, "Healthcare"); it never fails a DPDP check
+#   soft: the words for the check when the answer is not Yes: a person looks again, never a failure
+#   advice: {answer: one sentence}; stale: what a date is about, for a reminder after twelve months
 STEPS = [
     {
         "key": "organisation",
@@ -128,6 +142,16 @@ STEPS = [
                 "help": "If yes, you must accept consent and withdrawals made through it (s.6(7)-(9), Rule 4).",
                 "ob": ["C6"],
                 "info": True,
+            },
+            {
+                "id": "health",
+                "kind": "yn",
+                "short": "Health services",
+                "text": "Do you provide health services?",
+                "help": "A clinic, hospital, laboratory, doctor, mental health or fertility service. Yes adds a few questions.",
+                "info": True,
+                "extra": True,
+                "tag": "Healthcare",
             },
         ],
     },
@@ -290,6 +314,18 @@ STEPS = [
                 "ob": ["L1"],
             },
             {
+                "id": "emergency_use",
+                "kind": "yn",
+                "short": "Care without consent is written down",
+                "text": "Is it written down when staff may use a patient's data without consent?",
+                "help": "s.7(f): a medical emergency with a threat to life or an immediate threat to health. s.7(g): treatment during "
+                "an epidemic or another threat to public health. Other care needs consent or another case of s.7.",
+                "ob": ["L1"],
+                "show": ["health", "Yes"],
+                "extra": True,
+                "soft": "it is not written down when staff may act without consent, for example in a medical emergency",
+            },
+            {
                 "id": "records",
                 "kind": "yn",
                 "short": "Proof of notice and consent kept",
@@ -425,6 +461,65 @@ STEPS = [
                 "accurate?",
                 "ob": ["G3"],
             },
+            {
+                "id": "mfa",
+                "kind": "yn",
+                "short": "Second step at sign-in",
+                "text": "Do staff need a second step to sign in to systems with personal data?",
+                "help": "For example a code on the phone. Rule 6(1)(b) asks for access control and names no method.",
+                "extra": True,
+                "tag": GOOD_PRACTICE,
+                "advice": {"No": "Add a second step when staff sign in, so that one stolen password is not enough."},
+            },
+            {
+                "id": "session_limit",
+                "kind": "yn",
+                "short": "Automatic sign-out",
+                "text": "Are staff signed out by themselves after some time without activity?",
+                "extra": True,
+                "tag": GOOD_PRACTICE,
+                "advice": {
+                    "No": "Sign staff out after some time without activity, so that a lost device shows nothing."
+                },
+            },
+            {
+                "id": "own_devices",
+                "kind": "select",
+                "options": list(OWN_DEVICES),
+                "labels": OWN_DEVICES,
+                "short": "Own phones and laptops",
+                "text": "Can staff open personal data on their own phones or laptops?",
+                "extra": True,
+                "tag": GOOD_PRACTICE,
+                "advice": {
+                    "open": "Control the device or the app that staff use for personal data, or stop access from their own devices."
+                },
+            },
+            {
+                "id": "access_reviewed",
+                "kind": "date",
+                "text": "When did you last check who has access?",
+                "help": "Rule 6(1)(c) asks for review and names no interval. We remind you after 12 months.",
+                "extra": True,
+                "tag": GOOD_PRACTICE,
+                "stale": "check of who has access",
+            },
+            {
+                "id": "training_done",
+                "kind": "date",
+                "text": "When was the last privacy and security training?",
+                "extra": True,
+                "tag": GOOD_PRACTICE,
+                "stale": "privacy and security training",
+            },
+            {
+                "id": "restore_tested",
+                "kind": "date",
+                "text": "When did you last test that a backup can be restored?",
+                "extra": True,
+                "tag": GOOD_PRACTICE,
+                "stale": "test of restoring a backup",
+            },
         ],
     },
     {
@@ -462,6 +557,18 @@ STEPS = [
                 "short": "Each affected person told",
                 "text": "Will you tell each affected person without delay, in plain language?",
                 "ob": ["B1"],
+            },
+            {
+                "id": "cert_in",
+                "kind": "yn",
+                "short": "CERT-In report within 6 hours",
+                "text": "Is it clear who reports a cyber incident to CERT-In within 6 hours?",
+                "help": "Not the DPDP Act: CERT-In's Directions of April 2022 list the incidents. This clock runs beside the 72 hours.",
+                "extra": True,
+                "tag": "Another law: CERT-In Directions 2022",
+                "advice": {
+                    "No": "Name who reports a cyber incident to CERT-In within 6 hours. This is a different law from the DPDP Act."
+                },
             },
         ],
     },
@@ -507,6 +614,27 @@ STEPS = [
                 "text": "After that year, do you erase the data and logs, unless another law needs them longer?",
                 "ob": ["R5"],
             },
+            {
+                "id": "backups_erased",
+                "kind": "yn",
+                "short": "Erased data leaves the backups too",
+                "text": "When data is erased, does it also leave your backups within a known time?",
+                "help": "s.8(7) says erase and does not mention backups. A copy in a backup is still personal data.",
+                "ob": ["R1"],
+                "extra": True,
+                "soft": "erased data may stay in your backups: set a time after which it is gone there too",
+            },
+            {
+                "id": "health_law",
+                "kind": "text",
+                "text": "Which law or rule sets how long you keep patient records?",
+                "help": "When another law asks for a longer period, that period counts (s.8(7)). Fertility clinics and banks keep "
+                "their records for at least 10 years (ART Act 2021, s.23). Ask a lawyer about your other records.",
+                "max": 200,
+                "show": ["health", "Yes"],
+                "extra": True,
+                "tag": "Healthcare",
+            },
         ],
     },
     {
@@ -539,6 +667,41 @@ STEPS = [
                 "placeholder": "e.g. DigiLocker age token at sign-up",
                 "max": 300,
                 "show": ["processes_children", "Yes"],
+            },
+            {
+                "id": "clinic_exemption",
+                "kind": "yn",
+                "short": "Exemption for clinics used",
+                "text": "Do you rely on the exemption for clinics for any child's data?",
+                "help": "Rule 12 and the Fourth Schedule: a clinic, mental health establishment or healthcare professional needs no "
+                "parent's consent, only to give health services to the child and only as far as her health needs it. Marketing "
+                "and advertising are never covered, and nothing may harm the child (s.9(2)).",
+                "show": ["processes_children", "Yes"],
+                "also": ["health", "Yes"],
+                "info": True,
+                "extra": True,
+                "tag": "Healthcare",
+            },
+            {
+                "id": "exemption_uses",
+                "kind": "text",
+                "text": "For which activities?",
+                "help": "For example: treatment in the children's clinic. A lawyer should confirm the limits.",
+                "max": 200,
+                "show": ["clinic_exemption", "Yes"],
+                "also": ["health", "Yes"],
+                "extra": True,
+                "tag": "Healthcare",
+            },
+            {
+                "id": "exemption_rest",
+                "kind": "yn",
+                "short": "Parents are asked for everything outside the exemption",
+                "text": "For everything else, such as marketing or analytics, does a parent agree first?",
+                "ob": ["K1"],
+                "show": ["clinic_exemption", "Yes"],
+                "also": ["health", "Yes"],
+                "extra": True,
             },
             {
                 "id": "no_tracking",
@@ -911,8 +1074,16 @@ def questions(section: str) -> list[dict]:
     return [q for q in (step["questions"] if step else []) if not q.get("section")]
 
 
+def offered(q: dict, profile: dict | None = None) -> bool:
+    """False when a fact about the organisation rules the question out, whatever is answered in this step."""
+    key, value = q.get("also") or ("", "")
+    return not key or ((profile or {}).get("organisation") or {}).get(key) == value
+
+
 def applies(q: dict, answers: dict, profile: dict | None = None) -> bool:
     """A question shown only after a given answer (in its own step, or in About your organisation)."""
+    if not offered(q, profile):
+        return False
     if not q.get("show"):
         return True
     key, value = q["show"]
@@ -960,7 +1131,7 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
     qs = [
         q
         for q in step["questions"]
-        if q["kind"] != "list" and applies(q, data if isinstance(data, dict) else {}, profile)
+        if q["kind"] != "list" and not q.get("extra") and applies(q, data if isinstance(data, dict) else {}, profile)
     ]
     if key == "processors":
         listed = bool(profile.get("processors"))
@@ -1129,10 +1300,12 @@ def checks(profile: dict, today=None) -> list[dict]:
             out.append(item(rid, "Needs Review", [STATED, *good], stated=True))
 
     def unsure(section, data):
-        return [q["short"] for q in questions(section) if q["kind"] == "yn" and data.get(q["id"]) not in ("Yes", "No")]
+        qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
+        return [q["short"] for q in qs if data.get(q["id"]) not in ("Yes", "No")]
 
     def refused(section, data):
-        return [f"No: {q['short']}" for q in questions(section) if q["kind"] == "yn" and data.get(q["id"]) == "No"]
+        qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
+        return [f"No: {q['short']}" for q in qs if data.get(q["id"]) == "No"]
 
     left = lambda names: [f"Not answered or not sure: {', '.join(names)}"] if names else []
 
@@ -1179,7 +1352,9 @@ def checks(profile: dict, today=None) -> list[dict]:
 
     kids = profile.get("children") or {}
     if kids.get("processes_children") == "Yes":
-        if kids.get("method") in PARENT_CHECK:
+        if exempt_clinic(profile) and kids.get("method") not in PARENT_CHECK:
+            judge("POL-004", open_=[EXEMPTION])
+        elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
         else:
             choose = "Choose how the parent is checked: Rule 10(1) names three ways"
@@ -1238,6 +1413,40 @@ def checks(profile: dict, today=None) -> list[dict]:
     return out
 
 
+EXEMPTION = (
+    "You rely on the exemption for clinics (Rule 12, Fourth Schedule). It covers health services to the child only, as far as "
+    "her health needs them, and never marketing or advertising. A lawyer should confirm the limits"
+)
+
+
+def exempt_clinic(profile: dict) -> bool:
+    """A health service that says it relies on the exemption for clinics. It is never proof that the limits are kept."""
+    org, kids = profile.get("organisation") or {}, profile.get("children") or {}
+    return org.get("health") == "Yes" and kids.get("clinic_exemption") == "Yes"
+
+
+def advice(profile: dict, today=None) -> dict[str, list[str]]:
+    """{step: what to improve}, from the questions beyond the letter of the DPDP Act. Advice, never a result."""
+    from datetime import date, timedelta
+
+    today, out = today or date.today(), {}
+    for step in STEPS:
+        data = profile.get(step["key"])
+        for q in step["questions"] if isinstance(data, dict) else ():
+            given = data.get(q["id"])
+            if not q.get("extra") or not given or not applies(q, data, profile):
+                continue
+            said = (q.get("advice") or {}).get(given, "")
+            when = read_date(given) if q.get("stale") else None
+            if when and when > today:
+                said = f"The date of the last {q['stale']} is in the future. Write the day it took place."
+            elif when and when < today - timedelta(days=366):
+                said = f"The last {q['stale']} was more than 12 months ago."
+            if said:
+                out.setdefault(step["key"], []).append(said)
+    return out
+
+
 def _not_applicable(rid: str, profile: dict) -> str:
     """Why a check does not apply, only ever from an explicit "No"."""
     kids, terms = profile.get("children") or {}, profile.get("vendor_terms") or {}
@@ -1255,9 +1464,20 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
     open too: "Not sure" about the Third Schedule leaves the 48-hour warning open."""
     data, org = profile.get(section) or {}, profile.get("organisation") or {}
     procs = profile.get("processors") or []
-    wrong, open_, good = [], [], []
+    wrong, open_, good, look = [], [], [], []
     for q in questions(section):
-        if q["kind"] != "yn" or q.get("info"):
+        if q["kind"] != "yn" or q.get("info") or (q.get("tag") and q.get("extra")):
+            continue
+        if q.get("extra") and (not applies(q, data, profile) or (q.get("soft") and not data.get(q["id"]))):
+            continue  # asked only of some, or added later: silence says nothing here
+        if q.get("soft") and data.get(q["id"]) != "Yes":
+            look.append(q["soft"])
+            continue
+        if q["id"] == "no_tracking" and data.get("no_tracking") == "No" and exempt_clinic(profile):
+            look.append(
+                "children are tracked: the exemption for clinics allows it only to give health services; advertising is "
+                "never covered"
+            )
             continue
         if q["id"] == "transfers_checked":
             where = [in_india(p.get("country")) for p in procs]
@@ -1277,7 +1497,8 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         (good if given == "Yes" else wrong if given == "No" else open_).append(q["short"])
     return (
         [f"No: {x}" for x in wrong],
-        [f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [],
+        ([f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [])
+        + [f"Please look: {x}" for x in look],
         [f"All {len(good)} answered Yes"],
     )
 

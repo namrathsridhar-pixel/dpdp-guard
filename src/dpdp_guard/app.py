@@ -3698,6 +3698,8 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
         wrong=list(problems),
         yesno=policy.YESNO,
         applies=policy.applies,
+        offered=policy.offered,
+        advice=policy.advice(prof),
         OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),

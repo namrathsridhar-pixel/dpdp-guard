@@ -52,6 +52,7 @@ def test_menu_has_the_v3_items_in_order(owner):
         "DPDP readiness",
         "Data register",
         "Policy profile",
+        "Requests and breaches",
         "DPDP controls",
         "Audit log",
     ]

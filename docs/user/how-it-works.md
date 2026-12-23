@@ -138,6 +138,14 @@ legal basis or retention; REG-003 a service receives data but is not declared.
 
 An honest **No** fails that check; **Not sure** or no answer needs review.
 
+Questions with a grey mark (**Good practice**, **Another law**, **Healthcare**) go beyond the letter of the DPDP Act. They give
+advice, can stay empty, and never change a DPDP result. For health services, the exemption for clinics (Rule 12, Fourth
+Schedule) turns a missing parent's consent into "please look", never into a pass: its limits need a lawyer.
+
+**Requests and breaches** keeps each complaint, request, breach and near miss with its steps and its clock. "Set by law": 90
+days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report on a breach (Rule 7(2)(b)). Everything else is
+"Your target". It is a record: nothing is sent from there.
+
 ## 8. How the report is classified
 
 | Level | Rule |

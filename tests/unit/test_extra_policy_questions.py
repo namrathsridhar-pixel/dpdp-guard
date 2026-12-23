@@ -59,7 +59,9 @@ def test_good_practice_gives_advice_and_never_fails_the_law(qid, bad):
 
 def test_old_dates_give_advice_and_recent_ones_do_not():
     old = with_(GOOD, security={"training_done": "2025-01-10", "restore_tested": "2026-11-01"})
-    assert policy.advice(old, TODAY)["security"] == ["The last privacy and security training was more than 12 months ago."]
+    assert policy.advice(old, TODAY)["security"] == [
+        "The last privacy and security training was more than 12 months ago."
+    ]
     ahead = with_(GOOD, security={"training_done": "2027-05-01"})
     assert "in the future" in policy.advice(ahead, TODAY)["security"][0]
 

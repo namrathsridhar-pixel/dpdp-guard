@@ -28,7 +28,7 @@ def test_1_a_blank_or_not_sure_stays_open(blank):
     for rid, section, data in (("POL-002", "contacts", CONTACT), ("POL-003", "breach", BREACH)):
         assert check(rid, {section: data})["stated"]
         for q in policy.questions(section):
-            if q["kind"] == "yn":
+            if q["kind"] == "yn" and not q.get("tag"):  # a tagged question rests on good practice or another law
                 c = check(rid, {section: {**data, q["id"]: blank}})
                 assert c["outcome"] == "Needs Review" and not c.get("stated") and q["short"] in str(c["evidence"])
 

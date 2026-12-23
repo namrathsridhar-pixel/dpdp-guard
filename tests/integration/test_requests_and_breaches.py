@@ -127,3 +127,18 @@ def test_a_reply_time_that_no_longer_exists_does_not_change_an_open_case(people)
     cid = opened(c, type="grievance")
     storage.policy_save("contacts", {"response_days": 60}, "cara", "default")
     assert "Your published reply time: 20 days" in c.get(f"/cases/{cid}").text
+
+
+def test_the_policy_page_shows_the_extra_questions_with_what_they_rest_on(people):
+    login, storage = people
+    c = login("compliance_manager")
+    html = c.get("/policy?step=security").text
+    assert "Good practice" in html and "second step to sign in" in html and "Good to improve" not in html
+    c.post("/policy/security", data={"mfa": "No", "own_devices": "open", "next": "security"})
+    html = c.get("/policy?step=security").text
+    assert "Good to improve" in html and "one stolen password is not enough" in html
+    assert "It does not change any result" in html
+    assert "clinic_exemption" not in c.get("/policy?step=children").text  # only for health services
+    c.post("/policy/organisation", data={"health": "Yes", "next": "security"})
+    assert 'name="clinic_exemption"' in c.get("/policy?step=children").text
+    assert "ART Act 2021, s.23" in c.get("/policy?step=retention").text
