@@ -349,7 +349,7 @@ def decide(per_file: list[tuple[str, dict]]) -> dict:
                     "line": tp["line"],
                     "what": tp["channel"],
                     "categories": tp["kinds"],
-                    "snippet": f"An {tp['channel']} message carries "
+                    "snippet": f"{'An' if tp['channel'] in ('SMS', 'e-mail') else 'A'} {tp['channel']} message carries "
                     + ", ".join(k.replace("_", " ").lower() for k in tp["kinds"])
                     + f" ({', '.join(tp['names'])}). Please check that the message needs it; send a masked part "
                     "(the last four digits) or a link to sign in instead.",
@@ -378,7 +378,9 @@ def decide(per_file: list[tuple[str, dict]]) -> dict:
         x = out["CODE-XB-001"]
         for g in c.get("regions", ()):
             x["checked"] += 1
-            if _region_place(g["region"]) not in INDIA:
+            if _region_place(g["region"]) == "global":  # a service without a place of its own
+                x["could_not_confirm"].append(g["what"])
+            elif _region_place(g["region"]) not in INDIA:
                 x["hits"].append(_abroad(rel, g["line"], f"{g['what']}: {g['region']}"))
         for u in c.get("unresolved", ()):
             x["checked"] += 1

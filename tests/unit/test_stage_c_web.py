@@ -165,7 +165,9 @@ def test_never_failed_never_passed(proposed):
     assert {checks[r]["outcome"] for r in PROPOSED} <= {"Needs Review", "Not Tested"}
 
 
-def test_off_without_the_proposed_ids():
+def test_off_without_the_proposed_ids(monkeypatch):
+    for rid in PROPOSED:
+        monkeypatch.delitem(rulepack.load()["rules"], rid)
     o = form(obs(), age={"asked": True, "required": False, "how": "age"})
     assert not set(PROPOSED) & set(wr.evaluate(o)["rules"])
 

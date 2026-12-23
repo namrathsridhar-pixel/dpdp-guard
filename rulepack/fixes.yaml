@@ -101,3 +101,47 @@ CODE-TP-002:
     analytics.track("signup", { userRef: pseudonymousId(user.id) });   // no direct identifiers to third parties
   python: |
     requests.post(PARTNER_URL, json={"ref": pseudonymous_id(user.id)})   # send the minimum, under contract
+CODE-TP-003:
+  javascript: |
+    // Before: Sentry.init({ dsn, sendDefaultPii: true })
+    Sentry.init({
+      dsn,
+      sendDefaultPii: false,                                           // no IP address, cookies or user details
+      integrations: [Sentry.replayIntegration({ maskAllText: true, maskAllInputs: true, blockAllMedia: true })],
+    });
+CODE-SEC-008:
+  python: |
+    # Before: order = Order.query.get(order_id)
+    order = Order.query.filter_by(id=order_id, user_id=current_user.id).first_or_404()   # only the person's own record
+  javascript: |
+    // Before: const order = await Order.findByPk(req.params.id)
+    const order = await Order.findOne({ where: { id: req.params.id, userId: req.user.id } });
+    if (!order) return res.sendStatus(404);
+CODE-SEC-009:
+  python: |
+    audit_log.info("export", extra={"actor": user.id, "what": "customers", "people": len(rows)})   # never the data itself
+    return csv_response(rows)
+CODE-SEC-010:
+  javascript: |
+    // Before: sms.send(phone, `Your account ${accountNumber} was debited`)
+    sms.send(phone, `Your account ending ${accountNumber.slice(-4)} was debited`);   // or a link to sign in
+CODE-SEC-011:
+  terraform: |
+    resource "aws_sns_topic" "orders" {
+      name              = "orders"
+      kms_master_key_id = "alias/aws/sns"   # encrypted at rest
+    }
+CODE-XB-001:
+  terraform: |
+    provider "aws" {
+      region = "ap-south-1"   # Mumbai. If another region is needed, name the country in your data register
+    }
+CODE-CON-003:
+  python: |
+    consent = Consent.objects.create(person=person, purpose="offers", notice_version=NOTICE)   # save it first
+    send_offer(person)                                                                         # then use it
+CODE-INV-002:
+  python: |
+    # Before: caste = models.CharField(max_length=50)
+    # Remove the field if you do not need it. If a law or a benefit needs it: say why in the notice and limit access
+    caste = EncryptedCharField(max_length=50, null=True, help_text="Only for the fee concession the person asked for")

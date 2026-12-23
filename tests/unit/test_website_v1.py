@@ -60,8 +60,14 @@ def svc(name="Google Analytics", cat="analytics", phase="before_choice"):
 # ---------------------------------------------------------------- AC-14: every rule, three fixtures
 def test_baseline_every_rule_has_a_result_and_passes_or_is_informational():
     r = wr.evaluate(obs())
-    assert set(r["rules"]) == set(wr.WEB_RULES) and len(wr.WEB_RULES) == 30
+    assert set(r["rules"]) == {*wr.WEB_RULES, *wr.PROPOSED} and len(wr.WEB_RULES) == 30 and len(wr.PROPOSED) == 5
+    for rid in wr.PROPOSED:  # these only ask a person: with nothing to ask they never pass and are not counted
+        rows = r["rules"][rid]["instances"]
+        assert [(i["outcome"], i["applicability"]) for i in rows] == [("Not Tested", wr.QUIET)], rid
+        assert set(wr.REQUIRED_FIELDS) <= set(rows[0]) and rows[0]["observed"], rid
     for rid, x in r["rules"].items():
+        if rid in wr.PROPOSED:
+            continue
         assert x["summary"]["outcome"] in ("Passed", "Informational"), rid
         for i in x["instances"]:
             assert set(wr.REQUIRED_FIELDS) <= set(i), rid
@@ -371,7 +377,7 @@ def test_rule_catalogue_is_consistent():
     ids = [r["id"] for r in rules]
     assert len(ids) == len(set(ids)), "duplicate rule IDs"
     web = {r["id"]: r for r in rules if r["target"] == "website"}
-    assert set(web) == set(wr.WEB_RULES) and len(web) == 30
+    assert set(web) == {*wr.WEB_RULES, *wr.PROPOSED} and len(web) == 35
     for r in rules:
         assert r["severity"] in ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"), r["id"]
         assert set(r.get("obligations", [])) <= obligations, r["id"]

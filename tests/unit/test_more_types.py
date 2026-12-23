@@ -357,8 +357,10 @@ def test_the_proposed_checks_say_please_check_and_never_fail(proposed, sectors_u
     assert web["summary"]["outcome"] == "Needs Review"
 
 
-def test_without_the_proposed_ids_nothing_is_signalled_for_them(sectors):
-    assert not [s for s in sectors["signals"] if s["rule_id"] in PROPOSED]
+def test_without_the_proposed_ids_nothing_is_signalled_for_them(sectors_url, monkeypatch):
+    for rid in PROPOSED:
+        monkeypatch.delitem(rulepack.load()["rules"], rid)
+    assert not [s for s in scan(sectors_url)["signals"] if s["rule_id"] in PROPOSED]
 
 
 def test_no_value_is_kept(sectors):

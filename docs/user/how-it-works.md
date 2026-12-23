@@ -7,7 +7,7 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 | | |
 |---|---|
 | **58** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
-| **61** | automated checks: 30 website, 19 code, 12 database |
+| **75** | automated checks: 35 website, 27 code, 13 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (policy profile) |
 | **10** | DPDP areas every result rolls up into |
 
@@ -80,6 +80,7 @@ to 2 minutes.
 | Personal data in code | Valid identifiers in source (Aadhaar checksum, card Luhn, PAN, phone), personal data written to logs, weak hashing, data flowing to third parties | CODE-SEC-001, 002, 004, 005, CODE-TP-002, CODE-INV-001 |
 | Libraries | Analytics, advertising and AI SDKs (blocker if combined with children's data) | CODE-TP-001, CODE-CHD-002 |
 | Controls present | Consent records, withdrawal, access and export, delete account, grievance, nomination, retention jobs, audit logging, an age gate | CODE-CON-001/002, CODE-DPR-001 to 004, CODE-RET-001, CODE-SEC-006/007, CODE-CHD-001 |
+| Asked, never passed or failed | A record opened by its number, exports without a log, a message sent before consent is saved, private details in messages, queues without encryption, regions outside India, error reports from the browser, data that needs extra care | CODE-SEC-008 to 011, CODE-CON-003, CODE-XB-001, CODE-TP-003, CODE-INV-002 |
 
 Each finding links to the exact file and line. A "control present" check finds a code pattern: a lead, not proof that
 it works.

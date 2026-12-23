@@ -326,6 +326,11 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         for i in pts["untested"]
         if i["rule_id"] not in off
     ]
+    quiet = [
+        {"text": text(rid, "good", c.get("title") or rid), "said": (c.get("evidence") or [""])[0]}
+        for rid, c in (report.get("checks") or {}).items()
+        if c.get("nothing_to_ask")
+    ]
     scanned = [i for i in items if not i["policy"]]
     areas = list(dict.fromkeys(i["area"] for i in scanned if i["area"]))
     title, sub = _headline(
@@ -343,6 +348,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "good": list(dict.fromkeys(good)),
         "good_by": {i["rule_id"]: text(i["rule_id"], "good", i["title"]) for i in pts["passed"] if not ours(i)},
         "unseen": list(dict.fromkeys(unseen)),
+        "quiet": quiet,  # looked for and not seen: never a pass, because a scan cannot prove it
         "left_out": [text(rid, "check", rid) for rid in missed if rid in off],
         "blind": [*_unread(report), *(x for k in kinds for x in BLIND[k])],
         "advice": _advice(report),

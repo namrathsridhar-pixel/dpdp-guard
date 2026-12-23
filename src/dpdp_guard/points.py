@@ -234,6 +234,8 @@ def _technical(report):
             item["how"] = "Passed on this scan"
         elif item["dismissed"]:
             item["how"] = "Set aside by a reviewer. It does not count as passed."
+        elif check.get("nothing_to_ask"):  # it can only ask, and saw nothing to ask: no pass, no gap, not counted
+            item |= {"state": "excluded", "in_k": False, "points": 0, "gain": 0, "how": "Nothing seen to ask about"}
         elif check.get("unproven"):
             item["how"], item["unproven"] = "Could not confirm", True
         elif check.get("weak"):

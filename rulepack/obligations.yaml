@@ -398,7 +398,7 @@ obligations:
   theme: Children & guardians
   ref: s.9(1), Rule 10
   summary: Verifiable parental consent before processing a child's data
-  check: code+database
+  check: code+database+website
   effective: '2027-05-13'
   quote: A Data Fiduciary shall adopt appropriate technical and organisational measures to ensure that verifiable consent of the parent is obtained before the processing of any personal data of a child
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 10(1)

@@ -397,7 +397,9 @@ def test_test_files_are_not_counted(tmp_path, proposed):
     assert not any(hits(r, rid) for rid in PROPOSED)
 
 
-def test_without_the_proposed_ids_nothing_is_said(tmp_path):
+def test_without_the_proposed_ids_nothing_is_said(tmp_path, monkeypatch):
+    for rid in PROPOSED:
+        monkeypatch.delitem(rulepack.load()["rules"], rid)
     r, out = run(tmp_path, {"app.py": FLASK})
     assert not any(hits(r, rid) for rid in PROPOSED)
     assert not set(PROPOSED) & set(r.get("unproven", {}))

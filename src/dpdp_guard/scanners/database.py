@@ -1783,6 +1783,13 @@ def scan_database(
             ) if rid not in fired and max_values else None
     if c1_open and max_values and "DB-INV-003" not in fired:
         unproven.setdefault("DB-INV-003", c1_open)
+    nothing_to_ask = []
+    if not care and "DB-INV-004" in rulepack.load()["rules"]:
+        unproven["DB-INV-004"] = (
+            "No column for caste, religion, income, pregnancy or mental health was seen in a table about people. "
+            "This is not proof that there is none."
+        )
+        nothing_to_ask.append("DB-INV-004")
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
@@ -1808,6 +1815,7 @@ def scan_database(
     return {
         "executed": executed,
         "unproven": unproven,
+        "nothing_to_ask": nothing_to_ask,
         "signals": signals,
         "errors": errors,
         "skipped": skipped,

@@ -32,6 +32,7 @@ REQUIRED_FIELDS = (
     "confidence",
     "severity",
 )
+QUIET = "nothing to ask"  # a check that only asks a person, and saw nothing to ask about
 PROPOSED = ("WEB-INV-002", "WEB-CHD-001", "WEB-GRV-002", "WEB-NOT-015", "WEB-SEC-003")
 WEB_RULES = [
     "WEB-SEC-001",
@@ -2056,7 +2057,16 @@ class _Eval:
                 if asked
                 else f"No form on {len(self.pages())} inspected page(s) asks for age or date of birth."
             )
-            self.add(rid, "Not Tested", "no_age_left_optional", exp, said, component="forms", confidence="Low")
+            self.add(
+                rid,
+                "Not Tested",
+                "no_age_left_optional",
+                exp,
+                said,
+                component="forms",
+                confidence="Low",
+                applicability=QUIET,
+            )
 
     def _one_inbox(self, rid):
         exp = "Privacy questions and grievances have their own inbox, not the general support one"
@@ -2119,6 +2129,7 @@ class _Eval:
                 "Privacy questions have an address of their own. Whether it is answered is for a person.",
                 component="notice",
                 confidence="Low",
+                applicability=QUIET,
             )
 
     def _needs_scripts(self, rid):
@@ -2152,7 +2163,16 @@ class _Eval:
                 if docs
                 else "No notice page was found to read without scripts."
             )
-            self.add(rid, "Not Tested", "notice_without_scripts", exp, said, component="notice", confidence="Low")
+            self.add(
+                rid,
+                "Not Tested",
+                "notice_without_scripts",
+                exp,
+                said,
+                component="notice",
+                confidence="Low",
+                applicability=QUIET if docs and not unread else "applies",
+            )
 
     def _browser_reports(self, rid):
         exp = "Error reports and session replays from the browser keep personal data out"
@@ -2203,7 +2223,17 @@ class _Eval:
             said = ", ".join(tools) + " keeps personal data out by its settings. A person confirms what it sends."
         else:
             said = "No error reporting from the browser was seen."
-        self.add(rid, "Not Tested", "browser_reports", exp, said, component="scripts", confidence="Low")
+        quiet = QUIET if not unread and (tools or not hosts) else "applies"
+        self.add(
+            rid,
+            "Not Tested",
+            "browser_reports",
+            exp,
+            said,
+            component="scripts",
+            confidence="Low",
+            applicability=quiet,
+        )
 
     def inv001(self):
         rid = "WEB-INV-001"
@@ -2245,6 +2275,18 @@ class _Eval:
                         journey="form-notice",
                         confidence="Low",
                     )
+            if not self.out["WEB-INV-002"]:
+                self.add(
+                    "WEB-INV-002",
+                    "Not Tested",
+                    "asks_for_nothing_that_needs_care",
+                    "A form asks only for what it needs",
+                    f"No form on {len(self.pages())} inspected page(s) asks for caste, religion, income, pregnancy or "
+                    "mental health.",
+                    component="forms",
+                    confidence="Low",
+                    applicability=QUIET,
+                )
         if not forms:
             self.add(
                 rid,

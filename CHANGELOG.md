@@ -10,6 +10,12 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- 14 checks that only ask a person (rule pack 1.15.0). Code: a record opened by its number, exports without a log, a message
+  sent before consent is saved, private details in message templates, queues without encryption, data regions outside
+  India, error reports from the browser, and data that needs extra care. Database and forms: data that needs extra care.
+  Website: age that can be skipped, privacy questions in a general inbox, a notice that is empty without scripts, error
+  reports. They never pass and never fail. With nothing to ask they are listed under "Also looked for, and not seen" and
+  are not counted.
 - "Which of these are you?" in the policy profile: health, banking, education and more. Each sector is one small file in
   `rulepack/sectors/`. It can add questions and notes on other laws; it never hides a duty and changes no result by itself.
 - A database result is now shown as places: a column or a table is listed once, with one of four words (Fix, Check, OK, Your

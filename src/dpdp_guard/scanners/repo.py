@@ -2323,11 +2323,14 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     proven = _control_proofs(pf, {c for c in inventory if meta[c].get("sensitive")}, _file_rules()[1].classify)
     asked = {**_more_code_checks(pf), **code_more.decide(pf["stage_c"])}  # proposed checks (stages B and C)
     asked = {rid: x for rid, x in asked.items() if rid in rp["rules"]}
+    nothing_to_ask: list[str] = []  # checks that only ask, and saw nothing to ask about
     for rid, x in asked.items():
         for ev in x["hits"]:
             add(rid, ev, confidence="Possible")
         if not x["hits"]:
             unproven[rid] = x["said"]
+            if not x["could_not_confirm"]:
+                nothing_to_ask.append(rid)
     absent(
         "CODE-SEC-005",
         "masking_crypto",
@@ -2398,9 +2401,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             f"Does not apply to a library or SDK. Found {found_why}. "
             "The services that use it record consent, answer rights requests and delete data: scan those."
         )
-        for rule in [*endpoints, "CODE-CON-001", "CODE-RET-001"]:
+        for rule in [*endpoints, "CODE-CON-001", "CODE-RET-001", *asked]:
             if rule.startswith(LIBRARY_NA):
                 signals.pop(rule, None)
+                unproven.pop(rule, None)
                 passes.pop(rule, None)
                 unread.discard(rule)
                 skipped.add(rule)
@@ -2443,6 +2447,12 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 },
             }
         )
+    elif "CODE-INV-002" in rp["rules"]:
+        unproven["CODE-INV-002"] = (
+            "No field for caste, religion, income, pregnancy or mental health was seen by its name. "
+            "This is not proof that there is none."
+        )
+        nothing_to_ask.append("CODE-INV-002")
     executed = {}
     if timed_out:
         errors.append(
@@ -2522,6 +2532,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         "inapplicable": skipped - {"CODE-SEC-003"},
         "inapplicable_reasons": na_reasons,
         "unproven": unproven,
+        "nothing_to_ask": nothing_to_ask,
         "signals": _with_code(root, [s for v in signals.values() for s in v], _file_rules()[1], flows),
         "sample_signals": [s for v in sample_signals.values() for s in v],
         "skipped": skipped | unread,
