@@ -110,6 +110,8 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 - **Engines:** PostgreSQL, MySQL/MariaDB, SQL Server, Oracle and MongoDB in the app; SQLite from the command line and for
   the bundled samples. The same made-up shop gives the same findings and counts on all of them. SQL Server was tested with
   version 2022, Oracle with 26ai Free and MongoDB with 7.0; other versions were not tried.
+  The newer comparisons of consent and of a parent's yes were tried on PostgreSQL 16, MariaDB 10.11 and SQLite, and not yet
+  on SQL Server and Oracle. When a database cannot answer, the check says "could not confirm".
 - **SQL Server** has no read-only session. The scan sends only `SELECT` and never commits, and "Test connection" says so when
   the account could change data. The line is always encrypted; the certificate is checked for Azure SQL only.
 - **Oracle:** the name of the service is asked for, not the older SID. Every transaction is read-only. The scan does not

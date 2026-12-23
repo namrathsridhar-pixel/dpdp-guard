@@ -10,6 +10,38 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Fixed
+- Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the
+  scan had found critical ones. It now shows what was found on its day and asks for a new scan.
+- Databases (rule pack 1.16.2): a check says "Passed" only when it saw what it needed.
+  - The same Aadhaar, PAN or card number is found when it is written with dots, slashes or a prefix, as hexadecimal, as Base64
+    inside a sentence or twice over, as the key of a JSON field, or deep inside a long JSON text. "enc:" and "tok_" before a
+    readable number no longer count as protection.
+  - A phone number beside a diagnosis no longer makes the diagnosis "fine".
+  - Use after withdrawal (DB-CON-001) compares the person, not the shop or the campaign; the time of use, not only the planned
+    time; every withdrawal column and every monthly table. When the two tables name purposes in different words, or share no
+    person, the answer is "could not confirm".
+  - A parent's yes (DB-CHD-001) is an answer: "consent required", a checked phone number, "never", a yes that has run out, a later
+    no, or another child's yes in the same school does not count.
+  - Retention (DB-RET-002) also covers data that no column name announces, and names a table whose data has no declared period.
+- Website scan: consent banners that appear late, stand inside the page, use a shadow root, are long or are in an Indian language
+  are recognised. A consent tool that loaded without a visible banner is a question. Notices called "Data policy", in Indian
+  languages, at `?page_id=` or `#/privacy` are read; one on another website is a question. "Coming soon", a page that is not found
+  and a product called "privacy screen" are no notice. Rights that are only for people in the EU, a copy of an invoice, and a
+  nomination for an award do not count. Search boxes and hotel filters are no forms for personal data, and an ordinary form
+  with a captcha is no bot check.
+- Code scan: a person's own account is found under the usual addresses of Express, NestJS, Spring, JAX-RS, Django, FastAPI, Flask,
+  Laravel, ASP.NET and Next.js. "kid", "pupil", "passport" and "pan" are judged by the file they stand in. A line number
+  belongs to the file that is named, counts are never negative, and taking an item out of a list no longer "deletes data".
+  A sign-in token in an old version of a file is judged like one in the files of today: expired or an example is a question.
+- A "No" in the policy profile fails a check only when the Act or the Rules ask for it of this organisation: section 17 for
+  Government bodies and notified start-ups, the year of Rule 8(3), Government requests, sector rules. The three years of the Third
+  Schedule and the yearly audit of Rule 13 are asked. Crèches, day care and school transport have their exemption. Quotes from
+  the law show where they are cut.
+- One file with thousands of nested brackets no longer ends a code scan, twenty slow search patterns are repaired, and a slow
+  computer no longer costs a file.
+- On Windows the temporary copy of a repository is deleted completely. Git's own files stayed behind.
+- A wrong address or an incomplete form shows a page in plain words instead of program text. Two links in a database result led
+  nowhere.
 - Code scan: one small file could hold up a scan for ever. Two patterns are repaired, and every real scan reads the files in a
   process of its own with a time limit for each file. A file that takes too long is named and never counts as passed.
 - Code scan: three checks said "passed" for usual code. Values are now followed through variables, maps and arrays in Java, Go,
