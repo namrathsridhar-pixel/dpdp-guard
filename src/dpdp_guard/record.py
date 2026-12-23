@@ -20,7 +20,7 @@ import io
 from datetime import datetime
 from typing import Any
 
-from . import findings, points, rulepack, storage
+from . import file_source, findings, points, rulepack, storage
 
 VERSION = 1
 DEPTH = {"quick": 0, "standard": 1, "deep": 2}
@@ -132,6 +132,8 @@ def target(row: dict) -> str:
     """Scans of the same thing share a record: a saved source, or one person's external checks of one address."""
     if row.get("source_id"):
         return "source:" + row["source_id"]
+    if file_source.is_upload(row.get("db_label")):  # two uploads with the same name can hold different files
+        return "upload|" + str(row.get("id") or "")
     who = row.get("initiated_by") or row.get("initiator") or ""
     return "|".join(["once", who, row.get("site_url") or "", row.get("repo_url") or "", row.get("db_label") or ""])
 
@@ -347,7 +349,9 @@ def scans_csv(rows: list[dict]) -> str:
         line = [
             datetime.fromtimestamp(r["created_at"]).strftime("%Y-%m-%d %H:%M"),
             r.get("source_name") or r["name"],
-            {"website": "Website", "repo": "Code", "database": "Database"}.get(r["kind"], "Website and code"),
+            {"website": "Website", "repo": "Code", "database": "Database", "files": "Files"}.get(
+                r["kind"], "Website and code"
+            ),
             r.get("initiator") or "",
             modes.label(r.get("scan_mode"), r["kind"]),
             {"done": "Finished", "error": "Could not finish"}.get(r["status"], "Running"),

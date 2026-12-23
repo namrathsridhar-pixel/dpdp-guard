@@ -55,9 +55,11 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% set CODE = '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>' %}
 {% set DB = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>' %}
 {% set MIX = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>' %}
-{% set ICON = {'website': GLOBE, 'repo': CODE, 'database': DB, 'mixed': MIX} %}
-{% set KIND = {'website':'Website','repo':'Code repository','database':'Database','mixed':'Website + code'} %}
+{% set FILE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>' %}
+{% set ICON = {'website': GLOBE, 'repo': CODE, 'database': DB, 'files': FILE, 'mixed': MIX} %}
+{% set KIND = {'website':'Website','repo':'Code repository','database':'Database','files':'Files','mixed':'Website + code'} %}
 {% set org_scan = can('source.manage') %}
+{% set files_scan = org_scan and can('scan.database') %}
 {% set can_scan = org_scan or can('scan.public_check') %}
 {% set has_org = D.sources|length > 0 %}
 {% set returning = recent|length > 0 %}
@@ -108,9 +110,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {# ---------- Start a scan ---------- #}
 {% if can_scan %}
 {% macro scanform() %}
-{% set ASK = {'website':'Is your website ready for the DPDP Act?','repo':'Does your code protect people’s data?','database':'Is personal data safe in your database?','source':'Check a saved source again'} %}
-{% set FACTS = {'website':['Reads public pages only','Never submits a form'],'repo':['Reads the latest version only','Never runs your code'],'database':['Read-only','Values are never kept'],'source':['Uses its saved settings and password']} %}
-{% set QUICK = {'website':[('Cookies only',['consent']),('Privacy notice only',['notice','rights'])],'repo':[('Security only',['security'])],'database':[('Protection only',['security'])]} %}
+{% set ASK = {'website':'Is your website ready for the DPDP Act?','repo':'Does your code protect people’s data?','database':'Is personal data safe in your database?','files':'What do the files hold about people?','source':'Check a saved source again'} %}
+{% set FACTS = {'website':['Reads public pages only','Never submits a form'],'repo':['Reads the latest version only','Never runs your code'],'database':['Read-only','Values are never kept'],'files':['Your files are never changed','Values are never kept'],'source':['Uses its saved settings and password']} %}
+{% set QUICK = {'website':[('Cookies only',['consent']),('Privacy notice only',['notice','rights'])],'repo':[('Security only',['security'])],'database':[('Protection only',['security'])],'files':[('Protection only',['security'])]} %}
 <form method="post" action="/scan" id="scanform" novalidate>
 <input type="hidden" name="idem" value="{{ idem }}"><input type="hidden" name="scoped" value="1">
 {% if not org_scan %}<input type="hidden" name="mode" value="website"><input type="hidden" name="scan_type" value="public">{% endif %}
@@ -120,6 +122,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <label><input type="radio" name="mode" value="website"{% if not form.mode or form.mode == 'website' %} checked{% endif %}>{{ ico(GLOBE, 16) }}Website</label>
 <label><input type="radio" name="mode" value="repo"{% if form.mode == 'repo' %} checked{% endif %}>{{ ico(CODE, 16) }}Code repository</label>
 {% if can('scan.database') %}<label><input type="radio" name="mode" value="database"{% if form.mode == 'database' %} checked{% endif %}>{{ ico(DB, 16) }}Database</label>{% endif %}
+{% if files_scan %}<label><input type="radio" name="mode" value="files"{% if form.mode == 'files' %} checked{% endif %}>{{ ico(FILE, 16) }}Files</label>{% endif %}
 {% if runnable %}<label><input type="radio" name="mode" value="source"{% if form.mode == 'source' %} checked{% endif %}>{{ ico(MIX, 16) }}Saved source</label>{% endif %}
 
 </div></div>
@@ -136,9 +139,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div></div>
 {% if runnable %}<div data-for="source" class="field hero-panel" id="srcbox">
 <label for="source_id">Saved source</label>
-<select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target|shown_target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
+<select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases'),('files','Folders')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target|shown_target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
 <label for="source_target" class="xs" style="margin-top:8px">Target</label>
-<input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target }}">
+<input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target|shown_target }}">
 <div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/sources">Data sources</a>.</div>
 </div>{% endif %}
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
@@ -170,13 +173,29 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
 </div>
 </div>{% endif %}
+{% if files_scan %}<div data-for="files" class="field hero-panel" id="filebox">
+<style>.from{display:flex;flex-wrap:wrap;gap:6px 22px;border:0;padding:0;margin:0 0 12px}.from label{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer;margin:0}.from input{width:17px;height:17px;accent-color:var(--brand)}#filebox input[type=file]{height:auto;padding:12px}</style>
+<fieldset class="from"><legend class="sr">Where are the files?</legend>
+<label><input type="radio" name="files_from" value="upload"{% if form.files_from != 'folder' %} checked{% endif %}> Upload files</label>
+<label><input type="radio" name="files_from" value="folder"{% if form.files_from == 'folder' %} checked{% endif %}> A folder on the list</label></fieldset>
+<div data-for="upload"><label for="files">Files from your computer</label>
+<input class="input" type="file" id="files" name="files" multiple data-limit="{{ upload_limit }}" data-most="{{ upload_files }}" aria-describedby="files_err files_hint">
+<div class="ferr" id="files_err" role="alert">{{ errors.get('files', '') }}</div>
+<div class="hint" id="files_hint">Up to {{ upload_limit // 1000000 }} MB and {{ upload_files }} files together. We read Excel (.xlsx), .csv, .json, text and log files. We count all other files and say so in the result.</div>
+<div class="hint">They are checked once: we keep them in memory and remove them when the scan ends. To check the same files again later, use a folder.</div></div>
+<div data-for="folder" hidden><label for="folder">Folder</label>
+{% if folders %}<select class="input" id="folder" name="folder" aria-describedby="folder_err"><option value="">Choose a folder</option>{% for x in folders %}<option value="{{ x.id }}"{% if form.folder == x.id %} selected{% endif %}>{{ x.name }}</option>{% endfor %}</select>
+<div class="hint">The owner of this installation decides which folders are on this list.</div>
+{% else %}<div class="callout warn small" style="display:block">No folder is on the list yet. For safety, only the owner of this installation can add one, on the server: set <code>DPDP_FILE_FOLDERS</code> to the full path of the folder and start DPDP Guard again.</div>{% endif %}
+<div class="ferr" id="folder_err" role="alert">{{ errors.get('folder', '') }}</div></div>
+</div>{% endif %}
 <div class="hero-facts">{% for k, facts in FACTS.items() %}{% for x in facts %}<span data-for="{{ k }}"{% if k != 'website' %} hidden{% endif %}>{{ x }}</span>{% endfor %}{% endfor %}</div>
 </div>
 
 <div class="scope-h"><div><h2>What we will check</h2><p>Each question is a group of checks. Open it to see them, or switch off what you do not need today.</p></div>
 {% for k, picks in QUICK.items() %}<div class="picks" role="group" aria-label="Quick choices" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}><button type="button" data-pick="*">Everything</button>{% for name, keys in picks %}<button type="button" data-pick="{{ keys|join(' ') }}">{{ name }}</button>{% endfor %}</div>{% endfor %}</div>
-{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
-{% if k == 'database' %}<h3>We look for {{ N }} types of personal data in {{ place }} <span class="on">Always on</span></h3>
+{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column','files':'every file we can read'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% if k in ('database', 'files') %}<h3>We look for {{ N }} types of personal data in {{ place }} <span class="on">Always on</span></h3>
 <dl>{% for g in looked_for %}<div><dt>{{ g.rule }}</dt><dd>{{ g.types|join(' · ') }}</dd></div>{% endfor %}</dl><p>Plus the types you added yourself. The report lists every column where one was found.</p>
 {% else %}<details><summary>We look for {{ N }} types of personal data in {{ place }} <span class="on">Always on</span></summary><p>{% for g in looked_for %}{{ g.types|join(' · ') }}{{ ' · ' if not loop.last }}{% endfor %}</p></details>{% endif %}</div>{% endfor %}
 {% for k, groups in scopes.items() %}<div class="asks" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
@@ -186,11 +205,11 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 {% set opened = form.scan_type == 'org' or errors.get('scan_type') or errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %}
 <details class="more" id="more"{% if opened %} open{% endif %}><summary>More options</summary><div class="more-b">
-{% if org_scan %}<div data-for="website repo database" class="ns-ours">
+{% if org_scan %}<div data-for="website repo database folder" class="ns-ours">
 {% if can('source.manage') %}<label class="ns-own small"><input type="checkbox" name="scan_type" value="org" id="ours" {% if form.scan_type == 'org' %}checked{% endif %}><span><b>Owned by our organisation: add to Data sources (in scope)</b><span class="xs muted">Saved as an organisation source, compared with your data register and policy profile, and counted in DPDP readiness. <span data-for="database">The password is sealed and never shown again.</span></span></span></label>
 <div class="field" id="ours-name" style="margin-top:8px"{% if form.scan_type != 'org' %} hidden{% endif %}><label for="source_name">Name in Data sources <span class="faint">(optional)</span></label><input class="input" id="source_name" name="source_name" value="{{ form.source_name or '' }}" placeholder="For example: Customer website"></div>
 <div class="ferr" role="alert">{{ errors.get('scan_type', '') }}</div>
-<p class="xs muted" id="once-note" style="margin:6px 2px 0"{% if form.scan_type == 'org' %} hidden{% endif %}>Not ticked: <b>External check · DPDP rules only</b>. Visible to you, not compared with your register and policy, and not counted in DPDP readiness.</p>
+<p class="xs muted" id="once-note" style="margin:6px 2px 0"{% if form.scan_type == 'org' %} hidden{% endif %}>Not ticked: <b><span data-for="website repo database">External check</span><span data-for="folder" hidden>One-time check</span> · DPDP rules only</b>. Visible to you, not compared with your register and policy, and not counted in DPDP readiness.</p>
 {% else %}<input type="hidden" name="scan_type" value="public"><p class="xs muted ns-what"><b>External check · DPDP rules only</b>, visible to you. To bring it in scope, ask an Admin or Engineer to add it in Data sources.</p>{% endif %}
 </div>{% endif %}
 <fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan mode</legend>
@@ -199,7 +218,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <label class="owner-opt mode-opt" data-mode="{{ key }}" {% if key == 'deep' %}hidden{% endif %}>
 <input type="radio" name="scan_mode" value="{{ key }}" {% if (form.scan_mode or 'standard') == key %}checked{% endif %}>
 <span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
-<label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of our source.</label>
+<label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I authorise this expanded scan of <span data-for="website repo database source">our source</span><span data-for="files" hidden>these files</span>.</label>
 </fieldset>
 <div data-for="website both">
 
@@ -241,12 +260,12 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/history">History</a>.</p>
 <div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th title="Out of the areas each scan can test">Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
 {% for r in rows %}<tr data-row>
-<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|shown_target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.off %}Organisation source · switched off{% elif r.source_id %}Organisation source{% else %}External check{% endif %}</small></span></span></td>
+<td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|shown_target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.off %}Organisation source · switched off{% elif r.source_id %}Organisation source{% elif r.kind == 'files' %}One-time check{% else %}External check{% endif %}</small></span></span></td>
 <td class="small">{{ KIND.get(r.kind, 'Source') }}</td>
 <td class="areas">{% if r.scan %}<a href="/scan/{{ r.id }}#findings"><b>{{ r.areas_met }} of {{ r.areas_total }}</b></a>{% if r.partial %}<small style="display:block;color:var(--warn)">Partly checked</small>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
 <td class="iss-c">{% if r.scan %}<a class="n{{ ' z' if not r.issues_total }}" href="/scan/{{ r.id }}#to-fix">{{ r.issues_total }}</a>{% if r.issues_total %} <span class="xs muted">{% for k in ('critical','major','minor') if r.issues[k] %}{{ r.issues[k] }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
 <td class="small hide-sm">{% if r.running %}<a href="/scan/{{ r.running.id }}">Scanning{% if r.running.pct is defined %} · {{ r.running.pct }}%{% endif %}</a>{% elif r.failed %}<a href="/scan/{{ r.failed.id }}" style="color:var(--fail)">Last run failed</a>{% elif r.never %}<span class="faint">Not scanned yet</span>{% endif %}{% if r.scan %}<span class="muted" title="{{ r.date }}" style="display:block">{{ r.when }}</span>{% endif %}</td>
-<td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm" title="Run a new scan of {{ r.name }}" aria-label="Run a new scan of {{ r.name }}">Run</button></form>{% elif r.scan and not r.source_id and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm" aria-label="Run {{ r.name }} again">Run</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
+<td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm" title="Run a new scan of {{ r.name }}" aria-label="Run a new scan of {{ r.name }}">Run</button></form>{% elif r.scan and not r.source_id and not r.upload and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm" aria-label="Run {{ r.name }} again">Run</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
 </div>
 {% elif can_scan %}<div class="card section" id="sources"><div class="empty"><div class="big">No scans yet</div>Start one above, or <a href="/sources">save a data source</a> to scan it again later.</div></div>
@@ -259,29 +278,38 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   if (!f) return;
   const codeHost = /^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|gist\.github\.com|raw\.githubusercontent\.com)(\/|$)/i;
   const repoOk = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
+  const uploads = () => f.mode.value === 'files' && f.files_from.value === 'upload';
   const sync = () => {
-    const m = f.mode.value;
+    const m = f.mode.value, now = m === 'files' ? [m, f.files_from.value] : [m];
     f.querySelectorAll('[data-for]').forEach(d => {
-      const on = d.dataset.for.split(' ').includes(m);
+      const on = d.dataset.for.split(' ').some(x => now.includes(x));
       d.hidden = !on;
       d.querySelectorAll('input[name=site_url],input[name=repo_url]').forEach(i => { i.required = on; });
       if (d.id === 'dbbox' && !on) d.querySelectorAll('input[type=password]').forEach(i => i.value = '');
     });
     if (!['repo', 'both'].includes(m)) { f.token.value = ''; document.getElementById('priv').open = false; }
+    f.action = m === 'files' ? '/scan/files' : '/scan'; f.enctype = m === 'files' ? 'multipart/form-data' : 'application/x-www-form-urlencoded';
+    if (f.elements.files) f.elements.files.disabled = !uploads();  // a file chosen before another choice is not sent
+    if (f.elements.folder) f.elements.folder.disabled = m !== 'files' || uploads();
   };
   const check = () => {
     const s = f.site_url, r = f.repo_url, sv = s.value.trim(), rv = r.value.trim();
     s.setCustomValidity(s.required && !sv ? 'Enter the website address.' : (s.required && codeHost.test(sv) ? "This is a code repository link. Choose 'GitHub repo' and paste it there, or enter a website address." : ''));
+    const up = f.elements.files, all = [...(up?.files || [])], size = all.reduce((n, x) => n + x.size, 0);
+    up?.setCustomValidity(up.disabled ? '' : !all.length ? 'Choose at least one file.' : all.length > +up.dataset.most ? 'Up to ' + up.dataset.most + ' files at once.'
+      : size > +up.dataset.limit ? 'These files are too large: up to ' + up.dataset.limit / 1e6 + ' MB together. Choose fewer or smaller files.' : '');
+    const dir = f.elements.folder; dir?.setCustomValidity(dir.disabled || dir.value ? '' : 'Choose a folder from the list.');
     r.setCustomValidity(r.required && !rv ? 'Enter the GitHub repository link.' : (r.required && !repoOk.test(rv) ? "Not a GitHub repository link. Use https://github.com/owner/repo, or choose 'Website'." : ''));
   };
-  const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err']].filter(([i]) => i).forEach(([i, id]) => {
-    const msg = i.required ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
+  const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err'], [f.elements.files, 'files_err'], [f.elements.folder, 'folder_err']].filter(([i]) => i).forEach(([i, id]) => {
+    const msg = i.required || ['files', 'folder'].includes(i.name) && !i.disabled ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
   let tried = false;
   [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
+  [f.elements.files, f.elements.folder].forEach(i => i?.addEventListener('change', () => { check(); show(); }));
   document.getElementById('priv').addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });
   f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
-    else { scopeOff(); f.querySelectorAll('button[type=submit]').forEach(b => { b.disabled = true; b.textContent = 'Starting…'; }); } });
-  f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
+    else { scopeOff(); f.querySelectorAll('button[type=submit]').forEach(b => { b.disabled = true; b.textContent = uploads() ? 'Sending the files…' : 'Starting…'; }); } });
+  f.querySelectorAll('input[name=mode],input[name=files_from]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
   const test = document.getElementById('db-test');
   const result = document.getElementById('db-result');
   let revision = 0;
@@ -316,6 +344,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     database: {standard: ['Standard', 'Samples values, the most personal tables first · stops at 5 minutes'],
                deep: ['In-depth', 'Samples more of each column · stops at 30 minutes · asks you to confirm'],
                quick: ['Schema only', 'Names and types only · under 1 minute']},
+    files: {standard: ['Standard', 'Reads every row and looks closely at a sample · stops at 5 minutes'],
+            deep: ['In-depth', 'Looks closely at more values · stops at 30 minutes · asks you to confirm'],
+            quick: ['Schema only', 'Names of columns only, no value · under 1 minute']},
   };
   const src = document.getElementById('source_id'), srcT = document.getElementById('source_target');
   const kindNow = () => { const m = f.mode.value;
@@ -332,11 +363,11 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     f.confirm_deep.required = m === 'deep';
     if (m !== 'deep') f.confirm_deep.checked = false;
     const ours = document.getElementById('ours');
-    const saved = f.mode.value === 'source' || (f.mode.value === 'database' && !!f.demo_source?.value) || !!(ours && ours.checked);  // an organisation source: saved, or "Owned by our organisation" ticked
+    const saved = f.mode.value === 'source' || (f.mode.value === 'database' && !!f.demo_source?.value) || !!(ours && ours.checked && !uploads());  // an organisation source: saved, or "Owned by our organisation" ticked
     const nb = document.getElementById('ours-name'), on = document.getElementById('once-note');
     if (nb) nb.hidden = !(ours && ours.checked); if (on) on.hidden = !!(ours && ours.checked);
     const sn = document.getElementById('source_name');
-    if (sn) sn.placeholder = 'For example: ' + ({website: 'Customer website', repo: 'Customer app code', database: 'Customer database'}[kind] || 'Customer website');
+    if (sn) sn.placeholder = 'For example: ' + ({website: 'Customer website', repo: 'Customer app code', database: 'Customer database', files: 'Monthly exports'}[kind] || 'Customer website');
     const deep = f.querySelector('.mode-opt[data-mode=deep]');
     if (deep && kind === 'database' && f.mode.value === 'database') {  // In-depth is for our own sources only
       const di = deep.querySelector('input'); di.disabled = !saved;
@@ -344,7 +375,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
     const k = kind + (saved ? '' : '-once');
     document.querySelectorAll('[data-plan]').forEach(p => p.hidden = p.dataset.plan !== m + ':' + k); };
   src?.addEventListener('change', () => { f.querySelector('[name=scan_mode][value=standard]').checked = true; plan(); });
-  f.querySelectorAll('input[name=scan_mode],input[name=scan_type],input[name=mode]').forEach(r => r.addEventListener('change', plan));
+  f.querySelectorAll('input[name=scan_mode],input[name=scan_type],input[name=mode],input[name=files_from]').forEach(r => r.addEventListener('change', plan));
   f.querySelectorAll('input[name=mode]').forEach(el => el.addEventListener('change', () => {
     f.confirm_deep.checked = false;
     f.querySelector('[name=scan_mode][value=standard]').checked = true;

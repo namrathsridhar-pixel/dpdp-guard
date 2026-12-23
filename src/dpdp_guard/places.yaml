@@ -127,6 +127,41 @@ fixes:
     - name: Take tracking out of what children use
       best: ""
       steps: ["Remove the tracking or advertising code from every page and screen for children (section 9(3)).", "Keep only what runs the service."]
+# For a place in a file (places_files.py): these ways stand in front of the ones above. A file has no protection of its
+# own, and it is copied: first ask whether it must exist at all.
+files:
+  protect:
+    - name: Delete the file
+      best: best when the work is done
+      steps: ["Ask who still needs this file. An export is often needed only once.", "Delete it here, and also the copies in mails, downloads and shared folders."]
+    - name: Take the column out
+      steps: ["Save a copy without this column, or keep only the last 4 digits of each number.", "Work with the copy, and delete the file that holds the full values."]
+    - name: Lock it
+      steps: ["Keep the file in a folder that only the people who need it can open.", "Encrypt it with a strong password, and never send the password together with the file."]
+  CARD:
+    - name: Delete the file
+      best: best for card numbers
+      steps: ["Only card issuers and card networks may keep full card numbers. Locking the file is not enough (RBI Directions, 27 November 2026, para N).", "Delete it here, and also the copies in mails, downloads and shared folders."]
+    - name: Keep the last 4 digits only
+      steps: ["Save a copy that shows only the last 4 digits of each number.", "Work with the copy, and delete the file that holds the full numbers."]
+  CREDENTIAL:
+    - name: Change it, then delete it
+      best: the only safe way
+      steps: ["Change every password, code or key that stands in this file. Whoever had the file may know it.", "Delete the file, and keep passwords in a password manager."]
+  DB-SEC-003:
+    - name: Write an ID instead
+      best: best for logs
+      steps: ["Change the program that writes this file: write the person's internal ID, not their details.", "Delete the old files, or clean them before anyone shares them."]
+  DB-SEC-004:
+    - name: Use made-up data
+      best: best for test copies
+      steps: [Delete this copy., "Make a new one with made-up data, or mask the values when the copy is made."]
+  DB-RET-001:
+    - name: Say until when you keep it
+      steps: ["Write down until when you need this file, and who deletes it then.", "If it is an export, delete it as soon as the work is done.", "If the list stays in use, add a date to each row."]
+  DB-INV-003:
+    - name: Look once and tell us
+      steps: [Open the file and look at a few rows with someone who knows it., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
 # What the law expects to find in the code of an app that holds personal data: one checklist, not one gap for each.
 expected:
   - [CODE-CON-001, Consent is recorded]

@@ -7,9 +7,9 @@
 {% set dl = deadlines|selectattr('date','equalto','2027-05-13')|list %}
 {% if printable %}
 <section class="board">
-<div class="lbl">Board summary · {{ (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|replace('https://','')|replace('http://','') }}</div>
+<div class="lbl">Board summary · {{ (r.meta.site_url or r.meta.repo_url or r.meta.get('db_label') or '')|shown_target|replace('https://','')|replace('http://','') }}</div>
 <h1 style="font-size:24px;margin:4px 0 2px">{% if (C.verdict.text or '').lower().startswith((C.verdict.label or '').lower()) %}{{ C.verdict.text }}{% else %}{{ C.verdict.label }}: {{ C.verdict.text }}{% endif %}</h1>
-<p class="small muted">Scanned {{ r.meta.get('scan_date') or r.meta.get('scanned_at') or '' }} · {{ mode_label(P.mode, 'database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'website') }} mode · {{ P.disclaimer }}</p>
+<p class="small muted">Scanned {{ r.meta.get('scan_date') or r.meta.get('scanned_at') or '' }} · {{ mode_label(P.mode, 'files' if is_files(r.meta.get('db_label')) else 'database' if r.meta.get('db_label') and not r.meta.site_url and not r.meta.repo_url else 'website') }} mode · {{ P.disclaimer }}</p>
 <div class="board-row">
 {% set H = headline(P) %}{% if show_score %}{% include "_legacy_board_score.html" %}{% else %}<div class="board-k"><div class="lbl">Issues to fix</div><b style="font-size:24px">{{ H.issues_total }}</b><div class="xs">{{ H.issues.critical }} critical · {{ H.issues.major }} major · {{ H.issues.minor }} minor</div></div>
 <div class="board-k"><div class="lbl">Clear results</div><b style="font-size:24px">{{ H.checks_clear }} of {{ H.checks_known }}</b><div class="xs">checks gave a clear result; {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} a person to review</div></div>{% endif %}

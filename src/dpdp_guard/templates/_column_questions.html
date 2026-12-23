@@ -1,36 +1,36 @@
 {# The questions about tables and columns that wait for a person. pv.every from report.every_column_view. #}
-{% set ev = pv.every %}{% set may = can('register.edit') and ev.source_id and scan_id and not printable %}
+{% set ev = pv.every %}{% set may = can('register.edit') and ev.source_id and scan_id and not printable %}{% set FT = files_by_table(r) %}
 <style>.ec-q{padding-left:18px}.ec-card{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}.ec-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.ec-form fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:12px}.ec-done{margin-top:4px}.ec-list{overflow-wrap:anywhere}</style>
 {% if ev.similar and may %}<h3 class="small" style="margin:12px 0 6px">Columns that look the same</h3>{% for s in ev.similar %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-card" data-similar><input type="hidden" name="kind" value="similar"><input type="hidden" name="table" value="{{ s.table }}"><input type="hidden" name="column" value="{{ s.column }}"><input type="hidden" name="answer" value="{{ 'about' if s.answer == 'about' else 'not' }}">
-<p style="margin:0 0 6px">You said that <b class="mono">{{ s.table }}.{{ s.column }}</b> is {{ 'about a person' if s.answer == 'about' else 'not about a person' }}. {{ 'These' if s.columns|length != 1 else 'This' }} {{ s.columns|length }} column{{ 's look' if s.columns|length != 1 else ' looks' }} the same: the same words, type and shape. Tick the ones where the same is true.</p>
-{% if s.columns|length > 1 %}<label><input type="checkbox" data-all> <b>All of them</b></label><br>{% endif %}{% for c in s.columns %}<label style="margin-right:16px"><input type="checkbox" name="pick" value="{{ c.table }}::{{ c.column }}"> <span class="mono">{{ c.table }}.{{ c.column }}</span></label> {% endfor %}
+<p style="margin:0 0 6px">You said that <b class="mono">{{ file_said(FT, s.table ~ '.' ~ s.column) }}</b> is {{ 'about a person' if s.answer == 'about' else 'not about a person' }}. {{ 'These' if s.columns|length != 1 else 'This' }} {{ s.columns|length }} column{{ 's look' if s.columns|length != 1 else ' looks' }} the same: the same words, type and shape. Tick the ones where the same is true.</p>
+{% if s.columns|length > 1 %}<label><input type="checkbox" data-all> <b>All of them</b></label><br>{% endif %}{% for c in s.columns %}<label style="margin-right:16px"><input type="checkbox" name="pick" value="{{ c.table }}::{{ c.column }}"> <span class="mono">{{ file_said(FT, c.table ~ '.' ~ c.column) }}</span></label> {% endfor %}
 <div style="margin-top:8px"><button class="btn btn-sm" type="submit">Save for the ticked columns</button></div></form>{% endfor %}
 <script>document.querySelectorAll('[data-similar] [data-all]').forEach(a => a.addEventListener('change', () => a.closest('form').querySelectorAll('[name=pick]').forEach(p => p.checked = a.checked)));</script>{% endif %}
 {% if ev.questions %}<h3 class="small" style="margin:12px 0 6px">Questions for you</h3>
-{% if not ev.source_id %}<p class="xs muted">This was an external check: answers are kept only for your organisation's own saved databases.</p>{% endif %}
+{% if not ev.source_id %}<p class="xs muted">{% if FT %}{{ ui_copy.files.answers_once }}{% else %}This was an external check: answers are kept only for your organisation's own saved databases.{% endif %}</p>{% endif %}
 <ol class="ec-q">
 {% for q in ev.questions %}
-{% if q.kind == 'table' %}<li class="ec-card"><b>{{ q.table }}</b> · {{ q.columns }} column{{ 's' if q.columns != 1 }}{% if q.asked_again %} <span class="chip">asked again: it changed</span>{% endif %}
+{% if q.kind == 'table' %}<li class="ec-card"><b>{{ file_said(FT, q.table) }}</b> · {{ q.columns }} column{{ 's' if q.columns != 1 }}{% if q.asked_again %} <span class="chip">asked again: it changed</span>{% endif %}
 <div class="small">We could not tell whether this table is about people. One answer covers the whole table.{% if q.hint %} {{ q.hint }}{% endif %}</div>
-{% if q.answered %}<div class="xs ec-done">✓ Answered {{ q.answered.at }} by {{ q.answered.by }}: {{ 'about people' if q.answered.answer == 'about' else 'not about people' }}{% if q.answered.reason %} ({{ q.answered.reason }}){% endif %}. The next scan of this database uses it.</div>{% endif %}
+{% if q.answered %}<div class="xs ec-done">✓ Answered {{ q.answered.at }} by {{ q.answered.by }}: {{ 'about people' if q.answered.answer == 'about' else 'not about people' }}{% if q.answered.reason %} ({{ q.answered.reason }}){% endif %}. The next scan uses it.</div>{% endif %}
 {% if may %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="table"><input type="hidden" name="table" value="{{ q.table }}">
-<fieldset><legend class="sr">Is {{ q.table }} about people?</legend>
+<fieldset><legend class="sr">Is {{ file_said(FT, q.table) }} about people?</legend>
 <label><input type="radio" name="answer" value="about" required> It is about people</label>
 <label><input type="radio" name="answer" value="not"> It is not about people</label></fieldset>
 <label class="xs" for="r-{{ loop.index }}">Reason (optional, no personal details)</label><input class="input" id="r-{{ loop.index }}" name="reason" maxlength="200">
 <button class="btn btn-sm" type="submit">Save answer</button></form>{% endif %}</li>
 {% elif q.kind == 'bulk' %}<li class="ec-card"><b>{{ q.text }}</b>
-<div class="small mono ec-list">{% for t in q.tables %}{{ t }}{% if q.answered.get(t) %} ✓{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>
-{% if q.answered %}<div class="xs ec-done">✓ {{ q.answered|length }} of {{ q.tables|length }} answered. The next scan of this database uses them.</div>{% endif %}
+<div class="small mono ec-list">{% for t in q.tables %}{{ file_said(FT, t) }}{% if q.answered.get(t) %} ✓{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>
+{% if q.answered %}<div class="xs ec-done">✓ {{ q.answered|length }} of {{ q.tables|length }} answered. The next scan uses them.</div>{% endif %}
 {% if may %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="bulk"><input type="hidden" name="answer" value="not">
 <button class="btn btn-sm" type="submit">{{ 'Confirm: it is about things' if q.tables|length == 1 else 'Confirm all: these are about things' }}</button></form>
 <details class="xs"><summary>{{ 'It is about people' if q.tables|length == 1 else 'Open one that is about people' }}</summary><form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="bulk"><input type="hidden" name="answer" value="about">
-<label for="bulk-one" class="xs">Table</label><select class="input" id="bulk-one" name="table">{% for t in q.tables %}<option>{{ t }}</option>{% endfor %}</select>
+<label for="bulk-one" class="xs">Table</label><select class="input" id="bulk-one" name="table">{% for t in q.tables %}<option value="{{ t }}">{{ file_said(FT, t) }}</option>{% endfor %}</select>
 <button class="btn btn-sm" type="submit">This one is about people</button></form></details>{% endif %}</li>
 {% elif q.kind == 'record_dates' %}<li class="ec-card"><b>Record dates</b><div class="small">{{ q.text }}</div>
 {% if q.answered %}<div class="xs ec-done">✓ Answered {{ q.answered.at }} by {{ q.answered.by }}: {{ 'keep them listed' if q.answered.answer == 'about' else 'not personal here' }}.</div>{% endif %}
 {% if may %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="record_dates">
 <label><input type="radio" name="answer" value="about" required> Keep them listed as the person's data</label>
-<label><input type="radio" name="answer" value="not"> They are not personal in this database</label>
+<label><input type="radio" name="answer" value="not"> They are not personal here</label>
 <button class="btn btn-sm" type="submit">Save answer</button></form>{% endif %}</li>{% endif %}
 {% endfor %}</ol>{% endif %}

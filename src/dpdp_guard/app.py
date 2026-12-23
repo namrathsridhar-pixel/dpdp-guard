@@ -16,9 +16,10 @@ from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import assurance, auth, engine, guard, jobs, points, record, rulepack, storage, vault
+from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
 from .report import (
     SHOW_SCORE,
     env,
@@ -412,6 +413,43 @@ def _consume(scan_id, handle, repo, site, settings, mode):
     _work(scan_id, repo, token, site, db_url, settings, mode)
 
 
+def _queue_upload(scan_id, upload, label, mode):
+    """Queue a scan of uploaded files. From here on the job closes them, or the timer of jobs.py when it never starts."""
+    handle = jobs.hold(scan_id, upload)
+    upload.queued = True
+    try:
+        POOL.submit(_consume_upload, scan_id, handle, label, mode)
+    except Exception:
+        jobs.discard(handle)
+        storage.update_scan(scan_id, status="error", error="Could not queue scan. Upload the files again.")
+        raise
+
+
+def _consume_upload(scan_id, handle, label, mode):
+    upload = jobs.take(handle, scan_id)
+    if upload is None:
+        storage.update_scan(
+            scan_id,
+            status="error",
+            error="The scan could not start within 10 minutes, so the uploaded files were removed. Upload them again.",
+        )
+        return
+    try:
+        _work(scan_id, None, None, None, mode=mode, files=(upload.files, label))
+    finally:
+        upload.close()
+
+
+def _consume_folder(scan_id, key, label, mode):
+    """A one-time check of a folder. The owner's list is read again when the job starts."""
+    try:
+        folder = file_source.open_folder(key)
+    except file_source.Refused as e:
+        storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
+        return
+    _work(scan_id, None, None, None, mode=mode, files=(folder["path"], label))
+
+
 def _tested(may_write: bool) -> dict:
     """For a database whose session cannot be made read-only: what the account itself may do."""
     if may_write:
@@ -498,7 +536,7 @@ def test_source_connection(request: Request, sid: str):
     return _test_database(url)
 
 
-def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None):
+def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None, files=None):
     stop = STOPS.setdefault(scan_id, threading.Event())
     from . import policy, record, scope
 
@@ -528,6 +566,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
             picture=pictures.append if storage.pictures_on() else None,
             left_out=off,
+            files=files,
             mode=mode,
             detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
             progress=lambda m: (
@@ -542,6 +581,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         prev = (
             storage.get_scan(row["parent_id"])
             if row.get("parent_id")
+            else None  # two uploads with the same name can hold different files: never compared
+            if file_source.is_upload(row.get("db_label"))
             else storage.previous_scan(
                 repo_url,
                 site_url,
@@ -609,7 +650,7 @@ def _history(request: Request, view, source, kind, status, since, until) -> dict
     sources = {s["id"]: s for s in _visible_sources(u)}
     view = "gaps" if view == "gaps" else "scans"
     source = source if source in sources or source == "none" else ""
-    kind = kind if kind in ("website", "repo", "database") else ""
+    kind = kind if kind in ("website", "repo", "database", "files") else ""
     status = status if view == "gaps" and status in ("open", "fixed", "back") else ""
     begin, end = _day_start(since), _day_start(until)
     since, until = since if begin else "", until if end else ""
@@ -757,11 +798,7 @@ def _home(request: Request, form=None, errors=None, status=200):
     for x in schedules:
         x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
     visible = _visible_sources(u)
-    runnable = [
-        x
-        for x in visible
-        if x["enabled"] and auth.can_source(u, "scan.database" if x["kind"] == "database" else "scan.run", x["id"])
-    ]
+    runnable = [x for x in visible if x["enabled"] and auth.can_source(u, _scan_perm(x["kind"]), x["id"])]
     dash = _dashboard(scans, u, visible, runnable)
     from . import modes, scope
     from .scanners.website import limits as web_limits
@@ -774,6 +811,7 @@ def _home(request: Request, form=None, errors=None, status=200):
                 ("website", ["website"]),
                 ("repo", ["repo"]),
                 ("database", ["database"]),
+                ("files", ["files"]),
                 ("both", ["website", "repo"]),
             )
             for once in ("", "-once")
@@ -785,11 +823,14 @@ def _home(request: Request, form=None, errors=None, status=200):
         "index.html",
         plans=plans,
         looked_for=scope.looked_for(),
-        also={k: scope.information(k) for k in ("website", "repo", "database")},
-        scopes={k: scope.groups(k) for k in ("website", "repo", "database")},
+        also={k: scope.information(k) for k in ("website", "repo", "database", "files")},
+        scopes={k: scope.groups(k) for k in ("website", "repo", "database", "files")},
         mode_defs=modes.MODES,
         recent=scans,
         db_hosts=sorted(allowed_db_hosts()),
+        folders=file_source.folders(),
+        upload_limit=file_source.upload_limit(),
+        upload_files=file_source.UPLOAD_FILES,
         alerts=alerts(u),
         schedules=schedules,
         form=form or {},
@@ -825,7 +866,7 @@ def _start_panel(u, visible):
                     break
     prof = storage.policy_get(org)
     steps = [
-        ("Connect a website, repository or database", bool(visible), "/sources"),
+        ("Connect a website, repository, database or folder", bool(visible), "/sources"),
         ("Run a first scan", bool(entries), "/sources"),
         ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
         ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
@@ -1008,6 +1049,8 @@ def start(
 ):
     from . import modes
 
+    if mode == "files":  # the page sends files to /scan/files, which counts their size while they arrive
+        return _home(request, {"mode": "files"}, {"files": "The files did not arrive. Choose them again."}, 400)
     if mode == "database" and demo_source:  # the demo database is a saved source: it runs as one
         mode, source_id = "source", demo_source
 
@@ -1265,6 +1308,98 @@ def start(
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)
 
 
+@app.post("/scan/files")
+async def start_files(request: Request):
+    """Scan uploaded files, or a folder from the owner's list. The form is read here and not by the framework, so that
+    the size limit counts while the files arrive and nothing of them is written to a disk."""
+    user = _need(request, "scan.database")  # the same rights as for a database typed in New scan
+    _need(request, "source.manage")
+    try:
+        form, upload = await file_source.receive(request)
+    except file_source.Refused as e:
+        return await run_in_threadpool(_home, request, {"mode": "files"}, {"files": str(e)}, e.code)
+    try:
+        return await run_in_threadpool(_start_files, request, user, form, upload)
+    finally:
+        if not upload.queued:  # refused, sent twice, a folder, or an error: no job will close it
+            upload.close()
+
+
+def _start_files(request: Request, user: dict, form, upload):
+    from . import modes
+
+    get = lambda k: form.get(k) if isinstance(form.get(k), str) else ""
+    off = _left_out("files", get("scoped"), form.getlist("check"))
+    mode, idem = modes.normalise(get("scan_mode")), get("idem")[:64]
+    from_folder = get("files_from") == "folder"
+    ours = from_folder and get("scan_type") == "org"  # an upload cannot be read again, so it is never a saved source
+    if mode == "deep" and get("confirm_deep") not in ("on", "1", "true"):
+        raise HTTPException(400, "In-depth reads much more. Confirm the expanded scope to run it.")
+    keep = {
+        "mode": "files",
+        "files_from": "folder" if from_folder else "upload",
+        "folder": get("folder") if file_source.folder(get("folder")) else "",
+        "scan_mode": mode,
+        "scan_type": "org" if ours else "public",
+        "source_name": get("source_name")[:120],
+        "left_out": off,
+    }
+    folder, errors = None, {}
+    if from_folder:
+        try:
+            folder = file_source.open_folder(get("folder"))
+        except file_source.Refused as e:
+            errors["folder"] = "Choose a folder from the list" if str(e) == file_source.NOT_ON_LIST else str(e)
+    elif not upload.files:
+        errors["files"] = "Choose at least one file"
+    elif not any(f.seek(0, 2) for _, f in upload.files):
+        errors["files"] = "Every file you chose is empty"
+    prior = storage.scan_by_idem(idem)
+    if prior:  # the same submission again (double click or browser retry): one job only
+        return RedirectResponse(f"/scan/{prior}", status_code=303)
+    if ours and not errors:
+        src, errors = _save_typed_source(request, user, "files", {"kind": "files", "name": get("source_name"), **keep})
+        if src:
+            return _launch_saved(user, src, mode, idem, off)
+    if errors:
+        return _home(request, keep, errors, 400)
+    if _rate_limited(request.client.host if request.client else "?"):
+        raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+    scan_id = _one_time_files(user, mode, off, folder, upload, idem=idem)
+    return RedirectResponse(f"/scan/{scan_id}", status_code=303)
+
+
+def _one_time_files(user, mode, off, folder=None, upload=None, idem="", kind="run", parent="") -> str:
+    """Queue a one-time check of a folder on the list or of uploaded files, and return its scan id."""
+    scan_id = uuid.uuid4().hex[:10]
+    name = folder["name"] if folder else upload.name
+    label = (file_source.FOLDER if folder else file_source.UPLOAD) + name
+    storage.create_scan(
+        scan_id,
+        "",
+        "",
+        name,
+        db_label=label,
+        run_kind=kind,
+        parent_id=parent,
+        initiated_by=user.get("id") or "",
+        initiator=user["name"],
+        idem=idem,
+        scan_type="public",
+        scan_mode=mode,
+        config_version=json.dumps({"folder": folder["id"]}) if folder else "",
+        left_out=",".join(off),
+    )
+    # the names of uploaded files belong to the person who sent them: the log says how many, never which
+    what = f"folder {name}" if folder else f"{len(upload.files)} uploaded file{'s' if len(upload.files) != 1 else ''}"
+    storage.audit(user["name"], "scan.start", what, f"one-time check, mode {mode}")
+    if folder:
+        POOL.submit(_consume_folder, scan_id, folder["id"], label, mode)
+    else:
+        _queue_upload(scan_id, upload, label, mode)
+    return scan_id
+
+
 def _typed_name(kind: str, form) -> str:
     """A name people recognise for a target typed in New scan: the website host, owner/repo, or database on host."""
     from urllib.parse import urlparse
@@ -1274,6 +1409,8 @@ def _typed_name(kind: str, form) -> str:
     if kind == "repo":
         path = urlparse(form.get("url") or "").path.strip("/").removesuffix(".git")
         return path or "Repository"
+    if kind == "files":
+        return (file_source.folder(form.get("folder")) or {}).get("name") or "Files"
     return f"{form.get('database') or 'Database'} on {form.get('host') or 'host'}"
 
 
@@ -1336,6 +1473,13 @@ def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
             return None, {
                 "scan_type": f"This database is already saved as '{same[0]['name']}'. Choose it under Saved source."
             }
+    if kind == "files":
+        mine = [s for s in storage.list_sources(user.get("org_id", "default")) if s["kind"] == "files"]
+        same = [s for s in mine if s["settings"].get("folder") == settings["folder"]]
+        if same:
+            return None, {
+                "scan_type": f"This folder is already saved as '{same[0]['name']}'. Choose it under Saved source."
+            }
     sid = storage.save_source(None, kind_, name, target, settings, user["name"], secret)
     storage.audit(user["name"], "source.create", name, "added from New scan (owned by our organisation)")
     return storage.get_source(sid), {}
@@ -1397,11 +1541,16 @@ def plain_words() -> dict:
     return findings.words()["rules"]
 
 
+def _steps(row) -> list[str]:
+    files = file_source.is_files(row.get("db_label"))
+    return steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label")) and not files, files)
+
+
 def _targets(row):
     return {
         "repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
         "site": _host(row["site_url"]) if row["site_url"] else "",
-        "db": row.get("db_label") or "",
+        "db": file_source.said(row.get("db_label")),
         "targets": row["label"],
     }
 
@@ -1420,7 +1569,7 @@ def view(request: Request, scan_id: str):
             job=row,
             scan_id=scan_id,
             percent=progress_pct(row),
-            steps=steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label"))),
+            steps=_steps(row),
             targets=_targets(row),
             gaps={k: {"gap": v["gap"], "maybe": (v.get("maybe") or {}).get("gap")} for k, v in plain_words().items()},
         )
@@ -1662,11 +1811,13 @@ def decide_resolution(request: Request, scan_id: str, res_id: str, action: str):
 @app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)
 def obligation(request: Request, scan_id: str, oid: str):
     """US-2.4: law quote -> linked checks -> evidence (Step 18: guided evidence)."""
+    from . import places_files
+
     r = _reviewed(_done(scan_id, request))
     o = next((o for o in r["obligations"] if o["id"] == oid), None)
     if not o:
         raise HTTPException(404, "Obligation not found")
-    rules = rulepack.load()["rules"]
+    rules = places_files.rules_for(r, rulepack.load()["rules"])
     checks = [
         {
             "id": rid,
@@ -1691,6 +1842,7 @@ def obligation(request: Request, scan_id: str, oid: str):
 
 
 STEP_WEIGHT = {"Crawling website": 6, "Testing consent banner": 3, "Sampling columns": 4, "Reading code files": 3}
+STEP_WEIGHT |= {"Reading the files": 3, "Checking the values": 4}
 
 
 def progress_pct(row) -> int:
@@ -1699,7 +1851,7 @@ def progress_pct(row) -> int:
 
     if row["status"] == "done":
         return 100
-    steps = steps_for(bool(row["repo_url"]), bool(row["site_url"]), bool(row.get("db_label")))
+    steps = _steps(row)
     log, cur = row.get("step_log") or {}, row.get("step") or ""
     total = sum(STEP_WEIGHT.get(x, 1) for x in steps)
     pos = steps.index(cur) if cur in steps else -1
@@ -1807,8 +1959,8 @@ def fix_list_csv(request: Request, scan_id: str):
     """Which rows to fix: table and primary key, with the problem and the law. No other value from the database."""
     import io
 
-    from . import datatypes
-    from .report import ui_rule
+    from . import datatypes, places_files
+    from .report import ui_rule_of
 
     user = _need(request, "rows.view")
     r = _done(scan_id, request)["report"]
@@ -1823,21 +1975,22 @@ def fix_list_csv(request: Request, scan_id: str):
     own = ((r.get("inventory") or {}).get("database") or {}).get("types") or {}
     types = datatypes.categories([{"key": k, "name": v} for k, v in own.items()])
     safe = str  # record.writer keeps formulas out
-    out = io.StringIO()
+    out, ui_rule, files = io.StringIO(), ui_rule_of(r), places_files.by_table(r)
     w = record.writer(out)
-    w.writerow(["table", "primary_key", "column", "data_type", "problem", "check", "law"])
+    names = ["file", "row"] if files else ["table", "primary_key"]  # in a file the key is the number of the row
+    w.writerow([*names, "column", "data_type", "problem", "check", "law"])
     n = 0
     for x in rows:
         kinds = ", ".join((types.get(c) or {}).get("label") or c for c in x["categories"])
-        rule = rules.get(x["check"], {})
+        rule, at = rules.get(x["check"], {}), places_files.where(files.get(x["table"]), x["column"])
         for key in x["keys"]:
             n += 1
             pk = key[0] if len(key) == 1 else ", ".join(f"{a}={b}" for a, b in zip(x["pk"], key, strict=False))
             w.writerow(
                 [
-                    safe(x["table"]),
+                    safe(at["at"] if at else x["table"]),
                     safe(pk),
-                    safe(x["column"]),
+                    safe(at["column"] if at else x["column"]),
                     kinds or "Processing after withdrawal",
                     ui_rule(x["check"], "title", rule.get("title", "")),
                     x["check"],
@@ -1855,12 +2008,14 @@ def findings_csv(request: Request, scan_id: str):
     """Every check and its result, one row per check, with the law and the fix. Masked evidence only (brief §11)."""
     import io
 
-    from . import vocab
+    from . import places_files, vocab
 
     _need(request, "report.pdf")
     r = _reviewed(_done(scan_id, request))
     P = points.compute(r, r.get("assessment"))
-    rules = rulepack.load()["rules"]
+    places_files.reword(r, P)
+    rules, files = places_files.rules_for(r, rulepack.load()["rules"]), places_files.by_table(r)
+    source = lambda name: places_files.words()["label"] if files and name == "database" else name.title()
     out = io.StringIO()
     w = record.writer(out)
     w.writerow(
@@ -1879,9 +2034,9 @@ def findings_csv(request: Request, scan_id: str):
             "Why it needs review",
         ]
     )
-    from .report import ui_rule
+    from .report import ui_rule_of
 
-    by_rule = {}
+    ui_rule, by_rule = ui_rule_of(r), {}
     for f in r.get("findings", []):
         by_rule.setdefault(f["rule_id"], []).append(f)
     for i in P["checks"]:  # one row per match, so every finding is in the file; checks without a match get one row
@@ -1904,7 +2059,7 @@ def findings_csv(request: Request, scan_id: str):
                 base
                 + [
                     rule.get("confidence", ""),
-                    i["section"].title(),
+                    source(i["section"]),
                     "",
                     " | ".join(str(e) for e in (i.get("evidence") or [])[:3]),
                 ]
@@ -1912,12 +2067,12 @@ def findings_csv(request: Request, scan_id: str):
             )
         for f in fs:
             e = f["evidence"]
-            where = (
+            where = places_files.evidence_at(files, e) or (
                 (e.get("file") or e.get("url") or "")
                 + (f":{e['line']}" if e.get("line") else "")
                 + (f" ({e['column']})" if e.get("column") else "")
             )
-            w.writerow(base + [f.get("confidence", ""), i["section"].title(), where, e.get("snippet") or ""] + tail)
+            w.writerow(base + [f.get("confidence", ""), source(i["section"]), where, e.get("snippet") or ""] + tail)
     scored = {i["rule_id"] for i in P["checks"]}
     for rid, fs in sorted(by_rule.items()):  # informational inventories (trackers, SDKs, tables) are findings too
         if rid in scored:
@@ -1925,7 +2080,7 @@ def findings_csv(request: Request, scan_id: str):
         rule = rules.get(rid, {})
         for f in fs:
             e = f["evidence"]
-            where = (
+            where = places_files.evidence_at(files, e) or (
                 (e.get("file") or e.get("url") or "")
                 + (f":{e['line']}" if e.get("line") else "")
                 + (f" ({e['column']})" if e.get("column") else "")
@@ -1937,7 +2092,7 @@ def findings_csv(request: Request, scan_id: str):
                     "For information",
                     "Info",
                     f.get("confidence", ""),
-                    {"repo": "Code"}.get(f.get("target"), (f.get("target") or "").title()),
+                    {"repo": "Code"}.get(f.get("target"), source(f.get("target") or "")),
                     where,
                     e.get("snippet") or "",
                     ", ".join(rule.get("ref") or []),
@@ -2418,11 +2573,23 @@ def _source_job(src):
     return None, None, None, url
 
 
+def _source_folder(src) -> tuple[str, str]:
+    """(path, label) of a saved folder. The owner's list decides every time, also for a source that was saved before."""
+    try:
+        return file_source.open_folder(src["settings"].get("folder"))["path"], src["target"]
+    except file_source.Refused as e:
+        raise RunRefused(str(e), e.code) from None
+
+
+def _scan_perm(kind: str) -> str:
+    """Which right a scan of this kind needs. Files hold rows about people, as a database does."""
+    return "scan.database" if kind in ("database", "files") else "scan.run"
+
+
 def _check_run(user, src):
     if not src:
         raise RunRefused("No such data source.", 404)
-    perm = "scan.database" if src["kind"] == "database" else "scan.run"
-    if not auth.can_source(user, perm, src["id"]):
+    if not auth.can_source(user, _scan_perm(src["kind"]), src["id"]):
         raise RunRefused(f"You are not authorised to scan {src['name']}.")
     if not src["enabled"]:
         raise RunRefused(f"{src['name']} is disabled. Ask an Admin or Engineer.", 409)
@@ -2463,7 +2630,7 @@ def launch(user, sources, kind="run", parent=None, mode=None, idem="", left_out=
             s["target"] if s["kind"] == "repo" else "",
             s["target"] if s["kind"] == "website" else "",
             s["name"],
-            db_label=s["target"] if s["kind"] == "database" else "",
+            db_label=s["target"] if s["kind"] in ("database", "files") else "",
             source_id=s["id"],
             run_kind=kind,
             parent_id=parent or "",
@@ -2493,11 +2660,14 @@ def modes_normalise(mode):
 
 
 def _work_source(scan_id, source_id, uid):
-    src = storage.get_source(source_id)
+    src, files = storage.get_source(source_id), None
     try:
         if uid:  # authority is checked again when the job actually starts (AC-14)
             _check_run(storage.get_user(uid), src)
-        repo, token, site, db_url = _source_job(src)
+        if src["kind"] == "files":
+            repo, token, site, db_url, files = None, None, None, None, _source_folder(src)
+        else:
+            repo, token, site, db_url = _source_job(src)
     except (RunRefused, ValueError) as e:
         storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
         return
@@ -2510,7 +2680,8 @@ def _work_source(scan_id, source_id, uid):
         site,
         db_url,
         site_settings=src["settings"] if src["kind"] == "website" else None,
-        db_policy=policy.database_policy(src) if src["kind"] == "database" else None,
+        db_policy=policy.database_policy(src) if src["kind"] in ("database", "files") else None,
+        files=files,
     )
 
 
@@ -2542,13 +2713,14 @@ def sources_page(request: Request):
     for s in srcs:
         last = storage.scans_for_source(s["id"], 1)
         s["last"] = last[0] if last else None
-        s["can_run"] = auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", s["id"])
+        s["can_run"] = auth.can_source(u, _scan_perm(s["kind"]), s["id"])
     return page(
         request,
         "sources.html",
         sources=srcs,
         error=request.query_params.get("error", ""),
         db_hosts=sorted(allowed_db_hosts()),
+        folders=file_source.folders(),
         form={},
         errors={},
     )
@@ -2560,8 +2732,8 @@ SOURCE_SETTINGS_KEPT = ("consent_links",)  # set on the source page's Consent li
 def _source_from_form(form, can_secret):
     kind, name = form.get("kind", ""), (form.get("name") or "").strip()[:120]
     errors, settings, target, secret = {}, {}, "", None
-    if kind not in ("website", "repo", "database"):
-        errors["kind"] = "Choose website, repository or database"
+    if kind not in ("website", "repo", "database", "files"):
+        errors["kind"] = "Choose website, repository, database or files"
     if not name:
         errors["name"] = "Give the source a name people will recognise"
     if kind == "website":
@@ -2631,7 +2803,15 @@ def _source_from_form(form, can_secret):
                     target = safe_label(url)
             except ValueError as e:
                 errors["db_kind"] = str(e)
-    pw = form.get("secret") or ""
+    elif kind == "files":  # the key of a folder on the owner's list, never a path
+        folder = file_source.folder(form.get("folder"))
+        if folder:
+            settings, target = {"folder": folder["id"]}, file_source.FOLDER + folder["name"]
+        else:
+            errors["folder"] = "Choose a folder from the list"
+        if form.get("non_production"):
+            settings["non_production"] = True
+    pw = (form.get("secret") or "") if kind != "files" else ""
     if pw:
         if not can_secret:
             errors["secret"] = "Only an Admin can set or change saved credentials"
@@ -2657,6 +2837,7 @@ async def source_create(request: Request):
                 "port",
                 "database",
                 "user",
+                "folder",
                 "page_limit",
                 "notice_url",
                 "exclude_paths",
@@ -2673,6 +2854,7 @@ async def source_create(request: Request):
             sources=_visible_sources(user),
             error="",
             db_hosts=sorted(allowed_db_hosts()),
+            folders=file_source.folders(),
             form=keep,
             errors=errors,
         )
@@ -2722,7 +2904,8 @@ def source_detail(request: Request, sid: str):
         trend=trend,
         products=storage.products(u.get("org_id", "default")),
         schedules_on=schedule.enabled(),
-        can_run=auth.can_source(u, "scan.database" if s["kind"] == "database" else "scan.run", sid),
+        can_run=auth.can_source(u, _scan_perm(s["kind"]), sid),
+        folders=file_source.folders(),
         error=request.query_params.get("error", ""),
         schedules=[x for x in storage.list_schedules() if x.get("source_id") == sid],
     )
@@ -2957,6 +3140,18 @@ def rerun(request: Request, scan_id: str, kind: str):
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
     public = row.get("scan_type") == "public"
     _need(request, "scan.public_check" if public else "source.manage")  # a typed target: only roles that may choose it
+    if file_source.is_upload(row.get("db_label")):
+        raise HTTPException(
+            409, "Uploaded files are not kept after a scan, so it cannot run again. Upload them again in New scan."
+        )
+    if file_source.is_files(row.get("db_label")):
+        _need(request, "source.manage")
+        try:
+            folder = file_source.open_folder(json.loads(row.get("config_version") or "{}").get("folder"))
+        except file_source.Refused as e:
+            raise HTTPException(e.code, str(e)) from None
+        new = _one_time_files(user, mode, scope.parse(row.get("left_out")), folder, kind=kind, parent=scan_id)
+        return RedirectResponse(f"/scan/{new}", status_code=303)
     if row.get("db_label"):
         raise HTTPException(
             409,

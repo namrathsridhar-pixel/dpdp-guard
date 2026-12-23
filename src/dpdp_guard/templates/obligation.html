@@ -32,19 +32,19 @@
 {% elif not checks %}<p class="muted">No automated check is linked yet.</p>
 {% else %}<div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th style="width:90px">Looks at</th><th style="width:100px">Severity</th><th style="width:130px">Result</th></tr></thead><tbody>
 {% for c in checks %}<tr><td><b>{{ c.rule.title }}</b><div class="muted small" style="margin-top:2px">{{ c.rule.rationale }}</div><div class="faint xs mono" style="margin-top:2px">{{ c.id }}</div></td>
-<td>{{ {'repo':'Code','website':'Website','database':'Database'}.get(c.rule.target, c.rule.target) }}</td><td>{{ sev(c.rule.severity) }}</td><td>{{ status(c.status) }}</td></tr>{% endfor %}
+<td>{{ {'repo':'Code','website':'Website','database':ui_copy.files.label if is_files(r.meta.get('db_label')) else 'Database'}.get(c.rule.target, c.rule.target) }}</td><td>{{ sev(c.rule.severity) }}</td><td>{{ status(c.status) }}</td></tr>{% endfor %}
 </tbody></table></div>
 <p class="muted xs" style="margin-top:10px">The duty passes only when every linked check ran and passed. It fails if any check fails. “Not checked” means that part was not scanned (for example, no website was given) or the condition did not apply.</p>{% endif %}
 </div>
 
-{% set ev = checks|selectattr('findings')|list %}
+{% set ev = checks|selectattr('findings')|list %}{% set FT = files_by_table(r) %}
 {% if ev %}<div class="card">
 <div class="sec-h"><span class="stepno">3</span><h2>Evidence and where to fix it</h2></div>
 {% for c in ev %}<div class="ev">
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">{{ sev(c.rule.severity) }}<h3>{{ c.rule.title }}</h3><span class="faint xs mono">{{ c.id }}</span></div>
 <div class="callout" style="margin:10px 0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--pass)" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><div><b>How to fix:</b> {{ c.rule.remediation }}</div></div>
 <div class="table-wrap"><table class="table"><thead><tr><th style="width:34%">Where to change</th><th>What was found</th></tr></thead><tbody>
-{% for f in c.findings %}{% set e = f.evidence %}<tr><td>{% if e.file or e.url %}{{ where(r.meta, e) }}{% else %}<span class="muted">Whole codebase</span>{% endif %}</td><td><code class="code" style="margin:0">{{ e.snippet }}</code></td></tr>{% endfor %}
+{% for f in c.findings %}{% set e = f.evidence %}<tr><td>{% if files_at(FT, e) %}<span class="mono wrap">{{ files_at(FT, e) }}</span>{% elif e.file or e.url %}{{ where(r.meta, e) }}{% else %}<span class="muted">Whole codebase</span>{% endif %}</td><td><code class="code" style="margin:0">{{ e.snippet }}</code></td></tr>{% endfor %}
 </tbody></table></div></div>{% endfor %}
 </div>{% endif %}
 <div class="card" id="evidence">

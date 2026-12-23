@@ -19,7 +19,7 @@
 
 {% for p in products %}<div class="card section" id="p-{{ p.id }}"><div class="card-h"><div><h2 class="h2">{{ p.name }}</h2><p class="small muted">{{ p.description }}{% if p.owner %} · Owner {{ p.owner }}{% endif %}</p></div></div>
 {{ ready(p.R) }}{{ areas(p.R) }}{{ risks(p.R) }}
-<p class="xs muted" style="margin-top:8px">Sources: {% for s in p.all_sources %}<a href="/sources/{{ s.id }}">{{ s.name }}</a> ({{ {'website':'website','repo':'repository','database':'database'}[s.kind] }}){{ ', ' if not loop.last }}{% else %}none yet. Assign sources to this product on each source page.{% endfor %}</p>
+<p class="xs muted" style="margin-top:8px">Sources: {% for s in p.all_sources %}<a href="/sources/{{ s.id }}">{{ s.name }}</a> ({{ {'website':'website','repo':'repository','database':'database','files':'files'}[s.kind] }}){{ ', ' if not loop.last }}{% else %}none yet. Assign sources to this product on each source page.{% endfor %}</p>
 </div>{% else %}
 <div class="card section"><h2 class="h2">Group your sources into products</h2><p class="small muted">A product is what your customers use: an app, a portal, a service. Create one, then choose it on each of its sources.</p></div>{% endfor %}
 

@@ -3,7 +3,7 @@
 {% block title %}{{ s.name }} · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/sources">Data sources</a><span>›</span><span>{{ s.name }}</span></div>{% endblock %}
 {% block content %}
-<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database'}[s.kind] }} · {{ s.target|shown_target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
+<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database','files':'Files'}[s.kind] }} · {{ s.target|shown_target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
 {% if can_run and s.enabled %}<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-primary">{{ 'Rescan' if runs else 'Run scan' }}</button></form>{% endif %}</div>
 {% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
 {% if can_run and s.enabled and s.kind == 'database' %}

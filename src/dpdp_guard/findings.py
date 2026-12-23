@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from . import claims, criteria, points, rulepack
+from . import claims, criteria, places_files, points, rulepack
 
 KIND = {"website": "website", "code": "code", "database": "database"}
 # What each kind of scan can never see, for the "Not checked" list.
@@ -92,9 +92,10 @@ def _website(report, rid):
     return [i for o in ("Failed", "Needs Review") for i in xs if i["outcome"] == o]
 
 
-def _copy(rid, reasons, state):
-    """The words for this result. A result the scan could not settle never uses the words of a clear failure."""
-    w = words()["rules"].get(rid) or {}
+def _copy(rid, reasons, state, said=None):
+    """The words for this result. A result the scan could not settle never uses the words of a clear failure.
+    said: words that fit a scan of files better."""
+    w = {**(words()["rules"].get(rid) or {}), **(said or {})}
     by = w.get("by") or {}
     reason = next((r for r in by if r in reasons), "")  # the order in plain.yaml says which reason leads
     unsure = (w.get("maybe") or {}) if state == "review" else {}
@@ -110,7 +111,7 @@ def _picture(shows, pages, pictures):
     return None
 
 
-def _evidence(report, item, instances, pictures, copy, rows, columns):
+def _evidence(report, item, instances, pictures, copy, rows, columns, files):
     """What the finding rests on, in the shape that suits the kind of scan."""
     rid, section = item["rule_id"], item["section"]
     if section == "website":
@@ -127,7 +128,10 @@ def _evidence(report, item, instances, pictures, copy, rows, columns):
         places = list(dict.fromkeys(places or [x for e in found if (x := _place(e))]))
         return {
             "kind": "database",
-            "columns": [{"place": p, **columns.get(p, {}), "rows": (rows or {}).get(p)} for p in places[:8]],
+            "columns": [
+                {"place": places_files.said_at(files, p), **columns.get(p, {}), "rows": (rows or {}).get(p)}
+                for p in places[:8]
+            ],
             "more": max(0, len(places) - 8),
             # the count of each column says it already, when there is one
             "facts": []
@@ -199,10 +203,11 @@ def _looked_at(report) -> str:
         parts.append(_plural(n, "page"))
     if n := (stats.get("repo") or {}).get("files_scanned"):
         parts.append(f"{n:,} file{'s' if n != 1 else ''}")
-    db = stats.get("database") or {}
-    if n := db.get("tables_scanned"):
+    db, files = stats.get("database") or {}, places_files.overview(report)
+    if n := len(files["read"]) if files else db.get("tables_scanned"):
         values = db.get("values_sampled")
-        parts.append(_plural(n, "table") + (f" and a sample of {values:,} values" if values else ""))
+        read = _plural(n, "file" if files else "table")
+        parts.append(read + (f" and a sample of {values:,} values" if values else ""))
     return f"We looked at {' and '.join(parts)}. " if parts else ""
 
 
@@ -255,7 +260,8 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     pictures: {key: page} kept for this scan. rows: {table.column: rows to fix} the reader may see."""
     if pts.get("legacy"):
         return None
-    copy_all, columns = words(), _columns(report)
+    copy_all, columns, said = words(), _columns(report), places_files.rule_words(report)
+    of_files, files = places_files.is_about(report), places_files.by_table(report)
     labels = {c["key"]: c["label"] for c in pts["criteria"]["criteria"]}
     items = []
     open_ = [x for x in pts["todo"] if x["state"] in ("fix", "review")]
@@ -270,7 +276,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         rid = i["rule_id"]
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
-        copy, reason = _copy(rid, reasons, i["state"])
+        copy, reason = _copy(rid, reasons, i["state"], said.get(rid))
         if (
             i.get("weak") and i["section"] != "code"
         ):  # a sign of a problem: its own title fits, with the reason for doubt
@@ -306,10 +312,10 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
                 "why": copy.get("why") or i["reason"],
                 "fix": copy.get("fix") or i["remediation"],
                 "wording": copy.get("wording") or "",
-                "steps": copy.get("steps") or copy_all["steps"][kind],
+                "steps": copy.get("steps") or copy_all["steps"]["files" if of_files and kind == "database" else kind],
                 "law": law(rid, i["ref"]),
                 "area": labels.get(criteria.criterion_of(rid), ""),
-                "evidence": _evidence(report, i, lead, pictures or {}, copy, rows, columns),
+                "evidence": _evidence(report, i, lead, pictures or {}, copy, rows, columns, files),
                 "limits": list(dict.fromkeys(x["limitation"] for x in lead if x.get("limitation")))[:2],
             }
         )
@@ -320,9 +326,16 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     good = [text(i["rule_id"], "good", i["title"]) for i in pts["passed"] if not ours(i)]
     off = set((report.get("meta") or {}).get("left_out") or [])
     missed = [i["rule_id"] for i in pts["untested"]]
+    reason = {i["rule_id"]: i["evidence"][0] for i in pts["untested"] if i.get("unproven") and i.get("evidence")}
+    unread = bool((places_files.overview(report) or {}).get("missed"))  # files, or parts of them
+    shared = places_files.shared_reason(list(reason.values())) if unread else ""
     unseen = [
         text(i["rule_id"], "check", i["title"])
-        + (f". Could not confirm: {i['evidence'][0]}" if i.get("unproven") and i.get("evidence") else "")
+        + (
+            f". Could not confirm: {why}"
+            if (why := places_files.own_reason(reason.get(i["rule_id"], ""), shared))
+            else ""
+        )
         for i in pts["untested"]
         if i["rule_id"] not in off
     ]
@@ -343,14 +356,17 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     return {
         "title": title,
         "sub": sub,
-        "clean": not scanned and bool(good) and not unseen and not (off & set(missed)),
+        "clean": not scanned and bool(good) and not unseen and not (off & set(missed)) and not unread,
         "items": items,
         "good": list(dict.fromkeys(good)),
         "good_by": {i["rule_id"]: text(i["rule_id"], "good", i["title"]) for i in pts["passed"] if not ours(i)},
         "unseen": list(dict.fromkeys(unseen)),
         "quiet": quiet,  # looked for and not seen: never a pass, because a scan cannot prove it
         "left_out": [text(rid, "check", rid) for rid in missed if rid in off],
-        "blind": [*_unread(report), *(x for k in kinds for x in BLIND[k])],
+        "blind": [
+            *_unread(report),
+            *(x for k in kinds for x in (places_files.blind(report) if of_files and k == "database" else BLIND[k])),
+        ],
         "advice": _advice(report),
         "found": _found(report),
         "claims": claims.compare(report, pts),
@@ -370,6 +386,8 @@ def _unread(report):
         return [f"Rare numbers in {_plural(unsearched, 'large table')}: not every row was searched. In-depth does that"]
     if st.get("cells_capped"):
         left, rows = st.get("tables_unsampled") or 0, st.get("rows_for_each_column") or 0
+        if places_files.is_about(report):
+            return places_files.too_large(left, rows)
         if left:
             return [f"The values in {_plural(left, 'table')}: this database is larger than the limit of this mode"]
         if rows:

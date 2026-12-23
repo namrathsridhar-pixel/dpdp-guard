@@ -12,6 +12,8 @@ from pathlib import Path
 
 import yaml
 
+from . import places_files
+
 STATUS = {"fix": ("Fix", "✕"), "check": ("Check", "?"), "ok": ("OK", "✓"), "wait": ("Your answer", "…")}
 READABLE = ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004")  # the checks about values that can be read
 LEAD = [  # which check gives a place its headline when several noticed it
@@ -159,7 +161,7 @@ def _database(report) -> tuple[list[dict], dict]:
         at = next((c for c in named if (table, c) in found), "") if f["rule_id"] == "DB-INV-003" else ""
         found.setdefault((table, at), []).append(f)
 
-    out = []
+    out, files = [], places_files.by_table(report)
     for (table, column), fs in found.items():
         t, col = tables.get(table) or {"name": table}, columns.get((table, column)) or {}
         fs.sort(key=lambda f: (f.get("confidence") != "Confirmed", _rank(f["rule_id"])))
@@ -196,6 +198,7 @@ def _database(report) -> tuple[list[dict], dict]:
                 "observed": (col.get("protection") or {}).get("observed") or "",
                 "long": bool(col.get("inside") or col.get("json")),  # the values sit inside longer text
                 "found": sure_words(lead, col, t),
+                "file": places_files.where(files.get(table), column),
             }
         )
     return out, tables
@@ -207,7 +210,7 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
     values = {k: v for k, v in (col.get("values") or {}).items() if (v or {}).get("count")}
     if rid not in READABLE or not values:
         if finding.get("confidence") == "Confirmed":
-            return {"level": "Sure", "text": "The database counted these rows itself. " + (e.get("why") or "")}
+            return {"level": "Sure", "text": "These rows were counted, not estimated. " + (e.get("why") or "")}
         return {
             "level": "Not sure",
             "text": e.get("reason")
@@ -224,7 +227,7 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
         }
     if v.get("searched"):
         many = f"{num(v.get('exact') or v['count'])} rows"
-        text = f"Too rare for our sample, so the database searched every row: {many}. "
+        text = f"Too rare for our sample, so every row was searched: {many}. "
         if v.get("word"):
             text += "The word beside each number says what it is."
             sure = finding.get("confidence") == "Confirmed"
@@ -238,7 +241,7 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
     )
     text = f"{num(v['count'])} of {num(read)} {'rows we read' if table.get('sampling') != 'random rows' else 'random rows'} {test}."
     if v.get("exact") and table.get("sampling") != "every row":
-        text += f" Then the database counted every row with this format: {num(v['exact'])}."
+        text += f" Then every row with this format was counted: {num(v['exact'])}."
     elif table.get("sampling") != "every row" and (table.get("rows_estimate") or 0) > read:
         text += " The number for the whole table is an estimate from these rows."
     sure = finding.get("confidence") == "Confirmed"
@@ -549,7 +552,7 @@ def _build_database(report: dict) -> dict:
         "places": places,
         "fix": fix,
         "check": len(places) - fix,
-        "map": data_map(report, places, tables),
+        "map": places_files.onto_map(data_map(report, places, tables), report),
         "person": _about_a_person(places, tables, types, inv.get("columns") or ()),
         "people": max(people, key=lambda t: t["rows_estimate"], default=None),
         "undeclared": undeclared(report),
@@ -580,9 +583,12 @@ def fixes(place: dict) -> list[dict]:
                 "steps": [(plain()["rules"].get(place["lead"]) or {}).get("fix") or "Look at this line."],
             }
         ]
+    by_type = ("CREDENTIAL", "AADHAAR", "CARD")
+    if place.get("file"):  # nobody encrypts one column of a file: its own ways lie over the ways of a database
+        known, by_type = known | words()["files"], ("CREDENTIAL", "CARD")
     if place["lead"] in known and place["lead"] not in ("DB-SEC-001", "DB-SEC-002"):
         return known[place["lead"]]
-    return next((known[k] for k in ("CREDENTIAL", "AADHAAR", "CARD") if k in place["types"]), known["protect"])
+    return next((known[k] for k in by_type if k in place["types"]), known["protect"])
 
 
 # ---------------------------------------------------------------- what the screens show
@@ -612,13 +618,14 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
     is_a = {"database": "Database table", "code": "Code file", "website": "Website"} if len(parts) > 1 else {}
     owners = built.get("owners") or {}
     for p in built["places"]:
-        n = rows.get(p["group"])
+        n, unit = rows.get(p["group"]), (p.get("file") or {}).get("unit") or "rows"
         g = groups.setdefault(
             p["group"],
             {
                 "key": p["group"],
                 "kind": p["kind"],
-                "note": " · ".join(filter(None, (is_a.get(p["kind"]), f"{num(n)} rows" if n else ""))),
+                "file": p.get("file"),
+                "note": " · ".join(filter(None, (is_a.get(p["kind"]), f"{num(n)} {unit}" if n else ""))),
                 "owner": owners.get(p["group"], ""),
                 "places": [],
             },
@@ -648,7 +655,7 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
             ]
         )
     mine = tuple(MINE[k] for k in kinds_here)
-    title, lead = _headline(built, summary, mine)
+    title, lead = _headline(built, summary, mine, report)
     missing = sum(c["says"].startswith("Not found") for c in checklist)
     if missing:
         lead += f" {_count(missing, 'thing', 'things')} the law expects {'was' if missing == 1 else 'were'} not found in this code."
@@ -677,8 +684,9 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
     }
 
 
-def _headline(built, summary, mine) -> tuple[str, str]:
+def _headline(built, summary, mine, report) -> tuple[str, str]:
     fix, check = built["fix"], built["check"]
+    who = places_files.words()["these"] if places_files.is_about(report) else f"this {NOUN[built['kind']]}"
     parts = []
     if fix:
         parts.append(f"{_count(fix, 'place needs', 'places need')} fixing.")
@@ -695,19 +703,25 @@ def _headline(built, summary, mine) -> tuple[str, str]:
     )
     lead = ""
     if t := built["people"]:
-        lead = (
-            f"The largest table about people, {t['name'].removeprefix('public.')}, has {num(t['rows_estimate'])} rows. "
-        )
+        at = (built["maps"].get("database") or {}).get("at") or {}
+        name = at.get(t["name"]) or t["name"].removeprefix("public.")
+        lead = f"The largest table about people, {name}, has {num(t['rows_estimate'])} rows. "
     if fix:
         first = built["places"][0]
         at = f"{first['group']}, line {first['name']}" if first["kind"] == "code" and first["name"] else first["key"]
         at = _lower(first["group"]) if first["kind"] == "website" else at.removeprefix("public.")
-        lead += f"Start with {at}: {_lower(first['title'])}."
+        lead += f"Start with {_in_words(first) or at}: {_lower(first['title'])}."
     elif check:
-        lead += f"Nothing failed. Someone who knows this {NOUN[built['kind']]} should look at the places below."
+        lead += f"Nothing failed. Someone who knows {who} should look at the places below."
     else:
         lead += "That is not proof that nothing is wrong: see what this scan did not see."
-    return title, lead
+    return title, " ".join(filter(None, (lead, places_files.unread_words(report))))
+
+
+def _in_words(place: dict) -> str:
+    """A place of a files scan as a person says it: the file, its sheet and the column. Empty for any other place."""
+    f = place.get("file")
+    return ": ".join(filter(None, (f["at"], f["column"]))) if f else ""
 
 
 def _lower(text: str) -> str:
@@ -728,8 +742,14 @@ def table_view(place: dict, report: dict) -> dict | None:
     col = next((c for c in table.get("columns") or [] if c["name"] == place["name"]), {})
     shape = (col.get("profile") or {}).get("shape") or ""
     n, how = _amount(col, table) if place["lead"] in READABLE else (None, "")
+    files = places_files.by_table(report)
+    if (files.get(place["group"]) or {}).get(
+        "kind"
+    ) in places_files.LINES:  # a text has lines: its columns are only ours
+        names = show = [place["name"]]
     return {
         "columns": show,
+        "said": {n: places_files.column_at(files, place["group"], n) for n in show},
         "more": len(names) - len(show),
         "rows": table.get("rows_estimate") or 0,
         "shape": "" if shape == "mixed" else shape,
@@ -774,7 +794,7 @@ def plan_rows(screen: dict) -> list[list[str]]:
             [
                 *(
                     STATUS[p["status"]][0],
-                    f"{p['group']}: {p['at']}" if p.get("at") else p["key"],
+                    _in_words(p) or (f"{p['group']}: {p['at']}" if p.get("at") else p["key"]),
                     p["title"],
                     p["what"],
                     (p["law"] or {}).get("name", ""),
@@ -831,11 +851,14 @@ def column_rows(screen: dict) -> list[list[str]]:
             "Category",
         ]
     ]
+    files = screen["maps"]["database"].get("at") or {}
+    out[0] += ["File", "Column in the file"] if files else []
     for t in screen["maps"]["database"]["tables"]:
         for c in t["columns"]:
             status = STATUS[c["status"]][0] if c["status"] else ""
             built = [c.get("data_type") or "", "yes" if c.get("is_key") else "", (c.get("link") or {}).get("to", "")]
             built.append(c.get("category_label") or "")
+            built += [files.get(t["name"], ""), c.get("said", "")] if files else []
             out.append([t["name"], str(t["rows"]), c["name"], c["what"], groups[c["group"]], status, c["why"], *built])
     why = "A view shows data of the tables. Its columns are listed by name and not read."
     for v in screen["maps"]["database"].get("views") or []:

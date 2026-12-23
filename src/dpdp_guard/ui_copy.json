@@ -69,6 +69,24 @@
    "label": "Sample columns",
    "heading": "Sampling up to 100 values per column in {db}",
    "description": "We read a small sample from each table and check it for identifiers. Only counts and masked examples are kept."
+  },
+  "Looking at the files": {
+   "id": "files_list",
+   "label": "List the files",
+   "heading": "Looking at {db}",
+   "description": "We list the files and folders. Nothing is changed."
+  },
+  "Reading the files": {
+   "id": "files_read",
+   "label": "Read the files",
+   "heading": "Reading {db}",
+   "description": "We copy the rows of every Excel, CSV, JSON, text and log file into memory. Nothing is written to a disk."
+  },
+  "Checking the values": {
+   "id": "files_check",
+   "label": "Check the values",
+   "heading": "Checking what {db} holds",
+   "description": "We look for personal data and count the rows. Only names of columns and counts are kept."
   }
  },
  "rules": {
@@ -691,5 +709,194 @@
   "P2": "Correction, updates and erasure",
   "P4": "Nomination",
   "P5": "Published instructions for exercising rights"
+ },
+ "files": {
+  "progress": {
+   "Connecting to database": "",
+   "Reading database structure": "Looking at the names of the columns",
+   "Sampling columns": "Looking at the values",
+   "Reading metadata only (Quick mode)": "Reading the names of the columns only",
+   "Counting matching rows": "Counting the rows",
+   "Checking database findings": "Checking what was found",
+   "Looking for links between tables": "Looking for links between the files",
+   "Listing rows to fix": "Listing the rows to fix"
+  },
+  "instead": {
+   "in the list for this database": "in the list",
+   "Confirm once for this database.": "Confirm once for these files.",
+   "(confirm once for the whole database)": "(confirm once for all files)",
+   "The database could not compare": "The scan could not compare",
+   "The database could not count": "The scan could not count",
+   "The database did not answer in time, so rows are not listed": "There was no time to list the rows",
+   "so anyone who can read the table can read them": "so anyone who can open the file can read them",
+   "A log-like table holds": "A file that looks like a log holds",
+   "The table has no readable date, so nobody can tell": "The file has no readable date, so nobody can tell",
+   "Readable is fine in application tables": "Readable is fine in an ordinary list",
+   "The date may be kept in another table": "The date may be written somewhere else"
+  },
+  "label": "Files",
+  "these": "these files",
+  "file": "file",
+  "files": "files",
+  "sheet": "sheet",
+  "sheets": "sheets",
+  "heading": "What we read",
+  "read": "Files we read",
+  "hidden": "with a hidden sheet",
+  "more": "Show {n} more",
+  "names_read": "names only",
+  "all_read": "Every file was read to the end.",
+  "names_only": "We read only the names of the columns, as you chose. We did not look at any value.",
+  "part_only": "Some parts were not read: see the notes beside each file. They can hold personal data too.",
+  "read_none": "We could not read any file here, so this result says nothing about your data.",
+  "closed": "Files we could not open",
+  "closed_note": "Fix this, then scan again.",
+  "kinds": "Files we do not read yet",
+  "kinds_note": "We count these files and do not look inside.",
+  "left": "Also left out",
+  "empty": "empty file",
+  "empties": "empty files",
+  "not_proof": "We do not know what is inside the files we did not read. They can hold personal data too, so please look at them yourself.",
+  "unread_one": "1 file was not read, so we do not know what it holds.",
+  "unread_many": "{n} files were not read, so we do not know what they hold.",
+  "unseen": "Some files were not read, so these questions stay open:",
+  "area_open": "These files did not show it, so this question stays open",
+  "reasons": {
+   "it is protected with a password": "Save a copy without the password.",
+   "the file is broken": "Open it in the program that made it and save it again.",
+   "it is not a usual Excel file": "Open it in Excel and save it again as .xlsx.",
+   "it is too large when unpacked": "Split it into smaller files.",
+   "this account may not read it, or it is gone": "Allow the account of DPDP Guard to read this file.",
+   "it was changed while the folder was read": "Scan again when nobody is working on the file.",
+   "it is not a text file": "Its name says that it is a text file, but it is not one. Ask who made it.",
+   "it is not valid JSON": "Ask who made it for a correct copy.",
+   "it holds a JSON value that is too large to read in one piece": "Split it into smaller files.",
+   "it needs too much memory": "Split it into smaller files."
+  },
+  "reason_other": "Open this file yourself and look at what it holds.",
+  "reader_failed": "we could not read this file",
+  "person": "What these files hold about a person",
+  "asks": "Questions about all the files",
+  "where_it_is": "Where it is",
+  "nothing_to_draw": "There is no picture, because we could not see which of these tables is about a person.",
+  "nothing_known": "We did not see a kind of personal data that we know in the files we read. That is not proof that there is none.",
+  "kinds_of": {
+   "CSV": "CSV file",
+   "Excel": "Excel sheet",
+   "JSON": "JSON file",
+   "log": "Log file",
+   "text": "Text file"
+  },
+  "above_name": "the lines above the table",
+  "whole_line": "the whole line",
+  "line_time": "the time in each line",
+  "everywhere": "All files we read",
+  "only_see": "We see only the files that were chosen for this scan.",
+  "look": {
+   "file": "Open the file {file}.",
+   "sheet": "Go to the sheet {sheet}.",
+   "hidden_sheet": "The sheet {sheet} is hidden. In Excel, click with the right mouse button on a sheet name at the bottom, choose Unhide, and open it.",
+   "letter": "Look at column {letter}: {column}.",
+   "column": "Look at the column {column}."
+  },
+  "dashed": "A dashed arrow is a guess: we found it by the column's name or by the same values.",
+  "blind": [
+   "Who can open these files, and copies of them in other places",
+   "What a column with a vague name stands for, when it holds only tokens, hashes or masked values"
+  ],
+  "blind_upload": "Files that you did not upload",
+  "large": {
+   "left": "The values in {tables}: together these files are larger than the limit of this mode",
+   "rows": "More than {rows} rows of each column: these files are large. In-depth reads more"
+  },
+  "above": "above the table: read as well",
+  "hidden_sheet": "This sheet is hidden. Excel does not show it, but everyone who has the file can open it.",
+  "row_numbers": "Row numbers in the file",
+  "check_button": "Check this file again",
+  "check_note": "It reads only this file and takes seconds.",
+  "again_whole": "Scan the whole folder again to confirm it and update the result.",
+  "needs_whole": "This problem needs more than one file, so scan the whole folder again after the fix.",
+  "cannot_check_alone": "This place cannot be checked alone. Scan the whole folder again.",
+  "try_again": "the file could not be read just now. Try again, or scan the whole folder.",
+  "again": {
+   "same": "nothing changed: {title}",
+   "now": "now: {title}",
+   "gone": "this file or sheet is not there any more. If you deleted it, look for copies in other places too. The next scan of the folder confirms it.",
+   "closed": "the file could not be opened: {why}.",
+   "partly": "the file could not be read completely, so we cannot say that it is fixed.",
+   "not_read": "the column was not read, so we cannot say that it is fixed.",
+   "moved": "the same kind of data is now in {column}.",
+   "beside": "another part of this file"
+  },
+  "upload_again": "We do not keep uploaded files. After the fix, upload them again in a new scan.",
+  "for_the_owner": "For the person who looks after this file. DPDP Guard never changes your files.",
+  "who_decides": "Someone who knows this file decides.",
+  "never_a_value": "The scan keeps names and counts only, never a value from your files.",
+  "once": "One-time check",
+  "answers_once": "This was a one-time check: answers are kept only for your organisation's own data sources.",
+  "once_folder": "This was a one-time check. It is not compared with your data register or policy profile, and it does not count in DPDP readiness. To count it, scan the folder again and choose Owned by our organisation.",
+  "once_upload": "This was a one-time check. It is not compared with your data register or policy profile, and it does not count in DPDP readiness. We do not keep uploaded files.",
+  "rules": {
+   "DB-SEC-001": {
+    "title": "Readable personal identifiers in a file",
+    "why": "One leaked copy of this file is enough to misuse people's identity or money.",
+    "fix": "Delete the file if nobody needs it, or take the column out. If the file must stay, keep it where only the right people can open it, and encrypt it.",
+    "rationale": "These types need protection wherever they are stored. A readable Aadhaar or card number is critical; a readable PAN, passport or voter ID is major. Phone numbers, names and emails may be readable in an ordinary list and are checked in logs and test copies instead.",
+    "review_hint": "Ask the owner of the file whether the column holds real people's data, and who can open the file.",
+    "review_reason": "Readable identifiers were found. The file alone does not show whether they belong to real people."
+   },
+   "DB-SEC-002": {
+    "title": "Check a sensitive column",
+    "fix": "Open the file and look at the column. If it holds real codes, passwords or ID numbers, delete the file or take the column out.",
+    "rationale": "The name of the column says that it holds something sensitive. A file has no protection of its own: whoever has the file can read it.",
+    "review_hint": "Open the file and look at the column. Its name suggests sensitive data, but we saw no readable value that proves it.",
+    "review_reason": "The name of the column suggests sensitive data, but the values we read did not confirm it."
+   },
+   "DB-SEC-003": {
+    "title": "Personal data readable in a log, error or analytics file",
+    "fix": "Change the program that writes this file: an ID instead of the person's details. Then clean or delete the old files.",
+    "rationale": "Logs are copied, shared and kept for a long time, so a personal detail in them reaches many people.",
+    "review_hint": "Check who can open this file and how long it is kept.",
+    "review_reason": "Personal details may stand in a log. The file does not show who opens it and how long it is kept."
+   },
+   "DB-SEC-004": {
+    "title": "Personal data readable in a test copy",
+    "fix": "Delete this copy, and use made-up data in test files.",
+    "rationale": "More people can open a test copy, and it is rarely protected like the real one."
+   },
+   "DB-SEC-005": {
+    "title": "A message template carries a private detail"
+   },
+   "DB-UID-001": {
+    "review_hint": "Ask the owner of the file what the column holds. UIDAI does not allow anyone to store a Virtual ID."
+   },
+   "DB-RET-001": {
+    "title": "Nothing in this file says when to delete it",
+    "fix": "Write down until when you keep the file and who deletes it. If it is an export, delete it as soon as the work is done.",
+    "rationale": "Without a date nobody can tell when the data must be deleted. The date may be written somewhere else.",
+    "review_hint": "Check whether it is written somewhere when this file must be deleted.",
+    "review_reason": "We found no date in the file. The day of deletion may be written somewhere else."
+   },
+   "DB-CHD-001": {
+    "remediation": "Record the parent's consent for each child in this file: who agreed, when, and how you checked that this is an adult.",
+    "review_reason": "The file may hold children's data. The parent's consent may be recorded somewhere else."
+   },
+   "DB-CON-001": {
+    "remediation": "Stop the work for these people, and check consent again just before each use. Tell the vendors who hold a copy to stop too.",
+    "rationale": "Rows dated after a person took consent back show that the work went on.",
+    "review_hint": "Open the files with their owner. Were these rows used, or are they still waiting, after the person took consent back?",
+    "review_reason": "Nothing in the files links a consent to its use for certain, so a person must match them."
+   },
+   "DB-INV-001": {
+    "title": "File holding personal data",
+    "remediation": "Confirm what this file is for, who owns it and until when it is kept.",
+    "rationale": "This list helps you to know where personal data is. It is not a problem by itself.",
+    "review_hint": "Confirm what this file is for, who owns it and until when it is kept.",
+    "review_reason": "The file holds personal data. It does not show what it is for, who owns it and how long it is kept."
+   },
+   "DB-INV-004": {
+    "title": "Data that needs extra care is kept"
+   }
+  }
  }
 }

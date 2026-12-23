@@ -4,10 +4,11 @@ from __future__ import annotations
 
 ROWS = 12  # tables drawn in one column; the others are counted, never dropped without a word
 WIDTH, HEIGHT, GAP_X, GAP_Y, TOP = 210, 34, 74, 12, 34
+LETTERS = 25  # of a name that fit in a box
 TITLES = ["About a person", "Lead to a person", "Two steps away", "Three steps away"]
 
 
-def _short(name: str, most: int = 25) -> str:
+def short(name: str, most: int = LETTERS) -> str:
     return name if len(name) <= most else name[: most - 1] + "…"
 
 
@@ -33,7 +34,7 @@ def picture(tables: list[dict]) -> dict | None:
         for i, t in enumerate(shown):
             y = TOP + i * (HEIGHT + GAP_Y)
             status = "fix" if t["counts"]["fix"] else "check" if t["counts"]["check"] else "ok"
-            boxes.append({"x": x, "y": y, "name": t["name"], "text": _short(t["short"]), "status": status})
+            boxes.append({"x": x, "y": y, "name": t["name"], "text": short(t["short"]), "status": status})
             at[t["name"]] = (x, y)
         if len(layer) > ROWS:
             more.append({"x": x, "y": TOP + ROWS * (HEIGHT + GAP_Y) + 16, "n": len(layer) - ROWS})

@@ -9,6 +9,7 @@ from __future__ import annotations
 from . import criteria, datatypes, findings, rulepack
 
 KINDS = {"website": ["website"], "repo": ["repo"], "database": ["database"], "both": ["website", "repo"]}
+KINDS["files"] = ["database"]  # rows are rows: a file is checked with the checks of a database
 REASON = "left_out"
 TEXT = "Left out by you before the scan. Not checked."
 # Without these the scan does not have to try the cookie choices at all, which saves about half of its time.
@@ -27,7 +28,7 @@ def groups(kind: str) -> list[dict]:
     by: dict[str, list] = {}
     for rid in checks(kind):
         by.setdefault(criteria.criterion_of(rid), []).append({"id": rid, "label": words["rules"][rid]["pick"]})
-    asked = words["scope"][kind]
+    asked = words["scope"][kind if kind != "files" else "database"]
     return [{"key": k, "ask": asked[k], "checks": by[k]} for k in asked if k in by]
 
 
