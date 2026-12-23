@@ -592,13 +592,13 @@ def latest_scans_per_target():
 
 
 # ---------------- Cases and clocks (Step 20) ----------------
-def add_case(rec, actor):
+def add_case(rec, actor, org_id="default"):
     """Open a privacy case (rights request, grievance or breach) and return its ID."""
     import uuid
 
     cid = uuid.uuid4().hex[:10]
     _exec(
-        "INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
+        "INSERT INTO cases VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (
             cid,
             rec["type"],
@@ -610,6 +610,7 @@ def add_case(rec, actor):
             json.dumps(rec.get("data", {})),
             actor,
             None,
+            org_id,
         ),
     )
     case_event(cid, actor, "opened", rec["title"])
@@ -622,10 +623,10 @@ def case_event(cid, actor, kind, detail=""):
     audit(actor, f"case.{kind}", cid, detail[:200])
 
 
-def get_case(cid):
-    """One case with its events, or None."""
+def get_case(cid, org_id="default"):
+    """One case of this organisation with its events, or None."""
     with _lock:
-        r = db().execute("SELECT * FROM cases WHERE id=?", (cid,)).fetchone()
+        r = db().execute("SELECT * FROM cases WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
         ev = db().execute("SELECT * FROM case_events WHERE case_id=? ORDER BY at", (cid,)).fetchall() if r else []
     if not r:
         return None
@@ -643,11 +644,12 @@ def update_case(cid, **kw):
     _exec(f"UPDATE cases SET {cols} WHERE id=?", (*kw.values(), cid))
 
 
-def list_cases(open_only=False):
-    """Cases, optionally only open ones."""
-    q = "SELECT * FROM cases" + (" WHERE status='open'" if open_only else "") + " ORDER BY COALESCE(due_at, opened_at)"
+def list_cases(open_only=False, org_id="default"):
+    """This organisation's cases, optionally only open ones: open first, then by what is due first."""
+    q = "SELECT * FROM cases WHERE org_id=?" + (" AND status='open'" if open_only else "")
+    q += " ORDER BY status='open' DESC, COALESCE(due_at, opened_at)"
     with _lock:
-        rows = db().execute(q).fetchall()
+        rows = db().execute(q, (org_id,)).fetchall()
     out = []
     for r in rows:
         d = dict(r)
@@ -656,14 +658,14 @@ def list_cases(open_only=False):
     return out
 
 
-def add_outbox(case_id, channel, payload, actor):
+def add_outbox(case_id, channel, payload, actor, org_id="default"):
     """Queue a notification for a case."""
     import uuid
 
     oid = uuid.uuid4().hex[:10]
     _exec(
-        "INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,'default')",
-        (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None),
+        "INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None, org_id),
     )
     case_event(case_id, actor, "action.requested", f"{channel}: {payload.get('summary', '')}")
     return oid

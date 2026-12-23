@@ -2084,7 +2084,8 @@ def alerts(user: dict | None = None) -> list[dict]:
                     "text": f"The latest scan of {nm} is only partly complete: some pages or checks could not run",
                 }
             )
-    for cs in storage.list_cases(open_only=True) if may("case.manage") or may("audit.view") else []:
+    org = (user or {}).get("org_id", "default")
+    for cs in storage.list_cases(True, org) if may("case.manage") or may("audit.view") else []:
         if cs.get("due_at") and cs["due_at"] - time.time() < 24 * 3600:
             out.append(
                 {
@@ -2108,13 +2109,40 @@ def _case_types():
     return rulepack.load()["cases"]["types"]
 
 
+def _case_reader(request: Request) -> dict:
+    """The person, when they may look at requests and breaches: whoever works on them, and whoever audits."""
+    u = _user(request)
+    return u if auth.can(u, "case.manage") else _need(request, "audit.view")
+
+
+def _case_hours(kind: dict, org_id: str) -> tuple[float, int | None]:
+    """(hours on the clock, your own published reply time in days when it sets the clock). Never longer than the law."""
+    from . import policy
+
+    clk = kind["clock"]
+    days = (storage.policy_get(org_id).get("contacts") or {}).get("response_days") if clk.get("own_days") else None
+    if isinstance(days, int) and 1 <= days < policy.MAX_REPLY_DAYS:
+        return days * 24, days
+    return clk["hours"], None
+
+
+def _time_left(seconds: float) -> str:
+    """'12 days left', or hours when there are fewer than four days."""
+    n, unit = (seconds / 86400, "day") if seconds >= 4 * 86400 else (seconds / 3600, "hour")
+    n = round(n) if n >= 1 else 0
+    return f"{n} {unit}{'' if n == 1 else 's'} left" if n else "less than 1 hour left"
+
+
 def _clock(cs: dict) -> dict:
     t = _case_types()[cs["type"]]
     now = time.time()
     left = (cs["due_at"] - now) if cs.get("due_at") else None
+    own = cs["data"].get("own_days")
     return {
-        "label": t["clock"]["label"],
+        "label": f"Your published reply time: {own} days" if own else t["clock"]["label"],
         "basis": t["clock"]["basis"],
+        "note": t.get("note", ""),
+        "left": _time_left(left) if left is not None and left >= 0 else "",
         "due_at": cs.get("due_at"),
         "left_hours": round(left / 3600, 1) if left is not None else None,
         "overdue": left is not None and left < 0,
@@ -2124,7 +2152,8 @@ def _clock(cs: dict) -> dict:
 
 @app.get("/cases", response_class=HTMLResponse)
 def cases_view(request: Request):
-    cs = storage.list_cases()
+    """Requests, complaints and breaches with their clocks: open ones first, by what is due first."""
+    cs = storage.list_cases(org_id=_case_reader(request).get("org_id", "default"))
     for c in cs:
         c["clock"] = _clock(c)
         c["opened"] = datetime.fromtimestamp(c["opened_at"]).strftime("%d %b %Y")
@@ -2149,9 +2178,12 @@ async def case_open(request: Request):
             raise HTTPException(400, "Invalid date and time")
         if aware > opened + 60:
             raise HTTPException(400, "The time you became aware cannot be in the future")
-    clk = types[ctype]["clock"]
-    start = aware if clk.get("from") == "aware" else opened
+    org = user.get("org_id", "default")
+    hours, own_days = _case_hours(types[ctype], org)
+    start = aware if types[ctype]["clock"].get("from") == "aware" else opened
     data = {"reference": (form.get("reference") or "").strip()[:100], "milestones": {}}
+    if own_days:
+        data["own_days"] = own_days  # as it was when the case was opened
     if ctype == "processor_stop":
         data["processors"] = {p.strip()[:100]: None for p in (form.get("processors") or "").split(",") if p.strip()}
     cid = storage.add_case(
@@ -2160,17 +2192,18 @@ async def case_open(request: Request):
             "title": title,
             "opened_at": opened,
             "aware_at": aware,
-            "due_at": start + clk["hours"] * 3600,
+            "due_at": start + hours * 3600,
             "data": data,
         },
         user["name"],
+        org,
     )
     return RedirectResponse(f"/cases/{cid}", status_code=303)
 
 
 @app.get("/cases/{cid}", response_class=HTMLResponse)
 def case_view(request: Request, cid: str):
-    cs = storage.get_case(cid)
+    cs = storage.get_case(cid, _case_reader(request).get("org_id", "default"))
     if not cs:
         raise HTTPException(404, "Case not found")
     t = _case_types()[cs["type"]]
@@ -2209,7 +2242,7 @@ def case_view(request: Request, cid: str):
 async def case_milestone(request: Request, cid: str):
     user = _need(request, "case.manage")
     form = await request.form()
-    cs = storage.get_case(cid)
+    cs = storage.get_case(cid, user.get("org_id", "default"))
     if not cs or cs["status"] != "open":
         raise HTTPException(404, "Open case not found")
     t = _case_types()[cs["type"]]
@@ -2237,7 +2270,7 @@ async def case_milestone(request: Request, cid: str):
 async def case_receipt(request: Request, cid: str):
     user = _need(request, "case.manage")
     form = await request.form()
-    cs = storage.get_case(cid)
+    cs = storage.get_case(cid, user.get("org_id", "default"))
     if not cs or cs["type"] != "processor_stop":
         raise HTTPException(404, "Case not found")
     proc = form.get("processor")
@@ -2254,7 +2287,7 @@ async def case_ticket(request: Request, cid: str):
     """Queue an outgoing ticket. Nothing leaves until someone approves it."""
     user = _need(request, "case.manage")
     form = await request.form()
-    cs = storage.get_case(cid)
+    cs = storage.get_case(cid, user.get("org_id", "default"))
     if not cs:
         raise HTTPException(404, "Case not found")
     summary = (form.get("summary") or "").strip()[:300]
@@ -2268,7 +2301,7 @@ async def case_ticket(request: Request, cid: str):
         "due_at": cs.get("due_at"),
         "reference": cs["data"].get("reference"),
     }
-    storage.add_outbox(cid, "ticket", payload, user["name"])
+    storage.add_outbox(cid, "ticket", payload, user["name"], user.get("org_id", "default"))
     return RedirectResponse(f"/cases/{cid}#outbox", status_code=303)
 
 
@@ -2277,7 +2310,7 @@ async def outbox_decide(request: Request, oid: str):
     user = _need(request, "case.manage")
     form = await request.form()
     ob = storage.get_outbox(oid)
-    if not ob or ob["status"] != "pending":
+    if not ob or ob["status"] != "pending" or not storage.get_case(ob["case_id"], user.get("org_id", "default")):
         raise HTTPException(404, "Pending action not found")
     if AUTH_MODE == "oidc" and ob["requested_by"] == user["name"]:
         raise HTTPException(403, "Someone other than the requester must approve")
@@ -3665,6 +3698,8 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
         wrong=list(problems),
         yesno=policy.YESNO,
         applies=policy.applies,
+        offered=policy.offered,
+        advice=policy.advice(prof),
         OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),

@@ -9,6 +9,24 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Added
+- **Requests and breaches** is in the menu, for the people who work on them and for auditors: complaints, requests from people,
+  data breaches, vendors that must stop, and near misses, each with its steps and its clock.
+- Policy profile: questions beyond the letter of the DPDP Act, each marked with what it rests on. Good practice: a second step at
+  sign-in, automatic sign-out, own devices, and the dates of the last access check, training and restore test. Another law:
+  CERT-In within 6 hours. They give advice and never change a DPDP result.
+- Policy profile: whether erased data leaves the backups too, and settings for health services: the exemption for clinics
+  (Rule 12, Fourth Schedule), care without consent (s.7(f) and (g)), and the law behind patient record periods.
+
+### Changed
+- Ninety days is shown as law only for a complaint (Rule 14(3)). For the other requests the law names no number of days, so
+  the time is your target. Your own shorter published reply time sets the clock.
+- A clinic that relies on the exemption is asked to have its limits confirmed. It is neither passed nor failed.
+
+### Fixed
+- Requests and breaches could be opened by anyone signed in, and were not kept apart by organisation.
+- The notice to people after a breach asked for the location, which Rule 7(1) does not; the first notice to the Board had no list.
+
 ## [Merged 2026-12-23] — Every column of a database is accounted for (branch `review/every-column`)
 
 ### Added

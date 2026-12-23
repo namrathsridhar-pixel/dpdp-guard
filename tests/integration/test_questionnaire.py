@@ -33,7 +33,8 @@ def test_every_dpdp_duty_is_asked_or_checked():
     for st in policy.STEPS:
         for q in st["questions"]:
             if q["kind"] == "yn" and not q.get("info"):
-                assert q.get("short") and q.get("ob"), q["id"]  # shown in results and linked to the law
+                # shown in results, and linked to a DPDP duty or marked with what else it rests on
+                assert q.get("short") and (q.get("ob") or q.get("tag")), q["id"]
     assert all(rid in policy.CHECKS for st in policy.STEPS for rid in st["checks"])
 
 

@@ -51,6 +51,7 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
 | **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
 | **Policy profile** | A 13-step questionnaire for the duties a scan cannot see |
+| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock. For the Compliance manager; an Admin can look |
 | **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
 | **Audit log** | Every scan, save, export and access change, newest first |
 

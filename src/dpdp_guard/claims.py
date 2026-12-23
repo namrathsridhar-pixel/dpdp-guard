@@ -114,7 +114,10 @@ def answers(profile: dict) -> dict:
         (profile.get(s) or {}).get(q["id"]) == "Yes"
         for s in policy.SECTIONS
         for q in policy.questions(s)
-        if q["kind"] == "yn" and not q.get("info") and policy.applies(q, profile.get(s) or {}, profile)
+        if q["kind"] == "yn"
+        and not q.get("info")
+        and not q.get("extra")
+        and policy.applies(q, profile.get(s) or {}, profile)
     )
     return {"made": made, "total": yes + (NO_CHILDREN in made)}
 

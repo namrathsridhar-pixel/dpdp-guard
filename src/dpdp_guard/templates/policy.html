@@ -43,6 +43,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 .pq-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .law-box{border-radius:10px;padding:10px 12px;margin:10px 0 4px;font-size:13px;border:1px solid var(--line)}
 .law-box.ok{background:var(--pass-bg);border-color:var(--pass-line)}.law-box.bad{background:var(--fail-bg);border-color:var(--fail-line)}.law-box.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.law-box.advice{background:#f4f5fb;border-color:#cfd5ea}.q .q-tag{font-size:11.5px;font-weight:600;border-radius:99px;padding:1px 8px;color:#444d63;background:#eceff6}
 .law-box b{display:block}.law-box .xs{color:var(--ink-2)}
 .vrow{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px;background:#fff}
 .vrow .f-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -61,9 +62,10 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <div class="xs">{{ c.evidence|join(' · ') }} · <span class="law">{{ c.ref|join(', ') }}</span></div>
 {% if c.stated %}<div class="xs" style="margin-top:3px">Your answers fit the law. They are not proof: keep a document for each.</div>{% elif c.state in ('fix', 'review') %}<div class="xs" style="margin-top:3px"><b style="display:inline">What to do:</b> {{ c.remediation }}</div>{% endif %}</div>{% endif %}{% endfor %}{% endmacro %}
 {% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Last updated by {{ m.by }}</span>{% endif %}{% endmacro %}
-{% macro laws(q) %}{% if q.ob %}<span class="law">{% for o in q.ob %}<a href="/controls#{{ o }}" title="See this duty on DPDP controls">{{ OB.get(o, o) }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
+{% macro advised(key) %}{% if advice.get(key) %}<div class="law-box advice" data-advice="{{ key }}"><b>Good to improve</b>{% for x in advice[key] %}<div class="xs">{{ x }}</div>{% endfor %}<div class="xs muted" style="margin-top:3px">Advice only. It does not change any result.</div></div>{% endif %}{% endmacro %}
+{% macro laws(q) %}{% if q.tag %}<span class="law"><span class="q-tag">{{ q.tag }}</span></span>{% endif %}{% if q.ob %}<span class="law">{% for o in q.ob %}<a href="/controls#{{ o }}" title="See this duty on DPDP controls">{{ OB.get(o, o) }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
 
-{% macro question(q, data) %}{% set v = data.get(q.id) or q.default %}{% set show = applies(q, data, P) %}
+{% macro question(q, data) %}{% if offered(q, P) %}{% set v = data.get(q.id) or q.default %}{% set show = applies(q, data, P) %}
 {% set attrs %}{% if q.show %} data-show="{{ q.show[0] }}" data-when="{{ q.show[1] }}"{% endif %}{% if not show %} hidden{% endif %}{% endset %}
 {% if q.kind in ('yn', 'select') %}<fieldset class="q{{ ' q-row' if q.row }}"{{ attrs }}><legend>{{ q.text }}{{ laws(q) }}</legend>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
 <div class="yn" role="radiogroup">{% for o in (q.options or yesno) %}<label class="{{ {'Yes':'y','No':'n','Not sure':'u'}.get(o, '') if not q.info }}"><input type="radio" name="{{ q.id }}" value="{{ o }}"{% if v == o %} checked{% endif %}{{ ' disabled' if ro }}>{{ (q.labels or {}).get(o, o) }}</label>{% endfor %}</div></fieldset>
@@ -72,7 +74,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% elif q.kind == 'list' %}{% if q.id == 'processors' %}{{ vendors() }}{% else %}{{ purposes() }}{% endif %}
 {% else %}<div class="q"{{ attrs }}><label for="q-{{ q.id }}">{{ q.text }}{{ laws(q) }}</label>{% if q.help %}<div class="help">{{ q.help }}</div>{% endif %}
 <input class="input" id="q-{{ q.id }}" name="{{ q.id }}"{% if q.kind == 'number' %} inputmode="numeric" maxlength="4"{% elif q.kind == 'date' %} type="date"{% elif q.kind == 'email' %} type="email"{% endif %}{% if q.max %} maxlength="{{ q.max }}"{% endif %}{% if q.placeholder %} placeholder="{{ q.placeholder }}"{% endif %} value="{{ v if v is not none else '' }}"{{ ' disabled' if ro }}>
-{% if q.kind == 'date' and v %}<div class="date-shown">{{ v|dmy }}</div>{% endif %}</div>{% endif %}
+{% if q.kind == 'date' and v %}<div class="date-shown">{{ v|dmy }}</div>{% endif %}</div>{% endif %}{% endif %}
 {% endmacro %}
 
 {% macro answer(q, data) %}{% set v = data.get(q.id) %}{% if q.labels %}{{ q.labels.get(v, v) }}{% elif q.kind == 'multi' %}{{ (v or [])|join(', ') or '—' }}{% elif v is none or v == '' or v == [] %}<span class="a-none">Not answered</span>{% elif q.kind == 'date' %}{{ v|dmy }}{% elif q.kind == 'yn' and not q.info and v in ('Yes', 'No', 'Not sure') %}<span class="a-{{ v|replace(' sure', '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}{% endmacro %}
@@ -102,14 +104,14 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <dl>{% for q in st.questions %}{% set d = vt if q.section == 'vendor_terms' else (data if data is mapping else {}) %}{% if q.kind == 'list' %}
 <dt>{{ 'Vendors' if q.id == 'processors' else 'Consent purposes' }}</dt><dd>{% set items = P.get(q.id) or [] %}{{ items|length }} declared</dd>
 {% elif applies(q, d, P) and not (q.default and not d.get(q.id)) %}<dt>{{ q.short or q.text }}</dt><dd>{{ answer(q, d) }}</dd>{% endif %}{% endfor %}{% if data is mapping and data.stricter == 'Yes' %}<dt>Every other type</dt><dd>Default</dd>{% endif %}</dl>
-{% if st.checks %}<div style="padding:0 14px 10px">{{ lawbox(st.checks) }}</div>{% endif %}</div>{% endfor %}
+{% if st.checks or advice.get(st.key) %}<div style="padding:0 14px 10px">{{ lawbox(st.checks) }}{{ advised(st.key) }}</div>{% endif %}</div>{% endfor %}
 <div class="pq-foot"><a class="btn" href="/policy?step={{ steps[-1].key }}">Back</a><a class="btn btn-primary" href="/">Go to Scans</a></div>
 </section>
 {% else %}{% set S = steps[n - 1] %}{% set data = P.get(S.key) or {} %}{% set data = data if data is mapping else {} %}{% set vt = P.get('vendor_terms') or {} %}
 <section class="card pq-step" id="{{ S.key }}"><div class="xs lbl">Step {{ n }} of {{ steps|length }}</div>
 <div class="card-h" style="margin-bottom:0"><h2>{{ S.title }}</h2>{{ meta(S.key) }}</div>
 <p class="muted">{{ S.intro }}</p>
-{{ lawbox(S.checks) }}
+{{ lawbox(S.checks) }}{{ advised(S.key) }}
 {% if wrong %}<div role="alert" style="margin:12px 0;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for w in wrong %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
 <form method="post" action="/policy/{{ S.key }}" data-track>
 {% for q in S.questions %}{{ question(q, vt if q.section == 'vendor_terms' else data) }}{% endfor %}
@@ -131,7 +133,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
     const sync = () => f.querySelectorAll('[data-show]').forEach(el => {
       const ctl = f.querySelectorAll('[name="' + el.dataset.show + '"]'); if (!ctl.length) return;
       const v = ctl[0].type === 'radio' ? [...ctl].find(i => i.checked)?.value : ctl[0].value;  // no answer yet: stay hidden
-      el.hidden = v !== el.dataset.when; });
+      el.hidden = v !== el.dataset.when || !!ctl[0].closest('[data-show]')?.hidden; });
     f.addEventListener('change', sync); sync();
     let dirty = false; f.addEventListener('input', () => dirty = true); f.addEventListener('change', () => dirty = true);
     f.addEventListener('submit', () => dirty = false);
