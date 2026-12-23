@@ -44,6 +44,7 @@ STORAGE = re.compile(
     r"executeUpdate|Exec|ExecContext|Create|Save|Insert|InsertOne))$"
 )
 WEAK = re.compile(r"(?i:md5|sha_?1(?!\d))|createHash$|getInstance$")  # md5(...), MD5.Create, SHA1.HashData, md5Hex
+_SIGNS = re.compile(r"(?i)hmac|cram|[ht]otp")  # signs a message or a sign-in with a secret: no stored password
 SECRETISH = re.compile(r"(passw|pwd|passcode|pin$|otp|secret|token)", re.I)
 ROUTE_JS = re.compile(r"^(app|router|server|r|api|routes|fastify)\.(get|post|put|patch|delete|del|all|route)$")
 ROUTE_GO = re.compile(r"(^|\.)(HandleFunc|Handle|GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)$")
@@ -428,7 +429,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             out["secret_calls"].append([last, line])
         weak_word = callee == "hash" and lang == "php" and (_first_string(src, args) or "").lower() in ("md5", "sha1")
         # in a chain (createHash('md5').update(x).digest) only the last link is this call; the others are looked at on their own
-        if WEAK.search(last if "(" in callee else callee) or weak_word:
+        weak_call = WEAK.search(last if "(" in callee else callee) and not _SIGNS.search(callee)
+        if weak_call or weak_word:
             first = (_first_string(src, args) or "").lower()
             if not first and args is not None and args.named_children and args.named_children[0].type == "identifier":
                 first = consts.get(_text(src, args.named_children[0]), "").lower()  # const ALG = 'md5'
@@ -1072,7 +1074,13 @@ def _bindings(src: bytes, tree, lang: str) -> tuple[dict, set]:
         got += [t for n in got for t in taint.get((at, n), [])]
         if got:
             taint[key] = [*dict.fromkeys([*taint.get(key, []), *got])][:40]
-        if _wholes(src, value, {n for f, n in whole if f == at}):
+        given = value
+        while (
+            given.type in ("expression_list", "await_expression", "parenthesized_expression") and given.named_children
+        ):
+            given = given.named_children[0]
+        back = given.type in CALLS and not _SAME_DATA.search(_callee(src, given).split(".")[-1])
+        if not back and _wholes(src, value, {n for f, n in whole if f == at}):  # err := save(user) is no user
             whole.add(key)
 
     found = []

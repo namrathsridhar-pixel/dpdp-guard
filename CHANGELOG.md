@@ -17,7 +17,8 @@ so the dates below are the dates the work landed, not release dates.
   MD5 and SHA-1 are recognised in the usual calls of each language and inside a helper function. When data goes to another
   company or to a log and the scan cannot see what is in it, the check says so with the place.
 - Code scan: rules of a form ("required|min:8"), translated labels, digits inside decimals, UUIDs and drawings, and names beside
-  the word "key" are no longer called passwords, cards or keys. Examples in the description of an API are a question.
+  the word "key" are no longer called passwords, cards or keys. Examples in the description of an API are a question, and so is a
+  saved sign-in token that has expired.
 - Code scan: a proven find is never pushed out of the list by fifty possible ones, and long file names are shown.
 - Databases (rule pack 1.16.1): 15 kinds of false alarms. PANs of companies, tokens and badge numbers, masked UPI IDs, document
   and memory numbers, the own helpline on every row, warehouse managers and audit firms, message numbers and team mailboxes,

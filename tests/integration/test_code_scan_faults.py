@@ -1,6 +1,8 @@
 """Faults of the code scan that were found on real public projects and repeated by a second reader: usual code that was
 called a secret or a card number, and usual ways to send personal data away that were called "passed". Made-up values."""
 
+import base64
+import json
 import random
 import shutil
 import string
@@ -156,7 +158,9 @@ def test_a_password_with_a_weak_hash_is_never_passed(tmp_path, name):
 
 def test_a_weak_hash_of_something_else_is_no_find(tmp_path):
     files = {
-        "e.js": "const etag = (body) => crypto.createHash('md5').update(body).digest('hex');\nres.set('ETag', etag(html));\n"
+        "m.go": "package a\nfunc f(password string) { a := smtp.CRAMMD5Auth(user, password)\n use(a) }\n",
+        "t.cs": "public class T { byte[] F(byte[] secret) { var h = new HMACSHA1(secret); return h.Hash; } }",
+        "e.js": "const etag = (body) => crypto.createHash('md5').update(body).digest('hex');\nres.set('ETag', etag(html));\n",
     }
     assert scan(tmp_path, files, "CODE-SEC-004")[0] == "Passed"
 
@@ -184,6 +188,7 @@ NO_LOG = {
     "B.java": 'public class B { void a(User u) { String to = u.getPhone(); } void b(String to) { log.info("go {}", to); } }',
     "a.js": "async function f(email) { const user = await db.user.create({ email }); logger.info({ id: user.id }); }",
     "a.php": "<?php function f($order) { $n = $order->count(); Log::info('orders', ['n' => $n]); }",
+    "a.go": 'package a\nfunc f(user User) {\n\terr := save(user)\n\tlog.Printf("could not save: %v", err)\n}\n',
     "p.py": "def f(token):\n    logger.info('unexpected word %s in line', token)\n",
 }
 
@@ -221,3 +226,25 @@ def test_what_the_scan_cannot_see_is_no_pass(tmp_path):
 def test_a_number_only_for_another_company_still_passes(tmp_path):
     files = {"a.php": f"<?php function f($order) {{ Http::post('{URL}', ['total' => $order->total]); }}"}
     assert scan(tmp_path, files, "CODE-TP-002")[0] == "Passed"
+
+
+def token(end):
+    part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")  # noqa: E731
+    return (
+        part({"alg": "HS256", "typ": "JWT"})
+        + "."
+        + part({"sub": "made-up", **end})
+        + "."
+        + "x9Kq2LmT7wRb4ZsN8cYh3JpF6vGd1AeU"
+    )
+
+
+@pytest.mark.parametrize(
+    "end,doubt",
+    [({"exp": 1589300724}, repo.EXPIRED), ({"exp": 4102444800}, ""), ({}, "")],
+    ids=["expired", "still works", "says nothing"],
+)
+def test_a_saved_sign_in_token_is_a_question_only_when_it_has_expired(end, doubt):
+    line = f'"value": "Bearer {token(end)}"'
+    assert repo.secret_doubt([line], {"RuleID": "jwt", "StartLine": 1}) == doubt
+    assert not repo.in_example("document/postman/shop.postman_collection.json", [line], 1)

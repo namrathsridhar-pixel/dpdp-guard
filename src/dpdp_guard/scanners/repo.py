@@ -135,7 +135,7 @@ def is_doc(path: str) -> bool:
     )
 
 
-_DOC_WORD = re.compile(r"(?:^|[-_. ])(?:sample|example|docs|openapi|swagger|postman)s?(?:$|[-_. ])", re.I)
+_DOC_WORD = re.compile(r"(?:^|[-_. ])(?:sample|example|docs|openapi|swagger)s?(?:$|[-_. ])", re.I)
 _DOC_TAG = re.compile(r"@(?:swagger|openapi|example|apiExample|apiSuccess|apiParam|OA\\)", re.I)
 _EXAMPLE_KEY = re.compile(r"""^(\s*)["']?examples?["']?\s*:""", re.I)
 
@@ -574,6 +574,21 @@ def is_a_secret(file: Path, leak: dict) -> bool:
     return secret_doubt(_lines_of(file), leak, _is_program(file)) != "no"
 
 
+EXPIRED = "This sign-in token has expired, so it opens nothing any more. Take it out, and check how it got here."
+
+
+def _expired(line: str) -> bool:
+    """Do all sign-in tokens (JWT) in this line say themselves that they have ended? Read in memory, never kept."""
+    ends = []
+    for body in re.findall(r"\beyJ[\w-]+\.(eyJ[\w-]+)\.", line):
+        try:
+            said = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            ends.append(float(said["exp"]))
+        except (ValueError, KeyError, TypeError):
+            return False  # it says nothing about its end: it may still work
+    return bool(ends) and max(ends) < time.time() - 86400
+
+
 def _is_program(file) -> bool:
     """Program code, where a value without quotes is a variable. In settings (.yml, .env, .properties) it is the value."""
     name = Path(file).name.lower()
@@ -594,6 +609,8 @@ def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
     body. code: a file of program code, where a value without quotes is a variable. The value is looked at in memory and
     never kept. In doubt the find stays."""
     rule, at = leak.get("RuleID"), int(leak.get("StartLine") or 1)
+    if rule == "jwt" and 0 < at <= len(text) and _expired(text[at - 1]):
+        return EXPIRED
     if rule not in ("generic-api-key", "private-key"):
         return ""
     lines = text[at - 1 : at + 3]
