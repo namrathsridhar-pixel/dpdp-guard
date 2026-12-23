@@ -454,7 +454,7 @@ def _identifier_doubt(cat: str, val: str, text: str, context: str) -> str | None
 
 # Passwords written in code or settings (A1, decision 6a): never Failed, never kept or printed
 _PW_ASSIGN = re.compile(
-    r"""(?i)(?:^|[\s{,;(])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*"""
+    r"""(?i)(?:^|[\s{,;($@>])["']?([\w.\-]*(?:password|passwd|pwd|db_?pass)[\w.\-]*)["']?\s*(?:=>|[:=])\s*"""
     r"""(?:(["'])((?:\\.|(?!\2)[^\\\n]){1,200})\2|([^\s"']{4,}))"""
 )
 # What Gitleaks' generic rule can read in a value: a value with any other sign (#, ;, /, !, @ ...) is invisible to it, so

@@ -34,6 +34,9 @@ FILES = {
     "app.properties": "spring.datasource.password={pw}\n",
     "db.json": '{{"password": "{pw}"}}\n',
     "db.js": 'const password = "{pw}";\n',
+    "settings.php": "<?php\n$db_password = '{pw}';\n",
+    "obj.php": "<?php\nclass Db {{ function __construct() {{ $this->password = '{pw}'; }} }}\n",
+    "config.rb": '@password = "{pw}"\n',
 }
 
 
