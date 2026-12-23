@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
+from .scanners.repo import read_alone
 
 
 def _printable_stdout():
@@ -138,17 +139,18 @@ def main():
         import yaml
 
         db_policy = yaml.safe_load(Path(a.policy).read_text(encoding="utf-8")) or {}
-    r = run_scan(
-        a.repo,
-        a.token,
-        a.url,
-        progress=lambda m: print("…", m),
-        allow_local=True,
-        db_url=a.db,
-        mode=a.mode,
-        db_policy=db_policy,
-        changed_since=a.changed_since,
-    )
+    with read_alone():  # no file may hold up the scan
+        r = run_scan(
+            a.repo,
+            a.token,
+            a.url,
+            progress=lambda m: print("…", m),
+            allow_local=True,
+            db_url=a.db,
+            mode=a.mode,
+            db_policy=db_policy,
+            changed_since=a.changed_since,
+        )
     answers = {}
     if a.profile:
         import yaml

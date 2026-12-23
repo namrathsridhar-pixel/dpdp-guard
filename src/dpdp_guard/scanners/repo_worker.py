@@ -23,7 +23,7 @@ def main() -> None:
         except Exception as e:  # reported to the scan, which then fails visibly
             res = {"error": type(e).__name__}
         out.write(json.dumps(res) + "\n")
-    out.flush()
+        out.flush()  # at once: the scan waits only a limited time for each file
 
 
 if __name__ == "__main__":

@@ -98,6 +98,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SINGLE_USER` | `1` | With no SSO or password: one Administrator with full access and no sign-in screen (`0` brings back local sign-in) |
 | `DPDP_LOCAL_LOGIN` | `1` | Local sign-in screen when single-user mode is off and no SSO or password is set |
 | `DPDP_ALLOWED_HOSTS` | (empty) | Without a sign-in the app answers only under an IP address, `localhost` or an internal name. List your own names here, separated by commas, if you open it as `https://dpdp.yourcompany.com` |
+| `DPDP_READ_ALONE` | `1` | Code is read in a process of its own, with a time limit for each file, so that no file can hold up a scan (`0` switches it off) |
 | `DPDP_DEMO_ROLES` | off | With local sign-in, offer each role instead of one "Full access" persona |
 | `DPDP_PASSWORD` | unset | One shared password (HTTP Basic) for a small deployment |
 | `DPDP_OIDC_ISSUER`, `DPDP_OIDC_CLIENT_ID`, `DPDP_OIDC_CLIENT_SECRET` | unset | Single sign-on (OIDC). Turns local sign-in off |

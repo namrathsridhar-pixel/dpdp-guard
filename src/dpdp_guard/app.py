@@ -32,6 +32,7 @@ from .report import (
     to_sarif,
 )
 from .scanners import dialects, mongo
+from .scanners.repo import read_alone
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
@@ -513,29 +514,30 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         storage.update_scan(scan_id, step="Validating")
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
         local = bool(demo_repo) and demo_repo == Path(repo_url).resolve()  # the seeded demo folder only
-        report = run_scan(
-            repo_url,
-            token,
-            site_url,
-            scan_id=scan_id,
-            allow_local=local,
-            db_url=db_url,
-            stop=stop,
-            site_settings=site_settings,
-            db_policy=db_policy,
-            found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
-            # which rows to fix: In-depth scans of an organisation source only, never an external check
-            locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
-            picture=pictures.append if storage.pictures_on() else None,
-            left_out=off,
-            mode=mode,
-            detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
-            progress=lambda m: (
-                storage.update_scan(scan_id, step=m, detail="", activity=""),
-                _log_activity(scan_id, "step", m),
-            ),
-            outcome=lambda st, state: storage.log_step(scan_id, st, state),
-        )
+        with read_alone():  # no file may hold up the scan
+            report = run_scan(
+                repo_url,
+                token,
+                site_url,
+                scan_id=scan_id,
+                allow_local=local,
+                db_url=db_url,
+                stop=stop,
+                site_settings=site_settings,
+                db_policy=db_policy,
+                found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
+                # which rows to fix: In-depth scans of an organisation source only, never an external check
+                locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
+                picture=pictures.append if storage.pictures_on() else None,
+                left_out=off,
+                mode=mode,
+                detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
+                progress=lambda m: (
+                    storage.update_scan(scan_id, step=m, detail="", activity=""),
+                    _log_activity(scan_id, "step", m),
+                ),
+                outcome=lambda st, state: storage.log_step(scan_id, st, state),
+            )
         row = storage.get_scan(scan_id)
         storage.update_scan(scan_id, step="Generating report")
         report.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
