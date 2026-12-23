@@ -53,6 +53,9 @@ def _data() -> dict:
         "own": {str(w).lower() for w in raw["own_number"]},
         "bank": {str(w).lower() for w in raw["bank"] if str(w).isascii()},
         "bank_local": tuple(str(w) for w in raw["bank"] if not str(w).isascii()),
+        "no_licence": {str(w).lower() for w in raw["no_licence"]},
+        "near_only": {str(w).lower() for w in raw["near_only"]},
+        "no_bank": {str(w).lower() for w in raw["no_bank"]},
         "marker": {str(w).lower() for w in raw["marker"]},
         "marker_local": tuple(str(w) for w in raw["marker"] if not str(w).isascii()),
         "phone": {str(w).lower() for w in raw["phone"]["words"] if str(w).isascii()},
@@ -114,6 +117,12 @@ def _says(word: str) -> str:
     return next((d["says"][w] for w in d["local"].get(word[0], ()) if word.startswith(w)), "")
 
 
+def another_account(before: str) -> bool:
+    """Does the word before "account" say that it is no bank account: the account of a cloud, of a power company?"""
+    last = re.search(r"([a-z]+)\s*$", before.lower())
+    return bool(last) and last[1] in _data()["no_bank"]
+
+
 def _is_marker(word: str) -> bool:
     d = _data()
     return word in d["marker"] or (not word.isascii() and word.startswith(d["marker_local"]))
@@ -130,7 +139,7 @@ def _speaks_of_a_bank(words: list) -> bool:
 def _named_by(words: list, at: int, kinds: set, small: bool = False) -> str:
     """The type that the nearest telling word gives to the number after words[at - 1]. A number in the exact form of an
     official one keeps looking past "holder" or "member": in "licence holder KA01 ..." the licence is meant."""
-    marked, person = False, ""
+    marked, person, close = False, "", True
     exact = bool(kinds & {"PASSPORT", "VOTER_ID", "DRIVING_LICENSE"})
     for back in range(1, BEFORE + 1):
         if at - back < 0:
@@ -138,8 +147,15 @@ def _named_by(words: list, at: int, kinds: set, small: bool = False) -> str:
         w = words[at - back][0]
         marked |= _is_marker(w)
         says = _says(w)
+        if says == "thing" and w in _data()["near_only"] and not close:
+            continue  # "NEFT ref no. 4021" names the transfer; "NEFT to 5010..." does not name that number
+        close &= _is_marker(w)
+        if says == "DRIVING_LICENSE" and at - back and words[at - back - 1][0] in _data()["no_licence"]:
+            says = "thing"
         if says == "thing" and at - back and words[at - back - 1][0] in _HALL:
             says = PERSON_ID
+        if says == "BANK" and at - back and words[at - back - 1][0] in _data()["no_bank"]:
+            says = PERSON_ID  # the account of a power company or a cloud: listed, never a bank account
         if says == "thing" and "DRIVING_LICENSE" in kinds and back > 1:
             continue  # state, year and seven digits: a gate or a guard in between changes nothing
         if not says or (says == "amount" and exact):
@@ -216,6 +232,17 @@ def find(text: str) -> list[tuple[str, str, int, int]]:
         named = _named_by(around, at, kinds | {PERSON_ID}, raw.isdigit() and len(raw) < 5)
         if not named and (own := re.match(r"[A-Z]+(?=[/\-]?\d)", raw)) and _says(own.group().lower()) == PERSON_ID:
             named = PERSON_ID  # EMP/0512, UHID12345: the word is part of the number
+        if (
+            not named
+            and "BANK" in kinds
+            and len(raw) > 10
+            and around[at - 1 : at]
+            and around[at - 1][0] in ("to", "into", "from")
+        ):
+            named = "BANK" if _speaks_of_a_bank(words) else ""
+            if named:
+                out.append((PERSON_ID, text[s:e], s, e))  # "NEFT to 5010... done": perhaps an account, so it is listed
+            continue
         if named == "BANK" and not _speaks_of_a_bank(words):
             named = PERSON_ID  # an account of the power company, or of a shop: listed, never a bank account
         if named in OFFICIAL and named in kinds:

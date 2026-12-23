@@ -36,6 +36,7 @@ from . import (
     jsonwalk,
     linkage,
     mongo,
+    proof,
     rowlocators,
     sampling,
     structure,
@@ -202,16 +203,6 @@ BUSINESS_ID = re.compile(
     r"voucher|coupon|booking|shipment|receipt)",
     re.I,
 )
-CATEGORY_WORDS = {
-    "AADHAAR": ("aadhaar", "aadhar", "uid"),
-    "PHONE": ("phone", "mobile", "contact", "msisdn", "whatsapp"),
-    "PAN": ("pan",),
-    "CARD": ("card",),
-    "PASSPORT": ("passport",),
-    "VOTER_ID": ("voter", "epic"),
-    "BANK": ("iban", "bank", "account", "acct"),
-    "HEALTH": ("abha", "ayushman", "abdm", "ndhm", "health id"),
-}
 
 
 def column_supports(column: str, category: str, value: str = "", match: str = "") -> bool:
@@ -219,7 +210,7 @@ def column_supports(column: str, category: str, value: str = "", match: str = ""
     is that business identifier, not a government ID, phone or card, unless the column name names the category.
     Values that carry their own context ("Card 4111 ...") are still inspected."""
     name = (column or "").lower()
-    if not BUSINESS_ID.search(name) or any(w in name for w in CATEGORY_WORDS.get(category, ())):
+    if not BUSINESS_ID.search(name) or proof.in_name(category, column):
         return True
     bare = re.sub(r"[\s-]", "", value or "") == re.sub(r"[\s-]", "", match or "")
     return not bare
@@ -240,17 +231,16 @@ def by_chance(column: str, values: list[str]) -> set[str]:
     and one in ten 16-digit keys the card checksum; a counter such as 7000000001, 7000000002 looks like phone numbers.
     Unless the column name or the words just before a number name the type, a type is believed only when at least half
     of the numbers of that shape fit it, or clearly more than luck explains."""
-    out, name = set(), (column or "").lower()
+    out = set()
     for cat, (shape, luck) in LUCK.items():
-        words = CATEGORY_WORDS[cat]
-        if any(w in name for w in words):
+        if proof.in_name(cat, column):
             continue
         same = [
             m.group()
             for v in values
             for m in ([shape.match(v)] if luck is None else shape.finditer(v[:4096]))
             if m
-            if not any(w in v[max(0, m.start() - 40) : m.start()].lower() for w in words)
+            if not proof.before(cat, v, m.start())
         ]
         n = len(same)
         fits = sum(1 for d in same if any(h[0] == cat for h in detect_all(d)))
@@ -277,6 +267,8 @@ def whole_column_is(values: list[str]) -> set[str]:
         "AADHAAR": sum(bool(re.fullmatch(r"[2-9]\d{11}", v)) and verhoeff_ok(v) for v in filled),
         "PAN": sum(bool(re.fullmatch(r"[A-Z]{3}P[A-Z]\d{4}[A-Z]", v)) for v in filled),
     }
+    if len({v[:5] for v in filled}) < 0.5 * len(filled):
+        fits["PAN"] = 0  # HELPD1001A, HELPD1002B: one word and a counter
     return {cat for cat, n in fits.items() if n >= 0.9 * len(filled)}
 
 
@@ -310,26 +302,6 @@ def as_text(v) -> str:
     return s if s.isascii() else "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in s)
 
 
-TEST_CARDS = {
-    "4242" * 4,
-    "4" + "1" * 15,
-    "5555" * 3 + "4444",
-    "4012888888881881",
-    "378282246310005",
-}  # published by issuers
-_ARN = re.compile(r"\barn:aws(?:-[a-z-]+)?:[^:\s]*:[^:\s]*:$", re.I)
-
-
-def is_not_personal(category: str, raw: str, text: str, start: int, end: int) -> bool:
-    """True for a valid number that is not a person's: a company's PAN (4th letter not P), a published test card, the
-    account number inside a cloud resource name. s.2(t): personal data is about an individual."""
-    if category == "PAN":
-        return raw[3:4].upper() != "P"
-    if category == "CARD":
-        return re.sub(r"\D", "", raw) in TEST_CARDS
-    return category == "AADHAAR" and text[end : end + 1] == ":" and bool(_ARN.search(text[max(0, start - 100) : start]))
-
-
 _VIRTUAL_ID = re.compile(r"(?:aadhaa?r_?(?:vid|virtual_?id)|uidai_?vid|vid)", re.I)
 _SENTENCE = re.compile(
     r"(?<![^\s\d])(?:(?![^\W\d_])[^\s\d])*+[^\W\d_][^\s\d]++\s++[^\W\d_]"
@@ -340,7 +312,9 @@ _WORDS_IN_TEXT = (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_addres
 WORD_DECIDES = {"IN_PASSPORT", "IN_VOTER", "IN_DRIVING_LICENCE"}  # forms that many a code has as well
 
 
-def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
+def read_column(
+    column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False, table="", test_copy=False
+) -> dict | None:
     """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
     show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
     proven = proven_entities()
@@ -363,6 +337,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
     chance, proves = by_chance(column, vals), whole_column_is(vals)
     first: dict = {}  # compared in memory only; never returned
     called: set = set()  # the numbers that the text itself calls a phone number: counted, never returned
+    different: dict = {}  # {type: {match: rows}}, to judge the matches of a type together: never returned
 
     def add(counts, key):
         counts[key] = counts.get(key, 0) + 1
@@ -375,6 +350,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         h["inside"] += inside  # part of a longer text, as in a log message
         h["several"] |= first.setdefault(cat, value) != value
         h["named"] |= is_named
+        add(different.setdefault(cat, {}), value)
 
     def look(text, name, words, whole, seen):
         """Count each type once per row; returns the types seen in this text."""
@@ -382,7 +358,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         named_ = worded.find(text)
         by_word = {(k, s) for k, _, s, _ in named_}
         for cat, raw, start, end, entity, certain in detect_all(text, words):
-            if is_not_personal(cat, raw, text, start, end):
+            if proof.not_personal(cat, raw, text, start, end):
                 continue
             if entity in WORD_DECIDES and raw.strip() != text.strip() and (cat, start) not in by_word:
                 if cat != (named if name == column else clf.classify(name)):
@@ -392,6 +368,10 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                 continue
             if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
                 continue
+            if (cat == "EMAIL" and proof.of_a_machine(raw, text, start, end, name)) or (
+                entity == "IP_ADDRESS" and proof.of_a_network(raw)
+            ):
+                certain = False  # a team, a program or a machine: listed, never proof
             if entity == "IN_IFSC":
                 out["branches"] += name == column and raw.strip() == whole.strip()
             if not certain and entity in CONTEXT:
@@ -405,8 +385,11 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
             else:
                 bare = re.sub(r"[\s-]", "", raw).casefold()
                 inside = raw.strip() != whole.strip()
-                said = cat == "PHONE" and inside and worded.says_phone(text, start)
-                hit(cat, bare, cat == (named if name == column else clf.classify(name)), inside, said)
+                said = cat == "PHONE" and (
+                    worded.says_phone(text, start) if inside else proof.called_phone(raw, name, table)
+                )
+                own = name != column and bool(set(proof.words_of(name)) & proof.parties())  # merchant_vpa, shop_phone
+                hit(cat, bare, not own and cat == (named if name == column else clf.classify(name)), inside, said)
         for cat, raw, _start, _end in named_:  # words that Presidio does not know, in ten scripts
             if cat == worded.PERSON_ID:
                 if "ISSUED_ID" not in seen:
@@ -471,17 +454,20 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         # references were called sure. The sample is judged like the search of every row, which decides when it is not sure.
         # A column in which every cell is such a number stays sure, however small (test_two_personal_identifiers).
         whole = h["count"] == len(values) and not h["inside"]
-        if cat in every_row.NUMBERS and h["several"] and not h["named"] and cat not in proves and not whole:
-            judged = every_row.judge(vals, cat, ctx, CATEGORY_WORDS.get(cat, ()))
-            if judged and not judged["sure"]:
+        if cat in every_row.NUMBERS and h["several"] and cat not in proves and not whole:
+            judged = every_row.judge(vals, cat, ctx, column)
+            # In a column named after the type most numbers are real, with typing errors. When most of them fail, the
+            # name is about something else: a token beside the Aadhaar number, a loyalty card
+            few = judged and judged["fits"] < (
+                0.7 if cat == "PAN" else 0.5
+            )  # 4 of 10 random codes have the form of a PAN
+            if judged and not judged["sure"] and (few or not h["named"]):
                 h |= {"luck": True, "different": judged["different"], "same": judged["same"]}
-        if (
-            cat == "PHONE"
-            and not h["named"]
-            and h["inside"] * 2 > h["count"]
-            and len(called) < (2 if h["several"] else 1)
-        ):
+        if cat == "PHONE" and not h["named"] and len(called) < (2 if h["several"] else 1):
             h["unsaid"] = True  # as many digits as an order number, and no word that tells them apart
+        why = proof.doubt(cat, column, h["named"], different[cat], h["inside"] * 2 > h["count"], test_copy)
+        if why:
+            h["doubt"] = why
     out |= {"free_text": free_text, "is_json": bool(docs)}
     out["messages"] = code_more.in_a_database([v for v in vals if v not in docs], clf.classify)
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
@@ -607,11 +593,16 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None)
                     f"Some rows could not be compared ({names}): the person, the purpose, a readable date or a known "
                     "status is missing"
                 )
-            n = count(*db_consent.used_after_withdrawal(link, q, _fq))
-            other = n and count(*db_consent.used_after_withdrawal(link, q, _fq, other_law=True))
+            ask = functools.partial(db_consent.used_after_withdrawal, link, q, _fq, types=types, backend=backend)
+            n = count(*ask(proven=True))
+            other = n and count(*ask(proven=True, other_law=True))
             # a link found by name is Likely, and another law may require this purpose (s.6(6)): a person decides
-            sure = link["configured"] and not other
-            out["withdrawal"].append({**link, "count": n, "confirmed": sure})
+            sure = link["configured"] and bool(n) and not other
+            proven = bool(n)
+            n = n or count(*ask())
+            out["withdrawal"].append(
+                {**link, "count": n, "confirmed": sure, "proven": proven, "types": types, "backend": backend}
+            )
             if n:
                 live.emit(
                     "DB-CON-001",
@@ -787,6 +778,8 @@ def _is_sure(category: str, hit: dict, table: str) -> bool:
     """True when the matches are a person's data beyond doubt: two different values, or a value of the type the column is
     named after. A single number in a settings table may be the organisation's own. In a clear log one value repeated
     on many rows still shows that such values are written there."""
+    if hit.get("doubt"):
+        return False  # something speaks against it (proof.py)
     if hit.get("searched"):
         return hit["sure"]  # judged against luck already (every_row.py)
     if hit.get("unsaid"):
@@ -806,6 +799,8 @@ UNSAID = (
 
 
 def _why_not_sure(v: dict, col: dict) -> str:
+    if v.get("doubt"):
+        return f"{v['doubt']}. Someone who knows this data should look."
     if v.get("unsaid"):
         return UNSAID
     if v.get("word"):
@@ -1085,6 +1080,11 @@ def _scan(
 
         children: dict = {}  # {table: what the sample shows about people under 18}
 
+        def thing(key, column, category, inside):
+            """Why a value may belong to a machine, a company or an animal, or "": only the names can say it."""
+            names = [c for c, _ in cols.get(key) or []]
+            return proof.THING if not inside and proof.about_a_thing(category, key[1], column, names) else ""
+
         def sample(key):
             s, t = key
             if not max_values:
@@ -1152,9 +1152,14 @@ def _scan(
                     own_patterns,
                     free_text=not named and not gazetteer.reads_as_place_or_thing(col, t),
                     expired=lambda: stop.is_set() or time.monotonic() - t0 > budget_s,
+                    table=t,
+                    test_copy=test_copy,
                 )
                 if got is None:
                     return key, None, "budget"
+                for cat, h in got["hits"].items():
+                    if not h.get("doubt") and (why := thing(key, col, cat, h["inside"] * 2 > h["count"])):
+                        h["doubt"] = why
                 got["dated"] = db_dates.gives_age(col, dict(cl)[col], backend, values)
                 got["facts"] = linkage.value_facts(values)  # counts and kinds only (file 16, C1)
                 got["start"] = value_links.common_start(values)  # in memory only, to rule out a comparison
@@ -1209,7 +1214,6 @@ def _scan(
                 todo,
                 lambda key: protection.place(key[1]) != "app" or test_copy,
                 lambda key, c: context_words(c),
-                lambda cat: CATEGORY_WORDS.get(cat, ()),
                 (budget_s - (time.monotonic() - t0)) / 3,
                 SEARCH_SECONDS,
                 stop,
@@ -1242,6 +1246,7 @@ def _scan(
                         "exact": f["exact"],
                         "word": cat in worded.OFFICIAL,
                         "unsaid": f.get("unsaid", False),
+                        "doubt": f.get("doubt") or thing(key, c, cat, f["inside"] * 2 > f["rows"]),
                     }
                     d["states"]["readable"] = d["states"].get("readable", 0) + f["rows"]
 
@@ -1398,8 +1403,12 @@ def _scan(
                     "values": {
                         k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
                         | (
-                            {k: v[k] for k in ("searched", "luck", "different", "same", "word", "unsaid") if v.get(k)}
-                            if v.get("searched") or v.get("luck") or v.get("word") or v.get("unsaid")
+                            {
+                                k: v[k]
+                                for k in ("searched", "luck", "different", "same", "word", "unsaid", "doubt")
+                                if v.get(k)
+                            }
+                            if v.get("searched") or v.get("luck") or v.get("word") or v.get("unsaid") or v.get("doubt")
                             else {}
                         )
                         for k, v in vh.items()
@@ -1692,7 +1701,9 @@ def _scan(
                                 if link["confirmed"]
                                 else {
                                     "weak": True,
-                                    "reason": "The tables were matched by name, or another law may require this purpose (s.6(6)). A person must confirm.",
+                                    "reason": "The tables were matched by name, or another law may require this purpose (s.6(6)). A person must confirm."
+                                    if link["proven"]
+                                    else "The use was on the day of the withdrawal, or a status or a date does not say enough to be sure. A person must confirm.",
                                 }
                             ),
                             "file": f"{label}/{ptab}",
@@ -2173,7 +2184,11 @@ def _rows_to_fix(signals, inv_tables, tables, withdrawals, q) -> list[dict]:
                 )
     for link in withdrawals:
         if link["count"]:
-            _, params = db_consent.used_after_withdrawal(link, q, _fq)
+            rows_of = functools.partial(
+                *(db_consent.used_after_withdrawal, link, q, _fq),
+                **{"types": link["types"], "backend": link["backend"], "proven": link["proven"]},
+            )
+            _, params = rows_of()
             s, t = link["processing"]
             items.append(
                 {
@@ -2182,7 +2197,7 @@ def _rows_to_fix(signals, inv_tables, tables, withdrawals, q) -> list[dict]:
                     "column": link["time"],
                     "categories": [],
                     "check": "DB-CON-001",
-                    "sql": lambda select, link=link: db_consent.used_after_withdrawal(link, q, _fq, select)[0],
+                    "sql": lambda select, rows_of=rows_of: rows_of(select=select)[0],
                     "params": params,
                 }
             )

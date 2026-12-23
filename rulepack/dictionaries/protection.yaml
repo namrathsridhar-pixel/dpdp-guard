@@ -83,3 +83,27 @@ found_by:
   CASTE: {how: list, text: "GEN, OBC, SC, ST or EWS in a table about people: needs review, never proof"}
   MENTAL_HEALTH: {how: list, text: "A short list of conditions in a table about people: needs review, never proof"}
 how_label: {checksum: Checksum, format: Format, context: Format and context, list: Offline list}
+# What speaks against proof (scanners/proof.py): the place is still listed, and a person looks.
+proof:
+  other_cards: [gift, loyalty, access, membership, rewards, library, visitor, badge, sim, punch]   # a card, but no payment card
+  stand_ins: [token, tokens, tok, ref, reference, refkey, surrogate, vault, alias, fpe]   # this column may hold what stands for the number
+  test_cards: ["4012888888881881", "378282246310005", "371449635398431", "5105105105105100", "6011111111111117", "30569309025904", "38520000023237", "3566002020360505"]
+  test_aadhaar: ["999941057058", "999971658847", "999933119405", "999955183433", "999990501894"]   # published by UIDAI for tests
+  shared_mailboxes: [noreply, donotreply, reply, support, info, help, helpdesk, admin, administrator, root, postmaster, webmaster, daemon, mailer, abuse, security, sales, contact, contactus, billing,
+    accounts, alert, alerts, notification, notifications, notify, system, git, hr, careers, team, office, service, services, grievance, privacy, dpo, jobs, feedback, newsletter, marketing, care,
+    customercare, customerservice, orders, order, booking, bookings, reservations, branch, store, shop, hello, enquiry, enquiries, inquiry, query, queries, desk, dispatch, logistics, delivery, returns,
+    bot, robot, devops, deploy, build, cron, backup, monitor, monitoring, reports, invoices, invoice, payments, finance, legal, press, media, webinar, admissions, reception, frontdesk, warehouse,
+    purchase, procurement, vendors, partners, api, server]
+  machine_domains: [gserviceaccount.com, amazonses.com, sendgrid.net, mailgun.org, calendar.google.com]
+  phone_columns: [phone, phones, telephone, tel, mobile, mob, cell, cellphone, msisdn, whatsapp, caller, callee, landline, handset]
+  message_tables: [sms, otp, whatsapp, call, calls, ivr, voice, msg, message, messages]
+  receivers: [recipient, recipients, receiver, to, sent, destination, dest, dialled, dialed, called]
+  # Words that say a table is about people. An address of a machine or a place counts as a person's only beside one of them.
+  people: [user, customer, cust, client, person, people, member, employee, emp, staff, student, learner, patient, visitor, guest, holder, payer, payee, subscriber, applicant, candidate, beneficiary,
+    citizen, passenger, driver, rider, caller, lead, tenant, donor, voter, nominee, guardian, parent, child, login, signin, session, visit, access, web, page, click, clickstream, account, profile,
+    actor, author, owner, recipient, sender, contact, name, email, phone, mobile, gender, marketing, campaign, delivery, principal, teacher, doctor, nurse, resident, participant, player]
+  one_person: [person, employee, emp, staff, proprietor, owner, individual, customer, user, member, student, patient, nominee, payer, gender, dob, aadhaar, father, mother]
+  parties: [vendor, supplier, company, companies, firm, branch, branches, store, shop, outlet, merchant, dealer, distributor, partner, own, corporate, organisation, organization]
+  things: [cattle, animal, pet, livestock, herd, cow, dog, horse, poultry, machine, equipment, asset, vehicle, fleet, truck, inventory, stock, product, cache, server, building, plant, tree, crop, device, sensor]
+  two_meanings: [warehouse, audit, journal, error]   # "warehouse_managers" is a list of people, "audit_log" is a log
+  listed_people: [manager, supervisor, contact, partner, firm, member, author, vendor, supplier, staff, subscriber, editor, reviewer, auditor, customer, client, employee, worker, team, committee, user, owner, visitor, driver]

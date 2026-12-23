@@ -10,6 +10,13 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Fixed
+- Databases (rule pack 1.16.1): 15 kinds of false alarms. PANs of companies, tokens and badge numbers, masked UPI IDs, document
+  and memory numbers, the own helpline on every row, warehouse managers and audit firms, message numbers and team mailboxes,
+  machines and animals, words inside other words, payment references, times beside an IFSC, series of made-up data and product
+  codes are no longer a Fix. The real case beside each one still is. The reason for a doubt stands beside the find
+  (`scanners/proof.py`).
+- Use after withdrawal (DB-CON-001) compares days and hours, not text: a message sent before the withdrawal, or a person who
+  never withdrew, is no longer Failed. A withdrawal for "all" purposes counts, and orders already paid for are a question.
 - On Windows the scan could not read old versions of a repository: it said "could not be read" each time, so a password deleted
   from the files was not found.
 

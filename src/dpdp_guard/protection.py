@@ -191,7 +191,12 @@ def place_is_ambiguous(table: str) -> bool:
     named = {w for names in d["places"].values() for w in names} & words
     if not named:
         return _message_copy(words)  # a queue of messages to send holds addresses for a reason: a person decides
-    return named <= set(d["ambiguous_places"])
+    if named <= set(d["ambiguous_places"]):
+        return True
+    # "audit_log" and "audit_trail" are logs. "warehouse_managers" and "audit_firms" are lists of people and firms
+    last = _words(table)[-1]
+    people = {x for w in d["proof"]["listed_people"] for x in (w, w + "s", w[:-1] + "ies")}
+    return named <= set(d["proof"]["two_meanings"]) and last in people
 
 
 def place_label(kind: str) -> str:

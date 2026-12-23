@@ -32,7 +32,13 @@ STOPPED = (
         "expired",
         "revoked",
     ),
-    *("opted_out", "stopped", "discarded"),
+    *("opted_out", "stopped", "discarded", "no_consent", "blocked_no_consent", "dnd", "not_sent", "removed", "draft"),
+)
+# Only these words say that the data was or will be used. Any other word ("failed", "bounced") is a question.
+USED = (
+    *("sent", "delivered", "processed", "completed", "complete", "done", "success", "successful", "succeeded", "ok"),
+    *("read", "opened", "clicked", "seen", "finished", "executed", "dispatched", "shipped", "accepted", "active"),
+    *("queued", "scheduled", "pending", "ready", "running", "sending", "processing", "in_progress", "new", "open"),
 )
 WITHDRAWN = (
     *("withdrawn", "withdraw", "revoked", "opted_out", "opted-out", "opted out", "optout", "opt_out", "opt-out"),
@@ -71,7 +77,9 @@ OTHER_LAW = (
         "safety",
         "security",
     ),
+    *("order", "deliver", "supply", "shipment", "shipping", "booking"),  # s.6(5): goods already ordered and paid for
 )
+EVERY = ("all", "any", "*", "all purposes", "everything")  # a consent or a withdrawal for every purpose at once
 MAX_LINKS = 20
 
 
@@ -150,6 +158,10 @@ def _configured(given: dict, names: dict, colset: dict) -> dict | None:
     if any(not n or str(n).lower() not in have for have, n in need):
         return None
     own = given.get("status_column")
+    # One row for each decision, with the time of the decision: then only the rows that say "withdrawn" are withdrawals.
+    # A column with a name of its own, such as optout_date, is what the owner says it is.
+    history = given["withdrawn_at"].lower() in STATE_TIME_COLS
+    state = next((cc[c] for c in STATE_COLS if c in cc), None) if history else None
     return _link(
         *(ck, pk, cc, cc[given["subject"].lower()], pc[who.lower()], cc[given["withdrawn_at"].lower()]),
         *(pc[given["processing_time"].lower()], (cc[purpose.lower()], pc[purpose.lower()])),
@@ -157,6 +169,7 @@ def _configured(given: dict, names: dict, colset: dict) -> dict | None:
         "statuses": [str(x)[:60] for x in (given.get("statuses") or [])][:10],
         "status": pc.get(str(given.get("status_column", "status")).lower()) if given.get("statuses") else None,
         "stopped_status": next((pc[c] for c in ((str(own).lower(),) if own else STATUS_COLS) if c in pc), None),
+        "event": state,
         "configured": True,
     }
 
@@ -166,48 +179,94 @@ def _in(expression: str, prefix: str, words, params: dict) -> str:
     return f"LOWER(TRIM({expression})) IN ({', '.join(f':{prefix}{i}' for i in range(len(words)))})"
 
 
-def used_after_withdrawal(link: dict, q, fq, select="COUNT(*)", other_law=False):
+def used_after_withdrawal(
+    link: dict, q, fq, select="COUNT(*)", other_law=False, types: dict | None = None, backend="sqlite", proven=False
+):
     """(sql, params): rows processed after the person withdrew consent for that purpose. Each row counts once.
 
     Every withdrawal opens a period that ends with the next consent or the next withdrawal of the same person and purpose,
     so periods never overlap. The periods are worked out once and then joined, which stays fast on large tables.
 
-    select: the primary key of p instead of a count, for the encrypted fix list. other_law: only rows whose
-    purpose another law may require."""
+    proven: only rows that leave no doubt. The day of use is later than the day of the withdrawal (s.6(6) allows "a
+    reasonable time", and a day has no hour to compare), nothing unclear stands between the two, and the status, if there
+    is one, says that the data was used. Without it, use on the same day and unknown words count too: a question.
+    select: the primary key of p instead of a count, for the encrypted fix list. other_law: only rows whose purpose
+    another law may require. types: {table key: {column: type}}."""
+    from . import db_dates
+
     params: dict = {}
     c, p = fq(q, link["consent"]), fq(q, link["processing"])
     who, their = q(link["subject"]), q(link["purpose"][1])
-    when, withdrawn = q(link["time"]), q(link["withdrawn_at"])
+
+    def time_of(side, column, table=""):
+        coltype = ((types or {}).get(link[side]) or {}).get(column, "")
+        name = f"{table}{q(column)}"
+        return db_dates.as_time_sql(name, coltype, backend) or (name, "0")
+
+    readable = all(
+        db_dates.as_time_sql(q(link[n]), ((types or {}).get(link[side]) or {}).get(link[n], ""), backend)
+        for side, n in (("consent", "withdrawn_at"), ("processing", "time"))
+    )
+    if proven and not readable:
+        return f"SELECT {select} FROM {p} p WHERE 1=0", {}  # times kept as text, which this database does not check
+    (used, used_hour), (withdrawn, hour) = (
+        time_of("processing", link["time"], "p."),
+        time_of("consent", link["withdrawn_at"]),
+    )
     purpose = f"LOWER(TRIM({q(link['purpose'][0])}))"
-    ended = f"{withdrawn} IS NOT NULL"
+    ended = f"({withdrawn}) IS NOT NULL"
     if link.get("event"):
         ended += " AND " + _in(q(link["event"]), "wd", WITHDRAWN, params)
     events = f"SELECT {who} AS who, {purpose} AS what, {withdrawn} AS t, 0 AS given FROM {c} WHERE {ended}"
     if link.get("given"):
-        given = q(link["given"])
-        agreed = f"{given} IS NOT NULL"
-        if link.get("given_state"):
-            agreed += " AND " + _in(q(link["given_state"]), "gr", GRANTED, params)
+        given, _ = time_of("consent", link["given"])
+        agreed = f"({given}) IS NOT NULL"
+        state = link.get("given_state")
+        if state:
+            agreed += " AND " + _in(q(state), "gr", GRANTED, params)
         events += f" UNION ALL SELECT {who}, {purpose}, {given}, 1 FROM {c} WHERE {agreed}"
+        if state and link.get("event"):  # a word that the scan does not know, such as "renewed"
+            known = _in(q(state), "kn", (*WITHDRAWN, *GRANTED, *OTHER_STATES), params)
+            events += f" UNION ALL SELECT {who}, {purpose}, {given}, 2 FROM {c} WHERE ({given}) IS NOT NULL AND ({q(state)} IS NULL OR NOT {known})"
+    every = _in("e.what", "ev", EVERY, params)
     periods = (
-        "SELECT w.who, w.what, w.t, MIN(CASE WHEN e.given = 1 THEN e.t END) AS agreed_again, "
-        "MIN(CASE WHEN e.given = 0 THEN e.t END) AS next_withdrawal "
-        f"FROM (SELECT DISTINCT {who} AS who, {purpose} AS what, {withdrawn} AS t FROM {c} WHERE {ended}) w "
-        f"LEFT JOIN ({events}) e ON e.who = w.who AND e.what = w.what AND e.t > w.t GROUP BY w.who, w.what, w.t"
+        "SELECT w.who, w.what, w.t, w.h, MIN(CASE WHEN e.given = 1 THEN e.t END) AS agreed_again, "
+        "MIN(CASE WHEN e.given = 0 THEN e.t END) AS next_withdrawal, MIN(CASE WHEN e.given = 2 THEN e.t END) AS unclear "
+        f"FROM (SELECT DISTINCT {who} AS who, {purpose} AS what, {withdrawn} AS t, {hour} AS h FROM {c} WHERE {ended}) w "
+        f"LEFT JOIN ({events}) e ON e.who = w.who AND (e.what = w.what OR (e.given = 1 AND {every})) AND e.t > w.t GROUP BY w.who, w.what, w.t, w.h"
     )
+    same = f"LOWER(TRIM(p.{their})) = x.what"
+    if not proven:  # consent for everything was withdrawn: which purposes it covers is for a person to say
+        same = f"({same} OR {_in('x.what', 'xe', EVERY, params)})"
+    if readable:
+        day = lambda x: db_dates.day_sql(x, backend)  # noqa: E731
+        later = f"{day(used)} > {day('x.t')}"
+        after = (
+            later
+            if proven
+            else f"({later} OR ({day(used)} = {day('x.t')} AND ({used} > x.t OR {used_hour} = 0 OR x.h = 0)))"
+        )
+    else:
+        after = f"{used} > x.t"
     sql = (
         f"SELECT {select} FROM {p} p JOIN ({periods}) x ON p.{q(link['processing_subject'])} = x.who "
-        f"AND LOWER(TRIM(p.{their})) = x.what WHERE p.{when} > x.t "
-        f"AND (x.agreed_again IS NULL OR p.{when} < x.agreed_again) "
-        f"AND (x.next_withdrawal IS NULL OR p.{when} <= x.next_withdrawal)"
+        f"AND {same} WHERE {after} "
+        f"AND (x.agreed_again IS NULL OR {used} < x.agreed_again) "
+        f"AND (x.next_withdrawal IS NULL OR {used} <= x.next_withdrawal)"
     )
+    kind = str(((types or {}).get(link["processing"]) or {}).get(link["processing_subject"], "")).upper()
+    if proven:
+        sql += f" AND (x.unclear IS NULL OR {used} < x.unclear)"
+        if any(w in kind for w in ("INT", "NUM", "DEC")):
+            sql += f" AND p.{q(link['processing_subject'])} <> 0"  # shops write 0 for every guest
     if link["status"] and link["statuses"]:  # the owner named the statuses that mean "will be or was processed"
         names = {f"st{i}": v for i, v in enumerate(link["statuses"])}
         sql += f" AND p.{q(link['status'])} IN ({', '.join(':' + n for n in names)})"
         params |= names
     elif link.get("stopped_status"):  # rows marked cancelled or suppressed were stopped, not processed
         state = f"p.{q(link['stopped_status'])}"
-        sql += f" AND ({state} IS NULL OR NOT {_in(state, 'no', STOPPED, params)})"
+        says = _in(state, "us", USED, params) if proven else f"NOT {_in(state, 'no', STOPPED, params)}"
+        sql += f" AND ({state} IS NULL OR {says})"
     if other_law:
         likes = [f"LOWER(p.{their}) LIKE :ol{i}" for i in range(len(OTHER_LAW))]
         sql += f" AND ({' OR '.join(likes)})"

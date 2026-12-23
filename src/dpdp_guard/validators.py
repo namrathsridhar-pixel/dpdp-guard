@@ -324,7 +324,11 @@ def _accounts(text: str, ctx: set[str]):
     if ctx & {"account", "acct", "acc", "khata"} and ctx & _BANK_WORDS and re.fullmatch(r"\d{9,18}", bare):
         yield text.index(bare), text.index(bare) + len(bare)
         return
+    from .scanners.worded import another_account
+
     for m in _ACCOUNT.finditer(text):
+        if another_account(text[: m.start()]):
+            continue  # "AWS account 4470..., paid by bank transfer"
         if _IFSC.search(text) or _BANK_WORDS & set(re.findall(r"[a-z]+", text.lower())):
             yield m.start(1), m.end(1)
 
@@ -352,6 +356,8 @@ def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
         octets = [int(x) for x in re.findall(r"\d+", raw)] if ":" not in raw else [255]
         return bool(near & CONTEXT[entity]) or (raw.strip() == text.strip() and max(octets) > 63)
     if entity == "IN_ABHA":
+        if re.fullmatch(r"20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{6}", raw.strip()):
+            return False  # 20260105093000: a date and time written in one go
         return bool(near & CONTEXT[entity]) or {"health", "id"} <= ctx
     if entity in CONTEXT:
         return bool(near & CONTEXT[entity])

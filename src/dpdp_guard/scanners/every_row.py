@@ -13,7 +13,7 @@ import time
 from math import exp, lgamma, log
 
 from ..validators import UPI_HANDLES, detect_all, luhn_ok, verhoeff_ok
-from . import dialects, sampling, worded
+from . import dialects, proof, sampling, worded
 
 NUMBERS = ("AADHAAR", "PAN", "CARD", "UPI", "HEALTH")
 WORDED = worded.OFFICIAL  # passport, voter ID, licence, bank account: only where a word names the number
@@ -117,43 +117,55 @@ def _may_pass(cat: str, value: str) -> bool:
     return not check or check(re.sub(r"\D", "", value))
 
 
-def judge(values: list[str], cat: str, context: list[str], words) -> dict | None:
-    """What the matching rows say about one type: {"rows", "different", "sure", "inside", "why"}, or None. words: the words
-    that name the type when they stand right before a number."""
+def judge(values: list[str], cat: str, context: list[str], column: str = "") -> dict | None:
+    """What the matching rows say about one type: {"rows", "different", "sure", "inside", "doubt"}, or None. A word that
+    names the type right before a number makes it certain, and the name of the column helps to read a bare number."""
     shape = re.compile(sampling._START + "(?P<v>" + SHAPES[cat] + ")" + sampling._END)
-    same, good, named, rows, inside, persons = set(), set(), set(), 0, 0, set()
+    same, good, named, rows, inside = set(), set(), set(), 0, 0
+    counts: dict = {}  # {match: rows}
     for v in values:
         shaped = list(shape.finditer(v))
         same |= {re.sub(r"[\s-]", "", m["v"]).casefold() for m in shaped}
         if not any(_may_pass(cat, m["v"]) for m in shaped):
             continue  # nine of ten random numbers end here: the full test takes a hundred times longer
-        accepted = {re.sub(r"[\s-]", "", h[1]).casefold() for h in detect_all(v, context) if h[0] == cat and h[-1]}
+        accepted, company = set(), set()
+        for kind, raw, s, e, _entity, certain in detect_all(v, context):
+            if kind != cat or not certain or (cat == "EMAIL" and proof.of_a_machine(raw, v, s, e, column)):
+                continue
+            company_or_test = proof.not_personal(cat, raw, v, s, e)
+            (company if company_or_test else accepted).add(re.sub(r"[\s-]", "", raw).casefold())
+        if cat == "PAN":
+            good |= company  # they are PANs: this column does hold PANs, so the few of persons are no accident
         for m in shaped:
             bare = re.sub(r"[\s-]", "", m["v"]).casefold()
             if bare in accepted and (
-                worded.says_phone(v, m.start("v"))
-                if cat == "PHONE"
-                else any(w in v[max(0, m.start("v") - 40) : m.start("v")].lower() for w in words)
+                worded.says_phone(v, m.start("v")) if cat == "PHONE" else proof.before(cat, v, m.start("v"))
             ):
                 named.add(bare)
         rows += bool(accepted)
         inside += bool(accepted) and re.sub(r"[\s-]", "", v).casefold() not in accepted
         good |= accepted
-    if not good:
+        for a in accepted:
+            counts[a] = counts.get(a, 0) + 1
+    if not counts:
         return None
-    if cat == "PAN":
-        persons = {g for g in good if g[3:4] == "p"}  # the fourth letter of a person's PAN
+    persons = set(counts) if cat == "PAN" else set()  # the fourth letter of a person's PAN is P
     chance = by_luck(len(same | good), len(good), LUCK[cat])
     if persons:
         chance = min(chance, by_luck(len(same), len(persons), 1 / 26))
     # a phone number in a sentence needs a word for it (an order number has the same form); two addresses are never luck
-    alone = cat != "PHONE" or inside * 2 <= rows
-    sure = len(named) >= 2 or (len(good) >= 2 and (chance < CERTAIN or cat == "EMAIL") and alone)
+    alone = cat != "PHONE" or (inside * 2 <= rows and proof.called_phone("", column))
+    fits = len(good) / len(same | good)
+    said = len(named) >= 2 and (cat not in ("AADHAAR", "CARD") or fits >= 0.5 or chance < CERTAIN)
+    sure = said or (len(counts) >= 2 and (chance < CERTAIN or cat == "EMAIL") and alone)
+    why = proof.doubt(cat, column, proof.in_name(cat, column), counts, inside * 2 > rows)
     return {
         "rows": rows,
-        "different": len(good),
+        "different": len(counts),
         "same": len(same | good),
-        "sure": sure,
+        "fits": fits,
+        "sure": sure and not why,
+        "doubt": why,
         "inside": inside,
         "named": bool(named),
         "unsaid": not sure and not alone,
@@ -161,9 +173,7 @@ def judge(values: list[str], cat: str, context: list[str], words) -> dict | None
     }
 
 
-def search(
-    ask, tables: list, todo: dict, elsewhere, context, words, seconds: float, each: float, stop, most: int, size
-):
+def search(ask, tables: list, todo: dict, elsewhere, context, seconds: float, each: float, stop, most: int, size):
     """({(table, column): {type: judge(...) | {"exact": rows or None}}}, {"tables", "left", "single"}).
 
     ask(table, columns, cats, seconds, most rows) -> rows, or None when the database could not finish. todo: {table:
@@ -206,9 +216,7 @@ def search(
             ]
             finds = judge_worded(cells)
             cells = [v for v in cells if rx.search(v)]
-            finds |= {
-                cat: f for cat in (cats if cells else ()) if (f := judge(cells, cat, context(key, c), words(cat)))
-            }
+            finds |= {cat: f for cat in (cats if cells else ()) if (f := judge(cells, cat, context(key, c), c))}
             for cat, found in finds.items():
                 found["exact"] = found["rows"] if len(full[c]) < limit else None
                 out.setdefault((key, c), {})[cat] = found
