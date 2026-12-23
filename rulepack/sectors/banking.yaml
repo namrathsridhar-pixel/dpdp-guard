@@ -1,0 +1,40 @@
+order: 2
+label: Banking, payments or lending
+hint: bank, payment company, lender, loan app
+questions:
+  - step: security
+    after: accuracy
+    id: card_full
+    kind: yn
+    short: Full card numbers stored
+    text: Do you store any full card number?
+    help: >-
+      RBI Directions on card-based transactions, 27 November 2026, para N: for payments without the card present, only card
+      issuers and networks may store the number. Others may keep the last 4 digits and the issuer's name.
+    info: true
+    tag: "Another law: RBI"
+    advice:
+      "Yes": >-
+        If you are not the card issuer or network, remove stored card numbers and keep only the last 4 digits. Encrypting them is
+        not enough under the RBI rule.
+  - step: consent
+    after: legitimate_use
+    id: loan_app
+    kind: yn
+    short: Loan app leaves contacts, calls and files alone
+    text: If you lend through an app, does it leave contacts, call logs and files on the phone alone?
+    help: "RBI Digital Lending Directions, 8 May 2025, paras 12 to 14. Leave it empty if you do not lend through an app."
+    tag: "Another law: RBI"
+    advice:
+      "No": A loan app may not read contacts, call logs, files or messages on the phone (RBI Digital Lending Directions, 2025).
+  - step: processors
+    section: vendor_terms
+    after: sector_transfer_rules
+    id: payment_data_india
+    kind: yn
+    short: Payment data stored only in India
+    text: Is payment data stored only in India?
+    help: RBI circular of 6 April 2018 on storage of payment system data. Ask a lawyer whether it applies to your role.
+    tag: "Another law: RBI"
+    advice:
+      "No": RBI asks payment companies to store payment data only in India. Check with a lawyer whether this applies to you.

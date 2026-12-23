@@ -3699,6 +3699,8 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
         yesno=policy.YESNO,
         applies=policy.applies,
         offered=policy.offered,
+        vendor_roles=policy.VENDOR_ROLES,
+        vendor_terms_list=policy.VENDOR_TERMS,
         advice=policy.advice(prof),
         OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
         transfers=policy.transfers(prof),

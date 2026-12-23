@@ -37,7 +37,7 @@ packages = ["dpdp_guard", "dpdp_guard.scanners", "dpdp_guard._rulepack"]
 
 [tool.setuptools.package-data]
 dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html"]
-"dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "legal/*.pdf", "legal/*.yaml"]
+"dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "sectors/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]

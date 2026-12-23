@@ -10,6 +10,13 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- "Which of these are you?" in the policy profile: health, banking, education and more. Each sector is one small file in
+  `rulepack/sectors/`. It can add questions and notes on other laws; it never hides a duty and changes no result by itself.
+- Vendors: who decides about the data, and what each contract says. A contract without safeguards is named.
+
+## [Merged 2026-12-23] — Requests and breaches, extra questions, healthcare (branch `feat/from-the-plan`)
+
+### Added
 - **Requests and breaches** is in the menu, for the people who work on them and for auditors: complaints, requests from people,
   data breaches, vendors that must stop, and near misses, each with its steps and its clock.
 - Policy profile: questions beyond the letter of the DPDP Act, each marked with what it rests on. Good practice: a second step at
