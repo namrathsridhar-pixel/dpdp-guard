@@ -199,7 +199,11 @@ def main():
             or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"),
         )
     h = dashboard.areas_and_issues(p)
-    print(f"Areas met: {h['areas_met']} of {h['areas_total']}")
+    print(
+        "Older scan: scan again for a current result"
+        if h["older"]
+        else f"Areas met: {h['areas_met']} of {h['areas_total']}"
+    )
     print(dashboard.issue_line(h))
     if p["known"]:
         print(

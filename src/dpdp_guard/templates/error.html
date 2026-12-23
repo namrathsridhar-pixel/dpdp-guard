@@ -1,0 +1,11 @@
+{% extends "_base.html" %}
+{% block title %}{{ title }} · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>{{ title }}</span></div>{% endblock %}
+{% block content %}
+<div class="card section" id="error-page" style="max-width:640px">
+<h1 class="h1">{{ title }}</h1>
+{% if said %}<p style="margin:10px 0 0">{{ said }}</p>{% endif %}
+<p style="margin:18px 0 0"><a class="btn btn-primary" href="/">Go to Scans</a></p>
+<p class="small muted" style="margin:14px 0 0">Error {{ code }}. Use the back button of your browser to return to the page you came from.</p>
+</div>
+{% endblock %}

@@ -270,7 +270,7 @@ def assess_controls(
     severe = [i for i in failed if i["severity"] in SEVERE]
     reason = None
     if legacy:
-        reason = "This scan predates the current assessment model. Rescan to get a score."
+        reason = "This scan used an older set of checks. Scan again for a current result."
     elif run_state in ("failed", "cancelled", "interrupted"):
         reason = f"The scan {run_state}. Rescan to get a score."
     elif run_state != "complete":
@@ -552,6 +552,30 @@ def readiness(items):
     }
 
 
+def as_scanned(report: dict, public: bool) -> dict:
+    """What an older report said on its day: its failed checks, and how many asked for a look or passed. The rules have
+    changed since, so nothing is judged again, but "0 issues" would be untrue."""
+    checks = dict(report.get("checks") or {})
+    if not public:
+        checks |= {c["rule_id"]: c for c in report.get("register_checks") or []}
+    found, rules = report.get("findings") or [], rulepack.load()["rules"]
+    of = lambda outcome: [rid for rid, c in checks.items() if (c or {}).get("outcome") == outcome]  # noqa: E731
+    failed = []
+    for rid in of("Failed"):
+        mine = [f for f in found if f.get("rule_id") == rid]
+        c, rule = checks[rid], rules.get(rid) or {}
+        severity = (
+            next((f["severity"] for f in mine if f.get("severity")), None) or c.get("severity") or rule.get("severity")
+        )
+        title = c.get("issue") or next((f["title"] for f in mine if f.get("title")), None) or c.get("title") or rid
+        failed.append({"rule_id": rid, "title": title, "severity": severity or "MINOR", "count": len(mine)})
+    failed.sort(key=lambda x: (SEV_ORDER.index(x["severity"]) if x["severity"] in SEV_ORDER else 9, x["rule_id"]))
+    clear = len(failed) + len(of("Passed"))
+    review = len(of("Needs Review"))
+    known = clear + review + len(of("Not Tested")) + len(of("Error"))
+    return {"failed": failed, "review": review, "clear": clear, "known": known, "pack": report.get("rulepack_version")}
+
+
 # ---------------------------------------------------------------- the one entry point
 def compute(report, assessment=None, guide=None, public=None):
     """Live assessment of one scan. Old reports are readable but never regraded."""
@@ -643,6 +667,7 @@ def compute(report, assessment=None, guide=None, public=None):
         "name": NAME,
         "disclaimer": DISCLAIMER,
         "legacy": legacy,
+        "then": as_scanned(report, public) if legacy else None,
         "mode": mode,
         "public": public,
         "score": A["score"],

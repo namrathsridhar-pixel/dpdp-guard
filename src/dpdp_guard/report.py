@@ -905,11 +905,12 @@ def pr_summary(report: dict) -> str:
         if st.get("pr_mode")
         else f"{st.get('files_scanned', 0)} of {st.get('files_in_scope', st.get('files_scanned', 0))} files"
     )
+    areas = f"Areas met: {h['areas_met']} of {h['areas_total']}" if not h["older"] else "Older scan, numbers of its day"
     lines = [
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",
         f"{gate_reason(p['gate']['reason'])}  ",
-        f"Scope: {scope} · Areas met: {h['areas_met']} of {h['areas_total']} · {dashboard.issue_line(h)}",
+        f"Scope: {scope} · {areas} · {dashboard.issue_line(h)}",
         "",
     ]
     if SHOW_SCORE:  # v3 switched the score off; DPDP_SHOW_SCORE=1 brings it back

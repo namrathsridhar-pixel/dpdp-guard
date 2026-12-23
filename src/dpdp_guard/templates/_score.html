@@ -103,7 +103,7 @@
 {% if live and i.section in ('code','database') and i.state in ('fix','review') and ms %}<p class="small"><a href="#issues"  data-goto="issues">Manage individual matches →</a></p>{% endif %}
 </div></details>
 {% endmacro %}
-{% include "_criteria.html" %}
+{% if not P.legacy %}{% include "_criteria.html" %}{% endif %}
 {% set SAMP = r.sample_findings or [] %}
 {% if SAMP %}<details class="acc section" id="sample-data"{% if printable %} open{% endif %}><summary><b>Test and sample data ({{ SAMP|length }})</b><span class="muted small">Needs review · not counted in the results</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
 <div class="acc-body"><p class="small why-review" style="margin-top:10px"><b>Why it needs review:</b> {{ SAMP[0].review_reason }}</p>
