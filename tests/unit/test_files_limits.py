@@ -164,7 +164,13 @@ def test_what_is_no_json_or_too_large_is_said_as_it_is(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------- the limits say what is left
+def _miss_the_top(monkeypatch):
+    """The sample of a long table takes its last rows, never the ones at the top: no test may depend on chance."""
+    monkeypatch.setattr("dpdp_guard.scanners.dialects.random_order", lambda _: '"_id" DESC')
+
+
 def test_when_the_time_runs_out_nothing_that_was_seen_is_lost(tmp_path, monkeypatch):
+    _miss_the_top(monkeypatch)
     made = Made()
     top = [[f"Statement for {made.name()}, mobile {made.phone()}"], []]
     rows = [["Date", "Narration", "Amount"], *([made.day(), f"Opening {i}", str(i)] for i in range(9000))]
@@ -191,8 +197,9 @@ def _beside(out) -> str:
 
 
 @pytest.mark.parametrize("n", [5, 3000])
-def test_one_line_beside_a_short_or_a_long_table(tmp_path, n):
+def test_one_line_beside_a_short_or_a_long_table(tmp_path, n, monkeypatch):
     """The rows of a long table are read as a sample, which mostly misses the one line above it."""
+    _miss_the_top(monkeypatch)
     made = Made()
     rows = [["Date", "Narration", "Amount"], *([made.day(), f"Opening {i}", str(i)] for i in range(n))]
     put(tmp_path, "statement.csv", text([[f"Statement for {made.name()}, mobile {made.phone()}"], [], *rows]))

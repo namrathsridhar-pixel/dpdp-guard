@@ -43,6 +43,7 @@ _NOTHING = {
     "?",
 }
 _YEAR = re.compile(r"(?:FY ?)?(?:19|20)\d\d(?:[-/]\d\d(?:\d\d)?)?", re.I)
+_PART = re.compile(r"[A-Za-z]{1,3}[ -]?\d{1,4}")  # Q1, T-2, FY26
 _WRITTEN = re.compile(r"[A-Za-z]+(?:_[A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]*)+")  # cust_code, firstName
 # Ordinary words of a row of names. What is personal data is not decided here: that is in the rule pack.
 _WORDS = frozenset(
@@ -57,7 +58,8 @@ _WORDS = frozenset(
     result role roll room salary school score section sensor serial series sex shop signature sl sno source sr stage
     standard start state status stock store street student subject supplier symbol tax team temperature text time title to
     total town tracking transaction type unit units uom updated url user value vehicle vendor version village visitor
-    volume ward warehouse website weight width withdrawal year zone""".split()
+    volume ward warehouse website weight width withdrawal year zone allowance basic bonus component conveyance deduction
+    earning earnings esi gross hra pf tds""".split()
 )
 
 # More ordinary words, in names of columns, sheets and files. They only say where the name of a person ends.
@@ -76,7 +78,8 @@ _ORDINARY = frozenset(
     attendance leave marksheet admission exam loan claim policy kyc survey response feedback registration participant
     length depth size area plot acre hectare godown rack shelf bin lot kg litre
     directory audit hr finance admin sales marketing purchase inventory donor tenant booking private limited pvt ltd llp
-    trader enterprise hospital clinic college trust society foundation solution service technology industry nagar road of the
+    theory practical internal external inward outward opening closing issue issued budget actual target achieved own rent
+    male female boy girl trader enterprise hospital clinic college trust society foundation solution service technology industry nagar road of the
     and for by in on at with to a an or not is my our xlsx xls csv txt json pdf doc docx""".split()
 )
 _ROWS_ARE_PEOPLE = frozenset(
@@ -174,7 +177,7 @@ def column_name(text: str) -> str:
     s = plain(text)
     s = re.sub(r"\ba/c\b", "Account", s, flags=re.I)
     s = re.sub(r"(?<!\w)((?:[^\W\d_]\.){2,}[^\W\d_]?)", lambda m: m[1].replace(".", ""), s)
-    s = re.sub(r"['’](?=s\b)", "", s)
+    s = re.sub(r"['’]s\b", "", s)  # Father's Name
     out = "".join(c if c == "_" or c.isalnum() or _is_mark(c) else "_" for c in s)
     out = re.sub(r"_{2,}", "_", out).strip("_")
     if len(out) > 64:
@@ -208,6 +211,9 @@ class Names:
         self.same: tuple = ()  # the row of names, to know it again on the next page
         self.shown: list[str] = [""] * width
         self.written: dict[str, str] = {}  # {name: as it is written in the file}
+        self.places: list[
+            tuple[int, int, bool]
+        ] = []  # in a form: (row, column, lost digits) of what belongs to each name
 
 
 def _cell(v) -> str:
@@ -228,7 +234,9 @@ class _Look:
         self.width = max((len(r) for r in self.rows), default=0)
         for r in self.rows:
             r += [""] * (self.width - len(r))
-        self.kinds = [[kind(c) for c in r] for r in self.rows]
+        self.kinds = [
+            [kind(c.removesuffix("…")) for c in r] for r in self.rows
+        ]  # 462548145421247…: Excel lost the rest
 
     def below(self, i: int, j: int) -> tuple[str, set, float]:
         """(the kind of the cells below row i in column j, or "" when they are words; their texts; how many of them are
@@ -307,11 +315,15 @@ def find(rows: list[tuple[int, list]], width: int) -> Names:
         return _finish(out)
     low = at + 1 if _goes_on(look, at) else at  # the names stand in two rows, and the upper one says more
     top = at
-    while top > 0 and low - top < 2 and _is_group(look, top - 1, top):
+    while top > 0 and low - top < 2 and rows[top - 1][0] + 1 == rows[top][0] and _is_group(look, top - 1, top):
         top -= 1
     heads = [_cells(cells, width) for _, cells in rows[top : low + 1]]
     at = low
     names = _joined(heads)
+    if top and rows[top - 1][0] + 1 == rows[top][0]:  # "Sr" stands one row higher, beside a group that is not shown
+        for parts, higher in zip(names, _cells(rows[top - 1][1], width), strict=False):
+            if not parts and higher and _usual(higher) and not is_value(higher):
+                parts.append(higher)
     out.row, out.first = rows[at][0], at + 1
     out.same = tuple(c.casefold() for c in heads[-1])
     if out.first < len(rows) and _numbers_only(rows[out.first][1]):
@@ -357,12 +369,17 @@ def _goes_on(look: _Look, i: int) -> bool:
 
 
 def _is_group(look: _Look, i: int, below: int) -> bool:
-    """Row i says what several names below it belong to: Student, Father. A title is one cell at the left."""
+    """Row i says what several names below it belong to: Student, Father. A title is one cell at the left; "Branch, Pune"
+    is a name with its value. A word that we do not know can be a person, so it is read as text and never shown."""
     cells, names = look.rows[i], look.rows[below]
     filled = [j for j, c in enumerate(cells) if c]
     if not filled or (len(filled) == 1 and filled[0] == next((j for j, c in enumerate(names) if c), 0)):
         return False
-    if any(is_value(cells[j]) or len(cells[j]) > 60 for j in filled):
+    if any(
+        is_value(cells[j]) or len(cells[j]) > 60 or not (_usual(cells[j]) or _PART.fullmatch(cells[j])) for j in filled
+    ):
+        return False
+    if len(filled) == 2 and filled[1] == filled[0] + 1 and all(names[j] for j in filled) and sum(map(bool, names)) > 2:
         return False
     return any(bool(a) != bool(b) for a, b in zip(cells, names, strict=True))
 
@@ -405,6 +422,50 @@ def _plain_words(text: str) -> bool:
     return bool(words) and all(map(_ordinary, words))
 
 
+def _usual(text: str) -> bool:
+    """A name that can be shown whatever stands around it: usual words, or one that a program wrote."""
+    return bool(known(text) or _WRITTEN.fullmatch(text) or _plain_words(text))
+
+
+def form(rows: list[tuple[int, list]]) -> tuple[Names, list] | None:
+    """(names, values) when the rows are a form that is filled in: the names stand at the left and what belongs to each at
+    the right, once or twice in a line. Read as one row of a table, a value keeps its name beside it."""
+    look = _Look(rows)
+    used = [j for j in range(look.width) if any(r[j] for r in look.rows)]
+    if len(used) not in (2, 4) or used[-1] >= WIDE - 1:
+        return None
+    pairs = [
+        (i, a, b) for i, r in enumerate(look.rows) for a, b in zip(used[::2], used[1::2], strict=True) if r[a] or r[b]
+    ]
+    while (
+        pairs
+        and not look.rows[pairs[0][0]][pairs[0][2]]
+        and _usual(top := look.rows[pairs[0][0]][pairs[0][1]])
+        and not is_value(top)
+    ):
+        pairs.pop(0)  # the title of the form
+    heads = [look.rows[i][a] for i, a, b in pairs if look.rows[i][b]]
+    right = [(look.rows[i][b], look.kinds[i][b]) for i, _, b in pairs if look.rows[i][b]]
+    if sum(map(known, heads)) < 2 or sum(map(_usual, heads)) < 0.5 * len(heads):
+        return None
+    if len({h.casefold() for h in heads}) < 0.8 * len(heads) or sum(map(is_value, heads)) > 0.2 * len(heads):
+        return None  # a list: the same words again and again, or people at the left
+    if not any(k in ("number", "day", "mail", "code") for _, k in right) or sum(
+        known(v) for v, _ in right
+    ) >= 0.5 * len(right):
+        return None  # words that explain words
+    out = Names(len(pairs))
+    names = [_cells([rows[i][1][a]], 1) for i, a, _ in pairs]
+    _name(out, names, [n[0] for n in names], False)
+    out.shown = [n or f"line_{rows[i][0]}" for n, (i, _, _) in zip(out.shown, pairs, strict=True)]
+    values = [rows[i][1][b] if b < len(rows[i][1]) else None for i, _, b in pairs]
+    out.places = [
+        (rows[i][0], b, look.kinds[i][b] == "number" and _cell(v)[-1:] == "…")
+        for (i, _, b), v in zip(pairs, values, strict=True)
+    ]
+    return _finish(out), values
+
+
 def _name(out: Names, names: list[list[str]], lowest: list[str], strong: bool):
     """The names as they are shown. Beside a person's name or number in this row, a word that we do not know may be one too."""
     alone = [t for ts in names for t in ts if is_value(t) and kind(t) != "day" and not (kind(t) == "number")]
@@ -415,7 +476,7 @@ def _name(out: Names, names: list[list[str]], lowest: list[str], strong: bool):
         good = [
             t
             for t in parts
-            if not is_value(t) and (not careful or known(t) or _WRITTEN.fullmatch(t) or _plain_words(t))
+            if not is_value(t) and ((not careful and t == parts[-1]) or _usual(t) or _PART.fullmatch(t))
         ]
         for t in parts:
             if t not in good:

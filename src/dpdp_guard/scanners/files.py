@@ -816,15 +816,24 @@ class Source:
             self._grid(t, book.rows(sheet), lambda: sheet.share, 0)
         finally:
             if t.fields and t.names:
-                self._about_sheet(t, sheet, t.names.shown)
+                self._about_sheet(t, sheet, t.names.shown, t.names.places)
 
-    def _about_sheet(self, t: Table, sheet: xlsx_reader.Sheet, names: list[str]):
+    def _about_sheet(self, t: Table, sheet: xlsx_reader.Sheet, names: list[str], places: list[tuple[int, int, bool]]):
         letters = xlsx_reader.letters
-        t.letters = {n: letters(j) for j, n in enumerate(names[:COLUMNS])}
+        at = {n: j for j, n in enumerate(names)}
+        t.letters = {n: letters(j) for n, j in at.items() if j < COLUMNS}
+        lost = [
+            (names[j] if j < COLUMNS else next((g for g, a, b in t.groups if a <= j < b), ""), n)
+            for j, n in sheet.lost.items()
+        ]
+        if places:  # a form: the cell of each answer
+            at = {n: j for n, (_, j, _) in zip(names, places, strict=True)}
+            t.letters = {n: f"{letters(j)}{row}" for n, (row, j, _) in zip(names, places, strict=True)}
+            lost = [(n, 1) for n, (_, _, short) in zip(names, places, strict=True) if short]
         t.letters |= {n: f"{letters(a)} to {letters(b - 1)}" for n, a, b in t.groups}
         if t.hidden:
             t.notes.append("This is a hidden sheet: Excel does not show it, but everyone who has the file can open it")
-        hidden = [n for j, n in enumerate(names) if any(a <= j <= b for a, b in sheet.hidden_columns)]
+        hidden = [n for n, j in at.items() if any(a <= j <= b for a, b in sheet.hidden_columns)]
         if hidden:
             t.notes.append(f"{_number(len(hidden), 'hidden column')} ({_some(hidden)}): read as well")
         part = "" if sheet.share == 1.0 else " in the part that was read"
@@ -836,8 +845,7 @@ class Source:
             said = f"{_number(sheet.no_result, 'formula has', 'formulas have')} no saved result"
             t.notes.append(f"{said}, and a formula is never calculated here")
             t.open.append(f"{said} in {t.name}")
-        for j, n in sheet.lost.items():
-            field = names[j] if j < COLUMNS else next((g for g, a, b in t.groups if a <= j < b), "")
+        for field, n in lost:
             if field:
                 t.short[field] += n
                 t.notes.append(f"{_number(n, 'number')} in {field} lost digits: Excel keeps only 15 digits of a number")
@@ -851,7 +859,16 @@ class Source:
             return
         widest = max(len(cells) for _, cells in look)
         width = min(widest, WIDEST)
-        names = t.names = filegrid.find(look, width)
+        names = filegrid.find(look, width)
+        form = filegrid.form(look) if names.row is None and len(look) < filegrid.LOOK else None
+        if form:
+            (names, answers), number = form, look[0][0]
+            look, width, widest, usual = [(number, []), (number, answers)], len(answers), len(answers), 0
+            names.first = 1
+            t.notes.append(
+                "A form: the names stand at the left, and what belongs to them at the right. Read as one row"
+            )
+        t.names = names
         secret = [self._is_secret(n) for n in names.shown]
         single, used = min(width, COLUMNS), {n.lower() for n in names.shown}
         for a in range(COLUMNS, width, GROUP):
@@ -868,7 +885,7 @@ class Source:
         self._create(t, columns)
         for n, _, _ in t.groups:
             t.fields[n].sql_type = "JSON"
-        if names.row is None:
+        if names.row is None and not form:
             t.notes.append("There is no row of column names that we recognise: the columns are called by their place")
         if t.groups:
             t.notes.append(f"{widest:,} columns: from column {COLUMNS + 1} on they are read in groups of {GROUP}")
@@ -905,7 +922,7 @@ class Source:
                 yield n, *values(cells)
 
         if self.values:  # first, so that a limit does not cost them
-            extra = [(names.row, *values(names.kept))] if names.kept else []
+            extra = [(names.row or look[0][0], *values(names.kept))] if names.kept else []
             pad_all = [None] * (len(columns) - 1)
             extra += [(n, [*pad_all, line], None) for (n, _), line in zip(look, above, strict=False)]
             self._insert(t, [(n, *v, more) for n, v, more in extra])
@@ -1207,7 +1224,7 @@ class Source:
         if opened:
             out.append(opened[0] + (f" (and {len(opened) - 1} more)" if len(opened) > 1 else ""))
         if n := sum(self.not_read.values()):
-            kinds = ", ".join(f"{m:,} {k}" for k, m in self.not_read.most_common())
+            kinds = ", ".join(f"{k} ({m:,})" for k, m in self.not_read.most_common())
             out.append(f"{_number(n, 'file was', 'files were')} not read: {kinds}")
         if n := self.list.links:
             out.append(f"{_number(n, 'link was', 'links were')} not followed: out of this folder")
