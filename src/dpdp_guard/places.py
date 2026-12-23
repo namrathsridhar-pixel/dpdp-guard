@@ -538,6 +538,13 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
         "title": title,
         "lead": lead,
         "asks": asks,
+        "register": [  # what the data register still needs; the missing kinds are named apart
+            i
+            for i in summary["items"]
+            if i["section"] not in ("website", "code", "database")
+            and not i["policy"]
+            and not (i["rule_id"] == "REG-001" and built["undeclared"])
+        ],
         "checklist": checklist,
         "good": list(dict.fromkeys(t for r, t in summary["good_by"].items() if r.startswith(MINE[built["kind"]]))),
         "groups": list(groups.values()),
