@@ -1,0 +1,55 @@
+{# Every column of the database, its state and reason, and the questions that wait for a person (file 16, C1).
+   pv.every from report.every_column_view; names and counts only, never a value. #}
+{% set ev = pv.every %}{% set tt = ev.totals %}{% set may = can('register.edit') and ev.source_id and scan_id and not printable %}
+<div class="card ec" id="every-column">
+<div class="card-h"><div><h2>Every column</h2>
+<p class="muted small">We look for known types of personal data, and show you everything we don't recognise.</p></div></div>
+<p class="ec-line"><b>{{ tt.line }}</b></p>
+{% for x in ev.not_listed %}<p class="small">{{ x }}.</p>{% endfor %}
+{% if tt.not_checked %}<p class="small">Nothing here says "no personal data" while {{ tt.not_checked }} column{{ 's' if tt.not_checked != 1 }} {{ 'are' if tt.not_checked != 1 else 'is' }} unanswered or unread.</p>{% endif %}
+{% if ev.questions %}<h3 class="small" style="margin:12px 0 6px">Questions for you</h3>
+{% if not ev.source_id %}<p class="xs muted">This was an external check: answers are kept only for your organisation's own saved databases.</p>{% endif %}
+<ol class="ec-q">
+{% for q in ev.questions %}
+{% if q.kind == 'table' %}<li class="ec-card"><b>{{ q.table }}</b> · {{ q.columns }} column{{ 's' if q.columns != 1 }}{% if q.asked_again %} <span class="chip">asked again: it changed</span>{% endif %}
+<div class="small">We could not tell whether this table is about people. One answer covers the whole table.</div>
+{% if q.answered %}<div class="xs ec-done">✓ Answered {{ q.answered.at }} by {{ q.answered.by }}: {{ 'about people' if q.answered.answer == 'about' else 'not about people' }}{% if q.answered.reason %} ({{ q.answered.reason }}){% endif %}. The next scan of this database uses it.</div>{% endif %}
+{% if may %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="table"><input type="hidden" name="table" value="{{ q.table }}">
+<fieldset><legend class="sr">Is {{ q.table }} about people?</legend>
+<label><input type="radio" name="answer" value="about" required> It is about people</label>
+<label><input type="radio" name="answer" value="not"> It is not about people</label></fieldset>
+<label class="xs" for="r-{{ loop.index }}">Reason (optional, no personal details)</label><input class="input" id="r-{{ loop.index }}" name="reason" maxlength="200">
+<button class="btn btn-sm" type="submit">Save answer</button></form>{% endif %}</li>
+{% elif q.kind == 'bulk' %}<li class="ec-card"><b>{{ q.text }}</b>
+<div class="small mono ec-list">{% for t in q.tables %}{{ t }}{% if q.answered.get(t) %} ✓{% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>
+{% if q.answered %}<div class="xs ec-done">✓ {{ q.answered|length }} of {{ q.tables|length }} answered. The next scan of this database uses them.</div>{% endif %}
+{% if may %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="bulk"><input type="hidden" name="answer" value="not">
+<button class="btn btn-sm" type="submit">Confirm all: these are about things</button></form>
+<details class="xs"><summary>Open one that is about people</summary><form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="bulk"><input type="hidden" name="answer" value="about">
+<label for="bulk-one" class="xs">Table</label><select class="input" id="bulk-one" name="table">{% for t in q.tables %}<option>{{ t }}</option>{% endfor %}</select>
+<button class="btn btn-sm" type="submit">This one is about people</button></form></details>{% endif %}</li>
+{% elif q.kind == 'record_dates' %}<li class="ec-card"><b>Record dates</b><div class="small">{{ q.text }}</div>
+{% if q.answered %}<div class="xs ec-done">✓ Answered {{ q.answered.at }} by {{ q.answered.by }}: {{ 'keep them listed' if q.answered.answer == 'about' else 'not personal here' }}.</div>{% endif %}
+{% if may %}<form method="post" action="/scan/{{ scan_id }}/columns/answer" class="ec-form"><input type="hidden" name="kind" value="record_dates">
+<label><input type="radio" name="answer" value="about" required> Keep them listed as the person's data</label>
+<label><input type="radio" name="answer" value="not"> They are not personal in this database</label>
+<button class="btn btn-sm" type="submit">Save answer</button></form>{% endif %}</li>{% endif %}
+{% endfor %}</ol>{% endif %}
+<h3 class="small" style="margin:12px 0 6px">All {{ tt.columns }} columns</h3>
+<p class="xs muted">✓ Proven · ≈ Likely · ? About a person, type not known · – Not personal · … Not checked</p>
+{% for t in ev.tables %}<details class="ec-t"{% if loop.first and not printable %} open{% endif %}><summary><b class="mono">{{ t.name }}</b> <span class="muted xs">{{ t.personal }} of {{ t.columns|length }} personal</span></summary>
+<div class="table-wrap"><table class="table ec-tbl"><thead><tr><th>Column</th><th>State</th><th>Why</th></tr></thead><tbody>
+{% for c in t.columns %}<tr><td class="mono">{{ c.column|e|replace('_', '_<wbr>'|safe) }}</td><td class="small"><span class="ec-s ec-{{ c.css }}"><span aria-hidden="true">{{ c.sign }}</span> {{ c.state }}</span>{% if c.type %}<div class="xs muted">{{ c.type|replace('_', ' ')|lower }}</div>{% endif %}</td>
+<td class="small">{{ c.reason }}{% if c.link %}<div class="xs muted">{{ c.link }}</div>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></details>{% endfor %}
+</div>
+<style>
+.ec .ec-line{margin:6px 0}.ec-q{padding-left:18px}.ec-card{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px}
+.ec-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.ec-form fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:12px}
+.ec-done{margin-top:4px}.ec-list{overflow-wrap:anywhere}.ec-t{margin:6px 0}.ec-tbl td{vertical-align:top}
+.ec-s{font-weight:600}.ec-s>span{white-space:nowrap}.ec-proven,.ec-likely{color:var(--bad,#b42318)}.ec-about{color:var(--warn,#9a6700)}
+.ec-not{color:var(--muted,#667085)}.ec-unchecked{color:var(--muted,#667085)}
+.ec-tbl td:first-child{min-width:96px;word-break:normal;overflow-wrap:anywhere}
+@media (max-width:480px){.ec-tbl thead{display:none}.ec-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ec-tbl td{display:block;min-width:0;border:0;padding:0 10px}.ec-tbl td:first-child{min-width:0}.ec-tbl td:nth-child(3){grid-column:1/-1}}
+</style>

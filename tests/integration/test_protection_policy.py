@@ -53,6 +53,7 @@ def test_scan_inputs_come_from_the_register_and_the_source(owner):
         "protection": {},
         "custom_types": [],
         "non_production": False,
+        "column_answers": [],  # nobody has answered a question about a table yet
     }
     c.post(
         "/register", data={"category": "NAME", "purpose": "Account", "basis": "Consent (s.6)", "retention": "1 year"}

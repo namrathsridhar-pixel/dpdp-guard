@@ -154,7 +154,7 @@ def main():
 
         answers = {
             k: ("yes" if v is True else "no" if v is False else str(v))
-            for k, v in (yaml.safe_load(Path(a.profile).read_text()) or {}).items()
+            for k, v in (yaml.safe_load(Path(a.profile).read_text(encoding="utf-8")) or {}).items()
         }
     from .assurance import assess
 

@@ -27,7 +27,7 @@ from pathlib import Path
 ROWS = {"learners": 120_000, "consent_records": 120_000, "notification_queue": 40_000, "payments": 30_000}
 ROWS["app_logs"] = 30_000
 ROWS |= {"kyc_records": 3_000, "enrolment_requests": 3_000, "support_tickets": 2_000}
-DATA_VERSION = 2  # raise when the tables change, so a database built by an earlier version is built again
+DATA_VERSION = 3  # raise when the tables change, so a database built by an earlier version is built again
 SCENARIOS = {
     "positive": {
         "label": "Positive: well-protected organisation",
@@ -153,7 +153,8 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
         scheduled_at DATE, status TEXT);
     CREATE TABLE enrolment_requests (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), payload TEXT,
         created_at DATE);
-    CREATE TABLE support_tickets (id INTEGER PRIMARY KEY, topic TEXT, description TEXT, created_at DATE);
+    CREATE TABLE support_tickets (id INTEGER PRIMARY KEY, learner_id INTEGER REFERENCES learners(id), topic TEXT,
+        description TEXT, created_at DATE);
     CREATE TABLE app_logs (id INTEGER PRIMARY KEY, created_at DATE, level TEXT, message TEXT);
     """)
     cities = ("Bengaluru", "Pune", "Jaipur", "Kochi", "Lucknow", "Bhopal", "Guwahati", "Indore")
@@ -280,8 +281,8 @@ def write_database(path: Path, scenario: str, seed: int = 2026) -> Path:
         )
         if not good and k % 3 == 0:  # a name typed into free text: only a person can confirm it
             text = f"My name is {rng.choice(names)} and {text[0].lower()}{text[1:]}"
-        tickets.append((k, "Help", text, day()))
-    c.executemany("INSERT INTO support_tickets VALUES (?,?,?,?)", tickets)
+        tickets.append((k, k, "Help", text, day()))
+    c.executemany("INSERT INTO support_tickets VALUES (?,?,?,?,?)", tickets)
     if not good:
         c.executemany(
             "INSERT INTO legacy_contacts VALUES (?,?,?,?)",
