@@ -7,7 +7,7 @@ import time
 import pytest
 
 from dpdp_guard import places, places_schema, report
-from dpdp_guard.scanners import structure
+from dpdp_guard.scanners import database, structure
 
 
 @pytest.mark.parametrize(
@@ -45,6 +45,38 @@ def test_data_types_in_plain_words(ty, said):
 def test_the_values_of_a_list_type_are_never_kept():
     assert structure.plain_type("ENUM('Asha Verma','Hindu','b')") == "one of a list"
     assert structure.plain_type("SET('INT','VARCHAR(5)')") == "one of a list"
+
+
+def test_no_connection_stays_open_after_a_scan(tmp_path, monkeypatch):
+    """The search for links between tables runs after the reading ended: it left one session on the database."""
+    import sqlalchemy
+
+    p = tmp_path / "c.db"
+    c = sqlite3.connect(p)
+    c.execute("create table customers(code text primary key, email text)")
+    c.execute("create table visits(id integer primary key, seen_by text, place text)")
+    c.executemany("insert into customers values(?,?)", [(f"C{i * 37 + 4001}", f"a{i}@example.in") for i in range(60)])
+    c.executemany("insert into visits values(?,?,?)", [(i, f"C{i * 37 + 4001}", "x") for i in range(60)])
+    c.commit()
+    held, make = set(), sqlalchemy.create_engine
+
+    def counted(*a, **kw):
+        eng = make(*a, **kw)
+        sqlalchemy.event.listen(eng, "connect", lambda con, _r: held.add(id(con)))
+        sqlalchemy.event.listen(eng, "close", lambda con, _r: held.discard(id(con)))
+        return eng
+
+    for where in (sqlalchemy, database):
+        if hasattr(where, "create_engine"):
+            monkeypatch.setattr(where, "create_engine", counted)
+    d = database.scan_database(f"sqlite:///{p}", max_values=100, time_budget_s=60)
+    assert d["stats"]["value_links"]["compared"] and not held
+
+
+def test_a_list_type_is_named_as_one():
+    import sqlalchemy
+
+    assert database._is_list(sqlalchemy.Enum("Asha", "b", name="mood")) and not database._is_list(sqlalchemy.String(4))
 
 
 @pytest.fixture(scope="module")
