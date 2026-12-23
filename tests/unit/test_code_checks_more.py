@@ -368,8 +368,10 @@ def test_spring_and_go(tmp_path, proposed):
 def test_never_failed_never_passed(tmp_path, proposed):
     _, out = run(tmp_path, {"app.py": FLASK, "routes.js": EXPRESS})
     assert {out[r] for r in PROPOSED} <= {"Needs Review", "Not Tested"}
-    _, quiet = run(tmp_path / "q", {"app.py": "def add(a, b):\n    return a + b\n"})
+    r, quiet = run(tmp_path / "q", {"app.py": "def add(a, b):\n    return a + b\n"})
     assert {quiet[r] for r in PROPOSED} == {"Not Tested"}  # nothing to check is not a pass
+    said = engine.evaluate({"repo": r})["checks"]["CODE-CON-003"]["evidence"][0]
+    assert said.startswith("No function was seen") and "not proof that there is none" in said
 
 
 def test_clean_code_is_could_not_confirm_never_passed(tmp_path, proposed):

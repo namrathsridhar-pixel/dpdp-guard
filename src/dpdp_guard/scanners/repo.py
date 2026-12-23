@@ -1211,6 +1211,7 @@ _BY_NUMBER = (
     "Please check that a person can open only their own records."
 )
 _SAY_CANNOT = "Reading code cannot prove that this works: a person confirms."
+_SAY_NONE = "This is not proof that there is none: a person confirms."
 
 
 def _plural(n: int, word: str) -> str:
@@ -1367,7 +1368,7 @@ def _more_code_checks(pf: dict) -> dict:
         if ok == 1 and rid == "CODE-SEC-008":
             head = "1 route that opens a record by a number from the request ties it to the signed-in person or a permission check."
         tail = f" Could not confirm {_plural(len(could), 'place')}: {', '.join(could[:5])}." if could else ""
-        x["said"] = head + tail + " " + _SAY_CANNOT
+        x["said"] = head + tail + " " + (_SAY_CANNOT if x["checked"] or could else _SAY_NONE)
     return out
 
 
