@@ -149,7 +149,6 @@ def _analyzer():
         EmailRecognizer,
         IbanRecognizer,
         InAadhaarRecognizer,
-        InGstinRecognizer,
         InPanRecognizer,
         InPassportRecognizer,
         InVehicleRegistrationRecognizer,
@@ -188,7 +187,6 @@ def _analyzer():
         InAadhaarRecognizer,
         InPanRecognizer,
         CreditCardRecognizer,
-        InGstinRecognizer,
         InPassportRecognizer,
         InVoterRecognizer,
         InVehicleRegistrationRecognizer,
@@ -216,6 +214,20 @@ def verhoeff_ok(digits: str) -> bool:
     return len(digits) == 12 and bool(InAadhaarRecognizer._is_verhoeff_number(int(digits)))
 
 
+GST_STATES = {*(f"{n:02}" for n in range(1, 39)), "97", "99"}  # 38: Ladakh, 97: other territory, 99: the centre
+_BASE36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def gstin_ok(value: str) -> bool:
+    """A GST number: state, PAN, number of the registration, Z, and a check character over the other fourteen (each second
+    one counts double, and the two digits of the product in base 36 are added)."""
+    v = value.upper()
+    if not re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]", v) or v[:2] not in GST_STATES:
+        return False
+    total = sum(sum(divmod(_BASE36.index(c) * (1 + i % 2), 36)) for i, c in enumerate(v[:14]))
+    return v[14] == _BASE36[-total % 36]
+
+
 def _indian_recognizers():
     """Presidio pattern recognisers for Indian identifiers it does not ship: each with a strict pattern, a validation
     step where the format allows one, and context words. Inventory only (see INVENTORY_ONLY)."""
@@ -224,6 +236,10 @@ def _indian_recognizers():
     class Upi(PatternRecognizer):
         def validate_result(self, pattern_text):
             return pattern_text.rsplit("@", 1)[-1].lower() in UPI_HANDLES
+
+    class Gstin(PatternRecognizer):
+        def validate_result(self, pattern_text):
+            return gstin_ok(pattern_text)
 
     class Dl(PatternRecognizer):
         def validate_result(self, pattern_text):
@@ -243,6 +259,11 @@ def _indian_recognizers():
             return -90 <= lat <= 90 and -180 <= lon <= 180 and (lat, lon) != (0.0, 0.0)
 
     return [
+        Gstin(  # our own: the one of Presidio accepts any last character and does not know Ladakh
+            supported_entity="IN_GSTIN",
+            patterns=[Pattern("gstin", r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b", 0.6)],
+            context=["gstin", "gst"],
+        ),
         Upi(
             supported_entity="IN_UPI",
             patterns=[Pattern("upi", r"\b[a-zA-Z0-9.\-_]{2,64}@[a-zA-Z]{2,32}\b(?![.\-]?\w)", 0.6)],

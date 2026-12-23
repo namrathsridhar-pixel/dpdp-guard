@@ -34,6 +34,7 @@ LUCK = {  # how often a random text of that shape passes
     **{"HEALTH": 0.5, "UPI": 0.01, "EMAIL": 0.01},
 }
 CERTAIN = 1e-6
+PLAIN_LUCK, ENOUGH = 0.05, 10  # ten numbers or more, and no more of them pass than random ones do: nothing was found
 BACK = 300  # matching rows that come back for one table
 MANY = 3000  # and for one column, when a table has more
 SHORTEST = 6  # characters: a@ybl and the like
@@ -156,6 +157,7 @@ def judge(values: list[str], cat: str, context: list[str], words) -> dict | None
         "inside": inside,
         "named": bool(named),
         "unsaid": not sure and not alone,
+        "nothing": not sure and not named and cat != "UPI" and len(same | good) >= ENOUGH and chance > PLAIN_LUCK,
     }
 
 

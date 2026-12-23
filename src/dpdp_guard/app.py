@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import assurance, auth, engine, jobs, points, rulepack, storage, vault
+from . import assurance, auth, engine, guard, jobs, points, record, rulepack, storage, vault
 from .report import (
     SHOW_SCORE,
     env,
@@ -148,6 +148,21 @@ from .report import _dmy, _short_where  # noqa: E402,F401  (filters live with th
 @app.middleware("http")
 async def authenticate(request: Request, call_next):
     """Sets request.state.user. OIDC: session from the provider; Basic: one shared login; Open: local use."""
+    if guard.from_elsewhere(request.method, request.headers):
+        return Response("This change was asked for by another website, so it was refused.", status_code=403)
+    asked = request.headers.get("host", "")
+    if AUTH_MODE == "open" and not LOCAL_LOGIN and request.url.path != "/healthz" and guard.strange_host(asked):
+        return Response(
+            "DPDP Guard runs here without a sign-in, so it answers only under its own address. If this name is yours, "
+            "add it to DPDP_ALLOWED_HOSTS.",
+            status_code=403,
+        )
+    response = await _authenticate(request, call_next)
+    guard.protect(response)
+    return response
+
+
+async def _authenticate(request: Request, call_next):
     path = request.url.path
     if hidden_page(path):
         return Response("Not Found", status_code=404)
@@ -1790,7 +1805,6 @@ def report_pdf(request: Request, scan_id: str):
 @app.get("/scan/{scan_id}/fix-list.csv")
 def fix_list_csv(request: Request, scan_id: str):
     """Which rows to fix: table and primary key, with the problem and the law. No other value from the database."""
-    import csv
     import io
 
     from . import datatypes
@@ -1808,9 +1822,9 @@ def fix_list_csv(request: Request, scan_id: str):
     rules = rulepack.load()["rules"]
     own = ((r.get("inventory") or {}).get("database") or {}).get("types") or {}
     types = datatypes.categories([{"key": k, "name": v} for k, v in own.items()])
-    safe = lambda v: "'" + v if v[:1] in "=+-@\t\r" else v  # a spreadsheet must never run a key as a formula
+    safe = str  # record.writer keeps formulas out
     out = io.StringIO()
-    w = csv.writer(out)
+    w = record.writer(out)
     w.writerow(["table", "primary_key", "column", "data_type", "problem", "check", "law"])
     n = 0
     for x in rows:
@@ -1839,7 +1853,6 @@ def fix_list_csv(request: Request, scan_id: str):
 @app.get("/scan/{scan_id}/findings.csv")
 def findings_csv(request: Request, scan_id: str):
     """Every check and its result, one row per check, with the law and the fix. Masked evidence only (brief §11)."""
-    import csv
     import io
 
     from . import vocab
@@ -1849,7 +1862,7 @@ def findings_csv(request: Request, scan_id: str):
     P = points.compute(r, r.get("assessment"))
     rules = rulepack.load()["rules"]
     out = io.StringIO()
-    w = csv.writer(out)
+    w = record.writer(out)
     w.writerow(
         [
             "Check",
@@ -2715,6 +2728,19 @@ def source_detail(request: Request, sid: str):
     )
 
 
+def _goes_elsewhere(src: dict, target: str, settings: dict) -> bool:
+    """Would the saved password or token of this source be sent to another place than the one it was saved for?"""
+    if src["kind"] != "database":
+        return (target or "").rstrip("/").lower() != (src["target"] or "").rstrip("/").lower()
+    old = src["settings"]
+    port = lambda x: str(x.get("port") or DB_PORTS.get(x.get("db_kind") or "", ""))  # noqa: E731
+    return (old.get("db_kind"), (old.get("host") or "").lower(), port(old)) != (
+        settings.get("db_kind"),
+        (settings.get("host") or "").lower(),
+        port(settings),
+    )
+
+
 @app.post("/sources/{sid}/edit")
 async def source_edit(request: Request, sid: str):
     user = _need(request, "source.manage")
@@ -2727,6 +2753,14 @@ async def source_edit(request: Request, sid: str):
         from urllib.parse import quote
 
         return RedirectResponse(f"/sources/{sid}?error=" + quote("; ".join(errors.values())), status_code=303)
+    if s["has_secret"] and not secret and _goes_elsewhere(s, target, settings):
+        # Else an Engineer, who may not see the password, could have it sent to a server of their own
+        why = "Another server or repository needs its own password: enter it again"
+        if not auth.can(user, "source.credentials"):
+            why = "Only an Admin can change where a source with a saved password or token points to"
+        from urllib.parse import quote
+
+        return RedirectResponse(f"/sources/{sid}?error=" + quote(why), status_code=303)
     # Settings kept by their own forms survive an edit here: saving a password used to erase the confirmed
     # consent links, which silently turned DB-CON-001 from Failed back to Needs review.
     settings.update({k: s["settings"][k] for k in SOURCE_SETTINGS_KEPT if k in s["settings"] and k not in settings})
@@ -3504,7 +3538,6 @@ def _changes(h: dict) -> list[tuple]:
 @app.get("/register/export.csv")
 def register_export(request: Request):
     """The data register as CSV, in the same headings the import reads. Types and purposes only, never values."""
-    import csv
     import io
 
     from . import register
@@ -3512,7 +3545,7 @@ def register_export(request: Request):
     u = _need(request, "register.view")
     labels = {k: v for k, v, _ in register.options(storage.custom_types(u.get("org_id", "default")))}
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = record.writer(buf)
     w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
     for r in storage.register_rows(u.get("org_id", "default")):
         w.writerow(

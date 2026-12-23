@@ -9,6 +9,19 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Fixed
+- On Windows the scan could not read old versions of a repository: it said "could not be read" each time, so a password deleted
+  from the files was not found.
+
+### Security
+- Another website, open in the same browser, can no longer change settings or data. Without a sign-in the app answers only
+  under its own address; `DPDP_ALLOWED_HOSTS` adds more names. No other site can show the app inside its own page.
+- A saved password or token never goes to another server than the one it was saved for. To change the server, an Admin enters
+  it again.
+- Names and form text can no longer start a formula in a file for a spreadsheet.
+- A repository can no longer switch off the search for committed passwords with its own Gitleaks settings or a comment. What it
+  asks to leave out is shown as a question.
+
 ### Added
 - The code scan reads PHP and C# by syntax tree (Laravel, Symfony, WordPress, ASP.NET Core, Entity Framework), finds
   passwords with special characters, and looks for passwords and keys in old versions of the files.
