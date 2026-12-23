@@ -19,6 +19,7 @@ LEAD = [  # which check gives a place its headline when several noticed it
     *("DB-RET-001", "DB-SEC-002", "DB-INV-003"),
 ]
 SEVERITY = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
+NOUN = {"database": "database", "code": "code", "website": "website", "all": "system"}
 MINE = {"database": "DB-", "code": "CODE-", "website": "WEB-"}  # the checks of each kind of result
 CONTACT = {"NAME", "EMAIL", "PHONE"}
 
@@ -410,14 +411,48 @@ def undeclared(report) -> list[str]:
     return []
 
 
-def build(report: dict) -> dict | None:
-    """The places of one result, for a database or a code scan. None for any other kind of scan."""
-    inventory = report.get("inventory") or {}
-    inv = inventory.get("database")
-    if not inv:
-        from . import places_code
+def builds(report: dict, summary: dict | None = None) -> list[dict]:
+    """The places of each kind of source in a result: database, code, and with the summary also the website."""
+    from . import places_code, places_site
 
-        return places_code.build(report) if inventory.get("repo") else None
+    inventory = report.get("inventory") or {}
+    out = [_build_database(report)] if inventory.get("database") else []
+    out += [places_code.build(report)] if inventory.get("repo") else []
+    out += [places_site.build(report, summary)] if inventory.get("website") and summary else []
+    for b in out:
+        for p in b["places"]:
+            p["kind"] = b["kind"]
+    return out
+
+
+def build(report: dict) -> dict | None:
+    """The places of a result with a database or code: the first of the two. None for any other kind of scan."""
+    return next(iter(builds(report)), None)
+
+
+def _together(parts: list[dict]) -> dict:
+    """Several sources in one scan: one list, one set of numbers, a data map for each."""
+    if len(parts) == 1:
+        return {**parts[0], "maps": {parts[0]["kind"]: parts[0]["map"]}}
+    places = sorted(
+        (p for b in parts for p in b["places"]),
+        key=lambda p: (p["status"] != "fix", SEVERITY.index(p["severity"]) if p["severity"] in SEVERITY else 9),
+    )
+    first = next((b for b in parts if b["kind"] in ("database", "code")), parts[0])
+    return {
+        **first,
+        "kind": "all",
+        "places": places,
+        "fix": sum(b["fix"] for b in parts),
+        "check": sum(b["check"] for b in parts),
+        "maps": {b["kind"]: b["map"] for b in parts},
+        "owners": {k: v for b in parts for k, v in (b.get("owners") or {}).items()},
+        "people": next((b["people"] for b in parts if b["people"]), None),
+    }
+
+
+def _build_database(report: dict) -> dict:
+    inv = report["inventory"]["database"]
     from . import datatypes
 
     places, tables = _database(report)
@@ -449,8 +484,7 @@ def _size(p, tables) -> int:
 
 def one(report: dict, key: str) -> dict | None:
     """One place by its name, or None when it is not on the list (fixed, closed, or never found)."""
-    built = build(report)
-    return next((p for p in built["places"] if p["key"] == key), None) if built else None
+    return next((p for b in builds(report) for p in b["places"] if p["key"] == key), None)
 
 
 def fixes(place: dict) -> list[dict]:
@@ -478,25 +512,24 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
 
     if not summary:
         return None
-    built = build(report)
-    if not built and (report.get("inventory") or {}).get("website"):
-        from . import places_site
-
-        built = places_site.build(report, summary)
-    if not built:
+    parts = builds(report, summary)
+    if not parts:
         return None
-    for p in built["places"] if built["kind"] != "website" else ():
+    built = _together(parts)
+    kinds_here = [b["kind"] for b in parts]
+    for p in (p for p in built["places"] if p["kind"] != "website"):
         p["law"] = findings.law(p["lead"], p["findings"][0].get("ref") or [])
     placed = {r for p in built["places"] for r in p["rules"]}
-    code = built["kind"] == "code"
+    code = "code" in kinds_here
     expected = {r for r, _ in words()["expected"]}
     asks = [
         i
         for i in summary["items"]
-        if i["section"] == built["kind"] and i["rule_id"] not in placed and i["rule_id"] not in expected
+        if i["section"] in kinds_here and i["rule_id"] not in placed and i["rule_id"] not in expected
     ]
     groups: dict[str, dict] = {}
-    rows = {t["name"]: t["rows"] for t in built["map"]["tables"]}
+    rows = {t["name"]: t["rows"] for t in (built["maps"].get("database") or {}).get("tables") or []}
+    is_a = {"database": "Database table", "code": "Code file", "website": "Website"} if len(parts) > 1 else {}
     owners = built.get("owners") or {}
     for p in built["places"]:
         n = rows.get(p["group"])
@@ -504,7 +537,8 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
             p["group"],
             {
                 "key": p["group"],
-                "note": f"{num(n)} rows" if n else "",
+                "kind": p["kind"],
+                "note": " · ".join(filter(None, (is_a.get(p["kind"]), f"{num(n)} rows" if n else ""))),
                 "owner": owners.get(p["group"], ""),
                 "places": [],
             },
@@ -515,26 +549,33 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
         from . import places_code
 
         checklist = places_code.checklist(summary, report)
-        kinds = {k["what"]: k for k in built["map"]["kinds"]}
-        built["person"] = [
-            {
-                "title": x["label"],
-                "what": f"Used {_count(kinds[x['label']]['uses'], 'time', 'times')}" if x["label"] in kinds else "",
-                "status": next((p["status"] for p in built["places"] if x["label"] in p["what"].split(", ")), "ok"),
-                "why": next(
-                    (p["title"] for p in built["places"] if x["label"] in p["what"].split(", ")), "No problem was found"
-                ),
-                "key": next((p["key"] for p in built["places"] if x["label"] in p["what"].split(", ")), ""),
-            }
-            for x in summary["found"]
-        ]
-    title, lead = _headline(built, summary)
+        kinds = {k["what"]: k for k in built["maps"]["code"]["kinds"]}
+        built["person"] = (
+            built["person"]
+            if "database" in kinds_here
+            else [
+                {
+                    "title": x["label"],
+                    "what": f"Used {_count(kinds[x['label']]['uses'], 'time', 'times')}" if x["label"] in kinds else "",
+                    "status": next((p["status"] for p in built["places"] if x["label"] in p["what"].split(", ")), "ok"),
+                    "why": next(
+                        (p["title"] for p in built["places"] if x["label"] in p["what"].split(", ")),
+                        "No problem was found",
+                    ),
+                    "key": next((p["key"] for p in built["places"] if x["label"] in p["what"].split(", ")), ""),
+                }
+                for x in summary["found"]
+            ]
+        )
+    mine = tuple(MINE[k] for k in kinds_here)
+    title, lead = _headline(built, summary, mine)
     missing = sum(c["says"].startswith("Not found") for c in checklist)
     if missing:
         lead += f" {_count(missing, 'thing', 'things')} the law expects {'was' if missing == 1 else 'were'} not found in this code."
     plain = findings.words()["rules"]
     return {
         **built,
+        "noun": NOUN[built["kind"]],
         "title": title,
         "lead": lead,
         "asks": asks,
@@ -546,7 +587,7 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
             and not (i["rule_id"] == "REG-001" and built["undeclared"])
         ],
         "checklist": checklist,
-        "good": list(dict.fromkeys(t for r, t in summary["good_by"].items() if r.startswith(MINE[built["kind"]]))),
+        "good": list(dict.fromkeys(t for r, t in summary["good_by"].items() if r.startswith(mine))),
         "groups": list(groups.values()),
         "work": work or {},
         "again": again or {},
@@ -556,7 +597,7 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
     }
 
 
-def _headline(built, summary) -> tuple[str, str]:
+def _headline(built, summary, mine) -> tuple[str, str]:
     fix, check = built["fix"], built["check"]
     parts = []
     if fix:
@@ -569,7 +610,7 @@ def _headline(built, summary) -> tuple[str, str]:
         )
     title = " ".join(parts) or (
         "No problem was found in what we could check"
-        if any(r.startswith(MINE[built["kind"]]) for r in summary["good_by"])
+        if any(r.startswith(mine) for r in summary["good_by"])
         else "Nothing could be checked"
     )
     lead = ""
@@ -579,11 +620,11 @@ def _headline(built, summary) -> tuple[str, str]:
         )
     if fix:
         first = built["places"][0]
-        at = f"{first['group']}, line {first['name']}" if built["kind"] == "code" and first["name"] else first["key"]
-        at = _lower(first["group"]) if built["kind"] == "website" else at.removeprefix("public.")
+        at = f"{first['group']}, line {first['name']}" if first["kind"] == "code" and first["name"] else first["key"]
+        at = _lower(first["group"]) if first["kind"] == "website" else at.removeprefix("public.")
         lead += f"Start with {at}: {_lower(first['title'])}."
     elif check:
-        lead += f"Nothing failed. Someone who knows this {built['kind']} should look at the places below."
+        lead += f"Nothing failed. Someone who knows this {NOUN[built['kind']]} should look at the places below."
     else:
         lead += "That is not proof that nothing is wrong: see what this scan did not see."
     return title, lead
@@ -672,7 +713,7 @@ def plan_rows(screen: dict) -> list[list[str]]:
 
 def column_rows(screen: dict) -> list[list[str]]:
     """The data map as a list: every table and column once, or every kind of data in the code."""
-    if screen["kind"] == "code":
+    if "database" not in screen["maps"]:
         head = ["Kind of data", "Uses in the code", "Names", "Files", "Written to logs", "Saved", "Sent to"]
         return [head] + [
             [
@@ -684,7 +725,7 @@ def column_rows(screen: dict) -> list[list[str]]:
                 str(k["storage"]),
                 ", ".join(k["outside"]),
             ]
-            for k in screen["map"]["kinds"]
+            for k in screen["maps"]["code"]["kinds"]
         ]
     groups = {
         "known": "Known kind",
@@ -694,7 +735,7 @@ def column_rows(screen: dict) -> list[list[str]]:
         "unread": "Not read",
     }
     out = [["Table", "Rows", "Column", "What it holds", "Group", "Status", "Why"]]
-    for t in screen["map"]["tables"]:
+    for t in screen["maps"]["database"]["tables"]:
         for c in t["columns"]:
             status = STATUS[c["status"]][0] if c["status"] else ""
             out.append([t["name"], str(t["rows"]), c["name"], c["what"], groups[c["group"]], status, c["why"]])

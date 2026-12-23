@@ -58,7 +58,7 @@ def place_page(request: Request, scan_id: str, key: str):
         own=own,
         own_org=org == (user or {}).get("org_id", "default"),
         can_check=own
-        and bool(report["inventory"].get("database"))
+        and p["kind"] == "database"
         and places.can_check_alone(p)
         and auth.can_source(user, "scan.database", row["source_id"]),
         user=user,
@@ -188,8 +188,8 @@ def plan_csv(request: Request, scan_id: str):
 @router.get("/scan/{scan_id}/columns.csv")
 def columns_csv(request: Request, scan_id: str):
     screen = _screen(request, scan_id)
-    if screen["kind"] == "website":
+    if not {"database", "code"} & set(screen["maps"]):
         raise HTTPException(404, "A website has no columns")
     return _csv(
-        places.column_rows(screen), f"{'columns' if screen['kind'] == 'database' else 'data-map'}-{scan_id}.csv"
+        places.column_rows(screen), f"{'columns' if 'database' in screen['maps'] else 'data-map'}-{scan_id}.csv"
     )

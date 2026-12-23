@@ -115,7 +115,8 @@ many checks noticed it, so the numbers are the same on every screen.
   - Website: a picture of the page, and wording to copy.
 - **Is this a real problem?** and **Not right?** on a place record your decision. The place then leaves the list as a whole.
 
-A scan of a website and a repository together still opens on the older **Summary**.
+When a website, a repository or a database are scanned together, there is one Fix list for all of them and a Data map for
+each.
 
 **All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
 Overview leaves to DPDP readiness:

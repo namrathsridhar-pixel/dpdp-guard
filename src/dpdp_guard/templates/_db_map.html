@@ -1,5 +1,5 @@
 {# Data map: every table and every column once, with its status and the reason. #}
-{% from "_places.html" import st with context %}{% set M = PL.map %}{% set tt = M.totals %}{% set pv = {'every': every} %}
+{% from "_places.html" import st with context %}{% set M = PL.maps.database %}{% set tt = M.totals %}{% set pv = {'every': every} %}
 <div class="pl" id="pl-map">
 <p id="pl-totals"><b>{{ tt.columns }} columns:</b> {{ tt.known }} hold a kind of data we know{% if tt.other %}, {{ tt.other }} {{ 'are other details' if tt.other != 1 else 'is another detail' }} about a person{% endif %}{% if tt.technical %}, {{ tt.technical }} {{ 'are' if tt.technical != 1 else 'is' }} technical{% endif %}{% if tt.waiting %}, {{ tt.waiting }} wait{{ 's' if tt.waiting == 1 }} for your answer{% endif %}{% if tt.unread %}, {{ tt.unread }} could not be read{% endif %}. We look for known kinds of personal data, and show you everything we do not recognise.</p>
 {% if every and (every.questions or every.similar) %}{% include "_column_questions.html" %}{% endif %}

@@ -537,8 +537,7 @@ def render_html(
         for d, n in sorted(by_day.items())
     ]
     summary = None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
-    sources = sum(bool(report["inventory"].get(k)) for k in ("website", "repo", "database"))
-    PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id and sources == 1 else None
+    PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id else None
     return env.get_template("report.html").render(
         r=report,
         rtf=rows_to_fix or {},
@@ -546,7 +545,7 @@ def render_html(
         PL=PL,
         every=every_column_view(report) if PL else None,
         STATUS=places.STATUS,
-        kind_of=lambda p: PL["kind"],
+        kind_of=lambda p: p["kind"],
         today=today.isoformat(),
         since=since or {},
         scan_id=scan_id,
@@ -593,10 +592,10 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
     from . import findings, place_sql, points
     from .auth import ROLES
 
-    built = places.build(report)
-    p = next((x for x in built["places"] if x["key"] == key), None) if built else None
-    if not p:
+    built = next((b for b in places.builds(report) if any(x["key"] == key for x in b["places"])), None)
+    if not built:
         return None
+    p = next(x for x in built["places"] if x["key"] == key)
     backend = ((report.get("inventory") or {}).get("database") or {}).get("backend") or ""
     p["law"] = findings.law(p["lead"], p["findings"][0].get("ref") or [])
     p["ways"] = places.fixes(p)
@@ -621,7 +620,7 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
         until=(rows_to_fix or {}).get("until"),
         reasons=points.DISMISS_REASONS,
         STATUS=places.STATUS,
-        kind_of=lambda _: built["kind"],
+        kind_of=lambda p: p["kind"],
         marked=_marked,
         team=(built.get("owners") or {}).get(p["group"]),
         others=sum(x["lead"] == p["lead"] for x in built["places"]) - 1,

@@ -193,7 +193,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% if web.cookies %}<div class="card section"><h2 style="margin-bottom:12px">Cookies</h2><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Domain</th><th>Tracking</th><th>Third party</th></tr></thead><tbody>
 {% for c in web.cookies %}<tr><td class="mono">{{ c.name }}</td><td class="mono wrap">{{ c.domain }}</td><td>{{ 'Yes' if c.tracker else '—' }}</td><td>{{ 'Yes' if c.third_party else '—' }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
-{% if PL and repo %}{% include "_code_map.html" %}{% elif repo %}<div class="evsub" id="ev-code" {% if evs[0] != 'code' and not printable %}hidden{% endif %}>
+{% if PL and repo %}<div class="evsub" id="ev-code"{% if evs[0] != 'code' %} hidden{% endif %}>{% include "_code_map.html" %}</div>{% elif repo %}<div class="evsub" id="ev-code" {% if evs[0] != 'code' and not printable %}hidden{% endif %}>
 {% set RK = ((r.stats or {}).get('repo') or {}).get('repo_kind') %}{% set NS = ((r.stats or {}).get('repo') or {}).get('sample_files') %}
 {% if RK or NS %}<div class="card"><h2>Repository type</h2><p class="small" style="margin-top:6px"><b>{{ {'library':'Library or SDK','service':'Service or application','unknown':'Not determined'}.get(RK.kind, RK.kind) if RK else 'Not determined' }}</b>{% if RK and RK.reason %} · {{ RK.reason|replace('Library or SDK: ', 'Found ') }}{% endif %}</p>
 {% if RK and RK.kind == 'library' %}<p class="small muted">Consent, rights-request and deletion checks do not apply to a library: the services that use it carry those duties.</p>{% endif %}
@@ -215,7 +215,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 <div class="table-wrap"><table class="table"><thead><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Declared in</th></tr></thead><tbody>
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}
-{% if PL and dbi %}{% include "_db_map.html" %}{% elif dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
+{% if PL and dbi %}<div class="evsub" id="ev-database"{% if evs[0] != 'database' %} hidden{% endif %}>{% include "_db_map.html" %}</div>{% elif dbi %}<div class="evsub" id="ev-database" {% if evs[0] != 'database' and not printable %}hidden{% endif %}>
 {% set pv = pd_view(r) %}{% set sm = pv.summary %}{% set dbs = r.stats.database %}
 {% if pv.every %}{% include "_every_column.html" %}{% endif %}
 <div class="card pdv">
