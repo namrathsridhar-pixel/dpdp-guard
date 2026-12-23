@@ -1,0 +1,1270 @@
+{
+ "postgresql": {
+  "sample 0": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "sample 90": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY random() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 5000": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY random() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 250000": [
+   [
+    "SELECT * FROM (SELECT \"a\", \"b\" FROM \"t\" TABLESAMPLE BERNOULLI (0.2000)) s ORDER BY random() LIMIT 100",
+    []
+   ],
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample 5000000": [
+   [
+    "SELECT * FROM (SELECT \"a\", \"b\" FROM \"t\" TABLESAMPLE SYSTEM (0.0800)) s ORDER BY random() LIMIT 100",
+    []
+   ],
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample without a key": [
+   [
+    "SELECT * FROM (SELECT \"a\" FROM \"t\" TABLESAMPLE SYSTEM (0.0800)) s ORDER BY random() LIMIT 100",
+    []
+   ],
+   [
+    "SELECT \"a\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "count": [
+   [
+    "SELECT COUNT(*) FROM \"t\" WHERE CAST(\"a\" AS text) ~ :p",
+    [
+     "p"
+    ]
+   ]
+  ],
+  "files": [
+   [
+    "SELECT substring(\"a\", 1, 16) FROM \"t\" WHERE \"a\" IS NOT NULL LIMIT 20",
+    []
+   ]
+  ],
+  "search": [
+   [
+    "SET LOCAL statement_timeout = 5000",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE (CAST(\"a\" AS text) ~ :p OR (CAST(\"a\" AS text) ~ :e0 AND CAST(\"a\" AS text) ~ :e1)) OR (CAST(\"b\" AS text) ~ :p OR (CAST(\"b\" AS text) ~ :e0 AND CAST(\"b\" AS text) ~ :e1)) LIMIT 300",
+    [
+     "e0",
+     "e1",
+     "p"
+    ]
+   ]
+  ],
+  "links": [
+   [
+    "SELECT COUNT(DISTINCT s.x), COUNT(DISTINCT p.\"id\"), COUNT(p.\"id\"), SUM(CASE WHEN p.\"id\" < 100000 THEN 1 ELSE 0 END) FROM (SELECT DISTINCT x FROM (SELECT \"ref\" AS x FROM \"s\".\"child\" WHERE \"ref\" IS NOT NULL LIMIT 2000) few LIMIT 200) s LEFT JOIN \"s\".\"people\" p ON p.\"id\" = s.x",
+    []
+   ]
+  ],
+  "children": [
+   [
+    "SELECT COUNT(*), COUNT(CASE WHEN COALESCE((c.\"date_of_birth\") > :cut, 0=1) THEN 1 END), COUNT(CASE WHEN (COALESCE((c.\"date_of_birth\") > :cut, 0=1)) AND NOT (COALESCE(LOWER(TRIM(CAST(c.\"guardian_consent\" AS TEXT))), '') IN (:y0, :y1, :y2, :y3, :y4, :y5, :y6, :y7, :y8, :y9, :y10, :y11)) THEN 1 END), COUNT(CASE WHEN NOT (COALESCE((c.\"date_of_birth\") > :cut, 0=1)) AND ((c.\"date_of_birth\") IS NULL) THEN 1 END) FROM \"s\".\"people\" c",
+    [
+     "cut",
+     "y0",
+     "y1",
+     "y10",
+     "y11",
+     "y2",
+     "y3",
+     "y4",
+     "y5",
+     "y6",
+     "y7",
+     "y8",
+     "y9"
+    ]
+   ]
+  ],
+  "consent": [
+   [
+    "SELECT 1 FROM \"s\".\"consents\" WHERE (\"withdrawn_at\" IS NOT NULL AND (\"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL)) OR (\"withdrawn_at\" IS NOT NULL AND (\"withdrawn_at\") IS NULL) LIMIT 1",
+    []
+   ],
+   [
+    "SELECT 1 FROM \"s\".\"mails\" WHERE \"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL OR (\"sent_at\") IS NULL LIMIT 1",
+    []
+   ]
+  ]
+ },
+ "mysql": {
+  "sample 0": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "sample 90": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY RAND() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 5000": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY RAND() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 250000": [
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample 5000000": [
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample without a key": [
+   [
+    "SELECT \"a\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "count": [
+   [
+    "SELECT COUNT(*) FROM \"t\" WHERE CAST(\"a\" AS CHAR) REGEXP :p",
+    [
+     "p"
+    ]
+   ]
+  ],
+  "files": [
+   [
+    "SELECT substring(\"a\", 1, 16) FROM \"t\" WHERE \"a\" IS NOT NULL LIMIT 20",
+    []
+   ]
+  ],
+  "search": [
+   [
+    "SELECT @@SESSION.max_execution_time",
+    []
+   ],
+   [
+    "SET SESSION max_execution_time = 5000",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE (CAST(\"a\" AS CHAR) REGEXP :p OR (CAST(\"a\" AS CHAR) REGEXP :e0 AND CAST(\"a\" AS CHAR) REGEXP :e1)) OR (CAST(\"b\" AS CHAR) REGEXP :p OR (CAST(\"b\" AS CHAR) REGEXP :e0 AND CAST(\"b\" AS CHAR) REGEXP :e1)) LIMIT 300",
+    [
+     "e0",
+     "e1",
+     "p"
+    ]
+   ],
+   [
+    "SET SESSION max_execution_time = 5",
+    []
+   ]
+  ],
+  "links": [
+   [
+    "SELECT COUNT(DISTINCT s.x), COUNT(DISTINCT p.\"id\"), COUNT(p.\"id\"), SUM(CASE WHEN p.\"id\" < 100000 THEN 1 ELSE 0 END) FROM (SELECT DISTINCT x FROM (SELECT \"ref\" AS x FROM \"s\".\"child\" WHERE \"ref\" IS NOT NULL LIMIT 2000) few LIMIT 200) s LEFT JOIN \"s\".\"people\" p ON p.\"id\" = s.x",
+    []
+   ]
+  ],
+  "children": [
+   [
+    "SELECT COUNT(*), COUNT(CASE WHEN COALESCE((c.\"date_of_birth\") > :cut, 0=1) THEN 1 END), COUNT(CASE WHEN (COALESCE((c.\"date_of_birth\") > :cut, 0=1)) AND NOT (COALESCE(LOWER(TRIM(CAST(c.\"guardian_consent\" AS CHAR))), '') IN (:y0, :y1, :y2, :y3, :y4, :y5, :y6, :y7, :y8, :y9, :y10, :y11)) THEN 1 END), COUNT(CASE WHEN NOT (COALESCE((c.\"date_of_birth\") > :cut, 0=1)) AND ((c.\"date_of_birth\") IS NULL) THEN 1 END) FROM \"s\".\"people\" c",
+    [
+     "cut",
+     "y0",
+     "y1",
+     "y10",
+     "y11",
+     "y2",
+     "y3",
+     "y4",
+     "y5",
+     "y6",
+     "y7",
+     "y8",
+     "y9"
+    ]
+   ]
+  ],
+  "consent": [
+   [
+    "SELECT 1 FROM \"s\".\"consents\" WHERE (\"withdrawn_at\" IS NOT NULL AND (\"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL)) OR (\"withdrawn_at\" IS NOT NULL AND (\"withdrawn_at\") IS NULL) LIMIT 1",
+    []
+   ],
+   [
+    "SELECT 1 FROM \"s\".\"mails\" WHERE \"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL OR (\"sent_at\") IS NULL LIMIT 1",
+    []
+   ]
+  ]
+ },
+ "mariadb": {
+  "sample 0": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "sample 90": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY RAND() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 5000": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY RAND() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 250000": [
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample 5000000": [
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample without a key": [
+   [
+    "SELECT \"a\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "count": [
+   [
+    "SELECT COUNT(*) FROM \"t\" WHERE CAST(\"a\" AS CHAR) REGEXP :p",
+    [
+     "p"
+    ]
+   ]
+  ],
+  "files": [
+   [
+    "SELECT substring(\"a\", 1, 16) FROM \"t\" WHERE \"a\" IS NOT NULL LIMIT 20",
+    []
+   ]
+  ],
+  "search": [
+   [
+    "SELECT @@SESSION.max_execution_time",
+    []
+   ],
+   [
+    "SET SESSION max_execution_time = 5000",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE (CAST(\"a\" AS CHAR) REGEXP :p OR (CAST(\"a\" AS CHAR) REGEXP :e0 AND CAST(\"a\" AS CHAR) REGEXP :e1)) OR (CAST(\"b\" AS CHAR) REGEXP :p OR (CAST(\"b\" AS CHAR) REGEXP :e0 AND CAST(\"b\" AS CHAR) REGEXP :e1)) LIMIT 300",
+    [
+     "e0",
+     "e1",
+     "p"
+    ]
+   ],
+   [
+    "SET SESSION max_execution_time = 5",
+    []
+   ]
+  ],
+  "links": [
+   [
+    "SELECT COUNT(DISTINCT s.x), COUNT(DISTINCT p.\"id\"), COUNT(p.\"id\"), SUM(CASE WHEN p.\"id\" < 100000 THEN 1 ELSE 0 END) FROM (SELECT DISTINCT x FROM (SELECT \"ref\" AS x FROM \"s\".\"child\" WHERE \"ref\" IS NOT NULL LIMIT 2000) few LIMIT 200) s LEFT JOIN \"s\".\"people\" p ON p.\"id\" = s.x",
+    []
+   ]
+  ],
+  "children": [
+   [
+    "SELECT COUNT(*), COUNT(CASE WHEN COALESCE((c.\"date_of_birth\") > :cut, 0=1) THEN 1 END), COUNT(CASE WHEN (COALESCE((c.\"date_of_birth\") > :cut, 0=1)) AND NOT (COALESCE(LOWER(TRIM(CAST(c.\"guardian_consent\" AS CHAR))), '') IN (:y0, :y1, :y2, :y3, :y4, :y5, :y6, :y7, :y8, :y9, :y10, :y11)) THEN 1 END), COUNT(CASE WHEN NOT (COALESCE((c.\"date_of_birth\") > :cut, 0=1)) AND ((c.\"date_of_birth\") IS NULL) THEN 1 END) FROM \"s\".\"people\" c",
+    [
+     "cut",
+     "y0",
+     "y1",
+     "y10",
+     "y11",
+     "y2",
+     "y3",
+     "y4",
+     "y5",
+     "y6",
+     "y7",
+     "y8",
+     "y9"
+    ]
+   ]
+  ],
+  "consent": [
+   [
+    "SELECT 1 FROM \"s\".\"consents\" WHERE (\"withdrawn_at\" IS NOT NULL AND (\"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL)) OR (\"withdrawn_at\" IS NOT NULL AND (\"withdrawn_at\") IS NULL) LIMIT 1",
+    []
+   ],
+   [
+    "SELECT 1 FROM \"s\".\"mails\" WHERE \"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL OR (\"sent_at\") IS NULL LIMIT 1",
+    []
+   ]
+  ]
+ },
+ "sqlite": {
+  "sample 0": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "sample 90": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "sample 5000": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY random() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 250000": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" ORDER BY random() LIMIT 100",
+    []
+   ]
+  ],
+  "sample 5000000": [
+   [
+    "SELECT MIN(\"id\"), MAX(\"id\") FROM \"t\"",
+    []
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ],
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE \"id\" >= :start ORDER BY \"id\" LIMIT 5",
+    [
+     "start"
+    ]
+   ]
+  ],
+  "sample without a key": [
+   [
+    "SELECT \"a\" FROM \"t\" LIMIT 100",
+    []
+   ]
+  ],
+  "count": [
+   [
+    "SELECT COUNT(*) FROM \"t\" WHERE dpdp_match(:p, \"a\")",
+    [
+     "p"
+    ]
+   ]
+  ],
+  "files": [
+   [
+    "SELECT substr(\"a\", 1, 16) FROM \"t\" WHERE \"a\" IS NOT NULL LIMIT 20",
+    []
+   ]
+  ],
+  "search": [
+   [
+    "SELECT \"a\", \"b\" FROM \"t\" WHERE dpdp_search(\"a\") OR dpdp_search(\"b\") LIMIT 300",
+    []
+   ]
+  ],
+  "links": [
+   [
+    "SELECT COUNT(DISTINCT s.x), COUNT(DISTINCT p.\"id\"), COUNT(p.\"id\"), SUM(CASE WHEN p.\"id\" < 100000 THEN 1 ELSE 0 END) FROM (SELECT DISTINCT x FROM (SELECT \"ref\" AS x FROM \"s\".\"child\" WHERE \"ref\" IS NOT NULL LIMIT 2000) few LIMIT 200) s LEFT JOIN \"s\".\"people\" p ON p.\"id\" = s.x",
+    []
+   ]
+  ],
+  "children": [
+   [
+    "SELECT COUNT(*), COUNT(CASE WHEN COALESCE((CASE WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') NOT GLOB '*[^0-9]*' AND length(NULLIF(TRIM(c.\"date_of_birth\"),'')) IN (10,13) THEN date(CAST(NULLIF(TRIM(c.\"date_of_birth\"),'') AS INTEGER)/(CASE length(NULLIF(TRIM(c.\"date_of_birth\"),'')) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') GLOB '????-??-??*' AND date(NULLIF(TRIM(c.\"date_of_birth\"),''),'+0 days')=substr(NULLIF(TRIM(c.\"date_of_birth\"),''),1,10) THEN date(NULLIF(TRIM(c.\"date_of_birth\"),'')) END) > :cut, 0=1) THEN 1 END), COUNT(CASE WHEN (COALESCE((CASE WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') NOT GLOB '*[^0-9]*' AND length(NULLIF(TRIM(c.\"date_of_birth\"),'')) IN (10,13) THEN date(CAST(NULLIF(TRIM(c.\"date_of_birth\"),'') AS INTEGER)/(CASE length(NULLIF(TRIM(c.\"date_of_birth\"),'')) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') GLOB '????-??-??*' AND date(NULLIF(TRIM(c.\"date_of_birth\"),''),'+0 days')=substr(NULLIF(TRIM(c.\"date_of_birth\"),''),1,10) THEN date(NULLIF(TRIM(c.\"date_of_birth\"),'')) END) > :cut, 0=1)) AND NOT (COALESCE(LOWER(TRIM(CAST(c.\"guardian_consent\" AS TEXT))), '') IN (:y0, :y1, :y2, :y3, :y4, :y5, :y6, :y7, :y8, :y9, :y10, :y11)) THEN 1 END), COUNT(CASE WHEN NOT (COALESCE((CASE WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') NOT GLOB '*[^0-9]*' AND length(NULLIF(TRIM(c.\"date_of_birth\"),'')) IN (10,13) THEN date(CAST(NULLIF(TRIM(c.\"date_of_birth\"),'') AS INTEGER)/(CASE length(NULLIF(TRIM(c.\"date_of_birth\"),'')) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') GLOB '????-??-??*' AND date(NULLIF(TRIM(c.\"date_of_birth\"),''),'+0 days')=substr(NULLIF(TRIM(c.\"date_of_birth\"),''),1,10) THEN date(NULLIF(TRIM(c.\"date_of_birth\"),'')) END) > :cut, 0=1)) AND ((CASE WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') NOT GLOB '*[^0-9]*' AND length(NULLIF(TRIM(c.\"date_of_birth\"),'')) IN (10,13) THEN date(CAST(NULLIF(TRIM(c.\"date_of_birth\"),'') AS INTEGER)/(CASE length(NULLIF(TRIM(c.\"date_of_birth\"),'')) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') WHEN NULLIF(TRIM(c.\"date_of_birth\"),'') GLOB '????-??-??*' AND date(NULLIF(TRIM(c.\"date_of_birth\"),''),'+0 days')=substr(NULLIF(TRIM(c.\"date_of_birth\"),''),1,10) THEN date(NULLIF(TRIM(c.\"date_of_birth\"),'')) END) IS NULL) THEN 1 END) FROM \"s\".\"people\" c",
+    [
+     "cut",
+     "y0",
+     "y1",
+     "y10",
+     "y11",
+     "y2",
+     "y3",
+     "y4",
+     "y5",
+     "y6",
+     "y7",
+     "y8",
+     "y9"
+    ]
+   ]
+  ],
+  "consent": [
+   [
+    "SELECT 1 FROM \"s\".\"consents\" WHERE (\"withdrawn_at\" IS NOT NULL AND (\"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL)) OR (\"withdrawn_at\" IS NOT NULL AND (CASE WHEN NULLIF(TRIM(\"withdrawn_at\"),'') NOT GLOB '*[^0-9]*' AND length(NULLIF(TRIM(\"withdrawn_at\"),'')) IN (10,13) THEN date(CAST(NULLIF(TRIM(\"withdrawn_at\"),'') AS INTEGER)/(CASE length(NULLIF(TRIM(\"withdrawn_at\"),'')) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') WHEN NULLIF(TRIM(\"withdrawn_at\"),'') GLOB '????-??-??*' AND date(NULLIF(TRIM(\"withdrawn_at\"),''),'+0 days')=substr(NULLIF(TRIM(\"withdrawn_at\"),''),1,10) THEN date(NULLIF(TRIM(\"withdrawn_at\"),'')) END) IS NULL) LIMIT 1",
+    []
+   ],
+   [
+    "SELECT 1 FROM \"s\".\"mails\" WHERE \"person_id\" IS NULL OR NULLIF(TRIM(\"purpose\"),'') IS NULL OR (CASE WHEN NULLIF(TRIM(\"sent_at\"),'') NOT GLOB '*[^0-9]*' AND length(NULLIF(TRIM(\"sent_at\"),'')) IN (10,13) THEN date(CAST(NULLIF(TRIM(\"sent_at\"),'') AS INTEGER)/(CASE length(NULLIF(TRIM(\"sent_at\"),'')) WHEN 13 THEN 1000 ELSE 1 END),'unixepoch') WHEN NULLIF(TRIM(\"sent_at\"),'') GLOB '????-??-??*' AND date(NULLIF(TRIM(\"sent_at\"),''),'+0 days')=substr(NULLIF(TRIM(\"sent_at\"),''),1,10) THEN date(NULLIF(TRIM(\"sent_at\"),'')) END) IS NULL LIMIT 1",
+    []
+   ]
+  ]
+ }
+}

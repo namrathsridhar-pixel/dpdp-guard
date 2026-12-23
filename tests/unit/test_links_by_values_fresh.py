@@ -124,8 +124,8 @@ def test_a_password_or_token_column_is_never_compared(monkeypatch):
     monkeypatch.setattr(
         value_links,
         "compare",
-        lambda run, q, fq, child, column, parent, key, number: (
-            seen.append((column, key)) or real(run, q, fq, child, column, parent, key, number)
+        lambda run, q, fq, child, column, parent, key, number, *rest: (
+            seen.append((column, key)) or real(run, q, fq, child, column, parent, key, number, *rest)
         ),
     )
     scan(

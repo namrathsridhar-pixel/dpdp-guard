@@ -20,6 +20,11 @@ Licences are re-checked before each release. Versions are the minimums or ranges
 | SQLAlchemy | MIT | Read-only database connections and schema reflection |
 | pg8000 | BSD-3-Clause | PostgreSQL driver (pure Python) |
 | PyMySQL | MIT | MySQL / MariaDB driver (pure Python) |
+| python-tds, sqlalchemy-pytds | MIT | SQL Server driver (pure Python) |
+| pyOpenSSL | Apache-2.0 | Encrypted line to SQL Server |
+| certifi | MPL-2.0 | List of trusted certificate authorities (used unchanged) |
+| python-oracledb | UPL-1.0 or Apache-2.0 | Oracle driver; Oracle's own client is not needed |
+| PyMongo | Apache-2.0 | MongoDB driver |
 | Authlib | BSD-3-Clause | OpenID Connect sign-in |
 | itsdangerous | BSD-3-Clause | Signed session cookie |
 | httpx | BSD-3-Clause | HTTP client used by Authlib |

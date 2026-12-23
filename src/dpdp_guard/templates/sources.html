@@ -25,10 +25,10 @@
 <ol class="small" style="padding-left:18px;margin-top:10px">
 <li><b>Create a read-only user</b> for DPDP Guard. Copy the snippet for your database and replace the password and names.</li>
 {% if one_owner %}<li>A database <b>on this computer</b> needs nothing more. For one on another server, <a href="/settings/databases">allow that server once</a>.</li>{% else %}<li><b>Allow the host</b> under <a href="/settings/databases">Database hosts</a>. Scans reach only hosts on that list.</li>{% endif %}
-<li><b>Open the network path</b>: the DPDP Guard server must reach the database port (PostgreSQL 5432, MySQL 3306) over a private network or VPN. Never expose the database to the internet for a scan.</li>
+<li><b>Open the network path</b>: the DPDP Guard server must reach the database port (PostgreSQL 5432, MySQL 3306, SQL Server 1433, Oracle 1521, MongoDB 27017) over a private network or VPN. Never expose the database to the internet for a scan.</li>
 <li><b>Add the source</b> with that user and password. The password is sealed in the vault, never shown again, and used only by the scanner.</li>
 <li><b>Test the connection</b> on the source page, then run a Standard scan.</li></ol>
-<p class="xs muted">Supported: PostgreSQL, MySQL and MariaDB. SQLite files are scanned from the command line (<code>dpdp-guard scan --db sqlite:///file.db</code>){% if demo_mode %}, and the sample databases can be added here{% endif %}.</p>
+<p class="xs muted">Supported: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and MongoDB. SQLite files are scanned from the command line (<code>dpdp-guard scan --db sqlite:///file.db</code>){% if demo_mode %}, and the sample databases can be added here{% endif %}.</p>
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px">
 <div><b class="small">PostgreSQL</b><pre class="code xs">CREATE ROLE dpdp_reader LOGIN PASSWORD 'change-me';
 ALTER ROLE dpdp_reader SET default_transaction_read_only = on;
@@ -41,6 +41,23 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 <div><b class="small">MySQL / MariaDB</b><pre class="code xs">CREATE USER 'dpdp_reader'@'10.%' IDENTIFIED BY 'change-me';
 GRANT SELECT, SHOW VIEW ON app.* TO 'dpdp_reader'@'10.%';
 FLUSH PRIVILEGES;</pre></div>
+<div><b class="small">SQL Server</b><pre class="code xs">CREATE LOGIN dpdp_reader WITH PASSWORD = 'change-me';
+USE app;
+CREATE USER dpdp_reader FOR LOGIN dpdp_reader;
+ALTER ROLE db_datareader ADD MEMBER dpdp_reader;
+-- optional: shows how many accounts can read a table
+GRANT VIEW DEFINITION TO dpdp_reader;</pre></div>
+<div><b class="small">Oracle</b><pre class="code xs">CREATE USER dpdp_reader IDENTIFIED BY "change-me";
+GRANT CREATE SESSION TO dpdp_reader;
+-- one line for each table to be scanned
+GRANT READ ON app.customers TO dpdp_reader;
+-- optional: shows how many accounts can read a table
+GRANT SELECT_CATALOG_ROLE TO dpdp_reader;</pre></div>
+<div><b class="small">MongoDB</b><pre class="code xs">use app
+db.createUser({
+  user: "dpdp_reader", pwd: "change-me",
+  roles: [{ role: "read", db: "app" }]
+})</pre></div>
 </div></details>
 <dialog id="new-source" aria-labelledby="new-title"><h2 id="new-title">Add source</h2>
 <form method="post" action="/sources" id="srcform" style="margin-top:10px" novalidate>

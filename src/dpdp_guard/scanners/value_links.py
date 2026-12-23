@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 import time
 
-from . import linkage
+from . import dialects, linkage
 from .db_secrets import is_secret
 
 ENOUGH, SHARE = 5, 0.95  # different values, and how many of them must be found
@@ -63,17 +63,15 @@ def _could_match(one: dict, other: dict) -> bool:
     return not (x and y and "mixed" not in (x, y) and x != y)
 
 
-def _sample(q, fq, child, column) -> str:
+def _sample(q, fq, child, column, backend: str = "") -> str:
     c = q(column)
-    return (
-        f"(SELECT DISTINCT x FROM (SELECT {c} AS x FROM {fq(q, child)} WHERE {c} IS NOT NULL LIMIT {ROWS}) few "
-        f"LIMIT {VALUES})"
-    )
+    some = dialects.limit(backend, f"SELECT {c} AS x FROM {fq(q, child)} WHERE {c} IS NOT NULL", ROWS)
+    return f"({dialects.limit(backend, f'SELECT DISTINCT x FROM ({some}) few', VALUES)})"
 
 
-def compare(run, q, fq, child, column, parent, key, number: bool) -> tuple[str, int, int]:
+def compare(run, q, fq, child, column, parent, key, number: bool, backend: str = "") -> tuple[str, int, int]:
     """("link" | "possible" | "", different values, found). run: executes a statement and returns its first row."""
-    some, k, table = _sample(q, fq, child, column), f"p.{q(key)}", fq(q, parent)
+    some, k, table = _sample(q, fq, child, column, backend), f"p.{q(key)}", fq(q, parent)
     small = f", SUM(CASE WHEN {k} < {SMALL} THEN 1 ELSE 0 END)" if number else ", 0"
     n, hit, rows, low = run(
         f"SELECT COUNT(DISTINCT s.x), COUNT(DISTINCT {k}), COUNT({k}){small} FROM {some} s LEFT JOIN {table} p ON {k} = s.x"
@@ -100,7 +98,9 @@ def _dense(run, q, table, key, some) -> bool:
     return int(taken or 0) > CHANCE * (int(span or 0) + 1)
 
 
-def find(cols: dict, keys: dict, unique, found: dict, tables: dict, run, q, fq, stop, seconds: float) -> dict:
+def find(
+    cols: dict, keys: dict, unique, found: dict, tables: dict, run, q, fq, stop, seconds: float, backend: str = ""
+) -> dict:
     """{"links": {(table, column): {...}}, "mentions": the same for tables about things, "hints": {table: words},
     "stats": {"compared", "found", "left"}}.
 
@@ -140,7 +140,7 @@ def find(cols: dict, keys: dict, unique, found: dict, tables: dict, run, q, fq, 
                 return out
             out["stats"]["compared"] += 1
             try:
-                verdict, values, hit = compare(run, q, fq, child, column, parent, key, number)
+                verdict, values, hit = compare(run, q, fq, child, column, parent, key, number, backend)
             except Exception:  # not comparable, or too slow: the table keeps its question
                 continue
             if verdict == "possible" and names_agree(column, parent[1], key):

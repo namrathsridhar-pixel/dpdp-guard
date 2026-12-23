@@ -201,7 +201,9 @@ def test_sources_page_has_guided_database_setup(env):
     admin = member(storage, "asha", [])
     html = as_user(env, admin["id"]).get("/sources").text
     assert "Set up a database connection safely" in html and "default_transaction_read_only" in html
-    assert "GRANT SELECT, SHOW VIEW" in html and "SQL Server" not in html and "preview" not in html.lower()
+    assert "GRANT SELECT, SHOW VIEW" in html and "preview" not in html.lower()
+    for step in ("ROLE db_datareader ADD MEMBER", "GRANT READ ON", 'role: "read"'):  # SQL Server, Oracle, MongoDB
+        assert step in html
 
 
 def test_home_lists_sources_by_name(env):

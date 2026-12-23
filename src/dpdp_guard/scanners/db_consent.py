@@ -5,6 +5,8 @@ between the withdrawal and the use ends the finding. Everything is counted insid
 
 from __future__ import annotations
 
+from . import dialects
+
 WITHDRAW_COLS = (
     *("withdrawn_at", "withdrawn_on", "withdrawal_date", "withdrawal_at", "revoked_at", "revoked_on", "opted_out_at"),
     *("unsubscribed_at", "consent_withdrawn_at"),
@@ -236,5 +238,5 @@ def unmatched(link: dict, types: dict, backend: str, q, fq):
             state = q(link["event"])
             known = _in(state, "kn", (*WITHDRAWN, *GRANTED, *OTHER_STATES), params)
             bad.append(f"{state} IS NULL OR NOT {known}")
-        out.append((f"SELECT 1 FROM {fq(q, link[side])} WHERE {' OR '.join(bad)} LIMIT 1", params))
+        out.append((dialects.limit(backend, f"SELECT 1 FROM {fq(q, link[side])} WHERE {' OR '.join(bad)}", 1), params))
     return out

@@ -31,6 +31,7 @@ from .report import (
     steps_for,
     to_sarif,
 )
+from .scanners import dialects, mongo
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
@@ -46,7 +47,8 @@ app = FastAPI(title="DPDP Guard", lifespan=_life)
 POOL = ThreadPoolExecutor(max_workers=int(os.environ.get("DPDP_WORKERS", "2")))
 PASSWORD = os.environ.get("DPDP_PASSWORD")
 DB_ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("DPDP_DB_ALLOWED_HOSTS", "").split(",") if h.strip()}
-DB_PORTS = {"postgresql": 5432, "mysql": 3306}
+DB_PORTS = {kind: dialects.PORTS[kind] for kind in dialects.FORM}
+DB_CHOICES = "PostgreSQL, MySQL / MariaDB, SQL Server, Oracle or MongoDB"
 HOST_RE = __import__("re").compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
@@ -62,13 +64,15 @@ def build_db_url(kind, host, port, database, user, password) -> str:
     from sqlalchemy.engine import URL
 
     if kind not in DB_PORTS:
-        raise ValueError("Choose PostgreSQL or MySQL / MariaDB")
+        raise ValueError(f"Choose {DB_CHOICES}")
+    if kind == "mongodb" and not port and host.endswith(".mongodb.net"):  # MongoDB's own cloud gives a name, not a port
+        kind, port = "mongodb+srv", None
     return URL.create(
         kind,
         username=user or None,
         password=password or None,
         host=host,
-        port=int(port) if port else DB_PORTS[kind],
+        port=int(port) if port else DB_PORTS.get(kind),
         database=database or None,
     ).render_as_string(hide_password=False)
 
@@ -131,6 +135,8 @@ env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+env.globals["db_choices"] = dialects.FORM
+env.globals["db_ports"] = DB_PORTS
 from .report import personal_data_view as _pdv  # noqa: E402
 
 env.globals["pd_view"] = _pdv
@@ -354,9 +360,9 @@ def db_url_error(url: str) -> str | None:
         u = make_url(url)
     except Exception:
         return "Not a valid connection string. Use postgresql://user:password@host:5432/dbname or mysql://..."
-    if u.get_backend_name() not in ("postgresql", "mysql", "mariadb"):
-        return "Only PostgreSQL and MySQL/MariaDB can be scanned from the web app"
-    if u.query or u.drivername not in ("postgresql", "mysql", "mariadb", "postgresql+pg8000", "mysql+pymysql"):
+    if u.get_backend_name() not in {*dialects.FORM, "mariadb"}:
+        return f"The web app can scan {DB_CHOICES}"
+    if u.query or u.drivername not in {*dialects.FORM, "mariadb", "mongodb+srv", *dialects.DRIVERS.values()}:
         return "Use the database fields without connection parameters."
     if (u.host or "").lower() not in allowed:
         return f"The host {u.host or '(none)'} is not on the allowed list. " + (
@@ -391,6 +397,15 @@ def _consume(scan_id, handle, repo, site, settings, mode):
     _work(scan_id, repo, token, site, db_url, settings, mode)
 
 
+def _tested(may_write: bool) -> dict:
+    """For a database whose session cannot be made read-only: what the account itself may do."""
+    if may_write:
+        return {
+            "message": "Connected, but this account can change data. The scan only reads. Use a read-only account to be safe"
+        }
+    return {"message": "Connected · This account can only read"}
+
+
 def _test_database(url):
     from sqlalchemy import text
 
@@ -401,9 +416,16 @@ def _test_database(url):
     if db_url_error(url):
         raise HTTPException(400, "Check the database host and connection settings.")
     try:
+        if mongo.is_address(url):
+            return _tested(mongo.may_write(url))
         engine, backend = _engine(url)
         try:
             with engine.connect() as conn:
+                if backend == "oracle":  # refuses the transaction itself, before the first statement
+                    conn.execute(text("SELECT 1 FROM dual"))
+                    return {"message": "Connected · Read-only session verified"}
+                if (may := dialects.may_write(conn, backend)) is not None:  # SQL Server has no read-only session
+                    return _tested(may)
                 query = (
                     "SHOW transaction_read_only"
                     if backend == "postgresql"
@@ -1249,7 +1271,7 @@ def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name:
             u = make_url(db_url)
         except Exception:
             return {"kind": "database", "name": name, "db_kind": "", "host": "", "database": "", "user": ""}
-        kind = "mysql" if "mysql" in u.drivername or "mariadb" in u.drivername else "postgresql"
+        kind = dialects.family(u.get_backend_name())
         return {
             "kind": "database",
             "name": name,

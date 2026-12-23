@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import time
 
-from . import sampling
+from . import dialects, sampling
 
 LIMIT = 100
 SECONDS = 60  # for the whole scan
@@ -55,14 +55,14 @@ def collect(eng, backend, q, items: list[dict], keys: dict, is_personal, stop, s
             try:
                 if "sql" in it:
                     sel = ", ".join(f"p.{n}" for n in names)
-                    sql, params = it["sql"](f"DISTINCT {sel}") + f" LIMIT {LIMIT + 1}", it["params"]
+                    sql, params = dialects.limit(backend, it["sql"](f"DISTINCT {sel}"), LIMIT + 1), it["params"]
                 else:
                     if backend == "sqlite":
                         raw = conn.connection.driver_connection
                         sampling.register(raw, left)
-                    cond = sampling.match_sql(backend, q(it["column"]))
-                    sql = f"SELECT {', '.join(names)} FROM {table} WHERE {cond} LIMIT {LIMIT + 1}"
-                    params = {"p": cat if raw else sampling.pattern(cat)}
+                    params = {} if backend == "mssql" else {"p": cat if raw else sampling.pattern(cat)}
+                    cond = sampling.match_sql(backend, q(it["column"]), cat, params)
+                    sql = dialects.limit(backend, f"SELECT {', '.join(names)} FROM {table} WHERE {cond}", LIMIT + 1)
                 for row in conn.execute(text(sql), params).fetchall():
                     found[tuple(str(v)[:120] for v in row)] = None
             except Exception:

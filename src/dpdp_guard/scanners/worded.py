@@ -81,6 +81,20 @@ def in_database() -> tuple[str, str, str]:
     )
 
 
+def names() -> list[str]:
+    """The words alone, for a database that compares without regard to capitals."""
+    return sorted({str(w) for ws in rulepack.load()["id_words"]["official"].values() for w in ws if len(str(w)) > 1})
+
+
+def in_short_patterns() -> tuple[list[str], list[str]]:
+    """The words in patterns of at most 512 bytes, for Oracle: those in Latin letters, and those in other scripts."""
+    from . import dialects
+
+    ways = sorted({x for w in names() if w.isascii() for x in (w, w.upper(), w.capitalize())})
+    latin = dialects.chunks(ways, "(^|[^A-Za-z0-9])", "([^A-Za-z]|$)")
+    return latin, dialects.chunks([w for w in names() if not w.isascii()], "", "")
+
+
 def _plain(text: str) -> str:
     """The digits of every script as 0-9, letter for letter, so that places in the text stay the same."""
     if text.isascii():

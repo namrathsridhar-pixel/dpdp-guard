@@ -87,8 +87,8 @@ it works.
 
 ## 6. Database scan
 
-You give the type (PostgreSQL or MySQL/MariaDB), host, port, database, a **read-only** user and password, and optionally
-the **consent link** (which table records withdrawals). An Admin or Engineer allows the host once. **Schema only**
+You give the type (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle or MongoDB), host, port, database (for Oracle the
+service name), a **read-only** user and password, and optionally the **consent link** (which table records withdrawals). An Admin or Engineer allows the host once. **Schema only**
 (names and types, under a minute), **Standard** (samples values, the most personal tables first, stops at 5 minutes), **In-depth**
 (samples more, stops at 30 minutes; organisation sources only).
 

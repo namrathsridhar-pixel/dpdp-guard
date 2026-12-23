@@ -276,8 +276,10 @@ def test_the_same_forms_beside_a_word_for_a_thing_are_nothing(tmp_path, kind):
     assert "Failed" not in result(url)[0].values()
 
 
-def test_a_single_number_with_its_word_is_a_question(tmp_path):
+@pytest.mark.parametrize("met", [False, True], ids=["found by the search", "also in the sample"])
+def test_a_single_number_with_its_word_is_a_question(tmp_path, monkeypatch, met):
     url = make(tmp_path / "o.db", 3000, {"f_1": lambda r, i: note(r)}, {1500: {"f_1": "our passport no. M1234567"}})
+    sample_is(monkeypatch, "f_1 LIKE '%passport%' OR id < 90" if met else "f_1 NOT LIKE '%passport%'")
     got, d = result(url)
     assert got == {("DB-SEC-001", "f_1"): "Needs Review"}
     assert "the word beside it says what it is" in str(d["signals"])

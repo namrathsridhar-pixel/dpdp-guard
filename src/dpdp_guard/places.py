@@ -77,6 +77,8 @@ def _readable(col, table, label, rid) -> str:
         return f"{many[:1].upper()}{many[1:]} in plain text"
     if col.get("inside") or len(kinds) != 1:  # inside longer text, or more than one kind in one column
         where = "log lines" if table.get("place") in ("log", "audit", "error") else "rows"
+        if len(kinds) > 1 and not about:
+            about = "At least "  # each type was counted by itself, and one row can hold several
         return f"{about}{num(n)} {where[:-1] if n == 1 else where} show {many}"
     inside = " inside the text" if col.get("json") else ""
     return f"{about}{_count(n, *kinds[0])} in plain text{inside}"

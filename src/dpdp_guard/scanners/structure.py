@@ -17,6 +17,7 @@ _PLAIN = [  # the first match wins
     (r"^(TINYINT\(1\)|BOOL|BIT(\(1\))?$)", "yes or no"),
     (r"^(ENUM|SET)\b", "one of a list"),
     (r"JSON", "JSON"),
+    (r"^OBJECTID", "ID (made by the database)"),
     (r"^(UUID|UNIQUEIDENTIFIER)", "ID (UUID)"),
     (r"(ARRAY|\[\])", "list"),
     (r"(BLOB|BYTEA|BINARY|IMAGE|RAW)", "file or binary"),

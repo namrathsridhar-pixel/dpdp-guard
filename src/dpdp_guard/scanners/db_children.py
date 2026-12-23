@@ -9,7 +9,7 @@ import re
 from datetime import date
 
 from .. import datatypes
-from . import db_dates
+from . import db_dates, dialects
 from .repo import split_ident
 
 ADULT = 18
@@ -180,7 +180,7 @@ def count_sql(key, cols: dict, types: dict, backend: str, q, fq):
     None when this database cannot tell an age or a decision, so only the sample speaks. Returns (sql, params)."""
     columns = cols[key]
     birth, stored = birth_columns(columns, types), {c: (t or "").upper() for c, t in columns}
-    text_type = "CHAR" if backend in ("mysql", "mariadb") else "TEXT"
+    text_type = dialects.short_text(backend)
     today = date.today()
     cut = date(today.year - ADULT, today.month, 28 if (today.month, today.day) == (2, 29) else today.day)
     params: dict = {"cut": cut.isoformat() if backend == "sqlite" else cut}
@@ -224,7 +224,7 @@ def count_sql(key, cols: dict, types: dict, backend: str, q, fq):
             agreed = f"EXISTS (SELECT 1 FROM {fq(q, other['table'])} g WHERE g.{q(other['ref'])} = c.{q(other['own'])} AND {inner})"
     if not agreed and (own["refs"] or other):
         return None  # a record exists, but nothing here says what the parent answered
-    is_young, ok = " OR ".join(f"COALESCE({y}, 0=1)" for y in young), agreed or "0=1"
+    is_young, ok = " OR ".join(dialects.surely(backend, y) for y in young), agreed or "0=1"
     sql = (
         f"SELECT COUNT(*), COUNT(CASE WHEN {is_young} THEN 1 END), "
         f"COUNT(CASE WHEN ({is_young}) AND NOT ({ok}) THEN 1 END), "
