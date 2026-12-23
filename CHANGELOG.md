@@ -9,6 +9,8 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+## [Merged 2026-12-23] — Every column of a database is accounted for (branch `review/every-column`)
+
 ### Added
 - **Every column.** The Personal data tab lists every column of a database with a state and a reason: proven, likely, about a
   person with no known type, not personal, or not checked. A table we cannot place is asked about once, and the answer is used
