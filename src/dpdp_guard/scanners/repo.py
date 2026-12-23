@@ -1135,7 +1135,7 @@ PERSON_TABLE = re.compile(
     re.I,
 )
 CONSENT_FIELDS = {
-    "the person": re.compile(r"user|customer|principal|subject|person|member|patient|student|employee|account|profile|"
+    "the person": re.compile(r"user|customer|principal|subject|person|member|patient|student|employee|account|profile|learner|"
                              r"client|individual", re.I),
     "the purpose": re.compile(r"purpose", re.I),
     "the notice version": re.compile(r"notice|policy_?version|terms_?version|version", re.I),

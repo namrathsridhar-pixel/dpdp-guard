@@ -667,7 +667,14 @@ def history(
         for s in H["rows"]:
             at = datetime.fromtimestamp(s.get("created_at") or 0)
             s |= {"when": dashboard.ago(s.get("created_at"), now), "date": f"{at:%d %b %Y}", "clock": f"{at:%H:%M}"}
-    said = {"fix": "to fix", "check": "to check", "pass": "passed", "untested": "not checked", "na": "does not apply"}
+    said = {
+        "fix": "to fix",
+        "check": "to check",
+        "pass": "passed",
+        "found": "found, to confirm",
+        "untested": "not checked",
+        "na": "does not apply",
+    }
     words = {
         "gap_words": record.gap_words,
         "day": record.day,

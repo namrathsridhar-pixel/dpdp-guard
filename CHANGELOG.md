@@ -21,6 +21,8 @@ so the dates below are the dates the work landed, not release dates.
 - Three checks (rule pack 1.14.0): using a site is taken as consent, a term takes away a right, and an Aadhaar Virtual ID is
   stored (a UIDAI rule, not a DPDP one).
 - The data register keeps every earlier version of an entry and shows an import before it is saved.
+- History has a state of its own for a control that was found in the code: neither fixed nor open.
+- The demo's code after the fix really does what its routes say, and the closing demo keeps an answer changed on the way.
 
 ### Changed
 - Texts that promised too much are corrected: a clean check says what was looked at ("We found code that looks like a consent

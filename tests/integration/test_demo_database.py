@@ -78,6 +78,19 @@ def test_a_person_s_own_policy_answers_are_never_replaced(demo):
     assert storage.policy_get()["contacts"] == {"dpo_name": "Our own answer"} and not storage.register_rows("default")
 
 
+def test_an_answer_changed_during_the_demo_stays_and_the_register_follows_the_demo(demo):
+    """The client demo corrects one policy answer and ends with the well-protected company: no left-over gap there."""
+    from dpdp_guard import scenarios
+
+    storage = demo[1]
+    demo_db.prepare("negative", "asha")
+    storage.policy_save("contacts", {**storage.policy_get()["contacts"], "response_days": 30}, "asha")
+    assert demo_db.prepare("positive", "asha")["records"] is True
+    assert storage.policy_get()["contacts"]["response_days"] == 30
+    kinds = {r["category"] for r in storage.register_rows("default")}
+    assert kinds == {r["category"] for r in scenarios.register_rows("positive")}
+
+
 def test_a_server_that_will_not_start_falls_back_to_the_file(demo, monkeypatch, tmp_path):
     client, _ = demo
     monkeypatch.setattr(demo_db, "tools", lambda: tmp_path)

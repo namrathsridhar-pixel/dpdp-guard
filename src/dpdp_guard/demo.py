@@ -330,71 +330,176 @@ def register(full_name: str, employee_code: str, email: str, mobile_no: str):
 def withdraw_consent(official_id: int, purpose: str):
     return {"withdrawn": purpose}
 '''
-APP_V3 = '''# Academy learner portal API (fictional demo). Version 3: masked logs, rights, grievances, erasure.
+APP_V3 = """# Academy learner portal API (fictional demo). Version 3: masked logs, rights, grievances, erasure.
 import logging
 import os
+from datetime import datetime, timedelta
 
-import bcrypt
-from fastapi import FastAPI
+from apscheduler.schedulers.background import BackgroundScheduler
+from fastapi import Depends, FastAPI
+from sqlalchemy.orm import Session
+
+from accounts import get_current_user, get_session, new_session
+from models import AuditEntry, ConsentRecord, Grievance, Learner, Nominee
 
 app = FastAPI()
 log = logging.getLogger("portal")
-audit_log = logging.getLogger("audit_log")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 LOG_RETENTION_DAYS = 365  # log_retention: Rule 6(1)(e), one year
 
 
-def mask(value: str) -> str:
-    return "*" * max(0, len(value) - 4) + value[-4:]
-
-
-class ConsentRecord:
-    """Consent per learner and purpose, with the notice version shown and the time of each decision."""
-    fields = ("official_id", "purpose", "notice_version", "decision", "recorded_at", "withdrawn_at")
-
-
 @app.post("/learners")
-def register(full_name: str, employee_code: str, email: str, mobile_no: str):
-    log.info("Registering learner %s", mask(employee_code))
-    audit_log.info("learner.registered")
-    bcrypt.hashpw(employee_code.encode(), bcrypt.gensalt())
+def register(full_name: str, email: str, notice_version: str, session: Session = Depends(get_session)):
+    learner = Learner(full_name=full_name, email=email, last_active_at=datetime.utcnow())
+    session.add(learner)
+    session.flush()
+    session.add(
+        ConsentRecord(
+            learner_id=learner.id,
+            purpose="course updates",
+            notice_version=notice_version,
+            given_at=datetime.utcnow(),
+        )
+    )
+    session.commit()
+    log.info("Learner %s registered", learner.id)
     return {"ok": True}
 
 
 @app.post("/consent/withdraw")
-def withdraw_consent(official_id: int, purpose: str):
+def withdraw_consent(purpose: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
+    record = session.query(ConsentRecord).filter_by(learner_id=current_user.id, purpose=purpose).first()
+    record.withdrawn_at = datetime.utcnow()
+    session.commit()
     return {"withdrawn": purpose}
 
 
 @app.get("/me/data")
-def data_summary(official_id: int):
-    return {"summary": "the personal data we hold and how it is used"}
+def data_summary(session: Session = Depends(get_session), current_user=Depends(get_current_user)):
+    learner = session.query(Learner).filter_by(id=current_user.id).first()
+    write_audit(session, current_user.id, "viewed own data")
+    return {"full_name": learner.full_name, "email": learner.email}
 
 
 @app.patch("/me")
-def update_profile(official_id: int):
+def update_profile(full_name: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
+    learner = session.query(Learner).filter_by(id=current_user.id).first()
+    learner.full_name = full_name
+    session.commit()
     return {"updated": True}
 
 
 @app.delete("/me")
-def delete_account(official_id: int):
-    purge_learner(official_id)
+def delete_account(session: Session = Depends(get_session), current_user=Depends(get_current_user)):
+    session.query(ConsentRecord).filter_by(learner_id=current_user.id).delete()
+    session.query(Learner).filter_by(id=current_user.id).delete()
+    session.commit()
     return {"erased": True}
 
 
 @app.post("/grievance")
-def grievance(official_id: int, text: str):
-    return {"ticket": "received"}
+def grievance(text: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
+    ticket = Grievance(learner_id=current_user.id, text=text, answer_by=datetime.utcnow() + timedelta(days=30))
+    session.add(ticket)
+    session.commit()
+    return {"ticket": ticket.id}
 
 
 @app.post("/me/nominee")
-def nomination(official_id: int, nominee_name: str):
+def nomination(nominee_name: str, session: Session = Depends(get_session), current_user=Depends(get_current_user)):
+    session.add(Nominee(learner_id=current_user.id, nominee_name=nominee_name))
+    session.commit()
     return {"nominated": True}
 
 
-def purge_learner(official_id: int):
-    """Erase a learner's data when the purpose is served (s.8(7))."""
-    return f"DELETE FROM learners WHERE id = {int(official_id)}"
+def write_audit(session: Session, learner_id: int, action: str):
+    session.add(AuditEntry(learner_id=learner_id, action=action, at=datetime.utcnow()))
+    session.commit()
+
+
+def erase_inactive_learners():
+    session = new_session()
+    session.query(Learner).filter(Learner.last_active_at < datetime.utcnow() - timedelta(days=1095)).delete()
+    session.commit()
+
+
+scheduler = BackgroundScheduler()
+scheduler.add_job(erase_inactive_learners, "interval", days=1)
+scheduler.start()
+"""
+MODELS_V3 = """# Academy learner portal: the tables (fictional demo).
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import declarative_base
+
+Base = declarative_base()
+
+
+class Learner(Base):
+    __tablename__ = "learners"
+    id = Column(Integer, primary_key=True)
+    full_name = Column(String)
+    email = Column(String)
+    last_active_at = Column(DateTime)
+
+
+class ConsentRecord(Base):
+    __tablename__ = "consent_records"
+    id = Column(Integer, primary_key=True)
+    learner_id = Column(Integer, ForeignKey("learners.id"))
+    purpose = Column(String)
+    notice_version = Column(String)
+    given_at = Column(DateTime)
+    withdrawn_at = Column(DateTime)
+
+
+class AuditEntry(Base):
+    __tablename__ = "audit_entries"
+    id = Column(Integer, primary_key=True)
+    learner_id = Column(Integer)
+    action = Column(String)
+    at = Column(DateTime)
+
+
+class Grievance(Base):
+    __tablename__ = "grievances"
+    id = Column(Integer, primary_key=True)
+    learner_id = Column(Integer)
+    text = Column(String)
+    answer_by = Column(DateTime)
+
+
+class Nominee(Base):
+    __tablename__ = "nominees"
+    id = Column(Integer, primary_key=True)
+    learner_id = Column(Integer)
+    nominee_name = Column(String)
+"""
+ACCOUNTS_V3 = '''# Academy learner portal: sign-in and database sessions (fictional demo).
+import os
+
+from fastapi import HTTPException, Request
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from models import Learner
+
+new_session = sessionmaker(create_engine(os.environ["DATABASE_URL"]))
+
+
+def get_session():
+    session = new_session()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+def get_current_user(request: Request):
+    """The learner of this browser session; nobody else's data can be asked for."""
+    learner = new_session().get(Learner, request.session.get("learner_id"))
+    if learner is None:
+        raise HTTPException(401)
+    return learner
 '''
 PKG = {
     1: '{"name": "academy-portal", "dependencies": {"react": "18.3.1", "react-ga": "3.3.1", "@segment/analytics-next": "1.70.0"}}',
@@ -409,9 +514,13 @@ def write_repo(path: Path, version: int) -> Path:
         shutil.rmtree(path)
     (path / "app").mkdir(parents=True)
     (path / "app" / "main.py").write_text({1: APP_V1, 2: APP_V2, 3: APP_V3}[version], encoding="utf-8")
+    if version == 3:
+        (path / "app" / "models.py").write_text(MODELS_V3, encoding="utf-8")
+        (path / "app" / "accounts.py").write_text(ACCOUNTS_V3, encoding="utf-8")
     (path / "package.json").write_text(PKG[version] + "\n", encoding="utf-8")
     (path / "requirements.txt").write_text(
-        "fastapi==0.115.0\n" + ("" if version == 1 else "bcrypt==4.2.0\n"), encoding="utf-8"
+        "fastapi==0.115.0\n" + {1: "", 2: "bcrypt==4.2.0\n", 3: "sqlalchemy==2.0.36\napscheduler==3.10.4\n"}[version],
+        encoding="utf-8",
     )
     (path / "README.md").write_text(f"# Academy learner portal (fictional demo, version {version})\n", encoding="utf-8")
     return path

@@ -396,3 +396,23 @@ def test_the_report_asks_for_a_confirmation():
     )
     assert "Checked by us: this control works" in i["fix"] and "r.py" in i["say"]
     assert "Checked by us: this control works" in points.DISMISS_REASONS
+
+
+def test_history_says_found_never_fixed():
+    """A gap that ends because its control was found in the code is not "fixed", and does not stay open either."""
+    from dpdp_guard import record
+
+    gap = scan({}, base={"app.py": APP})
+    found = scan(dict(WORKING[4][2]), base={"app.py": APP})
+    entries = [
+        record.entry(r) | {"id": n, "at": at, "target": "t"} for n, at, r in (("a", 1e9, gap), ("b", 1.1e9, found))
+    ]
+    rid = "CODE-DPR-002"
+    assert [e["results"][rid]["s"] for e in entries] == ["check", "found"]
+    g = next(g for g in record.gaps(entries) if g["rule_id"] == rid)
+    assert g["status"] == "found" and record.STATUS["found"] == "Control found, please confirm"
+    after = record.changes(entries)["b"]
+    assert after["now_found"] == [rid] and rid not in after["fixed"] and after["found"] == 1
+    assert record.totals([g])["fixed"] == 0 and record.totals([g])["open"] == 0
+    again = record.gaps([*entries, entries[0] | {"id": "c", "at": 1.2e9}])
+    assert not any(x["times"] for x in again if x["rule_id"] == rid)  # not "came back after a fix"
