@@ -35,6 +35,7 @@ from . import (
     linkage,
     rowlocators,
     sampling,
+    structure,
     value_links,
 )
 from .db_consent import links as consent_links
@@ -1603,6 +1604,9 @@ def scan_database(
     # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
     # the table is about people, and the rest of the time the table's question covers them (feat/more-checks, stage A)
     state_of = {(x["table"], x["column"]): x for x in accounted["columns"]}
+    type_of = {(".".join(filter(None, k)), c): ty for k, cl in every.items() for c, ty in cl}
+    for x in accounted["columns"]:
+        x["data_type"] = structure.plain_type(type_of.get((x["table"], x["column"]), ""))
     for tb in inv_tables:
         kept = []
         for col in tb["columns"]:
@@ -1843,6 +1847,7 @@ def scan_database(
             "unknown": accounted["unknown"],
             "questions": accounted["questions"],
             "totals": accounted["totals"],
+            "structure": structure.describe(known[2], declared_links, matched, keys, accounted["tables"]),
             **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),
         },
         "stats": {

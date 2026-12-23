@@ -10,6 +10,9 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- The Data map shows the structure of a database: a picture of how the tables lead to a person, and for each table its
+  primary key, the data type of every column in plain words, what a column points at, and which tables use it. An arrow
+  that is not a key in the database is dashed. The column list (CSV) has the same three facts.
 - 14 checks that only ask a person (rule pack 1.15.0). Code: a record opened by its number, exports without a log, a message
   sent before consent is saved, private details in message templates, queues without encryption, data regions outside
   India, error reports from the browser, and data that needs extra care. Database and forms: data that needs extra care.
