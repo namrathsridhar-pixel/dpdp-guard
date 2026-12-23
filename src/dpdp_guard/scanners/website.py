@@ -1765,7 +1765,7 @@ def persistable(obs: dict) -> dict:
 
 
 def scan_website(url: str, progress=lambda m: None, settings: dict | None = None, picture=None) -> dict:
-    """Collect observations, evaluate the 28 rules, and return engine signals plus the V1 website section.
+    """Collect observations, evaluate the website rules, and return engine signals plus the V1 website section.
 
     picture: optional callback that receives {key, page, jpeg} for a few public pages. They are never in the result."""
     from playwright.sync_api import sync_playwright

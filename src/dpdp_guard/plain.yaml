@@ -323,6 +323,26 @@ rules:
     fix: Remove it from pages with forms, or load it only after consent with every field hidden.
     steps: [Ask who added the service named above, Check in its settings whether form fields are hidden, Check that it waits for consent]
     shows: [form, home]
+  WEB-CON-009:
+    pick: "Using the site is not taken as consent"
+    good: No sentence that takes a visit as consent was found on the pages of this site
+    check: Whether using the site is taken as consent
+    gap: The site seems to take a visit as consent
+    say: A sentence on this site says that people agree to the use of their data just by using it.
+    why: Consent must be a clear action of its own, such as ticking a box. A visit is not one.
+    fix: Remove the sentence, and ask for consent with an unticked box for one stated purpose.
+    steps: [Open the page named above and search for "by using" or "by visiting", Read what people would agree to, Ask your lawyer if you are not sure]
+    shows: [home]
+  WEB-CON-010:
+    pick: "No term takes away a right"
+    good: No term that takes away a right was found on the pages of this site
+    check: Whether a term takes away people's rights
+    gap: A term seems to take away people's rights
+    say: A sentence on this site seems to make people give up a right, such as complaining or taking back consent.
+    why: The law gives such a term no effect, and people may believe it and never use their right.
+    fix: Remove the term.
+    steps: [Open the page named above and search for "waive" or "agree not to", Read which right it means, Ask your lawyer if you are not sure]
+    shows: [home]
   WEB-SEC-001:
     pick: "Pages and forms use a secure connection"
     maybe:
@@ -491,6 +511,14 @@ rules:
     say: The columns below hold numbers that anyone with access to the database can read.
     why: One leaked copy of this table is enough to misuse people's identity or money.
     fix: Encrypt or mask the column, or replace the numbers with tokens and keep the originals in a vault.
+  DB-UID-001:
+    pick: "No Aadhaar Virtual ID is stored"
+    good: No column holds an Aadhaar Virtual ID
+    check: Whether an Aadhaar Virtual ID is stored
+    gap: An Aadhaar Virtual ID seems to be stored
+    say: A column is named like a Virtual ID, and its values have the right length.
+    why: "UIDAI does not allow anyone to store it (Aadhaar Authentication Regulations 2021, regulation 4A(4)). This is UIDAI's rule, not the DPDP Act's."
+    fix: Use a Virtual ID once and do not keep it. Delete the stored ones and keep the reference that UIDAI returns.
   DB-SEC-002:
     pick: "Passwords, biometrics and other sensitive columns are protected"
     good: "Sensitive columns are named as protected, or showed no readable value in our sample"

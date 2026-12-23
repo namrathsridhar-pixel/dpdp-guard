@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.13.0
+version: 1.14.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -445,6 +445,26 @@ rules:
     ref: [s.6(1), s.8(2)]
     rationale: Session-recording services can capture mouse movement and what people type, even before a form is sent. The scanner never types into forms, so it reports the service for a person to check its masking settings and consent.
     remediation: Remove session recording from pages with personal-data forms, or load it only after consent with every input field masked in the service's settings.
+  - id: WEB-CON-009
+    target: website
+    title: Using the site is taken as consent
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C1]
+    ref: [s.6(1)]
+    rationale: Consent needs a clear affirmative action (s.6(1)). A sentence such as "by using this website you consent" takes a visit as that action. The words can also stand in a quotation, so a person must read them.
+    remediation: Remove the sentence. Ask for consent with its own unticked box or button, for one stated purpose.
+  - id: WEB-CON-010
+    target: website
+    title: A term seems to take away a right under the Act
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [C8]
+    ref: [s.6(2)]
+    rationale: Any part of a consent that infringes the Act is invalid to that extent (s.6(2)). The Act's own illustration is a person who waives the right to complain to the Board. A person must read the term.
+    remediation: Remove the term. Nobody can give up the right to withdraw consent, to use their rights or to complain to the Data Protection Board.
   - id: WEB-NOT-013
     target: website
     title: The notice is available on every page that collects personal data
@@ -513,6 +533,16 @@ rules:
     ref: [s.8(5), Rule 6(1)(a), Rule 6(1)(b)]
     rationale: Test, staging and development copies are open to more people and rarely have the same access controls. Checked only for sources marked as non-production.
     remediation: Mask or generate the data when a copy is made; never load a production backup unmasked into a test database.
+  - id: DB-UID-001
+    target: database
+    title: An Aadhaar Virtual ID seems to be stored
+    severity: MAJOR
+    confidence: Possible
+    mapping: supporting
+    obligations: [S1]
+    ref: [s.8(5), Rule 6(1)(a)]
+    rationale: This rule is UIDAI's, not the DPDP Act's. "No entity shall store Virtual ID in its system" - Aadhaar (Authentication and Offline Verification) Regulations 2021, regulation 4A(4). A 16-digit number can also be something else, so a person must check what the column holds.
+    remediation: Use the Virtual ID only for the one authentication and do not store it. Delete the stored ones, and keep the reference UIDAI returns.
   - id: DB-RET-001
     target: database
     title: Personal data table without a timestamp for retention

@@ -361,6 +361,21 @@
    "title": "Where code stores personal data",
    "review_hint": "Each store needs a retention period and an erasure path.",
    "review_reason": "The code stores personal data here; its purpose and retention period are not in the code."
+  },
+  "WEB-CON-009": {
+   "title": "A visit is taken as consent",
+   "review_hint": "Read the sentence on the page. Does it make people agree to the use of their data only by using the site?",
+   "review_reason": "The words were found on a page; whether they really stand for consent needs a person to read them."
+  },
+  "WEB-CON-010": {
+   "title": "A term seems to take away a right",
+   "review_hint": "Read the sentence on the page. Which right would people give up?",
+   "review_reason": "The words were found on a page; what the term means needs a person to read it."
+  },
+  "DB-UID-001": {
+   "title": "An Aadhaar Virtual ID seems to be stored",
+   "review_hint": "Ask the table's owner what the column holds. UIDAI does not allow anyone to store a Virtual ID.",
+   "review_reason": "The column name and the length fit a Virtual ID, but a 16-digit number can be something else."
   }
  },
  "manual_review": {

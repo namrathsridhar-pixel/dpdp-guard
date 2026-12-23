@@ -35,6 +35,7 @@ DISMISS_REASONS = (
     "Incorrect detector match",
     "Verified equivalent control",
     "Outside this processing activity",
+    "Checked by us: this control works",
 )
 PTS = {"BLOCKER": 10, "CRITICAL": 10, "MAJOR": 6, "MINOR": 3}
 SEV_ORDER = [*PTS, "INFO"]
@@ -237,6 +238,8 @@ def _technical(report):
             item["how"], item["unproven"] = "Could not confirm", True
         elif check.get("weak"):
             item["weak"] = check["weak"]
+            if check.get("found"):
+                item["how"], item["found"] = "Found in the code: please confirm that it works", True
         yield item
 
 

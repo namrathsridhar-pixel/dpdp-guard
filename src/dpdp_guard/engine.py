@@ -123,6 +123,8 @@ def _checks(results, rules, findings, muted):
         if outcome == "Needs Review" and rule["target"] != "website" and matches:
             if all(f["evidence"].get("weak") for f in matches):  # a name or a keyword: a sign, not the control itself
                 checks[rid]["weak"] = next((f["evidence"].get("reason") for f in matches), "") or True
+                if all(f["evidence"].get("found") for f in matches):  # it is there; whether it works is for a person
+                    checks[rid]["found"] = True
     return checks
 
 

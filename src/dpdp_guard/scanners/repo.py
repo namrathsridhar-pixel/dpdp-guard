@@ -21,7 +21,6 @@ from ..masking import mask_text, mask_value
 from ..points import digest
 from ..validators import in_code_line
 from . import syntax
-from .syntax import CONSENT_WORD
 
 SRC_EXT = {
     ".py",
@@ -401,6 +400,7 @@ def _prep_identifiers(text: str) -> str:
 # the Aadhaar checksum, so it needs a word nearby; a 10-digit number needs a phone word.
 _AADHAAR_WORD = re.compile(r"aadhaa?r|adhaar|aadhar|\buid\b|uid_|_uid\b|uidai|आधार", re.I)
 _PHONE_WORD = re.compile(r"phone|mobile|\bmob\b|mob_|cell|contact|whatsapp|\btel\b|msisdn|\bph\b", re.I)
+_LANDLINE = re.compile(r"(?<![\d+])\+91[ -]?[1-9]\d{4}[ -]?\d{5}(?!\d)")  # valid, but not in the mobile ranges
 _ORG_CONTACT = re.compile(
     r"support|helpline|help_line|help_desk|helpdesk|customer_?care|\bcare\b|toll_?free|hotline|reception|enquir|"
     r"sales|contact_?us|call_?cent|head_?office|\bhq\b|\boffice\b|company_(phone|mobile|tel)",
@@ -529,7 +529,7 @@ _MONGOOSE_MODEL = re.compile(r"model\(\s*['\"](\w+)['\"]\s*,\s*(\w+)")
 _WRITES = (
     re.compile(r"\b(\w+)\.objects\.(?:create|get_or_create|update_or_create|bulk_create)\b"),
     re.compile(r"\bprisma\.(\w+)\.(?:create|createMany|upsert|update)\b"),
-    re.compile(r"(?:INSERT\s+INTO|UPDATE)\s+[`\"\[]?(\w+)", re.I),
+    re.compile(r"(?:INSERT\s+INTO|UPDATE)\s+[`\"\[]?(\w+)(?=[`\"\]]?\s*(?:\(|SET\b))", re.I),
     re.compile(r"\b(?:session|db\.session)\.add\(\s*(\w+)\s*\("),
     re.compile(r"\b(\w+?)(?:Repository|Repo)\.(?:save|saveAll|insert)\s*\("),
     re.compile(r"\bgetRepository\(\s*(\w+)\s*\)\.(?:save|insert)\b"),
@@ -601,7 +601,8 @@ def _file_proof_facts(text: str, path: str) -> dict:
                 {"name": name, "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
             )
     writes = []  # an INSERT in a .sql file is setup or seed data, not the application writing records
-    for rx in _WRITES if not path.endswith(".sql") else ():
+    seed = path.endswith(".sql") or re.search(r"(^|/)(migrations?|seeds?|fixtures?|alembic)/", path)
+    for rx in _WRITES if not seed else ():
         for m in rx.finditer(text):
             writes.append([m.group(1), text.count("\n", 0, m.start()) + 1])
     if ".save(" in text:
@@ -1143,23 +1144,28 @@ CONSENT_FIELDS = {
     "the withdrawal": re.compile(r"withdraw|revoke|status|state|active|valid_?until", re.I),
 }  # fmt: skip
 ROUTE_NEEDS = {  # rule -> (what the handler must do, the facts it needs)
-    "CODE-CON-002": ("changes the signed-in person's consent record", ("person", "writes", "consent")),
+    "CODE-CON-002": ("changes the signed-in person's consent record", ("person", "writes", "consent", "withdraws")),
     "CODE-DPR-001": ("reads the signed-in person's own data", ("person", "reads")),
     "CODE-DPR-002": ("changes or erases the signed-in person's data", ("person", "writes")),
-    "CODE-DPR-003": ("stores the complaint", ("writes",)),
-    "CODE-DPR-004": ("records a nominee for the signed-in person", ("person", "writes")),
+    "CODE-DPR-003": ("stores the complaint", ("writes", "complaint")),
+    "CODE-DPR-004": ("records a nominee for the signed-in person", ("person", "writes", "nominee")),
 }
 _FACT_SAYS = {
     "person": "does not use the signed-in person",
     "writes": "does not change any record",
     "reads": "does not read any data",
     "consent": "does not touch consent",
+    "withdraws": "switches consent on, or never changes it",
+    "complaint": "does not name a complaint in what it stores",
+    "nominee": "does not name a nominee in what it stores",
 }
 
 
 def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
-    """{rule: (proof sentence or None, (missing-part sentence, file, line) or None)} from the facts of every file.
-    A proof is structure that does the job, read in code; a name or a keyword is never one (stage A1 follow-up)."""
+    """{rule: (found, partial)} from the facts of every file; each is (sentence, file, line) or None.
+
+    found: the parts of the control are in the code. That is never a pass: reading code shows that a control exists, not
+    that it works, so a person opens the place and confirms. partial: something is missing, and the sentence says what."""
     from .. import rulepack
 
     out: dict = {}
@@ -1186,8 +1192,12 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
         where = f"{x['file']}:{x['line']}"
         if not missing and at:
             out["CODE-CON-001"] = (
-                f"A consent table {x['name']} ({where}) stores the person, purpose, notice version, time and "
-                f"withdrawal, and is written at {at[0]}.",
+                (
+                    f"A consent table {x['name']} ({where}) has fields for the person, purpose, notice version, time and "
+                    f"withdrawal, and the code writes to it at {at[0]}.",
+                    x["file"],
+                    x["line"],
+                ),
                 None,
             )
             break
@@ -1217,11 +1227,10 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             if not rx.search(text):
                 continue
             where = f"{r['file']}:{r['line'] or h.get('line', '')}"
-            lacks = [
-                _FACT_SAYS[k] for k in needs if not (h.get(k) or (k == "consent" and CONSENT_WORD.search(r["path"])))
-            ]
+            lacks = [_FACT_SAYS[k] for k in needs if not h.get(k)]
             if h and not h.get("stub") and not lacks:
-                out[rule] = (f"The route {r['method']} {r['path']} ({where}) {what}.", None)
+                said = f"The route {r['method']} {r['path']} ({where}) looks like it {what}."
+                out[rule] = ((said, r["file"], r["line"] or h.get("line")), None)
                 break
             why = (
                 "its handler could not be found"
@@ -1247,10 +1256,8 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             where = f"{f['file']}:{f['line']}"
             personal = person_table(d["target"])
             if personal and d["aged"] and runs:
-                out["CODE-RET-001"] = (
-                    f"{f['name']} ({where}) deletes rows of {d['target']} older than a set age, and runs on a schedule.",
-                    None,
-                )
+                said = f"{f['name']} ({where}) deletes old rows of {d['target']}, and a schedule names it."
+                out["CODE-RET-001"] = ((said, f["file"], f["line"]), None)
                 break
             lacks = [
                 s
@@ -1270,6 +1277,8 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
 
     # Encryption: every sensitive type found is encrypted, tokenised or masked (a password: hashed for passwords)
     covered: dict = {}
+    names = rulepack.load()["pii"]["categories"]
+    label = lambda c: (names.get(c) or {}).get("label") or c.replace("_", " ").lower()
     for p in pf["protections"]:
         if p["callee"].split(".")[-1].lower() in noops:
             continue  # a helper named encrypt that returns its input unchanged protects nothing
@@ -1287,19 +1296,19 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
         done = {c: covered[c] for c in sorted(sensitive) if c in covered}
         left = sorted(c for c in sensitive if c not in covered)
         if not left:
-            out["CODE-SEC-005"] = (
-                "Every sensitive type found is encrypted or masked: "
-                + "; ".join(f"{c} at {w}" for c, w in done.items())
-                + ".",
-                None,
+            first = next(iter(done.values())).split(" ")[0]
+            file, _, line = first.rpartition(":")
+            said = "Encryption is called on every sensitive type found: " + "; ".join(
+                f"{label(c)} at {w}" for c, w in done.items()
             )
+            out["CODE-SEC-005"] = ((said + ".", file or None, int(line) if line.isdigit() else None), None)
         elif done:
             first = next(iter(done.values())).split(" ")[0]
             file, _, line = first.rpartition(":")
             out["CODE-SEC-005"] = (
                 None,
                 (
-                    f"Encryption or masking is applied to {', '.join(done)}, but not to {', '.join(left)}.",
+                    f"Encryption or masking is applied to {', '.join(map(label, done))}, but not to {', '.join(map(label, left))}.",
                     file or None,
                     int(line) if line.isdigit() else None,
                 ),
@@ -1311,29 +1320,25 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             a for a in f.get("audit", ()) if re.split(r"[.\s]", a)[-1].lower() not in noops and a.lower() not in noops
         ]
         if calls and f.get("pii") and not f.get("noop"):
-            out["CODE-SEC-006"] = (
-                f"An audit record is written at {f['file']}:{f['line']} ({calls[0]}) in {f['name']}, which handles "
-                f"personal data ({', '.join(f['pii'][:3])}).",
-                None,
+            said = (
+                f"An audit record is written ({calls[0]}) in {f['name']} at {f['file']}:{f['line']}, which handles "
+                f"personal data ({', '.join(map(label, f['pii'][:3]))})."
             )
+            out["CODE-SEC-006"] = ((said, f["file"], f["line"]), None)
             break
     else:
         for name in pf["audit_reg"] + [x["name"] for x in schemas if x.get("history")]:
             if person_table(name):
-                out["CODE-SEC-006"] = (
-                    f"Every change to {name}, a table about people, is kept in an audit history.",
-                    None,
-                )
+                at = next((x for x in schemas if x["name"] == name), {})
+                said = f"{name}, a table about people, is registered for an audit history."
+                out["CODE-SEC-006"] = ((said, at.get("file"), at.get("line")), None)
                 break
 
     # Age gate: the age is checked against 18, and the same code asks for a parent's or guardian's consent
     for f in pf["functions"]:
         if f.get("age") and f.get("parent"):
-            out["CODE-CHD-001"] = (
-                f"{f['name']} ({f['file']}:{f['line']}) checks the age against 18 and asks for a parent's or "
-                "guardian's consent.",
-                None,
-            )
+            said = f"{f['name']} ({f['file']}:{f['line']}) compares an age with 18 and names a parent's or guardian's consent."
+            out["CODE-CHD-001"] = ((said, f["file"], f["line"]), None)
             break
         if f.get("age") and "CODE-CHD-001" not in out:
             out["CODE-CHD-001"] = (
@@ -1618,8 +1623,16 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             listed += [k for k, matches in own_patterns.items() if any(matches(t) for t in texts)]
         for cat in listed if not sample else ():
             values.setdefault(cat, []).append(f"{rel}:{i}")
+        around = prepped + " " + header
+        if not any(cat == "PHONE" for cat, _ in reported) and _PHONE_WORD.search(around):
+            reported = [*reported, *(("LANDLINE", m.group()) for m in _LANDLINE.finditer(prepped))]
         for cat, val in reported:
-            doubt = _identifier_doubt(cat, val, prepped, prepped + " " + header)
+            doubt = _identifier_doubt("PHONE" if cat == "LANDLINE" else cat, val, prepped, around)
+            if cat == "LANDLINE" and doubt != "skip":
+                cat, doubt = (
+                    "PHONE",
+                    "A +91 number next to a word for a phone. It is not a mobile number: check whose it is.",
+                )
             if doubt == "skip":
                 continue
             add(
@@ -2006,7 +2019,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     def place(h):
         return f"{h['file']}:{h['line']}"
 
-    def warn(rule, h, reason, weak=False):
+    def warn(rule, h, reason, weak=False, seen=False):
         add(
             rule,
             {
@@ -2015,13 +2028,14 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 "snippet": reason,
                 "reason": reason,
                 **({"weak": True} if weak else {}),
+                **({"found": True} if seen else {}),  # all parts are there: a person confirms that it works
             },
         )
 
     def absent(rule, flag, condition=True, msg=""):
-        """A control passes only on proof in the code (see _control_proofs) or a value read (logs kept a year or
-        more). A setting that switches it off is a warning sign; a word or a partial proof is a weak sign (Needs
-        Review, never Passed), with what is missing; nothing at all is the usual gap."""
+        """A control found in the code is Needs Review with "found": a person confirms that it works. Only a value that
+        was read can pass (logs kept a year or more). A setting that switches it off is a warning sign; a word or a part
+        of a control is a weak sign, with what is missing; nothing at all is the usual gap."""
         if not condition:
             skipped.add(rule)
             return
@@ -2031,9 +2045,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             warn(rule, h, f"{CONTROL_OFF[flag]} at {place(h)}.")
         if offs:
             return
-        proof, partial = proven.get(rule, (None, None))
-        if proof:
-            passes[rule] = proof
+        whole, partial = proven.get(rule, (None, None))
+        if whole:
+            warn(rule, {"file": whole[1], "line": whole[2]}, whole[0], weak=True, seen=True)
             return
         if partial:
             warn(rule, {"file": partial[1], "line": partial[2]}, partial[0], weak=True)
@@ -2104,9 +2118,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         if not api:
             skipped.add(rule)
             continue
-        proof, partial = proven.get(rule, (None, None))
-        if proof:
-            passes[rule] = proof
+        whole, partial = proven.get(rule, (None, None))
+        if whole:
+            warn(rule, {"file": whole[1], "line": whole[2]}, whole[0], weak=True, seen=True)
             continue
         n = next((n for n, c in enumerate(route_ctx) if rx.search(c)), None)
         if partial:

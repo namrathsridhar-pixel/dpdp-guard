@@ -15,6 +15,12 @@ so the dates below are the dates the work landed, not release dates.
 - "Could not confirm": what a scan could not read or follow is named and never passes. A mere sign, such as a field name, is
   shown as "Not proven yet".
 - The access token for a private repository is back under the repository link.
+- "Found in the code, please confirm": consent records, rights routes, erasure jobs, encryption, audit records and age checks
+  that the code scan can point to, with file and line. Reading code shows that a control exists, not that it works, so it is
+  never "Passed"; a person looks once and records the answer.
+- Three checks (rule pack 1.14.0): using a site is taken as consent, a term takes away a right, and an Aadhaar Virtual ID is
+  stored (a UIDAI rule, not a DPDP one).
+- The data register keeps every earlier version of an entry and shows an import before it is saved.
 
 ### Changed
 - Texts that promised too much are corrected: a clean check says what was looked at ("We found code that looks like a consent
@@ -26,6 +32,10 @@ so the dates below are the dates the work landed, not release dates.
 - A finding agreed to be wrong stops counting. It is no longer shown as passed.
 
 ### Fixed
+- Code, website, database, register and policy checks no longer pass on a word, a name, a part of the data or a bare "Yes".
+  What changed for each: `docs/changes/`.
+- The accuracy figures count a planted problem that "passed" as a false pass too, not only as missed. One such case (a landline
+  number in code) was found this way and is now asked about.
 - Setting "no privacy notice" aside no longer hides what the notice should say.
 - The Consent Manager duty applies from 13 May 2027. Law references for logs with personal data and for retention are corrected,
   erasure advice keeps the one-year minimum, and children's checks name the Fourth Schedule exemptions.

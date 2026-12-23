@@ -101,6 +101,13 @@ def classify(row):
     return "TN" if g == e or (g in ("Needs Review", "Not Tested")) else "FALSE_PASS"
 
 
+def wrongly_passed(row):
+    """True when a problem was called fine. A planted problem that passed is missed (FN) and a false pass as well: until
+    22 December 2026 only the first was counted."""
+    fine = row["got"] in ("Passed", "Not Applicable")
+    return classify(row) == "FALSE_PASS" or (row["label"] == "positive" and fine)
+
+
 def metrics(rows):
     c = defaultdict(int)
     for r in rows:
@@ -116,7 +123,7 @@ def metrics(rows):
         "FP": fp,
         "FN": fn,
         "TN": tn,
-        "false_pass": c["FALSE_PASS"],
+        "false_pass": sum(wrongly_passed(r) for r in rows),
         "precision": prec,
         "recall": rec,
         "f1": f1,
@@ -149,7 +156,7 @@ def summary(rows):
         for r in rows:
             groups[r[key]].append(r)
         out[key] = {k: metrics(v) for k, v in sorted(groups.items())}
-    out["errors"] = [r for r in rows if classify(r) in ("FP", "FN", "FALSE_PASS") or r["leaks"]]
+    out["errors"] = [r for r in rows if classify(r) in ("FP", "FN", "FALSE_PASS") or wrongly_passed(r) or r["leaks"]]
     return out
 
 

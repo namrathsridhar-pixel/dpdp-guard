@@ -61,6 +61,8 @@ WEB_RULES = [
     "WEB-CON-008",
     "WEB-NOT-013",
     "WEB-NOT-014",
+    "WEB-CON-009",
+    "WEB-CON-010",
 ]
 EXCERPT = 160
 
@@ -94,17 +96,12 @@ def validate(inst: dict) -> dict:
     return inst
 
 
-# Checks of this scanner that the rule pack does not have yet; they run as soon as it does.
-PENDING_RULES = ("WEB-CON-009", "WEB-CON-010")
-
-
 class _Eval:
     def __init__(self, obs: dict):
         self.obs, self.c = obs, _cfg()
         self.version = rulepack.load()["version"]
         self.owner = urlsplit(obs.get("start", {}).get("url", "")).hostname or ""
-        known = rulepack.load()["rules"]
-        self.out: dict[str, list] = {r: [] for r in (*WEB_RULES, *(p for p in PENDING_RULES if p in known))}
+        self.out: dict[str, list] = {r: [] for r in WEB_RULES}
 
     def add(
         self,
@@ -431,8 +428,6 @@ class _Eval:
 
     def terms(self, rid, look, exp, found):
         """A sentence on any page that was read. Always for a person to judge: the words can stand in a quotation."""
-        if rid not in self.out:
-            return
         read = [(p["url"], p.get("text") or "") for p in self.pages()]
         read += [(n["url"], n["text"]) for n in self.notices()]
         hits = {url: s for url, text in reversed(read) if (s := look(text))}

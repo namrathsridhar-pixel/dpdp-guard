@@ -21,7 +21,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from .. import datatypes, gazetteer, protection, rulepack
+from .. import datatypes, gazetteer, protection
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
 from . import db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
@@ -279,7 +279,6 @@ def is_not_personal(category: str, raw: str, text: str, start: int, end: int) ->
     return category == "AADHAAR" and text[end : end + 1] == ":" and bool(_ARN.search(text[max(0, start - 100) : start]))
 
 
-PENDING_RULES = {"DB-UID-001"}  # its signals are dropped until the rule pack has the rule
 _VIRTUAL_ID = re.compile(r"(?:aadhaa?r_?(?:vid|virtual_?id)|uidai_?vid|vid)", re.I)
 _SENTENCE = re.compile(r"[^\W\d_][^\s\d]+\s+[^\W\d_]")  # two words, in any script
 _WORDS_IN_TEXT = (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address), ("HEALTH", gazetteer.has_health))
@@ -953,7 +952,7 @@ def scan_database(
             cat_n = by_name.get(c)
             vh = (found or {}).get(c, {}).get("hits", {})
             n_vid = (found or {}).get(c, {}).get("virtual_ids", 0)
-            if n_vid and "DB-UID-001" in rulepack.load()["rules"]:
+            if n_vid:
                 why = f"{c}: {n_vid} of {rows_read[key]} values read have the format of an Aadhaar Virtual ID, which must not be stored"
                 signals.append(
                     {
@@ -1418,6 +1417,13 @@ def scan_database(
             if "adults" in states
             else f"No table about children, and no date of birth or age, in {len(tables)} tables."
         )
+    virtual = [f"{t}.{c}" for (_, t), cl in cols.items() for c, _ in cl if _VIRTUAL_ID.fullmatch(c)]
+    if not virtual and not errors:
+        skipped.add("DB-UID-001")
+        inapplicable.add("DB-UID-001")
+        inapplicable_reasons["DB-UID-001"] = (
+            "No column is named like an Aadhaar Virtual ID. One kept under another name is not recognised."
+        )
     unproven = _left_open(
         cols,
         clf,
@@ -1434,6 +1440,10 @@ def scan_database(
     )
     if not max_values:
         unproven = {}  # Quick mode reads no values: these checks are simply not part of it
+    if virtual and "DB-UID-001" not in fired:
+        unproven["DB-UID-001"] = (
+            f"{virtual[0]} is named like a Virtual ID, but its values do not show whether it is one"
+        )
     if cells["capped"] or errors:
         for rid in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003", *(["DB-SEC-004"] if test_copy else [])):
             unproven.setdefault(

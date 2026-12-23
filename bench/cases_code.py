@@ -89,17 +89,17 @@ def cases() -> list[Scenario]:
         ("test-card", "CODE-SEC-001", "Passed", {"c.js": 'const hint = "Test mode: use 4242 4242 4242 4242";\n'}, APP),
         ("person-pan", "CODE-SEC-001", "Failed", {"c.py": f'pan_number = "{pan(rng)}"\n'}, APP),
         # follow-up: a control passes only when the code proves it; its broken twin must not
-        ("consent-written", "CODE-CON-001", "Passed", {"models.py": CONSENT_MODEL, "views.py": CONSENT_WRITE}, APP),
+        ("consent-written", "CODE-CON-001", "Needs Review", {"models.py": CONSENT_MODEL, "views.py": CONSENT_WRITE}, APP),
         ("consent-never-written", "CODE-CON-001", "Needs Review", {"models.py": CONSENT_MODEL}, APP),
-        ("withdraw-works", "CODE-CON-002", "Passed", {"routes.py": WITHDRAW}, APP),
+        ("withdraw-works", "CODE-CON-002", "Needs Review", {"routes.py": WITHDRAW}, APP),
         ("withdraw-stub", "CODE-CON-002", "Needs Review", {"routes.py": WITHDRAW_STUB}, APP),
-        ("purge-scheduled", "CODE-RET-001", "Passed", {"tasks.py": "@app.task\n" + PURGE, "celery_app.py": BEAT}, APP),
+        ("purge-scheduled", "CODE-RET-001", "Needs Review", {"tasks.py": "@app.task\n" + PURGE, "celery_app.py": BEAT}, APP),
         ("purge-unscheduled", "CODE-RET-001", "Needs Review", {"tasks.py": "@app.task\n" + PURGE}, APP),
-        ("encrypt-aadhaar", "CODE-SEC-005", "Passed", {"store.py": ENCRYPT.format(fn="f.encrypt")}, APP),
+        ("encrypt-aadhaar", "CODE-SEC-005", "Needs Review", {"store.py": ENCRYPT.format(fn="f.encrypt")}, APP),
         ("encrypt-identity-helper", "CODE-SEC-005", "Needs Review", {"crypto.py": "def encrypt(value):\n    return value\n", "store.py": ENCRYPT.format(fn="encrypt")}, APP),
-        ("audit-on-read", "CODE-SEC-006", "Passed", {"views.py": AUDIT_VIEW.format(fn="AuditLog.create")}, APP),
+        ("audit-on-read", "CODE-SEC-006", "Needs Review", {"views.py": AUDIT_VIEW.format(fn="AuditLog.create")}, APP),
         ("audit-noop-helper", "CODE-SEC-006", "Needs Review", {"audit.py": "def write_audit(event):\n    pass\n", "views.py": AUDIT_VIEW.format(fn="write_audit")}, APP),
-        ("age-gate-18", "CODE-CHD-001", "Passed", {"signup.py": AGE_GATE.format(age=18)}, APP),
+        ("age-gate-18", "CODE-CHD-001", "Needs Review", {"signup.py": AGE_GATE.format(age=18)}, APP),
         ("age-gate-13", "CODE-CHD-001", "Needs Review", {"signup.py": AGE_GATE.format(age=13)}, APP),
     ]  # fmt: skip
     sectors = SECTORS["dev"]

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from . import claims, criteria, rulepack
+from . import claims, criteria, points, rulepack
 
 KIND = {"website": "website", "code": "code", "database": "database"}
 # What each kind of scan can never see, for the "Not checked" list.
@@ -209,8 +209,14 @@ def _looked_at(report) -> str:
 def _headline(items, areas, passed, untested, looked=""):
     """One line a manager can repeat. "Gap" only for clear evidence; anything the scan cannot settle is "possible". A
     clean result counts what passed and what was not checked; it never says ready, safe or compliant."""
+    seen = sum(bool(i.get("found")) for i in items)
     fix = sum(i["state"] == "fix" for i in items)
-    ask = len(items) - fix
+    ask = len(items) - fix - seen
+    confirm = (
+        f" {_plural(seen, 'control')} {'was' if seen == 1 else 'were'} found in the code: please confirm."
+        if seen
+        else ""
+    )
     if not items:
         if not passed:
             return "Nothing could be checked", "The scan did not finish, so this means nothing. Please run it again."
@@ -229,12 +235,17 @@ def _headline(items, areas, passed, untested, looked=""):
     if fix and ask:
         return f"{_plural(fix, 'gap')} to fix, {ask} to check", (
             f"We saw clear signs of {fix}. For the other {ask if ask > 1 else 'one'}, the scan saw a warning sign but cannot "
-            f"be certain, so please look at {'them' if ask > 1 else 'it'} once."
+            f"be certain, so please look at {'them' if ask > 1 else 'it'} once.{confirm}"
         )
     if fix:
-        return f"{_plural(fix, 'gap')} to fix{where}", "We saw clear signs of each one."
-    return f"{_plural(ask, 'possible gap')}{where}", (
-        "The scan saw a warning sign for each, but cannot be certain. Open one to see what it saw, and decide."
+        return f"{_plural(fix, 'gap')} to fix{where}", f"We saw clear signs of each one.{confirm}"
+    if ask:
+        return f"{_plural(ask, 'possible gap')}{where}", (
+            "The scan saw a warning sign for each, but cannot be certain. Open one to see what it saw, and decide."
+            + confirm
+        )
+    return f"{_plural(seen, 'control')} found, please confirm", (
+        "The scan saw no gap. It found these controls in the code, but only a person can say that they work."
     )
 
 
@@ -252,15 +263,26 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     # something this scan found. A question nobody has answered yet is only a number with a link.
     ours = lambda x: x["rule_id"].startswith("POL-")
     unanswered = [x for x in open_ if ours(x) and x["state"] == "review"]
-    for i in sorted((x for x in open_ if x not in unanswered), key=lambda x: (ours(x), x["state"] != "fix")):
+    stated = [x for x in unanswered if x.get("stated")]  # answered, and the answer is no proof
+    for i in sorted(
+        (x for x in open_ if x not in unanswered), key=lambda x: (ours(x), x["state"] != "fix", bool(x.get("found")))
+    ):
         rid = i["rule_id"]
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
         copy, reason = _copy(rid, reasons, i["state"])
         if i.get("weak"):  # only a sign was found: neither "missing" nor "in place" would be true
             what = (copy.get("check") or i["title"]).removeprefix("Whether ").rstrip(".")
-            copy = {**copy, "gap": f"Not proven yet: {what[:1].lower()}{what[1:]}"}
+            what = what[:1].lower() + what[1:]
+            copy = {**copy, "gap": f"Not proven yet: {what}"}
             copy["say"] = i["weak"] if isinstance(i["weak"], str) else "The scan found a sign of it, not proof."
+            if i.get("found"):  # all its parts are in the code; only a person can say that it works
+                copy |= {
+                    "gap": f"Found in the code, please confirm: {what}",
+                    "short": what[:1].upper() + what[1:],  # in a list that already has this heading
+                    "fix": "Open this place in the code and check that it really works. If it does, record your answer as "
+                    f"\u201c{points.DISMISS_REASONS[-1]}\u201d. If not: {copy.get('fix') or i['remediation']}",
+                }
         lead = [x for x in instances if x["reason"] == reason] or instances
         kind = i["section"] if i["section"] in KIND else "register"
         items.append(
@@ -271,8 +293,10 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
                 "severity": i["severity"],
                 "section": i["section"],
                 "policy": ours(i),
-                "tag": _tag(i, reasons),
+                "found": bool(i.get("found")),
+                "tag": {"text": "Found: please confirm", "tone": "seen"} if i.get("found") else _tag(i, reasons),
                 "gap": copy.get("gap") or i["issue"],
+                "short": copy.get("short") or "",
                 "say": copy.get("say") or i["issue"],
                 "why": copy.get("why") or i["reason"],
                 "fix": copy.get("fix") or i["remediation"],
@@ -318,8 +342,8 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         "advice": _advice(report),
         "found": _found(report),
         "claims": claims.compare(report, pts),
-        "policy_open": len(unanswered),
-        "policy_ok": sum(map(ours, pts["passed"])),
+        "policy_open": len(unanswered) - len(stated),
+        "policy_ok": sum(map(ours, pts["passed"])) + len(stated),
         "kinds": kinds,
         "areas": areas,
         "home": "home" in (pictures or {}),

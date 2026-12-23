@@ -82,3 +82,16 @@ def test_an_aadhaar_like_number_without_a_word_needs_review_not_failed():
 def test_a_bare_ten_digit_number_needs_review_not_failed():
     r = scan({"c.py": f'x = "{phone()}"\n'}, base={"main_mod.py": APP})
     assert outcome(r, "CODE-SEC-001") in ("Needs Review", "Passed"), r["checks"]["CODE-SEC-001"]
+
+
+@pytest.mark.parametrize(
+    "line,expected",
+    [
+        ("export const patientContact = { mobile: '+91 67832 41905' };", "Needs Review"),
+        ("export const patientContact = { mobile: '+91 98204 61735' };", "Failed"),
+        ("export const supportHelpline = { mobile: '+91 67832 41905' };", "Passed"),
+        ("export const orderRef = '+91 67832 41905';", "Passed"),
+    ],
+)
+def test_a_number_outside_the_mobile_ranges_is_asked_about(line, expected):
+    assert outcome(scan({"src/a.ts": line + "\n"}), "CODE-SEC-001") == expected

@@ -146,7 +146,7 @@ obligations:
   theme: Consent
   ref: s.6(2)
   summary: No part of a consent asks people to give up a right the law gives them
-  check: manual
+  check: website+manual
   effective: '2027-05-13'
   quote: >-
     Any part of consent referred in sub-section (1) which constitutes an infringement of the provisions of this Act or the rules made thereunder or any other law for the time being in force shall be invalid to the extent of such infringement.

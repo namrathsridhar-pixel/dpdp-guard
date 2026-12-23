@@ -178,15 +178,11 @@ def test_reply_times():
         ("This consent overrides your Do Not Disturb registration.", "CON-010"),
     ],
 )
-def test_terms_that_the_act_does_not_accept(text, rid, monkeypatch):
+def test_terms_that_the_act_does_not_accept(text, rid):
     found = {"CON-009": said.consent_by_use, "CON-010": said.right_given_up}[rid]
     assert found(text)
-    assert "WEB-" + rid in rules.PENDING_RULES
-    known = rules.rulepack.load()["rules"]
     obs = json.loads((Path(__file__).parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
     obs["pages"][0]["text"] = "Welcome. " + text
-    assert "WEB-" + rid not in rules.evaluate(obs)["rules"]  # the rule pack does not have it yet
-    monkeypatch.setitem(known, "WEB-" + rid, {**known["WEB-CON-003"], "id": "WEB-" + rid})
     r = rules.evaluate(obs)["rules"]["WEB-" + rid]
     assert r["summary"]["outcome"] == "Needs Review" and text not in json.dumps(r)
     obs["pages"][0]["text"] = "Welcome to our shop."

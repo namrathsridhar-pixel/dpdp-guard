@@ -408,17 +408,10 @@ def test_unclear_age_does_not_hide_missing_consent(tmp_path, age, other):
         ("virtual_order_id", False),
     ],
 )
-def test_virtual_id_requires_context(tmp_path, field, match, monkeypatch):
-    from dpdp_guard import rulepack
-
+def test_virtual_id_requires_context(tmp_path, field, match):
     values = [str(8800000000000000 + i) for i in range(4)]
-    raw, _ = sample(tmp_path, field, values)
-    assert not any(s["rule_id"] == "DB-UID-001" for s in raw["signals"])
-    assert "DB-UID-001" in database.PENDING_RULES
-    rules = rulepack.load()["rules"]
-    monkeypatch.setitem(rules, "DB-UID-001", {**rules["DB-SEC-001"], "id": "DB-UID-001", "confidence": "Possible"})
     raw, checks = sample(tmp_path, field, values)
-    assert (checks["DB-UID-001"] == "Needs Review") == match
+    assert checks["DB-UID-001"] == ("Needs Review" if match else "Not Applicable")
     if match:
         ev = next(s["evidence"] for s in raw["signals"] if s["rule_id"] == "DB-UID-001")
         assert ev["weak"] and ev["count"] == 4

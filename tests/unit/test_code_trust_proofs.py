@@ -1,18 +1,21 @@
-"""Stage A1 follow-up: a control passes only when the code proves it (specs/14-trustworthy-checks.md, appendix 2).
+"""Stage A1 follow-up: a control is shown as found only when all its parts are in the code (specs/14-trustworthy-checks.md, appendix 2).
 
 For each control: real examples that must pass, look-alikes that must not, and a broken version of the real example
 (the same code with the part that makes it work taken out). A keyword or a name alone never passes. Made-up code only.
 """
 
 import pytest
-from code_trust_helpers import APP, JS_APP, outcome, scan
+from code_trust_helpers import APP, JS_APP, scan
 
 FLASK = "from flask import Flask, request\nfrom flask_login import current_user\napp = Flask(__name__)\n"
 
 
 def passes(files, rule, base=None):
+    """("Found", evidence) when all parts of the control are in the code. Never "Passed": only a person can say it works."""
     r = scan(files, base={"app.py": APP} if base is None else base)
-    return outcome(r, rule), r["checks"][rule]["evidence"]
+    check = r["checks"][rule]
+    assert check["outcome"] != "Passed"
+    return "Found" if check.get("found") else check["outcome"], check["evidence"]
 
 
 # ---------------------------------------------------------------- consent records (CODE-CON-001)
@@ -48,8 +51,8 @@ CONSENT_SQL = (
 )
 def test_a_consent_table_that_is_written_to_passes(files):
     got, ev = passes(files, "CODE-CON-001")
-    assert got == "Passed", ev
-    assert "written" in ev[0] and ":" in ev[0]
+    assert got == "Found", ev
+    assert "writes to it at" in ev[0] and ":" in ev[0]
 
 
 @pytest.mark.parametrize(
@@ -128,7 +131,7 @@ def withdraw():
 )
 def test_a_working_rights_route_passes(rule, files, base):
     got, ev = passes(files, rule, base)
-    assert got == "Passed", ev
+    assert got == "Found", ev
 
 
 @pytest.mark.parametrize(
@@ -190,7 +193,7 @@ BEAT = 'app.conf.beat_schedule = {"purge": {"task": "tasks.purge_inactive_users"
 )
 def test_a_scheduled_job_that_deletes_old_personal_data_passes(files):
     got, ev = passes(files, "CODE-RET-001")
-    assert got == "Passed", ev
+    assert got == "Found", ev
 
 
 @pytest.mark.parametrize(
@@ -226,7 +229,7 @@ def test_deletion_that_is_not_a_scheduled_age_rule_on_personal_data_does_not_pas
 )
 def test_encryption_applied_to_the_sensitive_field_passes(files):
     got, ev = passes(files, "CODE-SEC-005")
-    assert got == "Passed", ev
+    assert got == "Found", ev
 
 
 @pytest.mark.parametrize(
@@ -277,7 +280,7 @@ def view_customer(cid):
 )
 def test_an_audit_record_written_where_personal_data_is_read_passes(files):
     got, ev = passes(files, "CODE-SEC-006")
-    assert got == "Passed", ev
+    assert got == "Found", ev
 
 
 @pytest.mark.parametrize(
@@ -313,7 +316,7 @@ def test_an_audit_that_proves_nothing_does_not_pass(files):
 def test_an_age_check_that_asks_for_a_parents_consent_passes(files):
     base = {"app.js": JS_APP} if next(iter(files)).endswith(".js") else None
     got, ev = passes(files, "CODE-CHD-001", base)
-    assert got == "Passed", ev
+    assert got == "Found", ev
 
 
 @pytest.mark.parametrize(
@@ -411,7 +414,7 @@ def test_express_me_returning_the_signed_in_person_passes():
     got, ev = passes(
         {"me.js": "app.get('/me', auth, (req, res) => res.json(req.user));\n"}, "CODE-DPR-001", {"app.js": JS_APP}
     )
-    assert got == "Passed", ev
+    assert got == "Found", ev
 
 
 @pytest.mark.parametrize(

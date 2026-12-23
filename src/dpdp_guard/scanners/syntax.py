@@ -955,10 +955,11 @@ PARENT_CONSENT = re.compile(
     r"(consent|approval|permission)\w*?[_ ]?(of[_ ]?)?(parent|guardian)",
     re.I,
 )
-AGE_NAME = r"\w*(?:age|years|dob|birth)\w*"
+# "age", "user_age", "ageInYears", "years_old"; not "page", "usage", "message" and not the age of an account or a file
+AGE_NAME = r"(?<![a-z])(?:(?!account|file|cache|session|token|page|image)[a-z]+_)*(?:age|dob|birth\w*|years_?old)(?![a-z])(?:_\w+)?(?<!_days)(?<!_hours)"
 ADULT_CONST = re.compile(r"\b(MIN_?AGE|ADULT_?AGE|AGE_?OF_?MAJORITY|MAJORITY_?AGE|LEGAL_?AGE)\s*=\s*18\b", re.I)
 TIME_REF = re.compile(
-    r"\bnow\b|timedelta|interval|\bdays?\b|DATE_SUB|CURRENT_DATE|CURRENT_TIMESTAMP|datetime|Date\.now|\bago\b|"
+    r"timedelta|interval|\bdays?\b|DATE_SUB|CURRENT_DATE|CURRENT_TIMESTAMP|datetime|Date\.now|\bago\b|"
     r"subtract|minus(Days|Months|Years)|relativedelta|dayjs|moment\(",
     re.I,
 )
@@ -976,10 +977,25 @@ DELETE_TARGET = (
 )
 ENCRYPT_WORDS = {
     "encrypt", "encrypted", "encryption", "seal", "tokenise", "tokenize", "tokenised", "tokenized",
-    "pseudonymise", "pseudonymize", "mask", "masked", "redact", "hmac",
+    "pseudonymise", "pseudonymize", "hmac",  # not "mask": masking a log line or a screen leaves the stored value readable
 }  # fmt: skip
 PASSWORD_HASH_WORDS = {"bcrypt", "hashpw", "argon2", "scrypt", "pbkdf2", "make_password", "hashsync", "password_hash"}
 PASSWORD_HASH_WORDS |= {"generate_password_hash", "set_password", "passlib"}
+# the first thing it does is stop: whatever follows never runs
+_ENDS_AT_ONCE = re.compile(
+    r"\s*(?:abort\([^)]*\)|raise\b[^\n]*|return\b[^\n]*|res\.status\((?:40\d|501)\)[^\n]*)\n\s*\S"
+)
+_WITHDRAWS = re.compile(
+    r"withdraw|revok|unsubscrib|opt(ed)?_?out|\bdelete\b|(?:consent|subscri|marketing|preference|opt)\w*\s*[=:]\s*(?:False|false|0|None|null)\b",
+    re.I,
+)
+_GIVES = re.compile(r"(?:consent|subscribed|marketing|opt(?:ed)?_?in)\w*\s*=\s*(?:True|true|1)\b", re.I)
+_COMPLAINT = re.compile(r"griev|complain|ticket|redress|dispute", re.I)
+_NOMINEE = re.compile(r"nominee|nomination_?(?:for|person)|representative", re.I)
+_AUDIT_VERB = re.compile(r"write|log|record|save|add|create|track|emit|store|insert|append|event|trail|entry", re.I)
+_AUDIT_NOT = re.compile(
+    r"(?:^|[._])(?:get|read|show|list|calc\w*|compute|fetch|export|render)|fee|strength|score|price", re.I
+)
 _NOOP = re.compile(r"^(pass|\.\.\.|return|returnNone|returnnull|return\w+|\{\}|\{return\w*\})*$")
 
 
@@ -997,7 +1013,8 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
     flat = re.sub(r"[\s;]+", "", body)
     code = _STRING_TEXT.sub('""', body)  # string text says nothing about what the code does (SQL is read from body)
     ages = "|".join(re.escape(a) for a in adult)
-    age = re.search(rf"\b{AGE_NAME}\s*(?:\)\s*)?(<|<=)\s*({ages})\b|\b({ages})\s*(>|>=)\s*{AGE_NAME}", code, re.I)
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", code)  # userAge and user_age read the same
+    age = re.search(rf"\b{AGE_NAME}\s*(?:\)\s*)?(<|<=)\s*({ages})\b|\b({ages})\s*(>|>=)\s*{AGE_NAME}", snake, re.I)
     deletes = []
     for ln in body.splitlines():
         if not DELETE_LINE.search(ln):
@@ -1007,11 +1024,14 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
         deletes.append({"target": target, "aged": aged})
     audit = [next(g for g in m.groups() if g) for m in AUDIT_CALL.finditer(code)]
     audit += [m.group(3) for m in AUDIT_CALL.finditer(body) if m.group(3)]  # INSERT INTO audit_log ... (SQL text)
+    audit = [
+        a for a in audit if " " in a or (_AUDIT_VERB.search(a) and not _AUDIT_NOT.search(a))
+    ]  # "calculate_audit_fee"
     words = {w for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body) for w in [t]}
     return {
         "name": name,
         "line": line,
-        "stub": bool(STUB.search(body)) or bool(_NOOP.match(flat)),
+        "stub": bool(STUB.search(body)) or bool(_NOOP.match(flat)) or bool(_ENDS_AT_ONCE.match(code)),
         "noop": bool(_NOOP.match(flat)),
         "writes": bool(
             WRITE_CALL.search(code) or re.search(r"\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b", body, re.I)
@@ -1019,7 +1039,10 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
         or bool(_FIELD_SET.search(code) and _COMMIT.search(code)),
         "reads": bool(READ_CALL.search(code) or re.search(r"\bSELECT\b", body)) or bool(RETURNS_PERSON.search(code)),
         "person": bool(PERSON_REF.search(head + "\n" + code)),
-        "consent": bool(CONSENT_WORD.search(head + "\n" + body)),
+        "consent": bool(CONSENT_WORD.search(code)),
+        "withdraws": bool(_WITHDRAWS.search(body)) and not _GIVES.search(code),
+        "complaint": bool(_COMPLAINT.search(code)),
+        "nominee": bool(_NOMINEE.search(code)),
         "scheduled": bool(SELF_SCHEDULE.search(head)),
         "deletes": deletes[:5],
         "audit": [a.strip()[:60] for a in audit][:5],
@@ -1032,7 +1055,8 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
 def protection_of(callee: str, categories: list[str]) -> dict | None:
     """An encryption, tokenisation or masking call on personal data, or a password hash on a password."""
     words = _words(callee.replace(".", "_"))
-    if not categories:
+    asks = callee.split(".")[-1].lower().startswith(("is_", "has_", "should_", "can_", "decrypt", "un"))
+    if not categories or asks:
         return None
     if words & ENCRYPT_WORDS or (words & PASSWORD_HASH_WORDS and "CREDENTIAL" in categories):
         return {"callee": callee[:60], "categories": categories, "password_only": not (words & ENCRYPT_WORDS)}

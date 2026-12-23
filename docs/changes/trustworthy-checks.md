@@ -21,3 +21,15 @@ Where: `scanners/database.py` with one small module for each topic: `db_dates.py
 
 Known limits: a sample cannot pass a check on values (searching every row comes later); an unusual word for "withdrawn" leaves
 the check open; names in Indian scripts are not recognised.
+
+## Controls found in code (stage A1 and its follow-up)
+| Topic | Now |
+|---|---|
+| A word, a comment, a bare route | A weak sign: "Not proven yet", with what is missing |
+| All parts of a control are in the code | "Found in the code, please confirm", with file and line. Never "Passed" |
+| Why not "Passed" | 34 broken controls were written after the rules, by someone who had not built them. 31 passed at first: a withdrawal route that switched consent on, an Aadhaar number masked only in a log line, `page < 18` taken as an age |
+| How it is confirmed | A person opens the place and records "Checked by us: this control works". It then stops being asked about; it is not counted as passed |
+| Log retention | The one control a scan can pass: a number of days was read |
+
+Known limits: NestJS and Django class-based routes, PHP and Ruby are not followed; one encryption call for each type counts, not
+every place that stores it. Tests: `test_code_trust_*.py`, `test_code_found_controls.py`.

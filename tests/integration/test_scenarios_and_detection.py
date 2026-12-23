@@ -42,6 +42,7 @@ def test_scenario_databases_give_the_intended_result(tmp_path, kind):
     out = {k: v["outcome"] for k, v in r["checks"].items() if k.startswith("DB-")}
     if kind == "positive":
         assert out.pop("DB-SEC-004") == "Not Applicable"  # not a non-production copy
+        assert out.pop("DB-UID-001") == "Not Applicable"  # no column named like a Virtual ID
         assert out.pop("DB-CHD-001") == "Not Applicable"  # no birth date, no age and no table of children
         # 100 of 30,000 rows were read: nothing wrong was found, and that is not proof for the other rows
         sampled = {k: out.pop(k) for k in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003")}
