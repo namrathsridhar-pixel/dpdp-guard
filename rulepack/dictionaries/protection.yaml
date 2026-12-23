@@ -38,6 +38,12 @@ types:
   # Rule 6(1)(c) asks for logs that let you detect and investigate access, so an IP address in a log is expected.
   DEVICE_ID:       {tier: C, logs_ok: true}
   ISSUED_ID:       {tier: C}
+  # Listed or "please check" only: a name or a word list says what they are, never a format (feat/more-checks, stage A)
+  CASTE:           {tier: B}
+  RELIGION:        {tier: B}
+  INCOME:          {tier: B}
+  PREGNANCY:       {tier: B}
+  MENTAL_HEALTH:   {tier: B}
 # What a table is for, read from its name (whole words: "catalog" and "blog_posts" are not logs).
 places:
   audit: [audit, audits, auditlog, auditlogs, auditing]
@@ -73,4 +79,7 @@ found_by:
   DEVICE_ID: {how: context, text: "IMEI by its check digit, MAC address, IP address next to a device word"}
   NAME: {how: list, text: "Offline list of Indian names: needs review, never proof"}
   ADDRESS: {how: list, text: "PIN code with an address word or an Indian place: needs review, never proof"}
-how_label: {checksum: Checksum, format: Format, context: Format and context, list: Offline name and place list}
+  RELIGION: {how: list, text: "A short list of religions in a table about people: needs review, never proof"}
+  CASTE: {how: list, text: "GEN, OBC, SC, ST or EWS in a table about people: needs review, never proof"}
+  MENTAL_HEALTH: {how: list, text: "A short list of conditions in a table about people: needs review, never proof"}
+how_label: {checksum: Checksum, format: Format, context: Format and context, list: Offline list}

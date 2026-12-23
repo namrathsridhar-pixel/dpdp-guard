@@ -21,7 +21,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from .. import datatypes, gazetteer, protection
+from .. import datatypes, gazetteer, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
 from . import access, db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
@@ -755,6 +755,7 @@ def scan_database(
     t0 = time.monotonic()
     errors, signals = [], []
     custom = policy.get("custom_types") or []  # the organisation's own types: listed or Needs review, never Failed
+    review = linkage.review_types()  # caste, religion, salary, pregnancy, mental health: never Failed (stage A)
     clf = datatypes.ColumnClassifier(custom)
     meta = datatypes.categories(custom)
     own_patterns = datatypes.own_patterns(custom)
@@ -1203,7 +1204,7 @@ def scan_database(
         # Rule: sensitive-by-name column, no protection hint, but no readable value was confirmed
         for col in columns:
             must_protect = col["sensitive"] or (
-                col["category"] not in (None, "CHILD") and protection.tier(col["category"], tiers) != "C"
+                col["category"] not in (None, "CHILD", *review) and protection.tier(col["category"], tiers) != "C"
             )
             looks = protection.dominant(col["states"])  # what the sampled values themselves show
             weak = must_protect and (
@@ -1382,19 +1383,6 @@ def scan_database(
                         },
                     }
                 )
-    # Inventory only
-    for tb in inv_tables:
-        signals.append(
-            {
-                "rule_id": "DB-INV-001",
-                "evidence": {
-                    "file": f"{label}/{tb['name']}",
-                    "table": tb["name"],
-                    "snippet": f"{tb['name']}: {len(tb['columns'])} personal-data columns, about {tb['rows_estimate']:,} rows",
-                    "categories": sorted({c["category"] or next(iter(c["values"]), "") for c in tb["columns"]}),
-                },
-            }
-        )
     if budget_hit:
         errors.append(
             "Stopped by user; some tables were not sampled"
@@ -1423,6 +1411,56 @@ def scan_database(
         policy.get("column_answers"),
         has_values=bool(max_values),
     )
+    # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
+    # the table is about people, and the rest of the time the table's question covers them (feat/more-checks, stage A)
+    state_of = {(x["table"], x["column"]): x for x in accounted["columns"]}
+    for tb in inv_tables:
+        kept = []
+        for col in tb["columns"]:
+            x = state_of.get((tb["name"], col["name"])) or {}
+            if col["category"] in review and x.get("type") != col["category"]:
+                col["category"] = col["label"] = None
+                if not (col["values"] or col["related"] or col["observed"] or col.get("possible") or col["files"]):
+                    continue
+            kept.append(col)
+        tb["columns"] = kept
+    inv_tables[:] = [tb for tb in inv_tables if tb["columns"]]
+    # Inventory only
+    for tb in inv_tables:
+        signals.append(
+            {
+                "rule_id": "DB-INV-001",
+                "evidence": {
+                    "file": f"{label}/{tb['name']}",
+                    "table": tb["name"],
+                    "snippet": f"{tb['name']}: {len(tb['columns'])} personal-data columns, about {tb['rows_estimate']:,} rows",
+                    "categories": sorted({c["category"] or next(iter(c["values"]), "") for c in tb["columns"]}),
+                },
+            }
+        )
+    care = {}  # table -> [(column, type)] of the types that need extra care, in tables about people
+    for x in accounted["columns"]:
+        if x["type"] in review and x["state"] in (linkage.STATE_LIKELY, linkage.STATE_PROVEN):
+            care.setdefault(x["table"], []).append((x["column"], x["type"]))
+    if care and "DB-INV-004" in rulepack.load()["rules"]:  # proposed check: on once the reviewer adds it to rules.yaml
+        for t, found_here in sorted(care.items()):
+            signals.append(
+                {
+                    "rule_id": "DB-INV-004",
+                    "confidence": "Possible",
+                    "evidence": {
+                        "file": f"{label}/{t}",
+                        "table": t,
+                        "categories": sorted({k for _, k in found_here}),
+                        "where": [f"{t}.{c}" for c, _ in found_here][:10],
+                        "snippet": f"{t}: "
+                        + ", ".join(f"{c} ({meta[k]['label'].lower()})" for c, k in found_here[:6])
+                        + ". Please check that you need them, say why in your notice and limit who can read them.",
+                        "weak": True,
+                        "reason": "Found by a column name or a short word list, never by a format: a person decides.",
+                    },
+                }
+            )
     # A table we could not place waits for its own answer: DB-INV-003 needs review (file 16, contract 3). Tables in the
     # list of "things" and columns about people with no known type block a clean pass, nothing more (set below).
     own_q = [q for q in accounted["questions"] if q["kind"] == "table"]

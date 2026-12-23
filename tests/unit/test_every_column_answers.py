@@ -112,7 +112,9 @@ def test_a_changed_column_is_asked_again():
     stale = [a | {"fingerprint": "TEXT|mixed|"} if a["column"] == "monthly_salary" else a for a in answers_from(first)]
     second = scan(url, policy={"column_answers": stale})
     c = column(second, "customers.monthly_salary")
-    assert c["state"] == ABOUT and "asked again" in c["reason"]
+    # the old answer no longer applies: the column's name decides again (income or salary since stage A of
+    # feat/more-checks; it was "type not known")
+    assert c["state"] == "Likely" and c["type"] == "INCOME" and "asked again" in c["reason"]
 
 
 def test_a_changed_table_is_asked_again():

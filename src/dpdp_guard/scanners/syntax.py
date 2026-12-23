@@ -254,6 +254,11 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                     }
                 )
             continue
+        if node.type == "decorator" and lang in ("typescript", "tsx", "javascript"):
+            route = _decorator_route(src, node, fn_facts)
+            if route:
+                out["routes"].append({"line": line, **route})
+            continue
         if node.type not in CALLS:
             continue
         callee = re.sub(r"^(window|globalThis|self|this)\.", "", _callee(src, node))
@@ -938,6 +943,12 @@ PERSON_REF = re.compile(
     r"request\.auth|SecurityContextHolder|User\.Identity|authenticated_user",
     re.I,
 )
+_PERSON_NOUN = re.compile(
+    r"^(user|customer|member|account|profile|patient|student|employee|applicant|candidate|lead|contact|subscriber|"
+    r"people|person|client|guest|visitor|borrower|citizen|beneficiary|learner|pupil|child|parent|guardian|voter|"
+    r"tenant|resident|passenger|driver|rider|donor|nominee|policyholder)s?$",
+    re.I,
+)
 CONSENT_WORD = re.compile(r"consent|subscri|marketing|preference|opt[_-]?(out|in)\b|newsletter", re.I)
 SELF_SCHEDULE = re.compile(
     r"@(periodic_task|scheduled_job|repeat_every|Scheduled|Cron|crontab|db_periodic_task|huey\.periodic_task|"
@@ -1049,6 +1060,199 @@ def function_facts(name: str, line: int, head: str, body: str, classify, adult=(
         "pii": sorted({c for w in words if (c := classify(w))})[:8],
         "age": bool(age),
         "parent": bool(PARENT_CONSENT.search(code)),
+        **more_facts(head, body, code, classify),
+    }
+
+
+# ---------------------------------------------------------------- stage B of feat/more-checks: three code checks
+# A lookup of one record: get, find, filter or a SELECT. Its arguments say which record and whose.
+LOOKUP_NAME = re.compile(
+    r"^(get_object_or_404|get_or_404|first_or_404|find_by_id|get_by_id|getById|findById|findByPk|findOne|findOneBy|"
+    r"findUnique|findFirst|findFirstOrThrow|findUniqueOrThrow|find|get|filter|filter_by|where|execute|raw|select|"
+    r"retrieve|lookup|fetch\w*|load\w*|find\w*|get_\w+|get[A-Z]\w*|Get[A-Z]\w*|Find\w*|First|Take)$"
+)
+_CALL = re.compile(r"([A-Za-z_$][\w.$]*)\s*\(([^;]*?)\)", re.S)
+_TOKEN = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
+ID_NAME = re.compile(r"^(id|pk|uuid|guid|_id|[a-z]\w*_(id|pk|uuid|no)|[a-z]\w*(Id|Pk|Uuid|No))$")
+# The signed-in person bound to a name: user=Depends(get_current_user), me = req.user, @AuthenticationPrincipal User me
+_BOUND_USER = re.compile(
+    r"\b(\w+)\s*(?::\s*[\w\[\]., ]+)?\s*=\s*(?:await\s+)?(?:Depends\(\s*)?(?:" + PERSON_REF.pattern + r")|"
+    r"(?:AuthenticationPrincipal|CurrentUser)\s+\w+\s+(\w+)|\bPrincipal\s+(\w+)|"
+    r"\b(\w+)\s*(?::\s*[\w\[\]., ]+)?\s*=\s*(?:Depends|Security)\(\s*(?:get_)?current_\w+",
+    re.I,
+)
+# Object permission or a role: whoever may open any record has been decided elsewhere, on purpose
+AUTHZ = re.compile(
+    r"check_object_permissions|has_object_permission|\bauthorize\w*\s*\(|\bcan\s*\(|\bcannot\s*\(|ability\.can|"
+    r"ensure_?owner|assert_?owner|\bis_?owner|\bowns\s*\(|@PreAuthorize|@PostAuthorize|@Secured|@RolesAllowed|"
+    r"permission_required|PermissionRequiredMixin|UserPassesTestMixin|admin_required|staff_member_required|"
+    r"superuser_required|roles?_required|\bis_staff\b|\bis_superuser\b|\bis_admin\b|\bisAdmin\b|hasRole|has_role|"
+    r"hasAuthority|requireRole|require_role|requireAdmin|\.role\s*(?:==|===|!=|!==)",
+)
+_COMPARE = re.compile(r"==|!=|\bis not\b|\.equals\(|\.Equals\(")
+REQUEST_INPUT = re.compile(
+    r"\brequest\.(args|GET|POST|query_params|json|form|data|view_args)|\breq\.(params|query|body)|"
+    r"@(PathVariable|RequestParam)|\bmux\.Vars\(|URLParam\(|\bc\.(Param|Query)\(|ctx\.params|params\[",
+)
+RECORD_NOUN = re.compile(
+    r"^(order|invoice|booking|appointment|application|claim|policy|ticket|document|record|prescription|payment|"
+    r"transaction|address|report|statement|loan|enrolment|enrollment|admission|consultation|visit|case|complaint|"
+    r"message|chat|kyc|payslip|resume|cv|result|marksheet|certificate)s?$",
+    re.I,
+)
+EXPORT = re.compile(
+    r"\bcsv\.(writer|DictWriter)\b|\.to_csv\(|\.to_excel\(|\bopenpyxl\b|\bxlsxwriter\b|\bExcelJS\b|\bjson2csv\b|"
+    r"Papa\.unparse|\bsend_file\(|\bsend_from_directory\(|\bFileResponse\(|\bStreamingResponse\(|\bres\.download\(|"
+    r"\bres\.attachment\(|text/csv|application/pdf|spreadsheetml|vnd\.ms-excel|Content-Disposition|CONTENT_DISPOSITION|"
+    r"\bwindow\.print\(|\bpdfkit\b|\bweasyprint\b|\breportlab\b|\bjsPDF\b|\bhtml2pdf\b|render_to_pdf|\bPdfWriter\b",
+    re.I,
+)
+LOG_CALL = re.compile(
+    r"\b\w*(?:log|logger|logging|LOG|Log)\w*\.(info|warn|warning|error|debug|log|notice|critical)\s*\("
+)
+SEND = re.compile(
+    r"\b(send_mail|send_mass_mail|send_email|sendEmail|sendMail|send_sms|sendSms|sendSMS|send_whatsapp|sendWhatsApp|"
+    r"sendWhatsapp|send_push|sendPush|send_notification|sendNotification|notify_user|EmailMessage|"
+    r"EmailMultiAlternatives)\s*\(|"
+    r"\b\w*(mail|smtp|sms|twilio|sendgrid|sgMail|mailgun|ses|sns|fcm|messaging|whatsapp|msg91|textlocal|kaleyra|"
+    r"gupshup|exotel|interakt|transporter|resend|postmark|nodemailer|notifier)\w*\.(send\w*|publish)\s*\(|"
+    r"\.messages\.create\s*\(",
+    re.I,
+)
+SESSION_LINK = re.compile(
+    r"magic_?link|login_?link|session_?link|sign_?in_?link|resume_?link|continue_?link|generateSignInWithEmailLink|"
+    r"getCurrentSessionURL|getSessionURL|sessionURL|session_url",
+    re.I,
+)
+# A message the person asked for to prove who they are: never "before consent" in this sense
+NOT_A_MESSAGE = re.compile(
+    r"otp|one[-_ ]?time|verif|password|reset|forgot|login code|2fa|two[-_ ]?factor|security code", re.I
+)
+CONSENT_SAVE = re.compile(
+    r"\b\w*consent\w*\s*\.\s*(?:objects\.)?(create|save|insert\w*|add|upsert|record|bulk_create)\s*\(|"
+    r"\b(save|record|store|create|insert|upsert|log|add|give|grant)_?consent\w*\s*\(|"
+    r"\bINSERT\s+INTO\s+\w*consent|\.\w*consent\w*\s*=\s*(True|true|1|now|new Date|datetime|timezone)|"
+    r"\bconsented_at\s*=|\bconsent_given\s*=|new\s+\w*Consent\w*\s*\(",
+    re.I,
+)
+
+
+def split_ident(tok: str) -> list[str]:
+    """Lower-case words of an identifier (camelCase and snake_case), as scanners/repo.py splits them."""
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", tok)
+    s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", s)
+    return [p for p in s.lower().split("_") if p]
+
+
+SQL_CALLS = {"execute", "query", "raw", "Query", "QueryRow", "QueryRowContext", "QueryContext", "queryForObject", "one"}
+# Who did it, in a log line: the signed-in person, or a name such as requested_by, actor or operator
+_ACTOR = re.compile(
+    r"\b\w*_by\b|\b\w*By\b|\bactor\b|\boperator\b|\brequester\b|\binitiator\b|\buser(name|_?id)?\b", re.I
+)
+_CHECKS = re.compile(r"\bif\b|\?|&&|\bfilter\b|\breturn\b|\bunless\b|\bwhen\b")
+
+
+_DECORATOR_VERB = {"Get", "Post", "Put", "Patch", "Delete", "All", "Head", "Options"}
+
+
+def _decorator_route(src: bytes, node, fn_facts: dict) -> dict | None:
+    """@Get(':id') before a method (NestJS and similar), with the @Controller('tickets') prefix of its class."""
+    call = next((c for c in node.named_children if c.type == "call_expression"), None)
+    fn = call.child_by_field_name("function") if call is not None else None
+    verb = _text(src, fn) if fn is not None else ""
+    if verb not in _DECORATOR_VERB:
+        return None
+    method = node.next_named_sibling
+    while method is not None and method.type == "decorator":
+        method = method.next_named_sibling
+    if method is None or method.type != "method_definition":
+        return None
+    own = _first_string(src, call.child_by_field_name("arguments")) or ""
+    prefix, cls = "", method.parent
+    while cls is not None and cls.type not in ("class_declaration", "class"):
+        cls = cls.parent
+    holders = [cls, cls.parent] if cls is not None else []
+    for h in holders:
+        for d in h.named_children if h is not None else []:
+            c = (
+                next((x for x in d.named_children if x.type == "call_expression"), None)
+                if d.type == "decorator"
+                else None
+            )
+            if c is not None and _text(src, c.child_by_field_name("function")) == "Controller":
+                prefix = _first_string(src, c.child_by_field_name("arguments")) or ""
+    path = "/" + "/".join(x.strip("/") for x in (prefix, own) if x.strip("/"))
+    name = method.child_by_field_name("name")
+    return {
+        "text": f"{verb.upper()} {path} {_text(src, name) if name is not None else ''}",
+        "method": verb.upper(),
+        "path": path,
+        "handler": fn_facts.get(method.id),
+    }
+
+
+def _ids(args: str, classify) -> set:
+    """Names in a call's arguments that hold a record's number: order_id, pk, req.params.id; never a personal type."""
+    out = set()
+    for t in _TOKEN.findall(args):
+        last = t.split(".")[-1]
+        numbered = re.search(r"(id|pk|uuid|Id|Pk|Uuid)$", last)
+        if ID_NAME.match(last) and (numbered or not classify(last)):  # phone_no is a phone; payslip_id is a number
+            out.add(last.lower())
+    return out
+
+
+def more_facts(head: str, body: str, code: str, classify) -> dict:
+    """Lookups by a record's number and whether each is tied to the signed-in person; permission checks; exports and
+    whether they are logged; messages and consent saves in the order they happen. Line numbers count from the start of
+    the body. Names only, never values."""
+    whole = head + "\n" + code
+    bound = {g for m in _BOUND_USER.finditer(whole) for g in m.groups() if g} - {"self", "this"}
+    mine = re.compile(PERSON_REF.pattern + (r"|\b(" + "|".join(map(re.escape, bound)) + r")\b" if bound else ""), re.I)
+    lookups, passes = [], set()
+    for m in _CALL.finditer(code):
+        callee, args = m.group(1), m.group(2)
+        last = callee.split(".")[-1]
+        ids = _ids(args, classify)
+        sql = last in SQL_CALLS and (re.search(r"\bSELECT\b", args, re.I) or re.search(r"\bSELECT\b", body, re.I))
+        if LOOKUP_NAME.match(last) or sql:
+            if ids or mine.search(args):
+                words = [w for x in [callee, *_TOKEN.findall(args)[:1]] for w in split_ident(x.replace(".", "_"))]
+                lookups.append({"ids": sorted(ids), "owned": bool(mine.search(args)), "nouns": sorted(set(words))[:8]})
+        elif ids:
+            passes |= ids
+    owner_cmp = any(mine.search(ln) and _COMPARE.search(ln) for ln in code.splitlines())
+    words = {w for t in _TOKEN.findall(whole) for x in t.split(".") for w in split_ident(x)}
+    nouns = sorted(w for w in words if RECORD_NOUN.match(w) or _PERSON_NOUN.match(w))[:8]
+    lines = body.splitlines()
+    sends, saves, calls, checks = [], [], [], []
+    for i, ln in enumerate(lines):
+        if (SEND.search(ln) or SESSION_LINK.search(ln)) and not NOT_A_MESSAGE.search(ln):
+            sends.append(i)
+        if CONSENT_SAVE.search(ln):
+            saves.append(i)
+        for dotted in re.findall(r"\b([A-Za-z_][\w.]*)\s*\(", _STRING_TEXT.sub('""', ln)):
+            calls += [(n, i) for n in {dotted.split(".")[0], dotted.split(".")[-1]}]  # task.delay(), send()
+        if CONSENT_WORD.search(ln) and _CHECKS.search(ln) and not CONSENT_SAVE.search(ln):
+            checks.append(i)
+    logged = bool(AUDIT_CALL.search(code)) or any(
+        LOG_CALL.search(ln) and (mine.search(ln) or _ACTOR.search(_STRING_TEXT.sub('""', ln))) for ln in lines
+    )
+    return {
+        "lookups": lookups[:8],
+        "passes": sorted(passes)[:8],
+        "owner_check": owner_cmp,
+        "authz": bool(AUTHZ.search(head + "\n" + body)),
+        "request_input": bool(REQUEST_INPUT.search(head + "\n" + body)),
+        "nouns": nouns,
+        "exports": bool(EXPORT.search(body)),
+        "logged": logged or bool(re.search(r"@\w*(audit|access_?log)\w*", head, re.I)),
+        "sends": sends[:8],
+        "consent_saves": saves[:8],
+        "consent_checks": checks[:8],
+        "consent_said": bool(CONSENT_WORD.search(body)),
+        "calls": calls[:60],
+        "not_a_message": bool(NOT_A_MESSAGE.search(head.split("(")[0])),
     }
 
 

@@ -28,6 +28,9 @@ terms:
   GENDER: [ling, linga]
   CHILD: [abhibhavak, abhibhavak_naam, palak_naam, sanrakshak_naam, guardian_mobile, guardian_email, ward_name]
   LOCATION: [geo_lat, geo_lng, lat_long, latlng, home_location]
+  # Database columns and form fields only: in source code these words also name a company's books or a team's ways
+  RELIGION: [faith, dharam, dharm_name]
+  INCOME: [income, wage, wages, daily_wage, monthly_wage, aay, vetan_rashi, monthly_pay, gross_monthly_pay, net_monthly_pay, annual_pay]
   DEVICE_ID: [ip_addr, client_ip, remote_ip, user_ip, login_ip, last_ip, mac_address, mac_addr, device_serial_id, android_id]
 # Names above that mean something else in source code. There, only names of two words or more are used.
 not_in_code: [member_name, family_name, holder_name, card_token, card_hash]

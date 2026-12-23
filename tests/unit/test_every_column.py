@@ -108,7 +108,8 @@ def test_every_column_of_a_table_about_people_is_personal_unless_proven_otherwis
     s = states(shop)
     assert s["customers.mobile"] == "Proven" and s["customers.full_name"] in ("Proven", "Likely")
     assert s["customers.caste"] == "Likely" and s["customers.religion"] == "Likely"
-    assert s["customers.monthly_salary"] == ABOUT
+    # named since feat/more-checks stage A: Likely, income or salary (it was "type not known")
+    assert s["customers.monthly_salary"] == "Likely" and column(shop, "customers.monthly_salary")["type"] == "INCOME"
     assert s["customers.row_hash"] == "Not personal" and "hash" in column(shop, "customers.row_hash")["reason"]
     assert s["customers.is_synced"] == "Not personal"
     assert s["customers.created_at"] == ABOUT and "record date" in column(shop, "customers.created_at")["reason"]
@@ -167,9 +168,10 @@ def test_one_question_per_table_never_per_column_and_one_bulk_list(shop):
 def test_unknown_lists_what_needs_a_person(shop):
     unknown = shop["inventory"]["unknown"]
     keys = {(u["table"], u["column"]) for u in unknown}
-    assert ("customers", "monthly_salary") in keys and ("fld_t001", "fld_02") in keys
+    assert ("customers", "created_at") in keys and ("fld_t001", "fld_02") in keys
+    assert ("customers", "monthly_salary") not in keys  # named since stage A of feat/more-checks: income or salary
     assert all(set(u) == {"table", "column", "about_people"} for u in unknown)
-    assert next(u for u in unknown if u["column"] == "monthly_salary")["about_people"] is True
+    assert next(u for u in unknown if u["column"] == "created_at")["about_people"] is True
 
 
 def test_open_questions_make_inv_003_need_review_and_never_fail(shop):
@@ -227,7 +229,7 @@ def test_quick_mode_still_lists_every_column_without_values(shop):
     r = scan(build({"customers": customers()}), max_values=0)
     s = states(r)
     assert len(s) == 9 and "Proven" not in s.values()
-    assert s["customers.full_name"] == "Likely" and s["customers.monthly_salary"] == ABOUT
+    assert s["customers.full_name"] == "Likely" and s["customers.monthly_salary"] == "Likely"  # by its name
 
 
 def test_a_table_that_was_not_read_is_not_checked_not_dropped():

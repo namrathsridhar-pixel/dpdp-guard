@@ -566,6 +566,36 @@ def _norm(name: str) -> str:
     return n[:-1] if len(n) > 3 and n.endswith("s") else n
 
 
+# Logging of every request in one place (an audit middleware, morgan): an export may be logged there (stage B)
+ACCESS_MIDDLEWARE = re.compile(
+    r"class\s+\w*(Audit|AccessLog|ActivityLog)\w*Middleware|app\.use\(\s*\w*(audit|accessLog|activityLog)\w*|"
+    r"['\"][\w.]*(Audit|AccessLog)\w*Middleware['\"]|\bmorgan\(|@app\.(after|before)_request[\s\S]{0,300}?(audit|access_log)",
+    re.I,
+)
+
+
+_RECORD_VIEW = re.compile(
+    r"^class\s+(\w+)\s*\(([^)]*\b(?:ModelViewSet|ReadOnlyModelViewSet|RetrieveModelMixin|RetrieveAPIView|"
+    r"RetrieveUpdateAPIView|RetrieveUpdateDestroyAPIView|RetrieveDestroyAPIView|DetailView|UpdateView|DeleteView)\b[^)]*)\)\s*:",
+    re.M,
+)
+_VIEW_OWNED = re.compile(
+    r"def\s+get_queryset[\s\S]*?request\.user|has_object_permission|IsOwner\w*|Owner\w*Permission|"
+    r"UserPassesTestMixin|PermissionRequiredMixin|filter_queryset[\s\S]*?request\.user"
+)
+
+
+def _record_views(text: str) -> list[dict]:
+    """Class-based views that open one record by its number from the URL, and whether the class ties it to the person."""
+    out = []
+    starts = list(_RECORD_VIEW.finditer(text))
+    for i, m in enumerate(starts):
+        body = text[m.end() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
+        body = re.split(r"\n(?=\S)", body, maxsplit=1)[0]  # up to the next top-level statement
+        out.append({"name": m.group(1), "owned": bool(_VIEW_OWNED.search(body))})
+    return out[:30]
+
+
 def _file_proof_facts(text: str, path: str) -> dict:
     """Tables (with their fields), writes to tables, scheduled job names, audit registrations, Django routes and
     encrypted fields in one file. text: the file without comments (strings kept: SQL lives in strings)."""
@@ -616,6 +646,8 @@ def _file_proof_facts(text: str, path: str) -> dict:
         "writes": writes[:200],
         "scheduled": sorted({x.lower() for x in scheduled if x})[:100],
         "audit_reg": [a or b for a, b in _AUDIT_REG.findall(text)][:20],
+        "access_mw": bool(ACCESS_MIDDLEWARE.search(text)),
+        "viewsets": _record_views(text) if path.endswith(".py") else [],
         "urls": [[u, h.split(".")[-1]] for u, h in _DJANGO_URL.findall(text)][:200],
         "encrypted": [w for g in _ENC_FIELD.findall(text) for x in g if x for w in re.findall(r"\w+", x)][:50],
         "command": command.group(1) if command else None,
@@ -771,6 +803,7 @@ class Classifier:
     def __init__(self, pii):
         self.ignore = set(pii.get("ignore", []))
         self.ignore_parts = set(pii.get("ignore_parts", []))
+        self.ignore_runs = [r.split("_") for r in pii.get("ignore_runs", [])]  # "income_statement", "good_faith"
         self.terms = []  # (parts, category)
         self.meta = pii["categories"]
         for cat, c in pii["categories"].items():
@@ -790,7 +823,12 @@ class Classifier:
         parts = split_ident(tok)
         joined = "_".join(parts)
         res = None
-        if joined not in self.ignore and len(parts) <= 6 and not self.ignore_parts.intersection(parts):
+        if (
+            joined not in self.ignore
+            and len(parts) <= 6
+            and not self.ignore_parts.intersection(parts)
+            and not any(parts[i : i + len(r)] == r for r in self.ignore_runs for i in range(len(parts)))
+        ):
             best = len(self.terms)
             for i, part in enumerate(parts):
                 for rank, term, cat in self.by_first.get(part, ()):
@@ -1057,6 +1095,12 @@ def python_log_findings(source: str, classify) -> tuple[list[tuple[int, list[str
     return out, True
 
 
+# Five kinds of personal data that need extra care (dictionaries/pii_fields.yaml, review: true): a name says what they are,
+# never a format, so a check that uses only them asks a person and never fails (feat/more-checks, stage A)
+REVIEW_REASON = (
+    "Only data that needs extra care (caste, religion, income, pregnancy or mental health) is involved, found by a "
+    "name: please check. It is never a failed check by itself."
+)
 CONTROL_KEYS = ("masking_crypto", "audit_log", "log_retention", "consent_model", "deletion", "age_gate")
 # What a control check still needs when only a word was found (stage A1: a word is never proof)
 CONTROL_NEEDS = {
@@ -1159,6 +1203,173 @@ _FACT_SAYS = {
     "complaint": "does not name a complaint in what it stores",
     "nominee": "does not name a nominee in what it stores",
 }
+
+
+_PATH_PARAM = re.compile(r"<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}|:(\w+)")
+_BY_NUMBER = (
+    "opens a record by its number ({ids}) and nothing ties it to the signed-in person or a permission check. "
+    "Please check that a person can open only their own records."
+)
+_SAY_CANNOT = "Reading code cannot prove that this works: a person confirms."
+_SAY_NONE = "This is not proof that there is none: a person confirms."
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _more_code_checks(pf: dict) -> dict:
+    """Stage B of feat/more-checks, from the facts of every function: {rule: {hits, could_not_confirm, checked, said}}.
+    A hit is "please check"; what cannot be followed is "could not confirm"; nothing here is ever a pass.
+    CODE-SEC-008: a route opens a record by a number from the request and ties it to nobody.
+    CODE-SEC-009: personal data printed, downloaded or exported with no record of who did it.
+    CODE-CON-003: a message or a session link sent before consent is saved in the same function."""
+    handlers = {f["name"]: f for f in pf["functions"] if f["file"].endswith(".py")}
+    routes = list(pf["routes"]) + [
+        {"method": "ANY", "path": "/" + u, "line": 0, "handler": handlers.get(h), "file": file}
+        for u, h, file in pf["urls"]
+    ]
+    out = {
+        rid: {"hits": [], "could_not_confirm": [], "checked": 0}
+        for rid in ("CODE-SEC-008", "CODE-SEC-009", "CODE-CON-003")
+    }
+    route_of = {}
+
+    def personal(h, path=""):
+        people = set(h.get("pii") or ()) - {"ADDRESS", "LOCATION"}  # a city or a PIN code alone describes a place
+        return bool(people or h.get("nouns")) or any(
+            syntax.RECORD_NOUN.match(w) or PERSON_TABLE.match(w) for w in split_ident(re.sub(r"\W+", "_", path))
+        )
+
+    def name(h, r=None):
+        return h.get("name") if h.get("name") not in (None, "<anonymous>") else (r or {}).get("path", "?")
+
+    x = out["CODE-SEC-008"]
+    for r in routes:
+        h, path = r.get("handler"), str(r.get("path") or "")
+        params = {v.lower() for g in _PATH_PARAM.findall(path) for v in g if v}
+        if h:
+            route_of[(r["file"], h.get("line"), h.get("name"))] = r  # the function list holds copies of the facts
+        if not params and not (h or {}).get("request_input"):
+            continue  # nothing from the request chooses the record
+        if not h:
+            x["could_not_confirm"].append(path)
+            continue
+        found = [lk for lk in h.get("lookups", ()) if set(lk["ids"]) & params or (not params and lk["ids"])]
+        where = f"{r['method']} {path}"
+        if found:
+            x["checked"] += 1
+            if all(lk["owned"] for lk in found) or h.get("authz") or h.get("owner_check"):
+                continue
+            if h.get("person"):
+                x["could_not_confirm"].append(name(h, r))  # the signed-in person is used, not visibly on this record
+            elif personal(h, path):
+                ids = ", ".join(sorted({i for lk in found for i in lk["ids"]}))
+                x["hits"].append(
+                    {
+                        "file": r["file"],
+                        "line": r.get("line") or h.get("line"),
+                        "function": name(h, r),
+                        "snippet": f"{where}: {name(h, r)} " + _BY_NUMBER.format(ids=ids),
+                        "weak": True,
+                        "reason": _SAY_CANNOT,
+                    }
+                )
+        elif params & set(h.get("passes", ())) and personal(h, path):
+            x["checked"] += 1
+            x["could_not_confirm"].append(name(h, r))  # the number goes to code we do not follow
+
+    for v in pf.get("viewsets", ()):  # DRF viewsets and Django detail views: the number comes from the URL
+        x["checked"] += 1
+        if not v["owned"]:
+            x["could_not_confirm"].append(v["name"])  # permissions may be set for every view in settings
+
+    x = out["CODE-SEC-009"]
+    for f in pf["functions"]:
+        if not (f.get("exports") and personal(f)):
+            continue
+        x["checked"] += 1
+        if f.get("logged"):
+            continue
+        r = route_of.get((f["file"], f.get("line"), f.get("name")))
+        where = f"{r['method']} {r['path']}" if r else f"{f['name']} ({f['file']}:{f['line']})"
+        if pf.get("access_mw"):
+            x["could_not_confirm"].append(name(f, r))  # one place may log every request: we cannot tell
+            continue
+        x["hits"].append(
+            {
+                "file": f["file"],
+                "line": f["line"],
+                "function": name(f, r),
+                "snippet": f"{where} prints, downloads or exports personal data and writes no record of who did it. "
+                "Please check that every export is logged with who, what and when (Rule 6(1)(c)).",
+                "weak": True,
+                "reason": _SAY_CANNOT,
+            }
+        )
+
+    x = out["CODE-CON-003"]
+    senders = {f["name"] for f in pf["functions"] if f.get("sends") and not f.get("not_a_message")}
+    for f in pf["functions"]:
+        if f.get("not_a_message"):
+            continue
+        sends = sorted({*f.get("sends", ()), *(i for n, i in f.get("calls", ()) if n in senders and n != f["name"])})
+        if not sends:
+            continue
+        saves = f.get("consent_saves") or []
+        if saves:
+            x["checked"] += 1
+            if sends[0] < saves[0]:
+                r = route_of.get((f["file"], f.get("line"), f.get("name")))
+                where = f"{r['method']} {r['path']}" if r else f"{f['name']} ({f['file']}:{f['line']})"
+                x["hits"].append(
+                    {
+                        "file": f["file"],
+                        "line": f["line"],
+                        "function": name(f, r),
+                        "snippet": f"{where} sends a message or a link before it saves consent (lines "
+                        f"{sends[0] + 1} and {saves[0] + 1} of {name(f, r)}). Please check that consent is saved "
+                        "first, or that this message needs none.",
+                        "weak": True,
+                        "reason": _SAY_CANNOT,
+                    }
+                )
+        elif f.get("consent_checks") and min(f["consent_checks"]) < sends[0]:
+            x["checked"] += 1  # the person's consent is read before the message: nothing is sent without it
+        elif f.get("consent_said"):
+            x["checked"] += 1
+            x["could_not_confirm"].append(
+                name(f, route_of.get((f["file"], f.get("line"), f.get("name"))))
+            )  # consent is passed on, saved out of sight
+
+    said = {
+        "CODE-SEC-008": (
+            "route that opens a record by a number from the request ties it to the signed-in person or a permission check",
+            "routes that open a record by a number from the request tie it to the signed-in person or a permission check",
+            "No route was seen that opens a record by a number from the request",
+        ),
+        "CODE-SEC-009": (
+            "export, print or download of personal data is logged",
+            "exports, prints or downloads of personal data are logged",
+            "No print, download or export of personal data was seen",
+        ),
+        "CODE-CON-003": (
+            "function that sends a message and saves consent saves consent first",
+            "functions that send a message and save consent save consent first",
+            "No function was seen that sends a message and saves consent",
+        ),
+    }
+    for rid, x in out.items():
+        could = sorted(set(x["could_not_confirm"]))
+        x["could_not_confirm"] = could
+        one, many, none = said[rid]
+        ok = x["checked"] - len(could)
+        head = f"{none}." if not x["checked"] and not could else f"{ok} {one if ok == 1 else many}."
+        if ok == 1 and rid == "CODE-SEC-008":
+            head = "1 route that opens a record by a number from the request ties it to the signed-in person or a permission check."
+        tail = f" Could not confirm {_plural(len(could), 'place')}: {', '.join(could[:5])}." if could else ""
+        x["said"] = head + tail + " " + (_SAY_CANNOT if x["checked"] or could else _SAY_NONE)
+    return out
 
 
 def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
@@ -1739,6 +1950,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         proofs["schemas"] += facts.pop("schemas")
         proofs.update(facts)
         keep = ("route", "deletes", "audit", "age", "parent", "noop", "scheduled", "writes", "person")
+        keep += ("lookups", "exports", "sends", "consent_saves")
         proofs["functions"] = [f for f in proofs["functions"] if any(f.get(k) for k in keep)][:300]
     if len(contacts) >= 3:
         add(
@@ -1794,6 +2006,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
     meta = rp["pii"]["categories"]
+    review_types = {k for k, v in meta.items() if v.get("review")}
 
     signals = defaultdict(list)
     inventory = defaultdict(lambda: {"count": 0, "files": set(), "fields": set()})
@@ -1820,6 +2033,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     current = {"rel": None, "sample": False, "doc": False}
 
     def add(rule, evidence, confidence=None, sample=None, doc=None):
+        own = set(evidence.get("categories") or ())
+        if own and own <= review_types:
+            # caste, religion, income, pregnancy, mental health only: "please check", never Failed (stage A)
+            confidence = "Possible"
+            evidence = {**evidence, "weak": True, "reason": REVIEW_REASON}
         if sample is None:
             sample = current["sample"] and evidence.get("file") == current["rel"]
         if doc is None:
@@ -1851,6 +2069,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
+    pf["access_mw"], pf["viewsets"] = [], []
     sentry_hits: list = []
 
     not_read: list = []  # files of the organisation's own that could not be read (too big, or a format not read)
@@ -1915,6 +2134,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 pf[k] += [{**x, "file": rel} for x in got.get(k, ())]
             pf["writes"] += [(n, f"{rel}:{ln}") for n, ln in got.get("writes", ())]
             pf["audit_reg"] += got.get("audit_reg", [])
+            if got.get("access_mw"):
+                pf["access_mw"].append(rel)
+            pf["viewsets"] += got.get("viewsets", [])
             pf["urls"] += [(u, h, rel) for u, h in got.get("urls", ())]
             pf["encrypted"] += got.get("encrypted", [])
             pf["scheduled"].update(got.get("scheduled", ()))
@@ -2090,6 +2312,12 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             add(rule, {"file": "(codebase)", "snippet": msg})
 
     proven = _control_proofs(pf, {c for c in inventory if meta[c].get("sensitive")}, _file_rules()[1].classify)
+    asked = {rid: x for rid, x in _more_code_checks(pf).items() if rid in rp["rules"]}  # proposed checks (stage B)
+    for rid, x in asked.items():
+        for ev in x["hits"]:
+            add(rid, ev, confidence="Possible")
+        if not x["hits"]:
+            unproven[rid] = x["said"]
     absent(
         "CODE-SEC-005",
         "masking_crypto",
@@ -2187,6 +2415,24 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         }
         for c, v in sorted(inventory.items(), key=lambda x: -x[1]["count"])
     ]
+    review_found = [x for x in inv_list if x["category"] in review_types]
+    if review_found and "CODE-INV-002" in rp["rules"]:  # proposed check: on once the reviewer adds it to rules.yaml
+        signals["CODE-INV-002"].append(
+            {
+                "rule_id": "CODE-INV-002",
+                "confidence": "Possible",
+                "evidence": {
+                    "file": "(codebase)",
+                    "categories": [x["category"] for x in review_found],
+                    "snippet": "Fields about "
+                    + ", ".join(f"{x['label'].lower()} ({', '.join(x['fields'][:3])})" for x in review_found)
+                    + ". Please check that you need them, say why in your notice and limit who can read them.",
+                    "where": [f for x in review_found for f in x["files"]][:5],
+                    "weak": True,
+                    "reason": REVIEW_REASON,
+                },
+            }
+        )
     executed = {}
     if timed_out:
         errors.append(
@@ -2293,6 +2539,11 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             "files_scanned": files_scanned,
             "lines": loc,
             "has_api_routes": bool(found["routes"]),
+            **(
+                {"more_checks": {rid: {k: x[k] for k in ("checked", "could_not_confirm")} for rid, x in asked.items()}}
+                if asked
+                else {}
+            ),
             "repo_kind": {k: v for k, v in kind.items() if k in ("kind", "reason")},
             "sample_files": sum(map(is_sample, paths)),
             # honest scope (brief §7): every supported file in scope, read or not
