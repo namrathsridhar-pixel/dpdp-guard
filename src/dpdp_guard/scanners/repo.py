@@ -2266,7 +2266,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
         "inapplicable": skipped - {"CODE-SEC-003"},
         "inapplicable_reasons": na_reasons,
         "unproven": unproven,
-        "signals": [s for v in signals.values() for s in v],
+        "signals": _with_code(root, [s for v in signals.values() for s in v], _file_rules()[1], flows),
         "sample_signals": [s for v in sample_signals.values() for s in v],
         "skipped": skipped | unread,
         "errors": errors,
@@ -2278,6 +2278,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             ],
             "sdks": sdks,
             "kind": {k: guess[k] for k in ("kind", "reasons", "sure")},  # the guess, for a question on screen
+            "owners": _owners(root, {s["evidence"].get("file") for v in signals.values() for s in v}),
             "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300],
         },
         "stats": {
@@ -2299,6 +2300,57 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             **({"worker_notes": worker_notes} if worker_notes else {}),
         },
     }
+
+
+def _with_code(root: Path, signals: list, clf, flows) -> list:
+    """Beside each finding on a line: a few lines of code with every possible value hidden (excerpt.py)."""
+    from . import excerpt
+
+    try:
+        excerpt.attach(
+            root, [s for s in signals if not s["rule_id"].startswith(("CODE-INV", "CODE-TP-001"))], clf.classify, flows
+        )
+    except Exception:  # the lines are a help for the reader; a finding never depends on them
+        pass
+    return signals
+
+
+def _owners(root: Path, files) -> dict[str, str]:
+    """{file: "@organisation/team"} from CODEOWNERS, for the files with a finding. Teams only: a person's user name or
+    email address there is personal data, and is not kept."""
+    listed = next(
+        (root / p for p in ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS") if (root / p).is_file()), None
+    )
+    if not listed or listed.is_symlink():
+        return {}
+    rules = []
+    for line in listed.read_text(encoding="utf-8", errors="ignore").splitlines()[:2000]:
+        rule, *who = line.split("#")[0].split() or [""]
+        if rule and not rule.startswith("["):
+            rules.append((_owner_rule(rule), next((w for w in who if re.fullmatch(r"@[\w.-]+/[\w.-]+", w)), "")))
+    out = {}
+    for f in filter(None, files):
+        team = next((who for rx, who in reversed(rules) if rx.match(f)), "")  # the last rule that fits counts
+        if team:
+            out[f] = team
+    return out
+
+
+def _owner_rule(rule: str) -> re.Pattern:
+    """A CODEOWNERS pattern: like .gitignore, "/" at the start or inside ties it to the root, "*" stays in one folder."""
+    tied = "/" in rule.rstrip("/")
+    body = (
+        re.escape(rule.strip("/"))
+        .replace(r"\*\*/", "(?:.*/)?")
+        .replace(r"\*\*", ".*")
+        .replace(r"\*", "[^/]*")
+        .replace(r"\?", "[^/]")
+    )
+    return re.compile(
+        ("" if tied else "(?:.*/)?")
+        + body
+        + ("/.*" if rule.endswith("/") else "$" if rule.endswith("/*") else "(?:/.*)?$")
+    )
 
 
 def _copy_tree(src: str, dest: str) -> None:

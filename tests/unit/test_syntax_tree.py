@@ -67,5 +67,7 @@ def test_repo_scan_uses_the_tree_and_shows_flows(project):
     assert r["checks"]["CODE-TP-002"]["outcome"] == "Needs Review"
     assert r["checks"]["CODE-CON-002"]["outcome"] != "Passed"  # a route in a comment proves nothing
     assert r["stats"]["repo"]["syntax_parsed"] == {"javascript": 1}
-    html = render_html(r, scan_id="x")
+    html = render_html(r, printable=True)
     assert "Data flows in code" in html and "email → analytics.track" in html and "web/auth.js" in html
+    live = render_html(r, scan_id="x")
+    assert "Not known (analytics.track)" in live and "web/auth.js" in live

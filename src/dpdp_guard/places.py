@@ -411,10 +411,13 @@ def undeclared(report) -> list[str]:
 
 
 def build(report: dict) -> dict | None:
-    """The places of one result, for a database scan. None for any other kind of scan."""
-    inv = (report.get("inventory") or {}).get("database")
+    """The places of one result, for a database or a code scan. None for any other kind of scan."""
+    inventory = report.get("inventory") or {}
+    inv = inventory.get("database")
     if not inv:
-        return None
+        from . import places_code
+
+        return places_code.build(report) if inventory.get("repo") else None
     from . import datatypes
 
     places, tables = _database(report)
@@ -453,6 +456,16 @@ def one(report: dict, key: str) -> dict | None:
 def fixes(place: dict) -> list[dict]:
     """The ways to fix a place, the best one first."""
     known = words()["fixes"]
+    if place["lead"].startswith("CODE-") and place["lead"] not in known:
+        from .findings import words as plain
+
+        return [
+            {
+                "name": "What to do",
+                "best": "",
+                "steps": [(plain()["rules"].get(place["lead"]) or {}).get("fix") or "Look at this line."],
+            }
+        ]
     if place["lead"] in known and place["lead"] not in ("DB-SEC-001", "DB-SEC-002"):
         return known[place["lead"]]
     return next((known[k] for k in ("CREDENTIAL", "AADHAAR", "CARD") if k in place["types"]), known["protect"])
@@ -469,20 +482,57 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
     for p in built["places"]:
         p["law"] = findings.law(p["lead"], p["findings"][0].get("ref") or [])
     placed = {r for p in built["places"] for r in p["rules"]}
-    asks = [i for i in summary["items"] if i["section"] == "database" and i["rule_id"] not in placed]
+    code = built["kind"] == "code"
+    expected = {r for r, _ in words()["expected"]}
+    asks = [
+        i
+        for i in summary["items"]
+        if i["section"] == built["kind"] and i["rule_id"] not in placed and i["rule_id"] not in expected
+    ]
     groups: dict[str, dict] = {}
     rows = {t["name"]: t["rows"] for t in built["map"]["tables"]}
+    owners = built.get("owners") or {}
     for p in built["places"]:
         n = rows.get(p["group"])
-        g = groups.setdefault(p["group"], {"key": p["group"], "note": f"{num(n)} rows" if n else "", "places": []})
+        g = groups.setdefault(
+            p["group"],
+            {
+                "key": p["group"],
+                "note": f"{num(n)} rows" if n else "",
+                "owner": owners.get(p["group"], ""),
+                "places": [],
+            },
+        )
         g["places"].append(p)
+    checklist = []
+    if code:
+        from . import places_code
+
+        checklist = places_code.checklist(summary, report)
+        kinds = {k["what"]: k for k in built["map"]["kinds"]}
+        built["person"] = [
+            {
+                "title": x["label"],
+                "what": f"Used {_count(kinds[x['label']]['uses'], 'time', 'times')}" if x["label"] in kinds else "",
+                "status": next((p["status"] for p in built["places"] if x["label"] in p["what"].split(", ")), "ok"),
+                "why": next(
+                    (p["title"] for p in built["places"] if x["label"] in p["what"].split(", ")), "No problem was found"
+                ),
+                "key": next((p["key"] for p in built["places"] if x["label"] in p["what"].split(", ")), ""),
+            }
+            for x in summary["found"]
+        ]
     title, lead = _headline(built, summary)
+    missing = sum(c["says"].startswith("Not found") for c in checklist)
+    if missing:
+        lead += f" {_count(missing, 'thing', 'things')} the law expects {'was' if missing == 1 else 'were'} not found in this code."
     plain = findings.words()["rules"]
     return {
         **built,
         "title": title,
         "lead": lead,
         "asks": asks,
+        "checklist": checklist,
         "good": list(dict.fromkeys(t for r, t in summary["good_by"].items() if r.startswith(MINE[built["kind"]]))),
         "groups": list(groups.values()),
         "work": work or {},
@@ -515,18 +565,18 @@ def _headline(built, summary) -> tuple[str, str]:
             f"The largest table about people, {t['name'].removeprefix('public.')}, has {num(t['rows_estimate'])} rows. "
         )
     if fix:
-        lead += (
-            f"Start with {built['places'][0]['key'].removeprefix('public.')}: {_lower(built['places'][0]['title'])}."
-        )
+        first = built["places"][0]
+        at = f"{first['group']}, line {first['name']}" if built["kind"] == "code" and first["name"] else first["key"]
+        lead += f"Start with {at.removeprefix('public.')}: {_lower(first['title'])}."
     elif check:
-        lead += "Nothing failed. Someone who knows this database should look at the places below."
+        lead += f"Nothing failed. Someone who knows this {'code' if built['kind'] == 'code' else 'database'} should look at the places below."
     else:
         lead += "That is not proof that nothing is wrong: see what this scan did not see."
     return title, lead
 
 
 def _lower(text: str) -> str:
-    return text[:1].lower() + text[1:] if text[1:2].islower() else text
+    return text[:1].lower() + text[1:] if text[1:2].islower() or text[1:2] == " " else text
 
 
 def table_view(place: dict, report: dict) -> dict | None:
@@ -596,7 +646,21 @@ def plan_rows(screen: dict) -> list[list[str]]:
 
 
 def column_rows(screen: dict) -> list[list[str]]:
-    """The data map as a list: every table and column once."""
+    """The data map as a list: every table and column once, or every kind of data in the code."""
+    if screen["kind"] == "code":
+        head = ["Kind of data", "Uses in the code", "Names", "Files", "Written to logs", "Saved", "Sent to"]
+        return [head] + [
+            [
+                k["what"],
+                str(k["uses"]),
+                ", ".join(k["names"]),
+                ", ".join(k["files"]),
+                str(k["log"]),
+                str(k["storage"]),
+                ", ".join(k["outside"]),
+            ]
+            for k in screen["map"]["kinds"]
+        ]
     groups = {
         "known": "Known kind",
         "other": "Other detail about a person",

@@ -57,7 +57,10 @@ def place_page(request: Request, scan_id: str, key: str):
         rows_to_fix=app._rows_to_fix(user, scan_id),
         own=own,
         own_org=org == (user or {}).get("org_id", "default"),
-        can_check=own and places.can_check_alone(p) and auth.can_source(user, "scan.database", row["source_id"]),
+        can_check=own
+        and bool(report["inventory"].get("database"))
+        and places.can_check_alone(p)
+        and auth.can_source(user, "scan.database", row["source_id"]),
         user=user,
         can=lambda perm: auth.can(user, perm),
         auth_mode=app.AUTH_MODE,
@@ -77,7 +80,7 @@ def save_work(request: Request, scan_id: str, group: str = Form(...), owner: str
     if not built or group not in {p["group"] for p in built["places"]}:
         raise HTTPException(400, "Choose a table on the fix list")
     owner = " ".join(owner.split())[:80]
-    if "@" in owner or re.search(r"\d{6,}", owner):
+    if ("@" in owner and not re.fullmatch(r"@[\w.-]+/[\w.-]+", owner)) or re.search(r"\d{6,}", owner):
         raise HTTPException(400, "Write a name or a team, without an email address or phone number")
     if due:
         try:
@@ -183,6 +186,6 @@ def plan_csv(request: Request, scan_id: str):
 @router.get("/scan/{scan_id}/columns.csv")
 def columns_csv(request: Request, scan_id: str):
     screen = _screen(request, scan_id)
-    if screen["kind"] != "database":
-        raise HTTPException(404, "Only a database has columns")
-    return _csv(places.column_rows(screen), f"columns-{scan_id}.csv")
+    return _csv(
+        places.column_rows(screen), f"{'columns' if screen['kind'] == 'database' else 'data-map'}-{scan_id}.csv"
+    )

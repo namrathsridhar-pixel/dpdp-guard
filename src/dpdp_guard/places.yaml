@@ -93,3 +93,45 @@ fixes:
     - name: Look once and tell us
       best: ""
       steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+  CODE-SEC-001:
+    - name: Take the number out
+      best: ""
+      steps: ["Delete it from the file. In a test, use a made-up number that fails the check digit.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
+  CODE-SEC-002:
+    - name: Log an ID instead
+      best: best for logs
+      steps: ["Write the internal ID of the person, not their details.", "Clean the logs that were already written, and check how long they are kept."]
+    - name: Mask the value
+      steps: ["If support staff need it, show the last 4 characters only.", "Mask in one shared function, so that no log is forgotten."]
+  CODE-SEC-003:
+    - name: Replace it and move it out
+      best: ""
+      steps: ["Change the password or key now. It is in the history of the repository even after you delete it.", "Read the new one from a secret store or the environment."]
+  CODE-SEC-004:
+    - name: Use a slow, salted hash
+      best: for passwords
+      steps: ["Use bcrypt, scrypt or Argon2 for passwords and codes.", "For an ID or phone number use a token or encryption: a hash of a short number can be reversed."]
+  CODE-TP-002:
+    - name: Send less, or nothing
+      best: ""
+      steps: ["Remove the fields that this company does not need, or send an internal ID.", "Name the company and the purpose in your privacy notice and data register.", "Check that you have a signed contract with safeguards (Rule 6(1)(f))."]
+  CODE-CHD-001:
+    - name: Ask for the age, then a parent
+      best: ""
+      steps: ["Before a child's data is saved, check the age and ask a parent (section 9, Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your policy profile."]
+  CODE-CHD-002:
+    - name: Take tracking out of what children use
+      best: ""
+      steps: ["Remove the tracking or advertising code from every page and screen for children (section 9(3)).", "Keep only what runs the service."]
+# What the law expects to find in the code of an app that holds personal data: one checklist, not one gap for each.
+expected:
+  - [CODE-CON-001, Consent is recorded]
+  - [CODE-CON-002, Consent can be taken back]
+  - [CODE-DPR-001, People can get a copy of their data]
+  - [CODE-DPR-002, People can correct or delete their data]
+  - [CODE-DPR-003, People can raise a grievance]
+  - [CODE-DPR-004, People can nominate someone]
+  - [CODE-RET-001, Old data is deleted]
+  - [CODE-SEC-005, Sensitive data is masked or encrypted]
+  - [CODE-SEC-006, Access to personal data is logged]
+  - [CODE-SEC-007, Logs are kept for a set time]

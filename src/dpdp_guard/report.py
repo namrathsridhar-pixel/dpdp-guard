@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup, escape
 
 from . import (
     __version__,
@@ -562,6 +563,15 @@ def render_html(
     )
 
 
+def _marked(text: str, names) -> Markup:
+    """A line of code with the names of the fields marked. Everything is escaped first."""
+    out = str(escape(text))
+    if names:
+        words = "|".join(re.escape(str(escape(n))) for n in sorted(names, key=len, reverse=True))
+        out = re.sub(rf"(?<![\w])({words})(?![\w])", r"<mark>\1</mark>", out)
+    return Markup(out)
+
+
 def places_of(report, scan_id, since=None, plan=None) -> dict | None:
     """The places of a result as the screens show them, for the lists people download."""
     from . import assurance, findings, points
@@ -580,7 +590,8 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
     from . import findings, place_sql, points
     from .auth import ROLES
 
-    p = places.one(report, key)
+    built = places.build(report)
+    p = next((x for x in built["places"] if x["key"] == key), None) if built else None
     if not p:
         return None
     backend = ((report.get("inventory") or {}).get("database") or {}).get("backend") or ""
@@ -607,7 +618,10 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
         until=(rows_to_fix or {}).get("until"),
         reasons=points.DISMISS_REASONS,
         STATUS=places.STATUS,
-        kind_of=lambda _: "database",
+        kind_of=lambda _: built["kind"],
+        marked=_marked,
+        team=(built.get("owners") or {}).get(p["group"]),
+        others=sum(x["lead"] == p["lead"] for x in built["places"]) - 1,
         today=_date.today().isoformat(),
         name=name,
         scan_id=scan_id,

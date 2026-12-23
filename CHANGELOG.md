@@ -17,6 +17,9 @@ so the dates below are the dates the work landed, not release dates.
   checks" stays for auditors, and the PDF is unchanged.
 - One page for each place: the table with dots in place of values, a masked query to see it yourself, how sure we are, ways
   to fix it, and "Check this table again", which reads that table only. The scan itself stays as it was.
+- A code result has the same screens: the lines around each place with every possible value hidden, how the data gets there,
+  a new line to copy where it is certain to be safe, the owner from CODEOWNERS (teams only), one checklist for what the law
+  expects, and which company receives which data. A company is named only when its own name is in the call.
 - Owner and date for each table, kept for the next scan, and "Download as a plan (CSV)". The column list as CSV too.
 - Who can read a table: how many accounts, and whether everyone can. Account names are never kept.
 - A column that holds only IFSC codes is no longer a question: it names a branch of a bank, not a person.
