@@ -17,6 +17,7 @@ pack may say a system "is compliant".
 | `applicability.yaml` | Questions that decide which duties apply (for example, children's data, Significant Data Fiduciary). |
 | `evidence_checklists.yaml` | What evidence a person can upload for duties a scanner cannot observe. |
 | `cases.yaml` | Privacy operations: rights requests, grievances and breaches, with their statutory or policy clocks. |
+| `sectors/` | One small file for each sector (health, education, banking and more). A file can only add questions: it never hides a duty or changes a result by itself. |
 | `dictionaries/` | Field names, code patterns, SDK and tracker lists the scanners match against. |
 | `legal/act.pdf`, `legal/rules.pdf` | The official Gazette texts of the DPDP Act 2023 and the DPDP Rules 2025. |
 | `legal/pages.yaml` | Section and Rule numbers mapped to PDF pages, so every citation in the app links to the official page. |

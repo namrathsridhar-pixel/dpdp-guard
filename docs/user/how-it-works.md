@@ -100,7 +100,7 @@ the **consent link** (which table records withdrawals). An Admin or Engineer all
 | Count | How many rows of a flagged column match in the whole table; rows used after the person withdrew consent; rows older than your declared retention; child data without a parental-consent record. Only a number leaves the database | DB-CON-001, DB-RET-002, DB-CHD-001 |
 | Table rules | Personal-data tables without a date to apply retention to; identifiers in log or audit tables; identifying combinations | DB-RET-001, DB-SEC-003 |
 
-The **Personal data** tab shows each table and column with the type found, how it was found and with what confidence,
+The **Data map** tab and the PDF show each table and column with the type found, how it was found and with what confidence,
 the rows, the protection it needs against what was seen, and the issue it raises. A box says what was looked at and what
 was not. Aadhaar and card numbers must never be readable; PAN, passport, voter ID, driving licence, bank, UPI and ABHA
 numbers must be protected; phone numbers, emails and dates of birth fail only in logs, analytics or test copies. Everything
@@ -151,7 +151,7 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 | Level | Rule |
 |---|---|
 | Each check | **Passed** ran and found no problem (a lead, not proof) · **Failed** clear evidence of a problem · **Needs review** a person must decide · **Not checked** could not run, never counted as passed |
-| Summary | The same results in plain words (`plain.yaml`): "gap to fix" for Failed, "possible gap" for Needs review; checks you switched off are listed as left out by you |
+| Overview, Fix list | The same results as places (`places.py`, words in `places.yaml` and `plain.yaml`): Fix for Failed, Check for Needs review; checks you switched off are listed as left out by you |
 | Each area | Takes the worst result of its checks: Not met, Needs review, Met, or Not checked |
 | Each scan | Counted out of the areas that scan tests, for example "Not met in 2 of the 4 areas this scan tests"; the other areas are named, with where they are tested |
 | Headline | Issues to fix by severity, and how many checks gave a clear result |

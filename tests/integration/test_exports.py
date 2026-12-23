@@ -25,7 +25,7 @@ def test_printable_report_opens_with_a_board_summary():
         "Fix these first" in live and "Do these first" not in live
     )  # the Summary leads; All checks does not repeat it
     assert (
-        "The same result as the Summary, in full." in live
+        "The same result as the Overview, in full." in live
         and "Top 1 risk" not in live
         and "Areas of the Act and Rules" not in live
     )

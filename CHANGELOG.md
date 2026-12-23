@@ -20,6 +20,8 @@ so the dates below are the dates the work landed, not release dates.
 - A code result has the same screens: the lines around each place with every possible value hidden, how the data gets there,
   a new line to copy where it is certain to be safe, the owner from CODEOWNERS (teams only), one checklist for what the law
   expects, and which company receives which data. A company is named only when its own name is in the call.
+- A website result has the same tabs and words, by part of the site: connection, cookies and consent, forms, privacy notice.
+- Long reports open faster: the page list of the Act and Rules is read once, not for every line.
 - Owner and date for each table, kept for the next scan, and "Download as a plan (CSV)". The column list as CSV too.
 - Who can read a table: how many accounts, and whether everyone can. Account names are never kept.
 - A column that holds only IFSC codes is no longer a question: it names a branch of a bank, not a person.

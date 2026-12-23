@@ -19,7 +19,7 @@ LEAD = [  # which check gives a place its headline when several noticed it
     *("DB-RET-001", "DB-SEC-002", "DB-INV-003"),
 ]
 SEVERITY = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
-MINE = {"database": "DB-", "code": "CODE-"}  # the checks of each kind of result
+MINE = {"database": "DB-", "code": "CODE-", "website": "WEB-"}  # the checks of each kind of result
 CONTACT = {"NAME", "EMAIL", "PHONE"}
 
 
@@ -476,10 +476,16 @@ def screens(report, summary, since=None, work=None, again=None, people_names=())
     """Everything the Overview, the Fix list and the Data map show, from one list of places."""
     from . import findings
 
-    built = build(report)
-    if not built or not summary:
+    if not summary:
         return None
-    for p in built["places"]:
+    built = build(report)
+    if not built and (report.get("inventory") or {}).get("website"):
+        from . import places_site
+
+        built = places_site.build(report, summary)
+    if not built:
+        return None
+    for p in built["places"] if built["kind"] != "website" else ():
         p["law"] = findings.law(p["lead"], p["findings"][0].get("ref") or [])
     placed = {r for p in built["places"] for r in p["rules"]}
     code = built["kind"] == "code"
@@ -567,9 +573,10 @@ def _headline(built, summary) -> tuple[str, str]:
     if fix:
         first = built["places"][0]
         at = f"{first['group']}, line {first['name']}" if built["kind"] == "code" and first["name"] else first["key"]
-        lead += f"Start with {at.removeprefix('public.')}: {_lower(first['title'])}."
+        at = _lower(first["group"]) if built["kind"] == "website" else at.removeprefix("public.")
+        lead += f"Start with {at}: {_lower(first['title'])}."
     elif check:
-        lead += f"Nothing failed. Someone who knows this {'code' if built['kind'] == 'code' else 'database'} should look at the places below."
+        lead += f"Nothing failed. Someone who knows this {built['kind']} should look at the places below."
     else:
         lead += "That is not proof that nothing is wrong: see what this scan did not see."
     return title, lead
@@ -634,11 +641,22 @@ def plan_rows(screen: dict) -> list[list[str]]:
     for p in screen["places"]:
         w, a = screen["work"].get(p["group"]) or {}, screen["again"].get(p["key"]) or {}
         seen = (screen["since"].get(p["lead"]) or {}).get("at")
-        way = fixes(p)[0]
+        way = {"name": "", "steps": [p["way"]]} if p.get("way") else fixes(p)[0]
         out.append(
             [
-                *(STATUS[p["status"]][0], p["key"], p["title"], p["what"], (p["law"] or {}).get("name", "")),
-                *(f"{way['name']}. {way['steps'][0]}", w.get("owner", ""), w.get("due", ""), day(seen)),
+                *(
+                    STATUS[p["status"]][0],
+                    f"{p['group']}: {p['at']}" if p.get("at") else p["key"],
+                    p["title"],
+                    p["what"],
+                    (p["law"] or {}).get("name", ""),
+                ),
+                *(
+                    f"{way['name']}. {way['steps'][0]}".removeprefix(". "),
+                    w.get("owner", ""),
+                    w.get("due", ""),
+                    day(seen),
+                ),
                 f"{day(a.get('at'))} {'looks fixed' if a['status'] == 'fixed' else a.get('says', '')}" if a else "",
             ]
         )

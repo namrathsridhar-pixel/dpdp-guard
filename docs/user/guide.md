@@ -86,17 +86,38 @@ out; without the privacy notice, a contact page or the cookie test there is no o
 
 ## Read a report
 
-A report opens on **Summary**: how many gaps, in plain words, and what to do first.
+Every result has the same tabs and the same four words:
 
-- **Gap to fix** means the scan saw clear evidence. **To check** (or "possible gap") means it saw a warning sign but cannot
-  be certain: someone who knows the system looks once and presses **Record your answer**.
-- Open a gap to see, side by side, **what was found** (a picture of the page, the file and line, or the table and
-  column) and **what the law asks** (the official words, with a link to that page of the Gazette). Below: why it
-  matters, how to fix it with wording to copy, and how to check it yourself.
-- **No problem found in these checks**, **Not checked** and **Good to have** complete the picture.
+| Word | Meaning |
+|---|---|
+| ✕ **Fix** | The scan saw clear evidence |
+| ? **Check** | A warning sign, not proof. Someone who knows the system looks once and decides |
+| ✓ **OK** | No problem was found here |
+| … **Your answer** | A question only you can answer |
+
+A result is a list of **places**: a column or a table, a line of code, or a part of a website. A place is listed once, however
+many checks noticed it, so the numbers are the same on every screen.
+
+- **Overview**: how many places, which to fix first, what the system knows about a person, and what the scan did not see. A
+  code result also has one checklist of what the law expects. "Not found" does not mean missing: it may be in another
+  repository or a tool you use.
+- **Fix list**: every place, by table, file or part of the site, or by problem. Choose an **owner** and a **date** for each
+  group. They stay for the next scan. **Download as a plan (CSV)** gives the list as a plan of work.
+- **Data map**: for a database, every table and column; for code, which data is where and which company receives it; for a
+  website, the forms, trackers and cookies.
+- **One place** shows where it is, how sure we are, what the law asks and how to fix it.
+  - Database: the table with dots in place of the values, a query to see it yourself (it shows the last 4 characters at most),
+    and how many accounts can read the table. **Check this table again** reads only that table after a fix. The scan itself
+    stays as it was; the next scan confirms the fix.
+  - Code: the lines around it, how the data gets there, and often a new line to copy. Text, comments and long numbers are
+    hidden, because they could be a real value.
+  - Website: a picture of the page, and wording to copy.
+- **Is this a real problem?** and **Not right?** on a place record your decision. The place then leaves the list as a whole.
+
+A scan of a website and a repository together still opens on the older **Summary**.
 
 **All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
-Summary lists apart:
+Overview leaves to DPDP readiness:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
   tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
@@ -105,8 +126,6 @@ Summary lists apart:
   (Pass, Fail, or Insufficient evidence).
 - **Do these first**: the three most severe open items, each with the law and the fix.
 - **Results by area**: open an area to see each check, where it was found, the law and the fix.
-- **Personal data** tab (database scans): every table and column, the type found, how it was found, the confidence,
-  rows, whether it is protected, and the issue it raises.
 - **About this scan**: the mode, what was read, the rule-pack version and the legal-review status.
 - **Export**: board PDF, findings CSV, JSON, SARIF and a signed evidence pack.
 
@@ -142,7 +161,7 @@ vendors and transfers, and Significant Data Fiduciary duties. Each question cite
 DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
 Save each step on its own; **Check your answers** shows every answer and its result.
 
-**What you said, and what we found** (Summary of your own source) compares your Yes answers with the scan. *Does not match*:
+**What you said, and what we found** (Overview of your own source) compares your Yes answers with the scan. *Does not match*:
 the scan has clear evidence against the answer. *To check*: a warning sign. *Supported*: the checks for it passed, which
 is not proof. Everything else is your word only, so keep a document ready. An external check never shows this.
 
@@ -180,7 +199,7 @@ keeps only counts and masked hints. Password, OTP and key columns are never read
 What makes a check fail depends on the type and the place. Aadhaar and card numbers must never be readable; PAN,
 passport, voter ID, driving licence, bank account, UPI and ABHA numbers must be encrypted, masked or tokenised. Phone
 numbers, emails and dates of birth may be readable in application tables, but not in logs, analytics or test copies.
-Names and addresses are listed or need review. The **Personal data** tab shows what each column needs and what was seen;
+Names and addresses are listed or need review. The PDF shows what each column needs and what was seen;
 you can make a type stricter in the Policy profile, never looser. The full list is in
 [Scanner limitations](scanner-limitations.md#what-is-detected-and-how).
 

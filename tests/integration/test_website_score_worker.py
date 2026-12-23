@@ -37,7 +37,9 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert "website_readiness" not in row["report"] and len(row["report"]["website"]["rules"]) == 30
     html = client.get("/scan/joined").text
     assert (
-        ">Summary</button>" in html
+        ">Overview</button>" in html
+        and ">Fix list" in html
+        and ">Data map</button>" in html
         and ">All checks</button>" in html
         and "areas met" in html
         and "checks gave a clear result" in html

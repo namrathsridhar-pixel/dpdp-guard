@@ -5,6 +5,7 @@ import json
 import os
 import re
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -58,6 +59,7 @@ def gate_reason(text: str | None) -> str:
 env.globals["gate_reason"] = gate_reason
 
 
+@lru_cache(maxsize=1)  # one small file, asked for on every line of a long list
 def _pages():
     import yaml
 

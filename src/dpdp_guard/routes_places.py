@@ -76,9 +76,11 @@ def save_work(request: Request, scan_id: str, group: str = Form(...), owner: str
     from datetime import date
 
     user, row, report = _open(request, scan_id, "work.assign")
-    built = places.build(report)
-    if not built or group not in {p["group"] for p in built["places"]}:
-        raise HTTPException(400, "Choose a table on the fix list")
+    from .report import places_of
+
+    screen = places_of(report, scan_id)
+    if not screen or group not in {p["group"] for p in screen["places"]}:
+        raise HTTPException(400, "Choose a table, a file or a part of the site on the fix list")
     owner = " ".join(owner.split())[:80]
     if ("@" in owner and not re.fullmatch(r"@[\w.-]+/[\w.-]+", owner)) or re.search(r"\d{6,}", owner):
         raise HTTPException(400, "Write a name or a team, without an email address or phone number")
@@ -186,6 +188,8 @@ def plan_csv(request: Request, scan_id: str):
 @router.get("/scan/{scan_id}/columns.csv")
 def columns_csv(request: Request, scan_id: str):
     screen = _screen(request, scan_id)
+    if screen["kind"] == "website":
+        raise HTTPException(404, "A website has no columns")
     return _csv(
         places.column_rows(screen), f"{'columns' if screen['kind'] == 'database' else 'data-map'}-{scan_id}.csv"
     )

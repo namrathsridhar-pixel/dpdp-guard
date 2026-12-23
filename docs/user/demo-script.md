@@ -144,16 +144,16 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
 ### Database in one minute (anyone)
 1. **Scans**, **Database**, **Load demo: with problems**. The server starts and fills by itself, in under 15 seconds the
    first time. Press **Start scan**.
-2. Open the first gap: the column, what it needs, and Rule 6 beside it.
+2. Open the first place: the column, what it needs, and Rule 6 beside it. Press **Check this table again**.
 3. **New scan**, **Database**, **Load demo: well protected**, **Start scan**: the same organisation after the fixes, no gaps.
 
 ### Compliance head / DPO (Priya Menon), 10 minutes
 0. **Load the demo data first.** On **Data register**, press **Load demo data** (top-right) and choose "Fill only this
    page with the Academy example"; do the same on **Policy profile**. Both start empty, so without this step the steps
    below have nothing to show. Rescan a source afterwards to see its register and questionnaire checks.
-1. Open the latest scan of **Academy database (reporting copy)**. Read the **Summary**, then open its first gap: the
-   column, what it needs, and the law beside it.
-2. **All checks** shows the areas met, how many checks gave a clear result and the release gate; **Personal data** lists
+1. Open the latest scan of **Academy database (reporting copy)**. Read the **Overview**, then open its first place:
+   the column, how sure we are, how to fix it, and the law beside it. On **Fix list**, choose an owner and a date.
+2. **All checks** shows the areas met, how many checks gave a clear result and the release gate; **Data map** lists
    every column. Open the criteria cards: **Consent and lawful use** (DB-CON-001), **Retention and deletion**, **Security safeguards**.
 3. **Data register.** The issued identifiers and device identifiers were found but not declared: use **Declare**.
    Import `data-register.csv` (download the template) to see a bulk update.
