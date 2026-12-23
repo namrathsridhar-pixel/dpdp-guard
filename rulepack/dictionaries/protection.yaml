@@ -19,7 +19,7 @@ types:
   CARD:            {tier: A, required: "Token or last 4 digits only", sector: "RBI (Digital Payments: Card-based transaction) Directions, 2026, para N"}
   CREDENTIAL:      {tier: A, required: "Slow salted hash (never readable)"}
   BIOMETRIC:       {tier: A, required: "Encrypted template or token"}
-  PAN:             {tier: B}
+  PAN:             {tier: B, weak: [hashed]}
   PASSPORT:        {tier: B}
   VOTER_ID:        {tier: B}
   DRIVING_LICENSE: {tier: B}
@@ -45,6 +45,11 @@ places:
   log: [log, logs, logging, changelog, applog, applogs, accesslog, accesslogs, eventlog, eventlogs, syslog, trace, traces, debug,
     journal, history, event, events]
   analytics: [analytics, metrics, telemetry, clickstream, pageviews, tracking, warehouse, dwh]
+# Copies of what was sent or received, made by the system: "api_requests", "email_queue", "webhook_deliveries". They are kept
+# like logs, but "leave_requests" is a business table, so a channel word and a record word are both needed.
+message_copies:
+  channel: [api, http, https, webhook, webhooks, sms, email, emails, mail, mails, whatsapp, smtp, push]
+  record: [request, requests, response, responses, call, calls, queue, outbox, inbox, delivery, deliveries, sent, attempts, dump, dumps]
 # Ordinary business words too ("events" can be a list of courses): a value that fills the whole cell there needs a person.
 ambiguous_places: [event, events, history, tracking]
 place_label: {app: Application table, log: Log table, audit: Audit table, error: Error table, analytics: Analytics table}

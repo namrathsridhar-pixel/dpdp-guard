@@ -7,7 +7,7 @@ terms:
     spouse_name, husband_name, wife_name, mother_name, father_name, middle_name, maiden_name, surname, fname, lname, given_name,
     family_name, account_holder, holder_name, cardholder]
   AADHAAR: [aadhar_no, aadhar_num, aadhaar_num, aadhar_sankhya, aadhaar_sankhya, aadhar_card, aadhaar_card, adhar, adhar_no, uid_no]
-  PAN: [pan_num, pan_sankhya, pan_card_no]
+  PAN: [pan_num, pan_sankhya, pan_card_no, permanent_account_number, permanent_account_no]
   PASSPORT: [passport_num, ppt_no]
   VOTER_ID: [voter_card, voter_card_no, epic_number, epic_num, matdata_sankhya, matdata_card]
   DRIVING_LICENSE: [dl_num, driving_lic, driving_lic_no, driving_licence_no]
@@ -15,7 +15,7 @@ terms:
     bank_account_no, iban]
   CARD: [card_no, card_num, cc_number, cc_num, card_token, card_hash]  # a token column is read to see that it holds tokens
   UPI: [upi_address, upi_handle, vpa_id]
-  HEALTH: [abha, abha_no, abha_number, abha_id, health_id, bimari, rakt_samuh, blood_grp, disability, viklang, medical_condition]
+  HEALTH: [hiv_result, hiv_status, diagnosis_code, test_result, lab_result, medical_history, abha, abha_no, abha_number, abha_id, health_id, bimari, rakt_samuh, blood_grp, disability, viklang, medical_condition]
   GOV_ID: [ration_card, ration_card_no, ration_no, ration_sankhya, rashan_card, rashan_card_no, nrega_id, nrega_card, nrega_job_card,
     mgnrega_id, mgnrega_card, job_card_no, job_card_number, jobcard_no, apaar_id, eshram_id, uan_no, uan_number]
   PHONE: [mobile_sankhya, mob_sankhya, phone_sankhya, doorbhash, dur_bhash, cust_mob, cust_mobile, mob_num, contact_num, contact_number, telephone,

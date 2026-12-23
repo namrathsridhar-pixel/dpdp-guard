@@ -17,12 +17,17 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 
-from .. import datatypes, gazetteer, protection
+from .. import datatypes, gazetteer, protection, rulepack
 from ..points import digest
-from ..validators import CONTEXT, context_words, detect_all, proven_entities
-from . import jsonwalk, linkage, rowlocators, sampling
+from ..validators import CONTEXT, context_words, detect_all, proven_entities, verhoeff_ok
+from . import db_children, db_consent, db_dates, jsonwalk, linkage, rowlocators, sampling
+from .db_consent import links as consent_links
+from .db_secrets import is_secret as is_credential
+from .repo import split_ident
 
 SAMPLE_ROWS = int(os.environ.get("DPDP_DB_SAMPLE_ROWS", "100"))
 MAX_VALUES = 100  # per column
@@ -37,8 +42,6 @@ FILE_COLUMN = re.compile(
     r"(photo|scan|image|picture|selfie|signature|kyc|document|proof|aadhaar|aadhar|passport|certificate)", re.I
 )
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "mysql", "performance_schema", "sys"}
-TIME_WORDS = ("created", "updated", "modified", "timestamp", "_at", "date", "time", "expires", "retention", "deleted")
-CONSENT_WORDS = ("consent",)  # a guardian's name is not a consent record
 ENCRYPTED_HINTS = ("enc", "encrypted", "hash", "hashed", "cipher", "token", "masked", "digest")
 # Rule 14(5): an "identifier" is a sequence issued by the Data Fiduciary to identify the person (enrolment ID,
 # application reference, customer identification file number, licence number ...). Text columns only: an integer
@@ -50,55 +53,10 @@ ISSUED_ID = re.compile(
     re.I,
 )
 TEXT_TYPES = ("CHAR", "TEXT", "CLOB", "STRING")
-WITHDRAW_COLS = (
-    "withdrawn_at",
-    "withdrawn_on",
-    "withdrawal_date",
-    "withdrawal_at",
-    "revoked_at",
-    "revoked_on",
-    "opted_out_at",
-    "unsubscribed_at",
-    "consent_withdrawn_at",
-)
-PROCESS_TIME_COLS = (
-    "scheduled_at",
-    "sent_at",
-    "queued_at",
-    "processed_at",
-    "run_at",
-    "delivered_at",
-    "executed_at",
-    "dispatched_at",
-    "send_at",
-    "created_at",
-)
-AGE_COLS = (
-    "last_activity_at",
-    "last_active_at",
-    "last_login_at",
-    "updated_at",
-    "modified_at",
-    "created_at",
-    "created_on",
-)
-PARENT_WORDS = ("guardian", "parent", "parental")
-STATUS_COLS = ("status", "state", "delivery_status", "queue_status")
-STOPPED = (
-    "cancelled",
-    "canceled",
-    "suppressed",
-    "skipped",
-    "blocked",
-    "withdrawn",
-    "deleted",
-    "void",
-    "expired",
-    "revoked",
-    "opted_out",
-    "stopped",
-    "discarded",
-)
+MAX_CELL = 65_536  # characters of one value that are searched; a longer value is reported as read in part
+READ_TYPES = ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "XML", "DECIMAL", "NUMERIC", "INT", "REAL", "FLOAT", "DOUBLE")
+# Types that cannot hold a readable identifier: leaving them unread leaves nothing open.
+SAFE_TYPES = ("DATE", "TIME", "BOOL", "UUID", "ENUM", "SET", "INTERVAL", "YEAR", "BIT", "SERIAL")
 
 
 def safe_label(url: str) -> str:
@@ -189,9 +147,6 @@ def _row_estimates(conn, backend, insp, tables):
     return est
 
 
-CREDENTIAL_NAME = re.compile(r"(passw|passwd|pwd|secret|token|otp|pin$|^pin|api_?key|private_?key|salt|hash)", re.I)
-
-
 BUSINESS_ID = re.compile(
     r"(employee|emp_|staff|order|invoice|ref|sku|txn|transaction|ticket|tracking|serial|batch|"
     r"voucher|coupon|booking|shipment|receipt)",
@@ -261,22 +216,17 @@ def by_chance(column: str, values: list[str]) -> set[str]:
     return out
 
 
-# Sign-in secrets: never read, whatever else the name says ("mobile_otp" is a secret, "aadhaar_vault_token" is not).
-SECRET_NAME = re.compile(
-    r"(passw|passwd|pwd|secret|otp|pin$|^pin|api_?key|private_?key|salt|auth|session|refresh|access|csrf|jwt|bearer|"
-    r"reset|login|device_?token|push)",
-    re.I,
-)
-
-
-def is_credential(column: str, category: str | None = None) -> bool:
-    """True for columns that look like passwords, tokens or keys; these are never sampled.
-
-    category: the personal-data type the name shows. "card_token" or "aadhaar_hash" then names a protected identifier,
-    not a sign-in secret: its shape is checked, because a column called "token" that holds real numbers must not pass."""
-    if not CREDENTIAL_NAME.search(column or ""):
-        return False
-    return not (category and category != "CREDENTIAL" and not SECRET_NAME.search(column or ""))
+def whole_column_is(values: list[str]) -> set[str]:
+    """Identity numbers that a column holds whatever it is called: nearly every value is one. Of random 12-digit references
+    one in ten passes the Aadhaar check digit, so five or more different ones that all pass are not references."""
+    filled = {re.sub(r"[\s-]", "", v).upper() for v in values if v.strip()}
+    if len(filled) < 5:
+        return set()
+    fits = {
+        "AADHAAR": sum(bool(re.fullmatch(r"[2-9]\d{11}", v)) and verhoeff_ok(v) for v in filled),
+        "PAN": sum(bool(re.fullmatch(r"[A-Z]{3}P[A-Z]\d{4}[A-Z]", v)) for v in filled),
+    }
+    return {cat for cat, n in fits.items() if n >= 0.9 * len(filled)}
 
 
 BINARY_TYPES = ("BLOB", "BYTEA", "BINARY", "IMAGE")
@@ -299,22 +249,82 @@ def _file_types(conn, backend, table, column) -> dict:
         return {}
 
 
+def as_text(v) -> str:
+    """A value as the recognisers read it: whole numbers without a decimal part, and the digits of every script as 0-9."""
+    if isinstance(v, dict | list):
+        v = json.dumps(v, default=str, ensure_ascii=False)
+    elif isinstance(v, Decimal | float):
+        v = str(int(v)) if v == v and abs(v) < 1e30 and v == int(v) else str(v)
+    s = str(v)
+    return s if s.isascii() else "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in s)
+
+
+TEST_CARDS = {
+    "4242" * 4,
+    "4" + "1" * 15,
+    "5555" * 3 + "4444",
+    "4012888888881881",
+    "378282246310005",
+}  # published by issuers
+_ARN = re.compile(r"\barn:aws(?:-[a-z-]+)?:[^:\s]*:[^:\s]*:$", re.I)
+
+
+def is_not_personal(category: str, raw: str, text: str, start: int, end: int) -> bool:
+    """True for a valid number that is not a person's: a company's PAN (4th letter not P), a published test card, the
+    account number inside a cloud resource name. s.2(t): personal data is about an individual."""
+    if category == "PAN":
+        return raw[3:4].upper() != "P"
+    if category == "CARD":
+        return re.sub(r"\D", "", raw) in TEST_CARDS
+    return category == "AADHAAR" and text[end : end + 1] == ":" and bool(_ARN.search(text[max(0, start - 100) : start]))
+
+
+PENDING_RULES = {"DB-UID-001"}  # its signals are dropped until the rule pack has the rule
+_VIRTUAL_ID = re.compile(r"(?:aadhaa?r_?(?:vid|virtual_?id)|uidai_?vid|vid)", re.I)
+_SENTENCE = re.compile(r"[^\W\d_][^\s\d]+\s+[^\W\d_]")  # two words, in any script
+_WORDS_IN_TEXT = (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address), ("HEALTH", gazetteer.has_health))
+
+
 def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, expired=lambda: False) -> dict | None:
     """Read the sampled values of one column and keep counts only: which types were recognised, the protection the values
     show, where personal data sits inside JSON, and statistics. None when the time budget ran out."""
     proven = proven_entities()
-    vals = [json.dumps(v, default=str) if isinstance(v, dict | list) else str(v) for v in values if v is not None]
+    full = [as_text(v) for v in values if v is not None]
+    vals = [v[:MAX_CELL] for v in full]
+    vals = [protection.readable_encoding(v.strip()) or v for v in vals]  # Base64 is not protection
     docs = {v: doc for v in vals if (doc := jsonwalk.parse(v)) is not None}
     json_keys = jsonwalk.key_counts(list(docs.values())) if docs else {}
-    out: dict = {"sampled": len(vals), "profile": linkage.profile(vals, len(values)), "minors": 0, "json": {}}
-    hits, inventory, states, possible = {}, {}, {}, {}
-    chance = by_chance(column, vals)
+    out: dict = {
+        "sampled": len(vals),
+        "profile": linkage.profile(vals, len(values)),
+        "minors": 0,
+        "json": {},
+        "cut": any(len(v) > MAX_CELL for v in full),
+        "sentences": False,  # free text in which names and facts have no format to look for
+    }
+    hits: dict = {}
+    inventory, states, possible, set_aside = {}, {}, {}, {}
+    chance, proves = by_chance(column, vals), whole_column_is(vals)
+    first: dict = {}  # compared in memory only; never returned
+
+    def add(counts, key):
+        counts[key] = counts.get(key, 0) + 1
+
+    def hit(cat, value, is_named, inside=False):
+        h = hits.setdefault(cat, {"count": 0, "inside": 0, "several": False, "named": False})
+        h["count"] += 1
+        h["inside"] += inside  # part of a longer text, as in a log message
+        h["several"] |= first.setdefault(cat, value) != value
+        h["named"] |= is_named
 
     def look(text, name, words, whole, seen):
         """Count each type once per row; returns the types seen in this text."""
         here = set()
-        for cat, raw, _s, _e, entity, certain in detect_all(text[:4096], words):
-            if not column_supports(name, cat, text, raw):
+        for cat, raw, start, end, entity, certain in detect_all(text, words):
+            if is_not_personal(cat, raw, text, start, end):
+                continue
+            if not (cat in proves and name == column) and not column_supports(name, cat, text, raw):
+                add(set_aside, cat)
                 continue
             if cat in chance and name == column and (cat != "PHONE" or LUCK["PHONE"][0].match(text)):
                 continue
@@ -325,24 +335,23 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                 continue
             seen.add(cat)
             if entity not in proven or not certain:  # inventory: listed, never a failed check on its own
-                inventory[cat] = inventory.get(cat, 0) + 1
+                add(inventory, cat)
             else:
-                hit = hits.setdefault(cat, {"count": 0, "inside": 0})
-                hit["count"] += 1
-                hit["inside"] += raw.strip() != whole.strip()  # part of a longer text, as in a log message
+                bare = re.sub(r"[\s-]", "", raw).casefold()
+                hit(cat, bare, cat == (named if name == column else clf.classify(name)), raw.strip() != whole.strip())
         return here
 
     for v in vals:
         if expired():
             return None
-        seen, looks = set(), protection.shape(v[:4096], column, named or "")
+        seen, looks = set(), protection.shape(v, column, named or "")
         if looks in ("hashed", "encrypted", "token"):  # the whole value is cipher text: nothing to read
-            states[looks] = states.get(looks, 0) + 1
+            add(states, looks)
             continue
         if v in docs:
             for path, leaf in jsonwalk.leaves(docs[v]):
                 key = next((k for k in reversed(path) if k != "[]"), column)
-                kind = clf.classify(key)
+                kind, leaf = clf.classify(key), as_text(leaf)
                 if is_credential(key, kind):
                     continue  # a password or token inside JSON is not read either
                 types = look(leaf, key, context_words(key), v, seen)
@@ -350,7 +359,7 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
                     types = {kind}  # known by its field name: listed
                     if kind not in seen:
                         seen.add(kind)
-                        inventory[kind] = inventory.get(kind, 0) + 1
+                        add(inventory, kind)
                 if types:
                     place = out["json"].setdefault(jsonwalk.shown(path, json_keys, clf.classify), [])
                     place += [t for t in sorted(types) if t not in place]
@@ -360,19 +369,25 @@ def read_column(column, named, values, ctx, clf, own_patterns, free_text=False, 
         if age is not None and "DATE_OF_BIRTH" in proven:
             seen.add("DOB")
             out["minors"] += age < 18
-            hits.setdefault("DOB", {"count": 0, "inside": 0})["count"] += 1
+            hit("DOB", v, False)  # the name alone made it a birth date: one repeated date may be a default
         for own, rx in own_patterns.items():
             if datatypes.own_match(rx, v):
                 seen.add(own)
-                inventory[own] = inventory.get(own, 0) + 1
-        if free_text and not v.isdigit() and v not in docs:  # no format to check: a small offline list
-            for cat, test in (("NAME", gazetteer.has_name), ("ADDRESS", gazetteer.has_address)):
+                add(inventory, own)
+        if free_text and not v.isdigit() and v not in docs:  # no format to check: small offline lists
+            out["sentences"] |= bool(_SENTENCE.search(v))
+            for cat, test in _WORDS_IN_TEXT:
                 if test(v):
-                    possible[cat] = possible.get(cat, 0) + 1
+                    add(possible, cat)
         state = "readable" if seen else looks or ("unclear" if v.strip() else "")
         if state:
-            states[state] = states.get(state, 0) + 1
-    possible = {k: n for k, n in possible.items() if n >= 2}  # one hit is too little to ask about
+            add(states, state)
+    for cat, n in set_aside.items():
+        # a column named like a reference whose values are all identity numbers: too few to be sure, too many to ignore
+        if protection.default_tier(cat) != "C" and (cat == "PAN" or n == len(vals)) and cat not in hits:
+            possible[cat] = n
+    if _VIRTUAL_ID.fullmatch(column):
+        out["virtual_ids"] = sum(bool(re.fullmatch(r"\d{4}(?:[ -]?\d{4}){3}", v.strip())) for v in vals)
     out |= {"free_text": free_text, "is_json": bool(docs)}
     return {**out, "hits": hits, "inventory": inventory, "states": states, "possible": possible}
 
@@ -382,204 +397,108 @@ def issued_identifier(column: str, coltype: str) -> bool:
     return bool(ISSUED_ID.match(column or "")) and any(w in (coltype or "").upper() for w in TEXT_TYPES)
 
 
-def consent_links(cols: dict, configured=None) -> list[dict]:
-    """Where to compare consent withdrawals with later processing (DB-CON-001).
-
-    configured : per-connection links set by the data owner (saved connection settings). They are checked against the
-                 catalogue and are Confirmed evidence of the organisation's own semantics.
-    otherwise  : auto-detected, Likely. A consent table with a withdrawal time; a processing table that shares the
-                 person key and a purpose column, with a time column. Without a shared purpose the link is ambiguous
-                 (a support ticket after a marketing withdrawal is lawful) and nothing is inferred.
-    """
-    names = {(t or "").lower(): (s, t) for s, t in cols}
-    colset = {k: {c.lower(): c for c, _ in v} for k, v in cols.items()}
-    out = []
-    for link in configured or []:
-        ck, pk = (
-            names.get(str(link.get("consent_table", "")).lower()),
-            names.get(str(link.get("processing_table", "")).lower()),
-        )
-        if not ck or not pk:
-            continue
-        cc, pc = colset[ck], colset[pk]
-        need = [
-            (cc, link.get("subject")),
-            (cc, link.get("withdrawn_at")),
-            (pc, link.get("processing_subject") or link.get("subject")),
-            (pc, link.get("processing_time")),
-        ]
-        if any(not n or str(n).lower() not in d for d, n in need):
-            continue
-        purpose = link.get("purpose")
-        ok_purpose = purpose and purpose.lower() in cc and purpose.lower() in pc
-        out.append(
-            {
-                "consent": ck,
-                "processing": pk,
-                "subject": cc[link["subject"].lower()],
-                "processing_subject": pc[(link.get("processing_subject") or link["subject"]).lower()],
-                "withdrawn_at": cc[link["withdrawn_at"].lower()],
-                "time": pc[link["processing_time"].lower()],
-                "purpose": (cc[purpose.lower()], pc[purpose.lower()]) if ok_purpose else None,
-                "statuses": [str(x)[:60] for x in (link.get("statuses") or [])][:10],
-                "status": pc.get(str(link.get("status_column", "status")).lower()) if link.get("statuses") else None,
-                "stopped_status": next(
-                    (
-                        pc[c]
-                        for c in ((str(link["status_column"]).lower(),) if link.get("status_column") else STATUS_COLS)
-                        if c in pc
-                    ),
-                    None,
-                ),
-                "configured": True,
-            }
-        )
-    if configured:
-        return out
-    for ck, cc in colset.items():
-        if "consent" not in (ck[1] or "").lower():
-            continue
-        wcol = next((cc[w] for w in WITHDRAW_COLS if w in cc), None)
-        if not wcol or "purpose" not in cc:
-            continue
-        keys = [
-            c for low, c in cc.items() if low.endswith("_id") and low not in ("notice_id", "purpose_id", "consent_id")
-        ]
-        for pk, pc in colset.items():
-            if pk == ck or "purpose" not in pc:
-                continue
-            subject = next((k for k in keys if k.lower() in pc), None)
-            tcol = next((pc[w] for w in PROCESS_TIME_COLS if w in pc), None)
-            if subject and tcol:
-                out.append(
-                    {
-                        "consent": ck,
-                        "processing": pk,
-                        "subject": subject,
-                        "processing_subject": pc[subject.lower()],
-                        "withdrawn_at": wcol,
-                        "time": tcol,
-                        "purpose": (cc["purpose"], pc["purpose"]),
-                        "statuses": [],
-                        "status": None,
-                        "configured": False,
-                        "stopped_status": next((pc[c] for c in STATUS_COLS if c in pc), None),
-                    }
-                )
-    return out[:20]
-
-
-def parental_link(key, cols) -> bool:
-    """A child record counts as linked to parental consent when a guardian/parent consent table shares a key with it."""
-    s, t = key
-    mine = {c.lower() for c, _ in cols.get(key, [])}
-    ref = f"{(t or '').lower().rstrip('s')}_id"
-    for other, cl in cols.items():
-        if other == key:
-            continue
-        names = {c.lower() for c, _ in cl}
-        label = (other[1] or "").lower() + " " + " ".join(names)
-        if not any(w in label for w in PARENT_WORDS) or not any(w in label for w in ("consent", "verif")):
-            continue
-        if ref in names or any(n.endswith("_id") and n in mine for n in names if n != "id"):
-            return True
-    return False
-
-
 def _fq(q, key):
     s, t = key
     return f"{q(s)}.{q(t)}" if s else q(t)
 
 
-def withdrawal_sql(link, q, select="COUNT(*)"):
-    """One aggregate COUNT: rows processed after the person withdrew consent for that purpose. No values are read.
-    select may name the primary key of p instead, for the encrypted fix list."""
-    c, p = _fq(q, link["consent"]), _fq(q, link["processing"])
-    sql = (
-        f"SELECT {select} FROM {p} p JOIN {c} c ON p.{q(link['processing_subject'])} = c.{q(link['subject'])} "
-        f"WHERE c.{q(link['withdrawn_at'])} IS NOT NULL AND p.{q(link['time'])} > c.{q(link['withdrawn_at'])}"
-    )
-    if link["purpose"]:
-        sql += f" AND p.{q(link['purpose'][1])} = c.{q(link['purpose'][0])}"
-    params = {}
-    if link["status"] and link["statuses"]:  # the owner named the statuses that mean "will be or was processed"
-        names = [f":st{i}" for i in range(len(link["statuses"]))]
-        sql += f" AND p.{q(link['status'])} IN ({', '.join(names)})"
-        params = {f"st{i}": v for i, v in enumerate(link["statuses"])}
-    elif link.get("stopped_status"):  # rows marked cancelled or suppressed were stopped, not processed
-        names = [f":st{i}" for i in range(len(STOPPED))]
-        sql += f" AND (p.{q(link['stopped_status'])} IS NULL OR LOWER(p.{q(link['stopped_status'])}) NOT IN ({', '.join(names)}))"
-        params = {f"st{i}": v for i, v in enumerate(STOPPED)}
-    return sql, params
-
-
-def age_column(columns) -> str | None:
-    """The column that holds a date of birth or age, if any."""
-    low = {c.lower(): c for c, _ in columns}
-    return next((low[w] for w in AGE_COLS if w in low), None)
-
-
 def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop):
-    """Pass 4b: aggregate COUNT checks across tables. Each statement returns one number; no value leaves the database."""
+    """Pass 4b: aggregate COUNT checks across tables. Each statement returns numbers only; no value leaves the database.
+
+    errors: something could not be counted. open: {check: what stayed open}, so that check cannot pass."""
     from datetime import date, timedelta
 
     from sqlalchemy import text
 
-    out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "retention_tables": 0}
+    from .. import live
+
+    out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "open": {}}
+
+    def row(sql, params):
+        with eng.connect() as c:  # a fresh connection: one failed statement never poisons the next
+            return c.execute(text(sql), params).first()
 
     def count(sql, params):
-        with eng.connect() as c:  # a fresh connection: one failed statement never poisons the next
-            return int(c.execute(text(sql), params).scalar() or 0)
+        return int((row(sql, params) or (0,))[0] or 0)
 
-    links = consent_links(cols, policy.get("consent_links"))
+    def late():
+        return stop.is_set() or time.monotonic() > deadline
+
+    wanted = policy.get("consent_links")
+    links = consent_links(cols, wanted)
     out["links"] = len(links)
+    if wanted and len(links) < len(wanted):
+        out["open"]["DB-CON-001"] = (
+            "A saved consent link names a table or column that is not in the database, or has no purpose"
+        )
+    types = {k: dict(cl) for k, cl in cols.items()}
     for link in links:
-        if stop.is_set() or time.monotonic() > deadline:
+        names = f"{link['consent'][1]} with {link['processing'][1]}"
+        if late():
             out["errors"].append("Time budget reached before every consent link was checked")
+            out["open"]["DB-CON-001"] = "The time ran out before every consent record was compared"
             break
-        sql, params = withdrawal_sql(link, q)
         try:
-            out["withdrawal"].append({**link, "count": count(sql, params)})
-            if out["withdrawal"][-1]["count"]:
-                from .. import live
-
+            gaps = db_consent.unmatched(link, types, backend, q, _fq)
+            whole = gaps is not None and not any(row(*g) for g in gaps)
+            if not whole:
+                out["open"]["DB-CON-001"] = (
+                    f"Some rows could not be compared ({names}): the person, the purpose, a readable date or a known "
+                    "status is missing"
+                )
+            n = count(*db_consent.used_after_withdrawal(link, q, _fq))
+            other = n and count(*db_consent.used_after_withdrawal(link, q, _fq, other_law=True))
+            # a link found by name is Likely, and another law may require this purpose (s.6(6)): a person decides
+            sure = link["configured"] and not other
+            out["withdrawal"].append({**link, "count": n, "confirmed": sure})
+            if n:
                 live.emit(
                     "DB-CON-001",
-                    f"{link['processing'][1]}: {out['withdrawal'][-1]['count']:,} rows after withdrawal",
+                    f"{link['processing'][1]}: {n:,} rows after withdrawal",
                     "database",
-                    confirmed=link["configured"],
+                    confirmed=sure,
                 )
         except Exception as e:
-            out["errors"].append(
-                f"Could not compare {link['consent'][1]} with {link['processing'][1]}: {type(e).__name__}"
-            )
+            out["errors"].append(f"Could not compare {names}: {type(e).__name__}")
+            out["open"]["DB-CON-001"] = f"The database could not compare {names}"
     days = {
         str(k).upper(): int(v)
         for k, v in (policy.get("retention_days") or {}).items()
         if str(v).isdigit() and int(v) > 0
     }
-    if days:
-        for key, cl in cols.items():
-            if stop.is_set() or time.monotonic() > deadline:
-                out["errors"].append("Time budget reached before every retention period was checked")
-                break
-            cats = {clf.classify(c) for c, _ in cl} & set(days)
-            col = age_column(cl)
-            if not cats or not col:
-                continue
-            keep = max(days[c] for c in cats)  # the longest declared period: never stricter than the register
-            cut = date.today() - timedelta(days=keep)
-            where = f"{q(col)} < :cut" + (f" AND typeof({q(col)}) = 'text'" if backend == "sqlite" else "")
-            try:
-                n = count(
-                    f"SELECT COUNT(*) FROM {_fq(q, key)} WHERE {where}",
-                    {"cut": cut.isoformat() if backend == "sqlite" else cut},
-                )
-            except Exception as e:
-                out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
-                continue
-            out["retention_tables"] += 1
-            out["retention"].append({"table": key, "column": col, "categories": sorted(cats), "days": keep, "count": n})
+    for key, cl in cols.items() if days else ():
+        if late():
+            out["errors"].append("Time budget reached before every retention period was checked")
+            out["open"]["DB-RET-002"] = "The time ran out before every table was checked"
+            break
+        cats = {clf.classify(c) for c, _ in cl} & set(days)
+        if not cats:
+            continue
+        age = db_dates.age_of_row(cl, backend, q)
+        if not age:
+            out["open"]["DB-RET-002"] = f"{key[1]} has no date that tells how old each row is"
+            continue
+        keep = max(days[c] for c in cats)  # the longest declared period: never stricter than the register
+        cut = date.today() - timedelta(days=keep)
+        sql = (
+            f"SELECT COUNT(CASE WHEN {age['sql']} < :cut THEN 1 END), COUNT(CASE WHEN {age['unreadable']} THEN 1 END) "
+            f"FROM {_fq(q, key)}"
+        )
+        try:
+            n, unreadable = row(sql, {"cut": cut.isoformat() if backend == "sqlite" else cut})
+        except Exception as e:
+            out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
+            out["open"]["DB-RET-002"] = f"The database could not count the old rows of {key[1]}"
+            continue
+        if unreadable:
+            out["open"]["DB-RET-002"] = f"{unreadable:,} rows of {key[1]} have no readable date"
+        elif age["edited"]:
+            out["open"]["DB-RET-002"] = f"{key[1]} only has an edit date, which an automatic update can renew"
+        elif len({days[c] for c in cats}) > 1:
+            out["open"]["DB-RET-002"] = f"The data in {key[1]} has different periods; only the longest was checked"
+        out["retention"].append(
+            {"table": key, "column": age["column"], "categories": sorted(cats), "days": keep, "count": n}
+        )
     return out
 
 
@@ -618,6 +537,171 @@ def reading_order(tables: list, cols: dict, clf) -> list:
     return sorted(tables, key=rank)  # a stable sort: the catalogue's own order within a group
 
 
+CLUES = {"NAME": "a person's name", "ADDRESS": "a postal address", "HEALTH": "facts about someone's health"}
+# Ordinary columns of a table about people that describe the row, not the person.
+ROW_WORDS = {
+    *(
+        "status",
+        "state",
+        "type",
+        "kind",
+        "level",
+        "source",
+        "channel",
+        "version",
+        "currency",
+        "locale",
+        "language",
+        "lang",
+    ),
+    *(
+        "timezone",
+        "url",
+        "link",
+        "slug",
+        "created",
+        "updated",
+        "purpose",
+        "decision",
+        "topic",
+        "subject",
+        "title",
+        "mode",
+    ),
+    *(
+        "active",
+        "enabled",
+        "deleted",
+        "flag",
+        "count",
+        "total",
+        "amount",
+        "price",
+        "quantity",
+        "id",
+        "uuid",
+        "key",
+        "code",
+    ),
+    *(
+        "ref",
+        "reference",
+        "number",
+        "no",
+        "by",
+        "at",
+        "on",
+        "date",
+        "time",
+        "hash",
+        "token",
+        "checksum",
+        "etag",
+        "digest",
+    ),
+}
+
+
+def _is_read(column: str, coltype: str, category: str | None, backend: str) -> bool:
+    """True for a column whose values are sampled. Sign-in secrets never are (spec DB-02)."""
+    kind = coltype.upper()
+    if is_credential(column, category):
+        return False
+    if any(w in kind for w in READ_TYPES) or (backend == "sqlite" and kind in ("", "NULL")):  # SQLite: no declared type
+        return True
+    if category == "DOB":  # to see whether children are included
+        return "DATE" in kind
+    return backend == "sqlite" and db_dates.looks_dated(column, coltype)
+
+
+def _dated_by_name(column: str, coltype: str, backend: str) -> bool:
+    """When no value was read: a date by its type, or by a name that says what happened then."""
+    return db_dates.gives_age(column, coltype, backend) or bool(db_dates.role(column))
+
+
+def _is_sure(category: str, hit: dict, table: str) -> bool:
+    """True when the matches are a person's data beyond doubt: two different values, or a value of the type the column is
+    named after. A single number in a settings table may be the organisation's own. In a clear log one value repeated
+    on many rows still shows that such values are written there."""
+    if hit["several"] or hit["named"]:
+        return True
+    in_log = protection.place(table) != "app" and not protection.place_is_ambiguous(table)
+    return category != "DOB" and hit["count"] > 1 and in_log
+
+
+def _left_open(
+    cols, clf, sampled, methods, rows_read, est, inv_tables, children, aggregates, policy, test_copy, fired
+) -> dict:
+    """{check: one plain sentence} for every check that found nothing but did not see everything it needed. Such a check is
+    "could not confirm", never "passed". A check that already found a problem is left out."""
+    values, text, types = [], [], []  # (table, sentence): what each group of checks could not see
+    held = {tb["name"]: tb for tb in inv_tables}
+    for key, cl in cols.items():
+        schema, t = key
+        name = f"{schema}.{t}" if schema else t
+        found, err = sampled.get(key, ({}, None))
+        found = found or {}
+        read, total = rows_read.get(key, 0), est.get(key)
+        if err:
+            values.append((t, f"{name} could not be read"))
+        elif key in methods and methods[key] != "all":
+            values.append(
+                (t, f"{read:,} of {f'about {total:,}' if total else 'an unknown number of'} rows of {name} were read")
+            )
+        personal = _named(PEOPLE_WORDS, t) or any(
+            c["category"] or c["values"] or c["observed"] for c in held.get(name, {}).get("columns", [])
+        )
+        for c, ty in cl:
+            d, kind = found.get(c), clf.classify(c, t)
+            if is_credential(c, kind):
+                values.append((t, f"{name}.{c} is named like a sign-in secret, and those are never read"))
+                continue
+            if d is None:
+                if not err and not any(w in ty.upper() for w in SAFE_TYPES):
+                    values.append((t, f"{name}.{c} is stored in a form the scan does not read"))
+                continue
+            if d["cut"]:
+                values.append((t, f"Some texts in {name}.{c} are longer than the scan reads"))
+            if any(protection.default_tier(k) != "C" for k in d["possible"]):
+                values.append((t, f"{name}.{c} may hold data that needs protection"))
+            if d["sentences"]:
+                text.append((t, f"Names and facts in the free text of {name}.{c} have no format to look for"))
+            unnamed = not (kind or d["hits"] or d["inventory"] or d["possible"])
+            if unnamed and personal and not set(split_ident(c)) & ROW_WORDS:
+                if set(d["states"]) & {"hashed", "encrypted"}:
+                    types.append((t, f"{name}.{c} holds hashed or encrypted values, and nothing says of what"))
+                elif d["states"] and not d["dated"]:
+                    types.append((t, f"{name}.{c} belongs to people, but the scan does not know what it holds"))
+
+    def first(groups, only=lambda t: True):
+        found = [said for group in groups for t, said in group if only(t)]
+        more = len(found) - 1
+        return (found[0] + (f" (and {more} more)" if more > 0 else "")) if found else ""
+
+    log = lambda t: protection.place(t) != "app"
+    hashes = [(t, said) for t, said in types if "hashed" in said]
+    out = {
+        "DB-SEC-001": first([values]),
+        "DB-SEC-002": first([values, hashes])
+        or ("Readable identifiers were found, so the protection is not confirmed" if "DB-SEC-001" in fired else ""),
+        "DB-SEC-003": first([values, text], log),
+        "DB-SEC-004": first([values, text]) if test_copy else "",
+        "DB-INV-003": first([values, text, types]),
+        "DB-CHD-001": next((r["text"] for r in children.values() if r["state"] == "unknown"), ""),
+    }
+    opened = (aggregates or {}).get("open", {})
+    if not aggregates or not aggregates["links"]:
+        opened = {
+            "DB-CON-001": "No consent table with a withdrawal date and a purpose could be matched with later use"
+        } | opened
+    if policy.get("retention_days"):
+        if not aggregates or not aggregates["retention"]:
+            opened = {"DB-RET-002": "No table with a declared type of data has a date to compare"} | opened
+    else:
+        opened = {k: v for k, v in opened.items() if k != "DB-RET-002"}
+    return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}
+
+
 def scan_database(
     url: str,
     progress=lambda m: None,
@@ -642,7 +726,7 @@ def scan_database(
     from .. import live
 
     live_cb = live.current()  # sampling runs in worker threads: pass the callback explicitly
-    from sqlalchemy import inspect
+    from sqlalchemy import inspect, text
 
     stop = stop or threading.Event()
     t0 = time.monotonic()
@@ -692,12 +776,14 @@ def scan_database(
 
         progress("Sampling columns" if max_values else "Reading metadata only (Quick mode)")
 
-        counts, methods, files = {}, {}, {}
+        counts, methods, files, rows_read = {}, {}, {}, {}
         budget_s = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
         cells = {"used": 0, "capped": False}
 
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
+
+        children: dict = {}  # {table: what the sample shows about people under 18}
 
         def sample(key):
             s, t = key
@@ -710,15 +796,7 @@ def scan_database(
                 return key, None, "budget"
             cl = cols.get(key) or []
             types_by_name = {c: clf.classify(c, t) for c, _ in cl}
-            text_cols = [
-                c
-                for c, ty in cl
-                if (
-                    any(w in ty.upper() for w in ("CHAR", "TEXT", "CLOB", "STRING", "JSON", "NUMERIC", "BIGINT", "INT"))
-                    or (types_by_name[c] == "DOB" and "DATE" in ty.upper())  # to see whether children are included
-                )
-                and not is_credential(c, types_by_name[c])
-            ]  # never read password, token or secret values (spec DB-02)
+            text_cols = [c for c, ty in cl if _is_read(c, ty, types_by_name[c], backend)]
             bank_table = any("ifsc" in c.lower() for c, _ in cl)  # an account number next to an IFSC is a bank account
             blobs = [
                 c
@@ -755,6 +833,10 @@ def scan_database(
             except Exception as e:
                 return key, None, type(e).__name__
             found = {}
+            children[key] = db_children.in_sample(t, cl, types_by_name, text_cols, rows) | {
+                "all": methods[key] == "all"
+            }
+            rows_read[key] = len(rows)
             counts[key] = 0
             for i, col in enumerate(text_cols):
                 named = types_by_name[col]
@@ -771,6 +853,7 @@ def scan_database(
                 )
                 if got is None:
                     return key, None, "budget"
+                got["dated"] = db_dates.gives_age(col, dict(cl)[col], backend, values)
                 counts[key] += got["sampled"]
                 found[col] = got
                 elsewhere = protection.place(t) != "app"
@@ -780,6 +863,8 @@ def scan_database(
                         f"{t}.{col}: {matched_rows(got)} of {got['sampled']} sampled values",
                         "database",
                         cb=live_cb,
+                        confirmed=not protection.place_is_ambiguous(t)
+                        and any(_is_sure(k, v, t) for k, v in got["hits"].items()),
                     )
             return key, found, None
 
@@ -799,11 +884,26 @@ def scan_database(
                         n = sampling.exact_count(c2, backend, _fq(q, key), q(col), cat, left)
                     hit["exact"] = n if n is not None and n >= hit["count"] else None
 
+        def count_children():
+            """How many people under 18 have no parent's yes, counted by the database for every row."""
+            for key, cl in cols.items():
+                asked = db_children.count_sql(key, cols, {c: clf.classify(c, key[1]) for c, _ in cl}, backend, q, _fq)
+                if not asked or stop.is_set() or time.monotonic() - t0 > budget_s:
+                    continue
+                try:
+                    with eng.connect() as c2:
+                        got = c2.execute(text(asked[0]), asked[1]).one()
+                    young[key] = dict(zip(("rows", "minors", "missing", "unreadable"), map(int, got), strict=True))
+                except Exception:
+                    continue  # the sample still speaks for this table
+
+        young: dict = {}
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
             sampled = {k: (f, err) for k, f, err in ex.map(sample, reading_order(tables, cols, clf))}
         if max_values and not stop.is_set():
             progress("Counting matching rows")
             count_exactly()
+            count_children()
         aggregates = None
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
@@ -813,6 +913,7 @@ def scan_database(
 
     progress("Checking database findings")
     inv_tables, pii_cols, budget_hit = [], 0, False
+    child_results: dict = {}
     for key in tables:
         s, t = key
         name = f"{s}.{t}" if s else t
@@ -825,13 +926,51 @@ def scan_database(
             errors.append(f"Could not sample {name}: {err}")
         cl = cols.get(key, [])
         place = protection.place(t)
-        lower = [c.lower() for c, _ in cl]
         by_name = {c: clf.classify(c, t) for c, _ in cl}
-        guarded = parental_link(key, cols) or any(w in c for w in CONSENT_WORDS for c in [*lower, t.lower()])
+        child = db_children.judge(
+            t, cl, by_name, children.get(key), young.get(key), db_children.consent_table(key, cols)
+        )
+        child_results[key] = child
+        if child["state"] in ("missing", "ask"):
+            signals.append(
+                {
+                    "rule_id": "DB-CHD-001",
+                    "confidence": "Possible",
+                    "evidence": {
+                        "file": f"{label}/{name}",
+                        "table": name,
+                        "categories": ["CHILD"],
+                        "weak": True,
+                        "reason": "A parent or guardian must agree before a child's data is used, unless an exemption applies "
+                        "(Rule 12: clinics, schools and a few others).",
+                        "snippet": child["text"],
+                        **({"count": child["count"]} if child["count"] else {}),
+                    },
+                }
+            )
         columns = []
         for c, ty in cl:
             cat_n = by_name.get(c)
             vh = (found or {}).get(c, {}).get("hits", {})
+            n_vid = (found or {}).get(c, {}).get("virtual_ids", 0)
+            if n_vid and "DB-UID-001" in rulepack.load()["rules"]:
+                why = f"{c}: {n_vid} of {rows_read[key]} values read have the format of an Aadhaar Virtual ID, which must not be stored"
+                signals.append(
+                    {
+                        "rule_id": "DB-UID-001",
+                        "confidence": "Possible",
+                        "evidence": {
+                            "file": f"{label}/{name}",
+                            "table": name,
+                            "column": c,
+                            "categories": [],
+                            "count": n_vid,
+                            "weak": True,
+                            "snippet": why,
+                            "reason": "The format alone does not prove that it is a Virtual ID.",
+                        },
+                    }
+                )
             link = links.get(((s, t), c)) or {}
             related = " → ".join(".".join(filter(None, k)) for k in link.get("path", []))
             extra = (found or {}).get(c, {}).get("inventory", {})
@@ -870,15 +1009,18 @@ def scan_database(
                     "sensitive": bool(cat_n and meta[cat_n].get("sensitive")),
                     "child": bool(cat_n and meta[cat_n].get("child")),
                     # counts only, never values; exact is None when the database could not count in time
-                    "values": {k: {"count": v["count"], "exact": v.get("exact")} for k, v in vh.items()},
+                    "values": {
+                        k: {"count": v["count"], "exact": v.get("exact"), "sure": _is_sure(k, v, t)}
+                        for k, v in vh.items()
+                    },
                     "json": (found or {}).get(c, {}).get("json", {}),  # field paths and types only
                     "files": kinds,
                     "inside": sum(v["inside"] for v in vh.values()),
                     "sampled": (found or {}).get(c, {}).get("sampled", 0),
                     "states": (found or {}).get(c, {}).get("states", {}),
-                    "possible": possible if not cat_n and not vh else {},
+                    "possible": possible,
                     "minors": (found or {}).get(c, {}).get("minors", 0),
-                    "guarded": guarded,
+                    "guarded": child["state"] != "missing",
                     "protected": protected,
                 }
             )
@@ -893,6 +1035,7 @@ def scan_database(
             {
                 "name": name,
                 "rows_estimate": rows,
+                "rows_read": rows_read.get(key, 0),
                 "columns": columns,
                 "place": place,
                 "sampling": sampling.METHODS.get(methods.get(key, ""), ""),
@@ -915,13 +1058,16 @@ def scan_database(
             )
         for c in columns:
             for cat, n in c["possible"].items():
-                kind = {"NAME": "a person's name", "ADDRESS": "a postal address"}.get(cat)
+                kind = CLUES.get(cat) or (None if cat in ("FILE", "IDENTIFIER") else f"a {meta[cat]['label'].lower()}")
                 stored = " and ".join(sorted(f"{k}s" for k in c["files"]))
                 signals.append(
                     {
                         "rule_id": "DB-INV-003",
+                        "confidence": "Possible",
                         "evidence": {
                             **where,
+                            "weak": True,
+                            "reason": "This is a clue, not proof: there is no format to check it against.",
                             "column": c["name"],
                             "snippet": f"{c['name']} stores {stored}, which may be scans of ID documents. Files are never opened"
                             if cat == "FILE"
@@ -950,6 +1096,26 @@ def scan_database(
                     },
                 }
             )
+        clues = [c for c in columns if c["possible"].keys() - {"FILE", "IDENTIFIER"}]
+        if clues and not any(c["values"] for c in columns):
+            kinds = sorted({k for c in clues for k in c["possible"]} - {"FILE", "IDENTIFIER"})
+            for rid, applies in (("DB-SEC-003", place != "app"), ("DB-SEC-004", test_copy)):
+                if applies:
+                    seen_as = ", ".join(CLUES.get(k) or meta[k]["label"].lower() for k in kinds)
+                    signals.append(
+                        {
+                            "rule_id": rid,
+                            "confidence": "Possible",
+                            "evidence": {
+                                **where,
+                                "column": clues[0]["name"],
+                                "weak": True,
+                                "reason": "This is a clue, not proof: there is no format to check it against.",
+                                "snippet": f"{name}: the text seems to contain {seen_as}",
+                                "categories": kinds,
+                            },
+                        }
+                    )
         if not any((c["category"] and c["category"] != "ISSUED_ID") or c["values"] for c in columns):
             continue  # inventory-only additions never create retention or exposure findings
         # Rule: identifiers that must be protected are stored readable (values validated in the sample). Tier C types
@@ -961,10 +1127,20 @@ def scan_database(
                     signals.append(
                         {
                             "rule_id": "DB-SEC-001",
+                            "confidence": "Confirmed" if v["sure"] else "Possible",
                             "severity": protection.severity(tier),
                             "evidence": {
                                 **where,
                                 "column": col["name"],
+                                **(
+                                    {}
+                                    if v["sure"]
+                                    else {
+                                        "weak": True,
+                                        "reason": f"Only one such value was found in {col['sampled']} values, in a column whose name "
+                                        "does not say what it holds. It may be the organisation's own number.",
+                                    }
+                                ),
                                 "snippet": f"{col['name']}: {v['count']} of {col['sampled']} sampled values look like a valid {meta.get(cat, {}).get('label', cat.title())}",
                                 "categories": [cat],
                             },
@@ -980,7 +1156,7 @@ def scan_database(
                 protection.weak(col["category"], looks)
                 or (looks == "none" and protection.weak(col["category"], "hashed") and "hash" in col["name"].lower())
             )
-            shown = col["protected"] or looks in protection.PROTECTED
+            shown = looks in protection.PROTECTED and not col["states"].get("unclear")
             if must_protect and not col["values"] and col["category"] != "CREDENTIAL" and (weak or not shown):
                 signals.append(
                     {
@@ -988,8 +1164,9 @@ def scan_database(
                         "evidence": {
                             **where,
                             "column": col["name"],
-                            "snippet": f"{col['name']} ({col['label']}) is stored as a hash. The number has only 12 digits, "
-                            "so a plain hash can be reversed by trying every number: use a vault token"
+                            "weak": True,
+                            "reason": "A column name is a claim, and a plain hash of a short number can be reversed.",
+                            "snippet": f"{col['name']} ({col['label']}) is stored as a plain hash. A short number can be found again by trying every number: use a vault token or encryption"
                             if weak
                             else f"{col['name']} ({col['label']}) needs review. The column name cannot establish protection",
                             "categories": [col["category"]],
@@ -1003,6 +1180,8 @@ def scan_database(
                         "evidence": {
                             **where,
                             "column": col["name"],
+                            "weak": True,
+                            "reason": "Sign-in secrets are never read, so only a person can confirm how they are kept.",
                             "snippet": f"{col['name']} may contain credentials. Values were not inspected",
                             "categories": ["CREDENTIAL"],
                         },
@@ -1033,11 +1212,11 @@ def scan_database(
             if read:
                 kinds = sorted({k for c in read for k in here[c["name"]]})
                 # "events" can be a list of courses: a phone number filling the cell of a plain column needs a person
-                unsure = (
+                sure = any(c["values"][k]["sure"] for c in read for k in here[c["name"]])
+                unsure = not sure or (
                     rid == "DB-SEC-003"
                     and protection.place_is_ambiguous(t)
                     and all(protection.tier(k, tiers) == "C" for k in kinds)
-                    and not any(c["inside"] for c in read)
                 )
                 signals.append(
                     {
@@ -1045,6 +1224,14 @@ def scan_database(
                         "confidence": "Likely" if unsure else "Confirmed",
                         "evidence": {
                             **where,
+                            **(
+                                {
+                                    "weak": True,
+                                    "reason": "The table may not be a log, or the only value may be the organisation's own.",
+                                }
+                                if unsure
+                                else {}
+                            ),
                             "snippet": f"{what} holds readable personal identifiers",
                             "categories": kinds,
                         },
@@ -1058,6 +1245,8 @@ def scan_database(
                         "confidence": "Possible",
                         "evidence": {
                             **where,
+                            "weak": True,
+                            "reason": "Only the column names say so: these values have no format to check.",
                             "column": named[0]["name"] if len(named) == 1 else "",
                             "snippet": f"{what} has columns named like {', '.join(plain_label(k).lower() for k in kinds)}, "
                             "with values that are not masked",
@@ -1066,34 +1255,22 @@ def scan_database(
                     }
                 )
         # Rule: no timestamp -> retention and erasure cannot be applied
-        dob_cols = {col["name"].lower() for col in columns if col["category"] == "DOB"}
-        if not any(any(w in c for w in TIME_WORDS) for c in lower if c not in dob_cols and "birth" not in c):
+        has_date = any(
+            found[c]["dated"] if rows_read.get(key) and c in (found or {}) else _dated_by_name(c, ty, backend)
+            for c, ty in cl
+        )
+        if not has_date:
             signals.append(
                 {
                     "rule_id": "DB-RET-001",
                     "evidence": {
                         **where,
+                        "weak": True,
+                        "reason": "Without a date nobody can tell when a row must be erased. The date may be kept in another table.",
                         "snippet": f"{name} has personal data indicators but no recognised retention timestamp",
                         "categories": sorted(
                             {col["category"] for col in columns if col["category"] and col["category"] != "ISSUED_ID"}
                         ),
-                    },
-                }
-            )
-        # Rule: child data without a consent / guardian marker in the same table
-        if any(col["child"] for col in columns) and not guarded:
-            young = next((c for c in columns if c["minors"]), None)
-            signals.append(
-                {
-                    "rule_id": "DB-CHD-001",
-                    "evidence": {
-                        **where,
-                        "column": young["name"] if young else "",
-                        "snippet": f"{young['name']}: {young['minors']} of {young['sampled']} sampled dates of birth or ages are "
-                        "under 18, and no parental-consent record is linked to the table"
-                        if young
-                        else f"{name} has a child-related field and no parental-consent record linked to it",
-                        "categories": ["CHILD"],
                     },
                 }
             )
@@ -1104,8 +1281,16 @@ def scan_database(
                 signals.append(
                     {
                         "rule_id": "DB-CON-001",
-                        "confidence": "Confirmed" if link["configured"] else "Likely",
+                        "confidence": "Confirmed" if link["confirmed"] else "Likely",
                         "evidence": {
+                            **(
+                                {}
+                                if link["confirmed"]
+                                else {
+                                    "weak": True,
+                                    "reason": "The tables were matched by name, or another law may require this purpose (s.6(6)). A person must confirm.",
+                                }
+                            ),
                             "file": f"{label}/{ptab}",
                             "table": ptab,
                             "column": link["time"],
@@ -1135,6 +1320,8 @@ def scan_database(
                             "count": r["count"],
                             "snippet": f"{r['count']:,} rows in {tname} are older than the declared retention of "
                             f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})",
+                            "weak": True,
+                            "reason": "Check first whether the purpose has ended and whether Rule 8(3) or another law requires you to keep them.",
                             "categories": r["categories"],
                         },
                     }
@@ -1190,25 +1377,20 @@ def scan_database(
         skipped.add("DB-SEC-004")
         inapplicable.add("DB-SEC-004")
         inapplicable_reasons["DB-SEC-004"] = "This source is not marked as a non-production copy."
+    if not policy.get("retention_days"):
+        skipped.add("DB-RET-002")  # retention periods come from the data register (organisation scans)
+    if aggregates is not None and not aggregates["links"]:
+        skipped.add("DB-CON-001")  # no consent table with a withdrawal time: nothing to compare
     if aggregates is not None:
-        checked = list(aggregates["withdrawal"])
-        if checked and not any(x["count"] for x in checked) and len(checked) == aggregates["links"]:
+        n = len(aggregates["withdrawal"])
+        if n and "DB-CON-001" not in aggregates["open"]:
             executed["DB-CON-001"] = (
-                f"No rows dated after a consent withdrawal in {len(checked)} consent-to-processing "
-                f"link{'s' if len(checked) != 1 else ''}"
+                f"No rows dated after a consent withdrawal in {n} consent-to-processing link{'s' if n != 1 else ''}"
             )
-        if not aggregates["links"]:
-            skipped.add("DB-CON-001")  # no consent table with a withdrawal time: nothing to compare
-        if (
-            aggregates["retention_tables"]
-            and not any(x["count"] for x in aggregates["retention"])
-            and not any("retention" in e for e in aggregates["errors"])
-        ):
+        if aggregates["retention"] and "DB-RET-002" not in aggregates["open"]:
             executed["DB-RET-002"] = (
-                f"No rows older than the declared retention in {aggregates['retention_tables']} tables"
+                f"No rows older than the declared retention in {len(aggregates['retention'])} tables"
             )
-        if not (policy.get("retention_days")):
-            skipped.add("DB-RET-002")  # retention periods come from the data register (organisation scans)
     # A table-level rule that ran on every table with personal data and raised nothing has passed; say so rather than
     # leave it "Not tested". Only when the whole catalogue was read (no budget stop, no table limit).
     fired = {s["rule_id"] for s in signals}
@@ -1222,10 +1404,42 @@ def scan_database(
             )
         if "DB-SEC-002" not in fired and max_values:
             executed["DB-SEC-002"] = (
-                "Every sensitive column is protected by name or showed no readable value in the sample"
+                f"Every value in a column named as sensitive is masked, encrypted or a token, in {n_tab} tables"
             )
-        if "DB-CHD-001" not in fired:
-            executed["DB-CHD-001"] = f"No child-related field without a parental-consent record in {n_tab} tables"
+    states = {r["state"] for r in child_results.values()}
+    n_young = sum(r["count"] for r in child_results.values() if r["state"] == "agreed")
+    if n_young and not states & {"missing", "ask", "unknown"}:
+        executed["DB-CHD-001"] = f"All {n_young:,} people under 18 have a parent's or guardian's yes"
+    elif not states & {"missing", "ask", "unknown"} and not errors:
+        skipped.add("DB-CHD-001")
+        inapplicable.add("DB-CHD-001")
+        inapplicable_reasons["DB-CHD-001"] = (
+            "Every date of birth and age was read, and nobody is under 18."
+            if "adults" in states
+            else f"No table about children, and no date of birth or age, in {len(tables)} tables."
+        )
+    unproven = _left_open(
+        cols,
+        clf,
+        sampled,
+        methods,
+        rows_read,
+        est,
+        inv_tables,
+        child_results,
+        aggregates,
+        policy,
+        test_copy,
+        fired,
+    )
+    if not max_values:
+        unproven = {}  # Quick mode reads no values: these checks are simply not part of it
+    if cells["capped"] or errors:
+        for rid in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003", *(["DB-SEC-004"] if test_copy else [])):
+            unproven.setdefault(
+                rid, "The scan stopped before every table was read"
+            ) if rid not in fired and max_values else None
+    executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
@@ -1249,6 +1463,7 @@ def scan_database(
             eng.dispose()
     return {
         "executed": executed,
+        "unproven": unproven,
         "signals": signals,
         "errors": errors,
         "skipped": skipped,
@@ -1317,9 +1532,9 @@ WHY = {
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",
     "DB-SEC-003": "A log-like table holds readable personal identifiers, and logs are copied and kept widely.",
     "DB-SEC-004": "Test and development copies are seen by more people and protected less, so {what} should be masked there.",
-    "DB-RET-001": "The table has no recognised timestamp, so its personal data cannot be erased on time.",
+    "DB-RET-001": "The table has no readable date, so nobody can tell when its personal data must be erased.",
     "DB-RET-002": "These rows are older than the retention period declared for this data.",
-    "DB-CHD-001": "Child-related data has no linked parental-consent record.",
+    "DB-CHD-001": "The scan found no parent's or guardian's yes for these children.",
     "DB-CON-001": "These rows were processed after the person withdrew consent.",
     "DB-INV-003": "This looks like {what}, but there is no format to prove it, so a person must confirm and declare it.",
     "DB-INV-001": "Listed for your data inventory; this is not a failed check.",
@@ -1357,7 +1572,7 @@ def _rows_to_fix(signals, inv_tables, tables, withdrawals, q) -> list[dict]:
                 )
     for link in withdrawals:
         if link["count"]:
-            _, params = withdrawal_sql(link, q)
+            _, params = db_consent.used_after_withdrawal(link, q, _fq)
             s, t = link["processing"]
             items.append(
                 {
@@ -1366,7 +1581,7 @@ def _rows_to_fix(signals, inv_tables, tables, withdrawals, q) -> list[dict]:
                     "column": link["time"],
                     "categories": [],
                     "check": "DB-CON-001",
-                    "sql": lambda select, link=link: withdrawal_sql(link, q, select)[0],
+                    "sql": lambda select, link=link: db_consent.used_after_withdrawal(link, q, _fq, select)[0],
                     "params": params,
                 }
             )
@@ -1418,6 +1633,13 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             how = f"{len(tb.get('columns', []))} personal-data columns, about {rows:,} rows"
         else:
             how = f"about {rows:,} rows" if rows else "row count not known"
+        if rows > tb.get("rows_read", rows) and rid not in ("DB-CON-001", "DB-RET-002", "DB-INV-001"):
+            how += f" ({tb['rows_read']:,} of {rows:,} rows read)"
+        if "CARD" in cats and rid != "DB-INV-001":  # RBI, 27 November 2026: encrypting the number is not enough
+            ev["why"] = (
+                "For online payments only card issuers and networks may keep the full card number. Remove it, and keep a token "
+                "or the last four digits."
+            )
         ev.update(
             database=label,
             what=what,
