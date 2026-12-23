@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><title>Privacy notice</title></head>
+<body><main id="notice"></main>
+<noscript>Please turn on JavaScript to read this page.</noscript>
+<script>
+var p = [
+  "Privacy notice. We collect your name, email address, phone number and delivery address to deliver your orders and to send you order updates.",
+  "We use your personal data only for the purposes described here and keep it for as long as your account is open, and then delete it.",
+  "You can access, correct or erase your personal data, withdraw your consent, and nominate another person, from your account page.",
+  "For privacy questions or grievances, write to support@acme.example. You may also complain to the Data Protection Board of India.",
+  "We share your delivery address with our courier partners only to deliver your orders. We protect your data with encryption and access controls."
+];
+document.getElementById("notice").innerHTML = p.map(function (x) { return "<p>" + x + "</p>"; }).join("");
+</script>
+</body></html>
