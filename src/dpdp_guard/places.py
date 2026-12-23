@@ -307,7 +307,7 @@ def _column_row(entry, col, place, beside=None, closed=False) -> dict:
 
 def data_map(report, places, tables) -> dict:
     """Every table and every column, once."""
-    from . import datatypes, protection
+    from . import datatypes, places_schema, protection
 
     inv = (report.get("inventory") or {}).get("database") or {}
     types = datatypes.categories([{"key": k, "name": v} for k, v in (inv.get("types") or {}).items()])
@@ -336,6 +336,7 @@ def data_map(report, places, tables) -> dict:
         if (i.get("decision") or {}).get("decision") == "not_issue" or i.get("resolution")
     }
     totals = dict.fromkeys(("known", "other", "technical", "waiting", "unread"), 0)
+    structure = inv.get("structure") or {}
     for e in entries:
         name, t = e["table"], tables.get(e["table"]) or {}
         c = cols.get((name, e["column"])) or {}
@@ -344,6 +345,12 @@ def data_map(report, places, tables) -> dict:
         at = f"{name}.{e['column']}"
         row = _column_row(e, c, by_key.get(at), beside.get(at), (name.rpartition(".")[2], e["column"]) in closed)
         totals[row["group"]] += 1
+        built = structure.get(name) or {}
+        row |= {
+            "data_type": e.get("data_type") or "",
+            "is_key": e["column"] in built.get("key", ()),
+            "link": next((x for x in built.get("links", ()) if x["column"] == e["column"]), None),
+        }
         table = out.setdefault(
             name,
             {
@@ -365,12 +372,16 @@ def data_map(report, places, tables) -> dict:
         mine = [p for p in places if p["group"] == name]
         table["counts"] = {s: sum(p["status"] == s for p in mine) for s in ("fix", "check")}
         table["kind"] = protection.place_label(table["place"]) if table["place"] else ""
+        table["short"] = name.removeprefix("public.")
+        if name in structure:
+            table |= {k: structure[name][k] for k in ("key", "links", "steps")}
+            table["used_by"] = sorted({t for t, s in structure.items() for x in s["links"] if x["to"] == name})
     totals["columns"] = sum(totals.values())
     first: dict[str, int] = {}
     for n, p in enumerate(places):
         first.setdefault(p["group"], n)  # the same order as the fix list
     ranked = sorted(out.values(), key=lambda t: (first.get(t["name"], len(places)), -t["rows"], t["name"]))
-    return {"tables": ranked, "totals": totals}
+    return {"tables": ranked, "totals": totals, "picture": places_schema.picture(ranked)}
 
 
 def _about_a_person(places, tables, types) -> list[dict]:
@@ -741,9 +752,10 @@ def column_rows(screen: dict) -> list[list[str]]:
         "waiting": "Waits for an answer",
         "unread": "Not read",
     }
-    out = [["Table", "Rows", "Column", "What it holds", "Group", "Status", "Why"]]
+    out = [["Table", "Rows", "Column", "What it holds", "Group", "Status", "Why", "Data type", "Key", "Linked to"]]
     for t in screen["maps"]["database"]["tables"]:
         for c in t["columns"]:
             status = STATUS[c["status"]][0] if c["status"] else ""
-            out.append([t["name"], str(t["rows"]), c["name"], c["what"], groups[c["group"]], status, c["why"]])
+            built = [c.get("data_type") or "", "yes" if c.get("is_key") else "", (c.get("link") or {}).get("to", "")]
+            out.append([t["name"], str(t["rows"]), c["name"], c["what"], groups[c["group"]], status, c["why"], *built])
     return out

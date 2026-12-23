@@ -35,6 +35,7 @@ from . import (
     linkage,
     rowlocators,
     sampling,
+    structure,
     value_links,
 )
 from .db_consent import links as consent_links
@@ -427,6 +428,11 @@ def issued_identifier(column: str, coltype: str) -> bool:
 def _all_different(f: dict) -> bool:
     stats = f.get("profile") or {}
     return stats.get("unique") == 100 and not stats.get("empty") and (stats.get("length") or [0, 99])[1] <= 64
+
+
+def _is_list(coltype) -> bool:
+    """An ENUM. SQLAlchemy writes it as VARCHAR(longest value): right for reading, not for the Data map."""
+    return bool(getattr(coltype, "enums", None))
 
 
 def _first_row(eng):
@@ -863,6 +869,7 @@ def scan_database(
             insp = inspect(conn)
             schemas = [None] if backend == "sqlite" else [s for s in insp.get_schema_names() if s not in SYSTEM_SCHEMAS]
             tables, views, unlisted = [], [], []
+            listed: set = set()  # columns whose type is a list of allowed values
             for s in schemas:
                 for t in insp.get_table_names(schema=s):
                     tables.append((s, t))
@@ -889,7 +896,9 @@ def scan_database(
             cols, keys, declared_links = {}, {}, {}
             for s, t in tables:
                 try:
-                    cols[(s, t)] = [(c["name"], str(c["type"])) for c in insp.get_columns(t, schema=s)]
+                    built = insp.get_columns(t, schema=s)
+                    cols[(s, t)] = [(c["name"], str(c["type"])) for c in built]
+                    listed |= {(".".join(filter(None, (s, t))), c["name"]) for c in built if _is_list(c["type"])}
                 except Exception as e:
                     errors.append(f"Could not read columns of {t}: {type(e).__name__}")
             # Foreign keys are schema evidence, never proof of identity or a violation.
@@ -1586,23 +1595,30 @@ def scan_database(
         max_values and not stop.is_set()
     ):  # a link that no key and no name shows (file 16, C2): counts only, never a value
         progress("Looking for links between tables")
-        matched = value_links.find(
-            cols,
-            keys,
-            _unique_columns(eng, cols, keys, facts_of, est),
-            facts_of,
-            accounted["tables"],
-            _first_row(eng),
-            q,
-            _fq,
-            stop,
-            (budget_s - (time.monotonic() - t0)) / 2,
-        )
+        try:
+            matched = value_links.find(
+                cols,
+                keys,
+                _unique_columns(eng, cols, keys, facts_of, est),
+                facts_of,
+                accounted["tables"],
+                _first_row(eng),
+                q,
+                _fq,
+                stop,
+                (budget_s - (time.monotonic() - t0)) / 2,
+            )
+        finally:
+            eng.dispose()  # used again after the reading ended: no session stays open on the database
         if matched["links"] or matched["mentions"] or matched["hints"]:
             accounted = linkage.account(*known, has_values=True, matched=matched)
     # Caste, religion, salary, pregnancy and mental health are known by a name or a word list only: they are listed where
     # the table is about people, and the rest of the time the table's question covers them (feat/more-checks, stage A)
     state_of = {(x["table"], x["column"]): x for x in accounted["columns"]}
+    type_of = {(".".join(filter(None, k)), c): ty for k, cl in every.items() for c, ty in cl}
+    for x in accounted["columns"]:
+        at = (x["table"], x["column"])
+        x["data_type"] = structure.plain_type("ENUM" if at in listed else type_of.get(at, ""))
     for tb in inv_tables:
         kept = []
         for col in tb["columns"]:
@@ -1843,6 +1859,7 @@ def scan_database(
             "unknown": accounted["unknown"],
             "questions": accounted["questions"],
             "totals": accounted["totals"],
+            "structure": structure.describe(known[2], declared_links, matched, keys, accounted["tables"]),
             **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),
         },
         "stats": {
