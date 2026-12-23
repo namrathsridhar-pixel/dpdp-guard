@@ -7,6 +7,7 @@
 - tldextract (BSD-3) is forced to its bundled Public Suffix List snapshot: no network access at runtime.
 """
 
+import logging
 import re
 from functools import lru_cache
 
@@ -17,6 +18,9 @@ import tldextract.tldextract as _tld
 # Offline, reproducible domain parsing (Presidio's email recogniser calls tldextract.extract)
 _tld.TLD_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 tldextract.extract = _tld.TLD_EXTRACTOR
+
+# Presidio writes the words around a match, and a bank number it cannot check, to its log: values of the scanned data
+logging.getLogger("presidio-analyzer").setLevel(logging.CRITICAL)
 
 PRESIDIO_TO_CAT = {
     "IN_AADHAAR": "AADHAAR",

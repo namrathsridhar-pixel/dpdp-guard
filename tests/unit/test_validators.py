@@ -1,5 +1,7 @@
 """Identifier detection (Presidio + phonenumbers) and masking."""
 
+import logging
+
 from dpdp_guard.masking import mask_text, mask_value
 from dpdp_guard.validators import find_identifiers
 
@@ -50,3 +52,10 @@ def test_masking():
     assert mask_value("4987 5632 1010") == "XXXXXXXX1010"
     out = mask_text("send to a.b@example.com, aadhaar 4987 5632 1010, gst 27AAPFU0939F1ZV")
     assert "example.com" not in out and "4987 5632" not in out and "27AAPFU0939" not in out
+
+
+def test_the_recogniser_writes_no_word_of_the_text_to_the_log(caplog):
+    """Its library writes the words around a match to its own log: they are values of the scanned data."""
+    with caplog.at_level(logging.DEBUG):
+        assert "PAN" in cats("Asha Verma from Nagpur, pan card ABCPE1234F, bank account 123456789012")
+    assert not [w for w in ("Asha", "asha", "Nagpur", "nagpur", "ABCPE1234F", "123456789012") if w in caplog.text]
