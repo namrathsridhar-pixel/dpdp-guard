@@ -593,8 +593,21 @@ _WRITES = (
     re.compile(r"\b(\w+?)(?:Repository|Repo)\.(?:save|saveAll|insert)\s*\("),
     re.compile(r"\bgetRepository\(\s*(\w+)\s*\)\.(?:save|insert)\b"),
     re.compile(r"\b([A-Z]\w*)\.(?:create|insert|insertMany|bulkCreate|upsert)\s*\("),
+    re.compile(r"\b([A-Z]\w*)::(?:create|insert|forceCreate|updateOrCreate|firstOrCreate)\s*\("),  # Eloquent
+    re.compile(r"\.(\w+)\.(?:Add|AddAsync|AddRange|AddRangeAsync)\s*\("),  # Entity Framework: _db.Consents.Add(
+    re.compile(r"\$wpdb\s*->\s*insert\(\s*\$?(?:wpdb->prefix\s*\.\s*)?['\"]?(\w+)"),  # WordPress
 )
-_NEW_OBJECT = re.compile(r"\bnew\s+([A-Z]\w*)\s*\(")
+_NEW_OBJECT = re.compile(r"\bnew\s+([A-Z]\w*)\s*[({]")
+# PHP and C# models (feat/code-gaps 1c): Laravel migrations and Eloquent, Doctrine entities, Entity Framework classes
+_LARAVEL_TABLE = re.compile(r"Schema::create\(\s*['\"](\w+)['\"]\s*,\s*function\s*\([^)]*\)\s*\{(.*?)\}\s*\)\s*;", re.S)
+_LARAVEL_COLUMN = re.compile(r"\$table\s*->\s*(\w+)\(\s*(?:['\"](\w+)['\"])?")
+_ELOQUENT = re.compile(r"class\s+(\w+)\s+extends\s+(?:\\?[\w\\]+\\)?(?:Model|Authenticatable)\b[^{]*\{(.*?)\n\}", re.S)
+_FILLABLE = re.compile(r"\$(?:fillable|guarded|casts|hidden)\s*=\s*\[([^\]]*)\]", re.S)
+_DOCTRINE = re.compile(r"#\[ORM\\Entity[^\]]*\][\s\S]*?class\s+(\w+)[^{]*\{(.*?)\n\}", re.S)
+_PHP_PROP = re.compile(r"(?:private|protected|public)\s+(?:readonly\s+)?\??[\w\\]*\s*\$(\w+)")
+_CS_CLASS = re.compile(r"(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w+)[^{;]*?\{(.*?)\n\}", re.S)
+_CS_PROP = re.compile(r"public\s+(?:virtual\s+|required\s+)*[\w<>?\[\],\s]+?\s+(\w+)\s*\{\s*get;")
+_DBSET = re.compile(r"DbSet<(\w+)>\s+(\w+)")
 _SCHEDULED = (
     re.compile(r"schedule\.every\([^)]*\)(?:\.\w+(?:\([^)]*\))?)*\.do\(\s*([\w.]+)"),
     re.compile(r"\badd_job\(\s*([\w.]+)"),
@@ -689,12 +702,48 @@ def _file_proof_facts(text: str, path: str) -> dict:
             schemas.append(
                 {"name": name, "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
             )
+    for m in _LARAVEL_TABLE.finditer(text):
+        cols = [c or k for k, c in _LARAVEL_COLUMN.findall(m.group(2)) if c or k in ("id", "timestamps")]
+        if len(cols) >= 2:
+            schemas.append(
+                {
+                    "name": m.group(1),
+                    "table": m.group(1),
+                    "fields": cols[:60],
+                    "line": text.count("\n", 0, m.start()) + 1,
+                }
+            )
+    for m in _ELOQUENT.finditer(text):
+        fields = [f for g in _FILLABLE.findall(m.group(2)) for f in re.findall(r"['\"](\w+)['\"]", g)]
+        if len(fields) >= 2:
+            schemas.append(
+                {"name": m.group(1), "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
+            )
+    for m in _DOCTRINE.finditer(text):
+        fields = _PHP_PROP.findall(m.group(2))
+        if len(fields) >= 2:
+            schemas.append(
+                {"name": m.group(1), "table": None, "fields": fields[:60], "line": text.count("\n", 0, m.start()) + 1}
+            )
+    if path.endswith(".cs"):
+        sets = dict(_DBSET.findall(text))
+        for m in _CS_CLASS.finditer(text):
+            fields = _CS_PROP.findall(m.group(2))
+            if len(fields) >= 2 and "DbContext" not in text[m.start() : m.start() + 200]:
+                schemas.append(
+                    {
+                        "name": m.group(1),
+                        "table": sets.get(m.group(1)),
+                        "fields": fields[:60],
+                        "line": text.count("\n", 0, m.start()) + 1,
+                    }
+                )
     writes = []  # an INSERT in a .sql file is setup or seed data, not the application writing records
     seed = path.endswith(".sql") or re.search(r"(^|/)(migrations?|seeds?|fixtures?|alembic)/", path)
     for rx in _WRITES if not seed else ():
         for m in rx.finditer(text):
             writes.append([m.group(1), text.count("\n", 0, m.start()) + 1])
-    if ".save(" in text:
+    if (".save(" in text or ".SaveChanges" in text or "->persist(" in text) and not seed:
         writes += [[m.group(1), text.count("\n", 0, m.start()) + 1] for m in _NEW_OBJECT.finditer(text)]
     scheduled = [m.group(1).split(".")[-1].replace(".s", "") for rx in _SCHEDULED for m in rx.finditer(text)]
     if _CRON_FILE.search(text):
@@ -1290,7 +1339,7 @@ _FACT_SAYS = {
 }
 
 
-_PATH_PARAM = re.compile(r"<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}|:(\w+)")
+_PATH_PARAM = re.compile(r"<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}|:(\w+)|\(\?P<(\w+)>")
 _BY_NUMBER = (
     "opens a record by its number ({ids}) and nothing ties it to the signed-in person or a permission check. "
     "Please check that a person can open only their own records."
@@ -1329,9 +1378,19 @@ def _more_code_checks(pf: dict) -> dict:
     def name(h, r=None):
         return h.get("name") if h.get("name") not in (None, "<anonymous>") else (r or {}).get("path", "?")
 
+    by_ref: dict = {}
+    for f in pf["functions"]:  # a handler declared in another file: Laravel [Controller::class, 'show'], WordPress
+        by_ref.setdefault((f.get("cls"), f["name"]), []).append(f)
+        by_ref.setdefault((None, f["name"]), []).append(f)
+
+    def resolve(r):
+        ref = r.get("ref") or {}
+        got = by_ref.get((ref.get("cls"), ref.get("method"))) if ref.get("method") else None
+        return got[0] if got and len(got) == 1 else None
+
     x = out["CODE-SEC-008"]
     for r in routes:
-        h, path = r.get("handler"), str(r.get("path") or "")
+        h, path = r.get("handler") or resolve(r), str(r.get("path") or "")
         params = {v.lower() for g in _PATH_PARAM.findall(path) for v in g if v}
         if h:
             route_of[(r["file"], h.get("line"), h.get("name"))] = r  # the function list holds copies of the facts
@@ -1340,11 +1399,15 @@ def _more_code_checks(pf: dict) -> dict:
         if not h:
             x["could_not_confirm"].append(path)
             continue
-        found = [lk for lk in h.get("lookups", ()) if set(lk["ids"]) & params or (not params and lk["ids"])]
+        found = [
+            lk
+            for lk in h.get("lookups", ())
+            if set(lk["ids"]) & params or set(lk.get("names", ())) & params or (not params and lk["ids"])
+        ]
         where = f"{r['method']} {path}"
         if found:
             x["checked"] += 1
-            if all(lk["owned"] for lk in found) or h.get("authz") or h.get("owner_check"):
+            if all(lk["owned"] for lk in found) or h.get("authz") or h.get("owner_check") or r.get("authz"):
                 continue
             if h.get("person"):
                 x["could_not_confirm"].append(name(h, r))  # the signed-in person is used, not visibly on this record
@@ -1858,10 +1921,11 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         for r in tree["routes"] if not sample else ():
             routes.append((r["text"], f"{rel}:{r['line']}"))
             framework_at = framework_at or f"{rel}:{r['line']}"
-            proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler")})
+            proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler", "ref", "authz")})
         if not sample:
             proofs["functions"] += tree.get("functions", [])
             proofs["protections"] += tree.get("protections", [])
+            out["dynamic"] = tree.get("dynamic", 0)
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
     if suffix == ".py" and not big:
@@ -2364,6 +2428,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
 
     framework_at = None  # first route-framework location outside test and sample files
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
+    dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
     pf["access_mw"], pf["viewsets"], pf["stage_c"] = [], [], []
@@ -2441,8 +2506,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             pf["scheduled"].update(got.get("scheduled", ()))
             if got.get("command"):
                 pf["commands"][rel] = got["command"]
-            if not res["sample"] and (lang := UNPARSED.get(Path(res["path"]).suffix.lower())):
-                unparsed[lang] += 1
+            suffix_ = Path(res["path"]).suffix.lower()
+            if not res["sample"] and (lang := UNPARSED.get(suffix_)) and not syntax.supported(suffix_):
+                unparsed[lang] += 1  # PHP and C# are read by syntax tree when their parsers are installed
+            dynamic_calls += res.get("dynamic", 0)
 
     seen_flow = set()
     # test code does not show how production data moves
@@ -2828,6 +2895,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             if not signals.get(rule):
                 executed.pop(rule, None)
                 unproven[rule] = f"{listing} {'were' if total != 1 else 'was'} not read for {what}."
+    if dynamic_calls:  # call_user_func, $this->$method(), reflection: where the data goes is decided while running
+        for rule in ("CODE-SEC-002", "CODE-TP-002"):
+            if not signals.get(rule):
+                executed.pop(rule, None)
+                said = (
+                    f"{dynamic_calls} place{'s' if dynamic_calls != 1 else ''} call code by a name built while the "
+                    "program runs (call_user_func, reflection): personal data passed there could not be followed."
+                )
+                unproven[rule] = (unproven[rule] + " " + said) if unproven.get(rule) else said
     if sentry_note and not signals.get("CODE-TP-002"):
         executed.pop("CODE-TP-002", None)
         unproven["CODE-TP-002"] = sentry_note
