@@ -333,37 +333,59 @@ def _launch(p, demo=False):
 
 
 # ---------------------------------------------------------------- page scripts (read-only)
-BANNER_JS = r"""(phrases) => {
+# Consent tools often draw their banner inside a shadow root, which querySelectorAll does not enter. A closed one cannot be
+# read by anybody; then the name of the tool is all there is (CMP_JS).
+DEEP_JS = r"""const deep = (sel, root = document) => { const out = [...root.querySelectorAll(sel)];
+    for (const h of root.querySelectorAll('*')) if (h.shadowRoot) out.push(...deep(sel.replace(/^body /, ''), h.shadowRoot)); return out; };
+  const BUTTONS = 'button,a,[role=button],input[type=button],input[type=submit]';
+  const words = b => (b.innerText || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLowerCase();"""
+BANNER_JS = r"""([phrases, controls]) => {
+  @DEEP@
+  const up = e => e.parentElement || (e.getRootNode() instanceof ShadowRoot ? e.getRootNode().host : null);
   const vis = el => { const st = getComputedStyle(el); const r = el.getBoundingClientRect();
     if (st.display === 'none' || st.visibility === 'hidden' || !r.width || !r.height) return false;
     // a banner that faded out or slid out of the window after a choice is still in the page, but nobody can see it
-    for (let e = el; e && e !== document.body; e = e.parentElement) {
+    for (let e = el; e && e !== document.body; e = up(e)) {
       const s = getComputedStyle(e), b = e.getBoundingClientRect();
       if (+s.opacity < 0.05) return false;
       if (s.position === 'fixed' && (b.bottom <= 1 || b.top >= innerHeight - 1 || b.right <= 1 || b.left >= innerWidth - 1)) return false;
     }
     return true; };
+  const take = (el, t, buttons) => {
+    deep('[data-dpdp-banner]').forEach(x => x.removeAttribute('data-dpdp-banner'));
+    el.setAttribute('data-dpdp-banner', '1');
+    return {text: t.slice(0, 300), buttons}; };
   let fallback = null;  // a matching container without controls, used only if nothing better exists
-  for (const el of document.querySelectorAll('body *')) {
-    if (el.matches('button,a,input,select,textarea,[role=button],[role=link]')) continue;  // a footer "Cookie settings" control is not a banner
+  let plain = null;  // an ordinary block that asks about cookies and holds a control to accept or refuse them
+  for (const el of deep('body *')) {
+    if (el.matches('button,a,input,select,textarea,[role=button],[role=link],script,style')) continue;  // a footer "Cookie settings" control is not a banner
     const st = getComputedStyle(el);
     const idc = ((el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '')).toLowerCase();
     const role = (el.getAttribute('role') || '').toLowerCase();
     const candidate = st.position === 'fixed' || st.position === 'sticky' || role.includes('dialog')
       || /cookie|consent|gdpr|cmp|onetrust|didomi|cookiebot|privacy-banner/.test(idc);
-    if (!candidate || !vis(el)) continue;
     const t = (el.innerText || '').toLowerCase();
-    if (t.length > 0 && t.length < 4000 && phrases.some(p => t.includes(p))) {
-      const buttons = [...el.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')].filter(vis)
-        .map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase()).filter(Boolean);
-      if (!buttons.length) { if (!fallback) fallback = {el, t}; continue; }
-      document.querySelectorAll('[data-dpdp-banner]').forEach(x => x.removeAttribute('data-dpdp-banner'));
-      el.setAttribute('data-dpdp-banner', '1');
-      return {text: t.slice(0, 300), buttons};
-    }
+    if (!t.length || t.length > 30000 || (!candidate && t.length > 1500) || !phrases.some(p => t.includes(p)) || !vis(el)) continue;
+    const buttons = [...el.querySelectorAll(BUTTONS)].filter(vis).map(words).filter(Boolean);
+    const asks = buttons.some(b => controls.includes(b));
+    if (!candidate) { if (asks && (!plain || t.length <= plain.t.length)) plain = {el, t, buttons}; continue; }
+    if (t.length > 4000 && !asks) continue;  // the page itself, not a banner
+    if (!buttons.length) { if (!fallback) fallback = {el, t}; continue; }
+    return take(el, t, buttons);
   }
-  if (fallback) { fallback.el.setAttribute('data-dpdp-banner', '1'); return {text: fallback.t.slice(0, 300), buttons: []}; }
+  if (plain) return take(plain.el, plain.t, plain.buttons);
+  if (fallback) return take(fallback.el, fallback.t, []);
   return null;
+}""".replace("@DEEP@", DEEP_JS)
+# A consent tool that was loaded, by the names of its objects and scripts. Then "no banner" may only mean "not seen by us".
+CMP_JS = r"""() => {
+  const names = {OneTrust: 'OneTrust', Cookiebot: 'Cookiebot', UC_UI: 'Usercentrics', Didomi: 'Didomi', __tcfapi: 'a consent tool (TCF)',
+    CookieYes: 'CookieYes', getCkyConsent: 'CookieYes', Osano: 'Osano', _iub: 'iubenda', truste: 'TrustArc', Termly: 'Termly',
+    complianz: 'Complianz', klaro: 'Klaro', CookieConsent: 'CookieConsent', axeptioSettings: 'Axeptio', Securiti: 'Securiti'};
+  for (const [k, v] of Object.entries(names)) if (window[k]) return v;
+  const src = [...document.scripts].map(x => x.src || '').join(' ').toLowerCase();
+  const m = src.match(/onetrust|cookiebot|usercentrics|didomi|cookieyes|osano|iubenda|trustarc|termly|complianz|klaro|axeptio|quantcast|securiti|consentmanager/);
+  return m ? m[0] : null;
 }"""
 FRAME_BANNER_JS = r"""(phrases) => {
   const t = (document.body && document.body.innerText || '').toLowerCase();
@@ -375,7 +397,8 @@ FRAME_BANNER_JS = r"""(phrases) => {
 }"""
 # Click only an element inside the recognised banner whose label equals the verified control label.
 CLICK_IN_BANNER_JS = r"""(label) => {
-  const root = document.querySelector('[data-dpdp-banner]'); if (!root) return 'no-banner';
+  @DEEP@
+  const root = deep('[data-dpdp-banner]')[0]; if (!root) return 'no-banner';
   const els = [...root.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')]
     .filter(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase() === label);
   if (els.length !== 1) return els.length ? 'ambiguous' : 'missing';
@@ -383,7 +406,7 @@ CLICK_IN_BANNER_JS = r"""(label) => {
       && !a.getAttribute('href').startsWith('javascript')) return 'navigates';
   if (a.form || a.closest('form') || a.matches('input[type=submit]')) return 'form';
   a.click(); return 'clicked';
-}"""
+}""".replace("@DEEP@", DEEP_JS)
 # Preferences panel: a visible dialog-like element with switches. Returns categories; can untick optional ones.
 PANEL_JS = r"""([necessary, untick]) => {
   const vis = el => { const st = getComputedStyle(el); const r = el.getBoundingClientRect();
@@ -516,11 +539,19 @@ def asks_for(name: str, auto: str, label: str, names) -> str | None:
 
 
 FORMS_JS = r"""(cats) => {
+  // a short word counts only alone: "hotel" holds tel and "capacity" holds city, but "customeremail" is an e-mail address
+  const word = (text, w) => w.length > 4 || w === 'name' ? text.includes(w)
+    : new RegExp('(^|[^a-z])' + w + '(no|num|number|name|code|id)?([^a-z]|$)').test(text);
   const all = [...document.querySelectorAll('input,select,textarea')];
   const groups = [...document.forms];
   if (all.some(e => !e.form && !['hidden','button','submit','image','reset'].includes(e.type))) groups.push(null);
   return groups.map((f, i) => {
   const controls = all.filter(e => e.form === f);
+  // "search by product name or city": what is typed there names a thing. A sign-up form is sent with POST, or asks more
+  const typed = controls.filter(e => !['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(e.type));
+  const get = !f || (f.getAttribute('method') || 'get').toLowerCase() === 'get';
+  const looks = get && typed.length > 0 && (typed.every(e => e.type === 'search' || /^(q|s|query|search|keyword|find)$/i.test(e.name || ''))
+    || !!f && (/search/i.test(f.getAttribute('role') || '') || typed.length === 1 && /search|find/i.test(f.getAttribute('action') || '')));
   const desc = e => [e.type, e.name, e.id, e.placeholder, e.getAttribute('autocomplete'), e.getAttribute('aria-label'),
     (e.id && document.querySelector('label[for="' + CSS.escape(e.id) + '"]') || {}).innerText, (e.closest('label') || {}).innerText]
     .filter(Boolean).join(' ').toLowerCase();
@@ -528,7 +559,7 @@ FORMS_JS = r"""(cats) => {
   for (const e of controls) {
     if (['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(e.type)) continue;
     const d = desc(e), n = fields.length;
-    for (const [cat, words] of Object.entries(cats)) { if (words.some(w => d.includes(w))) { fields.push({category: cat, label: (e.name || e.id || cat).slice(0, 40)}); break; } }
+    for (const [cat, words] of looks ? [] : Object.entries(cats)) { if (words.some(w => word(d, w))) { fields.push({category: cat, label: (e.name || e.id || cat).slice(0, 40)}); break; } }
     const lab = (e.id && document.querySelector('label[for="' + CSS.escape(e.id) + '"]')) || e.closest('label') || {};
     asks.push({name: (e.name || e.id || '').slice(0, 60), auto: (e.getAttribute('autocomplete') || '').slice(0, 60),
       label: (lab.innerText || e.getAttribute('aria-label') || e.placeholder || '').slice(0, 80), group: fields.length > n ? fields[n].category : '',
@@ -549,9 +580,12 @@ FORMS_JS = r"""(cats) => {
   if (action) { try { action = new URL(action, location.href).href } catch (e) { action=''; } }
   const notice = !f ? "" : [...f.querySelectorAll('p,small,div,span,label')].map(x => x.innerText || '').filter(t => t.length >= 20 && /privacy|personal data|personal information|\bwe (use|collect|process|store|share)\b|\b(used|collected|processed) (to|for|only)\b/i.test(t))
     .sort((a, b) => b.length - a.length)[0] || '';
-  return {id: 'f' + i, action, method: (f?.method || '').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
+  return {id: 'f' + i, action, method: (f?.getAttribute('method') || 'get').toLowerCase(), fields, asks, checkboxes, notice: notice.slice(0, 3000)};
 }); }"""
-LINKS_JS = r"""() => [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || a.getAttribute('aria-label') || '').trim().toLowerCase().slice(0, 100), href: a.href}))"""
+LINKS_JS = r"""() => [...document.querySelectorAll('a[href]')].map(a => {
+  let href = a.href;  // a link in a drawing (SVG) holds its address in an object
+  if (typeof href !== 'string') { try { href = new URL(href.baseVal, location.href).href } catch (e) { return null } }
+  return {text: String(a.innerText || a.getAttribute('aria-label') || a.textContent || '').trim().toLowerCase().slice(0, 100), href}; }).filter(Boolean)"""
 LANG_JS = r"""(names) => {
   const v = [...document.querySelectorAll('link[hreflang],a[hreflang]')].map(l => l.getAttribute('hreflang').toLowerCase());
   const t = [...document.querySelectorAll('a,button,option')].map(a => (a.innerText || '').trim().toLowerCase()).filter(x => names.includes(x));
@@ -599,6 +633,7 @@ PLACE_PICTURE_JS = r"""([words, selector, mark]) => {
   const r = e.getBoundingClientRect();
   return {x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight};
 }"""
+BANNER_WAIT = 6.0  # seconds: consent tools often draw their banner some seconds after the page
 PAGES_AT_ONCE = 4  # pages opened side by side while crawling
 READING_WIDTH = 760  # window width for a picture of a passage in a notice
 MASKED_IN_PICTURE = r"\S*@\S*|\+?\d[\d ()-]{7,}\d|\b[A-Z]{5}\d{4}[A-Z]\b"  # what PREPARE_PICTURE_JS hides
@@ -716,6 +751,7 @@ class Collector:
             "excluded": [],
             "journeys": {},
             "banner": None,
+            "notice_elsewhere": [],  # hosts of other websites that a link to a privacy notice leads to
             "errors": [],
             "scope": {"discovered": 0, "attempted": 0, "inspected": 0, "failed": 0, "omitted": []},
         }
@@ -1070,7 +1106,10 @@ class Collector:
         except Exception:
             text = ""
         low = text.lower()
-        if _challenge(low, self.cfg1["challenge_phrases"]):
+        # a form with several fields and a captcha is an ordinary form; a bot check shows nothing else
+        fields = "() => document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select').length"
+        words = [w for w in self.cfg1["challenge_phrases"] if w != "captcha" or page.evaluate(fields) < 2]
+        if _challenge(low, words):
             o.update(error="Bot challenge or access-denied page instead of content", error_kind="challenge")
             return
         hdrs = {k.lower(): v for k, v in (resp.all_headers() if resp else {}).items()}
@@ -1118,7 +1157,7 @@ class Collector:
 
     def _find_banner(self, page):
         phrases = self.cfg["consent_banner"]
-        b = page.evaluate(BANNER_JS, phrases)
+        b = page.evaluate(BANNER_JS, [phrases, [*self.cfg1["accept_labels"], *self.cfg1["reject_labels"]]])
         if b:
             return {**b, "frame": page.main_frame, "location": "main"}
         for fr in page.frames[1:]:
@@ -1168,6 +1207,17 @@ class Collector:
             for u in locs:
                 (todo if u.lower().endswith(".xml") else out).append(u)
         return out[: self.lim["sitemap_urls"]]
+
+    @staticmethod
+    def _key(url, whole=False):
+        """An address to compare in memory, never stored: with what stands behind "?" and "#" only when it says which page."""
+        u = urlparse(url)
+        rest = f"?{u.query}#{u.fragment}" if whole else ""
+        return f"{(u.hostname or '').lower()}:{u.port or ''}{u.path or '/'}{rest}"
+
+    def _names_a_notice(self, text, href):
+        said = (text + " " + unquote(urlparse(href).path + " " + urlparse(href).fragment)).lower()
+        return any(k in said for k in self.cfg1["notice_link"]) and not re.search(self.cfg1["notice_not_link"], said)
 
     def _in_scope(self, href):
         u = urlparse(href)
@@ -1277,36 +1327,56 @@ class Collector:
                 return self.obs
             self.obs["pages"].append(start)
             banner = self._find_banner(page)
+            if not banner and self._services(rec)[0]:  # optional services were loaded: "no banner" would be a finding
+                until = time.monotonic() + BANNER_WAIT
+                while not banner and time.monotonic() < until and self._left_ms() > 10_000:
+                    page.wait_for_timeout(500)
+                    banner = self._find_banner(page)
             self.obs["banner"] = {
                 "found": bool(banner),
                 "location": banner["location"] if banner else None,
                 "buttons": banner["buttons"][:10] if banner else [],
             }
+            if not banner:
+                try:
+                    self.obs["banner"]["tool"] = page.evaluate(CMP_JS)
+                except Exception:
+                    self.obs["banner"]["tool"] = None
             self._picture_start(page, start, banner)
             # discovery: rendered links, then bounded sitemap traversal
-            seen, queue = {safe_url(start["url"])}, []
+            seen, queue = {self._key(self.url), self._key(page.url)}, []
 
             beyond = {"n": 0}
 
             def offer(href, text, src, depth=1):
-                h = urldefrag(href)[0]
-                key = safe_url(h)
-                if key in seen:
+                notice = self._names_a_notice(text, href)
+                # one page for each address, whatever stands behind "?". A notice is different: "/?page_id=3" (WordPress)
+                # and "/#/privacy" (an app with one page) are pages of their own
+                app_page = notice and re.match(r"#!?/", "#" + urlparse(href).fragment)
+                h = href if app_page else urldefrag(href)[0]
+                key, inside = safe_url(h), self._key(h, whole=notice)
+                if inside in seen:
                     return
                 if depth > self.max_depth:  # never queued: counted and explained
                     if self._in_scope(h):
                         beyond["n"] += 1
                     return
                 if not self._in_scope(h):
+                    if notice and urlparse(h).scheme in (
+                        "http",
+                        "https",
+                    ):  # named, never opened: it may be another company's
+                        host = (urlparse(h).hostname or "").lower()
+                        if host and host not in self.obs["notice_elsewhere"]:
+                            self.obs["notice_elsewhere"].append(host)
                     return
-                seen.add(key)
+                seen.add(inside)
                 why = self._excluded(h)
                 if why:
                     self.obs["excluded"].append({"url": key, "reason": why})
                     return
                 if urlparse(h).path.lower().endswith(UNSUPPORTED_DOC):
-                    is_notice = any(k in (text + " " + h).lower() for k in cfg1["notice_link"])
-                    if is_notice:
+                    if notice:
                         self.obs["notice_docs"].append(self._pdf_notice(ctx, h))
                     else:
                         self.obs["excluded"].append({"url": key, "reason": "Document other than a privacy notice"})

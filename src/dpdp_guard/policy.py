@@ -85,6 +85,7 @@ VENDOR_TERMS = {  # what a vendor contract can say: (question, words for the che
     "t_erase": ("Says to delete data when you ask", "the contract does not say to delete data when you ask"),
 }
 GOOD_PRACTICE = "Good practice"
+SPECIAL = {"No": "No", "State": "Yes, a Government body", "Notified": "Yes, notified under section 17(3)"}
 OWN_DEVICES = {
     "none": "No",
     "managed": "Yes, and we control the device or the app",
@@ -142,6 +143,17 @@ STEPS = [
                 "48 hours before (Rule 8).",
                 "ob": ["R2"],
                 "info": True,
+            },
+            {
+                "id": "special_class",
+                "kind": "select",
+                "options": list(SPECIAL),
+                "labels": SPECIAL,
+                "short": "Government body or notified start-up",
+                "text": "Are you a Government body, or a start-up that the Central Government has notified under section 17(3)?",
+                "help": "Section 17 lifts some duties for these. A No to such a duty is then a question, not a failure.",
+                "extra": True,
+                "tag": "Section 17",
             },
             {
                 "id": "consent_manager",
@@ -259,7 +271,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Notice to people who consented earlier",
                 "text": "Have people who gave consent before the Act been sent this notice, or is it being sent?",
-                "help": "Section 5(2): as soon as reasonably practicable.",
+                "help": "Section 5(2): as soon as reasonably practicable. If nobody consented before the Act, answer Yes.",
+                "no_is": "if anybody consented before the Act, send them this notice as soon as you reasonably can (s.5(2))",
                 "ob": ["N8"],
             },
         ],
@@ -438,6 +451,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Someone answers Government requests",
                 "text": "Is a named person responsible for answering a lawful Government request for information in time?",
+                "help": "Rule 23 asks for an answer in time and does not name such a person.",
+                "no_is": "name somebody who answers Government requests, so that the time they set is kept (Rule 23)",
                 "ob": ["G5"],
             },
             {
@@ -570,6 +585,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Erased when purpose served or consent withdrawn",
                 "text": "Do you erase personal data when consent is withdrawn or the purpose is served?",
+                "help": "Rule 8(3) asks you to keep the data and the logs of its processing for one year first. "
+                "If you erase after that year, answer Yes.",
                 "ob": ["R1"],
             },
             {
@@ -585,6 +602,16 @@ STEPS = [
                 "short": "48-hour warning before erasure",
                 "text": "Do you warn the person at least 48 hours before erasing their data for inactivity?",
                 "ob": ["R3"],
+                "show": ["third_schedule", "Yes"],
+            },
+            {
+                "id": "erase_inactive",
+                "kind": "yn",
+                "short": "Erased after three years without contact",
+                "text": "Do you erase the data of people who have not used your service or contacted you for three years?",
+                "help": "Rule 8(1) and the Third Schedule, for the large classes named there. Access to the account and "
+                "to stored money is left out.",
+                "ob": ["R2"],
                 "show": ["third_schedule", "Yes"],
             },
             {
@@ -670,7 +697,7 @@ STEPS = [
                 "id": "guardian_check",
                 "kind": "yn",
                 "short": "Guardian appointment verified",
-                "text": "Do you verify that the guardian was appointed by a court or designated authority?",
+                "text": "Do you verify that the guardian was appointed by a court, a designated authority or a local level committee?",
                 "ob": ["K2"],
                 "show": ["disability", "Yes"],
             },
@@ -694,8 +721,10 @@ STEPS = [
             {
                 "id": "contract_safeguards",
                 "kind": "yn",
-                "short": "Contracts require safeguards and erasure",
-                "text": "Do your vendor contracts require Rule 6 safeguards, breach notice and erasure?",
+                "short": "Contracts require the security safeguards",
+                "text": "Do your vendor contracts require the security safeguards of Rule 6?",
+                "help": "Rule 6(1)(f). Let the contract also say that the vendor tells you of a breach and erases data on "
+                "your word: you answer for both (s.8(6), s.8(7)).",
                 "ob": ["S6", "G2", "G1"],
                 "section": "vendor_terms",
             },
@@ -713,6 +742,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Orders on foreign State access are watched",
                 "text": "For data sent abroad, does someone check for Government orders about access by foreign States?",
+                "no_is": "let somebody watch for orders of the Central Government about foreign States (Rule 15)",
+                "abroad": True,
                 "ob": ["X2"],
                 "section": "vendor_terms",
             },
@@ -721,6 +752,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Stricter sector rules are followed",
                 "text": "Do you follow any stricter storage or transfer rule of your sector, such as those of RBI?",
+                "help": "s.16(2) keeps such rules in force. If your sector has none, answer Yes.",
+                "no_is": "check whether your sector has a stricter rule, such as RBI's for payment data (s.16(2))",
                 "ob": ["X3"],
                 "section": "vendor_terms",
             },
@@ -744,6 +777,7 @@ STEPS = [
                 "kind": "yn",
                 "short": "DPO based in India",
                 "text": "Have you appointed a Data Protection Officer based in India?",
+                "help": "The officer answers to your Board of Directors and is the contact for grievances (s.10(2)(a)).",
                 "ob": ["F1"],
                 "show": ["status", "Yes"],
             },
@@ -758,8 +792,9 @@ STEPS = [
             {
                 "id": "dpia",
                 "kind": "yn",
-                "short": "DPIA every 12 months",
-                "text": "Do you carry out a Data Protection Impact Assessment every 12 months?",
+                "short": "DPIA and audit every 12 months",
+                "text": "Do you carry out a Data Protection Impact Assessment and an audit every 12 months?",
+                "help": "Rule 13(1) asks for both, once in every period of twelve months.",
                 "ob": ["F3"],
                 "show": ["status", "Yes"],
             },
@@ -899,9 +934,9 @@ CHECKS = {
         "title": "A breach plan names an owner and a detailed Board report within 72 hours",
         "severity": "MAJOR",
         "criterion": "breach",
-        "issue": "Breach plan has no owner or misses the 72-hour report",
+        "issue": "The breach plan misses the 72-hour report or tells nobody",
         "ref": ["s.8(6)", "Rule 7(2)(b)"],
-        "remediation": "Name the breach owner and commit to the detailed report to the Board within 72 hours.",
+        "remediation": "Tell the Board and each affected person without delay, name who leads a breach, and commit to the detailed report to the Board within 72 hours.",
         "reason": "Rule 7(2)(b): a detailed report to the Board within 72 hours of becoming aware of a breach.",
     },
     "POL-004": {
@@ -974,11 +1009,11 @@ CHECKS = {
         "reason": "Sections 11 to 14 give these rights; Rule 14(1) requires the means to be published.",
     },
     "POL-011": {
-        "title": "The security safeguards Rule 6 lists are in place",
+        "title": "The security safeguards of Rule 6 are in place, and data used for decisions is accurate (s.8(3))",
         "severity": "MAJOR",
         "criterion": "security",
-        "issue": "Security safeguards declared missing or unknown",
-        "ref": ["s.8(5)", "Rule 6(1)"],
+        "issue": "A security safeguard, or the accuracy of data, is declared missing",
+        "ref": ["s.8(3)", "s.8(5)", "Rule 6(1)"],
         "remediation": "Put in place encryption or masking, access control, access logs with monitoring kept one "
         "year, backups, and written measures that are reviewed.",
         "reason": "Reasonable security safeguards must prevent a personal data breach (s.8(5)); Rule 6 lists the "
@@ -990,8 +1025,8 @@ CHECKS = {
         "criterion": "retention",
         "issue": "Erasure practice falls short of section 8(7) and Rule 8",
         "ref": ["s.8(7)", "Rule 8"],
-        "remediation": "Erase data when consent is withdrawn or the purpose is served, have vendors erase too, keep "
-        "processing logs one year, and give the 48-hour warning where Rule 8(1) applies.",
+        "remediation": "Erase data when consent is withdrawn or the purpose is served, once the year of Rule 8(3) is over; "
+        "have vendors erase too, keep the data and processing logs for that year, and give the 48-hour warning where Rule 8(1) applies.",
         "reason": "Personal data must be erased once its purpose is served, unless the law requires it to be kept.",
     },
     "POL-013": {
@@ -1011,7 +1046,7 @@ CHECKS = {
         "criterion": "sharing",
         "issue": "Vendor contracts or transfers not checked",
         "ref": ["s.8(2)", "Rule 6(1)(f)", "s.16"],
-        "remediation": "Put Rule 6 safeguards, breach notice and erasure in every vendor contract, and check transfers "
+        "remediation": "Put the Rule 6 safeguards in every vendor contract, best with breach notice and erasure, and check transfers "
         "abroad against any restriction the Central Government notifies.",
         "reason": "A processor may act only under a valid contract with the safeguards; transfers can be restricted "
         "by notification (s.16).",
@@ -1324,10 +1359,12 @@ def checks(profile: dict, today=None) -> list[dict]:
         judge("POL-003", open_=["No breach plan declared"])
     else:
         hours = breach.get("board_report_hours")
-        wrong = ["Owner: missing"] if is_nothing(breach.get("owner")) else []
+        wrong = []
         if hours is not None and hours > 72:
             wrong.append(f"Detailed Board report within {hours} hours (limit 72)")
         open_ = [] if hours else ["No time given for the detailed Board report (limit 72 hours)"]
+        if is_nothing(breach.get("owner")):  # neither s.8(6) nor Rule 7 asks for one
+            open_.append("Owner: missing. The law names none, but somebody must act within the 72 hours")
         judge(
             "POL-003",
             wrong=wrong + refused("breach", breach),
@@ -1382,6 +1419,7 @@ def checks(profile: dict, today=None) -> list[dict]:
     else:
         judge(
             "POL-006",
+            # s.6(10) asks for proof that a notice was given; a version is the usual way. Open for a lawyer: another proof
             wrong=[f"{p['purpose']}: no notice version" for p in purposes if is_nothing(p.get("notice_version"))],
             good=[f"{len(purposes)} purposes, each tied to a notice version"],
         )
@@ -1467,6 +1505,8 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if q["id"] == "no_tracking" and data.get("no_tracking") == "No" and exemption(profile):
             look.append(exemption(profile)["tracking"])
             continue
+        if q.get("abroad") and procs and all(in_india(p.get("country")) for p in procs):
+            continue  # nothing goes abroad
         if q["id"] == "transfers_checked":
             where = [in_india(p.get("country")) for p in procs]
             if None in where:
@@ -1482,6 +1522,9 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
                 open_.append(q["short"])
             continue
         given = data.get(q["id"])
+        if given == "No" and (why := _lifted(q["id"], profile) or q.get("no_is") or _one_year_first(q["id"], data)):
+            look.append(why)
+            continue
         (good if given == "Yes" else wrong if given == "No" else open_).append(q["short"])
     named = []
     for p in procs if rid == "POL-014" else ():
@@ -1497,6 +1540,33 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         + [f"Please look: {x}" for x in look],
         [f"All {len(good)} answered Yes"],
     )
+
+
+# Section 17 lifts single duties for some organisations. Their "No" is then a question for a lawyer, never a failure.
+_LIFTED = {
+    "State": (
+        ("erase_when_done", "processors_erase", "erase_after_minimum", "correction_erasure"),
+        "section 17(4) lifts the duty to erase (s.8(7), s.12(3)) for processing by the State. A lawyer should confirm it",
+    ),
+    "Notified": (
+        ("before_consent", "standalone", "itemised", "withdraw_link", "rights_link", "board", "languages", "earlier_consent",
+         "accuracy", "erase_when_done", "processors_erase", "erase_after_minimum", "access"),
+        "section 17(3) lifts this duty (s.5, 8(3), 8(7), 10, 11) for those the Government notifies. A lawyer should confirm it",
+    ),
+}  # fmt: skip
+
+
+def _lifted(question: str, profile: dict) -> str:
+    """Why section 17 may excuse a "No", for a Government body or a notified start-up; "" for everybody else."""
+    ids, why = _LIFTED.get((profile.get("organisation") or {}).get("special_class"), ((), ""))
+    return why if question in ids else ""
+
+
+def _one_year_first(question: str, data: dict) -> str:
+    """Rule 8(3) wants data and logs kept for a year. Who erases after that year does not fail for keeping them till then."""
+    if question == "erase_when_done" and data.get("keep_logs") == data.get("erase_after_minimum") == "Yes":
+        return "the data is kept for one year and then erased, as Rule 8(3) asks. A lawyer should confirm how this fits s.8(7)"
+    return ""
 
 
 def processor_names(profile: dict) -> list[str]:

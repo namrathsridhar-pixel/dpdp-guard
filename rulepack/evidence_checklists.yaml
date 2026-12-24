@@ -11,18 +11,18 @@ checklists:
     title: Processor contract
     items:
       - Names the processor and the services it performs
-      - Limits processing to your documented instructions
+      - Limits processing to your documented instructions (good practice)
       - Requires reasonable security safeguards, including those in Rule 6(1)
       - Requires the processor to tell you of a personal data breach without delay
       - Requires erasure or return of personal data when the contract ends or the purpose is served
-      - Lets you audit or obtain evidence of compliance
-      - Covers sub-processors (approval and the same duties)
+      - Lets you audit or obtain evidence of compliance (good practice)
+      - Covers sub-processors, with approval and the same duties (good practice)
   breach_procedure:
     duties: [B1, B2, B3]
     title: Breach response procedure
     items:
       - Names who decides that a breach happened and who notifies
-      - Has a template to inform each affected person (nature, extent, timing, likely impact, mitigation, contact)
+      - Has a template to inform each affected person (nature, extent, timing, likely consequences, what you do about it, the safety measures the person can take, a contact)
       - Has a template for the first intimation to the Board without delay
       - Has a template for the detailed report to the Board within 72 hours
       - Was tested in an exercise in the last 12 months

@@ -494,7 +494,7 @@ _GAPS = {  # negative scenario: anything not listed is Yes
     "consent": {"easy_withdrawal": "No", "stop_on_withdrawal": "No", "records": "Not sure"},
     "rights": {"nomination": "No"},
     "security": {"encryption": "No", "logs_one_year": "Not sure"},
-    "retention": {"erase_when_done": "No", "processors_erase": "Not sure"},
+    "retention": {"erase_when_done": "No", "processors_erase": "Not sure", "erase_after_minimum": "No"},
     "vendor_terms": {"contract_safeguards": "No", "transfers_checked": "No"},
 }
 for _name in ("positive", "negative"):

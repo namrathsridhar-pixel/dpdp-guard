@@ -16,7 +16,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import assurance, auth, engine, guard, jobs, points, record, rulepack, storage, vault
 from .report import (
@@ -32,6 +34,7 @@ from .report import (
     to_sarif,
 )
 from .scanners import dialects, mongo
+from .scanners.repo import read_alone
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
 
@@ -143,6 +146,39 @@ env.globals["pd_view"] = _pdv
 
 
 from .report import _dmy, _short_where  # noqa: E402,F401  (filters live with the templates; kept for tests)
+
+_ERROR_TITLES = {
+    400: "This could not be done",
+    401: "Please sign in",
+    403: "You cannot open this",
+    404: "This page does not exist",
+    409: "This could not be done",
+    413: "This file is too big",
+    429: "Too many scans in a short time",
+}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def error_page(request: Request, exc: StarletteHTTPException):
+    """A person who follows a wrong link or sends an incomplete form gets a page in plain words. Programs, and the app's own
+    scripts, still get JSON."""
+    wants_page = "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/")
+    if not wants_page or exc.status_code < 400:
+        return await http_exception_handler(request, exc)
+    said = str(exc.detail) if exc.detail and str(exc.detail) != "Not Found" else ""
+    if exc.status_code == 404:
+        said = said or "The address may be wrong, or the report was deleted."
+    html = env.get_template("error.html").render(
+        user=getattr(request.state, "user", None),
+        title=_ERROR_TITLES.get(exc.status_code, "Something went wrong"),
+        said=said,
+        code=exc.status_code,
+        auth_mode=AUTH_MODE,
+        role_names=auth.ROLES,
+        request=request,
+        can=lambda p: auth.can(getattr(request.state, "user", None), p),
+    )
+    return HTMLResponse(html, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
 
 @app.middleware("http")
@@ -513,29 +549,30 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
         storage.update_scan(scan_id, step="Validating")
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
         local = bool(demo_repo) and demo_repo == Path(repo_url).resolve()  # the seeded demo folder only
-        report = run_scan(
-            repo_url,
-            token,
-            site_url,
-            scan_id=scan_id,
-            allow_local=local,
-            db_url=db_url,
-            stop=stop,
-            site_settings=site_settings,
-            db_policy=db_policy,
-            found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
-            # which rows to fix: In-depth scans of an organisation source only, never an external check
-            locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
-            picture=pictures.append if storage.pictures_on() else None,
-            left_out=off,
-            mode=mode,
-            detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
-            progress=lambda m: (
-                storage.update_scan(scan_id, step=m, detail="", activity=""),
-                _log_activity(scan_id, "step", m),
-            ),
-            outcome=lambda st, state: storage.log_step(scan_id, st, state),
-        )
+        with read_alone():  # no file may hold up the scan
+            report = run_scan(
+                repo_url,
+                token,
+                site_url,
+                scan_id=scan_id,
+                allow_local=local,
+                db_url=db_url,
+                stop=stop,
+                site_settings=site_settings,
+                db_policy=db_policy,
+                found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
+                # which rows to fix: In-depth scans of an organisation source only, never an external check
+                locate=to_fix.extend if storage.locators_wanted({**row, "scan_mode": mode}) else None,
+                picture=pictures.append if storage.pictures_on() else None,
+                left_out=off,
+                mode=mode,
+                detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
+                progress=lambda m: (
+                    storage.update_scan(scan_id, step=m, detail="", activity=""),
+                    _log_activity(scan_id, "step", m),
+                ),
+                outcome=lambda st, state: storage.log_step(scan_id, st, state),
+            )
         row = storage.get_scan(scan_id)
         storage.update_scan(scan_id, step="Generating report")
         report.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
@@ -3262,8 +3299,11 @@ async def evidence_review(request: Request, eid: str):
     note = (form.get("review_note") or "").strip()[:500]
     if decision == "accepted" and ev["kind"] == "document":
         guide = evidence_guide(ev["obligation_id"])
-        if set(ticks) != {str(i) for i in range(1, len(guide["items"]) + 1)}:
-            raise HTTPException(400, "Tick every checklist item before accepting, or reject with a note")
+        needed = {str(i) for i, text in enumerate(guide["items"], 1) if not text.endswith("(good practice)")}
+        if not needed <= set(ticks):
+            raise HTTPException(
+                400, "Tick every checklist item that the law asks for before accepting, or reject with a note"
+            )
     if decision == "rejected" and len(note) < 5:
         raise HTTPException(400, "Say why the evidence is rejected")
     storage.review_evidence(eid, decision, note + (f" [checked: {len(ticks)} items]" if ticks else ""), user["name"])

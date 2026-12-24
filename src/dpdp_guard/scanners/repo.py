@@ -4,16 +4,21 @@ import base64
 import contextlib
 import hashlib
 import json
+import math
 import os
+import queue
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from contextvars import ContextVar
 from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import urlparse
@@ -130,6 +135,43 @@ def is_doc(path: str) -> bool:
     return bool(parts) and (
         any(p.lower() in DOC_DIRS for p in parts[:-1]) or os.path.splitext(parts[-1])[1].lower() in SAMPLE_DOC_EXT
     )
+
+
+_DOC_WORD = re.compile(r"(?:^|[-_. ])(?:sample|example|docs|openapi|swagger)s?(?:$|[-_. ])", re.I)
+_DOC_TAG = re.compile(r"@(?:swagger|openapi|example|apiExample|apiSuccess|apiParam|OA\\)", re.I)
+_EXAMPLE_KEY = re.compile(r"""^(\s*)["']?examples?["']?\s*:""", re.I)
+
+
+EXAMPLE = (
+    "It stands in documentation or in an example. Such values are often made up: confirm it, and remove a real one."
+)
+
+
+def in_example(path: str, lines: list[str], at: int) -> bool:
+    """Is line "at" an example for a reader: in a file or folder with "sample", "example" or "docs" in its name (api-docs,
+    .env.example), under "example:" in the description of an API, or in a comment that documents a call? Such values are
+    often made up, so a person decides. Any other comment is code that somebody switched off: a key in it has leaked."""
+    if any(_DOC_WORD.search(part) for part in str(path).replace("\\", "/").split("/")):
+        return True
+    i = at - 1
+    if not 0 <= i < len(lines):
+        return False
+    if re.search(r"""(?m)^\s*["']?(?:openapi|swagger)["']?\s*:""", "\n".join(lines[:40])):
+        indent = len(lines[i]) - len(lines[i].lstrip())
+        for back in range(i, max(-1, i - 200), -1):
+            m = _EXAMPLE_KEY.match(lines[back])
+            if m and (back == i or len(m.group(1)) < indent):
+                return True
+            if lines[back].strip():
+                indent = min(indent, len(lines[back]) - len(lines[back].lstrip()))
+    if not re.match(r"\s*(?:\*|/\*)", lines[i]):
+        return False
+    for back in range(i, max(-1, i - 300), -1):  # up to the start of this comment
+        if _DOC_TAG.search(lines[back]):
+            return True
+        if "/*" in lines[back]:
+            return False
+    return False
 
 
 def skip_dir(path: str, name: str) -> bool:
@@ -366,10 +408,10 @@ _DAYS = re.compile(
     r"\b(retention_in_days|retentionindays|retention_days|log_retention_days|logretentiondays)\b\W?\s*[:=]\s*(\d+)",
     re.I,
 )
-_HISTORY = re.compile(r"max_?history\b\W{0,3}\s*[:=>]?\s*(\d+)", re.I)
+_HISTORY = re.compile(r"max_?history\b\W{0,40}?(\d+)", re.I)
 _ROTATE = re.compile(r"^\s*rotate\s+(\d+)\b", re.I)
-_ROTATE_ANY = re.compile(r"^\s*rotate\s+\d", re.I | re.M)
-_PERIOD = re.compile(r"^\s*(daily|weekly|monthly|yearly)\s*$", re.I | re.M)
+_ROTATE_ANY = re.compile(r"^[ \t]*rotate[ \t]+\d", re.I | re.M)
+_PERIOD = re.compile(r"^[ \t]*(daily|weekly|monthly|yearly)[ \t]*$", re.I | re.M)
 _PERIOD_DAYS = {"daily": 1, "weekly": 7, "monthly": 30, "yearly": 365}
 
 
@@ -505,6 +547,10 @@ _PART = re.compile(
 )  # a word or a number, not a random mix
 
 
+# The rules for a field of a form (Laravel, VeeValidate): lower-case words, some with a value, split by "|"
+_RULE_TEXT = re.compile(r"[a-z_]+(?::[^|]*)?(?:\|[a-z_]+(?::[^|]*)?)+")
+
+
 def _is_pointer(v: str) -> bool:
     """Is this the place where a secret is kept, such as arn:aws:...:secret/db#1 or projects/7/secrets/db? Told by its
     form, not by a list of products: words and numbers with signs between them. A password that is made of plain words
@@ -513,38 +559,81 @@ def _is_pointer(v: str) -> bool:
     return len(parts) >= 2 and bool(re.search(r"[/:]", v)) and all(_PART.fullmatch(p) for p in parts)
 
 
-_SPOKEN = re.compile(r"[A-Za-z]{2,}\d{0,2}|\d{1,4}")  # a word, or a short number, as people write them
+_SPOKEN = re.compile(r"[A-Za-z]{2,}\d{0,2}|\d+")  # a word, or a number, as people write them
+# "key" as a part of another name: value__has_key="...", get_key("..."), translationKey: the key of a table, not of a door
+_LOOKUP = re.compile(
+    r"(?i)(?:has|get|set|by|pop|find|sort|group|order|primary|foreign|partition|translation|i18n|label|field|cache|route|locale|json|map|dict|lookup|object|storage|row|column|item)[_-]?keys?\W*$"
+)
+# These names say that a secret follows, and people do choose secrets made of words: such a find stays proven
+_SECRET_NAME = re.compile(
+    r"(?i)(api|secret|access|auth|client|encryption|signing|private|license)[_-]?key|secret|token|passw"
+)
+NAME_LIKE = "It is made of words, like a name. If it opens something, change it and take it out of the code."
 
 
 def is_a_secret(file: Path, leak: dict) -> bool:
-    """looks_secret() for a find in a file. A file that cannot be read again keeps its find."""
+    """secret_doubt() for a find in a file: is it more than a name? A file that cannot be read again keeps its find."""
+    return secret_doubt(_lines_of(file), leak, _is_program(file)) != "no"
+
+
+EXPIRED = "This sign-in token has expired, so it opens nothing any more. Take it out, and check how it got here."
+
+
+def _expired(line: str) -> bool:
+    """Do all sign-in tokens (JWT) in this line say themselves that they have ended? Read in memory, never kept."""
+    ends = []
+    for body in re.findall(r"\beyJ[\w-]+\.(eyJ[\w-]+)\.", line):
+        try:
+            said = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            ends.append(float(said["exp"]))
+        except (ValueError, KeyError, TypeError):
+            return False  # it says nothing about its end: it may still work
+    return bool(ends) and max(ends) < time.time() - 86400
+
+
+def _is_program(file) -> bool:
+    """Program code, where a value without quotes is a variable. In settings (.yml, .env, .properties) it is the value."""
+    name = Path(file).name.lower()
+    suffix = Path(name).suffix
+    return suffix in SRC_EXT and suffix not in _CONFIG_EXT | {".json"} and not name.startswith(".env")
+
+
+def _lines_of(file: Path) -> list[str]:
     try:
-        text = file.read_text(encoding="utf-8", errors="ignore")
+        return file.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
-        return True
-    return looks_secret(text.splitlines(), leak)
+        return []
 
 
-def looks_secret(text: list[str], leak: dict) -> bool:
-    """Is this find of Gitleaks more than a name? Its rule "generic-api-key" goes by a word such as "key" and a value with
-    some variety: "url_key": "mens-grey-denim-jeans-28" passes. A value of four or more plain words is no secret, and a
-    private key needs its body. The value is looked at in memory and never kept. In doubt the find stays."""
+def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
+    """ "" for a secret, "no" for a name, a sentence when a person has to look. Gitleaks' rule "generic-api-key" goes by a
+    word such as "key" and a value with some variety: "url_key": "mens-grey-denim-jeans-28" passes. A private key needs its
+    body. code: a file of program code, where a value without quotes is a variable. The value is looked at in memory and
+    never kept. In doubt the find stays."""
     rule, at = leak.get("RuleID"), int(leak.get("StartLine") or 1)
+    if rule == "jwt" and 0 < at <= len(text) and _expired(text[at - 1]):
+        return EXPIRED
     if rule not in ("generic-api-key", "private-key"):
-        return True
+        return ""
     lines = text[at - 1 : at + 3]
     if not lines:
-        return True
+        return ""
     if rule == "private-key":
-        return bool(re.search(r"[A-Za-z0-9+/]{40}", " ".join(lines)))
-    m = re.search(r"""[=:>]\s*["'`]?([^\s"'`,;]{8,})""", lines[0])
-    parts = [p for p in re.split(r"[-_./:]+", m.group(1)) if p] if m else []
-    return not (
-        len(parts) >= 4
-        and all(_SPOKEN.fullmatch(p) for p in parts)
-        and sum(p.isalpha() for p in parts) >= 3
-        and len({len(p) for p in parts}) > 1
-    )  # equal groups (abcd-efgh-ijkl) are how generated passwords look
+        return "" if re.search(r"[A-Za-z0-9+/]{40}", " ".join(lines)) else "no"
+    first = str(leak.get("Match") or "").split("REDACTED")[0]  # what stands before the value: one line can hold several
+    begin = max(0, lines[0].find(first)) if first else 0
+    m = re.compile(r"""[=:>(,]\s*(["'`]?)([^\s"'`,;)]{8,})""").search(lines[0], begin)
+    if not m:
+        return ""
+    value, parts = m.group(2), [p for p in re.split(r"[-_./:]+", m.group(2)) if p]
+    if code and not m.group(1) and re.fullmatch(r"[A-Za-z_$][\w$.]*", value):
+        return "no"  # EncryptionKey = organizationKeyB64: a variable
+    words = all(_SPOKEN.fullmatch(p) for p in parts) and len({len(p) for p in parts}) > 1
+    if words and (len(parts) >= 4 and sum(p.isalpha() for p in parts) >= 3):
+        return "no"  # equal groups (abcd-efgh-ijkl) are how generated passwords look
+    if words and len(parts) >= 2 and re.search(r"[_-]", value) and not _SECRET_NAME.search(lines[0][: m.start() + 1]):
+        return "no" if _LOOKUP.search(lines[0][: m.start() + 1]) else NAME_LIKE
+    return ""
 
 
 def _entropy(v: str) -> float:
@@ -582,6 +671,8 @@ def _password_kind(line: str, config: bool) -> str | None:
             continue
         if re.search(r"environ|getenv|process\.env|ENV\[|\(|\[|\{", v) or _PW_PLACEHOLDER.search(v):
             continue
+        if _RULE_TEXT.fullmatch(v) or any(ch.isalpha() and ord(ch) > 0x24F for ch in v):
+            continue  # 'required|min:8|confirmed' checks a form; "पासवर्ड" is the label of a field
         old = bool(_OLD_REACH.match(v))
         if not old and (re.search(r"\s", v) or not quoted and not config):
             continue  # words with spaces are a message, not a password
@@ -599,6 +690,7 @@ def _password_kind(line: str, config: bool) -> str | None:
             and strict
             and 10 <= len(v) <= 100  # longer: an encrypted value or a certificate
             and not _is_pointer(v)
+            and not re.fullmatch(r"[\w.-]*(?:/[\w.-]+)+", v)  # a path
             and _entropy(v) >= 3.5
             and re.search(r"[A-Za-z]", v)
             and re.search(r"\d", v)
@@ -628,6 +720,9 @@ def _contacts(line: str) -> list[str]:
     word. Values stay in memory for counting only."""
     from ..validators import detect_all
 
+    if len(line) > LONG_LINE:  # a picture written as text has no spaces: the time grows with the square of its length
+        steps = range(0, len(line), LONG_LINE - 200)
+        return [c for k in steps for c in _contacts(line[k : k + LONG_LINE])]
     found = (
         [
             raw
@@ -654,12 +749,13 @@ _ENTITY = re.compile(
 )
 _JAVA_FIELD = re.compile(r"(?:private|protected|public)\s+[\w<>,\[\]\s]+?\s+(\w+)\s*(?:=[^;]*)?;")
 _TS_FIELD = re.compile(
-    r"^\s*(?:@\w+\([^)]*\)\s*)*(?:public\s+|private\s+|readonly\s+)*(\w+)\s*[!?]?\s*:\s*[\w<>\[\]| ]+;", re.M
+    r"^[ \t]*(?:@\w+\([^)]*\)\s*+)*+(?:(?:public|private|readonly)\s++)*+(\w+)[ \t]*[!?]?[ \t]*:[ \t]*[\w<>\[\]| ]+;",
+    re.M,
 )
 _SCHEMA_OBJ = re.compile(
-    r"(?:(\w+)\s*=\s*new\s+(?:mongoose\.)?Schema\(|sequelize\.define\(\s*['\"](\w+)['\"]\s*,)\s*\{(.*?)\n\s*\}", re.S
+    r"(?:\b(\w+)\s*=\s*new\s+(?:mongoose\.)?Schema\(|sequelize\.define\(\s*['\"](\w+)['\"]\s*,)\s*\{(.*?)\n\s*\}", re.S
 )
-_OBJ_KEY = re.compile(r"^\s*['\"]?(\w+)['\"]?\s*:", re.M)
+_OBJ_KEY = re.compile(r"^[ \t]*['\"]?(\w+)['\"]?[ \t]*:", re.M)
 _MONGOOSE_MODEL = re.compile(r"model\(\s*['\"](\w+)['\"]\s*,\s*(\w+)")
 _WRITES = (
     re.compile(r"\b(\w+)\.objects\.(?:create|get_or_create|update_or_create|bulk_create)\b"),
@@ -681,8 +777,8 @@ _ELOQUENT = re.compile(r"class\s+(\w+)\s+extends\s+(?:\\?[\w\\]+\\)?(?:Model|Aut
 _FILLABLE = re.compile(r"\$(?:fillable|guarded|casts|hidden)\s*=\s*\[([^\]]*)\]", re.S)
 _DOCTRINE = re.compile(r"#\[ORM\\Entity[^\]]*\][\s\S]*?class\s+(\w+)[^{]*\{(.*?)\n\}", re.S)
 _PHP_PROP = re.compile(r"(?:private|protected|public)\s+(?:readonly\s+)?\??[\w\\]*\s*\$(\w+)")
-_CS_CLASS = re.compile(r"(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w+)[^{;]*?\{(.*?)\n\}", re.S)
-_CS_PROP = re.compile(r"public\s+(?:virtual\s+|required\s+)*[\w<>?\[\],\s]+?\s+(\w+)\s*\{\s*get;")
+_CS_CLASS = re.compile(r"(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w++)[^{;]*+\{(.*?)\n\}", re.S)
+_CS_PROP = re.compile(r"public\s++(?:(?:virtual|required)\s++)*+[\w<>?\[\], \t]{1,200}?[ \t](\w+)\s*+\{\s*+get;")
 _DBSET = re.compile(r"DbSet<(\w+)>\s+(\w+)")
 _SCHEDULED = (
     re.compile(r"schedule\.every\([^)]*\)(?:\.\w+(?:\([^)]*\))?)*\.do\(\s*([\w.]+)"),
@@ -1257,9 +1353,23 @@ def _rel(root, f) -> str:
 
 @lru_cache(maxsize=65536)
 def _location(value):
-    if re.search(r"[?#@]|[A-Za-z0-9_-]{32,}|(?:token|password|secret|session)=", value, re.I):
+    if re.search(r"[?#@]|(?:token|password|secret|session)=", value, re.I):
         return "[redacted]"
-    return mask_text(value)
+    parts = re.split(r"([/\\. ])", str(value))
+    return mask_text(
+        "".join("[redacted]" if re.search(r"[A-Za-z0-9_-]{32,}", p) and not _readable(p) else p for p in parts)
+    )
+
+
+def _readable(name: str) -> bool:
+    """Is a long name made of words (PaymentGatewayConfigurationService), or of random signs like a token?"""
+    words = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", name)
+    letters = [w for w in words if w.isalpha()]
+    if not letters or sum(map(len, letters)) / len(letters) < 3.5:
+        return False
+    short = sum(len(w) < 3 for w in letters) / len(letters)
+    changes = len(re.findall(r"[A-Za-z]\d|\d[A-Za-z]", name))
+    return short <= 0.4 and changes <= 4
 
 
 LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
@@ -1453,17 +1563,38 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+def _all_routes(pf: dict) -> list[dict]:
+    """The routes of every file. A Django address names its view, and the view stands in another file: its own file and
+    line are given. When several views have that name, the one beside the address list is taken, else none."""
+    views = defaultdict(list)
+    for f in pf["functions"]:
+        if f["file"].endswith(".py"):
+            views[f["name"]].append(f)
+    out = list(pf["routes"])
+    for u, name, file in pf["urls"]:
+        near = [f for f in views[name] if f["file"].rpartition("/")[0] == file.rpartition("/")[0]]
+        found = near if len(near) == 1 else views[name]
+        h = found[0] if len(found) == 1 else None
+        path = "/" + re.sub(r"^\^|\$$", "", u).lstrip("/")
+        out.append(
+            {
+                "method": "ANY",
+                "path": path,
+                "line": h["line"] if h else 0,
+                "handler": h,
+                "file": h["file"] if h else file,
+            }
+        )
+    return out
+
+
 def _more_code_checks(pf: dict) -> dict:
     """Stage B of feat/more-checks, from the facts of every function: {rule: {hits, could_not_confirm, checked, said}}.
     A hit is "please check"; what cannot be followed is "could not confirm"; nothing here is ever a pass.
     CODE-SEC-008: a route opens a record by a number from the request and ties it to nobody.
     CODE-SEC-009: personal data printed, downloaded or exported with no record of who did it.
     CODE-CON-003: a message or a session link sent before consent is saved in the same function."""
-    handlers = {f["name"]: f for f in pf["functions"] if f["file"].endswith(".py")}
-    routes = list(pf["routes"]) + [
-        {"method": "ANY", "path": "/" + u, "line": 0, "handler": handlers.get(h), "file": file}
-        for u, h, file in pf["urls"]
-    ]
+    routes = _all_routes(pf)
     out = {
         rid: {"hits": [], "could_not_confirm": [], "checked": 0}
         for rid in ("CODE-SEC-008", "CODE-SEC-009", "CODE-CON-003")
@@ -1498,6 +1629,7 @@ def _more_code_checks(pf: dict) -> dict:
         if not params and not (h or {}).get("request_input"):
             continue  # nothing from the request chooses the record
         if not h:
+            x["checked"] += 1
             x["could_not_confirm"].append(path)
             continue
         found = [
@@ -1609,16 +1741,21 @@ def _more_code_checks(pf: dict) -> dict:
         ),
     }
     for rid, x in out.items():
+        open_places = len(x["could_not_confirm"])  # two views may have the same name
         could = sorted(set(x["could_not_confirm"]))
         x["could_not_confirm"] = could
         one, many, none = said[rid]
-        ok = x["checked"] - len(could)
+        ok = max(0, x["checked"] - open_places)
         head = f"{none}." if not x["checked"] and not could else f"{ok} {one if ok == 1 else many}."
         if ok == 1 and rid == "CODE-SEC-008":
             head = "1 route that opens a record by a number from the request ties it to the signed-in person or a permission check."
         tail = f" Could not confirm {_plural(len(could), 'place')}: {', '.join(could[:5])}." if could else ""
         x["said"] = head + tail + " " + (_SAY_CANNOT if x["checked"] or could else _SAY_NONE)
     return out
+
+
+_OWN_VERB = {"CODE-DPR-001": ("GET", "ANY"), "CODE-DPR-002": ("DELETE", "PATCH", "PUT", "ANY")}
+_ACCOUNT = re.compile(r"(^|/)(accounts?|profiles?)(/|$)", re.I)
 
 
 def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
@@ -1672,11 +1809,7 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             out["CODE-CON-001"] = (None, best)
 
     # Rights routes: a route whose handler does the job (not a stub) for the signed-in person
-    handlers = {f["name"]: f for f in pf["functions"] if f["file"].endswith(".py")}
-    routes = list(pf["routes"]) + [
-        {"method": "ANY", "path": "/" + u, "line": 0, "handler": handlers.get(h), "file": file}
-        for u, h, file in pf["urls"]
-    ]
+    routes = _all_routes(pf)
     endpoints = {k: re.compile(v, re.I) for k, v in rulepack.load()["patterns"]["endpoints"].items()}
     for rule, rx in endpoints.items():
         what, needs = ROUTE_NEEDS[rule]
@@ -1684,8 +1817,13 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
         for r in routes:
             h = r.get("handler") or {}
             text = f'{r["method"]} {r["path"]} .{str(r["method"]).lower()}("{r["path"]}") {h.get("name", "")}'
-            if not rx.search(text):
+            own = (
+                _OWN_VERB.get(rule) and h.get("person") and re.search(r"/(accounts?|profile)/?$", r["path"] or "", re.I)
+            )
+            if not rx.search(text) and not (own and str(r["method"]).upper() in _OWN_VERB[rule]):
                 continue
+            if h and _ACCOUNT.search(r["path"]) and not h.get("person"):
+                continue  # an account may be a bank account or a customer's: it is the own one only for who signed in
             where = f"{r['file']}:{r['line'] or h.get('line', '')}"
             lacks = [_FACT_SAYS[k] for k in needs if not h.get(k)]
             if h and not h.get("stub") and not lacks:
@@ -1710,6 +1848,8 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
     scheduled = pf["scheduled"]
     partial = None
     for f in pf["functions"]:
+        if re.search(r"(^|/)(migrations?|alembic)/", f["file"]):
+            continue  # a change of the database's shape, run once
         command = pf["commands"].get(f["file"])
         runs = f.get("scheduled") or f["name"].lower() in scheduled or (command and command.lower() in scheduled)
         for d in f.get("deletes", ()):
@@ -1722,7 +1862,12 @@ def _control_proofs(pf: dict, sensitive: set, classify) -> dict:
             lacks = [
                 s
                 for s, ok in (
-                    (f"{d['target'] or 'the rows'} is not a table about people", personal),
+                    (
+                        f"{d['target']} is not a table about people"
+                        if d["target"]
+                        else "it could not be seen which table",
+                        personal,
+                    ),
                     ("it has no age rule", d["aged"]),
                     (f"nothing was found that runs {f['name']} on a schedule", runs),
                 )
@@ -1819,6 +1964,37 @@ def _span(days: int) -> str:
     return "1 day" if days == 1 else f"{days} days"
 
 
+_NEXT_APP = re.compile(r"(?:^|/)app/((?:[^/]+/)*)route\.[cm]?[jt]sx?$")
+_NEXT_PAGES = re.compile(r"(?:^|/)pages/(api/.+?)(?:/index)?\.[cm]?[jt]sx?$")
+
+
+def _next_routes(rel: str, functions, text: str) -> list[dict]:
+    """The routes of Next.js, whose address is the path of the file: app/api/me/route.ts exports GET and DELETE,
+    pages/api/me.ts exports one handler for every method."""
+    app, pages = _NEXT_APP.search(rel), _NEXT_PAGES.search(rel)
+    if not app and not pages:
+        return []
+    parts = (app or pages).group(1).strip("/").split("/")
+    path = "/" + "/".join(
+        re.sub(r"^\[+(?:\.\.\.)?(\w+)\]+$", r":\1", p) for p in parts if p and not p.startswith(("(", "@"))
+    )
+    if app:
+        verbs = ("GET", "POST", "PUT", "PATCH", "DELETE")
+        found = [(f["name"], f) for f in functions if f["name"] in verbs]
+        found += [
+            (v, None) for v in verbs if v not in {n for n, _ in found} and re.search(rf"export\s+const\s+{v}\b", text)
+        ]
+    else:
+        m = re.search(r"export\s+default\s+(?:async\s+)?(?:function\s+)?(\w+)?", text)
+        name = m.group(1) if m else None
+        h = next((f for f in functions if f["name"] == name), None) or (functions[0] if len(functions) == 1 else None)
+        found = [("ANY", h)] if m else []
+    return [
+        {"method": v, "path": path, "line": (h or {}).get("line", 1), "handler": h, "text": f"{v} {path}"}
+        for v, h in found
+    ]
+
+
 PARALLEL_MIN = 300  # files: below this, starting worker processes costs more than it saves
 
 
@@ -1827,6 +2003,11 @@ def _file_rules():
     rp = rulepack.load()
     pat = {k: re.compile(v, re.I) for k, v in rp["patterns"].items() if isinstance(v, str)}
     return pat, Classifier(rp["pii"])
+
+
+_YES_OR_NO = re.compile(
+    r"(?:is|has|should|can|allow|enable|disable|show|hide|send|use|verify|needs?|require)(?=_|[A-Z])"
+)
 
 
 @lru_cache(maxsize=8)
@@ -1839,6 +2020,8 @@ def _names_in_code(own: str = "[]"):
 
     def in_log(name):
         """The type of a name that must not reach a log: every tier, except those a log may hold (an IP address)."""
+        if _YES_OR_NO.match(name):
+            return None  # sendEmailToOwner, hasPhone: a setting, not the address
         c = main.classify(name) or extra.classify(name)
         return None if c and (protection.types().get(c) or {}).get("logs_ok") else c
 
@@ -1870,77 +2053,221 @@ def _worker_env() -> dict:
     return {**os.environ, "PYTHONPATH": os.pathsep.join([here, *rest])}
 
 
-def _file_results(root: Path, files: list[Path], notes: list | None = None, own: str = "[]"):
+FILE_SECONDS = 30.0  # the longest time for one file
+# Read even a few files in a process of their own, so that none can hold up the scan. The app and the command line switch it
+# on for every scan; it costs about a second.
+ALONE: ContextVar[bool] = ContextVar("dpdp_read_alone", default=False)
+
+
+@contextlib.contextmanager
+def read_alone():
+    """A real scan of somebody's repository. DPDP_READ_ALONE=0 switches the extra process off."""
+    before = ALONE.set(os.environ.get("DPDP_READ_ALONE", "1") != "0")
+    try:
+        yield
+    finally:
+        ALONE.reset(before)
+
+
+START_SECONDS = 60.0  # and for the start of a worker, on a slow computer: never counted as time for a file
+
+
+def wipe(folder) -> None:
+    """Delete a copy of somebody's code, all of it. Git marks its files read-only, and Windows does not delete those: the
+    whole history stayed in the temporary folder there."""
+    for where, _, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(where, name)
+            with contextlib.suppress(OSError):
+                if not os.path.islink(path):  # never the file a link points to
+                    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+class _Reader:
+    """One worker process and its answers. A thread takes the answers, so that the scan never waits longer than it wants:
+    a pattern that runs away in one file cannot be stopped from inside, only by ending its process."""
+
+    def __init__(self, root: Path, own: str, files: list[Path]):
+        self.lines: queue.Queue = queue.Queue()
+        self.ended = False
+        self.new = True  # it still has to start
+        # Separate `python -m` processes rather than multiprocessing: on Windows multiprocessing re-runs the calling
+        # script in every worker. Paths go over stdin, never in process arguments.
+        self.proc = subprocess.Popen(
+            [sys.executable, *WORKER_ARGS],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            env=_worker_env(),
+        )
+        threading.Thread(target=self._take, daemon=True).start()
+        try:
+            self.proc.stdin.write(json.dumps({"root": str(root), "own": own, "files": [str(p) for p in files]}))
+            self.proc.stdin.close()
+        except (OSError, ValueError):  # it ended before it took its work
+            self.stop()
+            raise
+
+    def _take(self):
+        try:
+            for line in self.proc.stdout:
+                self.lines.put(line)
+        except (OSError, ValueError):
+            pass
+        self.lines.put("")  # the end
+
+    def ready(self, seconds: float) -> bool:
+        """Wait until the worker has started. Its first line says so; a slow start is no fault of the first file."""
+        self.new = False
+        try:
+            return bool(json.loads(self.lines.get(timeout=max(0.05, seconds))).get("ready"))
+        except (queue.Empty, ValueError, AttributeError):
+            return False
+
+    def next(self, seconds: float) -> dict | None:
+        """The next answer. queue.Empty when it takes too long; None when the worker has ended or sends nonsense."""
+        line = self.lines.get(timeout=max(0.05, seconds))
+        try:
+            return json.loads(line)
+        except ValueError:  # nothing more, or nonsense
+            self.ended = True
+            return None
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
+        with contextlib.suppress(OSError, ValueError):
+            self.proc.stdout.close()
+
+
+def _file_results(
+    root: Path, files: list[Path], notes: list | None = None, own: str = "[]", end: float | None = None, alone=False
+):
     """(path, result) for each file, in file order. A big checkout is read by worker processes; each result is plain
     data, so the scan's findings are identical either way. Unstarted work is cancelled when the reader stops early.
 
+    alone: read a small checkout in one worker too, so that no file can hold up the scan. A file that takes longer than
+    FILE_SECONDS, or longer than the scan has left (end), gives {"slow": True}; its worker is ended and a new one goes on.
     A worker that cannot start, stops early or sends something unreadable is not fatal: its remaining files are read
     in this process instead (same results, only slower) and one note, with no file names, goes to `notes`."""
     workers = _workers(len(files))
-    if workers < 2:
+    if workers < 2 and not alone:
         for p in files:
-            yield p, _analyse_file(root, p, own)
+            yield p, _read_one(root, p, own)
         return
-    # Separate `python -m` worker processes rather than multiprocessing: on Windows multiprocessing re-runs the
-    # calling script in every worker. Worker k reads files k, k+W, k+2W...; reading the workers in turn restores
-    # file order. Paths go over stdin, never in process arguments.
-    procs: list = []
-    broken: set[int] = set()
-    env = _worker_env()
+    # Worker k reads files k, k+W, k+2W...; asking the workers in turn restores the file order.
+    readers: list[_Reader | None] = []
 
-    def give_up(k):
-        if k not in broken:
-            broken.add(k)
-            if notes is not None and len(broken) == 1:
-                notes.append("A file-reading worker could not run; its files were read in the scan's own process.")
+    def start(first: int) -> _Reader | None:
+        """A worker for this file and the later ones of the same turn."""
+        try:
+            return _Reader(root, own, files[first::workers])
+        except (OSError, ValueError):
+            return None
+
+    def note():
+        said = "A file-reading worker could not run; its files were read in the scan's own process."
+        if notes is not None and said not in notes:
+            notes.append(said)
 
     try:
-        for k in range(workers):
-            proc = None
-            try:
-                proc = subprocess.Popen(
-                    [sys.executable, *WORKER_ARGS],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                    encoding="utf-8",
-                    env=env,
-                )
-                assert proc.stdin is not None
-                proc.stdin.write(
-                    json.dumps({"root": str(root), "own": own, "files": [str(p) for p in files[k::workers]]})
-                )
-                proc.stdin.close()
-            except (OSError, ValueError):  # could not start, or it exited before taking its work
-                give_up(k)
-            procs.append(proc)
+        readers += [start(k) for k in range(min(workers, len(files)))]
+        if None in readers:
+            note()
         for i, p in enumerate(files):
             k = i % workers
             res = None
-            got = False
-            if k not in broken:
+            reader = readers[k]
+            if reader and reader.new and not reader.ready(START_SECONDS):
+                reader.stop()
+                readers[k] = reader = None
+                note()
+            if reader:
+                left = math.inf if end is None else end - time.monotonic()
                 try:
-                    line = procs[k].stdout.readline()
-                    if line:
-                        res, got = json.loads(line), True
-                except (OSError, ValueError):
-                    pass
-                if not got:
-                    give_up(k)
-            if not got or (res and "error" in res and "path" not in res):
+                    res = reader.next(min(FILE_SECONDS, left))
+                except queue.Empty:
+                    reader.stop()
+                    readers[k] = start(i + workers) if i + workers < len(files) else None
+                    yield p, {"slow": True, "late": left <= FILE_SECONDS}  # late: it was the scan that ran out of time
+                    continue
+                if reader.ended:
+                    reader.stop()
+                    readers[k] = None
+                    note()
+            if not readers[k] or (res and "error" in res and "path" not in res):
                 # read here: a file the worker could not analyse then fails or succeeds exactly as a serial read would
-                res = _analyse_file(root, p, own)
+                res = _read_one(root, p, own)
             yield p, res
     finally:
-        for proc in procs:  # stops unfinished work when the reader stops early (time limit) or fails
-            if proc is None:
-                continue
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait()
-            if proc.stdout:
-                proc.stdout.close()
+        for reader in readers:  # stops unfinished work when the reader stops early (time limit) or fails
+            if reader:
+                reader.stop()
+
+
+def _read_one(root: Path, p: Path, own: str) -> dict | None:
+    """One file, read in this process. A file with thousands of brackets or "+" inside one another is too deep for the
+    parsers; it is left out and named, and the rest of the scan goes on."""
+    try:
+        return _analyse_file(root, p, own)
+    except (RecursionError, MemoryError):
+        return {"unread": "it is nested too deeply"}
+
+
+# A word that means something else in this file: {type: (the words, what shows the other meaning, what shows this one)}
+_TWO_MEANINGS = {
+    "CHILD": (
+        re.compile(r"kids?|pupils?|wards?", re.I),
+        re.compile(r"\bjwt|\bjwk|\bjws|jose\b|get_unverified_header|\balg\b|\biris\b|dilat|light_?reaction|\beyes?\b|hospital|\bicu\b|pupil_?(?:size|left|right)|(?:left|right)_?pupil", re.I),
+        re.compile(r"student|school|guardian|parent|child|teacher|admission|toddler|minor", re.I),
+    ),
+    "PASSPORT": (
+        re.compile(r"passport", re.I),
+        re.compile(r"passport\.(?:use|authenticate|initialize|session|serializeUser|deserializeUser)|(?:from|require\(|import)\s*['\"]passport|passport-(?:local|jwt|google|oauth)", re.I),
+        re.compile(r"passport_?(?:no|num|number|expiry|issue|country)|nationality|\bvisa\b", re.I),
+    ),
+    "PAN": (
+        re.compile(r"(?:on|is|max|min|start|end|enable|can)?_?pan(?:_?(?:x|y|zoom|start|end|move|to|by|gesture|responder|enabled|speed|offset|handler))?", re.I),
+        re.compile(r"\bzoom|panResponder|\bcamera\b|gesture|viewport|\btilt\b|drag(?:ging)?\b|\bstereo", re.I),
+        re.compile(r"aadhaar|\bgst|income_?tax|\bkyc\b|pan_?(?:no|num|number|card)|taxpayer", re.I),
+    ),
+}  # fmt: skip
+
+
+_EYE = re.compile(
+    r"pupil\w*(?:size|react|light|dilat|diameter|shape)|(?:left|right|both|equal)_?pupil", re.I
+)  # of an eye
+
+
+class _InThisFile:
+    """The classifier for one file. "kid" is the number of a signing key in a file about signed tokens, "passport" is a
+    sign-in library, and "pan" moves a map. Such a word counts only when the file also speaks of children, travel papers
+    or tax. Database columns are not judged this way: a table says what it holds."""
+
+    def __init__(self, clf, text: str):
+        self._clf = clf
+        self._off = [
+            (c, w) for c, (w, other, this) in _TWO_MEANINGS.items() if other.search(text) and not this.search(text)
+        ]
+
+    def classify(self, name: str):
+        got = self._clf.classify(name)
+        if got == "CHILD" and _EYE.search(name):
+            return None
+        if not got or not self._off:
+            return got
+        words = split_ident(name)
+        for c, w in self._off:
+            if got == c and (w.fullmatch(name) or (c == "CHILD" and any(w.fullmatch(x) for x in words))):
+                return None
+        return got
+
+    def __getattr__(self, name):
+        return getattr(self._clf, name)
 
 
 def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
@@ -1953,6 +2280,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
         return None
+    text = "\n".join(lines)
+    clf, extra = _InThisFile(clf, text), _InThisFile(extra, text)
     out = {"path": rel}
     sample = is_sample(rel)  # tests, mocks, fixtures, examples, docs: no inventory, controls or routes from here
     rel = _location(rel)
@@ -1980,7 +2309,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     contacts: set = set()
     contact_line = 0
     deadline = time.monotonic() + 30 if big else None
-    no_comments, bare = strip_lines(lines, p.suffix) if is_code else (lines, lines)
+    kind = ".env" if p.name.startswith(".env") else p.suffix  # ".env.example" is written like ".env"
+    no_comments, bare = strip_lines(lines, kind) if is_code else (lines, lines)
     whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     proofs: dict = {"functions": [], "protections": [], "schemas": [], "routes": []}  # what can prove a control
@@ -2019,7 +2349,11 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     },
                     confidence="Confirmed" if h["direct"] and syntax.PROMOTED.get("CODE-SEC-004") else None,
                 )
-        for r in tree["routes"] if not sample else ():
+        for r in (
+            [*tree["routes"], *_next_routes(rel, tree.get("functions", ()), "\n".join(no_comments))]
+            if not sample
+            else ()
+        ):
             routes.append((r["text"], f"{rel}:{r['line']}"))
             framework_at = framework_at or f"{rel}:{r['line']}"
             proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler", "ref", "authz")})
@@ -2029,9 +2363,12 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             out["dynamic"] = tree.get("dynamic", 0)
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
+        out["joins"] = {k: tree[k] for k in ("open_calls", "weak_helpers", "secret_calls")}
     if suffix == ".py" and not big:
         py = syntax.python_analysis("\n".join(lines), clf.classify, in_log)
         py_ast = py is not None
+        if py:
+            out["joins"] = {k: py[k] for k in ("open_calls", "weak_helpers", "secret_calls")}
         parsed["python"] = parsed.get("python", 0) + int(py_ast)
         parsed["python_failed"] = parsed.get("python_failed", 0) + int(not py_ast)
         for h in (py or {}).get("logs", ()):
@@ -2119,6 +2456,9 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             reason = (
                 f"A password is written at {rel}:{i}. Keep it in a secret store or the environment, not in the code."
             )
+            if pw_kind == "Confirmed" and in_example(out["path"], lines, i):
+                pw_kind = "Possible"
+                reason = EXAMPLE
             add(
                 "CODE-SEC-003",
                 {
@@ -2250,8 +2590,10 @@ def scan_path(
     history_commits: int | None = None,
     history_seconds: float | None = None,
     history_root: Path | None = None,
+    alone: bool = False,
 ) -> dict:
-    """Scan a local folder and return the repository results. own_types: the organisation's own data types.
+    """Scan a local folder and return the repository results. own_types: the organisation's own data types. alone: read
+    the files in a process of their own even when they are few, so that no file can hold up the scan (every real scan).
     history_commits, history_seconds: how much of the checked-out branch's history to read for passwords and keys."""
     # The external process reads the same immutable checkout. Join even on errors
     # so the temporary directory is never removed while Gitleaks is reading it.
@@ -2261,7 +2603,7 @@ def scan_path(
     with ThreadPoolExecutor(max_workers=2) as pool:
         secrets = pool.submit(run_gitleaks, root, timeout_s=min(300, time_budget_s or 300))
         old = pool.submit(read_history, history_root or root, n, time.monotonic() + wait)
-        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types, old)
+        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types, old, alone)
 
 
 # ---------------------------------------------------------------- passwords and keys in old versions (feat/code-gaps 1b)
@@ -2446,8 +2788,12 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
             text = body[int(lk.get("StartLine") or 1) - 1]
         except Exception:
             text = ""
-        if body and not looks_secret(body, lk):
+        doubt = secret_doubt(body, lk, _is_program(file)) if body else ""
+        if doubt == "no":
             continue
+        at = int(lk.get("StartLine") or 1)
+        if body and not doubt and lk.get("RuleID") in ("generic-api-key", "jwt") and in_example(file, body, at):
+            doubt = EXAMPLE  # the same question as for the files of today
         candidates.insert(
             0,
             {
@@ -2458,6 +2804,7 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
                 "kind": None,
                 "text": text,
                 "rule": lk.get("RuleID"),
+                "doubt": doubt,
             },
         )
     # 3. only what is no longer in the files: a password still there is the current scan's finding
@@ -2505,7 +2852,9 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
     return out
 
 
-def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None, old=None):
+def _inspect(
+    root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None, old=None, alone=False
+):
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
     meta = rp["pii"]["categories"]
@@ -2531,6 +2880,7 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     from .. import live
 
     sample_signals = defaultdict(list)
+    left_out: dict = defaultdict(int)  # rule -> finds beyond MAX_PER_RULE: counted, and said
     # The file being read, as reported and whether it is a test or sample file. Decided on the real path: a reported
     # path can be "[redacted]" (for example a 32-character test name), which would hide that it is a test file.
     current = {"rel": None, "sample": False, "doc": False}
@@ -2561,15 +2911,23 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                     {"rule_id": rule, "evidence": {**evidence, "sample": True}, "confidence": "Possible"}
                 )
             return
-        if len(signals[rule]) < MAX_PER_RULE:
-            signals[rule].append(
-                {"rule_id": rule, "evidence": evidence, **({"confidence": confidence} if confidence else {})}
-            )
+        sig = {"rule_id": rule, "evidence": evidence, **({"confidence": confidence} if confidence else {})}
+        kept = signals[rule]
+        weaker = None
+        if len(kept) >= MAX_PER_RULE and confidence != "Possible":  # a proven find takes the place of a possible one
+            weaker = next((i for i in range(len(kept) - 1, -1, -1) if kept[i].get("confidence") == "Possible"), None)
+        if len(kept) >= MAX_PER_RULE:
+            left_out[rule] += 1
+        if weaker is not None:
+            del kept[weaker]
+        if len(kept) < MAX_PER_RULE:
+            kept.append(sig)
             if evidence.get("line"):  # a located signal is worth showing while the scan runs
                 live.emit(rule, f"{evidence.get('file')}:{evidence.get('line')}", "code")
 
     framework_at = None  # first route-framework location outside test and sample files
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
+    joins: dict = {"open_calls": [], "weak_helpers": [], "secret_calls": []}
     dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
@@ -2584,7 +2942,8 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     timed_out = False
     next_update = t0
     worker_notes: list[str] = []
-    with closing(_file_results(root, selected, worker_notes, own)) as results:
+    end = t0 + time_budget_s if time_budget_s else None
+    with closing(_file_results(root, selected, worker_notes, own, end, alone)) as results:
         for index, (_p, res) in enumerate(results, 1):
             now = time.monotonic()
             if time_budget_s and now - t0 > time_budget_s:
@@ -2594,6 +2953,12 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
                 next_update = now + 1
             if res is None:  # unreadable file
+                continue
+            if res.get("late"):
+                timed_out = True
+                break
+            if res.get("slow") or res.get("unread"):
+                not_read.append((_p.relative_to(root).as_posix(), res.get("unread") or "it took too long to read"))
                 continue
             # Replay what the file contributed, in the order the file was read: results match a one-by-one read.
             paths.append(res["path"])
@@ -2652,6 +3017,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             if not res["sample"] and (lang := UNPARSED.get(suffix_)) and not syntax.supported(suffix_):
                 unparsed[lang] += 1  # PHP and C# are read by syntax tree when their parsers are installed
             dynamic_calls += res.get("dynamic", 0)
+            if not res["sample"]:
+                for k, got_ in (res.get("joins") or {}).items():
+                    joins[k] += [(rel, x) for x in got_]
+
+    helpers = {name: f"{f}:{line}" for f, (name, line) in joins["weak_helpers"] if len(name) > 2}
+    for f, (name, line) in joins["secret_calls"]:
+        if name in helpers and f"{f}:{line}" != helpers[name]:
+            told = f"{name}() is given a password, and it uses MD5 or SHA-1 ({helpers[name]})"
+            add("CODE-SEC-004", {"file": f, "line": line, "categories": [], "snippet": told})
 
     seen_flow = set()
     # test code does not show how production data moves
@@ -2714,15 +3088,23 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     else:
         for l in leaks:
             where = _rel(root, l.get("File", ""))
-            if not is_a_secret(root / where, l):
+            text = _lines_of(root / where)
+            doubt = secret_doubt(text, l, _is_program(where))
+            if doubt == "no":
                 continue
+            # the key of a provider in its own form (sk_live_..., AKIA...) is real until somebody shows that it is not
+            if not doubt and l.get("RuleID") in ("generic-api-key", "jwt") and in_example(where, text, l["StartLine"]):
+                doubt = EXAMPLE
             sample = is_sample(where)
             label = "example key" if sample else "secret redacted"  # docs and mocks carry sample keys
             e = {"file": _location(where), "line": l.get("StartLine"), "snippet": f"[{label}] ({l.get('RuleID')})"}
             if why_not := l.get("excused"):  # perhaps judged by a developer, perhaps hidden: a person decides
                 e["snippet"] += f": {why_not}"
                 e["reason"] = "Somebody marked this as no secret. Please check that it is none, or that it was changed."
-            add("CODE-SEC-003", e, confidence="Possible" if why_not else None, sample=sample, doc=is_doc(where))
+            elif doubt:
+                e["reason"] = doubt
+            unsure = why_not or doubt
+            add("CODE-SEC-003", e, confidence="Possible" if unsure else None, sample=sample, doc=is_doc(where))
 
     history = old.result() if old is not None else {"state": "absent", "said": "", "found": []}
     for h in history["found"]:
@@ -2738,9 +3120,9 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
                 "history": True,
                 "snippet": f"{what.capitalize()} is only in old versions of {f} (commit {h['commit']}, {h['date']}); the "
                 "files no longer hold it (value not kept). Change it.",
-                "reason": _OLD_FIX,
+                "reason": h.get("doubt") or _OLD_FIX,
             },
-            confidence=h["kind"],
+            confidence="Possible" if h.get("doubt") else h["kind"],
             sample=is_sample(h["file"]),
             doc=is_doc(h["file"]),
         )
@@ -2863,13 +3245,15 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
     absent("CODE-SEC-007", "log_retention", has_pii, "No log retention configuration found")
     absent("CODE-CON-001", "consent_model", has_pii, "No consent records/model found")
     absent("CODE-RET-001", "deletion", has_pii, "No deletion/retention logic found")
-    absent("CODE-CHD-001", "age_gate", child, "Child/guardian data found but no age-gate or parental consent")
+    kids = ", ".join(sorted(inventory["CHILD"]["fields"])[:4]) if child and "CHILD" in inventory else ""
+    kids = f" (names in the code: {kids})" if kids else ""
+    absent("CODE-CHD-001", "age_gate", child, f"Child/guardian data found{kids} but no age-gate or parental consent")
     if child:
         tracking = [s["name"] for s in sdks if s.get("tracking")]
         if tracking:
             add(
                 "CODE-CHD-002",
-                {"file": "(dependencies)", "snippet": "Tracking SDKs with child data: " + ", ".join(tracking)},
+                {"file": "(dependencies)", "snippet": f"Tracking SDKs with child data{kids}: " + ", ".join(tracking)},
             )
     else:
         skipped.add("CODE-CHD-002")
@@ -2891,7 +3275,13 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             if truncated:
                 unread.add(rule)
             else:
-                add(rule, {"file": "(API routes)", "snippet": "No matching endpoint found in route definitions"})
+                add(
+                    rule,
+                    {
+                        "file": "(API routes)",
+                        "snippet": "No address for this was recognised among the routes. It may have a name that the scan does not know",
+                    },
+                )
             continue
         # A route whose name fits is a weak sign only: its handler may do something else, or nothing (Rule 14)
         m = rx.search(route_ctx[n])
@@ -2979,6 +3369,10 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             f"Time limit of {time_budget_s} s reached: {files_scanned} of {len(selected)} selected files were read"
         )
 
+    for rule, n in left_out.items():
+        if signals.get(rule):
+            signals[rule][-1]["evidence"]["more"] = n
+
     def apart(rule):  # matches in test and sample files are reported separately and never scored
         n = len(sample_signals.get(rule, ()))
         return (
@@ -3038,6 +3432,17 @@ def _inspect(root, progress, max_files, time_budget_s, secrets, only=None, name_
             if not signals.get(rule):
                 executed.pop(rule, None)
                 unproven[rule] = f"{listing} {'were' if total != 1 else 'was'} not read for {what}."
+    for sink, rule, what in (
+        ("third-party", "CODE-TP-002", "sends data to another company"),
+        ("log", "CODE-SEC-002", "writes data to a log"),
+    ):
+        where_ = [f"{f}:{c['line']}" for f, c in joins["open_calls"] if c["sink"] == sink]
+        if where_ and rule in executed:
+            executed.pop(rule)
+            more_ = f" and {len(where_) - 2} more" if len(where_) > 2 else ""
+            unproven[rule] = (
+                f"The code {what} at {', '.join(where_[:2])}{more_}, and the scan could not see what is in it."
+            )
     if dynamic_calls:  # call_user_func, $this->$method(), reflection: where the data goes is decided while running
         for rule in ("CODE-SEC-002", "CODE-TP-002"):
             if not signals.get(rule):
@@ -3211,7 +3616,7 @@ def scan_repo(
                 # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
                 if not token or e.reason != ScanError.reasons["access"]:
                     raise
-                shutil.rmtree(dest, ignore_errors=True)
+                wipe(dest)
                 try:
                     clone(
                         url,
@@ -3240,6 +3645,7 @@ def scan_repo(
             own_types,
             history_commits=history_for(max_files),
             history_root=Path(url) if local else None,
+            alone=ALONE.get(),
         )
         if only is not None:
             result["stats"].update(pr_mode=True, changed_since=changed_since, changed_files=len(only))
@@ -3262,4 +3668,4 @@ def scan_repo(
                 result["stats"]["scope_hash"] = digest([result["stats"]["scope_hash"], branch])
         return result
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        wipe(tmp)

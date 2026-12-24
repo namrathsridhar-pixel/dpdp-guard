@@ -18,7 +18,10 @@ from .declared import is_nothing, period_days
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
 WEB_CATEGORY = datatypes.WEB_CATEGORY
 NOT_REGISTERED = {"CREDENTIAL"}  # sign-in secrets are a security matter, not a purpose to declare
-BASES = ["Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"]
+BASES = [
+    *("Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"),
+    "Exempt purpose (s.17(1))",  # a legal claim, a court, an offence, a foreign contract, a merger, a loan default
+]
 
 CHECKS = {
     "REG-001": {
@@ -306,6 +309,7 @@ _BASIS_WORDS = {  # what a record may call each basis of the Act; anything else 
     BASES[1]: ("legitimate use", "legitimate uses", "certain legitimate uses", "s.7", "section 7", "s7"),
     BASES[2]: ("legal obligation", "legal obligation to disclose to the state", "s.7(d)", "section 7(d)"),
     BASES[3]: ("employment", "employment purposes", "s.7(i)", "section 7(i)"),
+    BASES[4]: ("exempt purpose", "exemption", "legal claim", "s.17", "s.17(1)", "section 17", "section 17(1)"),
 }
 
 
