@@ -10,6 +10,8 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Fixed
+- A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up
+  a scan of files, databases or code: it took a quarter of an hour.
 - Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the
   scan had found critical ones. It now shows what was found on its day and asks for a new scan.
   The first page of its PDF names these issues too: it said "Issues to fix 1" and below it "No failed check in this scan".
