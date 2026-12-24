@@ -5,7 +5,8 @@
 <div class="v-main">
 {% if P.legacy %}<div class="lbl">Older scan</div>
 <h2 class="v-title">{% set n = P.then.failed|length %}{{ n }} issue{{ 's' if n != 1 }} {{ 'was' if n == 1 else 'were' }} found when this was scanned</h2>
-<p class="v-sub" id="areas-met">The checks have changed since then{% if P.then.pack %} (this scan used rule pack {{ P.then.pack }}){% endif %}, so nothing is judged again. Scan again for a current result.</p>
+<p class="v-sub" id="areas-met">The checks have changed since then{% if P.then.pack %} (this scan used rule pack {{ P.then.pack }}){% endif %}, so nothing is judged again. {{ F.older_upload if is_upload(r.meta.get('db_label')) else 'Scan again for a current result.' }}</p>
+{% if FO and FO.missed %}<div class="callout warn" id="then-unread" style="margin-top:10px"><div>{{ FO.says|join(' ') }}{% if files_unread(r) %} <b>{{ files_unread(r) }}</b>{% endif %}</div></div>{% endif %}
 {% if n %}<ul class="then" id="found-then">{% for i in P.then.failed %}<li><b>{{ i.title }}</b> <span class="muted small">{{ {'BLOCKER':'critical','CRITICAL':'critical','MAJOR':'major'}.get(i.severity, 'minor') }}{% if i.count > 1 %} · {{ i.count }} places{% endif %}</span></li>{% endfor %}</ul>{% endif %}
 {% else %}
 <div class="lbl">Verdict · {{ C.verdict.label }}</div>

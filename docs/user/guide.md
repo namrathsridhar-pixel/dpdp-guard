@@ -57,7 +57,8 @@ Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on t
 
 ## Run a scan
 
-On **Scans**, choose **Website**, **Code repository**, **Database** or **Saved source**, and type the address.
+On **Scans**, choose **Website**, **Code repository**, **Database**, **Files** or **Saved source**, and type the address or
+choose the files.
 
 **What we will check** first names the types of personal data the scan looks for, which is always on, then lists the checks
 as plain questions. Everything is on; switch off a question, or open it and
@@ -78,6 +79,7 @@ Under **More options**:
 | Website | **Quick** (about 30 seconds) or **In-depth** (up to 50 pages, usually 1 to 2 minutes, up to 5 on a slow site) |
 | Code | **Quick** (about 30 seconds) or **In-depth** (up to 2 minutes) |
 | Database | **Schema only** (names and types, under a minute), **Standard** (samples values, the most personal tables first, stops at 5 minutes), **In-depth** (samples more, stops at 30 minutes; organisation sources only; asks you to confirm) |
+| Files | **Schema only** (names of the columns, no value), **Standard** (reads every row, stops at 5 minutes), **In-depth** (looks closely at more values, stops at 30 minutes; asks you to confirm) |
 
 "What this scan can and cannot see" shows the plan before anything runs. While it runs, a live page shows the current
 step and the gaps found so far. When a time limit is reached, the report lists what was not
@@ -113,6 +115,7 @@ many checks noticed it, so the numbers are the same on every screen.
   - Code: the lines around it, how the data gets there, and often a new line to copy. Text, comments and long numbers are
     hidden, because they could be a real value.
   - Website: a picture of the page, and wording to copy.
+  - Files: the file, the sheet and the column, and how to find them. **Check this file again** reads only that file after a fix.
 - **Is this a real problem?** and **Not right?** on a place record your decision. The place then leaves the list as a whole.
 
 When a website, a repository or a database are scanned together, there is one Fix list for all of them and a Data map for
@@ -210,6 +213,31 @@ column, never a value, with **Export fix list (CSV)**. Only Compliance and Engin
 and deleted after 30 days or by the next In-depth scan; `DPDP_ROW_LOCATORS=0` turns it off. Schema only, Standard and
 external checks never collect it.
 
+## Files
+
+Many copies of personal data are in exports and lists. Choose **Files** on **Scans**, and then one of two ways:
+
+- **Upload files** from your computer, up to 500 files and 100 MB together. They are checked once: we keep them in memory,
+  never write them to a disk, and remove them when the scan ends. Only you (and Admins) see the result.
+- **A folder on the list.** The owner of the installation decides which folders may be read, in the setting
+  `DPDP_FILE_FOLDERS` on the server (full paths; separate several with `:`, on Windows with `;`), and starts DPDP Guard again.
+  Nobody can add a folder in the browser. With Docker, mount the folder first, read-only. Tick **Owned by our organisation**
+  to save the folder as a source: then it is compared with your data register, scanned again when you like, and each file can
+  be checked again after a fix.
+
+We read Excel (`.xlsx`, also hidden sheets), `.csv`, `.json`, text and log files, with the checks of a database. The
+**Overview** shows under **What we read**:
+
+- the files that were read, with their rows and sheets,
+- the files that could not be opened, why, and what you can do. For example a workbook with a password: save a copy without
+  it, or look at it yourself,
+- how many files of each other kind were not read: PDF, Word, pictures, e-mails, archives and more.
+
+A file that was not read can hold personal data too. So the result never says that there is none, and the checks stay open.
+The best fix for an export is often to delete it. DPDP Guard never changes, moves or deletes your files.
+
+An **In-depth** scan of a saved folder also lists **rows to fix** by their row number in the file.
+
 ## Command line and CI
 
 ```bash
@@ -299,4 +327,6 @@ python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
   are masked and form fields emptied before the picture is taken. They open only for people who may see the scan and are
   never in a report file or export. `DPDP_PAGE_PICTURES=0` turns them off and deletes them.
 - Database scans connect only to allowed hosts, prove the session is read-only first, and keep counts, never values.
+- Files are read from memory or from the owner's list of folders only. A link that leads out of the folder is not followed,
+  macros are not run, and a person or a number in the name of a file is masked.
 - Identifier values are masked in every output and export.

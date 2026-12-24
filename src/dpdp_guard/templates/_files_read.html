@@ -1,0 +1,11 @@
+{# What a scan of files read and what it did not, in the words of ui_copy.json ("files"). FO: places_files.overview. #}
+{% macro name(x) %}<span class="mono">{{ x.file }}</span>{% endmacro %}
+{% macro read_row(x) %}<tr><td>{{ name(x) }}{% if x.said %}<small>{{ x.said }}</small>{% endif %}{% for n in x.missed %}<small class="pl-late">{{ n }}</small>{% endfor %}</td><td class="why" style="white-space:nowrap">{{ x.amount }}</td></tr>{% endmacro %}
+{% macro closed_row(x) %}<tr><td>{{ name(x) }}{% if x.sheet %}<small>{{ F.sheet }} {{ x.sheet }}</small>{% endif %}<small class="pl-late">{{ x.why[:1]|upper }}{{ x.why[1:] }}</small></td><td class="why">{{ x.do }}</td></tr>{% endmacro %}
+{% macro folded(xs, row) %}{% if xs|length > FO.shown %}<details class="pl-rest"{% if printable %} open{% endif %}><summary>{{ F.more|replace('{n}', (xs|length - FO.shown)|num) }}</summary><table class="pl-t"><tbody>{% for x in xs[FO.shown:] %}{{ row(x) }}{% endfor %}</tbody></table></details>{% endif %}{% endmacro %}
+<h3>{{ F.heading }}</h3>
+{% for x in FO.says %}<p class="{{ 'pl-again check' if FO.missed else 'pl-again' }}" style="margin:0 0 10px">{{ x }}</p>{% endfor %}
+{% if FO.read %}<table class="pl-t named" id="fl-read"><thead><tr><th colspan="2">{{ F.read }} ({{ FO.read|length|num }})</th></tr></thead><tbody>{% for x in FO.read[:FO.shown] %}{{ read_row(x) }}{% endfor %}</tbody></table>{{ folded(FO.read, read_row) }}{% endif %}
+{% if FO.closed %}<table class="pl-t named" id="fl-closed" style="margin-top:10px"><thead><tr><th>{{ F.closed }} ({{ FO.closed|length|num }})</th><th>{{ F.closed_note_upload if is_upload(r.meta.get('db_label')) else F.closed_note }}</th></tr></thead><tbody>{% for x in FO.closed[:FO.shown] %}{{ closed_row(x) }}{% endfor %}</tbody></table>{{ folded(FO.closed, closed_row) }}{% endif %}
+{% if FO.kinds %}<table class="pl-t named" id="fl-kinds" style="margin-top:10px"><thead><tr><th colspan="2">{{ F.kinds }}</th></tr></thead><tbody>{% for x in FO.kinds %}<tr><td>{{ x.kind }}</td><td class="why" style="white-space:nowrap">{{ x.amount }}</td></tr>{% endfor %}</tbody></table><p class="pl-soft" style="margin:6px 0 0">{{ F.kinds_note }}</p>{% endif %}
+{% if FO.left %}<p class="pl-soft" id="fl-left" style="margin:10px 0 0">{{ F.left }}: {{ FO.left|join('; ') }}.</p>{% endif %}

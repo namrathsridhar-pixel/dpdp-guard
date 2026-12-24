@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import date, datetime
 from urllib.parse import urlparse
 
-from . import rulepack
+from . import file_source, places_files, rulepack
 
 CRITICAL = {"BLOCKER", "CRITICAL"}
 ISSUE_GROUPS = (("critical", CRITICAL), ("major", {"MAJOR"}), ("minor", {"MINOR"}))
@@ -70,10 +70,12 @@ def ago(ts: float | None, now: float | None = None) -> str:
 
 
 def kind(s: dict) -> str:
-    """Source kind of a scan row: 'website', 'repo' or 'database'."""
+    """Source kind of a scan row: 'website', 'repo', 'database' or 'files'."""
     site, repo, db = s.get("site_url"), s.get("repo_url"), s.get("db_label")
     if sum(map(bool, (site, repo, db))) > 1:
         return "mixed"
+    if file_source.is_files(db):
+        return "files"
     return "website" if site else ("repo" if repo else ("database" if db else "mixed"))
 
 
@@ -87,7 +89,7 @@ def name(s: dict) -> str:
     if s.get("repo_url"):
         parts.append(s["repo_url"].removeprefix("https://github.com/").removesuffix(".git").rstrip("/"))
     if s.get("db_label"):
-        parts.append(s["db_label"])
+        parts.append(file_source.said(s["db_label"]))
     return " + ".join(parts) or s.get("label") or "Scan"
 
 
@@ -127,6 +129,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
     for s in scans:
         s["kind"], s["name"], s["when"] = kind(s), name(s), ago(s.get("created_at"), now)
         s["public"] = s.get("scan_type") == "public"
+        s["upload"] = file_source.is_upload(s.get("db_label"))  # its files are gone: it cannot run again
         s["date"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M") if s.get("created_at") else ""
         groups.setdefault(_key(s), []).append(s)
 
@@ -139,6 +142,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
             "name": latest["name"],
             "kind": latest["kind"],
             "public": key[0],
+            "upload": latest["upload"],
             "runs": len(runs),
             "source_id": next((r.get("source_id") for r in runs if r.get("source_id")), None),
             "running": latest if latest["status"] not in ("done", "error") else None,
@@ -173,6 +177,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                 partial=meta.get("run_state") not in (None, "complete"),
                 delta=None,
                 prev_when=None,
+                unread=places_files.unread_short(cur["report"]),
                 **areas_and_issues(p),
             )
             comparison = (cur["report"] or {}).get("comparison") or {}
@@ -202,7 +207,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                     "kind": {"repo": "repo"}.get(src["kind"], src["kind"]),
                     "public": False,
                     "source_id": src["id"],
-                    "target": src.get("target"),
+                    "target": file_source.said(src.get("target")),
                     "scan": None,
                     "running": None,
                     "failed": None,

@@ -185,6 +185,23 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 - **No inferences from samples:** encryption at rest is never inferred from sampled values, and a retention breach is
   never inferred from old records alone without a declared retention period.
 
+## Files
+
+- **What is read:** Excel (`.xlsx`, `.xlsm`), CSV and other text tables, JSON and JSON lines, text files and logs. PDF, Word,
+  presentations, pictures, sound, e-mails, archives, web pages, program code, copies of databases and old Excel files (`.xls`,
+  `.xlsb`) are counted by kind and not opened. In a workbook, comments, pictures, attached files and the data behind a pivot
+  table are not read, and the result says so.
+- **Limits:** up to 5,000 files and 500 tables in one scan, 1 million rows of one table, and 400 MB for all tables together,
+  because the copy lives in memory. What is over a limit is named and never passes. An upload holds up to 500 files.
+- **Passwords:** a protected workbook is not opened. There is no field for its password, on purpose.
+- **Rows:** every row is searched for numbers with a format. Names, addresses and illnesses have none, so they are seen in the
+  rows that are looked at closely only: 100 in Standard, 1,000 in In-depth.
+- **Digits that Excel dropped:** a long number shown as `1.23457E+11` lost its last digits in the file itself. It is a question
+  for a person.
+- **Who can open a file** is not checked, and copies in mails, downloads or shared folders are not seen.
+- **Check this file again** reads one file of a saved folder. It cannot show that the data was not copied into another file:
+  the next scan of the folder does. An uploaded file has to be uploaded again.
+
 ## Scan execution
 
 - Typed passwords and tokens are held as one-time handles that expire after 10 minutes and are used once by the worker.

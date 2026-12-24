@@ -18,6 +18,7 @@ steps:                       # used when a check has none of its own
   website: [Open the page named above in a private window, Look for what the finding describes, Ask the page's owner if you are not sure]
   code: [Open the file and line named above, Check what the code really does with the value, Rescan after the change]
   database: [Ask the table's owner what the column holds, Look at a few rows with a read-only account, Rescan after the change]
+  files: [Open the file and look at a few rows with someone who knows it, Ask who still needs this file and who else has a copy, Scan again after the change]
   register: [Open the data register, Compare it with what the scan found, Save the missing entry]
 
 scope:                       # the start screen: one question per area of checks a person can switch off (scope.py)
@@ -410,9 +411,9 @@ rules:
     fix: "Ask whether you need each field. If yes, say why in your notice and limit who can read it."
     steps: ["Look at the fields named above", "Ask the product owner what each one is for"]
   DB-SEC-005:
-    pick: "Message templates in the database carry no private details"
+    pick: "Message templates carry no private details"
     good: "The message templates we read carry no private detail"
-    check: "Whether message templates in the database carry private details"
+    check: "Whether message templates carry private details"
     gap: "A message template carries a private detail"
     say: "A template for an SMS, e-mail, WhatsApp or push message puts an ID number, an account, a health detail or a similar field into the message."
     why: "Messages pass through other companies and can be read on a locked phone."
@@ -425,12 +426,12 @@ rules:
   DB-INV-004:
     pick: "Data that needs extra care is really needed"
     good: "No column for caste, religion, income, pregnancy or mental health was seen"
-    check: "Whether the database holds data that needs extra care"
-    gap: "The database holds data that needs extra care"
+    check: "Whether data that needs extra care is kept"
+    gap: "Data that needs extra care is kept here"
     say: "A table about people has columns for caste, religion, income, pregnancy or mental health."
     why: "A leak of such data can hurt a person badly."
     fix: "Ask whether you need each column. If yes, say why in your notice and limit who can read it."
-    steps: ["Look at the columns named above", "Ask the table's owner what each one is for"]
+    steps: ["Look at the columns named above", "Ask the owner of the data what each one is for"]
   WEB-INV-002:
     pick: "Forms ask only for what they need"
     good: "No form asks for caste, religion, income, pregnancy or mental health"
@@ -651,7 +652,7 @@ rules:
     good: No ID, card or bank numbers were found readable
     check: Whether ID, card and bank numbers are protected
     gap: Personal ID or payment numbers can be read in plain text
-    say: The columns below hold numbers that anyone with access to the database can read.
+    say: The columns below hold numbers that anyone with access can read.
     why: One leaked copy of this table is enough to misuse people's identity or money.
     fix: Encrypt or mask the column, or replace the numbers with tokens and keep the originals in a vault.
   DB-UID-001:
@@ -673,23 +674,23 @@ rules:
   DB-SEC-003:
     pick: "No names, phone numbers, emails or IDs can be read in logs"
     maybe:
-      gap: Check a log table that may hold personal data
-      say: A log, audit or analytics table may hold personal data in plain text.
+      gap: Check a log that may hold personal data
+      say: A log, audit trail or analytics list may hold personal data in plain text.
     good: No personal data was found readable in logs
     check: Whether logs hold readable personal data
-    gap: Personal data can be read in log tables
-    say: A log, audit or analytics table holds personal data in plain text.
+    gap: Personal data can be read in logs
+    say: A log, audit trail or analytics list holds personal data in plain text.
     why: Logs are read by many people and kept for a long time.
     fix: Store a reference or a masked value instead, and clean the rows already there.
   DB-SEC-004:
     pick: "Test copies hold no real people's data"
     maybe:
       gap: Check that this test copy holds no real people's data
-      say: This database is marked as a test or development copy, and its columns are named like personal data.
+      say: This is marked as a test or development copy, and its columns are named like personal data.
     good: "We saw no known kind of personal data in our sample of this test copy"
     check: Whether the test copy holds real data
     gap: A test copy holds readable personal data
-    say: This database is marked as a test or development copy, and real-looking personal data can be read in it.
+    say: This is marked as a test or development copy, and real-looking personal data can be read in it.
     why: More people can open a test copy, and it is rarely protected like the live one.
     fix: Mask or generate the data when a copy is made.
   DB-RET-001:

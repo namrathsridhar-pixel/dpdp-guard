@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import datatypes, points, rulepack
+from . import datatypes, places_files, points, rulepack
 from .declared import is_nothing, period_days
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
@@ -93,12 +93,18 @@ def observed(report):
         add(f["category"], "Code · " + ", ".join(sorted(f.get("files") or [])[:2]))
     for s in repo.get("sdks") or []:
         services.setdefault(s["name"], "Code · " + s.get("manifest", ""))
-    db = inv.get("database") or {}
+    db, files = inv.get("database") or {}, places_files.by_table(report)
     for t in db.get("tables") or []:
         for c in t.get("columns") or []:
             # the column name, and identifiers found in sampled values (category names only, never the values)
             for cat in ([c["category"]] if c.get("category") else []) + sorted(c.get("values") or {}):
-                add(cat, f"Database · {t['name']}.{c['name']}")
+                at = f"{t['name']}.{c['name']}"
+                add(
+                    cat,
+                    f"{places_files.words()['label']} · {places_files.said_at(files, at)}"
+                    if files
+                    else f"Database · {at}",
+                )
     return cats, services
 
 

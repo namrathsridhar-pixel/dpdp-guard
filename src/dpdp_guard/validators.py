@@ -7,6 +7,7 @@
 - tldextract (BSD-3) is forced to its bundled Public Suffix List snapshot: no network access at runtime.
 """
 
+import logging
 import re
 from functools import lru_cache
 
@@ -17,6 +18,9 @@ import tldextract.tldextract as _tld
 # Offline, reproducible domain parsing (Presidio's email recogniser calls tldextract.extract)
 _tld.TLD_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 tldextract.extract = _tld.TLD_EXTRACTOR
+
+# Presidio writes the words around a match, and a bank number it cannot check, to its log: values of the scanned data
+logging.getLogger("presidio-analyzer").setLevel(logging.CRITICAL)
 
 PRESIDIO_TO_CAT = {
     "IN_AADHAAR": "AADHAAR",
@@ -384,6 +388,16 @@ def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
     return True
 
 
+_SIGNS = re.compile(r"(?:(?!\s)[\W_]){64,}")
+
+
+def _calm(signs: re.Match) -> str:
+    """The inside of a long row of signs as spaces, for spaCy: it takes one sign after the other off a word and looks at the
+    rest again each time, so 60,000 "=" would take it a quarter of an hour. Nothing changes its place."""
+    row = signs[0]
+    return row[:20] + " " * (len(row) - 40) + row[-20:]
+
+
 def detect(text: str, context: list[str] | None = None):
     """Yield (category, raw_value, start, end) for every identifier found, highest-confidence first."""
     for hit in detect_all(text, context):
@@ -404,7 +418,7 @@ def detect_all(text: str, context: list[str] | None = None):
     taken = []
     hits = []
     ctx = set(context or ())
-    for r in _analyzer().analyze(text, language="en", context=context or None):
+    for r in _analyzer().analyze(_SIGNS.sub(_calm, text), language="en", context=context or None):
         cat = PRESIDIO_TO_CAT.get(r.entity_type)
         span = text[r.start : r.end]
         if r.entity_type == "CREDIT_CARD":

@@ -111,6 +111,10 @@ else is listed or needs review.
 An **In-depth** scan of an organisation source also keeps the primary keys of up to 100 **rows to fix** per flagged column,
 encrypted for 30 days, for the Compliance and Engineering Managers. Schema only, Standard and external checks never do.
 
+**Files** go the same way. Each sheet, CSV, JSON file and log becomes one table of a copy in memory, and the stages above read
+that copy, so the same data gives the same answer in a file and in a database. What could not be opened or is not read yet is
+counted and named, and then no check passes that has not found something.
+
 ## 7. Your organisation's records
 
 **Organisation source or external check.** A scan of an organisation source (saved, or added with **Owned by our

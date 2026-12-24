@@ -19,8 +19,10 @@ from . import (
     dashboard,
     datatypes,
     engine,
+    file_source,
     modes,
     places,
+    places_files,
     points,
     protection,
     rulepack,
@@ -59,6 +61,16 @@ def gate_reason(text: str | None) -> str:
 
 
 env.globals["gate_reason"] = gate_reason
+env.globals.update(is_files=file_source.is_files, is_upload=file_source.is_upload)
+env.globals.update(
+    files_overview=places_files.overview,
+    files_unread=places_files.unread_names,
+    files_of=places_files.files_of,
+    files_by_table=places_files.by_table,
+    files_at=places_files.evidence_at,
+    file_said=places_files.said_at,
+    column_said=places_files.column_at,
+)
 
 
 @lru_cache(maxsize=1)  # one small file, asked for on every line of a long list
@@ -145,6 +157,12 @@ def ui_rule(rule_id: str, field: str, default: str = "") -> str:
     return UI_COPY.get("rules", {}).get(rule_id, {}).get(field) or default
 
 
+def ui_rule_of(report: dict | None):
+    """ui_rule for one result: a scan of files has its own words for some checks, because nobody asks about a table."""
+    said = places_files.rule_words(report)
+    return lambda rid, field, default="": said.get(rid, {}).get(field) or ui_rule(rid, field, default)
+
+
 def ui_step(label: str, field: str, **names) -> str:
     """Progress-step text from ui_copy.json, with {placeholders} filled in."""
     c = UI_COPY.get("steps_by_current_label", {}).get(label, {})
@@ -193,13 +211,18 @@ DISCLAIMER = (
 REPO_STEPS = ["Downloading repository", "Reading code files", "Reviewing repository controls"]
 WEB_STEPS = ["Crawling website", "Testing consent banner"]
 DB_STEPS = ["Connecting to database", "Reading database structure", "Sampling columns"]
-STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, *DB_STEPS, "Applying DPDP rules", "Done"]
+FILE_STEPS = ["Looking at the files", "Reading the files", "Checking the values"]
+STEPS = ["Queued", *REPO_STEPS, *WEB_STEPS, *DB_STEPS, *FILE_STEPS, "Applying DPDP rules", "Done"]
 
 
-def steps_for(repo: bool, site: bool, db: bool = False) -> list[str]:
+def steps_for(repo: bool, site: bool, db: bool = False, files: bool = False) -> list[str]:
     """Only the steps that apply to this scan's targets."""
     return (
-        (REPO_STEPS if repo else []) + (WEB_STEPS if site else []) + (DB_STEPS if db else []) + ["Applying DPDP rules"]
+        (REPO_STEPS if repo else [])
+        + (WEB_STEPS if site else [])
+        + (DB_STEPS if db else [])
+        + (FILE_STEPS if files else [])
+        + ["Applying DPDP rules"]
     )
 
 
@@ -224,13 +247,15 @@ def run_scan(
     locate=None,
     picture=None,
     left_out=None,
+    files=None,
 ) -> dict:
     """found: optional callback receiving masked previews as scanners find them (live progress).
     locate: optional callback receiving the primary keys of rows to fix (In-depth database scans). They are never part
     of the returned report; the caller must keep them encrypted.
     picture: optional callback receiving {key, page, jpeg} for a few public pages of a website, masked. Never part of
     the returned report either.
-    left_out: checks the person switched off (scope.py); they are reported as Not Tested."""
+    left_out: checks the person switched off (scope.py); they are reported as Not Tested.
+    files: (the path of a folder or uploaded files, its label) for a scan of files instead of a database (file_source.py)."""
     from . import live
 
     with live.capture(found):
@@ -254,6 +279,7 @@ def run_scan(
             locate,
             picture,
             left_out,
+            files,
         )
 
 
@@ -277,6 +303,7 @@ def _run_scan(
     locate=None,
     picture=None,
     left_out=None,
+    files=None,
 ) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
@@ -436,6 +463,12 @@ def _run_scan(
             status["database"] = {"state": "failed", "reason": msg[:300]}
         for st in DB_STEPS:
             outcome(st, "done" if status["database"]["state"] == "complete" else status["database"]["state"])
+    if files:  # read like a database, and shown like one: every screen, check and export stays the same
+        d, db_label = _files(files, mode, progress, detail, outcome, stop, db_policy, locate, errors, status), files[1]
+        if d:
+            inventory["database"], stats["database"] = d["inventory"], d["stats"]
+            if d["stats"]["tables_scanned"]:
+                results["database"], targets["database"] = d, db_label
     progress("Applying DPDP rules")
     scope.apply(results, left_out)
     ev = engine.evaluate(results, targets, suppressed or {})
@@ -445,7 +478,7 @@ def _run_scan(
     run_state = "complete" if status and not incomplete else ("partial" if results else "failed")
     ev.pop("meta")
     if run_state != "complete":
-        names = {"repo": "repository", "website": "website", "database": "database"}
+        names = {"repo": "repository", "website": "website", "database": "files" if files else "database"}
         why = (
             "; ".join(f"{names[k]}: {status[k].get('reason', status[k]['state'])}" for k in incomplete)
             or "nothing was scanned"
@@ -490,6 +523,59 @@ def _run_scan(
     return points.snapshot(report)
 
 
+def _files(files, mode, progress, detail, outcome, stop, policy, locate, errors: list, status: dict) -> dict | None:
+    """Scan a folder or uploaded files. The state goes to status["database"]: a file that could not be read makes it
+    partial, never complete. What the scanner says of itself is turned into the words of files."""
+    from .scanners import files as scanner
+
+    place, label = files
+    words, at = UI_COPY["files"]["progress"], -1
+
+    def event(message):
+        nonlocal at
+        if at == 2 or message == "Connecting to database":  # the copy is made: from here it is read like a database
+            now, says = 2, words.get(message, message)
+        else:
+            now, says = int(message != FILE_STEPS[0]), message
+        if now != at:
+            if at >= 0:
+                outcome(FILE_STEPS[at], "done")
+            at = now
+            progress(FILE_STEPS[now])
+        if says and says not in FILE_STEPS:
+            detail(says)
+
+    try:
+        d = places_files.neutral(
+            scanner.scan_files(
+                place, event, stop, **modes.files(mode), policy=policy, locate=locate, name=file_source.said(label)
+            )
+        )
+    except Exception as e:  # the message of an unknown fault may hold a value or a path: only its kind is said
+        why = f"The files could not be read ({type(e).__name__})"
+        errors.append(why)
+        status["database"] = {"state": "failed", "reason": why}
+        for n, st in enumerate(FILE_STEPS):
+            outcome(st, "done" if n < at else "failed" if n == max(at, 0) else "untested")
+        return None
+    errors += d["errors"]
+    n, closed = d["stats"]["tables_scanned"], len(d["inventory"]["files"]["not_opened"])
+    state: dict = {"state": "complete", "tables_scanned": n}
+    if not n:
+        state = {"state": "empty", "reason": "No file with rows or lines could be read"}
+    elif not d["stats"]["complete"]:
+        why = f"{closed:,} file{'s' if closed != 1 else ''} could not be opened" if closed else "Not every row was read"
+        state = {
+            "state": "partial",
+            "reason": "Stopped by you before every file was read" if stop and stop.is_set() else why,
+        }
+    status["database"] = state
+    how = {"complete": "done"}.get(state["state"], state["state"])
+    for st, says in zip(FILE_STEPS, ("done", how, "done" if n else "untested"), strict=True):
+        outcome(st, says)
+    return d
+
+
 def fix_examples() -> dict:
     """Fix snippets per rule and language (rulepack/fixes.yaml)."""
     import yaml
@@ -518,11 +604,13 @@ def render_html(
     from . import assurance, findings, points
     from .auth import ROLES
 
-    rules = rulepack.load()["rules"]
+    rules = places_files.rules_for(report, rulepack.load()["rules"])
     a = assessment or report.get("assessment") or assurance.assess(report)
     if "review_items" not in report:
         report = engine.reviewed(report, {})
     pts = points.compute(report, a, UI_COPY.get("manual_review", {}))
+    places_files.reword(report, pts)
+    places_files.upload_words(report, pts)
     from collections import Counter
     from datetime import date as _date
 
@@ -552,6 +640,7 @@ def render_html(
         scan_id=scan_id,
         printable=printable,
         rules=rules,
+        ui_rule=ui_rule_of(report),
         a=a,
         user=user,
         can=can or (lambda p: True),
@@ -609,7 +698,11 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
         look=place_sql.look(p, backend),
         readers=place_sql.readers(p["group"], backend),
         access=places.access_of(p, report),
-        words=findings.words()["rules"].get(p["lead"]) or {},
+        look_file=places_files.look(p),
+        words={
+            **(findings.words()["rules"].get(p["lead"]) or {}),
+            **places_files.rule_words(report).get(p["lead"], {}),
+        },
         work=(plan.get("work") or {}).get(p["group"]) or {},
         again=(plan.get("again") or {}).get(key),
         seen=(since or {}).get(p["lead"]),
@@ -654,6 +747,7 @@ def render_finding(
         report = engine.reviewed(report, {})
     a = assessment or report.get("assessment") or assurance.assess(report)
     pts = points.compute(report, a, UI_COPY.get("manual_review", {}))
+    places_files.reword(report, pts)
     s = findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
     ids = [i["rule_id"] for i in s["items"]] if s else []
     if rule_id not in ids:
@@ -709,6 +803,7 @@ def public_json(report: dict) -> dict:
         ]
     if r.get("model_version") == points.VERSION:
         p = points.compute(r)
+        places_files.upload_words(r, p)
         r["readiness"] = {k: p[k] for k in ("version", "technical", "evidence", "gate", "checks", "manual")}
         r["readiness"]["gate"] = {**p["gate"], "reason": gate_reason(p["gate"]["reason"])}
         r["score"] = p["technical"]["score"]
@@ -1035,7 +1130,7 @@ def coverage_box(report: dict) -> list[dict]:
     )
     files = f"{n('binary_columns', 'file column')}; images or PDFs seen in {st.get('file_columns', 0)}. Recognised by the first bytes, never opened"
     if not st.get("binary_columns"):
-        files = "No file columns in this database"
+        files = "No column that holds files"
     out.append(("Stored files", files if values else quick, "part" if values else "no"))
     if values:
         how = ", ".join(
@@ -1084,7 +1179,8 @@ def personal_data_view(report: dict) -> dict:
     by table, with a real type, how it was found, an honest count, a protection state and the issues it raises.
     Only labels, names and counts: no value from the database is ever stored or shown."""
     inv = ((report or {}).get("inventory") or {}).get("database") or {}
-    findings = (report or {}).get("findings") or []
+    findings, said = (report or {}).get("findings") or [], ui_rule_of(report)
+    ordinary = lambda t: t["place"] == "app" and places_files.is_about(report)  # a file is no table of an application
     issues: dict = {}
     for f in findings:
         rid = f.get("rule_id", "")
@@ -1092,7 +1188,7 @@ def personal_data_view(report: dict) -> dict:
             continue
         e = f.get("evidence") or {}
         key = (e.get("table") or "", e.get("column") or "")
-        title = ui_rule(rid, "title", f.get("title") or rid)
+        title = said(rid, "title", f.get("title") or rid)
         item = {"rule_id": rid, "title": title, "severity": f.get("severity", ""), "ref": f.get("ref") or []}
         item["failed"] = f.get("confidence") == "Confirmed"
         bucket = issues.setdefault(key, [])
@@ -1241,7 +1337,7 @@ def personal_data_view(report: dict) -> dict:
             {
                 "name": t.get("name", ""),
                 "rows_estimate": t.get("rows_estimate") or 0,
-                "place": protection.place_label(t["place"]) if t.get("place") else "",
+                "place": protection.place_label(t["place"]) if t.get("place") and not ordinary(t) else "",
                 "columns": cols,
                 "issues": table_issues,
                 "combo": combo,
@@ -1399,7 +1495,7 @@ env.filters["action_label"] = _action_label
 def _shown_target(t) -> str:
     """How a source's target is shown: the bundled sample code as a name, never its internal "demo:" address."""
     t = str(t or "")
-    return f"{t.removeprefix('demo:')} (sample repository)" if t.startswith("demo:") else t
+    return f"{t.removeprefix('demo:')} (sample repository)" if t.startswith("demo:") else file_source.said(t)
 
 
 env.filters["shown_target"] = _shown_target

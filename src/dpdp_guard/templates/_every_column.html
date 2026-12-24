@@ -1,6 +1,6 @@
 {# Every column of the database, its state and reason, and the questions that wait for a person (file 16, C1).
    pv.every from report.every_column_view; names and counts only, never a value. #}
-{% set ev = pv.every %}{% set tt = ev.totals %}{% set may = can('register.edit') and ev.source_id and scan_id and not printable %}
+{% set ev = pv.every %}{% set tt = ev.totals %}{% set may = can('register.edit') and ev.source_id and scan_id and not printable %}{% set FT = files_by_table(r) %}
 <div class="card ec" id="every-column">
 <div class="card-h"><div><h2>Every column</h2>
 <p class="muted small">We look for known types of personal data, and show you everything we don't recognise.</p></div></div>
@@ -10,9 +10,9 @@
 {% include "_column_questions.html" %}
 <h3 class="small" style="margin:12px 0 6px">All {{ tt.columns }} columns</h3>
 <p class="xs muted">✓ Proven · ≈ Likely · ? About a person, type not known · – Not personal · … Not checked</p>
-{% for t in ev.tables %}<details class="ec-t"{% if loop.first and not printable %} open{% endif %}><summary><b class="mono">{{ t.name }}</b> <span class="muted xs">{{ t.personal }} of {{ t.columns|length }} personal</span></summary>
+{% for t in ev.tables %}<details class="ec-t"{% if loop.first and not printable %} open{% endif %}><summary><b class="mono">{{ file_said(FT, t.name) }}</b> <span class="muted xs">{{ t.personal }} of {{ t.columns|length }} personal</span></summary>
 <div class="table-wrap"><table class="table ec-tbl"><thead><tr><th>Column</th><th>State</th><th>Why</th></tr></thead><tbody>
-{% for c in t.columns %}<tr><td class="mono">{{ c.column|e|replace('_', '_<wbr>'|safe) }}</td><td class="small"><span class="ec-s ec-{{ c.css }}"><span aria-hidden="true">{{ c.sign }}</span> {{ c.state }}</span>{% if c.type %}<div class="xs muted">{{ c.type|replace('_', ' ')|lower }}</div>{% endif %}</td>
+{% for c in t.columns %}<tr><td class="mono">{{ (column_said(FT, t.name, c.column) if FT else c.column)|e|replace('_', '_<wbr>'|safe) }}</td><td class="small"><span class="ec-s ec-{{ c.css }}"><span aria-hidden="true">{{ c.sign }}</span> {{ c.state }}</span>{% if c.type %}<div class="xs muted">{{ c.type|replace('_', ' ')|lower }}</div>{% endif %}</td>
 <td class="small">{{ c.reason }}{% if c.link %}<div class="xs muted">{{ c.link }}</div>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></details>{% endfor %}
 </div>

@@ -1,4 +1,4 @@
-"""Answers about the tables and columns of a saved database (specs/16-every-column.md, stage C1).
+"""Answers about the tables and columns of a saved database or folder (specs/16-every-column.md, stage C1).
 
 A question is asked per table, never per column, and tables that look like things share one list per database. An
 answer is kept for the saved source and reused at its next scan while the table or column has not changed; then it is
@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from . import auth, storage
+from . import auth, file_source, places_files, storage
 from .scanners import linkage
 
 router = APIRouter()
@@ -24,7 +24,7 @@ def _personal_value(text: str) -> bool:
 
 
 def _place(request: Request, scan_id: str):
-    """(scan, report inventory, source id, organisation) for a scan the person may open, of a saved database."""
+    """(user, inventory, saved source, organisation) for a scan the person may open, of a saved database or folder."""
     from .app import _need
 
     user = _need(request, "register.edit")
@@ -35,15 +35,18 @@ def _place(request: Request, scan_id: str):
     sid = row.get("source_id")
     if not sid:
         raise HTTPException(
-            400, "Answers are kept for your organisation's own saved databases. This scan was an external check."
+            400,
+            places_files.words()["answers_once"]
+            if file_source.is_files(row.get("db_label"))
+            else "Answers are kept for your organisation's own saved databases. This scan was an external check.",
         )
     src = storage.get_source(sid, org)
     if not src:
-        raise HTTPException(404, "Scan not found")  # another organisation's database: never say more
-    if src.get("kind") != "database":
-        raise HTTPException(400, "Answers about tables and columns are for databases")
+        raise HTTPException(404, "Scan not found")  # another organisation's source: never say more
+    if src.get("kind") not in ("database", "files"):
+        raise HTTPException(400, "Answers about tables and columns are for databases and files")
     inv = ((row.get("report") or {}).get("inventory") or {}).get("database") or {}
-    return user, inv, sid, org
+    return user, inv, src, org
 
 
 @router.post("/scan/{scan_id}/columns/answer")
@@ -58,8 +61,9 @@ def answer_columns(
     pick: list[str] = Form([]),
 ):
     """One answer: a table (about people or not), the list of tables that look like things (all at once), one column,
-    or the record dates of this database."""
-    user, inv, sid, org = _place(request, scan_id)
+    or the record dates of this source."""
+    user, inv, src, org = _place(request, scan_id)
+    sid = src["id"]
     if answer not in ANSWERS:
         raise HTTPException(400, "Choose about people, not about people, or clear the answer")
     reason = " ".join(reason.split())[:200]
@@ -116,7 +120,7 @@ def answer_columns(
     else:
         raise HTTPException(400, "Unknown kind of answer")
     if "application/json" in request.headers.get("accept", ""):
-        return {"saved": saved, "used_from": "the next scan of this database"}
+        return {"saved": saved, "used_from": f"the next scan of {src['name']}"}
     return RedirectResponse(f"/scan/{scan_id}#evidence", status_code=303)
 
 

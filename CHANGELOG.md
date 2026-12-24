@@ -10,8 +10,11 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Fixed
+- A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up
+  a scan of files, databases or code: it took a quarter of an hour.
 - Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the
   scan had found critical ones. It now shows what was found on its day and asks for a new scan.
+  The first page of its PDF names these issues too: it said "Issues to fix 1" and below it "No failed check in this scan".
 - Databases (rule pack 1.16.2): a check says "Passed" only when it saw what it needed.
   - The same Aadhaar, PAN or card number is found when it is written with dots, slashes or a prefix, as hexadecimal, as Base64
     inside a sentence or twice over, as the key of a JSON field, or deep inside a long JSON text. "enc:" and "tok_" before a
@@ -68,10 +71,24 @@ so the dates below are the dates the work landed, not release dates.
 - A saved password or token never goes to another server than the one it was saved for. To change the server, an Admin enters
   it again.
 - Names and form text can no longer start a formula in a file for a spreadsheet.
+- The library that recognises numbers wrote the words around a match to the log of the server. It writes nothing now.
 - A repository can no longer switch off the search for committed passwords with its own Gitleaks settings or a comment. What it
   asks to leave out is shown as a question.
 
 ### Added
+- **Files** as a source: choose a folder or upload files, and see the result on the screens of a database: Overview, Fix list,
+  Data map, All checks, PDF and lists. Excel (.xlsx), CSV, JSON, text and log files are read; every other file is counted by
+  its kind. The Overview says what was read, what could not be opened and what to do about it, and nothing is called clean
+  while a file was not read. A place names the file, the sheet (also a hidden one) and the column as the file writes it.
+  An older report of files keeps its numbers too and names the files that were not read, beside the number of issues, in the
+  PDF and on the start page. For uploads it says "Upload the files again", because uploaded files are not kept.
+  A cell or a row of an Excel file with an address that does not exist is skipped and counted, and then no check passes. The
+  rest of the sheet is read; before, one such cell lost the whole sheet or took the place of the cell before it. Of two cells
+  with one address the first one is read, and the second one is said to be skipped.
+- **Check this file again** reads one file of a folder after a fix. "Not found any more" is said only when the same file and
+  sheet were read to the end, and never when the file is gone or the data stands in another column now.
+- Only uploads, and the folders that the owner lists on the server (`DPDP_FILE_FOLDERS`), can be scanned; no page shows a
+  path. An upload (up to 100 MB, `DPDP_MAX_UPLOAD_MB`) stays in memory and is removed when the scan ends, also after an error.
 - The code scan reads PHP and C# by syntax tree (Laravel, Symfony, WordPress, ASP.NET Core, Entity Framework), finds
   passwords with special characters, and looks for passwords and keys in old versions of the files.
 - The Data map lists the columns of database views. A stored view (materialized view) is read like a table: before, readable

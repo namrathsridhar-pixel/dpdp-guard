@@ -56,9 +56,16 @@ def normalise(mode: str | None) -> str:
     return m if m in MODES else DEFAULT
 
 
-def allowed(mode: str, scan_type: str) -> bool:
-    """Deep reads up to 250 pages, so it is reserved for the organisation's own sources, never a public check."""
-    return not (mode == "deep" and scan_type == "public")
+def allowed(mode: str, scan_type: str, kind: str = "") -> bool:
+    """Deep reads up to 250 pages, so it is reserved for the organisation's own sources, never a public check. Files are
+    different: whoever uploads them holds them, and a folder is on the owner's own list."""
+    return not (mode == "deep" and scan_type == "public" and kind != "files")
+
+
+def files(mode: str | None) -> dict:
+    """The limits of a files scan in this mode: those of a database, because the rows are read in the same way."""
+    m = MODES[normalise(mode)]
+    return {"max_values": m["db_values"], "max_cells": m["db_cells"], "time_budget_s": m["db_seconds"]}
 
 
 def website(mode: str, cap_pages: int, accept: bool, preferences: bool) -> dict:
@@ -76,9 +83,9 @@ def website(mode: str, cap_pages: int, accept: bool, preferences: bool) -> dict:
 
 def label(mode: str | None, kind: str = "website") -> str:
     """The v3 name of a mode. Website and code have two: Quick and In-depth (the engine's standard mode, and older deep
-    runs). A database keeps its own three: Schema only, Standard and In-depth."""
+    runs). A database and files keep their own three: Schema only, Standard and In-depth."""
     m = normalise(mode)
-    if kind == "database":
+    if kind in ("database", "files"):
         return {"quick": "Schema only", "standard": "Standard", "deep": "In-depth"}[m]
     return "Quick" if m == "quick" else "In-depth"
 
@@ -123,6 +130,18 @@ def plan(
         else:
             read.append("Schema and metadata only: no row values are read")
         skip.append("Writes, unrestricted queries and password or credential columns")
+    once = "One-time: discarded when the run ends."
+    if "files" in kinds:
+        if m["db_values"]:
+            read.append(
+                "Excel, CSV, JSON, text and log files: the names of the columns, then every row"
+                + (", with a larger sample looked at one by one" if key == "deep" else "")
+            )
+        else:
+            read.append("The names of the columns only: no value is read")
+        skip.append("PDF, Word, pictures, e-mails and archives: they are counted, never opened")
+        skip.append("Changing, moving or running a file, and following a link out of the folder")
+        once = "Uploaded files stay in memory, are never written to a disk, and are removed from memory when the scan ends."
     return {
         "mode": key,
         "label": m["label"],
@@ -134,12 +153,13 @@ def plan(
         "compared": (
             "Organisation source · in scope: compared with your data register and policy profile"
             if saved
-            else "External check · DPDP rules only: not compared with your data register or policy profile"
+            else ("One-time check" if "files" in kinds else "External check")
+            + " · DPDP rules only: not compared with your data register or policy profile"
         ),
         "credentials": (
             "A password or token you give is saved sealed for future runs and never shown again"
             if saved and ("database" in kinds or "repo" in kinds)
-            else "One-time: discarded when the run ends."
+            else once
         ),
         "gate": key != "quick",
     }

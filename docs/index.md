@@ -1,6 +1,6 @@
 # DPDP Guard documentation
 
-DPDP Guard checks websites, code repositories and databases against India's Digital Personal Data Protection Act 2023
+DPDP Guard checks websites, code repositories, databases and files against India's Digital Personal Data Protection Act 2023
 and the DPDP Rules 2025. It reports technical indicators mapped to the law; it is **not legal advice or
 certification**.
 
@@ -9,7 +9,7 @@ certification**.
 | Page | For |
 |---|---|
 | [User guide](user/guide.md) | Running the app; scanning; reading reports; your organisation's records; exports; sign-in. |
-| [How DPDP Guard works](user/how-it-works.md) | Every stage of a website, code and database scan, how findings map to the law, how reports are classified. |
+| [How DPDP Guard works](user/how-it-works.md) | Every stage of a website, code, database and files scan, how findings map to the law, how reports are classified. |
 | [Demo script](user/demo-script.md) | A guided walk through the demo organisation, screen by screen. |
 | [Website journeys](user/website-journeys.md) | What the website scanner clicks, crawls and revisits. |
 | [Scanner limitations](user/scanner-limitations.md) | What each scanner cannot see, and what that means for a result. |

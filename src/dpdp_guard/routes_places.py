@@ -1,5 +1,5 @@
-"""The places of a result: one page for each, who fixes it and by when, a second look at one table, and two lists to
-take away (the plan of work and the column list). Names, counts and kinds only."""
+"""The places of a result: one page for each, who fixes it and by when, a second look at one table or file, and two lists
+to take away (the plan of work and the column list). Names, counts and kinds only."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import re
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from . import auth, places, record, storage
+from . import auth, file_source, modes, places, places_files, record, storage
 
 router = APIRouter()
 AGAIN_SECONDS = 45
@@ -110,9 +110,9 @@ def decide(request: Request, scan_id: str, place: str = Form(...), decision: str
 
 @router.post("/scan/{scan_id}/place/check")
 def check_again(request: Request, scan_id: str, place: str = Form(...)):
-    """Read one table again after a fix. The scan is a record and stays as it was; the new look is kept beside it."""
+    """Read one table or one file again after a fix. The scan is a record and stays as it was; the new look is kept
+    beside it."""
     from . import app, engine, policy
-    from .scanners.database import scan_database
 
     user, row, report = _open(request, scan_id)
     org = row.get("org_id", "default")
@@ -120,20 +120,24 @@ def check_again(request: Request, scan_id: str, place: str = Form(...)):
         places.one(report, place),
         storage.get_source(row.get("source_id") or "", (user or {}).get("org_id", "default")),
     )
-    if not p or not src or src["kind"] != "database" or not places.can_check_alone(p):
-        raise HTTPException(400, "This place cannot be checked alone. Scan the whole database again.")
+    of_files, words = places_files.is_about(report), places_files.words()
+    if not p or not src or src["kind"] != ("files" if of_files else "database") or not places.can_check_alone(p):
+        whole = words["upload_again" if file_source.is_upload(row.get("db_label")) else "cannot_check_alone"]
+        raise HTTPException(
+            400, whole if of_files else "This place cannot be checked alone. Scan the whole database again."
+        )
     try:
         app._check_run(user, src)
-        url = app._source_job(src)[3]
+        at = app._source_folder(src)[0] if of_files else app._source_job(src)[3]
     except app.RunRefused as exc:
         raise HTTPException(exc.code, str(exc)) from None
     status, says = "unknown", "the table could not be read just now. Try again, or scan the whole database."
+    if of_files:
+        says = words["try_again"]
     try:
-        d = scan_database(
-            url, max_values=100, time_budget_s=AGAIN_SECONDS, policy=policy.database_policy(src, org), only=p["group"]
-        )
-        status, says = judge(p, d, engine)
-    except Exception:  # the message of a driver can hold an address or a user name: never shown
+        d = _read_again(of_files, at, p["group"], policy.database_policy(src, org), row.get("scan_mode"), src["name"])
+        status, says = judge(p, d, engine, {x["key"] for b in places.builds(report) for x in b["places"]})
+    except Exception:  # the message of a driver can hold an address or a user name, and of a reader a path: never shown
         pass
     storage.place_check_save(scan_id, place, status, says, user["name"], org)
     from urllib.parse import quote
@@ -141,10 +145,24 @@ def check_again(request: Request, scan_id: str, place: str = Form(...)):
     return RedirectResponse(f"/scan/{scan_id}/place/{quote(place)}", status_code=303)
 
 
-def judge(p: dict, d: dict, engine) -> tuple[str, str]:
-    """(fixed / fix / check / unknown, words) from a scan of one table. "Fixed" only when the table was really read."""
+def _read_again(of_files: bool, at: str, table: str, rules: dict, mode: str | None, name: str) -> dict:
+    """One table of a database (at: its address), or one file of a folder (at: its path), read once more. A file is read
+    as deeply as the first time, because a rare number would else look as if it were gone."""
+    from .scanners import database, files
+
+    if not of_files:
+        return database.scan_database(at, max_values=100, time_budget_s=AGAIN_SECONDS, policy=rules, only=table)
+    limits = modes.files("deep" if modes.normalise(mode) == "deep" else "standard")
+    return files.scan_files(at, **{**limits, "time_budget_s": AGAIN_SECONDS}, policy=rules, only=table, name=name)
+
+
+def judge(p: dict, d: dict, engine, known=()) -> tuple[str, str]:
+    """(fixed / fix / check / unknown, words) from a scan of one table. "Fixed" only when the table was really read.
+    known: the places of the first scan, to see that the same data did not only move."""
     r = engine.evaluate({"database": d}, {"database": "again"})
     r["inventory"], r["meta"] = {"database": d["inventory"]}, {}
+    if p.get("file"):
+        return places_files.judge(p, r, d, known)
     now = places.one(r, p["key"])
     if now:
         same = now["title"] == p["title"]
