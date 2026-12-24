@@ -10,7 +10,7 @@ import re
 import zipfile
 
 import pytest
-from files_helpers import Made, put, text, xlsx
+from files_helpers import Made, put, text, xlsx, zipped
 from test_files_source import key_of, local, scan_of, send  # noqa: F401  (the fixture of the source tests)
 
 from dpdp_guard.report import UI_COPY
@@ -73,8 +73,12 @@ def part(page: str, name: str) -> str:
     return seen("<p " + m[0])
 
 
-def everywhere(c, sid) -> dict[str, str]:
-    """Every page and every export of a scan, as text."""
+# the PDF needs a browser: without one, everything else is still looked at
+WITH_AND_WITHOUT_PDF = pytest.mark.parametrize("pdf", [False, pytest.param(True, marks=pytest.mark.slow)])
+
+
+def everywhere(c, sid, pdf=True) -> dict[str, str]:
+    """Every page and every export of a scan, as text. pdf: also the PDF, and the package that holds it."""
     from pypdf import PdfReader
 
     out = {}
@@ -95,7 +99,7 @@ def everywhere(c, sid) -> dict[str, str]:
         r = c.get(html.unescape(url), follow_redirects=False)
         assert r.status_code == 200, url
         add(url, r.content)
-    for url in ("/status", *EXPORTS):
+    for url in ("/status", *(x for x in EXPORTS if pdf or x not in ("/report.pdf", "/pack.zip"))):
         r = c.get(f"/scan/{sid}{url}")
         assert r.status_code == 200, (url, r.text[:200])
         add(url, r.content)
@@ -182,12 +186,13 @@ def test_schema_only_says_that_no_value_was_read(local, folder):  # noqa: F811
     assert WORDS["all_read"] not in page
 
 
-def test_the_lists_and_the_pdf_name_the_files(result):
+@WITH_AND_WITHOUT_PDF
+def test_the_lists_and_the_pdf_name_the_files(result, pdf):
     """Nobody can open "files:///exports/Old_staff": every export says the file, the sheet and the column."""
     c, _, row = result
-    said = everywhere(c, row["id"])
+    said = everywhere(c, row["id"], pdf)
     said["page"] = seen(said["page"].partition("<main")[2].partition("</main>")[0])
-    for name in ("/findings.csv", "/plan.csv", "/columns.csv", "/report.pdf", "page"):
+    for name in ("/findings.csv", "/plan.csv", "/columns.csv", *(["/report.pdf"] if pdf else []), "page"):
         assert "customers.csv" in said[name] and "Aadhaar No." in said[name], name
         assert "files:///" not in said[name], (name, said[name].split("files:///")[1][:80])
         assert not re.search(r"\bdatabase\b", said[name], re.I), name
@@ -223,13 +228,14 @@ def test_a_one_time_check_keeps_no_answers(local):  # noqa: F811
     assert r.status_code == 400 and r.json()["detail"] == WORDS["answers_once"]
 
 
-def test_a_name_never_runs_in_a_page_or_a_spreadsheet(local, folder, made):  # noqa: F811
+@WITH_AND_WITHOUT_PDF
+def test_a_name_never_runs_in_a_page_or_a_spreadsheet(local, folder, made, pdf):  # noqa: F811
     """Anyone can name a file that somebody else will scan: a name is only text, in every page and in every list."""
     c, _, storage = local
     rows = [["@Aadhaar No.", "-PAN"], *([made.aadhaar(), made.pan()] for _ in range(30))]
     sent = [("=HYPERLINK(1).csv", text(rows).encode()), ("<img src=x onerror=alert(1)>.csv", text(rows).encode())]
     row = scan_of(storage, send(c, sent))
-    said, main = everywhere(c, row["id"]), f"/scan/{row['id']}"
+    said, main = everywhere(c, row["id"], pdf), f"/scan/{row['id']}"
     for url in (main, "/", "/history", *(u for u in said if u.startswith(main))):
         assert "<img src=x" not in c.get(url).text, url
     assert "=HYPERLINK(1).csv" in said["page"]
@@ -288,8 +294,9 @@ def test_no_screen_calls_the_files_a_database(result):
 
 
 # ---------------------------------------------------------------- what may not be said
+@WITH_AND_WITHOUT_PDF
 @pytest.mark.parametrize("left", ["pdf", "locked", "both"])
-def test_nothing_is_called_clean_while_a_file_was_not_read(local, folder, left):  # noqa: F811
+def test_nothing_is_called_clean_while_a_file_was_not_read(local, folder, left, pdf):  # noqa: F811
     """Only a list of cities is read: the rest of the folder is unknown, and every page and export must say so."""
     c, _, storage = local
     import shutil
@@ -304,7 +311,7 @@ def test_nothing_is_called_clean_while_a_file_was_not_read(local, folder, left):
     row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
     checks = row["report"]["checks"]
     assert not any(x["outcome"] == "Passed" for r, x in checks.items() if r.startswith("DB-SEC")), checks
-    for name, said in everywhere(c, row["id"]).items():
+    for name, said in everywhere(c, row["id"], pdf).items():
         if name == "/":  # the start page says what each check asks for, not what this scan found
             continue
         for m in CLAIMS.finditer(said):
@@ -379,9 +386,10 @@ def test_a_file_that_cannot_be_judged_is_never_called_fixed(result, folder, chan
     assert expected in page and ("UID Number" in page) == (change == "renamed")
 
 
-@pytest.mark.parametrize("change", ["fixed", "comment", "sheet gone", "another file", "new sheet"])
+@pytest.mark.parametrize("change", ["fixed", "comment", "skipped cell", "sheet gone", "another file", "new sheet"])
 def test_one_sheet_is_judged_by_itself(result, folder, made, change):
-    """Fixed is said only when the same sheet was read to its end. A comment is not read, so the workbook is not known."""
+    """Fixed is said only when the same sheet was read to its end. A comment is not read, and a cell
+    without a place is skipped: then the workbook is not known."""
     from openpyxl.comments import Comment
 
     c, _, row = result
@@ -398,12 +406,19 @@ def test_one_sheet_is_judged_by_itself(result, folder, made, change):
         if change == "comment":
             wb["Old staff"]["A1"].comment = Comment("made up", "made up")
 
-    put(folder, "hr/staff.xlsx", xlsx(sheets, note))
+    book = xlsx(sheets, note)
+    if change == "skipped cell":
+        with zipfile.ZipFile(io.BytesIO(book)) as z:
+            parts = {n: z.read(n) for n in z.namelist()}
+        odd = f'<row r="99"><c r="1" t="str"><v>{made.aadhaar()}</v></c></row></sheetData>'.encode()
+        parts["xl/worksheets/sheet2.xml"] = parts["xl/worksheets/sheet2.xml"].replace(b"</sheetData>", odd)
+        book = zipped(parts)
+    put(folder, "hr/staff.xlsx", book)
     page = seen(look_again(c, row["id"], "Old_staff.Aadhaar_No"))
     fixed = change in ("fixed", "new sheet")
     assert ("was not found any more" in page and WORDS["again_whole"] in page) == fixed
     if not fixed:
-        assert WORDS["again"]["partly" if change == "comment" else "gone"] in page
+        assert WORDS["again"]["partly" if change in ("comment", "skipped cell") else "gone"] in page
 
 
 def test_a_place_that_needs_the_whole_folder_says_so(result, folder):

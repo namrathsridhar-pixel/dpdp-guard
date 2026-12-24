@@ -28,6 +28,7 @@ ROW = 50_000_000  # characters of one row
 STUCK = 16_000_000  # bytes without the end of one element
 CELL = 65_537
 COLUMNS = 16_384
+LAST_ROW = 2**63 - 1  # the largest number of a row that can be kept
 
 PASSWORD = "it is protected with a password"
 BROKEN = "the file is broken"
@@ -61,6 +62,7 @@ class Sheet:
         self.hidden_columns: list[tuple[int, int]] = []  # first and last, counted from 0
         self.hidden_rows = self.merged = self.no_result = 0
         self.lost: Counter = Counter()  # column: numbers of more than 15 digits
+        self.no_address = self.no_number = 0  # cells and rows that held something and stand nowhere: skipped
         self.share = 0.0  # how much of the sheet has been read
 
 
@@ -240,7 +242,8 @@ class Book:
     # ------------------------------------------------------------ the cells
     def rows(self, sheet: Sheet) -> Iterator[tuple[int, list]]:
         """(number of the row, its cells as text or None), for every row that holds something. What was read before a file
-        breaks off comes back first; then Unreadable says why."""
+        breaks off comes back first; then Unreadable says why. A cell or a row whose address does not exist is skipped and
+        counted: it never takes the place of another one."""
         texts, looks, since = self.texts(), self.looks, self.since
         done: list = []
         row: list = []
@@ -250,14 +253,17 @@ class Book:
         column, size, wide = -1, 0, 0
         sort = style = None
         on = formula = aid = False
+        nowhere = no_row = held = False  # this cell or this row stands nowhere; something of the sheet was read
 
         def start(tag, a):
-            nonlocal row, number, column, size, wide, sort, style, on, formula, aid
+            nonlocal row, number, column, size, wide, sort, style, on, formula, aid, nowhere, no_row
             tag = names.get(tag) or names.setdefault(tag, tag.rpartition(":")[2])
             if tag == "c":
                 sort, style, where = a.get("t"), a.get("s"), a.get("r")
-                column = _column(where) if where else column + 1
-                if column >= COLUMNS:
+                place = _column(where) if where else column + 1
+                nowhere = bool(where) and not 0 <= place < COLUMNS
+                column = column + 1 if nowhere else place
+                if column >= COLUMNS and not nowhere:
                     raise Unreadable(UNUSUAL)
                 formula, size = False, 0
                 parts.clear()
@@ -266,7 +272,9 @@ class Book:
             elif tag == "f":
                 formula = True
             elif tag == "row":
-                number = _int(a.get("r")) or number + 1
+                place = _int(a.get("r")) or number + 1
+                no_row = abs(place) > LAST_ROW
+                number = number if no_row else place
                 row, column, wide = [], -1, 0
                 sheet.hidden_rows += a.get("hidden") in ("1", "true")
             elif tag == "rPh":
@@ -277,10 +285,16 @@ class Book:
                 sheet.merged += 1
 
         def end(tag):
-            nonlocal on, aid, wide
+            nonlocal on, aid, wide, held
             tag = names[tag]
             if tag == "c":
-                if parts:
+                if nowhere:
+                    if any(map(str.strip, parts)):
+                        if no_row:
+                            row.append(None)  # the whole row is skipped, and counts once
+                        else:
+                            sheet.no_address += 1
+                elif parts:
                     value = cell("".join(parts))
                     if value is not None:
                         wide += len(value)
@@ -297,7 +311,10 @@ class Book:
             elif tag == "v" or tag == "t":
                 on = False
             elif tag == "row":
-                if row:
+                if row and no_row:
+                    sheet.no_number += 1
+                elif row:
+                    held = held or any(x and x.strip() for x in row)
                     done.append((number, row))
             elif tag == "rPh":
                 aid = False
@@ -313,7 +330,7 @@ class Book:
                 at = _int(text, -1)
                 return texts[at] or None if 0 <= at < len(texts) else None
             if sort is None or sort == "n":
-                look = looks[_int(style)] if style and _int(style) < len(looks) else None
+                look = looks[_int(style)] if style and 0 <= _int(style) < len(looks) else None
                 if look is None and len(text) <= 15 and text.isdecimal():
                     return text
                 return _number(text, look, since, sheet, column)
@@ -334,6 +351,8 @@ class Book:
             raise
         yield from done
         sheet.share = 1.0
+        if (sheet.no_address or sheet.no_number) and not held:
+            raise Unreadable(UNUSUAL)  # it holds something, so it is not an empty sheet
 
     # ------------------------------------------------------------ what lies beside the cells
     def beside(self) -> list[str]:
@@ -432,9 +451,9 @@ def _int(text, otherwise: int = 0) -> int:
 
 
 def _column(where: str) -> int:
-    """ "AB12" -> 27."""
+    """ "AB12" -> 27. Without capital letters at its start: -1."""
     n = 0
-    for c in where:
+    for c in where[:8]:  # no column has more than three letters
         if "A" <= c <= "Z":
             n = n * 26 + ord(c) - 64
         else:
@@ -477,10 +496,13 @@ def _number(text: str, look, since: datetime, sheet: Sheet, column: int) -> str 
     except ValueError:
         return text
     if look and look[0] == "day" and 0 <= value < 2_958_466:
-        when = since + timedelta(seconds=round(value * 86_400))
         if value < 1 or not look[1]:
             hours, rest = divmod(round(value * 86_400), 3600)
             return f"{hours:02}:{rest // 60:02}:{rest % 60:02}"
+        try:
+            when = since + timedelta(seconds=round(value * 86_400))
+        except OverflowError:  # after the year 9999: it stays a number
+            return f"{value:.15g}"
         return when.isoformat(" ") if when.hour or when.minute or when.second else when.date().isoformat()
     if value == int(value):
         if abs(value) >= 1e15:

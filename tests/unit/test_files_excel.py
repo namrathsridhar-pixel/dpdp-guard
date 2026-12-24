@@ -6,7 +6,23 @@ import re
 import zipfile
 
 import pytest
-from files_helpers import Made, held, kinds, notes, outcome, put, raw_xlsx, read, scan, tables, why, xlsx, zipped
+from files_helpers import (
+    MAIN,
+    RELS,
+    Made,
+    held,
+    kinds,
+    notes,
+    outcome,
+    put,
+    raw_xlsx,
+    read,
+    scan,
+    tables,
+    why,
+    xlsx,
+    zipped,
+)
 
 from dpdp_guard.scanners import files, xlsx_reader
 
@@ -307,6 +323,83 @@ def test_a_file_that_breaks_off_in_the_middle_of_a_sheet(tmp_path):
     out = scan(tmp_path, made)
     assert kinds(out, "Calls", "Mobile") == {"PHONE"}, "what can be read is read"
     assert any("Calls" in e and "broken" in e for e in out["errors"])
+
+
+def one(at: str | None, value: str, more: str = "") -> str:
+    address = "" if at is None else f'r="{at}" '
+    return f'<c {address}{more}t="str"><v>{value}</v></c>'
+
+
+def with_an_odd_row(made, odd: str, first: bool) -> bytes:
+    """Thirty people, and one odd row before or after them."""
+    people = "".join(
+        f'<row r="{i}">{one(f"A{i}", made.name())}{one(f"B{i}", made.phone())}</row>' for i in range(2, 32)
+    )
+    names = f'<row r="1">{one("A1", "Name")}{one("B1", "Mobile")}</row>'
+    return raw_xlsx({"Calls": f"<sheetData>{names}{odd + people if first else people + odd}</sheetData>"})
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize(
+    "at",
+    ["1", "$", "$B$40", "b40", "\u0915\u0966", "XFE40", "A" * 300_000],
+    ids=["digits", "sign", "signs", "small", "hindi", "beyond", "long"],
+)
+def test_a_cell_with_an_address_that_does_not_exist_is_skipped_and_said(tmp_path, at, first):
+    """It lost the whole sheet, or took the place of the cell before it, and the check passed."""
+    made = Made()
+    odd = f'<row r="40">{one("A40", made.name())}{one("B40", made.phone())}{one(at, "lost")}{one("D40", made.email())}</row>'
+    put(tmp_path, "c.xlsx", with_an_odd_row(made, odd, first))
+    out = scan(tmp_path, made)
+    assert read(out, "Calls")["rows"] == 31 and not out["errors"]
+    assert held(out, "Calls", "Mobile")["values"]["PHONE"]["count"] == 31, "no other cell is lost"
+    assert "EMAIL" in str(out["inventory"]["tables"]), "the cells after it are read at their own place"
+    assert "1 cell has an address that does not exist: skipped" in notes(out, "Calls")
+    assert outcome(out, "DB-SEC-001") == "Not Tested" and "1 cell has an address" in why(out, "DB-SEC-001")
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("number", [10**30, -(10**30), 2**63])
+def test_a_row_with_a_number_that_does_not_exist_is_skipped_and_said(tmp_path, number, first):
+    made = Made()
+    odd = f'<row r="{number}">{one(None, made.name())}{one(None, made.phone())}</row><row>{one(None, "x")}{one(None, made.phone())}</row>'
+    put(tmp_path, "c.xlsx", with_an_odd_row(made, odd, first))
+    out = scan(tmp_path, made)
+    assert read(out, "Calls")["rows"] == 31 and not out["errors"], "only this row is skipped, not the one after it"
+    assert held(out, "Calls", "Mobile")["values"]["PHONE"]["count"] == 31
+    assert "1 row has a number that does not exist: skipped" in notes(out, "Calls")
+    assert outcome(out, "DB-SEC-001") == "Not Tested" and "1 row has a number" in why(out, "DB-SEC-001")
+
+
+def test_without_an_odd_cell_the_same_sheet_passes(tmp_path):
+    """So the two tests above show that the skipped cell is what keeps the check open."""
+    made = Made()
+    odd = (
+        f'<row r="40">{one("A40", made.name())}{one("1", "")}</row><row r="{10**30}"></row>'  # nothing in them: no loss
+    )
+    put(tmp_path, "c.xlsx", with_an_odd_row(made, odd, False))
+    out = scan(tmp_path, made)
+    assert outcome(out, "DB-SEC-001") == "Passed" and "skipped" not in notes(out, "Calls")
+
+
+@pytest.mark.parametrize("row", [f'<row r="1">{one("1", "x")}</row>', f'<row r="{10**30}">{one("A1", "x")}</row>'])
+def test_a_sheet_with_nothing_but_skipped_cells_is_not_empty(tmp_path, row):
+    _not_opened(tmp_path, "c.xlsx", raw_xlsx({"Calls": f"<sheetData>{row}</sheetData>"}), "not a usual Excel file")
+
+
+@pytest.mark.parametrize(
+    "cell", ['<c r="C40" s="-9"><v>12345678</v></c>', '<c r="C40" s="1"><v>2958465</v></c>'], ids=["style", "last day"]
+)
+def test_an_odd_format_costs_no_sheet(tmp_path, cell):
+    """A style that does not exist, and a day after the year 9999 in a workbook that counts from 1904."""
+    made = Made()
+    put(tmp_path, "c.xlsx", _change(with_an_odd_row(made, f'<row r="40">{one("A40", "x")}{cell}</row>', True), {
+        "xl/workbook.xml": f'<workbook {MAIN} xmlns:r="{RELS}"><workbookPr date1904="1"/><sheets><sheet name="Calls" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/styles.xml": '<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+    }))  # fmt: skip
+    out = scan(tmp_path, made)
+    assert read(out, "Calls")["rows"] == 31 and not out["errors"]
+    assert held(out, "Calls", "Mobile")["values"]["PHONE"]["count"] == 30
 
 
 def test_a_zip_bomb_is_refused(tmp_path, monkeypatch):
