@@ -1,6 +1,7 @@
 """What a page says must be true: an older report keeps the numbers of its day, a wrong address gets a page in plain words, and
 a link leads somewhere."""
 
+import html
 import json
 import re
 
@@ -137,3 +138,89 @@ def test_a_check_that_the_rules_no_longer_have_is_not_lost():
     r = old_report()
     r["checks"]["DB-OLD-001"] = {"outcome": "Failed", "title": "An old check", "severity": "MAJOR"}
     assert "An old check" in [x["title"] for x in points.compute(r)["then"]["failed"]]
+
+
+# ---------------------------------------------------------------- the first page of the PDF of an older report
+def words(page: str) -> str:
+    page = re.sub(r"<(script|style|svg)\b.*?</\1>", " ", page, flags=re.S)
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
+
+
+def first_page(r) -> str:
+    page = report.render_html(r, printable=True)
+    return words(page[page.index('<section class="board">') : page.index("</section>")])
+
+
+@pytest.fixture(params=["website", "code", "database", "files"])
+def scanned(request, tmp_path, monkeypatch):
+    """One scan of each kind, with issues."""
+    if request.param == "website":
+        import copy
+
+        from test_points import OBS, build_result
+
+        o = copy.deepcopy(OBS)
+        o["notice_docs"] = []
+        for page in o["pages"]:
+            page["links"] = []
+        monkeypatch.setattr(report, "scan_website", lambda *a: build_result(copy.deepcopy(o), "fixture"))
+        return report.run_scan(site_url="https://acme.example/")
+    if request.param == "code":
+        monkeypatch.setattr(repo, "run_gitleaks", lambda root, **_: [])
+        (tmp_path / "a.py").write_text(
+            'pan_number = "ABCPK' + "1234F" + '"\nimport logging\nlogging.info(pan_number)\n'
+        )
+        return report.run_scan(str(tmp_path), allow_local=True)
+    rows = [(i, f"ABCP{chr(65 + i)}12{30 + i}F", "Asha") for i in range(20)]
+    if request.param == "files":
+        (tmp_path / "f").mkdir()
+        lines = ["id,pan_no,full_name", *(",".join(map(str, x)) for x in rows)]
+        (tmp_path / "f" / "people.csv").write_text("\n".join(lines))
+        return report.run_scan(files=(str(tmp_path / "f"), "files:///f"))
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "x.db") as c:
+        c.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, pan_no TEXT, full_name TEXT)")
+        c.executemany("INSERT INTO people VALUES (?,?,?)", rows)
+    c.close()
+    return report.run_scan(db_url=f"sqlite:///{tmp_path / 'x.db'}")
+
+
+def test_the_first_page_of_an_older_pdf_agrees_with_itself(scanned):
+    """It said "Issues to fix 1" and right below "No failed check in this scan"."""
+    from dpdp_guard import places_files
+
+    older = {**scanned, "rulepack_version": "0.9.0"}
+    then = points.compute(older)["then"]
+    places_files.reword(older, then)
+    assert then["failed"]
+    said = first_page(older)
+    n, review = len(then["failed"]), then["review"]
+    assert re.search(rf"Issues at that time {n}\b", said)
+    assert "No failed check" not in said and "Top 0" not in said
+    for x in then["failed"][:3]:
+        assert x["title"] in said and x["rule_id"] in said, x
+    assert (f"and {n - 3} more" in said) == (n > 3)
+    assert re.search(rf"\b{review} (?:check|checks) needed a person", said)
+    # the areas are not judged again, so nothing may be said about them as if they were
+    for claim in ("No criteria could be checked", "0 of 0", "Not covered by this scan", "0 not met"):
+        assert claim not in said, claim
+    # the web page names every one of them, and the same number to review
+    page = words(report.render_html(older, scan_id="x"))
+    assert all(x["title"] in page for x in then["failed"])
+    assert re.search(rf"\b{review} needs? review", page) and "No failed check" not in page
+
+
+def test_an_older_pdf_without_an_issue_says_so(tmp_path):
+    (tmp_path / "cities.csv").write_text("city,shops\nPune,3\nKochi,5\nSurat,2\n")
+    r = {**report.run_scan(files=(str(tmp_path), "files:///f")), "rulepack_version": "0.9.0"}
+    then = points.compute(r)["then"]
+    assert then["failed"] == [] and then["review"] == 1
+    said = first_page(r)
+    assert "No failed check in this scan. 1 check needed a person" in said and "Issues at that time 0" in said
+
+
+def test_the_first_page_of_a_current_pdf_is_as_before(scanned):
+    said = first_page(scanned)
+    assert re.search(r"Issues to fix [1-9]", said) and re.search(r"Top [1-3] risks? to act on 1\. ", said)
+    assert "Areas of the Act and Rules" in said and "at that time" not in said

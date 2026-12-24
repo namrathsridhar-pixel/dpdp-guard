@@ -103,6 +103,7 @@ def everywhere_older(c, sid) -> dict[str, str]:
     return out
 
 
+@pytest.mark.slow
 def test_the_pdf_of_an_older_report_names_them_too(local, folder):  # noqa: F811
     import io
 

@@ -12,6 +12,7 @@ so the dates below are the dates the work landed, not release dates.
 ### Fixed
 - Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the
   scan had found critical ones. It now shows what was found on its day and asks for a new scan.
+  The first page of its PDF names these issues too: it said "Issues to fix 1" and below it "No failed check in this scan".
 - Databases (rule pack 1.16.2): a check says "Passed" only when it saw what it needed.
   - The same Aadhaar, PAN or card number is found when it is written with dots, slashes or a prefix, as hexadecimal, as Base64
     inside a sentence or twice over, as the key of a JSON field, or deep inside a long JSON text. "enc:" and "tok_" before a
@@ -79,6 +80,8 @@ so the dates below are the dates the work landed, not release dates.
   while a file was not read. A place names the file, the sheet (also a hidden one) and the column as the file writes it.
   An older report of files keeps its numbers too and names the files that were not read, beside the number of issues, in the
   PDF and on the start page. For uploads it says "Upload the files again", because uploaded files are not kept.
+  A cell or a row of an Excel file with an address that does not exist is skipped and counted, and then no check passes. The
+  rest of the sheet is read; before, one such cell lost the whole sheet or took the place of the cell before it.
 - **Check this file again** reads one file of a folder after a fix. "Not found any more" is said only when the same file and
   sheet were read to the end, and never when the file is gone or the data stands in another column now.
 - Only uploads, and the folders that the owner lists on the server (`DPDP_FILE_FOLDERS`), can be scanned; no page shows a
