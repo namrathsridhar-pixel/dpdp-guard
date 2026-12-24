@@ -205,8 +205,19 @@ _BLANK = re.compile(r"[\s,]*")
 def is_json_lines(lines: list[str]) -> bool:
     """Most of the first lines are an object of their own."""
     some = [x.strip() for x in lines[:50]]
-    fine = sum(isinstance(_loads(x), dict) for x in some if x[:1] == "{")
+    fine = sum(map(_is_object, some))
     return bool(fine) and fine >= 0.7 * len(some)
+
+
+def _is_object(line: str) -> bool:
+    if line[:1] != "{":
+        return False
+    try:
+        return isinstance(json.loads(line), dict)
+    except RecursionError:  # an object with more inside than this Python can read: its line is read as text
+        return True
+    except ValueError:
+        return False
 
 
 def _loads(text: str):

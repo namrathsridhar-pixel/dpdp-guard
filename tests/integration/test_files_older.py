@@ -3,6 +3,7 @@ says for uploads that the files must be uploaded again, because they are not kep
 
 import html
 import re
+import unicodedata
 
 import pytest
 from files_helpers import Made, put, text, xlsx
@@ -113,7 +114,8 @@ def test_the_pdf_of_an_older_report_names_them_too(local, folder):  # noqa: F811
     row = scanned(local, folder, "upload", UNREAD)
     made_older(storage, row)
     pages = [p.extract_text() for p in PdfReader(io.BytesIO(c.get(f"/scan/{row['id']}/report.pdf").content)).pages]
-    first, whole = (" ".join(x.split()) for x in (pages[0], "\n".join(pages)))
+    # some browsers write "fi" as one joined letter
+    first, whole = (" ".join(unicodedata.normalize("NFKC", x).split()) for x in (pages[0], "\n".join(pages)))
     assert re.search(
         r"Not read: locked\.xlsx, PDF documents \W?2 files", first
     )  # the reader of the PDF drops a bracket

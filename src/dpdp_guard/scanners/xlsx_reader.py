@@ -63,6 +63,7 @@ class Sheet:
         self.hidden_rows = self.merged = self.no_result = 0
         self.lost: Counter = Counter()  # column: numbers of more than 15 digits
         self.no_address = self.no_number = 0  # cells and rows that held something and stand nowhere: skipped
+        self.taken = 0  # cells that held something and have the address of another cell: skipped
         self.share = 0.0  # how much of the sheet has been read
 
 
@@ -304,8 +305,10 @@ class Book:
                             row.extend([None] * (column - len(row)))
                         if len(row) == column:
                             row.append(value)
-                        else:
+                        elif row[column] is None:
                             row[column] = value
+                        elif value.strip():
+                            sheet.taken += not no_row
                 elif formula:
                     sheet.no_result += 1
             elif tag == "v" or tag == "t":

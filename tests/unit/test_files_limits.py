@@ -32,6 +32,29 @@ def test_lists_inside_lists_without_end(tmp_path):
     assert "PHONE" in {k for c in tables(out)["events"] for k in kinds(out, "events", c)}
 
 
+def test_deep_lists_are_read_whatever_this_python_allows(tmp_path, monkeypatch):
+    """Python 3.11 allows about 1,000 lists inside lists, newer ones far more: the file was not read at all with 3.11."""
+    import json
+
+    from dpdp_guard.scanners import filetext
+
+    class Shallow(json.JSONDecoder):
+        def raw_decode(self, s, idx=0):
+            if "[" * 50 in s[idx:]:
+                raise RecursionError
+            return super().raw_decode(s, idx)
+
+    monkeypatch.setattr(filetext.json, "JSONDecoder", Shallow)
+    monkeypatch.setattr(filetext.json, "loads", lambda text: Shallow().decode(text))
+    made = Made()
+    deep = "[" * 60 + "]" * 60
+    lines = [f'{{"id": {i}, "phone": "{made.phone()}", "x": {deep}}}' for i in range(30)]
+    put(tmp_path, "events.jsonl", "\n".join(lines))
+    out = scan(tmp_path, made)
+    assert "30 lines could not be read as JSON: read as text" in notes(out, "events")
+    assert "PHONE" in {k for c in tables(out)["events"] for k in kinds(out, "events", c)}
+
+
 def test_a_fault_in_the_reader_is_said_and_the_others_are_read(tmp_path, monkeypatch):
     made = Made()
     put(tmp_path, "a.csv", text(made.people(30)))

@@ -81,7 +81,8 @@ so the dates below are the dates the work landed, not release dates.
   An older report of files keeps its numbers too and names the files that were not read, beside the number of issues, in the
   PDF and on the start page. For uploads it says "Upload the files again", because uploaded files are not kept.
   A cell or a row of an Excel file with an address that does not exist is skipped and counted, and then no check passes. The
-  rest of the sheet is read; before, one such cell lost the whole sheet or took the place of the cell before it.
+  rest of the sheet is read; before, one such cell lost the whole sheet or took the place of the cell before it. Of two cells
+  with one address the first one is read, and the second one is said to be skipped.
 - **Check this file again** reads one file of a folder after a fix. "Not found any more" is said only when the same file and
   sheet were read to the end, and never when the file is gone or the data stands in another column now.
 - Only uploads, and the folders that the owner lists on the server (`DPDP_FILE_FOLDERS`), can be scanned; no page shows a

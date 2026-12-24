@@ -371,6 +371,29 @@ def test_a_row_with_a_number_that_does_not_exist_is_skipped_and_said(tmp_path, n
     assert outcome(out, "DB-SEC-001") == "Not Tested" and "1 row has a number" in why(out, "DB-SEC-001")
 
 
+def test_two_cells_with_one_address_lose_nothing_in_silence(tmp_path):
+    """The second one replaced the first, and thirty Aadhaar numbers were gone while the check passed."""
+    made = Made()
+    names = f'<row r="1">{one("A1", "Name")}{one("B1", "Remark")}</row>'
+    rows = "".join(
+        f'<row r="{i}">{one(f"A{i}", made.name())}{one(f"B{i}", made.aadhaar())}{one(f"B{i}", "ok")}{one(f"A{i}", "")}</row>'
+        for i in range(2, 32)
+    )
+    put(tmp_path, "c.xlsx", raw_xlsx({"Calls": f"<sheetData>{names}{rows}</sheetData>"}))
+    out = scan(tmp_path, made)
+    assert held(out, "Calls", "Remark")["values"]["AADHAAR"]["count"] == 30, "the first one stays"
+    assert "30 cells have the address of another cell: skipped" in notes(out, "Calls")
+    assert outcome(out, "DB-SEC-001") == "Failed" and outcome(out, "DB-SEC-002") != "Passed"
+
+
+def test_a_cell_out_of_order_is_read_at_its_place(tmp_path):
+    made = Made()
+    row = f'<row r="40">{one("C40", made.email())}{one("A40", made.name())}{one("B40", made.phone())}</row>'
+    put(tmp_path, "c.xlsx", with_an_odd_row(made, row, False))
+    out = scan(tmp_path, made)
+    assert held(out, "Calls", "Mobile")["values"]["PHONE"]["count"] == 31 and "skipped" not in notes(out, "Calls")
+
+
 def test_without_an_odd_cell_the_same_sheet_passes(tmp_path):
     """So the two tests above show that the skipped cell is what keeps the check open."""
     made = Made()

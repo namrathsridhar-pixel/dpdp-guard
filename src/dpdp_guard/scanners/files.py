@@ -845,12 +845,13 @@ class Source:
             said = f"{_number(sheet.no_result, 'formula has', 'formulas have')} no saved result"
             t.notes.append(f"{said}, and a formula is never calculated here")
             t.open.append(f"{said} in {t.name}")
-        for n, one, many in (
-            (sheet.no_address, "cell has an address", "cells have an address"),
-            (sheet.no_number, "row has a number", "rows have a number"),
+        for n, one, many, what in (
+            (sheet.no_address, "cell has", "cells have", "an address that does not exist"),
+            (sheet.taken, "cell has", "cells have", "the address of another cell"),
+            (sheet.no_number, "row has", "rows have", "a number that does not exist"),
         ):
             if n:
-                said = f"{_number(n, one, many)} that does not exist: skipped"
+                said = f"{_number(n, one, many)} {what}: skipped"
                 t.notes.append(said)
                 t.open.append(f"{said} in {t.name}")
         for field, n in lost:
