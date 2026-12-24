@@ -18,10 +18,13 @@ def client(env):
 
 def old_report(**failed):
     checks = {
-        "DB-SEC-001": {"outcome": "Failed", "title": "Readable identifiers"},
+        "DB-SEC-001": {"outcome": "Failed", "title": "Readable identifiers", "evidence": ["pan_no"]},
         "DB-INV-003": {"outcome": "Needs Review"},
     }
-    checks |= {"DB-SEC-002": {"outcome": "Passed"}, "DB-SEC-003": {"outcome": "Not Tested"}} | failed
+    checks |= {
+        "DB-SEC-002": {"outcome": "Passed", "evidence": ["masked"]},
+        "DB-SEC-003": {"outcome": "Not Tested"},
+    } | failed
     finding = {
         "rule_id": "DB-SEC-001",
         "title": "Readable identifiers",
@@ -80,3 +83,57 @@ def test_no_link_to_a_place_that_is_not_there():
 def test_the_json_report_of_an_older_scan(monkeypatch):
     said = json.dumps(report.public_json(old_report()))
     assert '"met": null' in said or '"met"' not in said
+
+
+NUMBERS = ("issues", "issues_total", "checks_clear", "checks_known", "checks_review")
+
+
+def same_after_an_update(r):
+    now = dashboard.areas_and_issues(points.compute(r))
+    later = dashboard.areas_and_issues(points.compute({**r, "rulepack_version": "0.9.0"}))
+    assert later["older"] and not now["older"]
+    assert {k: later[k] for k in NUMBERS} == {k: now[k] for k in NUMBERS}
+    return now
+
+
+@pytest.mark.parametrize("notice", [True, False])
+def test_an_older_website_report_counts_like_on_its_day(notice, monkeypatch):
+    """Without a privacy notice, everything it should say counts as missing: 12 issues once became 2."""
+    import copy
+
+    from test_points import OBS, build_result
+
+    o = copy.deepcopy(OBS)
+    if not notice:
+        o["notice_docs"] = []
+        for page in o["pages"]:
+            page["links"] = []
+    monkeypatch.setattr(report, "scan_website", lambda *a: build_result(copy.deepcopy(o), "fixture"))
+    r = report.run_scan(site_url="https://acme.example/")
+    n = same_after_an_update(r)["issues_total"]
+    failed = sum(c["outcome"] == "Failed" for c in r["checks"].values())
+    assert n == 0 if notice else n > failed > 0  # more than the failed checks alone
+
+
+def test_an_older_code_report_counts_like_on_its_day(tmp_path, monkeypatch):
+    monkeypatch.setattr(repo, "run_gitleaks", lambda root, **_: [])
+    (tmp_path / "a.py").write_text('pan_number = "ABCPK' + "1234F" + '"\nimport logging\nlogging.info(pan_number)\n')
+    same_after_an_update(report.run_scan(str(tmp_path), allow_local=True))
+
+
+def test_an_older_database_report_counts_like_on_its_day(tmp_path):
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "x.db") as c:
+        c.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, pan_no TEXT, full_name TEXT)")
+        c.executemany(
+            "INSERT INTO people VALUES (?,?,?)", [(i, f"ABCP{chr(65 + i)}12{30 + i}F", "Asha") for i in range(20)]
+        )
+    c.close()
+    assert same_after_an_update(report.run_scan(db_url=f"sqlite:///{tmp_path / 'x.db'}"))["issues_total"] >= 1
+
+
+def test_a_check_that_the_rules_no_longer_have_is_not_lost():
+    r = old_report()
+    r["checks"]["DB-OLD-001"] = {"outcome": "Failed", "title": "An old check", "severity": "MAJOR"}
+    assert "An old check" in [x["title"] for x in points.compute(r)["then"]["failed"]]
