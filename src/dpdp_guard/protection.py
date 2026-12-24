@@ -109,7 +109,8 @@ def _has_a_number(s: str) -> bool:
 
     if re.search(r"(?<![A-Za-z0-9])[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\)?$", s):
         return True
-    m = re.search(r"(?<!\d)(\d{4}[ -]?\d{4}[ -]?\d{4}(?:[ -]?\d{1,7})?)\)?$", s)
+    # it stands alone after the prefix: a random token such as tok_9f3a...234567890123 can end in digits by chance
+    m = re.search(r"(?<![A-Za-z0-9])(\d{4}[ -]?\d{4}[ -]?\d{4}(?:[ -]?\d{1,7})?)\)?$", s)
     d = re.sub(r"\D", "", m.group(1)) if m else ""
     return bool(d) and (verhoeff_ok(d) if len(d) == 12 else luhn_ok(d))
 

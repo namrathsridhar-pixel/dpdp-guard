@@ -151,6 +151,7 @@ def test_one_very_deep_file_does_not_end_the_scan(tmp_path, name, text):
         (lambda: gazetteer._HOUSE, "house" + "\n" * 50_000),
         (lambda: validators._ACCOUNT, "ac" + "\n" * 50_000),
     ],
+    ids=lambda _: "",  # Windows allows no name of 50,000 characters
 )
 def test_no_pattern_grows_faster_than_the_text(pattern, text):
     """Empty lines or dots in a row once took four times as long for twice as many of them."""

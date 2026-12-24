@@ -113,6 +113,14 @@ def test_look_alikes_stay_out(tmp_path, kind):
     assert column(tmp_path, "ref_code", LOOK_ALIKES[kind])[0]["DB-SEC-001"] not in ("Failed", "Needs Review")
 
 
+def test_a_random_token_that_ends_in_digits_is_still_a_token():
+    """A few in ten thousand end in twelve digits with a right check digit."""
+    from dpdp_guard import protection
+
+    assert not [t for _ in range(60_000) if protection.shape(t := "tok_" + R.randbytes(12).hex()) != "token"]
+    assert protection.shape("tok_" + aadhaar()) != "token" and protection.shape("enc:" + card()) != "encrypted"
+
+
 def test_two_numbers_in_a_cell_are_not_one():
     assert one_number(f"{aadhaar()} | {aadhaar()}")[0] == ""
 
