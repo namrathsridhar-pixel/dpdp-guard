@@ -114,6 +114,12 @@ def where(entry: dict | None, column: str = "") -> dict | None:
     }
 
 
+def files_of(files: dict, tables: list[dict]) -> str:
+    """How many files these tables stand in: two sheets of a workbook are one file."""
+    w = words()
+    return _count(len({files.get(t["name"], {}).get("file", t["name"]) for t in tables}), w["file"], w["files"])
+
+
 def said_at(files: dict, place: str) -> str:
     """ "customers.Aadhaar_No" as a person says it: "customers.csv: Aadhaar No.". files: by_table(report). A place that
     is in no file stays as it is."""
@@ -285,6 +291,39 @@ def unread_words(report: dict | None) -> str:
     if not o or not o["unread"] or not o["read"]:
         return ""
     return w["unread_one"] if o["unread"] == 1 else w["unread_many"].replace("{n}", _count(o["unread"], "", "").strip())
+
+
+def unread_names(report: dict | None) -> str:
+    """The files that were not read, by name, for beside the number of issues. Of a kind that is only counted, the kind."""
+    if not (o := overview(report)):
+        return ""
+    w = words()
+    named = list(dict.fromkeys(c["file"] for c in o["closed"]))
+    said = named[:SHOWN] + ([w["and_more"].replace("{n}", f"{len(named) - SHOWN:,}")] if len(named) > SHOWN else [])
+    said += [f"{k['kind']} ({k['amount']})" for k in o["kinds"]]
+    return f"{w['not_read']}: {', '.join(said)}." if said else ""
+
+
+def unread_short(report: dict | None) -> str:
+    """The same in a few words, for a list of scans: a number of issues must not stand there alone."""
+    if not (o := overview(report)) or not o["missed"]:
+        return ""
+    n, w = o["unread"], words()
+    return f"{_count(n, w['file'], w['files'])} {w['short_unread']}" if n else w["short_part"]
+
+
+def upload_words(report: dict | None, pts: dict) -> None:
+    """Uploads are not kept, so "scan again" is no advice for them: the files must be uploaded again."""
+    if not file_source.is_upload(((report or {}).get("meta") or {}).get("db_label")):
+        return
+    for holder, key in (
+        (pts, "reason"),
+        (pts.get("gate") or {}, "reason"),
+        ((pts.get("criteria") or {}).get("verdict") or {}, "text"),
+    ):
+        for old, new in words()["again_upload"].items():
+            if holder.get(key):
+                holder[key] = holder[key].replace(old, new)
 
 
 # ---------------------------------------------------------------- a second look at one file

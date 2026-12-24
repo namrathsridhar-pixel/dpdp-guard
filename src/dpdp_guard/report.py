@@ -64,6 +64,8 @@ env.globals["gate_reason"] = gate_reason
 env.globals.update(is_files=file_source.is_files, is_upload=file_source.is_upload)
 env.globals.update(
     files_overview=places_files.overview,
+    files_unread=places_files.unread_names,
+    files_of=places_files.files_of,
     files_by_table=places_files.by_table,
     files_at=places_files.evidence_at,
     file_said=places_files.said_at,
@@ -608,6 +610,7 @@ def render_html(
         report = engine.reviewed(report, {})
     pts = points.compute(report, a, UI_COPY.get("manual_review", {}))
     places_files.reword(report, pts)
+    places_files.upload_words(report, pts)
     from collections import Counter
     from datetime import date as _date
 
@@ -800,6 +803,7 @@ def public_json(report: dict) -> dict:
         ]
     if r.get("model_version") == points.VERSION:
         p = points.compute(r)
+        places_files.upload_words(r, p)
         r["readiness"] = {k: p[k] for k in ("version", "technical", "evidence", "gate", "checks", "manual")}
         r["readiness"]["gate"] = {**p["gate"], "reason": gate_reason(p["gate"]["reason"])}
         r["score"] = p["technical"]["score"]

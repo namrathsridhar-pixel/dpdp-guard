@@ -11,6 +11,7 @@
 
 {% if printable %}{% include "_board.html" %}{% endif %}
 {% include "_verdict.html" %}
+{% if FO and not PL and not printable %}{% include "_places_css.html" %}<div class="card pl section">{% include "_files_read.html" %}</div>{% endif %}
 {% if not printable %}{% include "_board.html" %}{% endif %}
 {% set prev = r.comparison or {} %}
 {% if prev.previous_at %}<div class="small section" style="margin-top:12px">

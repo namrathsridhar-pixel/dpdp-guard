@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import date, datetime
 from urllib.parse import urlparse
 
-from . import file_source, rulepack
+from . import file_source, places_files, rulepack
 
 CRITICAL = {"BLOCKER", "CRITICAL"}
 ISSUE_GROUPS = (("critical", CRITICAL), ("major", {"MAJOR"}), ("minor", {"MINOR"}))
@@ -177,6 +177,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                 partial=meta.get("run_state") not in (None, "complete"),
                 delta=None,
                 prev_when=None,
+                unread=places_files.unread_short(cur["report"]),
                 **areas_and_issues(p),
             )
             comparison = (cur["report"] or {}).get("comparison") or {}

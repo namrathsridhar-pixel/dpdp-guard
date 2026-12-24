@@ -16,6 +16,7 @@
 <div class="board-k"><div class="lbl">Areas met</div><b style="font-size:24px">{{ C.met }} of {{ C.total }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review</div></div>
 <div class="board-k"><div class="lbl">Deadline</div><b style="font-size:24px">{{ dl[0].days if dl else '' }} days</b><div class="xs">until 13 May 2027, when most duties apply</div></div>
 </div>
+{% if FO and FO.missed %}<p class="small" id="board-unread" style="margin:10px 0 0">{{ FO.says|join(' ') }}{% if files_unread(r) %} <b>{{ files_unread(r) }}</b>{% endif %}</p>{% endif %}
 <h2 style="font-size:16px;margin-top:16px">Top {{ top|length }} risk{{ 's' if top|length != 1 }} to act on</h2>
 {% for i in top %}<div class="board-risk"><b>{{ loop.index }}. {{ i.issue or i.title }}</b> <span class="sev sev-{{ i.severity }}">{{ i.severity|lower }}</span>
 <div class="xs muted">{{ (rules.get(i.rule_id, {}).get('ref') or i.ref or [])|join(', ') }} · {{ i.rule_id }}</div>

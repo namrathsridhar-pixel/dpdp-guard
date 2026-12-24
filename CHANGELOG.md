@@ -77,6 +77,8 @@ so the dates below are the dates the work landed, not release dates.
   Data map, All checks, PDF and lists. Excel (.xlsx), CSV, JSON, text and log files are read; every other file is counted by
   its kind. The Overview says what was read, what could not be opened and what to do about it, and nothing is called clean
   while a file was not read. A place names the file, the sheet (also a hidden one) and the column as the file writes it.
+  An older report of files keeps its numbers too and names the files that were not read, beside the number of issues, in the
+  PDF and on the start page. For uploads it says "Upload the files again", because uploaded files are not kept.
 - **Check this file again** reads one file of a folder after a fix. "Not found any more" is said only when the same file and
   sheet were read to the end, and never when the file is gone or the data stands in another column now.
 - Only uploads, and the folders that the owner lists on the server (`DPDP_FILE_FOLDERS`), can be scanned; no page shows a
