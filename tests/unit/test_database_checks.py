@@ -104,7 +104,11 @@ def test_retention_breach_against_declared_period(tmp_path):
     checks, rep = outcomes(scan_database(url, policy={"retention_days": {"EMAIL": 365}}))
     assert checks["DB-RET-002"]["outcome"] == "Needs Review"
     assert "15 rows in members are older than the declared retention of 365 days" in checks["DB-RET-002"]["evidence"][0]
-    checks, _ = outcomes(scan_database(url, policy={"retention_days": {"EMAIL": 5000}}))
+    # import_errors holds a phone number, and nobody said how long phone numbers are kept
+    checks, _ = outcomes(raw := scan_database(url, policy={"retention_days": {"EMAIL": 5000}}))
+    assert checks["DB-RET-002"]["outcome"] == "Not Tested"
+    assert raw["unproven"]["DB-RET-002"].startswith("import_errors holds personal data of a type without")
+    checks, _ = outcomes(scan_database(url, policy={"retention_days": {"EMAIL": 5000, "PHONE": 5000}}))
     assert checks["DB-RET-002"]["outcome"] == "Passed"
     checks, _ = outcomes(scan_database(url))  # nothing declared: nothing to compare
     assert checks["DB-RET-002"]["outcome"] == "Not Tested"

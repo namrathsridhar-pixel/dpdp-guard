@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
+from .scanners.repo import read_alone
 
 
 def _printable_stdout():
@@ -138,17 +139,18 @@ def main():
         import yaml
 
         db_policy = yaml.safe_load(Path(a.policy).read_text(encoding="utf-8")) or {}
-    r = run_scan(
-        a.repo,
-        a.token,
-        a.url,
-        progress=lambda m: print("…", m),
-        allow_local=True,
-        db_url=a.db,
-        mode=a.mode,
-        db_policy=db_policy,
-        changed_since=a.changed_since,
-    )
+    with read_alone():  # no file may hold up the scan
+        r = run_scan(
+            a.repo,
+            a.token,
+            a.url,
+            progress=lambda m: print("…", m),
+            allow_local=True,
+            db_url=a.db,
+            mode=a.mode,
+            db_policy=db_policy,
+            changed_since=a.changed_since,
+        )
     answers = {}
     if a.profile:
         import yaml
@@ -197,7 +199,11 @@ def main():
             or ("not applicable" if e["score"] is None else f"{e['score']}/100 · {e['earned']} of {e['total']} points"),
         )
     h = dashboard.areas_and_issues(p)
-    print(f"Areas met: {h['areas_met']} of {h['areas_total']}")
+    print(
+        "Older scan: scan again for a current result"
+        if h["older"]
+        else f"Areas met: {h['areas_met']} of {h['areas_total']}"
+    )
     print(dashboard.issue_line(h))
     if p["known"]:
         print(

@@ -1,8 +1,13 @@
 {# The answer first (v3): how many of the 10 DPDP areas are met, the issues to fix and how much gave a clear result. #}
 {% set C = P.criteria %}
 {% set TONE = {'bad':'fail','warn':'warn','good':'pass','none':'na'} %}
-<div class="card verdict v-{{ TONE[C.verdict.tone] }}">
+<div class="card verdict v-{{ 'na' if P.legacy else TONE[C.verdict.tone] }}">
 <div class="v-main">
+{% if P.legacy %}<div class="lbl">Older scan</div>
+<h2 class="v-title">{% set n = P.then.failed|length %}{{ n }} issue{{ 's' if n != 1 }} {{ 'was' if n == 1 else 'were' }} found when this was scanned</h2>
+<p class="v-sub" id="areas-met">The checks have changed since then{% if P.then.pack %} (this scan used rule pack {{ P.then.pack }}){% endif %}, so nothing is judged again. Scan again for a current result.</p>
+{% if n %}<ul class="then" id="found-then">{% for i in P.then.failed %}<li><b>{{ i.title }}</b> <span class="muted small">{{ {'BLOCKER':'critical','CRITICAL':'critical','MAJOR':'major'}.get(i.severity, 'minor') }}{% if i.count > 1 %} · {{ i.count }} places{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+{% else %}
 <div class="lbl">Verdict · {{ C.verdict.label }}</div>
 <h2 class="v-title">{{ C.verdict.text }}</h2>
 <p class="v-sub" id="areas-met"><b>{{ C.met }} of {{ C.total }}</b> areas met{% if C.not_met %} · <b class="t-fail">{{ C.not_met }} not met</b>{% endif %}{% if C.review %} · <b class="t-warn">{{ C.review }} need review</b>{% endif %}{% if C.unchecked %} · {{ C.unchecked }} not checked{% endif %}</p>
@@ -13,13 +18,14 @@
 </div>
 <div class="v-chips">{% for c in C.assessed %}<a class="v-chip vc-{{ {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na'}[c.status] }}" href="#c-{{ c.key }}" data-crit="{{ c.key }}">{{ c.label }}</a>{% endfor %}</div>
 {% endif %}
+{% endif %}
 <p class="xs muted" style="margin-top:10px">{{ P.disclaimer }}</p>
 </div>
 <div class="v-score">
 {% if show_score %}{% include "_legacy_verdict_score.html" %}{% else %}{% set H = headline(P) %}
 <div class="v-head" id="headline">
-<b class="v-big">{{ H.issues_total }}</b><div class="lbl" style="margin-top:2px">issue{{ 's' if H.issues_total != 1 }} to fix</div>
-<div class="v-sev">{% for k in ['critical','major','minor'] %}{% if H.issues[k] %}<span class="sev-chip sc-{{ k }}">{{ H.issues[k] }} {{ k }}</span>{% endif %}{% endfor %}{% if not H.issues_total %}<span class="sev-chip">None found in the checks that ran</span>{% endif %}</div>
+<b class="v-big">{{ H.issues_total }}</b><div class="lbl" style="margin-top:2px">issue{{ 's' if H.issues_total != 1 }} {{ 'at that time' if H.older else 'to fix' }}</div>
+<div class="v-sev">{% for k in ['critical','major','minor'] %}{% if H.issues[k] %}<span class="sev-chip sc-{{ k }}">{{ H.issues[k] }} {{ k }}</span>{% endif %}{% endfor %}{% if not H.issues_total %}<span class="sev-chip">None found in the checks that ran{{ ' then' if H.older }}</span>{% endif %}</div>
 <p class="sr" id="issue-line">{{ issue_line(H) }}</p>
 <p class="xs muted" id="clear-line" style="margin-top:10px">{{ H.checks_clear }} of {{ H.checks_known }} checks gave a clear result · {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} review</p>
 <p class="xs" style="margin-top:4px">Release gate: <span class="pill pill-{{ {'Pass':'pass','Fail':'fail'}.get(P.gate.status, 'warn') }}">{{ P.gate.status }}</span></p>
@@ -28,6 +34,7 @@
 </div>
 </div>
 <style>
+.then{margin:12px 0 0;padding-left:18px}.then li{margin:4px 0}
 .v-big{display:block;font-size:44px;line-height:1;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
 .v-sev{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
 .sev-chip{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--na-bg);color:var(--ink-2)}

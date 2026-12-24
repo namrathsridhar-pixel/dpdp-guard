@@ -10,7 +10,7 @@ import re
 from collections import Counter
 
 _FIELD = re.compile(r"[A-Za-z_][A-Za-z_-]{0,39}\d?\Z")
-MAX_LEAVES, MAX_DEPTH = 200, 8
+MAX_LEAVES, MAX_DEPTH, MAX_LIST = 1000, 16, 200
 
 
 def parse(value):
@@ -28,17 +28,35 @@ def parse(value):
 
 
 def leaves(doc) -> list[tuple[tuple[str, ...], str]]:
-    """(path, text) of every plain value, up to 200 of them. A list position is written []."""
-    out, stack = [], [((), doc)]
-    while stack and len(out) < MAX_LEAVES:
+    """(path, text) of every plain value, up to MAX_LEAVES of them. A list position is written []. A key that is no field
+    name is a value too: {"ABCPK1234F": {...}}."""
+    return _walk(doc)[0]
+
+
+def is_cut(doc) -> bool:
+    """True when leaves() leaves something out: too many values, or nested too deeply."""
+    return _walk(doc)[1]
+
+
+def _walk(doc):
+    out, stack, cut = [], [((), doc)], False
+    while stack:
+        if len(out) >= MAX_LEAVES:
+            return out, True
         path, node = stack.pop()
-        if isinstance(node, dict) and len(path) < MAX_DEPTH:
-            stack += [((*path, str(k)), v) for k, v in reversed(list(node.items())[:MAX_LEAVES])]
-        elif isinstance(node, list) and len(path) < MAX_DEPTH:
-            stack += [((*path, "[]"), v) for v in reversed(node[:20])]
-        elif node is not None and not isinstance(node, bool | dict | list):
+        if isinstance(node, dict | list) and len(path) >= MAX_DEPTH:
+            cut = cut or bool(node)
+        elif isinstance(node, dict):
+            cut = cut or len(node) > MAX_LEAVES
+            items = list(node.items())[:MAX_LEAVES]
+            out += [((*path, "*"), str(k)) for k, _ in items if not _FIELD.match(str(k)) and re.search(r"\d|@", str(k))]
+            stack += [((*path, str(k)), v) for k, v in reversed(items)]
+        elif isinstance(node, list):
+            cut = cut or len(node) > MAX_LIST
+            stack += [((*path, "[]"), v) for v in reversed(node[:MAX_LIST])]
+        elif node is not None and not isinstance(node, bool):
             out.append((path, str(node)))
-    return out
+    return out, cut
 
 
 def key_counts(docs: list) -> Counter:

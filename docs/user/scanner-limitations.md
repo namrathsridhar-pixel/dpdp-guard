@@ -110,6 +110,8 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 - **Engines:** PostgreSQL, MySQL/MariaDB, SQL Server, Oracle and MongoDB in the app; SQLite from the command line and for
   the bundled samples. The same made-up shop gives the same findings and counts on all of them. SQL Server was tested with
   version 2022, Oracle with 26ai Free and MongoDB with 7.0; other versions were not tried.
+  The newer comparisons of consent and of a parent's yes were tried on PostgreSQL 16, MariaDB 10.11 and SQLite, and not yet
+  on SQL Server and Oracle. When a database cannot answer, the check says "could not confirm".
 - **SQL Server** has no read-only session. The scan sends only `SELECT` and never commits, and "Test connection" says so when
   the account could change data. The line is always encrypted; the certificate is checked for Azure SQL only.
 - **Oracle:** the name of the service is asked for, not the older SID. Every transaction is read-only. The scan does not
@@ -167,8 +169,17 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 - **Rows to fix** are listed only by an In-depth scan of an organisation source: up to 100 primary keys per flagged
   column, encrypted for 30 days. Schema only, Standard and external checks never collect them. There is no list when the
   table has no primary key, when the key is itself personal data, or when the type has no fixed format.
-- **Use after withdrawal** (DB-CON-001) is Failed only with a confirmed consent link on the source; an automatically
-  detected link is Needs review.
+- **A format alone is not proof.** A find is a question ("Check") and not a "Fix" when something speaks against it: most numbers of
+  that form fail the check digit, at most five values stand on many rows each (your own helpline or UPI ID), the codes share
+  their first letters, the address belongs to a team or a program, or the table is about machines, animals or companies. The
+  reason stands beside the find. A bank account or UPI ID of a vendor is a question too: the vendor may be a company or one person.
+- **A column named token** is still read. If nearly all its values are valid Aadhaar, card or PAN numbers, it is a Fix: the
+  values cannot say whether they are tokens that only look like the real numbers. Passport, voter ID, licence and bank account
+  numbers have no check digit, so in such a column they are a question.
+- **Copies for tests:** series such as user001@, user002@ are a question. Realistic made-up names cannot be told from real ones.
+- **Use after withdrawal** (DB-CON-001) is Failed only with a confirmed consent link on the source, and when the data was
+  used on a later day than the withdrawal. Use on the same day, a status or a decision the scan does not know, and the delivery of
+  goods (s.6(5): goods already ordered and paid for) are Needs review. So is a link that the scan found by itself.
 - **Credential columns** (password, token, OTP, secret, key) are classified by name only. Their values are never read. A
   column named for a protected identifier, such as `card_token`, is read to see that it really holds tokens.
 - **No inferences from samples:** encryption at rest is never inferred from sampled values, and a retention breach is

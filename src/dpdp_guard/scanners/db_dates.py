@@ -28,6 +28,8 @@ _NOT_AGE = {
         "end",
         "eta",
     ),
+    # a day in somebody's life or in a diary, not the day the row was made
+    *("wedding", "anniversary", "marriage", "death", "holiday", "travel", "departure", "arrival", "exam", "event"),
 }
 _ACTIVITY = {"active", "activity", "login", "seen", "used", "visit", "visited", "order", "purchase", "interaction"}
 _CREATED = {
@@ -112,6 +114,36 @@ def as_date_sql(column: str, coltype: str, backend: str) -> str | None:
     if backend == "oracle" and is_typed(coltype, backend):
         return f"CAST({column} AS DATE)"  # a TIMESTAMP WITH TIME ZONE does not compare with a plain date
     return column if is_typed(coltype, backend) else None
+
+
+def as_time_sql(column: str, coltype: str, backend: str) -> tuple[str, str] | None:
+    """(time, has an hour) as SQL for a column (already quoted), to compare what happened first. The time is NULL when it
+    cannot be read, and for the values that programs write for "never": 0, 0000-00-00 and 1970. None when this database
+    keeps the times as text and cannot tell."""
+    if backend == "sqlite":
+        raw = f"NULLIF(TRIM({column}),'')"
+        number = f"{raw} NOT GLOB '*[^0-9]*' AND length({raw}) IN (10,13)"
+        text = f"{raw} GLOB '????-??-??*' AND date({raw},'+0 days')=substr({raw},1,10)"
+        late = "'1990-01-01'"
+        when = (
+            f"CASE WHEN {number} THEN datetime(CAST({raw} AS INTEGER)/(CASE length({raw}) WHEN 13 THEN 1000 ELSE 1 END),"
+            f"'unixepoch') WHEN {text} THEN datetime({raw}) END"
+        )
+        when = f"CASE WHEN ({when}) >= {late} THEN ({when}) END"
+        return when, f"CASE WHEN {number} OR length({raw}) > 10 THEN 1 ELSE 0 END"
+    if not is_typed(coltype, backend):
+        return None
+    day_only = (coltype or "").upper().split("(")[0].strip() == "DATE" and backend != "oracle"
+    first = {"oracle": "DATE '1990-01-01'", "mssql": "CAST('1990-01-01' AS date)"}.get(backend, "'1990-01-01'")
+    when = f"CAST({column} AS DATE)" if backend == "oracle" else column
+    return f"CASE WHEN {when} >= {first} THEN {when} END", "0" if day_only else "1"
+
+
+def day_sql(when: str, backend: str) -> str:
+    """The day of a time from as_time_sql."""
+    if backend == "oracle":
+        return f"TRUNC({when})"
+    return f"date({when})" if backend == "sqlite" else f"CAST({when} AS date)"
 
 
 def age_of_row(columns: list, backend: str, q) -> dict | None:

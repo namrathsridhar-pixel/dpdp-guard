@@ -23,7 +23,7 @@ obligations:
   summary: Say how to withdraw consent, with a direct link
   check: website
   effective: '2027-05-13'
-  quote: a description of other means, if any, using which such Data Principal may (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
+  quote: ... a description of other means, if any, using which such Data Principal may ... (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(c)(i)
 - id: N4
   theme: Notice
@@ -69,7 +69,7 @@ obligations:
   summary: Notice to principals whose consent was given before the Act
   check: manual
   effective: '2027-05-13'
-  quote: Where a Data Principal has given her consent for the processing of her personal data before the date of commencement of this Act, the Data Fiduciary shall, as soon as it is reasonably practicable, give to the Data Principal a notice
+  quote: Where a Data Principal has given her consent for the processing of her personal data before the date of commencement of this Act ... the Data Fiduciary shall, as soon as it is reasonably practicable, give to the Data Principal a notice informing her ...
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.5(2)(a)
 - id: C1
   theme: Consent
@@ -107,7 +107,7 @@ obligations:
   summary: Stop processing (and cause processors to stop) after withdrawal
   check: manual
   effective: '2027-05-13'
-  quote: the Data Fiduciary shall, within a reasonable time, cease and cause its Data Processors to cease processing the personal data of such Data Principal
+  quote: the Data Fiduciary shall, within a reasonable time, cease and cause its Data Processors to cease processing the personal data of such Data Principal unless such processing without her consent is required or authorised under the provisions of this Act or the rules made thereunder or any other law for the time being in force in India
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.6(6)
 - id: C5
   evidence_weight: 6
@@ -126,7 +126,7 @@ obligations:
   evidence_reason: Interoperability supports delegated choices.
   theme: Consent
   ref: s.6(7)-(9), Rule 4
-  summary: Support consent managers where used
+  summary: Accept consent and withdrawals through a Consent Manager (managers can register from 13 November 2026)
   check: manual
   effective: '2027-05-13'
   quote: The Data Principal may give, manage, review or withdraw her consent to the Data Fiduciary through a Consent Manager.
@@ -334,7 +334,7 @@ obligations:
   summary: Erase personal data on withdrawal / when purpose served, and cause processors to erase
   check: code+database
   effective: '2027-05-13'
-  quote: erase personal data, upon the Data Principal withdrawing her consent or as soon as it is reasonable to assume that the specified purpose is no longer being served, whichever is earlier; and (b) cause its Data Processor to erase any personal data
+  quote: A Data Fiduciary shall, unless retention is necessary for compliance with any law for the time being in force ... erase personal data, upon the Data Principal withdrawing her consent or as soon as it is reasonable to assume that the specified purpose is no longer being served, whichever is earlier; and (b) cause its Data Processor to erase any personal data ...
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.8(7)
 - id: R2
   evidence_weight: 6
@@ -345,7 +345,7 @@ obligations:
   summary: Erase after prescribed period of inactivity for specified classes
   check: manual
   effective: '2027-05-13'
-  quote: A Data Fiduciary, who is of such class and is processing personal data for such corresponding purposes as are specified in Third Schedule, shall erase such personal data
+  quote: A Data Fiduciary, who is of such class and is processing personal data for such corresponding purposes as are specified in Third Schedule, shall erase such personal data, unless its retention is necessary for compliance with any law for the time being in force ...
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(1)
 - id: R3
   evidence_weight: 6
@@ -435,10 +435,10 @@ obligations:
 - id: P1
   theme: Data principal rights
   ref: s.11
-  summary: Give a summary of the person's data and its use, and name everyone it was shared with
+  summary: Give a summary of the data a person gave with consent, and its use, and name everyone it was shared with
   check: code
   effective: '2027-05-13'
-  quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities ...; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared
+  quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities ...; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared ...
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.11(1)
 - id: P2
   theme: Data principal rights
@@ -446,7 +446,7 @@ obligations:
   summary: Correct, complete, update and erase personal data on request, unless the law or the purpose needs it kept
   check: code
   effective: '2027-05-13'
-  quote: A Data Principal shall have the right to correction, completion, updating and erasure of her personal data
+  quote: A Data Principal shall have the right to correction, completion, updating and erasure of her personal data for the processing of which she has previously given consent ...
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.12(1)
 - id: P3
   evidence_weight: 6

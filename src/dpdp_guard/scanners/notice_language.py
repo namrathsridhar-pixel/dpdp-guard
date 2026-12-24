@@ -102,6 +102,28 @@ def says_what_and_why(text: str) -> bool:
     return False
 
 
+def is_empty_page(text: str) -> bool:
+    """True for a page that stands in for a notice: "Page not found", "Coming soon", filler text."""
+    body = re.sub(r"\s+", " ", text or "").strip()
+    return len(body) < 1500 and bool(_rx("empty_page").search(body))
+
+
+def reads_as_notice(text: str) -> bool:
+    """Does a linked page say what is collected and why, apart from its line about cookies and from what it asks the reader
+    to do ("Enter your email address to receive offers")?"""
+    if is_empty_page(text):
+        return False
+    own = [s for s in sentences(text) if not _rx("cookie_line").search(s) and not _rx("asks_reader").match(s)]
+    return says_what_and_why("\n".join(own))
+
+
+def for_others(sentence: str) -> bool:
+    """A right that the notice gives only to people somewhere else: "If you live in the European Economic Area ..."."""
+    return bool(_rx("somewhere_else").search(sentence)) and not re.search(
+        r"\bindia\w*\b", re.sub(_rx("not_in_india"), " ", sentence), re.I
+    )
+
+
 def is_written_in(text: str, lang: str) -> bool | None:
     """True when the text is in the language the page declares. None for a language this module cannot tell."""
     lang = (lang or "").split("-")[0].lower()
@@ -228,6 +250,9 @@ def reply_days(text: str, about) -> list[float]:
         if not _rx("reply").search(lines[i]):
             continue
         unit_names = "|".join(UNIT_DAYS)
-        for n, unit in re.findall(rf"\b{amount}[\s-]*(?:working |business |calendar )?({unit_names})", lines[i], re.I):
-            out.append((int(n) if n.isdigit() else NUMBERS[n.lower()]) * UNIT_DAYS[unit.lower()])
+        said = re.findall(rf"\b{amount}[\s-]*((?:working|business|calendar) )?({unit_names})", lines[i], re.I)
+        for n, kind, unit in said:
+            days = (int(n) if n.isdigit() else NUMBERS[n.lower()]) * UNIT_DAYS[unit.lower()]
+            weeks = 7 / 5 if kind.lower().strip() in ("working", "business") and UNIT_DAYS[unit.lower()] == 1 else 1
+            out.append(round(days * weeks, 2))  # 90 working days are 126 days
     return out

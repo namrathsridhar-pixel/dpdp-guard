@@ -588,12 +588,12 @@ rules:
     why: Data kept for ever is data that can leak for ever.
     fix: "Add a job that deletes data when its period ends. The period must respect the one-year minimum in Rule 8(3) and other laws."
   CODE-DPR-001:
-    pick: "People can get a copy of their data"
-    good: "We found code that looks like a way to get a summary or copy. Check that it works"
-    check: Whether people can get a copy of their data
+    pick: "People can get a summary of their data"
+    good: "We found code that looks like a way to get a summary. Check that it works"
+    check: Whether people can get a summary of their data
     gap: No way for people to see their data was found
-    say: The scan found no route that gives a person a summary or copy of their data.
-    why: People have a right to know what you hold about them.
+    say: The scan found no route that gives a person a summary of their data.
+    why: People who gave their data with consent have a right to a summary of it, and to know who received it (s.11).
     fix: Add a page or request route that returns the person's data and what it is used for.
   CODE-DPR-002:
     pick: "People can correct or delete their data"
@@ -602,7 +602,7 @@ rules:
     gap: No way for people to correct or delete their data was found
     say: The scan found no route for changing a profile or deleting an account.
     why: People have a right to have wrong data corrected and unneeded data erased.
-    fix: Add “edit my details” and “delete my account”, and make deletion reach every copy.
+    fix: Add “edit my details” and “delete my account”, and make deletion reach every copy once the year of Rule 8(3) is over.
   CODE-DPR-003:
     pick: "People can raise a grievance"
     good: "We found code that looks like a way to raise a grievance. Check that it works"

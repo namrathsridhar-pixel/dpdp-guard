@@ -173,7 +173,11 @@ class _Eval:
         """Sentences that give the person this right, by the listed phrases or by an entitlement, an action and their
         own data in one sentence. A sentence that denies the right is never counted."""
         c = self.c
-        out = self.find_all([*c["rights"][right], *c["rights_heading"].get(right, [])], text)
+        about = lambda s: (
+            re.search(c["rights_object"], s.lower()) or re.search(r"\bright (?:to|of)\b|[^\x00-\x7f]", s, re.I)
+        )  # noqa: E731
+        out = [s for s in self.find_all(c["rights"][right], text) if about(s)]  # not "a copy of your invoice"
+        out += self.find_all(c["rights_heading"].get(right, []), text)
         for s in said.sentences(text):
             low = s.lower()
             action = re.search(c["rights_action"][right], low)
@@ -185,7 +189,11 @@ class _Eval:
             (m := said.match(s, words) or re.search(c["rights_action"][right], s.lower()))
             and (said.by_someone_else(s, m.start()))
         )
-        return [s for s in dict.fromkeys(out) if not theirs(s) and not re.search(c["rights_denied"], s.lower())]
+        return [
+            s
+            for s in dict.fromkeys(out)
+            if not theirs(s) and not said.for_others(s) and not re.search(c["rights_denied"], s.lower())
+        ]
 
     def request_contact(self, text, url=""):
         """A contact the notice gives for any request about personal data: an address, page or number in a sentence that is
@@ -210,13 +218,15 @@ class _Eval:
         )
 
     # ---------- inputs ----------
-    def notices(self):
-        """The notices of this organisation that were read. Another company's policy, linked from a form, is not one."""
+    def notices(self, empty=False):
+        """The notices of this organisation that were read. Another company's policy, linked from a form, is not one, and
+        neither is a page that says "Coming soon" (empty: that one too)."""
         return [
             n
             for n in self.obs.get("notice_docs", [])
             if n.get("inspected")
             and (n.get("text") or "").strip()
+            and (empty or not said.is_empty_page(n["text"]))
             and (not self.owner or said.is_own(urlsplit(n.get("url", "")).hostname or "", self.owner))
         ]
 
@@ -243,6 +253,7 @@ class _Eval:
         label="",
         max_days=0,
         easy=False,
+        within="",
     ):
         """Shared logic for notice statements: explicit statement + route passes; generic wording needs review;
         a phrase search cannot prove absence. A refusal anywhere in the notice outweighs a promise elsewhere.
@@ -296,7 +307,12 @@ class _Eval:
                 )
                 return
         for n in docs:
-            s, route = self.with_route(self.find_all(phrases, n["text"], regex), n["text"], n["url"])
+            found = [x for x in self.find_all(phrases, n["text"], regex) if not said.for_others(x)]
+            if within:
+                found = [
+                    x for x in found if re.search(within, x, re.I) and not re.search(self.c["not_about_data"], x, re.I)
+                ]
+            s, route = self.with_route(found, n["text"], n["url"])
             if s:
                 if max_days:
                     days = said.reply_days(n["text"], phrases)
@@ -470,6 +486,10 @@ class _Eval:
     def pages(self):
         return [p for p in self.obs.get("pages", []) if p.get("ok")]
 
+    def _cookies_seen(self) -> bool:
+        journeys = self.obs.get("journeys") or {}
+        return any(j.get("cookies") for j in journeys.values() if isinstance(j, dict))
+
     def sec001(self):
         st, rid = self.obs["start"], "WEB-SEC-001"
         exp = "Landing page and personal-data form destinations use valid HTTPS"
@@ -482,6 +502,17 @@ class _Eval:
                 "https_valid",
                 exp,
                 "Landing page loaded over HTTPS with a certificate the browser accepted",
+                page=st["url"],
+                component="transport",
+                evidence=[f"final URL {st['url']}"],
+            )
+        elif not any(f.get("fields") for p in self.pages() for f in p.get("forms") or ()) and not self._cookies_seen():
+            self.add(  # Rule 6 protects personal data, and none was seen to travel here
+                rid,
+                "Needs Review",
+                "landing_http_no_data",
+                exp,
+                "Landing page served over plain HTTP. No form for personal data and no cookie was seen on the pages read",
                 page=st["url"],
                 component="transport",
                 evidence=[f"final URL {st['url']}"],
@@ -587,7 +618,8 @@ class _Eval:
 
     def not001(self):
         rid, exp = "WEB-NOT-001", "A reachable notice or a visible inline disclosure"
-        docs = [n for n in self.notices() if said.says_what_and_why(n["text"])]
+        good = lambda n: (said.reads_as_notice if n["kind"] == "linked" else said.says_what_and_why)(n["text"])  # noqa: E731
+        docs = [n for n in self.notices() if good(n)]
         all_docs = self.obs.get("notice_docs", [])
         if docs:
             for n in docs[:3]:
@@ -604,17 +636,34 @@ class _Eval:
             return
         if all_docs:
             n = all_docs[0]
+            empty = said.is_empty_page(n.get("text") or "")
             self.add(
                 rid,
                 "Needs Review",
                 "notice_uninspected",
                 exp,
-                "A notice candidate was found, but a substantive disclosure from this site could not be verified.",
+                "The page that is linked as the privacy notice holds no notice (not found, or not written yet)."
+                if empty
+                else "A notice candidate was found, but a substantive disclosure from this site could not be verified.",
                 page=n["url"],
                 component=f"notice:{n['kind']}",
                 evidence=[n["url"]],
                 confidence="Medium",
                 limitation="Unreadable notice is not treated as absent",
+            )
+            return
+        if elsewhere := self.obs.get("notice_elsewhere"):
+            self.add(
+                rid,
+                "Needs Review",
+                "notice_elsewhere",
+                exp,
+                f"The link to the privacy notice leads to another website ({elsewhere[0]}), which was not opened",
+                page=self.obs["start"]["url"],
+                component="site",
+                evidence=[elsewhere[0]],
+                confidence="Medium",
+                limitation="Only the website you gave is read. A person must check that this notice covers it",
             )
             return
         collection = [p for p in self.pages() if any(f.get("fields") for f in p.get("forms", []))]
@@ -865,6 +914,7 @@ class _Eval:
             c["nomination_generic"],
             expected="Nomination guidance with an exercise route",
             label="Nomination guidance",
+            within=c["nomination_about"],
         )
         for rid, key, label in [
             ("WEB-NOT-007", "sharing", "Sharing disclosure"),
@@ -1061,7 +1111,7 @@ class _Eval:
         rid = "WEB-NOT-006"
         langs = set(rulepack.load()["website"]["indian_langs"])
         exp = "A supported language indicator and inspectable notice text"
-        docs = self.notices()
+        docs = self.notices(empty=True)
         if not docs:
             return self.add(
                 rid,
@@ -1327,6 +1377,19 @@ class _Eval:
                 page=self.obs["start"]["url"],
                 component="banner",
                 applicability="not_applicable",
+            )
+        elif b.get("tool"):
+            self.add(
+                rid,
+                "Needs Review",
+                "consent_tool_without_banner",
+                exp,
+                f"{b['tool']} was loaded, a tool that asks for consent, but its banner was not seen",
+                page=self.obs["start"]["url"],
+                component="banner",
+                evidence=[str(b["tool"])[:40]],
+                confidence="Medium",
+                limitation="The banner may be shown only to some visitors, or in a way that the scan cannot read",
             )
         else:
             self.add(
@@ -1968,6 +2031,7 @@ class _Eval:
                 else []
             )
             docs = [n for n in self.notices() if said.says_what_and_why(n["text"])]
+            docs = [n for n in docs if n["kind"] != "linked" or said.reads_as_notice(n["text"])]
             links = [l for l in links if self.is_own_page(p, l)] if any(n["kind"] == "linked" for n in docs) else []
             shown = p.get("inline_notices") or []
             inline = all(self.covers(f, [f.get("notice") or "", *shown]) for f in p["forms"] if f.get("fields"))
@@ -1988,7 +2052,9 @@ class _Eval:
                     "Needs Review",
                     "no_notice_at_collection",
                     exp,
-                    "No link to the privacy notice and no notice wording on this form page",
+                    "The link to the privacy notice on this form page leads to another website, or to a page without a notice"
+                    if p.get("links")
+                    else "No link to the privacy notice and no notice wording on this form page",
                     page=p["url"],
                     component="forms",
                     confidence="Medium",

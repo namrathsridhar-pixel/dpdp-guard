@@ -166,7 +166,7 @@ files:
 expected:
   - [CODE-CON-001, Consent is recorded]
   - [CODE-CON-002, Consent can be taken back]
-  - [CODE-DPR-001, People can get a copy of their data]
+  - [CODE-DPR-001, People can get a summary of their data]
   - [CODE-DPR-002, People can correct or delete their data]
   - [CODE-DPR-003, People can raise a grievance]
   - [CODE-DPR-004, People can nominate someone]

@@ -35,6 +35,7 @@ certification**.
 |---|---|
 | [Legal sources and review](legal/README.md) | The official texts used and the legal-review status of the mapping. |
 | [Register vs official text](legal/RECONCILIATION.md) | Each duty reconciled against the Gazette wording. |
+| [Questions for a lawyer](legal/questions-for-a-lawyer.md) | Where the law can be read in more than one way, and what the product does until a lawyer answers. |
 
 ## Strategy and decisions (`docs/strategy/`)
 

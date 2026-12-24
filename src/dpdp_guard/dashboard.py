@@ -25,17 +25,19 @@ def areas_and_issues(p: dict) -> dict:
     """
     from .criteria import CRITERIA
 
-    fixes = [i for i in p.get("todo") or [] if i.get("state") == "fix"]
+    then = p.get("then")  # an older report: the numbers of its day, and no areas, because the checks have changed
+    fixes = then["failed"] if then else [i for i in p.get("todo") or [] if i.get("state") == "fix"]
     issues = {k: sum(1 for i in fixes if (i.get("severity") or "MINOR") in sevs) for k, sevs in ISSUE_GROUPS}
     return {
-        "areas_met": (p.get("criteria") or {}).get("met", 0),
+        "older": bool(then),
+        "areas_met": None if then else (p.get("criteria") or {}).get("met", 0),
         "areas_total": (p.get("criteria") or {}).get("total", 0),  # the areas this scan can test, not all 10
         "areas_scope": len(CRITERIA),
         "issues": issues,
         "issues_total": sum(issues.values()),
-        "checks_clear": p.get("conclusive") or 0,  # checks that gave a clear Passed or Failed result
-        "checks_known": p.get("known") or 0,
-        "checks_review": sum(1 for i in p.get("todo") or [] if i.get("state") == "review"),
+        "checks_clear": then["clear"] if then else p.get("conclusive") or 0,  # a clear Passed or Failed result
+        "checks_known": then["known"] if then else p.get("known") or 0,
+        "checks_review": then["review"] if then else sum(1 for i in p.get("todo") or [] if i.get("state") == "review"),
     }
 
 
@@ -161,11 +163,11 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
                 p=p,
                 score=p["score"],
                 level=p["level"],
-                to_fix=p["to_fix"],
-                to_review=p["to_review"],
+                to_fix=len(p["then"]["failed"]) if p.get("then") else p["to_fix"],
+                to_review=p["then"]["review"] if p.get("then") else p["to_review"],
                 not_checked=p["not_checked"],
                 reason=p["reason"],
-                critical=sum(1 for i in p["todo"] if i["state"] == "fix" and i.get("severity") in CRITICAL),
+                critical=areas_and_issues(p)["issues"]["critical"],
                 coverage=p["coverage"],
                 conclusive=p["conclusive"],
                 known=p["known"],

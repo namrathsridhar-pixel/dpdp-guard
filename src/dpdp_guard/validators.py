@@ -314,7 +314,8 @@ def _phones(text: str):
 
 
 _ACCOUNT = re.compile(
-    r"(?:\ba/?c\b|\bacct\b|\baccount\b|\bkhata\b)\s*(?:no|num|number|sankhya)?\s*[.#:=-]*\s*(\d{9,18})(?![\d-])", re.I
+    r"(?:\ba/?c\b|\bacct\b|\baccount\b|\bkhata\b)\s*+(?:number|num|no|sankhya)?+\s*+[.#:=-]*+\s*+(\d{9,18})(?![\d-])",
+    re.I,
 )
 _IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
 _BANK_WORDS = {"bank", "ifsc", "beneficiary", "neft", "rtgs", "imps", "khata"}
@@ -328,7 +329,11 @@ def _accounts(text: str, ctx: set[str]):
     if ctx & {"account", "acct", "acc", "khata"} and ctx & _BANK_WORDS and re.fullmatch(r"\d{9,18}", bare):
         yield text.index(bare), text.index(bare) + len(bare)
         return
+    from .scanners.worded import another_account
+
     for m in _ACCOUNT.finditer(text):
+        if another_account(text[: m.start()]):
+            continue  # "AWS account 4470..., paid by bank transfer"
         if _IFSC.search(text) or _BANK_WORDS & set(re.findall(r"[a-z]+", text.lower())):
             yield m.start(1), m.end(1)
 
@@ -346,6 +351,20 @@ def _glued(text: str, s: int) -> bool:
     return s > 0 and (text[s - 1].isalnum() or text[s - 1] in "-_#/")
 
 
+_UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
+
+
+def _inside_a_number(cat: str, text: str, s: int, e: int) -> bool:
+    """0.3137254901960784, a UUID or the drawing of an icon ("1.23-.4567"): digits of something longer, not a number of a
+    person. "+91.98765.01234" and "98765 01234-Ravi" stay what they are."""
+    if text[s - 1 : s] == "." and (cat == "CARD" or text[max(0, s - 2) : s - 1].isdigit()):
+        return True
+    if re.match(r"\.\d|e[-+]?\d", text[e : e + 3], re.I) or "-." in text[s:e]:
+        return True
+    first = max(0, s - 40)
+    return any(first + m.start() <= s and e <= first + m.end() for m in _UUID.finditer(text[first : e + 40]))
+
+
 def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
     """Whether a match is certain enough to make a check fail, beyond its format and checksum."""
     raw = text[s:e]
@@ -356,6 +375,8 @@ def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
         octets = [int(x) for x in re.findall(r"\d+", raw)] if ":" not in raw else [255]
         return bool(near & CONTEXT[entity]) or (raw.strip() == text.strip() and max(octets) > 63)
     if entity == "IN_ABHA":
+        if re.fullmatch(r"20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{6}", raw.strip()):
+            return False  # 20260105093000: a date and time written in one go
         return bool(near & CONTEXT[entity]) or {"health", "id"} <= ctx
     if entity in CONTEXT:
         return bool(near & CONTEXT[entity])
@@ -415,7 +436,7 @@ def detect_all(text: str, context: list[str] | None = None):
         if any(s < te and e > ts for ts, te in taken):  # overlapping match: keep the stronger one
             continue
         if (cat in ("PHONE", "AADHAAR", "CARD") or entity == "IN_BANK_ACCOUNT") and (
-            placeholder(text[s:e]) or _glued(text, s)
+            placeholder(text[s:e]) or _glued(text, s) or _inside_a_number(cat, text, s, e)
         ):
             continue
         taken.append((s, e))

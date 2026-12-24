@@ -128,8 +128,8 @@ GLOSSARY = [
     ),
     (
         "Applies from",
-        "The date a legal requirement takes effect. Most apply from 13 May 2027; consent-manager duties "
-        "from 13 November 2026.",
+        "The date a legal requirement takes effect. Most apply from 13 May 2027. Consent managers can "
+        "register from 13 November 2026.",
         [],
     ),
 ]

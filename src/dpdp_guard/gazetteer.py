@@ -12,7 +12,7 @@ from .scanners.repo import split_ident
 
 _WORD = re.compile(r"[A-Za-z]+")
 _PIN = re.compile(r"(?<![\d-])[1-9]\d{2}\s?\d{3}(?![\d-])")
-_HOUSE = re.compile(r"\b(?:house|flat|plot|door|h\.?)\s*(?:no|number|#)?\.?\s*[:#-]?\s*\w*\d|\b[sdwc]/o\b", re.I)
+_HOUSE = re.compile(r"\b(?:house|flat|plot|door|h\.?)\s*+(?:number|no|#)?+\.?+\s*+[:#-]?+\s*+\w*\d|\b[sdwc]/o\b", re.I)
 
 
 @lru_cache(maxsize=1)

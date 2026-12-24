@@ -134,6 +134,7 @@ def test_json_fields_are_walked_and_reported_by_path(tmp_path):
         "profile.contact.phone": ["PHONE"],
         "ids[].pan": ["PAN"],
         "*.mobile": ["PHONE"],
+        "*": ["EMAIL"],  # the key itself, shown only as a star
     }
     assert col["values"]["PAN"]["count"] == 20 and col["protection"]["state"] == "failed"
     assert "asha" not in str(res) and "ABCPE" not in str(res) and "9876543210" not in str(res)

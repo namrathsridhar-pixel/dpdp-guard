@@ -18,7 +18,7 @@ accept_buttons: ['accept all', 'accept', 'agree', 'allow all', 'allow', 'got it'
 preference_buttons: ['manage', 'preferences', 'customi', 'settings', 'choices', 'options', 'प्राथमिकता']
 crawl_priority: [privacy, cookie, contact, grievance, complaint, terms, legal, data-protection, dpo, signup, sign-up, register, login, account, about, support, help]
 indian_language_names: ['हिन्दी', 'हिंदी', 'hindi', 'বাংলা', 'bengali', 'తెలుగు', 'telugu', 'मराठी', 'marathi', 'தமிழ்', 'tamil', 'ગુજરાતી', 'gujarati', 'ಕನ್ನಡ', 'kannada', 'മലയാളം', 'malayalam', 'ଓଡ଼ିଆ', 'odia', 'ਪੰਜਾਬੀ', 'punjabi', 'اردو', 'urdu', 'অসমীয়া', 'assamese']
-consent_banner: ['कुकी', 'ಕುಕೀ', 'ಸಮ್ಮತಿ', 'குக்கீ', 'সম্মতি', 'cookie', 'consent', 'accept all', 'reject all', 'manage preferences', 'we use cookies', 'सहमति']
+consent_banner: ['कूकी', 'కుకీ', 'કૂકી', 'কুকি', 'ਕੂਕੀ', 'കുക്കി', 'କୁକି', 'کوکیز', 'store information on your device', 'information on your device', 'we value your privacy', 'and our partners', 'कुकी', 'ಕುಕೀ', 'ಸಮ್ಮತಿ', 'குக்கீ', 'সম্মতি', 'cookie', 'consent', 'accept all', 'reject all', 'manage preferences', 'we use cookies', 'सहमति']
 consent_checkbox_words: ['agree', 'consent', 'marketing', 'newsletter', 'promotional', 'offers', 'share my data']
 indian_langs: [en, hi, bn, te, mr, ta, ur, gu, kn, ml, or, pa, as, mai, sat, ks, ne, sd, kok, doi, mni, brx, sa]
 pii_input_hints: [email, phone, mobile, tel, name, address, dob, birth, aadhaar, aadhar, pan, pincode]
