@@ -73,6 +73,7 @@
 {% if x.evidence %}{% set evs = [x.evidence] if x.evidence is string else x.evidence %}{% for e in evs if e %}<div class="ev-q">{{ e }}</div>{% endfor %}{% endif %}
 {% if x.expected and x.outcome in ('Failed','Needs Review') %}<div class="xs muted">Expected: {{ x.expected }}</div>{% endif %}
 {% if x.limitation %}<div class="xs muted">Limit: {{ x.limitation }}</div>{% endif %}
+{% if x.suggestion %}<div class="xs" data-model>{{ x.suggestion }}</div>{% endif %}
 {% set ri = RI.get(x.instance_id) %}{% if ri %}{{ decide(ri) }}{% endif %}
 </div>{% endfor %}
 {% if w.instances|length > 5 and not printable %}<button type="button" class="btn-link small" data-evbtn>Show all {{ w.instances|length }}</button>{% endif %}</div>

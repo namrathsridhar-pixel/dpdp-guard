@@ -372,6 +372,7 @@ def data_map(report, places, tables) -> dict:
             "data_type": e.get("data_type") or "",
             "is_key": e["column"] in built.get("key", ()),
             "link": next((x for x in built.get("links", ()) if x["column"] == e["column"]), None),
+            "suggestion": (e.get("suggestion") or {}).get("text", ""),  # of an optional model: it changes no status
         }
         table = out.setdefault(
             name,

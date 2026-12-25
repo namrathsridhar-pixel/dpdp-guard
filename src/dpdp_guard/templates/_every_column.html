@@ -7,13 +7,14 @@
 <p class="ec-line"><b>{{ tt.line }}</b></p>
 {% for x in ev.not_listed %}<p class="small">{{ x }}.</p>{% endfor %}
 {% if tt.not_checked %}<p class="small">Nothing here says "no personal data" while {{ tt.not_checked }} column{{ 's' if tt.not_checked != 1 }} {{ 'are' if tt.not_checked != 1 else 'is' }} unanswered or unread.</p>{% endif %}
+{% if ev.model %}<p class="small" data-model>{{ ev.model.text }}</p>{% endif %}
 {% include "_column_questions.html" %}
 <h3 class="small" style="margin:12px 0 6px">All {{ tt.columns }} columns</h3>
 <p class="xs muted">✓ Proven · ≈ Likely · ? About a person, type not known · – Not personal · … Not checked</p>
 {% for t in ev.tables %}<details class="ec-t"{% if loop.first and not printable %} open{% endif %}><summary><b class="mono">{{ file_said(FT, t.name) }}</b> <span class="muted xs">{{ t.personal }} of {{ t.columns|length }} personal</span></summary>
 <div class="table-wrap"><table class="table ec-tbl"><thead><tr><th>Column</th><th>State</th><th>Why</th></tr></thead><tbody>
 {% for c in t.columns %}<tr><td class="mono">{{ (column_said(FT, t.name, c.column) if FT else c.column)|e|replace('_', '_<wbr>'|safe) }}</td><td class="small"><span class="ec-s ec-{{ c.css }}"><span aria-hidden="true">{{ c.sign }}</span> {{ c.state }}</span>{% if c.type %}<div class="xs muted">{{ c.type|replace('_', ' ')|lower }}</div>{% endif %}</td>
-<td class="small">{{ c.reason }}{% if c.link %}<div class="xs muted">{{ c.link }}</div>{% endif %}</td></tr>{% endfor %}
+<td class="small">{{ c.reason }}{% if c.link %}<div class="xs muted">{{ c.link }}</div>{% endif %}{% if c.suggestion %}<div class="xs ec-hint">{{ c.suggestion.text }}</div>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></details>{% endfor %}
 </div>
 <style>
@@ -21,6 +22,7 @@
 .ec-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.ec-form fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:12px}
 .ec-done{margin-top:4px}.ec-list{overflow-wrap:anywhere}.ec-t{margin:6px 0}.ec-tbl td{vertical-align:top}
 .ec-s{font-weight:600}.ec-s>span{white-space:nowrap}.ec-proven,.ec-likely{color:var(--bad,#b42318)}.ec-about{color:var(--warn,#9a6700)}
+.ec-hint{margin-top:4px;padding-left:8px;border-left:2px solid var(--line)}
 .ec-not{color:var(--muted,#667085)}.ec-unchecked{color:var(--muted,#667085)}
 .ec-tbl td:first-child{min-width:96px;word-break:normal;overflow-wrap:anywhere}
 @media (max-width:480px){.ec-tbl thead{display:none}.ec-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}

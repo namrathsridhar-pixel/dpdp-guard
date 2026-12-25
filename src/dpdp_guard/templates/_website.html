@@ -5,7 +5,8 @@
 {% set top = (['CRITICAL','MAJOR','MINOR','INFO']|select('in', fails)|first) if fails else none %}
 <div class="callout {{ 'bad' if W.run_state == 'Failed' else ('warn' if W.run_state == 'Partial' else 'info') }}" style="margin-bottom:12px"><div>
 <b>Website scan {{ W.run_state|lower }}.</b> {{ W.run_reason }}
-<div class="small muted" style="margin-top:4px">Results cover the inspected pages and consent tests. Each finding shows its own evidence.</div></div></div>
+<div class="small muted" style="margin-top:4px">Results cover the inspected pages and consent tests. Each finding shows its own evidence.</div>{% if W.model %}
+<div class="small" style="margin-top:4px" data-model>{{ W.model.text }}{% if W.model.points %}<ul style="padding-left:18px;margin:4px 0 0">{% for x in W.model.points %}<li>{{ x.says[:1]|upper }}{{ x.says[1:] }}: {{ x.at }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}</div></div>
 <div class="grid g2" style="gap:16px;margin-top:16px">
 <div class="card"><h2>Cookie consent tests</h2><p class="muted small">Each test runs in its own clean browser session.</p><ul class="small" style="padding-left:18px;margin:10px 0 0">
 {% for n, jx in (O.journeys or {}).items() %}<li><b>{{ {'before_choice':'Before any choice','reject':'Click Reject','accept':'Click Accept','preferences':'Preferences panel'}.get(n, n|replace('_',' ')|capitalize) }}</b>: {{ jx.state|replace('_',' ') }}{% if jx.control %} · clicked “{{ jx.control }}”{% endif %}{% if jx.services is defined %} · {{ jx.services|length }} service(s) seen{% endif %}{% if jx.reason %}<div class="xs muted">{{ jx.reason }}</div>{% endif %}</li>{% endfor %}</ul></div>

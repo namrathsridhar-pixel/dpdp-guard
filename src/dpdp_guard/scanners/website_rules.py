@@ -2409,6 +2409,11 @@ def passages(text: str) -> dict[str, str]:
     return {k: v.strip() for k, v in out.items() if v}
 
 
+def notices_read(obs: dict) -> list[dict]:
+    """The notices of this organisation that the checks read, with their text (model_hints.py)."""
+    return _Eval(obs).notices()
+
+
 def _dedupe(services):
     seen, out = set(), []
     for s in services:

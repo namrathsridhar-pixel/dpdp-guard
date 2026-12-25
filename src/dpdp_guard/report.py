@@ -1082,7 +1082,8 @@ def coverage_box(report: dict) -> list[dict]:
     out.append(
         (
             "Names and addresses in text",
-            f"{n('free_text_columns', 'text column')} compared with a small offline list of Indian names and places. A name outside the list is not found. No AI is used",
+            f"{n('free_text_columns', 'text column')} compared with a small offline list of Indian names and places. A name outside the list is not found. "
+            + ("The model on this computer only adds suggestions" if st.get("model") else "No AI is used"),
             "part",
         )
         if values
@@ -1391,6 +1392,7 @@ def every_column_view(report: dict) -> dict | None:
     return {
         "totals": inv.get("totals") or {},
         "not_listed": inv.get("not_listed") or [],
+        "model": (((report or {}).get("stats") or {}).get("database") or {}).get("model"),  # model_hints.py
         "views": [
             {
                 **v,

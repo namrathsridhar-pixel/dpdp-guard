@@ -1,2 +1,17 @@
 # Open models that can be installed on this computer (local_models.py). A new version is a new entry: test it first.
-models: {}
+# How this one was chosen and what it can and cannot do: docs/user/models.md
+models:
+  indic-e5-small:
+    for: [notices, facts, values, names]
+    title: Suggests what a part of a notice, a column or a free text may be about, in English and 13 Indian languages.
+    repo: cidcodes/indic-e5-small
+    revision: ffd733c5a6bf7176ac423d683da51a1fae3462a8
+    licence: MIT
+    base: intfloat/multilingual-e5-small (MIT)
+    files:
+      - path: onnx/model_quantized.onnx
+        size: 52707312
+        sha256: d7bf1db6daf3fb3d14710cc6aff8e4746b748223b481aa59bac52138888783b1
+      - path: tokenizer.json
+        size: 4717165
+        sha256: a5934fca59a09169269b44df5fd61e6c6d6a219527c0355fa94fd34034aff432

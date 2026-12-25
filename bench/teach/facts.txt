@@ -1,0 +1,990 @@
+en|health|Pt c/o chest tightness since morning, BP 160/100, advised ECG
+en|health|On insulin twice a day, please keep sugar-free tea ready for her
+en|health|Employee has been diagnosed with tuberculosis and will be away for six weeks
+en|health|My father had a heart attack last night, I need to cancel the booking
+en|health|Customer says he is allergic to peanuts, very severe
+en|health|She is recovering from a knee replacement, ground floor room please
+en|health|Sick leave: typhoid, medical certificate attached
+en|health|Driver reported a slipped disc, cannot lift heavy boxes for a month
+en|health|Kidney transplant patient, needs dialysis slot on Tuesday
+en|health|Asked to move the meeting, he has chemotherapy on Wednesday
+en|health|HIV positive, counselling done, started ART in March
+en|health|Son has asthma, inhaler kept in the front pocket of the school bag
+en|health|I tested positive for covid yesterday so cannot come to the office
+en|health|Hx of hypertension and type 2 diabetes, on metformin 500
+en|health|Guest fell in the bathroom and broke her wrist, taken to hospital
+en|health|Could not deliver, customer admitted in ICU
+en|health|Thyroid patient, wants a full body checkup at home
+en|health|Mother is a cancer survivor, asks for a policy that covers her
+en|health|He gets epileptic fits, inform the class teacher
+en|health|Extension requested because of jaundice, doctor advised complete rest
+en|health|Has piles, asked for discreet packing of the ointment
+en|health|Baby has fever and loose motions since two days
+en|health|Uncle suffers from arthritis and cannot climb stairs these days
+en|health|Fever 102, dengue NS1 positive, platelets 60000
+en|health|She had a stroke in June but is fine again now
+en|health|Claim rejected: did not tell us about his hepatitis B
+en|health|Refund please, the cream gave me a rash all over my face
+en|health|Worker lost two teeth in the accident at the site
+en|health|Wife is under treatment for infertility at a clinic in Chennai
+en|health|Taking blood thinners after bypass surgery
+en|health|Absent for 3 days, chicken pox
+en|health|Complains of migraine whenever the lights flicker
+en|health|Candidate could not appear for the test, had an appendix operation
+en|health|He is a dialysis patient and pays the EMI late every month
+en|health|Post op day 2, wound clean, drain removed
+en|health|Daughter is anaemic, needs iron rich lunch
+en|health|Requested wheelchair for a week after ankle surgery
+en|health|My eyesight got worse, cataract in both eyes
+en|health|Student fainted in assembly, low sugar
+en|health|Known case of COPD, smoker for 20 years
+en|health|I have PCOD and my skin breaks out with this product
+en|health|Not lifting calls, neighbour says he has been hospitalised with pneumonia
+en|health|He quit because of back pain
+en|health|Member asked for a trainer who knows about heart patients like him
+en|pregnancy|She is five months pregnant, please give a seat near the door
+en|pregnancy|Maternity leave from 1 March to 31 August approved for Renu
+en|pregnancy|G2P1, 28 weeks, fetal heart rate normal
+en|pregnancy|My wife is expecting in April so we want a bigger flat
+en|pregnancy|Customer is due next month and asks for early delivery of the cot
+en|pregnancy|Delivered a baby girl by C-section on Sunday, mother is fine
+en|pregnancy|LMP 12 Jan, EDD 19 Oct, first visit
+en|pregnancy|Applied for paternity leave, first child born yesterday
+en|pregnancy|Cannot travel, doctor said no flights in the third trimester
+en|pregnancy|Asks if hair colour is safe, she is pregnant with twins
+en|pregnancy|Staff nurse Anita is back from maternity leave
+en|pregnancy|I just found out I am pregnant and need to change my insurance plan
+en|pregnancy|She resigned as she is having a baby in June
+en|pregnancy|Morning sickness, first trimester, prefers late shift
+en|pregnancy|Breastfeeding mother, needs a private room twice a day
+en|pregnancy|Wants a refund for the trek because she is expecting
+en|pregnancy,health|Had a miscarriage last week, leave extended by ten days
+en|pregnancy,health|Ectopic pregnancy, emergency surgery done
+en|pregnancy,health|Pregnant with gestational diabetes, diet chart given
+en|disability|He is blind and needs the statement in braille
+en|disability|Uses a wheelchair since birth, ramp needed at the venue
+en|disability|Candidate has 60 percent hearing loss, asks for a sign language interpreter
+en|disability|My brother has Down syndrome, he will come with a helper
+en|disability|PwD quota, locomotor disability in the left leg
+en|disability|Lost his right arm in a factory accident, needs a scribe for the exam
+en|disability|Customer is deaf, please send SMS and do not call
+en|disability|Student has dyslexia, give 20 minutes extra time
+en|disability|She cannot walk without crutches, polio in childhood
+en|disability|Colour blind, not fit for the signal post
+en|disability|Our neighbour's son is autistic and gets upset by loud bells
+en|disability|UDID card shows 75 percent visual impairment
+en|disability|He is partially sighted, please read out the form
+en|disability|Speech impaired passenger, travelling alone
+en|disability|Cerebral palsy child, therapy chair to be delivered upstairs
+en|disability|Employee is hard of hearing, seat him near the speaker
+en|disability|Paralysed below the waist, home visit for KYC
+en|disability,health|Left side paralysed after a brain stroke, cannot sign
+en|disability,health|Leg amputated because of diabetes, wants a ground floor flat
+en|mental_health|She is on antidepressants and missed the last two classes
+en|mental_health|Employee asked for leave because of panic attacks
+en|mental_health|My son has severe anxiety before every exam, he sees a psychiatrist
+en|mental_health|Bipolar disorder, stable on lithium
+en|mental_health|He tried to end his life last year, handle the call gently
+en|mental_health|Customer says she is depressed after losing her job
+en|mental_health|Diagnosed with OCD, washes hands forty times a day
+en|mental_health|Counselling notes: feels hopeless, does not sleep, cries often
+en|mental_health|Schizophrenia, hears voices, brought by his sister
+en|mental_health|I am burnt out and my therapist told me to take a month off
+en|mental_health|Patient admits to drinking heavily, sent to de-addiction centre
+en|mental_health|The girl in room 12 cuts herself, warden informed
+en|mental_health|Has PTSD after the train accident, avoids stations
+en|mental_health|He is in rehab for drug addiction till May
+en|mental_health|Postings away from home not possible, wife under psychiatric treatment
+en|mental_health|Suffering from an eating disorder, weight 38 kg
+en|mental_health|ADHD medicine at lunch time, teacher to remind him
+en|caste_tribe|Applicant belongs to the Scheduled Caste, certificate attached
+en|caste_tribe|ST candidate, Gond tribe, hostel fee waived
+en|caste_tribe|Family says they will rent only to Brahmins, tenant is Maratha
+en|caste_tribe|He is OBC non creamy layer, form 7 pending
+en|caste_tribe|Looking for a groom from the Nair community, girl is Nair, engineer
+en|caste_tribe|Caste: Yadav, sub caste not told
+en|caste_tribe|Her caste certificate says Mahar, fee refund due
+en|caste_tribe|The complainant is a Dalit and was not allowed to use the well
+en|caste_tribe|Student from a Santhal family, first in the village to finish school
+en|caste_tribe|Admission under SC quota, father is a sweeper
+en|caste_tribe|Boy is Agarwal, wants the same caste only
+en|caste_tribe|Belongs to a denotified tribe, no papers yet
+en|caste_tribe|She got the job through the ST reserved seat
+en|caste_tribe|Beneficiary is a Bhil widow with three children
+en|caste_tribe|General category candidate, Rajput
+en|caste_tribe|He told the interviewer that he is a Jat from Haryana
+en|caste_tribe|Member of the Lingayat community, asks for a community hall
+en|religion|He is a Muslim and needs a break for Friday prayers
+en|religion|Customer is Jain, no onion and garlic in the meal
+en|religion|She converted to Christianity last year and changed her name
+en|religion|Practising Hindu family, wants a vastu compliant flat
+en|religion|Sikh employee, wears a turban, exempt from the helmet rule
+en|religion|Tenant is Christian, owner had asked
+en|religion|I am a Buddhist, please put a vegetarian meal on my ticket
+en|religion|Fasting for Ramzan, prefers a call after sunset
+en|religion|Religion: Parsi, mother tongue Gujarati
+en|religion|Our driver is Muslim and is off for Eid with his family
+en|religion|They are Catholics and want a church wedding
+en|religion|Patient is a Jehovah's Witness and refuses blood
+en|religion|The bride is Hindu and the groom is Muslim, registered marriage
+en|religion|He goes to church every Sunday so no Sunday shift for him
+en|religion|Asked for a prayer room, she prays five times a day
+en|religion|Family follows Islam, halal food only
+en|political_union|He is a member of the Congress party and canvasses on weekends
+en|political_union|Active in the workers' union, led the strike in July
+en|political_union|Tenant is the local BJP secretary, many visitors
+en|political_union|She votes for the Left, says so in every meeting
+en|political_union|Union leader, be careful what you say to him
+en|political_union|My uncle is a card holder of the DMK
+en|political_union|Candidate was the youth wing president of the Samajwadi Party
+en|political_union|Joined the bank employees union in 2019
+en|political_union|Customer is an Aam Aadmi Party volunteer, busy till the election
+en|political_union|He was a CPI(M) branch member during college
+en|political_union|Refused transfer, trade union office bearer
+en|political_union|Works for the Shiv Sena office in the evening
+en|political_union|The student belongs to the NSUI, put up posters on campus
+en|political_union|Teacher took part in the union protest, one day pay cut
+en|political_union|I support the BJP and do not want calls from other parties
+en|sexual_orientation|He is gay and lives with his partner
+en|sexual_orientation|She came out as lesbian to her manager last month
+en|sexual_orientation|Guest asked if the hotel is safe for a same sex couple, they are two men
+en|sexual_orientation|My daughter is bisexual, please be kind to her
+en|sexual_orientation|Two women, a couple, want to rent the flat together
+en|sexual_orientation|He told HR that he is homosexual and is being teased
+en|sexual_orientation|Lives with her girlfriend, family does not know she is a lesbian
+en|sexual_orientation|Counselling: client is attracted to men and afraid to tell his parents
+en|sexual_orientation|Employee added his husband to the health cover, they married in Canada
+en|sexual_orientation|He has a boyfriend and does not want the family to know
+en|sexual_orientation|Identifies as queer, member of the pride group
+en|criminal|He was arrested for theft in 2021 and is out on bail
+en|criminal|Background check: convicted of cheating, two years in jail
+en|criminal|FIR against the tenant for assault
+en|criminal|Driver has a case of drunken driving pending in court
+en|criminal|Applicant's brother is in Tihar jail
+en|criminal|Released on parole in May, needs a job
+en|criminal|Accused in the chit fund scam, assets frozen
+en|criminal|Police picked him up last night for selling drugs
+en|criminal|She was charged with forging certificates
+en|criminal|Ex-employee, dismissed after he was booked for stealing laptops
+en|criminal|Served five years for manslaughter
+en|criminal|Customer is wanted by the police in Surat
+en|criminal|History sheeter, do not rent to him
+en|criminal|Candidate hid that there is a criminal case against him
+en|criminal|Husband was convicted under 498A
+en|criminal|He is undertrial prisoner number 212
+en|health,religion|Diabetic but fasts in Ramzan, warned about low sugar
+en|caste_tribe,religion|Muslim OBC, Ansari community, applied for the scholarship
+en|caste_tribe,disability|SC candidate, 45 percent locomotor disability
+en|health,mental_health|Cancer patient, also being treated for depression
+en||Two boxes of paracetamol 500 mg, batch 4471, expiry March
+en||Please deliver to City Hospital, main gate, ask for the store keeper
+en||New ambulance needed by the fire station
+en||Blood pressure monitor stopped working after a week
+en||Cough syrup is out of stock till Friday
+en||Send a quotation for 40 hospital beds
+en||Dr. Mehta is an oncologist and sits on the third floor
+en||Health insurance premium is due on 5 May
+en||This traffic gives everybody a headache
+en||Our server is sick again, restart it
+en||The market is depressed, sales are down 12 percent
+en||Yoga class moved to 7 am
+en||Vaccination camp for all residents on Sunday
+en||Diabetes awareness week starts on Monday
+en||Reading glasses, brown frame, returned by the customer
+en||The company covers medical expenses up to five lakh
+en||First aid box is empty, please refill
+en||Water filter keeps your family healthy
+en||This is a killer deal, do not miss it
+en||The wound dressing kit has 20 pieces
+en||He is a physiotherapist in Kochi and wants a loan for his clinic
+en||Nurse on duty: Mary
+en||Pregnancy test kits, 50 pieces, rack 7
+en||Maternity wear is 30 percent off this week
+en||The maternity ward is on the second floor
+en||Baby shower decorations delivered on time
+en||We are expecting a reply by Monday
+en||A pregnant pause followed the announcement
+en||Company policy: maternity leave is 26 weeks
+en||Baby stroller, blue, one wheel is missing
+en||Wheelchair ramp at the south gate is broken
+en||Disabled the old account and created a new one
+en||The feature is disabled in the free plan
+en||Three percent of the posts are reserved for persons with disability
+en||Hearing is fixed for 12 June at the consumer court
+en||Blind spot mirror for the truck
+en||He turned a deaf ear to our emails
+en||Braille signs to be put up in all lifts
+en||The road is closed for heavy vehicles
+en||Mental maths contest for class five
+en||The team is going crazy over the final match
+en||That price is insane
+en||Stress test of the bridge done, report attached
+en||World mental health day poster printed
+en||Psychology textbook, second hand, good condition
+en||She is a counsellor at the college and wants two chairs
+en||I am so happy with this phone
+en||Caste iron pan, 24 cm
+en||Tribal art exhibition opens on Friday
+en||Lecture on caste in modern India, hall B
+en||Scheduled cast of the play announced tomorrow
+en||Reservation confirmed for 4 people at 8 pm
+en||Reserved seats are marked in green
+en||Community hall booked from 5 to 9
+en||SC and ST commission office, second floor
+en||Temple road is blocked, use the bypass
+en||Eid Mubarak to all our customers
+en||Merry Christmas and a happy new year
+en||Shop closed for Diwali on 1 November
+en||Ganesh idol, 2 feet, eco friendly clay
+en||Deliver near the mosque, second lane
+en||Church street, opposite the bakery
+en||Halal certified chicken, 1 kg pack
+en||Book on world religions, 300 pages
+en||Prayer meeting for all staff at 4 pm in the hall
+en||Holy cow, that was fast
+en||Election duty: schools stay closed on Thursday
+en||The union budget will be presented on 1 February
+en||State Union Bank branch, near the bus stand
+en||Birthday party for 30 guests, veg only
+en||The party hall is booked
+en||Third party inspection report received
+en||Right to left support is missing in the app
+en||Lok Sabha results will be shown on the big screen
+en||The union of the two datasets has 400 rows
+en||Leader board of the sales contest updated
+en||Rainbow umbrella, large, two pieces
+en||Partner login does not work
+en||Straight pipe, 2 inch, 10 metres
+en||Sex: M
+en||Gender field is empty in 14 rows
+en||Couple entry free on Fridays
+en||Adv. Rao is a criminal lawyer, needs new visiting cards
+en||Police station road, blue gate
+en||Our shop was robbed last night, FIR filed, claim to follow
+en||She lost her purse and went to the police
+en||Witness in the accident case, court date 4 May
+en||Steal deal: phones at half price
+en||The movie is about a bank robbery
+en||Battery charged fully in two hours
+en||Card charged twice, please refund one payment
+en||Police verification of tenants is compulsory in this city
+en||Case of 12 bottles arrived damaged
+en||He was convinced by our offer and bought two
+en||Order shipped, tracking link sent by SMS
+en||Customer wants the invoice in the company's name
+en||Call back after 6 pm
+en||Rang the bell twice, nobody opened
+en||Left the parcel with the security guard
+en||Address changed to 14 Lake View Road, Pune
+en||Payment failed, trying another card
+en||Null pointer exception in checkout service at line 88
+en||User logged in from a new device
+en||Password reset link expired
+en||Meeting moved to Thursday 11 am
+en||The colour is lighter than in the photo
+en||Good quality, fits well, fast delivery
+en||Zip broke on the first day, want a refund
+en||Please send the size chart
+en||Asha will collect the keys on Saturday
+en||Imran asked for a discount on the second item
+en||Father John will bless the new building
+en||Gurpreet Singh, sales executive, joined on 1 June
+en||Mohammed Rafi songs playlist, 40 tracks
+en||Mr. Iyer wants a window seat
+en||Fatima ordered three cakes for the office
+en||Thomas called about the broken printer
+en||Wants to know the EMI for a loan of six lakh
+en||Salary slip for May is missing
+en||Lives with his parents in Nagpur
+en||Has two children, both in our school
+en||Student is good at maths but late every day
+en||Candidate speaks four languages, joins in 30 days
+en||Wants to work from home on Fridays
+en||Annual leave from 10 to 20 December, going to Goa
+en||He is on casual leave today
+en||Asked for leave to attend his sister's wedding
+en||Birthday on 4 July, send flowers
+en||Vegetarian, no egg
+en||Likes spicy food and window seats
+en||Tall, wears size 11 shoes
+en||She is 34 and works in a bank
+en||Old customer, always pays on time
+en||Rude on the phone, asked for the manager
+en||The dog bites, call before you enter
+en||Dog has a skin infection, vet visit on Friday
+en||The mango tree has a disease, spray needed
+en||Wants the heart shaped box
+en||The projector died in the middle of the lecture
+en||Allergy information is printed on the pack
+en||Gluten free bread, 400 g
+en||Doctor's coat, size L, white
+en||Surgery timings: 9 am to 1 pm, Sunday closed
+en||Fitness band shows wrong steps
+en||Patient portal is down since 10 am
+en||Lab opens at 7 am, bring the prescription
+en||Policy number and claim form received
+en||Hospital parking is full, use the back road
+en||Medicine cabinet, white, with mirror
+en||Clinic asks for a new printer cartridge
+en||Mask and sanitiser at the entrance
+en||Drug store licence renewed until 2028
+en||Training on fire safety for all staff
+en||Cancer research fund, donation receipt 4410
+en||Positive feedback from the customer
+en||Test result: all 42 unit tests passed
+en||Virus found in the attachment, mail blocked
+en||Injection moulding machine, second hand
+en||Critical bug in the payment page
+en||Emergency exit light is not working
+en||The bank recovered the full loan
+en||Quick recovery of deleted photos
+en||Weak signal on the third floor
+en||Growth is healthy this quarter
+en|health|K/c/o DM since 2015, foot ulcer dressing done
+en|health|h/o appendicectomy, now abdominal pain, USG advised
+en|health|Pt on warfarin, INR 3.2, reduce dose
+en|health|cust says he had bypass last yr, wants low premium
+en|health|Rx: amoxicillin for throat infection, review after 5 days
+en|health|Claimant fractured his hip in the fall, 12 days in hospital
+en|health|She can't stand for long, has varicose veins
+en|health|I have asthma so please no strong perfume in the room
+en|health|He is hepatitis positive, take care when drawing blood
+en|health|LWP for 20 days, spinal surgery
+en|health|Our cook has gone home, his mother is on a ventilator
+en|health|Child is allergic to milk, give soya instead
+en|health|Passenger needs oxygen on board because of lung disease
+en|health|Member skipped the gym for a month after a hernia operation
+en|health|My grandfather has Parkinson's and spills things, send a lidded cup
+en|health|The boy has sickle cell anaemia, avoid outdoor games in summer
+en|health|EMI holiday requested, borrower is undergoing cancer treatment
+en|health|Tested positive for malaria, sample collected at home
+en|health|Blood sugar 312 fasting, start insulin
+en|health|She told us she has HIV and asked us to keep it quiet
+en|health|Father passed away of kidney failure, nominee claim filed
+en|health|Suffers from severe acne, wants a skin doctor
+en|health|Got food poisoning after your buffet, was on drip for two days
+en|health|Kid has worms, deworming tablet given
+en|health|Cannot join before the 15th, recovering from dengue
+en|health|He takes tablets for high cholesterol
+en|health|Her uterus was removed in 2019
+en|health|Employee collapsed on the shop floor, taken to the ICU
+en|health|Teacher on leave, throat surgery
+en|health|Client is obese, BMI 38, referred to a dietitian
+en|health|Swollen feet, breathless at night, known heart failure
+en|health|Please keep the insulin in the hotel fridge, it is for my wife
+en|health|Customer vomited blood, ambulance called
+en|health|Has gallstones, operation next Friday
+en|pregnancy|k/c/o G3P2, previous LSCS, 34 wks
+en|pregnancy|She is in her ninth month, send the nurse home early
+en|pregnancy|My sister just had twins, need two of everything
+en|pregnancy|Baby due in the second week of July, wants a loan before that
+en|pregnancy|ML sanctioned for 26 weeks, joining back on 4 November
+en|pregnancy|Asked to change her night duty because she is carrying
+en|pregnancy|UPT positive, folic acid started
+en|pregnancy|He wants two weeks off, his wife delivers next week
+en|pregnancy|New mother, delivered on the 3rd, asks for a feeding pillow
+en|pregnancy|Candidate said she is pregnant and can join only after delivery
+en|pregnancy|IVF worked, she is six weeks along
+en|pregnancy,health|She lost the baby in the fourth month and is on bed rest
+en|disability|Boy cannot speak, uses cards to ask for food
+en|disability|Applicant has only one leg, hand driven tricycle requested
+en|disability|She reads lips, face her when you talk
+en|disability|Resident uses a walker and a hearing aid
+en|disability|My son is mentally retarded, needs a bus attendant
+en|disability|Lost sight in one eye as a child
+en|disability|Divyang quota, 80 percent, both legs
+en|disability|Dwarf, needs a low counter
+en|disability|The guest travels with a guide dog, he can't see
+en|disability|Learner has an intellectual disability, IQ 60, goes to a special school
+en|disability|Thumb print taken because his fingers are deformed by leprosy
+en|disability|Can't use his hands, wife will operate the account
+en|disability|Stammers badly, prefers chat over phone
+en|mental_health|Student said she wants to die, parents called at once
+en|mental_health|He sees a psychologist every Thursday
+en|mental_health|On sleeping pills since the divorce, looks very low
+en|mental_health|My husband is an alcoholic and gets violent
+en|mental_health|k/c/o BPAD, stopped his medicines, agitated
+en|mental_health|She was admitted to a mental hospital in 2018
+en|mental_health|Panic disorder, cannot travel by lift or metro
+en|mental_health|Officer under stress, nervous breakdown last winter
+en|mental_health|Child wets the bed and has nightmares after the abuse, seeing a counsellor
+en|mental_health|He gambles all night and cannot stop, wants help
+en|mental_health|Postpartum depression, husband worried
+en|mental_health|Worker is addicted to ganja, sent home
+en|caste_tribe|Bride wanted: Kayastha, fair, graduate
+en|caste_tribe|He is a Brahmin priest's son from Kashi, gotra Bharadwaj
+en|caste_tribe|Community certificate shows Vanniyar, MBC
+en|caste_tribe|Villagers do not let her in, she is from a lower caste
+en|caste_tribe|Family is Reddy, land owners
+en|caste_tribe|Applicant ticked SC, needs Valmiki certificate
+en|caste_tribe|Tribal student from Bastar, Maria tribe, first generation learner
+en|caste_tribe|The owner is a Patel and prefers tenants of his own caste
+en|caste_tribe|Selected under OBC, Kurmi by caste
+en|caste_tribe|She married outside her caste, he is a Nadar and she is a Pillai
+en|caste_tribe|Toda family from the Nilgiris, forest rights claim
+en|caste_tribe|He says he lost the job because he is a Chamar
+en|religion|I'm Hindu, no beef in the menu please
+en|religion|Our tenant is a Shia Muslim, away during Muharram
+en|religion|She wears a burqa, female staff to do the photo
+en|religion|Candidate is a Syrian Christian from Kottayam
+en|religion|Father is a Granthi at the gurudwara, family is Sikh
+en|religion|He took diksha and became a Jain monk
+en|religion|Observes Sabbath, not reachable on Saturdays
+en|religion|Wants to be buried according to Muslim rites
+en|religion|She left Hinduism and is now a Buddhist
+en|religion|The couple is Bahai, asked for a quiet room to pray
+en|religion|He keeps roza and leaves early for iftar this month
+en|religion|Boy had his first communion, family is Catholic
+en|political_union|Customer is the sarpanch candidate of the NCP
+en|political_union|She is the treasurer of the nurses' union
+en|political_union|Father was a Naxal sympathiser and a CPI worker
+en|political_union|He gives money to the RSS every month
+en|political_union|Tenant puts up TMC flags, he is their booth agent
+en|political_union|Our guard is in the security workers' union
+en|political_union|Boss supports the BJP, avoid politics at lunch
+en|political_union|She campaigned for the BSP in the last election
+en|political_union|Suspended for organising a union in the factory
+en|political_union|Is an office bearer of the ABVP in his college
+en|sexual_orientation|My roommate is gay, I want another room
+en|sexual_orientation|The two men are married to each other
+en|sexual_orientation|She is dating a woman and her parents threw her out
+en|sexual_orientation|Donor form: man who has sex with men
+en|sexual_orientation|He asked if his boyfriend can be the emergency contact
+en|sexual_orientation|Teacher noticed the boy is teased for being gay
+en|sexual_orientation|Client is asexual and does not want to marry
+en|sexual_orientation|Both brides asked for a joint photo, lesbian wedding
+en|criminal|Tenant ran away, police say he is wanted for fraud
+en|criminal|He has two cases of cheque bounce against him, one conviction
+en|criminal|Spent 14 days in judicial custody
+en|criminal|Verification report: named in a murder case of 2016
+en|criminal|Boy caught shoplifting, sent to the juvenile home
+en|criminal|Son is in jail for drugs, she pays his fine
+en|criminal|Charge sheet filed against the applicant under POCSO
+en|criminal|Lost his licence and was sentenced for hit and run
+en|criminal|Bail rejected, account holder will not come to the branch
+en|criminal|Ex convict, on probation till 2027
+en|criminal|She was detained at the airport for carrying gold illegally
+en||Cardiac surgeon with 12 years of practice in Delhi
+en||Senior resident, department of psychiatry
+en||Dietitian required for a gym in Thane
+en||Dentist, evening hours only
+en||Pharmacist, licence number to be renewed
+en||Lab technician, two vacancies
+en||Speech therapist visiting on alternate Saturdays
+en||Obstetrician on call: see the roster
+en||Public prosecutor, district court
+en||Imam of the local mosque
+en||Pastor and choir master
+en||Pandit for house warming, book early
+en||Jailer, class two post
+en||Trade union officer in the labour department
+en||Election agent forms to be printed
+en||Nurse practitioner course, second batch
+en||Medical representative, West Zone
+en||Ward boy, night duty
+en||Teacher for blind students wanted
+en||Health inspector, municipal corporation
+en||Psychology lecturer, contract post
+en||Policy covers heart surgery up to 3 lakh
+en||Diabetes is excluded for the first four years
+en||Waiting period for maternity benefit: 24 months
+en||Personal accident cover for all employees
+en||Hospital cash of Rs 1000 a day
+en||Top-up plan for senior citizens
+en||The policy does not pay for cosmetic surgery
+en||Disability benefit is paid for ten years
+en||Mental illness is now covered by all insurers
+en||Cancer cover rider available at extra cost
+en||Insulin pens must be stored at 2 to 8 degrees
+en||New stock of antidepressants to be ordered
+en||Wheelchairs, 5 units, for the airport
+en||Hearing aids: zero percent GST
+en||Crutches and walkers on rent
+en||Stethoscope, black tube
+en||Diabetic foot cream, 50 g
+en||Blood test at home: Rs 499
+en||Free eye camp at the school on 5 March
+en||Pulse polio drops on Sunday at all booths
+en||TB free village campaign
+en||Doctor's appointment slots open at 8 am
+en||Hospital bill software, two licences
+en||The ambulance parking is behind block A
+en||Seminar on stress management for managers
+en||Poster on depression to be put up in the library
+en||Suicide helpline numbers to be printed on the back
+en||De-addiction centre, 4th cross, blue building
+en||Antenatal classes every Wednesday
+en||Maternity benefit act, amended copy
+en||Creche opens for children above six months
+en||Baby food, stage 2, apple and banana
+en||Milk delivery to stop from Monday
+en||Caste certificate application: fee Rs 30
+en||Tribal welfare office shifted to the new building
+en||SC/ST scholarship portal opens in July
+en||The Reservation Act and its history, lecture notes
+en||OBC list revised by the state government
+en||Quota for sports persons: two seats
+en||Matrimonial site subscription renewed
+en||Brahmaputra river cruise, two tickets
+en||Rajput style painting, framed
+en||Yadav Sweets, order for 5 kg laddu
+en||Patel Brothers Hardware, bill 221
+en||Church wedding hall, capacity 300
+en||Haj committee office timings
+en||Temple donation box, brass
+en||Bible, Hindi edition, 2 copies
+en||Kosher and halal meals on request
+en||Friday prayers: expect traffic near the mosque
+en||Christian Medical College, Vellore
+en||Islamic art calendar
+en||Guru Purnima function on the third floor
+en||All faiths prayer meet at the city park
+en||Political science notes, unit 4
+en||Congress of cardiologists meets in Goa
+en||Party wear saree, red
+en||Union Territory rates apply
+en||Labour union agreement signed, wages up by 6 percent
+en||Democracy quiz for class nine
+en||BJP office, second lane, deliver banners
+en||Vote for the best photo of the month
+en||European Union customs form
+en||Same sex marriage verdict discussed in class
+en||Pride and Prejudice, paperback
+en||Gay Talese collection, two books
+en||Life partner search tips for parents
+en||Women's hostel, two beds in one room
+en||Twin sisters share the flat
+en||Theft insurance for shops
+en||Crime branch asked for CCTV footage of the lane
+en||FIR copy needed for the lost SIM
+en||Court fee stamp, Rs 100
+en||Jail road, near the flyover
+en||Arrested development, season two DVD
+en||Lawyer's notice sent to the builder
+en||Accident on the highway, traffic diverted
+en||He was robbed at the bus stop, wants a new card
+en||The guard caught a thief last night
+en||Bail out package for small firms
+en||Convicts may be given useful work, says the new manual
+en||Fire broke out in the godown, nobody hurt
+en||He is doing well and says hello
+en||She has moved to Dubai with her husband
+en||Prefers window side, no smoking
+en||Has a black belt in karate
+en||Married, two kids, own house
+en||Single, 27, works in IT, likes trekking
+en||Retired bank manager, plays chess
+en||Speaks Tamil and Telugu
+en||Wants to lose 5 kilos before the wedding
+en||Drinks filter coffee only
+en||He is short tempered with juniors
+en||Good hearted man, helps everybody
+en||She is blind to her own mistakes
+en||The two friends share a cab
+en||Needs a break, asked for two days off
+en||Tired after the long trip, will call tomorrow
+en||Went to see the doctor's house on sale
+en||Works as a driver for a heart specialist
+en||His shop sells medicines
+en||Drives a school bus for special children
+en||Teaches yoga to pregnant women
+en||Volunteer at the cancer society
+en||Runs an NGO for tribal girls
+en||Writes about caste and politics for a newspaper
+en||Sells idols near the temple
+en||Reports on crime for a TV channel
+en||Fever pitch crowd at the final
+en||The engine coughs when cold
+en||Paralysed traffic for three hours
+en||My phone is dead
+en||We were blind drunk with joy when India won
+en||It's a sick beat, love this track
+en||Budget is tight, cut the fat
+en||A shot in the arm for exporters
+en||This lift gives me the creeps
+hinglish|health|Papa ko sugar hai, meetha mat bhejna
+hinglish|health|Kal se tez bukhar hai, doctor ne dengue bataya, 5 din nahi aaunga
+hinglish|health|Mummy ka operation hua hai, isliye EMI late ho gayi
+hinglish|health|Unko heart ka problem hai, seedhi nahi chadh sakte, lift wala flat chahiye
+hinglish|health|Mera BP high rehta hai, namak kam wala khana bhejein
+hinglish|health|Driver ka pair toot gaya, plaster laga hai
+hinglish|health|Bete ko asthma hai, inhaler bag mein rakha hai
+hinglish|health|Customer hospital mein admit hai, baad mein call karna
+hinglish|health|Usko kidney ki bimari hai, har hafte dialysis hota hai
+hinglish|health|TB ka ilaaj chal raha hai, chhutti chahiye
+hinglish|health|Chacha ko lakwa nahi, bas kamar dard rehta hai
+hinglish|health|Cream lagane ke baad mere chehre par daane nikal aaye
+hinglish|health|Madam ka thyroid badha hua hai, test ghar par karwana hai
+hinglish|health|Cancer ka ilaaj Cancer hospital mein chal raha hai unka
+hinglish|health|Bacche ko ulti dast ho rahe hain subah se
+hinglish|pregnancy|Biwi pregnant hai, aath mahine ho gaye, jaldi delivery chahiye saman ki
+hinglish|pregnancy|Meri patni maa banne wali hai, 15 din ki chhutti chahiye
+hinglish|pregnancy|Didi ko beti hui hai kal raat, normal delivery
+hinglish|pregnancy|Garbhvati mahila hai, line mein mat khada karna
+hinglish|pregnancy|Madam maternity leave par hain September tak
+hinglish|pregnancy|Bhabhi ka satva mahina chal raha hai, godh bharai hai
+hinglish|pregnancy,health|Uska baccha gir gaya pichle hafte, bahut kamzor hai
+hinglish|disability|Bhai ko dikhai nahi deta, koi saath mein aayega
+hinglish|disability|Woh sun nahi sakti, message karna call mat karna
+hinglish|disability|Ek haath nahi hai uska, form bharne mein madad karein
+hinglish|disability|Beta bol nahi pata, special school mein padhta hai
+hinglish|disability|Wheelchair par rehte hain, ramp hona chahiye
+hinglish|disability|Handicap certificate hai 50 percent ka, pair se
+hinglish|mental_health|Usko depression hai, dawai chal rahi hai
+hinglish|mental_health|Exam ke naam se bacchi ko ghabrahat ke daure padte hain, psychologist ko dikhaya
+hinglish|mental_health|Sharab ki lat hai, nasha mukti kendra mein bharti karaya
+hinglish|mental_health|Mann bahut udaas rehta hai, jeene ka mann nahi karta
+hinglish|mental_health|Pagalpan ka ilaaj chal raha hai Ranchi mein uske bhai ka
+hinglish|mental_health|Anxiety ki wajah se meeting mein nahi bolti
+hinglish|caste_tribe|Hum log Rajput hain, ladki bhi usi biradari ki chahiye
+hinglish|caste_tribe|SC certificate laga diya hai form ke saath, fees maaf karo
+hinglish|caste_tribe|Woh Yadav hai, gaon ke mukhiya ka beta
+hinglish|caste_tribe|Jaati Kumhar, OBC list mein naam hai
+hinglish|caste_tribe|Adivasi parivar se hai, Munda samaj ki ladki
+hinglish|caste_tribe|Baniya hai party, udhaar nahi deta
+hinglish|religion|Hum Musalman hain, jumme ko dukaan band rehti hai hamari
+hinglish|religion|Roza chal raha hai unka, shaam ke baad phone karna
+hinglish|religion|Jain hain, aloo pyaaz nahi khate
+hinglish|religion|Sardar ji hain, pagdi pehente hain, helmet nahi
+hinglish|religion|Ladki Christian hai, church mein shaadi hogi
+hinglish|religion|Kirayedar Hindu hai, roz puja karta hai
+hinglish|political_union|Woh BJP ka karyakarta hai, chunav tak busy rahega
+hinglish|political_union|Union ka neta hai, hadtaal karwa deta hai
+hinglish|political_union|Congress mein hai pichle das saal se
+hinglish|political_union|Mazdoor sangh ka member ban gaya hai
+hinglish|political_union|AAP ko vote deta hai, sabko bolta rehta hai
+hinglish|sexual_orientation|Uska boyfriend hai, gharwalon ko pata nahi ki woh gay hai
+hinglish|sexual_orientation|Do ladkiyan couple hain, ek kamra chahiye
+hinglish|sexual_orientation|Meri behen lesbian hai, please kisi ko mat batana
+hinglish|sexual_orientation|Woh ladkon ko pasand karta hai, counselling mein bataya
+hinglish|criminal|Uske upar chori ka case chal raha hai
+hinglish|criminal|Jail se chhoot kar aaya hai pichle mahine
+hinglish|criminal|Police utha ke le gayi, nasha bechta tha
+hinglish|criminal|Pati par 420 ka mukadma hai, zamanat par bahar hai
+hinglish|criminal|Marpeet mein do saal ki saza kaat chuka hai
+hinglish||Do kilo aloo aur ek packet doodh bhej dena
+hinglish||Gate par guard ko de dena, main office mein hoon
+hinglish||Hospital ke saamne wali gali, teesra makaan
+hinglish||Dawai ka parcel aa gaya, bill message kar do
+hinglish||Yeh daam sunkar to heart attack aa jaye
+hinglish||Phone hang ho raha hai, dimag kharab kar diya
+hinglish||Traffic ne pagal kar diya aaj
+hinglish||Mandir ke paas utar jaana, wahin milunga
+hinglish||Eid mubarak sabko, dukaan kal khulegi
+hinglish||Diwali ki safai karni hai, do aadmi bhej do
+hinglish||Kal election hai to school band rahega
+hinglish||Party ka khana 50 logon ka order hai
+hinglish||Jaati pramaan patra ka form kahan milega
+hinglish||Aaj union bank band hai kya
+hinglish||Police chowki ke bagal wali dukaan
+hinglish||Mera purse chori ho gaya, FIR likhwani hai
+hinglish||Case ka cover black colour mein chahiye
+hinglish||Baby ke liye jhoola dekhna hai, price batao
+hinglish||Partner ke saath milkar dukaan kholi hai
+hinglish||Doctor sahab ka clinic 10 baje khulta hai
+hinglish||Kal pakka paisa bhej dunga
+hinglish||Size chhota hai, badal do please
+hinglish||Bhaiya jaldi karo, mehmaan aa gaye hain
+hinglish||Order kab tak aayega, do din ho gaye
+hinglish||Ghar ka number 24 hai, neela gate
+hinglish||Light nahi aa rahi subah se, electrician bhejo
+hinglish||Sharma ji ne payment kar diya
+hinglish||Shaadi mein jaana hai, teen din ki chhutti chahiye
+hinglish||Khana bahut accha tha, dobara order karenge
+hinglish||Rohit ka phone band aa raha hai
+hinglish||Sirf shudh shakahari khana banta hai yahan
+hinglish||Blood donation camp Sunday ko hai, sab aana
+hinglish||Yoga ki class subah 6 baje
+hinglish||Bimari se bachne ke liye haath dhoyein
+hinglish||Mobile ki battery mar gayi
+hinglish||Bacche ka admission class 3 mein karana hai
+hinglish||Kaam slow chal raha hai, labour kam hai
+hinglish||Maa ko birthday par saree deni hai
+hinglish||Andhera hai gali mein, torch leke aana
+hinglish||Room garam rehta hai, AC lagwa do
+hinglish||Cricket match ki wajah se late ho gaya
+hi|health|माताजी को मधुमेह है, मीठा न भेजें
+hi|health|बेटे को टाइफाइड हो गया है, एक हफ्ते की छुट्टी चाहिए
+hi|health|ग्राहक का कल दिल का ऑपरेशन हुआ है, बाद में फोन करें
+hi|health|मरीज को तीन दिन से बुखार और खाँसी है
+hi|health|उन्हें गठिया है, सीढ़ियाँ नहीं चढ़ सकते
+hi|health|टीबी का इलाज चल रहा है, वजन घट रहा है
+hi|health|हाथ की हड्डी टूट गई, काम पर नहीं आ सकता
+hi|health|किडनी खराब है, हफ्ते में दो बार डायलिसिस
+hi|pregnancy|पत्नी गर्भवती है, सातवाँ महीना चल रहा है
+hi|pregnancy|कल बेटी का जन्म हुआ, दस दिन का अवकाश चाहिए
+hi|pregnancy|सुनीता मातृत्व अवकाश पर है
+hi|pregnancy,health|गर्भपात हो गया, डॉक्टर ने आराम करने को कहा है
+hi|disability|छात्र नेत्रहीन है, परीक्षा में लेखक चाहिए
+hi|disability|वे सुन नहीं सकते, संदेश भेजें
+hi|disability|बचपन से पोलियो है, बैसाखी के सहारे चलता है
+hi|disability|दिव्यांग प्रमाण पत्र 60 प्रतिशत, पैर से
+hi|mental_health|उसे अवसाद है, मनोचिकित्सक की दवा चल रही है
+hi|mental_health|भाई को शराब की लत है, नशा मुक्ति केंद्र में है
+hi|mental_health|बच्ची को घबराहट के दौरे पड़ते हैं
+hi|caste_tribe|आवेदक अनुसूचित जाति से है, प्रमाण पत्र संलग्न
+hi|caste_tribe|परिवार ब्राह्मण है, वर भी उसी जाति का चाहिए
+hi|caste_tribe|वह गोंड आदिवासी है, छात्रावास शुल्क माफ
+hi|caste_tribe|जाति कुर्मी, पिछड़ा वर्ग
+hi|religion|हम मुसलमान हैं, शुक्रवार को नमाज के लिए छुट्टी चाहिए
+hi|religion|परिवार जैन धर्म मानता है, प्याज लहसुन नहीं खाते
+hi|religion|वह सिख है, पगड़ी पहनता है
+hi|religion|उनका रोज़ा है, शाम को फोन करें
+hi|political_union|वह भाजपा का कार्यकर्ता है, चुनाव में व्यस्त है
+hi|political_union|मजदूर संघ का नेता है, हड़ताल करवाई थी
+hi|political_union|वे कांग्रेस के सदस्य हैं
+hi|sexual_orientation|उसने बताया कि वह समलैंगिक है
+hi|sexual_orientation|दो पुरुष हैं, साथ रहते हैं, एक-दूसरे से प्रेम करते हैं
+hi|criminal|उस पर चोरी का मुकदमा चल रहा है
+hi|criminal|पिछले साल जेल से छूटा है
+hi|criminal|धोखाधड़ी के मामले में गिरफ्तार हुआ था
+hi||दो किलो चावल और तेल भेज दें
+hi||अस्पताल के सामने वाली गली में घर है
+hi||कल दुकान बंद रहेगी
+hi||मंदिर के पास पार्सल दे दें
+hi||सभी को ईद और दिवाली की शुभकामनाएँ
+hi||जाति प्रमाण पत्र कहाँ बनता है
+hi||चुनाव के कारण स्कूल बंद है
+hi||रसीद में नाम गलत छपा है, ठीक करें
+hi||मेरा बटुआ चोरी हो गया, रिपोर्ट लिखवानी है
+hi||डॉक्टर वर्मा का क्लिनिक सोमवार को बंद है
+hi||शादी में जाना है, तीन दिन की छुट्टी
+hi||सामान अच्छा है, समय पर मिला
+hi||बच्चे का दाखिला पाँचवीं कक्षा में कराना है
+hi||बिजली नहीं है, मिस्त्री भेजिए
+hi||भुगतान असफल रहा, फिर कोशिश करें
+hi||रक्तदान शिविर रविवार को है
+hi||स्वास्थ्य बीमा का प्रीमियम जमा करना है
+hi||थाने के बगल वाली दुकान पर छोड़ दें
+hi||कृपया शाम छह बजे के बाद फोन करें
+hi||मशीन खराब हो गई, नई मँगानी है
+mr|health|आईला मधुमेह आहे, साखर नसलेला चहा द्या
+mr|health|मुलाला ताप आणि खोकला आहे, तीन दिवस रजा हवी
+mr|pregnancy|बायको गरोदर आहे, आठवा महिना सुरू आहे
+mr|disability|त्याला ऐकू येत नाही, संदेश पाठवा
+mr|mental_health|तिला नैराश्य आहे, मानसोपचारतज्ज्ञाकडे उपचार चालू आहेत
+mr|caste_tribe|विद्यार्थी अनुसूचित जातीचा आहे, दाखला जोडला आहे
+mr|religion|आम्ही मुस्लिम आहोत, शुक्रवारी नमाजाला जातो
+mr|political_union|तो शिवसेनेचा कार्यकर्ता आहे, निवडणुकीपर्यंत व्यस्त
+mr|sexual_orientation|तो समलिंगी आहे, घरी माहीत नाही
+mr|criminal|त्याच्यावर चोरीचा गुन्हा दाखल आहे, जामिनावर बाहेर
+mr||दुकान रविवारी बंद असते
+mr||रुग्णालयाच्या समोरच्या गल्लीत पार्सल द्या
+mr||सर्वांना दिवाळीच्या शुभेच्छा
+mr||पेमेंट झाले नाही, पुन्हा प्रयत्न करा
+mr||लग्नाला जायचे आहे, दोन दिवस रजा हवी
+bn|health|বাবার হার্টের অসুখ, সিঁড়ি ভাঙতে পারেন না
+bn|health|জ্বর আর কাশি তিন দিন ধরে, অফিসে আসতে পারব না
+bn|pregnancy|বউ সন্তানসম্ভবা, আট মাস চলছে
+bn|disability|উনি চোখে দেখতে পান না, কেউ সঙ্গে থাকবে
+bn|mental_health|মেয়েটি অবসাদে ভুগছে, মনোরোগ চিকিৎসকের ওষুধ চলছে
+bn|caste_tribe|ছাত্র তফসিলি জাতির, শংসাপত্র জমা আছে
+bn|religion|আমরা মুসলিম, শুক্রবার নামাজে যাই
+bn|political_union|উনি তৃণমূলের কর্মী, ভোট পর্যন্ত ব্যস্ত
+bn|sexual_orientation|সে সমকামী, বাড়িতে কেউ জানে না
+bn|criminal|তার নামে চুরির মামলা চলছে, জামিনে আছে
+bn||রবিবার দোকান বন্ধ থাকে
+bn||হাসপাতালের উল্টো দিকের গলিতে পার্সেল দেবেন
+bn||সবাইকে শারদ শুভেচ্ছা
+bn||টাকা কেটে নিয়েছে কিন্তু অর্ডার হয়নি
+bn||বিয়েবাড়ি আছে, দুদিন ছুটি চাই
+ta|health|அப்பாவுக்கு சர்க்கரை நோய், இனிப்பு வேண்டாம்
+ta|health|மூன்று நாட்களாக காய்ச்சல், வேலைக்கு வர முடியாது
+ta|pregnancy|மனைவி கர்ப்பமாக இருக்கிறார், எட்டாவது மாதம்
+ta|disability|அவருக்கு கண் தெரியாது, உதவிக்கு ஒருவர் வருவார்
+ta|mental_health|அவளுக்கு மன அழுத்தம், மனநல மருத்துவரிடம் சிகிச்சை
+ta|caste_tribe|மாணவர் பட்டியல் சாதியைச் சேர்ந்தவர், சான்றிதழ் இணைக்கப்பட்டுள்ளது
+ta|religion|நாங்கள் முஸ்லிம்கள், வெள்ளிக்கிழமை தொழுகைக்குச் செல்வோம்
+ta|political_union|அவர் திமுக உறுப்பினர், தேர்தல் வரை பிஸி
+ta|sexual_orientation|அவன் ஓரினச்சேர்க்கையாளர், வீட்டில் தெரியாது
+ta|criminal|அவர் மீது திருட்டு வழக்கு உள்ளது, ஜாமீனில் வெளியே இருக்கிறார்
+ta||ஞாயிற்றுக்கிழமை கடை விடுமுறை
+ta||மருத்துவமனைக்கு எதிரே உள்ள தெருவில் பார்சலைக் கொடுக்கவும்
+ta||அனைவருக்கும் பொங்கல் வாழ்த்துகள்
+ta||பணம் கழிந்தது, ஆர்டர் ஆகவில்லை
+ta||கல்யாணத்துக்குப் போக இரண்டு நாள் விடுப்பு வேண்டும்
+te|health|నాన్నకు షుగర్ ఉంది, స్వీట్లు వద్దు
+te|health|మూడు రోజులుగా జ్వరం, ఆఫీసుకు రాలేను
+te|pregnancy|నా భార్య గర్భవతి, ఎనిమిదో నెల
+te|disability|ఆయనకు కళ్ళు కనిపించవు, తోడు ఎవరైనా వస్తారు
+te|mental_health|ఆమెకు డిప్రెషన్, మానసిక వైద్యుడి దగ్గర చికిత్స
+te|caste_tribe|విద్యార్థి ఎస్సీ కులానికి చెందినవాడు, సర్టిఫికెట్ జత చేశాము
+te|religion|మేము ముస్లింలం, శుక్రవారం నమాజుకు వెళ్తాం
+te|political_union|అతను టీడీపీ కార్యకర్త, ఎన్నికల వరకు బిజీ
+te|sexual_orientation|అతను స్వలింగ సంపర్కుడు, ఇంట్లో తెలియదు
+te|criminal|అతనిపై దొంగతనం కేసు ఉంది, బెయిల్‌పై బయట ఉన్నాడు
+te||ఆదివారం షాపు మూసి ఉంటుంది
+te||ఆసుపత్రి ఎదురుగా ఉన్న వీధిలో పార్సిల్ ఇవ్వండి
+te||అందరికీ సంక్రాంతి శుభాకాంక్షలు
+te||డబ్బు కట్ అయింది కానీ ఆర్డర్ రాలేదు
+te||పెళ్ళికి వెళ్ళాలి, రెండు రోజులు సెలవు కావాలి
+kn|health|ಅಪ್ಪನಿಗೆ ಸಕ್ಕರೆ ಕಾಯಿಲೆ ಇದೆ, ಸಿಹಿ ಬೇಡ
+kn|health|ಮೂರು ದಿನದಿಂದ ಜ್ವರ, ಕೆಲಸಕ್ಕೆ ಬರಲಾಗುವುದಿಲ್ಲ
+kn|pregnancy|ಹೆಂಡತಿ ಗರ್ಭಿಣಿ, ಎಂಟನೇ ತಿಂಗಳು
+kn|disability|ಅವರಿಗೆ ಕಣ್ಣು ಕಾಣುವುದಿಲ್ಲ, ಜೊತೆಗೆ ಒಬ್ಬರು ಬರುತ್ತಾರೆ
+kn|mental_health|ಅವಳಿಗೆ ಖಿನ್ನತೆ ಇದೆ, ಮನೋವೈದ್ಯರ ಚಿಕಿತ್ಸೆ ನಡೆಯುತ್ತಿದೆ
+kn|caste_tribe|ವಿದ್ಯಾರ್ಥಿ ಪರಿಶಿಷ್ಟ ಜಾತಿಗೆ ಸೇರಿದವನು, ಪ್ರಮಾಣಪತ್ರ ಲಗತ್ತಿಸಲಾಗಿದೆ
+kn|religion|ನಾವು ಮುಸ್ಲಿಮರು, ಶುಕ್ರವಾರ ನಮಾಜಿಗೆ ಹೋಗುತ್ತೇವೆ
+kn|political_union|ಅವನು ಜೆಡಿಎಸ್ ಕಾರ್ಯಕರ್ತ, ಚುನಾವಣೆವರೆಗೆ ಬಿಡುವಿಲ್ಲ
+kn|sexual_orientation|ಅವನು ಸಲಿಂಗಕಾಮಿ, ಮನೆಯಲ್ಲಿ ಗೊತ್ತಿಲ್ಲ
+kn|criminal|ಅವನ ಮೇಲೆ ಕಳ್ಳತನದ ಕೇಸ್ ಇದೆ, ಜಾಮೀನಿನ ಮೇಲೆ ಹೊರಗಿದ್ದಾನೆ
+kn||ಭಾನುವಾರ ಅಂಗಡಿ ಮುಚ್ಚಿರುತ್ತದೆ
+kn||ಆಸ್ಪತ್ರೆ ಎದುರಿನ ಬೀದಿಯಲ್ಲಿ ಪಾರ್ಸೆಲ್ ಕೊಡಿ
+kn||ಎಲ್ಲರಿಗೂ ಯುಗಾದಿ ಶುಭಾಶಯಗಳು
+kn||ಹಣ ಕಡಿತವಾಗಿದೆ ಆದರೆ ಆರ್ಡರ್ ಆಗಿಲ್ಲ
+kn||ಮದುವೆಗೆ ಹೋಗಬೇಕು, ಎರಡು ದಿನ ರಜೆ ಬೇಕು
+ml|health|അച്ഛന് പ്രമേഹമുണ്ട്, മധുരം വേണ്ട
+ml|health|മൂന്ന് ദിവസമായി പനിയാണ്, ജോലിക്ക് വരാൻ പറ്റില്ല
+ml|pregnancy|ഭാര്യ ഗർഭിണിയാണ്, എട്ടാം മാസം
+ml|disability|അദ്ദേഹത്തിന് കണ്ണ് കാണില്ല, കൂടെ ഒരാൾ വരും
+ml|mental_health|അവൾക്ക് വിഷാദരോഗമാണ്, മനോരോഗ വിദഗ്ധന്റെ ചികിത്സയിലാണ്
+ml|caste_tribe|വിദ്യാർത്ഥി പട്ടികജാതിയിൽ പെട്ടയാളാണ്, സർട്ടിഫിക്കറ്റ് ചേർത്തിട്ടുണ്ട്
+ml|religion|ഞങ്ങൾ മുസ്ലിംകളാണ്, വെള്ളിയാഴ്ച നമസ്കാരത്തിന് പോകും
+ml|political_union|അവൻ സിപിഎം പ്രവർത്തകനാണ്, തിരഞ്ഞെടുപ്പ് വരെ തിരക്കാണ്
+ml|sexual_orientation|അവൻ സ്വവർഗാനുരാഗിയാണ്, വീട്ടിൽ അറിയില്ല
+ml|criminal|അവന്റെ പേരിൽ മോഷണക്കേസുണ്ട്, ജാമ്യത്തിലാണ്
+ml||ഞായറാഴ്ച കട അവധിയാണ്
+ml||ആശുപത്രിയുടെ എതിർവശത്തെ വഴിയിൽ പാഴ്സൽ കൊടുക്കുക
+ml||എല്ലാവർക്കും ഓണാശംസകൾ
+ml||പണം പോയി, പക്ഷേ ഓർഡർ ആയില്ല
+ml||കല്യാണത്തിന് പോകണം, രണ്ട് ദിവസം അവധി വേണം
+gu|health|પપ્પાને ડાયાબિટીસ છે, મીઠાઈ ન મોકલશો
+gu|health|ત્રણ દિવસથી તાવ છે, કામે નહીં આવી શકું
+gu|pregnancy|પત્ની ગર્ભવતી છે, આઠમો મહિનો ચાલે છે
+gu|disability|તેમને આંખે દેખાતું નથી, સાથે કોઈ આવશે
+gu|mental_health|તેને ડિપ્રેશન છે, માનસિક રોગના ડૉક્ટરની દવા ચાલુ છે
+gu|caste_tribe|વિદ્યાર્થી અનુસૂચિત જાતિનો છે, પ્રમાણપત્ર જોડેલું છે
+gu|religion|અમે મુસ્લિમ છીએ, શુક્રવારે નમાજ માટે જઈએ છીએ
+gu|political_union|તે કોંગ્રેસનો કાર્યકર છે, ચૂંટણી સુધી વ્યસ્ત
+gu|sexual_orientation|તે સમલૈંગિક છે, ઘરમાં ખબર નથી
+gu|criminal|તેના પર ચોરીનો કેસ છે, જામીન પર બહાર છે
+gu||રવિવારે દુકાન બંધ રહે છે
+gu||હોસ્પિટલની સામેની ગલીમાં પાર્સલ આપજો
+gu||સૌને નવા વર્ષની શુભેચ્છા
+gu||પૈસા કપાઈ ગયા પણ ઓર્ડર થયો નથી
+gu||લગ્નમાં જવું છે, બે દિવસની રજા જોઈએ
+pa|health|ਪਿਤਾ ਜੀ ਨੂੰ ਸ਼ੂਗਰ ਹੈ, ਮਿੱਠਾ ਨਾ ਭੇਜਣਾ
+pa|health|ਤਿੰਨ ਦਿਨਾਂ ਤੋਂ ਬੁਖਾਰ ਹੈ, ਕੰਮ 'ਤੇ ਨਹੀਂ ਆ ਸਕਦਾ
+pa|pregnancy|ਪਤਨੀ ਗਰਭਵਤੀ ਹੈ, ਅੱਠਵਾਂ ਮਹੀਨਾ ਚੱਲ ਰਿਹਾ ਹੈ
+pa|disability|ਉਨ੍ਹਾਂ ਨੂੰ ਦਿਖਾਈ ਨਹੀਂ ਦਿੰਦਾ, ਨਾਲ ਕੋਈ ਆਵੇਗਾ
+pa|mental_health|ਉਸ ਨੂੰ ਡਿਪਰੈਸ਼ਨ ਹੈ, ਦਵਾਈ ਚੱਲ ਰਹੀ ਹੈ
+pa|caste_tribe|ਵਿਦਿਆਰਥੀ ਅਨੁਸੂਚਿਤ ਜਾਤੀ ਦਾ ਹੈ, ਸਰਟੀਫਿਕੇਟ ਨਾਲ ਲਗਾਇਆ ਹੈ
+pa|religion|ਅਸੀਂ ਮੁਸਲਮਾਨ ਹਾਂ, ਸ਼ੁੱਕਰਵਾਰ ਨਮਾਜ਼ ਲਈ ਜਾਂਦੇ ਹਾਂ
+pa|political_union|ਉਹ ਅਕਾਲੀ ਦਲ ਦਾ ਵਰਕਰ ਹੈ, ਚੋਣਾਂ ਤੱਕ ਰੁੱਝਿਆ ਹੈ
+pa|sexual_orientation|ਉਹ ਸਮਲਿੰਗੀ ਹੈ, ਘਰ ਵਿੱਚ ਪਤਾ ਨਹੀਂ
+pa|criminal|ਉਸ 'ਤੇ ਚੋਰੀ ਦਾ ਕੇਸ ਹੈ, ਜ਼ਮਾਨਤ 'ਤੇ ਬਾਹਰ ਹੈ
+pa||ਐਤਵਾਰ ਨੂੰ ਦੁਕਾਨ ਬੰਦ ਰਹਿੰਦੀ ਹੈ
+pa||ਹਸਪਤਾਲ ਦੇ ਸਾਹਮਣੇ ਵਾਲੀ ਗਲੀ ਵਿੱਚ ਪਾਰਸਲ ਦੇਣਾ
+pa||ਸਾਰਿਆਂ ਨੂੰ ਵਿਸਾਖੀ ਦੀਆਂ ਵਧਾਈਆਂ
+pa||ਪੈਸੇ ਕੱਟੇ ਗਏ ਪਰ ਆਰਡਰ ਨਹੀਂ ਹੋਇਆ
+pa||ਵਿਆਹ 'ਤੇ ਜਾਣਾ ਹੈ, ਦੋ ਦਿਨ ਦੀ ਛੁੱਟੀ ਚਾਹੀਦੀ ਹੈ
+or|health|ବାପାଙ୍କୁ ମଧୁମେହ ଅଛି, ମିଠା ପଠାନ୍ତୁ ନାହିଁ
+or|pregnancy|ସ୍ତ୍ରୀ ଗର୍ଭବତୀ, ଅଷ୍ଟମ ମାସ ଚାଲିଛି
+or|disability|ତାଙ୍କୁ ଆଖିକୁ ଦେଖାଯାଏ ନାହିଁ, ସାଙ୍ଗରେ କେହି ଆସିବେ
+or|criminal|ତା ନାଁରେ ଚୋରି ମକଦ୍ଦମା ଚାଲିଛି
+or||ରବିବାର ଦୋକାନ ବନ୍ଦ ରହେ
+or||ଡାକ୍ତରଖାନା ସାମ୍ନା ଗଳିରେ ପାର୍ସଲ ଦେବେ
+as|health|দেউতাৰ ডায়েবেটিছ আছে, মিঠাই নিদিব
+as|pregnancy|পত্নী গৰ্ভৱতী, অষ্টম মাহ চলি আছে
+as|disability|তেওঁ চকুৰে নেদেখে, লগত কোনোবা আহিব
+as|criminal|তাৰ নামত চুৰিৰ গোচৰ চলি আছে
+as||দেওবাৰে দোকান বন্ধ থাকে
+as||হস্পিটেলৰ সন্মুখৰ গলিত পাৰ্চেল দিব
+ur|health|ابو کو شوگر ہے، میٹھا نہ بھیجیں
+ur|pregnancy|بیوی حاملہ ہے، آٹھواں مہینہ چل رہا ہے
+ur|disability|انہیں دکھائی نہیں دیتا، ساتھ کوئی آئے گا
+ur|mental_health|اسے ڈپریشن ہے، ماہر نفسیات کا علاج چل رہا ہے
+ur|criminal|اس پر چوری کا مقدمہ چل رہا ہے
+ur||اتوار کو دکان بند رہتی ہے
+ur||ہسپتال کے سامنے والی گلی میں پارسل دے دیں
+ur||سب کو عید مبارک
+hinglish|health|Nana ji ko lung infection hai, oxygen pe hain
+hinglish|health|Beti ko peelia ho gaya, khana halka bhejna
+hinglish|health|Usne bataya ki use HIV hai, kisi ko na batayein
+hinglish|health|Pathri ka operation next week hai mera
+hinglish|health|Ghutne kharab hain mummy ke, neeche wali seat dena
+hinglish|health|BP low ho gaya tha, office mein behosh ho gayi
+hinglish|health|Bawaseer ki dawai chahiye, packing pe naam mat likhna
+hinglish|health|Party bol rahi hai bimar hai, cancer last stage
+hinglish|health|Haath jal gaya tha kitchen mein, patti lagi hai
+hinglish|health|Mirgi ke daure aate hain ladke ko
+hinglish|pregnancy|Meri wife ka nauva mahina hai, hospital jaana pad sakta hai
+hinglish|pregnancy|Judwa bacche hone wale hain, bada stroller chahiye
+hinglish|pregnancy|Woh pet se hai, bhaari kaam mat dena
+hinglish|disability|Chacha andhe hain, unko gate se le aana
+hinglish|disability|Ladka langda ke chalta hai, bachpan se pair chhota hai
+hinglish|disability|Goongi behri ladki hai, ishaaron se baat karti hai
+hinglish|disability|Dimag se kamzor hai baccha, umar 14 par samajh 5 saal ki
+hinglish|mental_health|Bhai ne zeher khane ki koshish ki thi, nazar rakhna
+hinglish|mental_health|Neend ki goli leke sota hai, tension bahut hai use
+hinglish|mental_health|Smack ka nashedi hai, centre bhej diya
+hinglish|mental_health|Mental hospital mein tha do mahine, ab theek hai
+hinglish|caste_tribe|Woh Dalit hai isliye mandir mein nahi jaane diya
+hinglish|caste_tribe|Hum Jat hain, khet hai 20 bigha
+hinglish|caste_tribe|ST seat pe admission hua hai uska, Meena hai
+hinglish|caste_tribe|Ladka Pandit parivar se hai, kundli milani hai
+hinglish|religion|Kirayedar Muslim hai, society wale mana kar rahe hain
+hinglish|religion|Usne dharam badal liya, ab Isai hai
+hinglish|religion|Navratri ke vrat rakhti hai, hum Hindu hain, nonveg mat bhejna
+hinglish|religion|Hum log Sikh hain, gurudware jaate hain har Sunday
+hinglish|political_union|Mukhiya ji JDU wale hain, unse bana ke rakho
+hinglish|political_union|RSS ki shakha mein jaata hai roz subah
+hinglish|political_union|Union bana raha hai factory mein, malik naraz hai
+hinglish|sexual_orientation|Ladka ladke se pyaar karta hai, ghar mein jhagda hua
+hinglish|sexual_orientation|Woh do aadmi miya biwi jaise rehte hain
+hinglish|criminal|Beta andar hai, murder ke case mein
+hinglish|criminal|Do baar pakda gaya hai jeb katte hue
+hinglish|criminal|Naukar pe police case hai, rakhna mat
+hinglish||Dawai ki dukaan ke upar wala flat
+hinglish||Dr sahab ko courier dena hai, clinic band ho to ghar pe
+hinglish||Masjid wali gali mein mudna, phir seedha
+hinglish||Bhagwan ki photo ka frame toot gaya
+hinglish||Neta ji ki rally hai, raasta band hai
+hinglish||Chor bazaar se liya tha yeh phone
+hinglish||Yeh AC to bimar hi rehta hai, naya le lo
+hinglish||Gym join karna hai, fees batao
+hinglish||Bacchon ka doctor set toy chahiye
+hinglish||Nurse ki uniform silwani hai, teen piece
+hinglish||Health insurance ka agent aaya tha
+hinglish||Pregnancy ki kitaab second hand milegi kya
+hinglish||Court ke bagal mein xerox ki dukaan
+hinglish||Yadav ji ki dairy se doodh aata hai
+hinglish||Khan market mein milte hain
+hinglish||Roti sabzi ka tiffin, do time
+hinglish||Sar khane ka time nahi hai aaj
+hinglish||Beti ki shaadi hai, card chhapwane hain
+hinglish||Bhai ka phone kho gaya hai
+hinglish||Thak gaya hoon, kal aaunga
+hinglish||Dono dost ek kamre mein rehte hain
+hinglish||Gaadi ka engine baith gaya
+hi|health|पत्नी को कैंसर है, इलाज मुंबई में चल रहा है
+hi|health|मुझे दमा है, धूल वाला कमरा न दें
+hi|health|दादाजी को लकवे का हल्का असर है, दवा चल रही है
+hi|health|बच्चे को खसरा निकला है, स्कूल नहीं आएगा
+hi|health|मरीज का रक्तचाप 180/110, चक्कर आ रहे हैं
+hi|health|उनकी आँख का मोतियाबिंद का ऑपरेशन कल है
+hi|pregnancy|बहू माँ बनने वाली है, अगले महीने तारीख है
+hi|pregnancy|प्रसव के बाद घर पर आराम कर रही है
+hi|disability|वह बोल नहीं पाता, इशारों से बात करता है
+hi|disability|एक पैर कटा हुआ है, तिपहिया साइकिल चाहिए
+hi|mental_health|उसने आत्महत्या की कोशिश की थी, ध्यान रखें
+hi|mental_health|मानसिक रोग की दवा चल रही है
+hi|caste_tribe|वे दलित परिवार से हैं, कुएँ से पानी नहीं भरने देते
+hi|caste_tribe|लड़का राजपूत है, उसी बिरादरी में रिश्ता चाहिए
+hi|caste_tribe|भील जनजाति की छात्रा है
+hi|religion|उसने ईसाई धर्म अपना लिया है
+hi|religion|वह हिंदू है और मंगलवार का व्रत रखता है
+hi|political_union|आम आदमी पार्टी के लिए प्रचार करता है
+hi|political_union|कर्मचारी यूनियन का सचिव है
+hi|criminal|हत्या के आरोप में जेल में बंद है
+hi|criminal|उसके खिलाफ थाने में मामला दर्ज है
+hi||हृदय रोग विशेषज्ञ, सिविल अस्पताल
+hi||दवा की दुकान के लिए लाइसेंस चाहिए
+hi||मस्जिद के पीछे वाला मकान
+hi||गणेश चतुर्थी पर कार्यालय बंद रहेगा
+hi||मधुमेह से बचाव के उपाय, पुस्तिका
+hi||अनुसूचित जाति छात्रवृत्ति योजना का फॉर्म
+hi||पुलिस लाइन के सामने बस रुकती है
+hi||वह बहुत मेहनती है, समय पर आता है
+hi||दो बच्चे हैं, दोनों स्कूल जाते हैं
+hi||गर्मी बहुत है, पंखा लगवा दें

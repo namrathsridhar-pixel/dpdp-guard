@@ -28,7 +28,7 @@ class ModelError(Exception):
 
 @lru_cache(maxsize=1)
 def catalogue() -> dict:
-    """{name: {"for", "title", "repo", "revision", "licence", "base", "files": [{"path", "sha256", "size"}]}}"""
+    """{name: {"for" (one purpose or several), "title", "repo", "revision", "licence", "base", "files": [{"path", "sha256", "size"}]}}"""
     return yaml.safe_load(Path(__file__).with_name("models.yaml").read_text(encoding="utf-8"))["models"]
 
 
@@ -72,7 +72,11 @@ def installed(purpose: str) -> str | None:
     """The installed model for a purpose (values, names, notices, facts), or None. DPDP_MODELS_OFF=1 switches all off."""
     if os.environ.get("DPDP_MODELS_OFF") == "1":
         return None
-    return next((n for n, m in catalogue().items() if m["for"] == purpose and not problem(n)), None)
+    return next((n for n, m in catalogue().items() if purpose in _purposes(m) and not problem(n)), None)
+
+
+def _purposes(m: dict) -> list[str]:
+    return [m["for"]] if isinstance(m["for"], str) else m["for"]
 
 
 def install(name: str, say=print, opener=urllib.request.urlopen) -> Path:

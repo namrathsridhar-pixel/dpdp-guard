@@ -28,7 +28,7 @@ import socket
 import time
 from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
-from .. import datatypes, rulepack, whyfailed
+from .. import datatypes, model_hints, rulepack, whyfailed
 from . import website_rules
 from .repo import split_ident
 
@@ -1994,6 +1994,7 @@ def build_result(obs: dict, browser_version: str = "") -> dict:
     obs = _safe_observations(obs)
     state, why = run_state(obs)
     result = website_rules.evaluate(obs)
+    model_said = model_hints.notice(result, obs)  # an optional open model: a pointer beside a result, never a result
     signals, skipped = website_rules.to_engine(result, obs) if state != "Failed" else ([], set(website_rules.WEB_RULES))
     sc = obs["scope"]
     notice = next((n for n in obs.get("notice_docs", []) if n["kind"] == "linked" and n.get("inspected")), None)
@@ -2011,6 +2012,7 @@ def build_result(obs: dict, browser_version: str = "") -> dict:
         "observations": persistable(obs),
         **result,
         "inspected_paths": sorted({p["path"] for p in obs.get("pages", []) if p.get("ok")}),
+        **({"model": model_said} if model_said else {}),
     }
     inventory = {  # kept for existing screens and integrations
         "final_url": (obs.get("start") or {}).get("url"),

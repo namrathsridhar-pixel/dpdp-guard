@@ -22,6 +22,7 @@ def _printable_stdout():
 def _models(do: str, names: list[str]) -> int:
     """dpdp-guard models list | install | check | remove [name ...]. Returns the exit code."""
     from . import local_models as lm
+    from . import model_reader
 
     known, bad = lm.catalogue(), False
     if unknown := [n for n in names if n not in known]:
@@ -39,10 +40,14 @@ def _models(do: str, names: list[str]) -> int:
             print(f"{name}: {'removed' if lm.remove(name) else 'was not installed'}")
         else:
             why = lm.problem(name, thorough=do == "check")
-            bad |= do == "check" and bool(why)
-            print(f"{name} ({size}, {m['licence']}): {why or 'installed'}. {m.get('title', '')}")
+            works, says = model_reader.trial(name) if do == "check" and not why else (True, m.get("title", ""))
+            bad |= do == "check" and bool(why) or not works
+            print(f"{name} ({size}, {m['licence']}): {why or 'installed'}. {says}")
     if not known:
         print("No model is offered in this version.")
+    if do != "remove" and (missing := model_reader.packages_missing()) and not all(map(lm.problem, known)):
+        print(f"Not used yet: this Python has no {' and no '.join(missing)}. Install what is missing with:")
+        print('pip install "onnxruntime>=1.20" "tokenizers>=0.21,<1"')
     return int(bad)
 
 

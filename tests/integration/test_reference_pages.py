@@ -58,6 +58,11 @@ def test_reference_pages_render_for_every_role(env, monkeypatch):
 
         visible = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
         assert "100%" not in visible and "100.0%" not in visible  # counts with a bound, never a perfect-score claim
+        assert (
+            "An open model on the computer that runs DPDP Guard can add suggestions, if the owner installs it"
+            in visible
+        )
+        assert "It never decides a result, and what it reads never leaves that computer" in visible
         html = c.get("/glossary").text
         assert "Needs decision" in html and "Likely" in html
 

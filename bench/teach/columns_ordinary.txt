@@ -1,0 +1,234 @@
+Sholay|Mughal-e-Azam|Dangal|Lagaan|Swades|Taare Zameen Par|Black Friday|The Dark Knight|Forrest Gump|Baahubali
+Guide|Anand|Umrao Jaan|Paa|Kaala|Raazi|Padmaavat|Chandni|Rani Rupmati|Veer
+शोले|आनंद|गाइड|मदर इंडिया|लगान|चाँदनी
+Wings of Fire|The Guide|Malgudi Days|Train to Pakistan|War and Peace|Hamlet|Jane Eyre|David Copperfield|Gitanjali|Oliver Twist
+गोदान|रश्मिरथी|मधुशाला|निर्मला|कामायनी
+Bhairav|Yaman|Bageshree|Malkauns|Todi|Hamsadhwani|Mohanam|Lalit|Kedar|Durga|Jaijaiwanti
+Vande Mataram|Raghupati Raghav|Lag Ja Gale|Kal Ho Naa Ho|Shape of You|Bohemian Rhapsody|Tum Hi Ho
+Tabla|Sitar|Veena|Mridangam|Flute|Harmonium|Sarod|Shehnai|Violin|Guitar
+Ganga|Yamuna|Kaveri|Godavari|Krishna|Narmada|Brahmaputra|Tapi|Sutlej|Mahanadi|Saraswati
+गंगा|यमुना|नर्मदा|गोदावरी|कृष्णा
+Everest|Kanchenjunga|Nanda Devi|Nilgiri|Anamudi|Doddabetta|Kailash|Trishul|Mont Blanc
+Neem|Banyan|Peepal|Mango|Teak|Sandalwood|Gulmohar|Ashoka|Eucalyptus|Bamboo
+Rose|Jasmine|Marigold|Lotus|Hibiscus|Champa|Lily|Sunflower|Daisy|Tulsi|Chameli|Rajnigandha
+Mangifera indica|Azadirachta indica|Ficus benghalensis|Ocimum sanctum|Zea mays|Solanum tuberosum|Bos indicus|Panthera leo
+Tiger|Elephant|Peacock|Leopard|Sloth bear|Nilgai|Blackbuck|Cobra|Crocodile|Langur
+Sparrow|Kingfisher|Parrot|Eagle|Hornbill|Myna|Bulbul|Koel|Robin|Falcon
+Gir|Sahiwal|Murrah|Jersey|Holstein|Ongole|Labrador|Pug|Beagle|Pomeranian|Doberman|Jamunapari
+Diamond|Ruby|Emerald|Pearl|Opal|Topaz|Coral|Amber|Jade|Sapphire|Garnet|Turquoise
+हीरा|पन्ना|मोती|नीलम|पुखराज|मूंगा
+Amphan|Fani|Tauktae|Nisarga|Hudhud|Phailin|Gulab|Nilofar|Mocha|Sandy|Katrina|Titli
+Arial|Verdana|Times New Roman|Georgia|Calibri|Courier New|Helvetica|Lora|Roboto|Garamond|Nirmala UI
+Suvarna|Kirti|Navrang|Usha Deep|Zenora|Brightway|Shakti|Annapurna|Lotus Gold|Himkiran|Rajmudra|Kohinoor Select|Johnsons Best
+Hatchback|Sedan|SUV|Scooter|Moped|Motorcycle|Pickup van|Tempo|Mini bus|Tractor|Auto rickshaw
+Howrah Junction|New Delhi|Itarsi|Vijayawada Jn|Mughalsarai|Nagpur|Surat|Kanpur Central|Bhusaval|Guntakal|Erode Jn|Madgaon
+Mumbai|Delhi|Bengaluru|Chennai|Kolkata|Hyderabad|Pune|Jaipur|Lucknow|Indore|Kochi|Patna
+दिल्ली|मुंबई|जयपुर|लखनऊ|भोपाल|वाराणसी|नागपुर|पटना
+কলকাতা|হাওড়া|দুর্গাপুর|শিলিগুড়ি|আসানসোল|মালদা
+சென்னை|மதுரை|கோயம்புத்தூர்|திருச்சி|சேலம்|தஞ்சாவூர்
+హైదరాబాద్|విజయవాడ|విశాఖపట్నం|తిరుపతి|వరంగల్|గుంటూరు
+ಬೆಂಗಳೂರು|ಮೈಸೂರು|ಹುಬ್ಬಳ್ಳಿ|ಮಂಗಳೂರು|ಬೆಳಗಾವಿ|ತುಮಕೂರು
+കൊച്ചി|തിരുവനന്തപുരം|കോഴിക്കോട്|തൃശ്ശൂർ|കണ്ണൂർ|പാലക്കാട്
+અમદાવાદ|સુરત|રાજકોટ|વડોદરા|ભાવનગર|જામનગર
+ਲੁਧਿਆਣਾ|ਅੰਮ੍ਰਿਤਸਰ|ਜਲੰਧਰ|ਪਟਿਆਲਾ|ਬਠਿੰਡਾ
+ଭୁବନେଶ୍ୱର|କଟକ|ପୁରୀ|ସମ୍ବଲପୁର|ରାଉରକେଲା
+دہلی|لکھنؤ|حیدرآباد|علی گڑھ|آگرہ|بھوپال
+গুৱাহাটী|যোৰহাট|ডিব্ৰুগড়|তেজপুৰ|শিৱসাগৰ|নগাঁও
+ꯏꯝꯐꯥꯜ|ꯊꯧꯕꯥꯜ|ꯕꯤꯁ꯭ꯅꯨꯄꯨꯔ|ꯃꯣꯏꯔꯥꯡ
+Rampur|Shivpuri|Lakshmipur|Kalyanpur|Gopalpur|Sitapur|Hanumangarh|Krishnanagar|Rajgarh|Devgarh
+Maharashtra|Karnataka|Tamil Nadu|Kerala|Gujarat|Punjab|Bihar|Odisha|Assam|Goa|West Bengal|Telangana
+MH|KA|TN|DL|UP|GJ|RJ|WB|AP|KL
+India|Nepal|Sri Lanka|Bhutan|Germany|Japan|Brazil|Kenya|France|Canada|Jordan|Georgia
+IN|US|GB|DE|FR|AE|SG|JP
+MG Road|Park Street|Station Road|Temple Road|Linking Road|Anna Salai|Residency Road|Brigade Road|Ring Road|Lake Road|Ashok Marg
+Nalanda Motors Ltd|Kaveri Retail|Mehra & Toprani Engineers|Sunrise Textiles Pvt Ltd|Vertex Pharma Works|Om Shanti Traders|Himgiri Steel Works|Blue Kite Logistics LLP
+Sharma Sweets|Gupta Medical Store|Raju Tea Stall|Laxmi Tailors|Khan Electronics|Patel Hardware|Balaji Provision Store|New Royal Bakery|Ganesh Kirana
+शर्मा स्वीट्स|गुप्ता मेडिकल|राजू टी स्टॉल|लक्ष्मी वस्त्रालय|बालाजी किराना|श्री गणेश ट्रेडर्स
+Ramesh & Sons|Mehta Brothers|Agarwal Packers|Joshi Engineering Works|D'Souza Caterers|Kapoor Constructions|Iyer & Co
+Gramin Bank|District Co-operative Bank|Mahila Nagrik Bank|Navjeevan Sahakari Bank|First Valley Bank|People's Urban Bank|Small Finance Bank
+St. Agnes School|Kendriya Vidyalaya|Green Valley Public School|Zilla Parishad High School|St. Paul's College|Navodaya Vidyalaya|Government Girls College
+City Hospital|Arogya Clinic|Sanjeevani Nursing Home|Primary Health Centre|District Hospital|Lifeline Diagnostics|Dr. Mehta's Eye Clinic
+Cardiology|Radiology|Orthopaedics|ICU|Paediatrics|Emergency|General Medicine|ENT|Maternity ward|Oncology
+Kaveri Warriors|Hill City United|Desert Riders|Blue Tigers|River Town FC|Eastern Stars|Coastal Kings
+Rajdhani Express|Shatabdi Express|Garib Rath|Vande Bharat|Duronto Express|Deccan Queen|Sabarmati Express|Kamayani Express
+AI-302|6E 2134|UK 945|SG 8152|I5 1712|QP 1101
+Kashi Vishwanath|Meenakshi Temple|Golden Temple|Jama Masjid|Somnath|Tirupati Balaji|St. Thomas Church|Siddhivinayak|Haji Ali Dargah
+Diwali|Holi|Eid-ul-Fitr|Onam|Pongal|Christmas|Durga Puja|Guru Nanak Jayanti|Makar Sankranti|Mahavir Jayanti|Buddha Purnima|Janmashtami
+दिवाली|होली|ईद|दशहरा|मकर संक्रांति|क्रिसमस|गुरु पर्व
+দুর্গাপূজা|কালীপূজা|পয়লা বৈশাখ|ঈদ|সরস্বতী পূজা
+பொங்கல்|தீபாவளி|ஆயுத பூஜை|கிறிஸ்துமஸ்|ரம்ஜான்
+Bharat Ratna|Padma Shri|Arjuna Award|Khel Ratna|Nobel Prize|Jnanpith Award|National Film Award|Best Teacher Award
+Newton's law|Raman effect|Pythagoras theorem|Ohm's law|Avogadro number|Fermat's theorem|Doppler effect|Bernoulli's principle
+January|February|March|April|May|June|July|August|September|October
+Mon|Tue|Wed|Thu|Fri|Sat|Sun
+जनवरी|फरवरी|मार्च|अप्रैल|मई|जून
+सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार
+Red|Blue|Green|Black|White|Maroon|Navy|Beige|Olive|Saffron|Pink|Violet
+लाल|नीला|हरा|पीला|काला|सफेद|गुलाबी|नारंगी
+لال|نیلا|ہرا|کالا|سفید|پیلا|گلابی
+சிவப்பு|நீலம்|பச்சை|மஞ்சள்|கருப்பு|வெள்ளை
+Masala Dosa|Idli Sambar|Paneer Butter Masala|Chole Bhature|Veg Biryani|Pav Bhaji|Fish Curry|Misal Pav|Butter Naan
+Rasgulla|Gulab Jamun|Kaju Katli|Mysore Pak|Jalebi|Ladoo|Sandesh|Barfi|Soan Papdi
+इडली|डोसा|पनीर टिक्का|दाल मखनी|समोसा|पोहा|बिरयानी
+পোলাও|মাছের ঝোল|রসগোল্লা|লুচি|আলুর দম|সন্দেশ
+ખમણ|ઢોકળા|થેપલા|ફાફડા|જલેબી|ઊંધિયું
+Potato|Onion|Tomato|Brinjal|Okra|Cauliflower|Spinach|Carrot|Bitter gourd|Drumstick
+आलू|प्याज|टमाटर|बैंगन|भिंडी|गोभी|पालक|गाजर
+వంకాయ|బెండకాయ|టమాట|ఉల్లిపాయ|బంగాళాదుంప|కాకరకాయ
+തക്കാളി|വെണ്ട|വഴുതന|ഉള്ളി|മത്തങ്ങ|പയർ
+Wheat|Rice|Cotton|Sugarcane|Soybean|Maize|Groundnut|Mustard|Bajra|Jowar|Gram
+ਕਣਕ|ਝੋਨਾ|ਕਪਾਹ|ਮੱਕੀ|ਸਰ੍ਹੋਂ|ਗੰਨਾ
+Turmeric|Cumin|Coriander|Black pepper|Cardamom|Cloves|Red chilli|Fenugreek
+Rice 5 kg|Sugar 1 kg|Sunflower Oil 1 L|Toor Dal 500 g|Tea 250 g|Atta 10 kg|Detergent 2 kg
+चावल|आटा|दाल|चीनी|नमक|सरसों का तेल|चाय पत्ती|साबुन
+Paracetamol 500 mg|Metformin 500|Azithromycin 250 mg|Cetirizine 10 mg|Amoxicillin capsule|Pantoprazole 40|Insulin glargine
+Feverol|Dolomax 650|Painrid|Digesta|Reliefgel|Skinsafe|Allerstop|Calciplus|Vitaday
+Sodium chloride|Sulphuric acid|Ethanol|Acetone|Ammonia|Calcium carbonate|Benzene
+NaCl|H2SO4|CO2|CaCO3|NH3|KMnO4|C2H5OH
+Copper|Steel|Aluminium|Brass|Zinc|Titanium|Cement|Plywood|PVC pipe|Glass wool
+Pending|Approved|Rejected|In progress|Completed|Cancelled|On hold|Closed
+ACTIVE|INACTIVE|SUSPENDED|EXPIRED|DRAFT|NEW
+Low|Medium|High|Critical|Urgent
+P1|P2|P3|P4
+Yes|No
+Y|N
+true|false
+0|1
+A|B|C|D|E|F
+A+|A|A-|B+|B|C|D|F
+S|M|L|XL|XXL
+Pass|Fail|Absent|Compartment|First division
+PAID|UNPAID|PARTIAL|REFUNDED|OVERDUE
+लंबित|स्वीकृत|अस्वीकृत|पूर्ण|जारी
+Finance|Human Resources|Marketing|Production|Purchase|IT Support|Quality|Administration|Sales|Legal
+Mathematics|Physics|History|Geography|Computer Science|English|Chemistry|Economics|Drawing|Biology
+Spoken English|Tally with GST|Web Design|Yoga Teacher Training|Data Science Basics|Beautician Course|Two-wheeler Repair
+Hindi|Tamil|Bengali|Telugu|Marathi|Urdu|Gujarati|English|Kannada|Assamese|Santali
+en|hi|ta|te|bn|mr|en-US|fr-FR
+PM Kisan|Ayushman Bharat|MGNREGA|Ujjwala Yojana|Jan Dhan Yojana|Awas Yojana|Atal Pension Yojana|Swachh Bharat Mission
+Term Life Secure|Family Health Cover|Jeevan Suraksha|Shiksha Bachat|Child Education Plan|Motor Comprehensive|Money Back 20
+Chrome 118|Firefox 120|Safari 17|Edge 119|Android 14|Windows 11|Ubuntu 22.04
+react@18.2.0|numpy==1.26.4|express@4.18|django 5.0|lodash@4.17.21
+app-server-01|db-replica-3|mail.internal|cache02.prod|web-node-7
+/var/log/app.log|C:\Windows\temp|/etc/nginx/nginx.conf|uploads/2024/05/img_01.png
+application/pdf|image/png|text/html|video/mp4|application/json
+kg|litre|metre|box|packet|dozen|piece|bag
+INR|USD|EUR|GBP|AED|JPY
+12 kg|3.5 kg|250 g|1.2 tonne|750 g
+10 x 20 x 5 cm|3 ft x 2 ft|120 x 60 mm
+2h 10m|45 min|3 days|1h 05m|90 sec
+5%|12%|18%|28%|0%
+₹ 1,250.00|₹ 99|₹ 14,999|Rs. 450|Rs 2,300
+120.50|89.00|1450.75|3000.00|45.25
+37.2|21.5|-4.0|18.9|30.1
+2 acre|1.5 hectare|1200 sq ft|3 guntha|40 cents
+Ganga Block|Conference Room 2|Ashoka Hall|Main Lobby|Board Room|Meera Auditorium|Library|Vivek Hall
+Rack 12-B|Shelf A3|Zone 4 Bay 7|Bin C-14|Aisle 9
+Borewell|Canal|Tank|Drip|Sprinkler|Rainfed
+Goods received in good condition|Box was damaged and replaced|Delivery delayed because of rain|Gate closed, will try tomorrow|Left at the security desk
+Asked about the price of a new model|Wants a refund for a broken item|Complaint about late delivery|Question about the warranty|Call dropped, will call again
+Parcel de diya, sab theek hai|Gate band tha kal aayenge|Customer ne order cancel kiya|Payment online ho gaya|Address nahi mila
+सामान समय पर पहुँचा|डिब्बा टूटा हुआ मिला|कल दोबारा डिलीवरी होगी|भुगतान ऑनलाइन हो गया
+Soft cotton shirt with full sleeves|Waterproof bag with three pockets|Stainless steel bottle, keeps water cold for 12 hours|Wooden study table with drawer
+How do I reset my password?|What is the return period?|Do you deliver on Sundays?|How can I track my order?
+Connection timed out after 30 s|NullPointerException at line 42|Disk full|Permission denied|Invalid token
+2024-05-01 10:22:31 INFO job started|2024-05-01 10:22:40 WARN retry 2|2024-05-01 10:23:02 ERROR timeout
+Payment is due within 30 days of the invoice|The supplier shall deliver the goods in good condition|Either party may end this agreement with one month's notice
+Drink enough water in summer|Wash your hands before you eat|Sleep for eight hours|Eat fruit and vegetables every day|Regular walks keep the heart healthy
+SELECT * FROM orders WHERE status = 1|UPDATE stock SET qty = 0|DELETE FROM temp
+{"theme":"dark","lang":"en"}|{"theme":"light","lang":"hi"}|{"items":3,"page":2}
+ORD-10023|INV/2024/0017|TKT-998|SKU-RED-10|PRT-7781
+9f8a7b6c|a1b2c3d4|00ffcc12|7e6d5c4b
+550e8400-e29b-41d4-a716-446655440000|123e4567-e89b-12d3-a456-426614174000
+1.2.3|2.0.0|10.4.1|3.11.9
+#ff0000|#00aa33|#123456|#fafafa
+10|25|3|47|120|8
+100234|100235|100236|100241
+9876501234|9812345670|9900112233|7012345678
+2023-04-12|2024-11-30|2022-07-01|2025-01-15
+12/03/2024|28/11/2023|01/07/2025
+10:30|14:45|09:05|23:59
+https://example.org/item/1|https://example.org/p/22|https://example.org/cart
+info@example.org|sales@example.org|support@example.com
+4.5|3|5|4|2.5
+Cash|UPI|Credit card|Cheque|Net banking|Cash on delivery|EMI
+Kathak|Bharatanatyam|Odissi|Kathakali|Kuchipudi|Manipuri|Garba|Bhangra
+Cotton|Silk|Khadi|Denim|Georgette|Chiffon|Linen|Banarasi|Kanjivaram
+Maya sofa, grey|Aisha dining table|Kabir office chair|Nina lamp|Rohan bookshelf|Leela bed, queen size
+Hammer|Spanner|Drill machine|Screwdriver set|Pliers|Welding rod|Ball bearing|Gear shaft|Fan belt
+LED Bulb 9W|Wireless Mouse|Pressure Cooker 5L|Ceiling Fan|USB Cable|Mixer Grinder 750W|Power Bank 10000 mAh
+Pencil|Notebook|Eraser|Geometry box|Water colours|Glue stick|School bag
+Cricket|Hockey|Kabaddi|Football|Badminton|Chess|Kho-kho|Carrom
+Shiva|Vishnu|Ganesha|Lakshmi|Durga|Hanuman|Krishna|Saraswati|Kartikeya
+Bageecha|Rang Mahal|Chandni Chowk|Hawa Mahal|Red Fort|Gateway of India|Qutub Minar|Charminar
+Mercury|Venus|Earth|Mars|Jupiter|Saturn|Uranus|Neptune
+IR-64|Pusa Basmati 1121|Swarna|Sona Masuri|HD-2967|Sharbati|MTU 1010
+Urea|DAP|Potash|Vermicompost|Neem cake|Superphosphate
+PWD|Municipal Corporation|Gram Panchayat|Zilla Parishad|Forest Department|Police Station Sadar
+North|South|East|West|Central|North East
+Ward 12|Block C|Sector 5|Zone II|Circle 3
+Online|Walk-in|Referral|Newspaper|Social media ad|Hoarding
+Mobile|Laptop|Tablet|Smart TV|Printer|Router
+Monthly|Quarterly|Yearly|Weekly|One time
+A1|B2|C3|D4|E5
+Single|Double|Suite|Dormitory|Deluxe
+Regular|Contract|Temporary|Part time|Apprentice
+Breakfast|Lunch|Dinner|Snacks|High tea
+Father|Mother|Spouse|Son|Daughter|Brother|Sister|Friend
+Interested|Not reachable|Call back later|Wrong number|Switched off|Busy
+Veg|Non-veg|Jain food|Vegan|Egg
+Petrol|Diesel|CNG|Electric|Hybrid
+Kharif|Rabi|Zaid|Summer|Winter
+Heart|Lungs|Liver|Kidney|Spleen|Brain|Stomach|Pancreas
+CBC|Lipid profile|HbA1c|Thyroid panel|Urine routine|Chest X-ray|ECG|MRI brain|Widal test
+Glucometer|Nebuliser|Wheelchair|Hearing aid|Oxygen cylinder|BP monitor|Thermometer|Crutches
+Diabetes care camp|TB awareness week|Eye check-up camp|Polio drive|Blood donation day|Health mela
+Teacher's desk|Driver seat cover|Chef knife|Nurse call bell|Farmer hat|Office chair|Doctor's kit toy
+MBA prospectus|B.Tech exam timetable|Diploma fee structure|PhD regulations|Degree certificate frame|Graduation gown
+Group A washers|Type O connector|AB roll labels|B plus battery|O ring 12 mm|A grade teak
+General ward|Reserved seats|Open ground|Backward integration|Scheduled flights|Tribal art fair
+Married quarters block A|Bachelor hostel|Family ward|Single room rent|Widow pension scheme
+Men's shirt|Women's bicycle|Boys' uniform|Girls' shoes|Unisex jacket|Ladies' handbag
+Tom Sawyer|Peter Pan|Robin Hood|Sherlock Holmes|Cinderella|Alice in Wonderland
+Aries|Taurus|Gemini|Leo|Virgo|Libra|Scorpio|Sagittarius
+Hindu temple tours|Mosque lane drainage|Church street lighting|Gurudwara road works|Cross pendant|Quran stand
+2 hrs|45 mins|1 hr 30 mins|3 hrs|15 mins
+8 days|30 days|45 days|7 days|90 days
+2 years warranty|1 year warranty|6 months warranty|No warranty
+12 points|45 points|7 points|88 points
+1/5|3/5|4/5|5/5
+45/60|52/60|38/60|29/60
+0-10|11-20|21-50|51-100|100+
+40x30x20|25x15x10|60x40x35
+5 ft 6 in|6 ft|4 ft 11 in
+15 inch|24 inch|32 inch|55 inch
+500 ml|1 L|250 ml|5 L
+220 V|110 V|12 V|5 V
+60 km/h|45 km/h|80 km/h
+₹499|₹1,299|₹24,990|₹349
+Rs 12,500|Rs 1,08,000|Rs 7,450|Rs 65,000
+1,250.00|98,400.00|12,75,000.00|3,400.00
+25000|42000|18500|63000
+Fee Rs 500|Fee Rs 1200|Free|Fee Rs 250
+12 units|3 units|140 units|1 unit
+1st|2nd|3rd|4th|5th
+Class 5|Class 8|Class 10|Class 12
+Batch 2021|Batch 2022|Batch 2023
+FY 2023-24|FY 2024-25|Q1|Q2|Q3
+Gate 1|Platform 4|Counter 7|Lane 2
+Version 2|Version 3 beta|Stable|Nightly
+Shop 4, Sector 17 Market|Outlet at City Mall|Warehouse, Bhiwandi|Branch office, Connaught Place
+Government High School, Mandi|Saraswati Vidyalaya, Wardha|Ram Narayan College, Anand|Shanti Devi Girls School, Jhansi
+Anganwadi centre|Community hall|Bus stand|Post office|Fair price shop
+Eat less salt and sugar|People with asthma should avoid smoke|Vaccines protect children from measles|Walk for thirty minutes a day
+Symptoms of dengue are fever and body pain|Diabetes can be managed with diet|High blood pressure often has no signs
+Our team will contact you|Sale ends on Sunday|Buy one get one free|New stock has arrived
+The meeting was moved to Monday|Report sent to the accounts team|Printer on the second floor is out of ink
+Mix the flour with water|Bake for twenty minutes|Add salt to taste
+Turn left at the signal|Keep the fragile side up|Do not cover the vent
+Himalaya|Sahyadri|Aravalli|Vindhya|Satpura
+Toothpaste|Washing powder|Glucose biscuits|Noodles|Antiseptic liquid|Cold cream
+Python|Java|Ruby|Go|Julia|Swift
+Morning Herald|Nav Prabhat|City Times|Jan Vani|Evening Mail|Gram Sandesh
+Lok Sabha|Rajya Sabha|High Court|District Court|Consumer Forum
+Bharatpur|Durgapur|Ranipet|Sitamarhi|Ramanagara|Lakhimpur

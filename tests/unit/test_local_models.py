@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+from pathlib import Path
 
 import pytest
 
@@ -90,3 +91,62 @@ def test_the_command_lists_installs_and_removes(shelf, monkeypatch, capsys):
     assert cli._models("check", []) == 0 and "installed" in capsys.readouterr().out
     assert cli._models("remove", ["small"]) == 0 and M.installed("values") is None
     assert cli._models("install", ["other"]) == 1 and "no model called other" in capsys.readouterr().out
+
+
+def test_one_model_can_serve_several_purposes(shelf, monkeypatch):
+    entry = {**M.catalogue()["small"], "for": ["values", "names"]}
+    monkeypatch.setattr(M, "catalogue", lambda: {"small": entry})
+    M.install("small", say=lambda _: None, opener=web(FILES))
+    assert M.installed("values") == M.installed("names") == "small"
+    assert M.installed("notices") is None and M.installed("name") is None
+
+
+def test_the_command_names_the_packages_that_are_missing(shelf, monkeypatch, capsys):
+    from dpdp_guard import cli, model_reader
+
+    real = M.install
+    monkeypatch.setattr(M, "install", lambda name: real(name, opener=web(FILES)))
+    monkeypatch.setattr(model_reader, "packages_missing", lambda: ["onnxruntime"])
+    cli._models("install", ["small"])
+    said = capsys.readouterr().out
+    assert "onnxruntime" in said and "pip install" in said
+    monkeypatch.setattr(model_reader, "packages_missing", lambda: [])
+    cli._models("list", [])
+    assert "pip install" not in capsys.readouterr().out
+
+
+def test_the_check_says_when_the_model_does_not_start(shelf, monkeypatch, capsys):
+    """On Windows the package can be there and still not start, when a library of Microsoft is missing."""
+    from dpdp_guard import cli, model_reader
+
+    entry = {**M.catalogue()["small"], "for": ["notices", "facts", "values", "names"]}
+    monkeypatch.setattr(M, "catalogue", lambda: {"small": entry})
+    M.install("small", say=lambda _: None, opener=web(FILES))
+    monkeypatch.setattr(model_reader, "packages_missing", lambda: [])
+    monkeypatch.setattr(model_reader, "Reader", lambda at: (_ for _ in ()).throw(ImportError("DLL load failed")))
+    assert cli._models("check", []) == 1
+    said = capsys.readouterr().out
+    assert "does not start" in said and "DLL load failed" in said and "Visual C++" in said
+
+    class Works:
+        def __init__(self, at):
+            pass
+
+        def vectors(self, texts):
+            return [[0.0]] * len(texts)
+
+    model_reader._LOADED.clear()
+    monkeypatch.setattr(model_reader, "Reader", Works)
+    assert cli._models("check", []) == 0 and "It works" in capsys.readouterr().out
+    monkeypatch.setenv("DPDP_MODELS_OFF", "1")
+    assert cli._models("check", []) == 0 and "switched off" in capsys.readouterr().out
+    model_reader._LOADED.clear()
+
+
+def test_the_page_names_the_version_that_is_installed():
+    """docs/user/models.md tells owners what they get: it must not fall behind models.yaml."""
+    page = (Path(__file__).parents[2] / "docs" / "user" / "models.md").read_text(encoding="utf-8")
+    for name, m in M.catalogue().items():
+        assert f"dpdp-guard models install {name}" in page
+        for said in (m["repo"], m["revision"], m["licence"], f"{M.size_of(name) // 1_000_000} MB"):
+            assert said in page, f"{name}: the page does not say {said}"

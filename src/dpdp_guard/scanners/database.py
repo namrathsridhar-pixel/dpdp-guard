@@ -23,7 +23,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from .. import categories, datatypes, gazetteer, protection, rulepack
+from .. import categories, datatypes, gazetteer, model_hints, protection, rulepack
 from ..points import digest
 from ..validators import CONTEXT, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
@@ -1149,6 +1149,7 @@ def _scan(
                 share, cells["capped"] = thin, True
 
         children: dict = {}  # {table: what the sample shows about people under 18}
+        for_model = model_hints.basket()  # texts of unknown columns for an optional open model, read after the rules
 
         def thing(key, column, category, inside):
             """Why a value may belong to a machine, a company or an animal, or "": only the names can say it."""
@@ -1233,6 +1234,8 @@ def _scan(
                 got["dated"] = db_dates.gives_age(col, dict(cl)[col], backend, values)
                 got["facts"] = linkage.value_facts(values)  # counts and kinds only (file 16, C1)
                 got["start"] = value_links.common_start(values)  # in memory only, to rule out a comparison
+                if not named and not got["hits"]:
+                    model_hints.keep(for_model, ".".join(filter(None, key)), col, values)  # nothing without a model
                 counts[key] += got["sampled"]
                 found[col] = got
                 elsewhere = protection.place(t) != "app"
@@ -1880,6 +1883,9 @@ def _scan(
     for x in accounted["columns"]:
         at = (x["table"], x["column"])
         x["data_type"] = structure.plain_type("ENUM" if at in listed else type_of.get(at, ""))
+    if for_model is not None:
+        progress("Asking the model on this computer about columns that no rule knows")
+    model_said = model_hints.columns(accounted, for_model, stop.is_set)  # a hint beside a state, never a state
     for tb in inv_tables:
         kept = []
         for col in tb["columns"]:
@@ -2178,6 +2184,7 @@ def _scan(
             "cells_limit": max_cells,
             "every_row": row_search,
             "value_links": matched["stats"],
+            **({"model": model_said} if model_said else {}),
             "rows_for_each_column": share if max_values else 0,
             "cells_capped": cells["capped"],
             "tables_unsampled": sum(1 for _, err in sampled.values() if err == "cells"),

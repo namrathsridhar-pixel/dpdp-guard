@@ -1,0 +1,188 @@
+NAME|Ramesh Kumar|Sunita Devi|Ajay Singh|Pooja Sharma|Vikas Gupta|Neha Verma|Rakesh Yadav|Kavita Mishra|Deepak Tiwari|Rekha Pandey|Sanjay Chauhan|Anita Saxena
+NAME|MOHAN LAL|GEETA RANI|SURESH CHAND|KAMLA DEVI|RAJ KUMAR|SHANTI DEVI|OM PRAKASH|URMILA|BABU RAM|PREM CHAND|LAXMI NARAYAN|SAVITRI DEVI
+NAME|priya nair|arjun menon|rahul das|sneha pillai|kiran rao|divya iyer|manoj k|asha r|vivek s|deepa thomas|sandeep b
+NAME|Sharma, Rohit|Gupta, Meena|Khan, Sameer A.|Reddy, Harsha|Patel, Jignesh|Bose, Anirban|Naidu, Swathi|Singh, Gurpreet|Dsouza, Maria
+NAME|Mr. Anil Kapse|Mrs. Leela Joshi|Dr. Farida Shaikh|Smt. Kamala Bai|Shri Ganesh Rao|Ms. Ritika Sen|Prof. N. K. Bhat|Adv. Meher Irani|Kum. Pallavi S
+NAME|Asha|Ravi|Imran|Pooja|Kiran|Suresh|Lata|Babita|Naveen|Rukhsana|Joseph|Harish|Mamta|Vinod|Geeta|Salim
+NAME|Debashis Mukherjee|Sutapa Ghosh|Partha Sarathi Roy|Mousumi Chatterjee|Subrata Paul|Moumita Dey|Tapan Sarkar|Rina Biswas|Anindya Bhattacharya|Shyamal Mondal
+NAME|Bhaskar Jyoti Saikia|Rituparna Gogoi|Pranjal Bora|Mridula Kalita|Dhruba Hazarika|Nilakshi Baruah|Jyotishman Deka|Anamika Das|Hiren Boro
+NAME|Sasmita Behera|Bikash Mohanty|Pradeep Kumar Nayak|Lipsa Panda|Santosh Sahoo|Jyotsna Pradhan|Rabindra Swain|Mamata Jena|Dillip Rout
+NAME|Jayeshbhai Patel|Hansaben Shah|Mukeshbhai Solanki|Bhavnaben Desai|Kiritbhai Parmar|Ilaben Trivedi|Dineshbhai Chaudhari|Rameshbhai Prajapati
+NAME|Sachin Ramchandra Pawar|Vaishali Suresh Kulkarni|Ganesh Baban Shinde|Sunanda Dattatray Jadhav|Prashant Vasant Deshmukh|Manisha Anil Gaikwad|Yogesh Maruti Bhosale
+NAME|Gurpreet Singh Sandhu|Harjinder Kaur|Manjit Singh Gill|Simranjeet Kaur Dhillon|Balwinder Singh|Navjot Kaur Sidhu|Jaswant Singh Brar|Paramjit Kaur
+NAME|Bhanwar Lal Meena|Kesar Devi|Ramniwas Bishnoi|Shyam Singh Rathore|Sugna Ram|Phoolwati|Dharampal|Mangtu Ram|Santosh Kanwar
+NAME|S. Murugan|K. Lakshmi|R. Senthil Kumar|M. Kavitha|P. Arumugam|T. Selvi|V. Karthikeyan|A. Muthulakshmi|N. Balasubramanian|C. Rajeswari
+NAME|Venkata Ramana Reddy|Sai Lakshmi Prasanna|Nageswara Rao Kolli|Padmavathi Gudipati|Srinivasulu Bandi|Anusha Chowdary|Koteswara Rao|Yadamma|Mallesh Goud
+NAME|Manjunath Gowda|Shivanna|Roopa Hegde|Basavaraj Patil|Lakshmamma|Nagaraj Shetty|Puttaswamy|Vidya Kamath|Channabasappa|Savitha B R
+NAME|Sreejith Nambiar|Bindu Krishnan|Shaji Varghese|Anju Mathew|Biju Kurian|Remya Raveendran|Abdul Rasheed P K|Sheeba George|Vinod Kumar T V|Ammini Amma
+NAME|Savio Fernandes|Maria Dsouza|Anthony Pereira|Lorna Rodrigues|Agnelo Gomes|Philomena Lobo|Xavier Braganza|Bernadette Mascarenhas
+NAME|Mohammed Irfan Ansari|Shabana Begum|Abdul Karim|Ayesha Siddiqui|Syed Nadeem Hussain|Noorjahan Bi|Faizan Qureshi|Zainab Fatima|Rafiq Ahmed Sheikh|Tabassum Parveen
+NAME|Lalthanmawia|Zodinpuii|Temjen Longkumer|Kevichusa Angami|Daphimanbha Lyngdoh|Banteilang Marak|Tseten Bhutia|Ningthoujam Ranjit Singh|Laishram Sarita Devi|Tage Rinya
+NAME|Birsa Munda|Sushila Hansda|Mangal Murmu|Phulmani Tudu|Budhram Oraon|Champa Kisku|Sukhram Netam|Jhano Baskey|Somaru Maravi
+NAME|Rustom Mistry|Dinaz Contractor|Lachman Advani|Kavita Motwani|Cyrus Daruwala|Haresh Lalwani|Perizad Bharucha|Naresh Tejwani
+NAME|John Smith|Emily Johnson|Michael Brown|Sarah Wilson|David Clark|Laura Martinez|James Anderson|Karen White|Peter Müller|Sophie Dubois|Marco Rossi|Ingrid Larsen
+NAME|Ahmed Al Mansouri|Fatima Zahra Benali|Omar Haddad|Layla Hassan|Yusuf Demir|Chidi Okafor|Amina Diallo|Kwame Mensah|Nguyen Van Minh|Tran Thi Hoa|Li Wei|Kenji Tanaka|Kim Min-jun
+NAME|Ramesh S/o Hari Ram|Sita W/o Gopal|Akash D/o Mahesh Lal|Kamla W/O Late Bhola Nath|Irfan S/O Abdul Majid|Rani D/o Sukhdev
+NAME|Rakesh Kumar / Sunita|Amit Shah & Ritu Shah|Meena, Kavita, Rohan|Joseph and Mary Thomas|Vikram Rao, Anil Rao|Salma Bano & Rehan
+NAME|Vijay (driver)|Suresh Kr. 2|Ramu - night shift|Anil @ Bunty|Shankar alias Kalu|Priti (reception)|Mahesh Electrician|Raju Plumber 2|Santosh ji
+NAME|R K Sharma|A P Singh|S N Banerjee|K L Rao|M S Gill|P C Joshi|B D Pandey|T R Iyer|J P Nadar|D V Kulkarni
+NAME|sunil_kumar|ritu.agarwal|mohd asif|gaurav  jain|SHWETA singh|anil kumar .|vishal,|Nitin Kr|Ankita (Riya)
+NAME|Aarav|Vivaan|Ananya|Diya|Ishaan|Myra|Reyansh|Saanvi|Kabir|Aadhya|Vihaan|Pari
+NAME|Haribhau|Gangubai|Tukaram|Parvatibai|Namdev|Sakhubai|Bhimrao|Kondabai|Dagadu|Anusayabai
+NAME|राजेश कुमार|सीमा शर्मा|अनिल यादव|गीता देवी|संजय गुप्ता|ममता सिंह|विनोद मिश्रा|रेखा वर्मा|दिनेश चौहान|शबाना खातून
+NAME|राम प्रसाद|सावित्री|मुन्ना लाल|फूलमती|शिव कुमारी|बाबूलाल|कमला|हरि सिंह|लक्ष्मी|गोपाल|नूरजहाँ
+NAME|सुरेश बाळू पवार|वैशाली दत्तात्रय जोशी|गणेश शंकर शिंदे|मंगल विठ्ठल गायकवाड|प्रकाश रामचंद्र देशमुख|सुनंदा कुलकर्णी
+NAME|रमेश पुत्र हरिराम|सीता पत्नी मोहन लाल|आकाश पुत्र महेश|राधा पुत्री श्याम|इमरान पुत्र अब्दुल
+NAME|সুব্রত ঘোষ|মিতা দাস|আনন্দ রায়|রীনা চক্রবর্তী|তপন সাহা|ফারহানা বেগম|দেবাশিস মুখার্জি|শর্মিষ্ঠা পাল|আব্দুল করিম|লক্ষ্মী মণ্ডল
+NAME|প্ৰাঞ্জল বৰা|ৰীতা কলিতা|হেমন্ত শইকীয়া|মৃদুলা ডেকা|দিগন্ত হাজৰিকা|নীলাক্ষী বৰুৱা
+NAME|முருகன்|லட்சுமி|செந்தில் குமார்|கவிதா|ஆறுமுகம்|செல்வி|கார்த்திக்|மீனாட்சி|பாலசுப்ரமணியன்|இராஜேஸ்வரி
+NAME|ச. கண்ணன்|மு. வள்ளி|இரா. சுந்தரம்|க. மாலதி|வே. குமரன்|பா. தேவி
+NAME|వెంకట రమణ|లక్ష్మి ప్రసన్న|శ్రీనివాస రావు|పద్మావతి|నాగేశ్వరరావు|అనూష|మల్లేష్|సరిత రెడ్డి|రాము|సుబ్బమ్మ
+NAME|ಮಂಜುನಾಥ|ಲಕ್ಷ್ಮಮ್ಮ|ಶಿವಣ್ಣ|ರೂಪಾ ಹೆಗಡೆ|ಬಸವರಾಜ ಪಾಟೀಲ|ನಾಗರಾಜ|ಸವಿತಾ|ಪುಟ್ಟಸ್ವಾಮಿ|ಗೀತಾ ಭಟ್
+NAME|ശ്രീജിത്ത്|ബിന്ദു കൃഷ്ണൻ|ഷാജി വർഗീസ്|അനിത മേനോൻ|രാജേഷ് കുമാർ|സുമ നായർ|അബ്ദുൾ റഷീദ്|ലീലാമ്മ
+NAME|જયેશ પટેલ|હંસાબેન શાહ|મુકેશ સોલંકી|ભાવના દેસાઈ|કિરીટ પરમાર|ઇલા ત્રિવેદી|દિનેશભાઈ|રમીલાબેન
+NAME|ਗੁਰਪ੍ਰੀਤ ਸਿੰਘ|ਹਰਜਿੰਦਰ ਕੌਰ|ਮਨਜੀਤ ਸਿੰਘ|ਸਿਮਰਨ ਕੌਰ|ਬਲਵਿੰਦਰ ਸਿੰਘ|ਨਵਜੋਤ ਕੌਰ|ਜਸਵੰਤ ਸਿੰਘ
+NAME|ସସ୍ମିତା ବେହେରା|ବିକାଶ ମହାନ୍ତି|ପ୍ରଦୀପ ନାୟକ|ସନ୍ତୋଷ ସାହୁ|ଜ୍ୟୋତ୍ସ୍ନା ପ୍ରଧାନ|ମମତା ଜେନା|ରବୀନ୍ଦ୍ର ସ୍ୱାଇଁ
+NAME|محمد عرفان|شبانہ بیگم|عبدالکریم|عائشہ صدیقی|ندیم حسین|نورجہاں|فیضان قریشی|زینب فاطمہ
+NAME|ꯂꯥꯏꯁ꯭ꯔꯝ ꯁꯔꯤꯇꯥ|ꯅꯤꯡꯊꯧꯖꯝ ꯔꯟꯖꯤꯠ|ꯊꯣꯛꯆꯣꯝ ꯏꯕꯣꯝꯆꯥ|ꯑꯦꯂꯥꯡꯕꯝ ꯕꯤꯅꯥ
+NAME|{"first":"Ravi","last":"Kumar"}|{"first":"Anita","last":"Joshi"}|{"first":"Imran","last":"Shaikh"}|{"first":"Lata","last":"Pillai"}
+ADDRESS|House No. 24, Gandhi Nagar, Bhopal 462001|Flat 302, Green Park Apartments, Kharadi, Pune 411014|18, Sector 9, Rohini, Delhi 110085|7/2 Temple Street, Madurai 625001|Plot 55, Vaishali Nagar, Jaipur 302021
+ADDRESS|C-12, Shastri Colony, Near Water Tank, Kota, Rajasthan|2nd Floor, 41 Lake View Road, West Mambalam, Chennai - 600033|H.No. 5-9-22, Himayatnagar, Hyderabad 500029|Q. No. 14/B, Railway Colony, Kharagpur
+ADDRESS|Vill Rampur, PO Bakhtiyarpur, Dist Patna, Bihar 803212|Village Kheri, Tehsil Gohana, Sonipat, Haryana|At Post Wadgaon, Tal. Haveli, Dist. Pune|Vill. Lakhanpur, P.S. Sadar, Dist. Medinipur, W.B.
+ADDRESS|c/o Mohan Lal, 12 Civil Lines, Kanpur|Gali No 3, Shiv Vihar, Karawal Nagar, Delhi-94|Ward No. 7, Main Bazaar, Sirsa|Behind the bank ATM, Station Road, Gaya
+ADDRESS|TC 14/220, Vazhuthacaud, Thiruvananthapuram 695014|Kizhakkethil House, Edappally P.O., Kochi 682024|Puthenveedu, Chengannur, Alappuzha|Sree Nilayam, Palakkad 678001
+ADDRESS|18 Mill Street, London NW1 4AB|1600 Oak Avenue, Springfield, IL 62704|15 Rue de la Paix, 75002 Paris|Hauptstrasse 5, 10115 Berlin|Unit 4, 88 George St, Sydney NSW 2000
+ADDRESS|Aizawl, Chanmari West, House 41|Upper Lachumiere, Shillong 793001|Naga United Village, Dimapur 797112|Tadong, Gangtok 737102|Itanagar, Sector C, Quarter 9
+ADDRESS|Room 14, Boys Hostel 2, College Campus, Warangal|B-404, Lotus Towers, Bandra East, Mumbai 400051|Row House 6, Sai Vihar, Nashik Road|Bungalow 3, Defence Colony, Belagavi
+ADDRESS|{"line1":"14 Park Road","city":"Nagpur","pin":"440010"}|{"line1":"Flat 9, Rose Villa","city":"Surat","pin":"395007"}|{"line1":"88 MG Marg","city":"Lucknow","pin":"226001"}
+ADDRESS|मकान नं. 45, गली नं. 2, शास्त्री नगर, मेरठ 250004|ग्राम रामपुर, पोस्ट सदर, जिला गया, बिहार|फ्लैट 12, सुंदर विहार, दिल्ली 110087|वार्ड 6, स्टेशन रोड, सीकर
+ADDRESS|১২ লেক রোড, কলকাতা ৭০০০২৯|গ্রাম রামনগর, পোঃ কাঁথি, পূর্ব মেদিনীপুর|৫/এ বিধান সরণি, শ্যামবাজার, কলকাতা|ফ্ল্যাট ৩, সবুজ আবাসন, দুর্গাপুর
+ADDRESS|எண் 12, காந்தி தெரு, மதுரை 625001|45, பெரியார் நகர், சென்னை 600082|3/18 கோவில் தெரு, திருச்சி|பிளாட் 7, அண்ணா நகர், கோயம்புத்தூர்
+ADDRESS|ఇంటి నం. 5-22, గాంధీ నగర్, విజయవాడ 520003|ఫ్లాట్ 204, కొండాపూర్, హైదరాబాద్ 500084|మెయిన్ రోడ్, రామాపురం గ్రామం, గుంటూరు జిల్లా
+ADDRESS|ನಂ. 24, 3ನೇ ಅಡ್ಡರಸ್ತೆ, ಜಯನಗರ, ಬೆಂಗಳೂರು 560041|ಮನೆ ಸಂಖ್ಯೆ 7, ಗಾಂಧಿ ರಸ್ತೆ, ಮೈಸೂರು|ಹೊಸಹಳ್ಳಿ ಗ್ರಾಮ, ಮಂಡ್ಯ ತಾಲ್ಲೂಕು
+ADDRESS|വീട്ടു നമ്പർ 12, എം.ജി. റോഡ്, കൊച്ചി 682016|പുത്തൻപുരയിൽ, ചേർത്തല, ആലപ്പുഴ|ഫ്ലാറ്റ് 5, കവടിയാർ, തിരുവനന്തപുരം
+ADDRESS|૨૩, સરદાર નગર સોસાયટી, રાજકોટ ૩૬૦૦૦૧|ફ્લેટ ૪, શાંતિ એપાર્ટમેન્ટ, સુરત|મુ. પો. વડગામ, જિ. બનાસકાંઠા
+ADDRESS|ਮਕਾਨ ਨੰ. 34, ਮਾਡਲ ਟਾਊਨ, ਲੁਧਿਆਣਾ 141002|ਪਿੰਡ ਰਾਮਪੁਰ, ਤਹਿਸੀਲ ਖੰਨਾ|ਗਲੀ ਨੰ. 5, ਅੰਮ੍ਰਿਤਸਰ
+ADDRESS|ପ୍ଲଟ ନଂ 45, ଶହୀଦ ନଗର, ଭୁବନେଶ୍ୱର 751007|ଗ୍ରାମ ରାମପୁର, ଜିଲ୍ଲା କଟକ|ଷ୍ଟେସନ ରୋଡ, ବ୍ରହ୍ମପୁର
+ADDRESS|مکان نمبر 12، گلی قاسم جان، دہلی 110006|محلہ کوٹ، علی گڑھ|فلیٹ 4، نور اپارٹمنٹ، لکھنؤ
+CASTE|General|OBC|SC|ST|EWS
+CASTE|OBC-NCL|OBC-CL|UR|SC|ST|PwD-UR|EWS|SEBC
+CASTE|Scheduled Caste|Scheduled Tribe|Other Backward Class|Open category|Economically Weaker Section|Nomadic Tribe
+CASTE|Brahmin|Rajput|Kayastha|Baniya|Jat|Gurjar|Kurmi|Koeri|Teli|Lohar|Nai|Dhobi|Pasi|Chamar|Valmiki|Mallah
+CASTE|Vokkaliga|Lingayat|Kuruba|Holeya|Madiga|Billava|Bunt|Idiga|Besta|Gouda Saraswat Brahmin
+CASTE|Vanniyar|Mudaliar|Nadar|Thevar|Paraiyar|Pallar|Gounder|Chettiar|Iyengar|Arunthathiyar
+CASTE|Kamma|Kapu|Reddy|Mala|Madiga|Velama|Goud|Padmashali|Yadava|Mudiraj
+CASTE|Nair|Ezhava|Pulaya|Thiyya|Namboothiri|Viswakarma|Araya|Paraya
+CASTE|Maratha|Kunbi|Mahar|Mali|Dhangar|Matang|Vanjari|Kaikadi|Chitpavan
+CASTE|Santhal|Munda|Oraon|Gond|Bhil|Mina|Ho|Khasi|Garo|Bodo|Toda|Korku
+CASTE|Patidar|Koli|Bharwad|Rabari|Lohana|Vankar|Charan|Soni|Satvara
+CASTE|सामान्य|अन्य पिछड़ा वर्ग|अनुसूचित जाति|अनुसूचित जनजाति|आर्थिक रूप से कमजोर वर्ग
+CASTE|ब्राह्मण|राजपूत|यादव|कुर्मी|जाटव|वैश्य|कायस्थ|मौर्य|पासी|निषाद|तेली|लोहार
+CASTE|সাধারণ|তফসিলি জাতি|তফসিলি উপজাতি|অন্যান্য অনগ্রসর শ্রেণী
+CASTE|பொது|பிற்படுத்தப்பட்டோர்|மிகவும் பிற்படுத்தப்பட்டோர்|பட்டியல் சாதி|பட்டியல் பழங்குடி
+CASTE|BC-A|BC-B|BC-C|BC-D|BC-E|OC|SC|ST
+CASTE|MBC|BC|BCM|DNC|SC|SCA|ST|FC
+RELIGION|Hindu|Muslim|Christian|Sikh|Buddhist|Jain
+RELIGION|HINDU|MUSLIM|SIKH|CHRISTIAN|PARSI|JAIN|OTHER
+RELIGION|Hinduism|Islam|Christianity|Sikhism|Buddhism|Jainism|Zoroastrianism|Judaism|Bahai|None|Atheist
+RELIGION|Roman Catholic|Protestant|Sunni|Shia|Orthodox Syrian|Pentecostal|Bohra|Ahmadiyya|Digambar|Shwetambar
+RELIGION|हिन्दू|मुस्लिम|सिख|ईसाई|जैन|बौद्ध|पारसी
+RELIGION|হিন্দু|মুসলিম|খ্রিস্টান|বৌদ্ধ|শিখ|জৈন
+RELIGION|இந்து|முஸ்லிம்|கிறிஸ்தவர்|சமணர்|பௌத்தர்
+RELIGION|హిందూ|ముస్లిం|క్రైస్తవ|సిక్కు|బౌద్ధ
+RELIGION|ಹಿಂದೂ|ಮುಸ್ಲಿಂ|ಕ್ರೈಸ್ತ|ಜೈನ|ಬೌದ್ಧ
+RELIGION|ഹിന്ദു|മുസ്ലിം|ക്രിസ്ത്യൻ|ജൈനൻ
+RELIGION|હિન્દુ|મુસ્લિમ|જૈન|ખ્રિસ્તી|શીખ
+RELIGION|ਸਿੱਖ|ਹਿੰਦੂ|ਮੁਸਲਮਾਨ|ਈਸਾਈ
+RELIGION|ہندو|مسلمان|سکھ|عیسائی|بدھ
+RELIGION|Sarna|Donyi-Polo|Sanamahi|Tribal faith|Hindu|Christian|No religion
+GENDER|M|F
+GENDER|M|F|O
+GENDER|male|female|other
+GENDER|Male|Female|Transgender|Prefer not to say
+GENDER|MALE|FEMALE|THIRD GENDER
+GENDER|Man|Woman|Non-binary|Genderqueer
+GENDER|Boy|Girl
+GENDER|पुरुष|महिला|अन्य
+GENDER|पुरुष|स्त्री|ट्रांसजेंडर
+GENDER|পুরুষ|মহিলা|অন্যান্য
+GENDER|ஆண்|பெண்|திருநங்கை
+GENDER|పురుషుడు|స్త్రీ|ఇతర
+GENDER|ಪುರುಷ|ಮಹಿಳೆ|ಇತರೆ
+GENDER|പുരുഷൻ|സ്ത്രീ|മറ്റുള്ളവ
+GENDER|પુરુષ|સ્ત્રી|અન્ય
+GENDER|ਪੁਰਸ਼|ਔਰਤ|ਹੋਰ
+GENDER|ପୁରୁଷ|ମହିଳା|ଅନ୍ୟ
+GENDER|مرد|عورت|دیگر
+MARITAL_STATUS|Single|Married|Divorced|Widowed
+MARITAL_STATUS|MARRIED|UNMARRIED|WIDOW|SEPARATED|DIVORCEE
+MARITAL_STATUS|Never married|Currently married|Widower|Separated|Remarried|Deserted
+MARITAL_STATUS|married|single|engaged|in a relationship|live-in
+MARITAL_STATUS|Bachelor|Spinster|Married with two children|Newly married
+MARITAL_STATUS|विवाहित|अविवाहित|विधवा|तलाकशुदा|विधुर
+MARITAL_STATUS|বিবাহিত|অবিবাহিত|বিধবা|তালাকপ্রাপ্ত
+MARITAL_STATUS|திருமணமானவர்|திருமணமாகாதவர்|விதவை|விவாகரத்து
+MARITAL_STATUS|వివాహిత|అవివాహిత|వితంతువు|విడాకులు
+MARITAL_STATUS|ವಿವಾಹಿತ|ಅವಿವಾಹಿತ|ವಿಧವೆ
+MARITAL_STATUS|വിവാഹിതൻ|അവിവാഹിതൻ|വിധവ
+MARITAL_STATUS|પરિણીત|અપરિણીત|વિધવા
+MARITAL_STATUS|شادی شدہ|غیر شادی شدہ|بیوہ|طلاق یافتہ
+BLOOD_GROUP|A+|B+|O+|AB+|A-|B-|O-|AB-
+BLOOD_GROUP|A Positive|B Positive|O Positive|AB Positive|A Negative|O Negative
+BLOOD_GROUP|O +ve|B +ve|A +ve|AB +ve|O -ve|B -ve
+BLOOD_GROUP|O RhD positive|A RhD negative|B RhD positive|AB RhD positive
+BLOOD_GROUP|ओ पॉजिटिव|बी पॉजिटिव|ए नेगेटिव|एबी पॉजिटिव
+ILLNESS|Diabetes|Hypertension|Asthma|Tuberculosis|Arthritis|Migraine|Epilepsy|Anaemia|Hypothyroidism|Heart disease|Jaundice|Dengue
+ILLNESS|Type 2 diabetes|High blood pressure|Chronic kidney disease|Coronary artery disease|COPD|Hepatitis B|Rheumatoid arthritis|Fatty liver|Gallstones
+ILLNESS|E11.9 Type 2 diabetes mellitus|I10 Essential hypertension|J45 Asthma|A15 Respiratory tuberculosis|N18.3 CKD stage 3|M54.5 Low back pain
+ILLNESS|Fever with chills|Cough for two weeks|Chest pain|Loose motions|Severe headache|Joint pain|Breathlessness|Burning urination|Skin rash
+ILLNESS|Penicillin allergy|Allergic to peanuts|Dust allergy|Lactose intolerant|Sulfa drugs|Shellfish allergy|No known allergies|Latex
+ILLNESS|Hearing impaired|Visually impaired 40%|Locomotor disability|Cerebral palsy|Autism|Low vision|Multiple disabilities|Speech disability
+ILLNESS|Depression|Anxiety disorder|Bipolar disorder|Schizophrenia|OCD|PTSD|Insomnia|Panic attacks|ADHD
+ILLNESS|HIV positive|Breast cancer|Leukaemia|Hernia|Appendicitis|Cataract|Slipped disc|Fracture of left arm|Kidney stone|Stroke
+ILLNESS|Pregnant|Gestational diabetes|High-risk pregnancy|Miscarriage 2021|Caesarean delivery|Infertility treatment|PCOS
+ILLNESS|मधुमेह|उच्च रक्तचाप|दमा|टीबी|गठिया|मिर्गी|खून की कमी|पीलिया|बुखार|हृदय रोग
+ILLNESS|ডায়াবেটিস|উচ্চ রক্তচাপ|হাঁপানি|যক্ষ্মা|বাত|জন্ডিস|রক্তাল্পতা|জ্বর
+ILLNESS|நீரிழிவு|உயர் இரத்த அழுத்தம்|ஆஸ்துமா|காசநோய்|மூட்டுவலி|காய்ச்சல்|மஞ்சள் காமாலை
+ILLNESS|మధుమేహం|రక్తపోటు|ఉబ్బసం|క్షయ|కీళ్ల నొప్పులు|జ్వరం|కామెర్లు
+ILLNESS|ಮಧುಮೇಹ|ರಕ್ತದೊತ್ತಡ|ಅಸ್ತಮಾ|ಕ್ಷಯ|ಸಂಧಿವಾತ|ಜ್ವರ
+ILLNESS|പ്രമേഹം|രക്തസമ്മർദ്ദം|ആസ്ത്മ|ക്ഷയം|വാതം|പനി
+ILLNESS|ડાયાબિટીસ|બ્લડ પ્રેશર|દમ|ક્ષય|સંધિવા|તાવ
+JOB_TITLE|Manager|Accountant|Clerk|Driver|Security Guard|Receptionist|Sales Executive|Peon|Supervisor|Cashier
+JOB_TITLE|Software Engineer|Senior Developer|HR Manager|Business Analyst|QA Lead|Data Scientist|Product Manager|Team Lead|Intern
+JOB_TITLE|Farmer|Teacher|Tailor|Carpenter|Electrician|Plumber|Shopkeeper|Housewife|Daily wage worker|Mason|Barber|Weaver
+JOB_TITLE|Doctor|Nurse|Lawyer|Police constable|Army jawan|Bank officer|Professor|Journalist|Pilot|Chartered accountant
+JOB_TITLE|Assistant Vice President|Deputy General Manager|Chief Financial Officer|Regional Head|Company Secretary|Director
+JOB_TITLE|Retired|Student|Homemaker|Unemployed|Self-employed|Business owner|Government servant|Private job
+JOB_TITLE|किसान|शिक्षक|दर्जी|मजदूर|दुकानदार|गृहिणी|चालक|बढ़ई|वकील|नर्स
+JOB_TITLE|কৃষক|শিক্ষক|দর্জি|গৃহিণী|দোকানদার|চালক|নার্স
+JOB_TITLE|விவசாயி|ஆசிரியர்|தையல்காரர்|ஓட்டுநர்|இல்லத்தரசி|வழக்கறிஞர்
+JOB_TITLE|రైతు|ఉపాధ్యాయుడు|డ్రైవర్|గృహిణి|కూలీ|దర్జీ
+JOB_TITLE|ರೈತ|ಶಿಕ್ಷಕ|ಚಾಲಕ|ಗೃಹಿಣಿ|ದರ್ಜಿ
+EDUCATION|B.A.|B.Com|B.Sc|B.Tech|M.A.|M.Com|MBA|MCA|Ph.D|Diploma
+EDUCATION|10th pass|12th pass|Graduate|Post graduate|Illiterate|Below primary|Matric|Intermediate
+EDUCATION|High school|Bachelor's degree|Master's degree|Doctorate|Some college|Vocational training
+EDUCATION|B.E. Mechanical, 2014, State University|MBBS, City Medical College|LLB, Law College 2009|B.Sc Nursing, 72%|ITI Fitter 2018
+EDUCATION|CA Final|CS Executive|ICWA|B.Ed|D.El.Ed|TET qualified|NET JRF|GATE 2020
+EDUCATION|दसवीं पास|बारहवीं पास|स्नातक|स्नातकोत्तर|निरक्षर|आठवीं पास|डिप्लोमा
+EDUCATION|மாஸ்டர் டிகிரி|பட்டதாரி|பத்தாம் வகுப்பு|பன்னிரண்டாம் வகுப்பு|டிப்ளமோ
+EDUCATION|মাধ্যমিক|উচ্চ মাধ্যমিক|স্নাতক|স্নাতকোত্তর|নিরক্ষর
+EDUCATION|పదవ తరగతి|ఇంటర్మీడియట్|డిగ్రీ|పీజీ|నిరక్షరాస్యుడు
+EMPLOYER|Works at a cotton mill|Own grocery shop|Teacher in government school|Not working|Railway staff, Jhansi|Insurance office, Nagpur|Retired from post office
+EMPLOYER|Self employed|State government|Central government|Private company|Unemployed|Army|Public sector bank|NGO
+EMPLOYER|Accounts dept, city hospital|Security job at a mall|Contract worker with the municipality|Runs a tea stall|Farm labour|Driver for a school
+EMPLOYER|स्वयं का व्यवसाय|सरकारी नौकरी|निजी कंपनी|बेरोजगार|रेलवे में|खेती|कारखाने में मजदूर
+SALARY|Below 2.5 lakh|2.5 - 5 lakh|5 - 10 lakh|10 - 20 lakh|Above 20 lakh
+SALARY|6 LPA|8.5 LPA|12 LPA|24 LPA|4.2 LPA|18 LPA
+SALARY|Rs 18,000 per month|Rs. 32000 pm|45k per month|22,500/month|1.1 lakh a month
+SALARY|Less than Rs 10,000 a month|10,001 to 20,000|20,001 to 50,000|More than 50,000|No income
+SALARY|BPL|APL|Low income group|Middle income group|High income group|EWS income
+SALARY|Annual income 3,20,000|Annual income 95,000|Family income 1,80,000 a year|Pension 14,000 monthly
+AGE|34 years|51 years|8 years|67 years|22 years|45 years
+AGE|29Y|41Y 3M|6M|73Y|11Y 8M|55Y
+AGE|32/F|45/M|60/M|27/F|8/M|71/F
+AGE|18-25|26-35|36-45|46-60|60+
+AGE|Under 18|18 to 30|31 to 50|Above 50
+AGE|Child|Adult|Senior citizen|Infant|Teenager
+AGE|२५ वर्ष|४२ वर्ष|६० वर्ष|८ वर्ष
+AGE|৩৫ বছর|৫০ বছর|১২ বছর

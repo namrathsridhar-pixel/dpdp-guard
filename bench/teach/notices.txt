@@ -1,0 +1,753 @@
+en|1|You can take back your consent at any time from Settings > Privacy > Permissions.
+en|1|To withdraw consent, write to our Data Protection Officer at the address below. Withdrawing is as easy as giving consent.
+en|1|Withdrawing consent: open the app, tap your photo, choose Consents and switch off each purpose you no longer agree to.
+en|1|If you no longer want us to process your personal data, click "Withdraw consent" at the bottom of any page.
+en|1|The Data Principal may withdraw her consent at any time by submitting Form W-1 through the portal or at any branch.
+en|1|You may revoke the consent given at registration by calling our helpline and confirming your registered number.
+en|1|Changed your mind? Use the switch in My Consents to stop the processing.
+en|1|Patients who do not want their records used for research can withdraw permission by handing the pink form to the front desk.
+en|1|Consent given through a Consent Manager can be withdrawn through the same Consent Manager.
+en|1|Employees may revoke consent for the use of their photograph by sending a mail to the HR desk.
+en|1|Just as you ticked a box to agree, you can untick it on the same page whenever you like, and we will stop using the data.
+en|1|How do I withdraw my consent? Log in, go to the privacy centre and press "I no longer agree". It takes one click.
+en|1|You have the right to withdraw consent. Send us an email with the subject line "Withdraw" and we will act within 7 days.
+en|1|Consent may be withdrawn online at the consent dashboard; what follows from it will be shown to you before you confirm.
+en|1|Write "STOP USING MY DATA" to our helpline number to cancel your consent.
+en|1|If you wish to revoke your authorisation, visit the nearest service centre with a photo ID and sign the withdrawal slip.
+en|1|Donors may withdraw the consent they gave us by replying to any of our letters or by ringing the office.
+en|1|Guests can opt out of the use of their stay history by telling the front office or by using the link in the booking email.
+en|1|To opt out of the processing of your personal data, fill in the opt-out form on our website.
+en|1|Farmers who registered with us can cancel the consent they gave through the village agent or by a missed call.
+en|1|You can say no later as well: under "Privacy choices" there is a button to undo every permission you have given.
+en|1|Withdrawal of consent: visit consent.sunrisebank.example and select the purposes for which you withdraw it.
+en|1|The consent recorded on this form may be cancelled in writing at the block office on any working day.
+en|1|Tenants can take back their agreement to the use of their data by returning the slip attached to this notice.
+en|1|You may stop our use of your personal data by turning off "Allow use of my data" in the profile menu.
+en|1|Users have an option to withdraw the consent given earlier. This may be done by writing to us at consent@quickcab.example.
+en||You are free to take back your consent whenever you wish.
+en||You have the right to withdraw your consent.
+en||Consent once given can be withdrawn.
+en||If you withdraw your consent, we will not be able to provide the loan.
+en||Withdrawal of consent does not affect the processing done before it.
+en||Cash withdrawals above two lakh rupees need a day's notice.
+en||To withdraw your application, contact the admissions office before 30 June.
+en||Withdraw money from any ATM free of charge up to five times a month.
+en||The seller may withdraw an offer before it is accepted.
+en||By using this website you consent to our terms.
+en||Students who withdraw from a course get a refund if they apply in the first week.
+en||Your consent is important to us.
+en||You can cancel your order within 24 hours from the My Orders page.
+en||To cancel your membership, give one month's written notice.
+en||You can switch off notifications in the settings of your phone.
+en||The withdrawal of the old bank notes does not affect your balance.
+en||Please tick the box to give your consent before you submit the form.
+en||We ask for your consent before we start.
+en||You can end your subscription whenever you like; the plan runs until the end of the month.
+en||A bidder cannot revoke the bid after the closing date.
+en|2|You can ask for a summary of the personal data we process about you and what we do with it.
+en|2|Right to access: you may obtain a copy of your personal data held by us.
+en|2|To see what we know about you, open Profile and press Download my data.
+en|2|The Data Principal has the right to obtain from the Data Fiduciary a summary of the personal data being processed.
+en|2|Want to know what information we hold about you? Ask at the counter and we will print it.
+en|2|Patients may request a copy of their medical record from the records department.
+en|2|Use the "Export data" button to get a file with all the information in your account.
+en|2|On request, we will tell you which personal data of yours we process and give you a copy free of charge.
+en|2|An employee can view his or her personal file after giving a written request to HR.
+en|2|You are entitled to know which details about you are stored in our systems.
+en|2|Request my data: we send a ZIP file with your profile, orders and messages to your registered e-mail within 72 hours.
+en|2|We will confirm whether personal data about you is being processed and give you access to it.
+en|2|Every applicant can ask to be shown the information recorded about him in the register.
+en|2|You may ask us for the names of all other companies with which your personal data was shared, and for a description of that data.
+en|2|All the information you gave us can be seen on the page "My details" after you log in.
+en|2|If you would like to receive a copy of the data that we have about you, please use the request form.
+en|2|Customers have a right of access to the personal information that the company keeps about them.
+en|2|Alumni can ask the registrar for an extract of their own record.
+en||You can access our website from any device.
+en||Access to the server room is limited to authorised staff.
+en||Request a copy of your invoice from the billing desk.
+en||Download the brochure from our website.
+en||See our price list for details.
+en||View all properties on the map.
+en||You may obtain a duplicate mark sheet by paying two hundred rupees.
+en||We may access your account to investigate fraud.
+en||Get the app to see live scores.
+en||You can see the status of your parcel with the tracking number.
+en||Residents have access to the swimming pool from 6 am to 9 pm.
+en||Copies of the tender document can be obtained from the office.
+en||Wheelchair access is available at the north gate.
+en||Your statement of account is sent by e-mail on the first of each month.
+en|3|If your details have changed, update them under My Profile.
+en|3|You have the right to have inaccurate or incomplete personal data corrected.
+en|3|Right to correction, completion and updating of your personal data: raise a request on the portal.
+en|3|Please tell us if your address or phone number changes so that our records stay right; you can change them online.
+en|3|Is the spelling of your name wrong in our records? Bring an ID proof and we will correct it.
+en|3|The Data Principal may request correction of inaccurate or misleading personal data.
+en|3|Depositors can get their KYC details updated at any branch by submitting a self-attested copy of the new document.
+en|3|You may edit the information in your account whenever you want.
+en|3|Students can apply for a change in the name, date of birth or parents' names recorded in the register.
+en|3|We will rectify wrong information about you within 15 days of your request.
+en|3|Found an error in the information we hold about you? Use the "Report a mistake" link and we will put it right.
+en|3|You can ask us to complete personal data that is missing something or to bring old data up to date.
+en|3|Voters may apply in Form 8 to correct the entries about them.
+en|3|A patient may point out mistakes in his record and have them corrected by the records officer.
+en|3|Moved house or got a new number? Change your details yourself in the app.
+en|3|Any person whose details are recorded wrongly can have them set right on request.
+en||Please check the size before you order; a wrong order cannot be changed.
+en||We try to keep the information on this website correct and up to date.
+en||The company reserves the right to correct pricing errors.
+en||Errors in the timetable will be corrected in the next edition.
+en||If you received a wrong item, we will replace it.
+en||Updates to this policy will be posted on this page.
+en||The app updates itself every week.
+en||Report a bug with the feedback button.
+en||Corrections to the answer key will be announced on the notice board.
+en||Mistakes in the bill amount must be reported within ten days.
+en||You are responsible for giving us accurate information.
+en||Edit your review within 30 days of posting it.
+en|4|You may ask us to delete personal data that is no longer needed.
+en|4|Right to erasure: on your request we will erase your personal data unless a law requires us to keep it.
+en|4|To delete your account and all data in it, go to Settings, Account, Delete account.
+en|4|Do you want us to forget you? Fill in the deletion form.
+en|4|The Data Principal shall have the right to erasure of her personal data.
+en|4|Former customers may request the removal of their contact details from our database.
+en|4|We remove your profile and photos for good when you ask us to.
+en|4|If you want your CV removed from our files, reply to our e-mail with the word "delete".
+en|4|On your written request the clinic will erase your data, except the records that the medical council requires us to keep.
+en|4|You can clear your search history and saved addresses yourself in the app.
+en|4|Users can permanently delete their information by clicking "Erase my data".
+en|4|A person may ask that all information about him be removed from the register once the purpose is over.
+en|4|Ask us at any time to destroy the copies of your documents that we hold.
+en|4|You can request erasure of your personal data through the portal; we confirm by SMS when it is done.
+en|4|Tell the librarian if you want your borrowing history deleted.
+en|4|If you leave the housing portal, you may demand that your data be wiped from our servers.
+en||We may suspend or delete accounts that break the rules.
+en||Delete the cookies in your browser if the page does not load.
+en||Please delete this e-mail if you are not the intended recipient.
+en||The editor may remove comments that are rude.
+en||Remove the battery before cleaning the device.
+en||You can remove an item from the cart at any time.
+en||Old notices are taken off the board every Monday.
+en||Deleted photos cannot be restored by our support team.
+en||Unpaid bookings are deleted automatically at midnight.
+en||To remove stains, use cold water.
+en||We have the right to close inactive wallets.
+en|5|Questions about your personal data? Write to privacy@greenmart.example.
+en|5|Our Data Protection Officer can be reached at dpo@citycare.example.
+en|5|For any grievance about how we handle your data, contact our Grievance Officer, Ms. R. Iyer, 3rd Floor, Park House.
+en|5|If you have a concern about the processing of your personal data, please raise it with the Data Protection Officer at the registered office.
+en|5|Contact our privacy team through the help section of the app for any question on this notice.
+en|5|Complaints regarding personal data: send a letter to the Grievance Redressal Officer, Head Office.
+en|5|The person who answers questions about the use of student data is the vice principal, room 2.
+en|5|You may reach our privacy desk on weekdays between 10 and 5 on the toll-free number.
+en|5|Grievance redressal: complaints about misuse of your personal information can be registered at grievance.metrogas.example.
+en|5|To exercise your rights or to ask about this privacy policy, email care@booknest.example.
+en|5|The contact of the person who can answer on behalf of the Data Fiduciary questions about the processing of your personal data is given below.
+en|5|Do you have doubts about what happens to your information? Our data protection manager, Mr. Sen, will help: extension 210.
+en|5|If you feel your data has been misused, tell our grievance cell; we reply within 30 days.
+en|5|Privacy queries: The Nodal Officer, Ward Office, Sector 4.
+en|5|For questions regarding this privacy notice you can write to legal@finserve.example.
+en|5|Employees with questions about the handling of their data should speak to the HR data steward.
+en||For order status, call customer care.
+en||Sales enquiries: sales@greenmart.example.
+en||Contact the warden for a room change.
+en||For technical support, raise a ticket in the help centre.
+en||To book an appointment, call the reception.
+en||Write to the editor with your opinions.
+en||If your claim is rejected, contact the insurance ombudsman.
+en||Complaints about the quality of food can be made to the mess committee.
+en||Follow us on social media sites.
+en||Our office is open from 9 to 6, Monday to Saturday.
+en||For franchise enquiries mail us your business profile.
+en||Dial the emergency number if you smell gas.
+en||Media contact: press@citycare.example.
+en||Grievances about salary may be placed before the staff council.
+en||Our support team is happy to help with your order, day and night.
+en|6|If you are not satisfied with our reply, you may complain to the Data Protection Board of India.
+en|6|You have the right to lodge a complaint with the Data Protection Board through its website.
+en|6|After using our grievance process, a Data Principal may approach the Board for redress of the grievance about her data.
+en|6|Complaints may also be made to the Data Protection Board of India in the prescribed manner.
+en|6|Not happy with how we solved your data complaint? Take it to the Data Protection Board of India.
+en|6|People whose personal data was misused can file a complaint online with the Data Protection Board.
+en|6|If we do not answer in time, you can go to the Data Protection Board; the link is given at the end of this page.
+en|6|You may make a complaint to the Board against us if we do not respect your rights over your personal data.
+en|6|Escalation: first our grievance officer, then the Data Protection Board of India.
+en|6|A complaint can be sent to the Data Protection Board of India at any time.
+en||The Board of Directors meets four times a year.
+en||The Data Protection Board consists of a Chairperson and other Members appointed by the Central Government.
+en||Complaints against the bank may be sent to the Banking Ombudsman.
+en||You may approach the consumer forum.
+en||Results are approved by the State Board of School Education.
+en||The Board may call for documents and hold an inquiry.
+en||We will inform the Data Protection Board if a personal data breach happens.
+en||An appeal against an order of the Board lies to the Appellate Tribunal.
+en||An advisory board reviews our work every year.
+en||If you are unhappy with the electricity bill, go to the Consumer Grievance Redressal Forum.
+en||Members of the Data Protection Board are appointed for two years.
+en||Complaints about builders can be filed with the real estate regulator.
+en||The Data Protection Board was set up under the Act of 2023.
+en|7|You may nominate a person who can exercise your rights over your personal data in the event of your death or incapacity.
+en|7|Right to nominate: choose someone who will act for you on data matters if you die or become unable to act.
+en|7|Add a data nominee in your profile. After your death this person can ask us to hand over or close your data.
+en|7|The Data Principal shall have the right to nominate any other individual who shall, in the event of death or incapacity, exercise her rights under the Act.
+en|7|Who decides about my data when I am no longer there? You can name a family member for this in Settings.
+en|7|Account holders can register one relative who may manage their personal information if they pass away.
+en|7|You can name another individual to exercise your privacy rights on your behalf should you die or fall seriously ill and be unable to decide.
+en|7|In case of death or unsound mind, the person nominated by you may use your rights regarding your personal data.
+en|7|Tell us who may speak for you about your data after your lifetime: use the nomination form in the app.
+en|7|Patients may appoint a nominee for their data rights in the event of death or loss of capacity.
+en||The nominee will receive the insurance amount on the death of the policyholder.
+en||Add a nominee to your bank account to make claims easy for your family.
+en||The society will transfer the flat to the nominee registered with it.
+en||Nominations for the best employee award close on Friday.
+en||The board nominates two directors.
+en||In the event of death, the pension goes to the spouse.
+en||If a partner becomes incapable, the other partner manages the firm.
+en||On the death of the account holder the balance is paid to the legal heirs.
+en||Every team may nominate two players for the final.
+en||You can change the nominee of your provident fund online.
+en|8|We collect your name, email address, mobile number and delivery address.
+en|8|The following personal data is processed: PAN, Aadhaar number, bank statement and salary slips.
+en|8|Categories of data: identity details, contact details, payment details.
+en|8|At admission the school records the student's name, date of birth, blood group and the parents' phone numbers.
+en|8|Our app reads your contacts, location and SMS.
+en|8|When you visit our site, we log your IP address, browser type and the pages you open.
+en|8|The application form asks for your photograph, signature, caste certificate and mark sheets.
+en|8|CCTV cameras record video of visitors at the entrance.
+en|8|Information you give us: name, age, gender, height, symptoms.
+en|8|We keep the licence number, vehicle registration and emergency contact of each driver.
+en|8|Personal data we process about employees includes bank account number, attendance, leave and appraisal records.
+en|8|To open the account you must provide an identity proof, an address proof and a photo.
+en|8|We receive your income details and credit score from the credit bureau.
+en|8|Technical data such as device identifiers, operating system and crash logs is gathered automatically.
+en|8|The survey form notes the number of family members, their ages and their occupation.
+en|8|What we collect: your phone number, your voice when you call us, and your chat messages.
+en|8|Nominee details such as name, relationship and date of birth are mandatory.
+en|8|Biometric data, namely fingerprints and iris scan, is captured at the centre.
+en||We collect feedback to improve the service.
+en||We may collect personal information from you.
+en||We do not collect any sensitive data.
+en||Collect your parcel from the counter with the pickup code.
+en||The museum collects coins, maps and old photographs.
+en||We collect old clothes and books for charity.
+en||Toll is collected at the gate.
+en||This form has four pages.
+en||The shop sells phones, chargers and covers.
+en||Enter the coupon code at checkout.
+en||Personal data has the meaning given to it in the Act.
+en||We never ask for your PIN, OTP or password.
+en||The kit contains a thermometer, bandages and a manual.
+en||The name of the company is Greenmart Retail Private Limited, registered at Pune.
+en||Fees can be paid by card, UPI or bank transfer.
+en|9|We use your data to process your order and to send you updates about the delivery.
+en|9|Your e-mail address is used only to send the monthly newsletter.
+en|9|The data is processed for KYC verification, to prevent fraud and to meet our duties under the law.
+en|9|Purpose: creating your account and checking your age.
+en|9|Why do we need your location? To show you restaurants nearby.
+en|9|We analyse how you use the app so that we can improve it.
+en|9|Marks and attendance are used to prepare the report card.
+en|9|Your health information will be used for diagnosis and treatment only.
+en|9|We need your PAN because the income tax rules ask for it.
+en|9|The processing of your data enables us to pay your salary and to file returns.
+en|9|Your number lets the technician call you before the visit.
+en|9|We process personal data in order to assess your loan application.
+en|9|Contact details are used to invite members to meetings.
+en|9|Specified purpose: to give you medical advice over video.
+en|9|Your photo is printed on the identity card and used for nothing else.
+en|9|We would like to use your data to show you offers that suit you.
+en||The purpose of this website is to promote tourism.
+en||We use only natural ingredients in our soaps.
+en||The fee is used for the maintenance of the building.
+en||Our goal is to serve the community.
+en||This policy explains how we process personal data.
+en||Use the stairs in case of fire.
+en||The funds will be used to build a new library.
+en||The company uses solar energy to run the plant.
+en||We process refunds every Friday.
+en||This notice applies to all our websites and apps.
+en||The meeting was called to discuss the budget.
+en||Use of the parking area is at your own risk.
+en||We will not use your data for any other purpose without asking you.
+en|10|We share your data with our delivery partners and the payment gateway.
+en|10|Your information may be disclosed to government authorities where the law requires it.
+en|10|Recipients: credit bureaus, insurers, the Reserve Bank.
+en|10|Lab reports are sent to the doctor who referred you.
+en|10|We use a cloud provider that stores personal data on our behalf.
+en|10|The list of participants is given to the sponsors of the event.
+en|10|Your details will be passed on to the university for enrolment.
+en|10|Data may be transferred to our group companies outside India.
+en|10|Our service providers for payroll and e-mail have access to staff data.
+en|10|We may be required to give your information to courts, police or tax officers.
+en|10|Your application is forwarded to the lending banks that work with us.
+en|10|Analytics companies receive data about your visit.
+en|10|The hospital discloses treatment details to your insurance company.
+en|10|Categories of recipients of your personal data: auditors, IT vendors, couriers.
+en|10|If the business is sold, your data goes to the new owner.
+en|10|Property owners get the name and phone number of interested buyers.
+en||We do not sell or rent your personal data to anyone.
+en||Your data is never shared with third parties.
+en||Share this article with your friends.
+en||Shareholders will receive the annual report by post.
+en||Share your feedback with us.
+en||The profits are shared between the partners.
+en||Rooms in the hostel are shared by four students.
+en||We partner with leading hotels.
+en||The video is shared under a free licence.
+en||Sharing of passwords is not allowed.
+en||Our website has links to other sites. We are not responsible for them.
+en||Your data stays on your phone and is not sent to anybody.
+en||The kitchen is shared with the neighbouring office.
+en||Without your permission we disclose nothing to outsiders.
+en|11|We keep your data for five years after the account is closed.
+en|11|Retention: invoices 8 years, chat logs 90 days.
+en|11|CCTV footage is overwritten after 30 days.
+en|11|Your data is stored as long as you have an account with us.
+en|11|Applications of candidates who were not selected are destroyed after six months.
+en|11|We erase your personal data three years after your last login.
+en|11|Medical records are preserved for the period fixed by law, at least three years.
+en|11|Once the purpose is served, the personal data will be deleted.
+en|11|Logs are retained for one year as the Rules require.
+en|11|How long do we keep it? Until the end of the academic year in which the student leaves.
+en|11|Records of loans are held for ten years after the last instalment.
+en|11|We hold personal data only for the time needed to provide the service, after which it is erased.
+en|11|Your documents are returned or shredded within 60 days of the decision.
+en|11|Storage period: the length of the contract plus the limitation period of three years.
+en|11|Voice recordings are kept for a maximum of 180 days.
+en|11|Your profile is removed automatically if you do not log in for two years.
+en||The warranty is valid for two years.
+en||Your password expires after 90 days.
+en||Tickets must be kept until the end of the journey.
+en||The offer is open until 31 March.
+en||Refunds are made within 7 days.
+en||We have been in business for 25 years.
+en||The loan is repaid over five years.
+en||Store in a cool place and use within three months.
+en||Your session ends after 15 minutes without activity.
+en||We keep your data safe with strong encryption.
+en||The lease is for eleven months.
+en||We answer every request within 30 days.
+en||Library books can be kept for two weeks.
+en||A lost card is replaced within five working days.
+en||This version of the policy is in force from 1 April.
+en|12|If you are below 18, your parent must give verifiable consent before we process your data.
+en|12|We do not knowingly collect the data of children without the consent of a parent or lawful guardian.
+en|12|Accounts of minors are opened only after the guardian has confirmed by OTP that the child's data may be used.
+en|12|Before a student below 18 uses the learning app, the school obtains the parents' written consent for the use of the child's information.
+en|12|Children's data: we ask the mother, father or guardian for permission first and check that they are adults.
+en|12|Personal data of a child is processed only after verifiable parental consent.
+en|12|Players under eighteen need a parent to approve the use of their personal details.
+en|12|If we learn that a child gave us data without a parent's consent, we remove it.
+en|12|A parent signs the data consent form before the crèche photographs or records anything about the child.
+en|12|Registering a child? You will be asked to confirm as the parent that you agree to the use of the child's details.
+en||Children below 12 must be accompanied by an adult.
+en||Parents must sign the permission slip for the school trip.
+en||Our service is not meant for children under 18.
+en||Children get a discount of 50 percent.
+en||The children's ward is on the second floor.
+en||Keep out of reach of children.
+en||The consent of a parent is needed for surgery on a minor.
+en||Guardians can collect the report card on Saturday.
+en||We do not track children or show them targeted advertisements.
+en||Parents are requested to pay the fees before the tenth.
+en||A minor can hold shares only through a guardian.
+en||Child tickets are not valid on Sundays.
+en|8,9|We collect your name and phone number to confirm your booking.
+en|8,9|Your PAN and Aadhaar are taken so that we can verify who you are.
+en|8,9|We ask for your date of birth to check that you are an adult.
+en|8,9|The delivery address and mobile number are recorded so the courier can reach you.
+en|8,9|We use your blood group and allergies to keep you safe during the trek.
+en|8,9|Your IP address and device type help us to find and stop attacks.
+en|8,9|Your attendance and bank details are processed to pay your wages.
+en|8,9|We note your symptoms and past illnesses in order to choose the right treatment.
+en|8,10|Your name, address and order value are sent to the courier company.
+en|8,10|We share your phone number and location with the driver.
+en|8,10|Salary details and PAN of staff go to the payroll company and the tax department.
+en|9,10|We give your details to the insurer so that your claim can be settled.
+en|9,10|To check your credit history we send your data to a credit bureau.
+en|9,10|Your data is passed to the payment gateway to complete the payment.
+en|9,10|For enrolment in the scheme, we forward your application to the state government.
+en|9,10|Your address is shared with the courier for delivery.
+en|8,9,10|We take your name, flat number and photo to issue the gate pass and show them to the security agency.
+en|8,11|We store your name, photo and time of visit for 30 days.
+en|8,11|Call recordings and phone numbers are kept for six months.
+en|9,11|We keep your data for eight years to meet the tax law.
+en|9,11|Your CV is held for one year so that we can inform you about new openings.
+en|10,11|Data shared with our vendors is deleted by them within 30 days of the end of the contract.
+en|8,9,11|Your fingerprint is used to mark attendance and is deleted when you leave the company.
+en|8,9,10,11|Name, phone and address are used for delivery, shared with the courier and deleted after one year.
+en|2,3|You can view and update your personal information at any time in My Account.
+en|2,3|You have the right to access and correct your personal data.
+en|2,4|You can download your data or delete it in the privacy centre.
+en|3,4|You may ask us to correct or erase your personal data.
+en|3,4|Tell us and we will change or remove what we hold about you.
+en|2,3,4|Your rights: to get a copy of your data, to have it corrected and to have it erased.
+en|2,3,4|You can access, rectify and delete your personal data by logging in to your account.
+en|2,3,4|Every Data Principal has the right to access information about personal data, and to its correction, completion, updating and erasure.
+en|2,3,4,7|As a Data Principal you have the right to access, correction, erasure, grievance redressal and nomination.
+en|2,3,4,5|To see, correct or delete your data, write to our privacy officer at privacy@lakshyaclasses.example.
+en|1,2,3,4|In the privacy centre you can see your data, change it, delete it or withdraw your consent.
+en|1,4|You can withdraw your consent and have your data deleted by writing to us at hello@petpal.example.
+en|1,5|To withdraw consent or to ask a question about your data, email dpo@homeloans.example.
+en|1,5,6|Withdraw your consent, raise a grievance with our officer, or complain to the Data Protection Board using the links below.
+en|5,6|Send your complaint about personal data to our Grievance Officer first. If it is not solved, you may go to the Data Protection Board.
+en|5,6|Contact dpo@airticket.example; if you are not satisfied with the answer, complain to the Data Protection Board of India.
+en|3,5|If any information about you is wrong, contact our data protection officer and it will be corrected.
+en|4,11|We keep your data for three years. You can ask us to delete it earlier.
+en|4,11|You may request deletion of your data; otherwise it is erased one year after your last purchase.
+en|8,12|For pupils we record name, class and photo only after a parent has given consent.
+en|9,12|With the consent of a parent we use the child's data to track learning progress.
+en|1,12|The parent who consented to the use of the child's data can withdraw that consent in the parent app.
+en|6,7|You can nominate a person for your data rights after death, and you can complain to the Data Protection Board.
+en|2,7|You can ask for a copy of your data and name someone to use your rights if you die.
+en||We use HTTPS and firewalls to protect our systems.
+en||Our staff are trained in data protection every year.
+en||In case of a data breach we will inform you without delay.
+en||We take your privacy seriously.
+en||Please read this privacy policy carefully.
+en||We may change this policy from time to time.
+en||Some browsers let you block cookies.
+en||The company is not liable for losses caused by power cuts.
+en||All disputes are subject to the courts at Mumbai.
+en||Prices include GST.
+en||Our app is available in English, Hindi and Tamil.
+en||The gym is closed on public holidays.
+en||Passengers must carry a valid photo ID.
+en||Seats are given on a first come, first served basis.
+en||Breakfast is served from 7 to 10 in the lobby.
+en||Our doctors have more than twenty years of experience.
+en||You must be 18 or older to open an account.
+en||Data Fiduciary means any person who determines the purpose and means of processing personal data.
+en||The Digital Personal Data Protection Act was passed in 2023.
+en||We believe that trust is built over years.
+en||Personal data is any data about an individual who can be identified by it.
+en||Our servers are located in Mumbai.
+en||Access to personal data is limited to staff who need it for their work.
+en||We test our security controls every six months.
+en||You agree not to copy the content of this site.
+en||The scheme is open to residents of Kerala.
+en||The interest rate depends on your credit score.
+en||Late payment attracts a fee.
+en||Our newsletter comes out on the first Monday of the month.
+en||The driver may refuse passengers who smoke.
+en||Applicants are called for an interview by merit.
+en||The lift is under repair until Thursday.
+en||Data of the last census is published on the government portal.
+en||Weather data is refreshed every ten minutes.
+en||The data pack is valid for 28 days.
+en||Our analytics team reports the total number of visitors each month.
+en||Nothing in this notice limits your rights under the law.
+en||You have certain rights under the Digital Personal Data Protection Act.
+en||Your rights as a consumer are not affected.
+en||Contact us
+en||Privacy policy
+en||Terms and conditions apply.
+en||Last updated on 14 May
+hinglish|1|Aap apni consent kabhi bhi wapas le sakte ho, bas app ki Settings mein jaake "Consent hatao" dabao.
+hinglish|1|Agar aap nahi chahte ki hum aapka data use karein to 'STOP' likhkar Message karein, consent cancel ho jayegi.
+hinglish|1|Consent wapas lene ke liye branch mein form bhar kar de dijiye.
+hinglish||Aapki consent humare liye zaroori hai.
+hinglish||ATM se paise nikalne ki limit 25 hazaar hai.
+hinglish||Aap consent wapas le sakte hain.
+hinglish|2|Aap dekh sakte ho ki humare paas aapka kaun sa data hai, profile page par 'Mera data' kholiye.
+hinglish|2|Apne record ki copy chahiye to reception par request dijiye, hum aapki saari jaankari de denge.
+hinglish||Apna order status app mein dekh sakte hain.
+hinglish|3|Agar aapka naam ya number galat likha hai to humein batayein, hum theek kar denge.
+hinglish|3|Address badal gaya? Profile mein jaakar khud update kar lijiye.
+hinglish||Galat saman aa gaya to 7 din mein badal lenge.
+hinglish|4|Aap bolenge to hum aapka data hamesha ke liye delete kar denge.
+hinglish|4|Account aur usme rakhi saari jaankari hatwane ke liye 'Delete my account' par click karein.
+hinglish||Gaali galoch wale comments hum hata denge.
+hinglish||App slow chale to cache delete kar dein.
+hinglish|5|Data ke baare mein koi sawal ho to privacy@dukaan.example par likhiye.
+hinglish|5|Aapki jaankari ka galat istemal hua lage to humare grievance officer Shri Mehta se baat karein.
+hinglish||Order ki dikkat ke liye customer care ko phone karein.
+hinglish||Khane ki shikayat ke liye mess committee se miliye.
+hinglish|6|Humare jawab se khush nahi? To Data Protection Board mein shikayat kar sakte hain.
+hinglish|6|Data ki complaint ka hal na mile to aap Data Protection Board of India ke paas ja sakte hain.
+hinglish||Bijli bill ki shikayat upbhokta forum mein hoti hai.
+hinglish||Board ke exam March mein shuru honge.
+hinglish|7|Aap kisi ko nominate kar sakte hain jo aapke na rehne par aapke data ke haq istemal karega.
+hinglish|7|Agar aap behosh ho jayein ya guzar jayein to aapka chuna hua vyakti aapke data ke faisle lega.
+hinglish||Bima ka paisa nominee ko milega.
+hinglish||Bank khate mein nominee ka naam jodna mat bhooliye.
+hinglish|8|Hum aapka naam, mobile number, pata aur janam tithi lete hain.
+hinglish|8|Form mein photo, Aadhaar number aur bank khata bharna hota hai.
+hinglish|8|App aapki location, contacts aur phone ka model padhti hai.
+hinglish||Hum purane kapde collect karte hain, NGO ko dete hain.
+hinglish||Hum aapse kuch jaankari le sakte hain.
+hinglish|9|Aapka number isliye lete hain taaki delivery wala call kar sake.
+hinglish|9|Aapki jaankari se hum loan ki yogyata check karte hain.
+hinglish|9|Email sirf bill bhejne ke liye use hota hai.
+hinglish||Maintenance ka paisa lift theek karne mein lagta hai.
+hinglish|10|Aapki details hum courier company aur payment gateway ko dete hain.
+hinglish|10|Police ya court maange to aapki jaankari unhe deni padti hai.
+hinglish|10|Report aapke doctor aur insurance company ko bheji jaati hai.
+hinglish||Hum aapka data kisi ko nahi bechte, kisi ke saath share nahi karte.
+hinglish||Yeh post apne doston ke saath share karein.
+hinglish|11|Aapka data 3 saal tak rakha jaata hai, uske baad mita diya jaata hai.
+hinglish|11|CCTV recording 30 din baad apne aap hat jaati hai.
+hinglish|11|Jab tak aapka khata chalu hai tab tak jaankari rehti hai.
+hinglish||Warranty 2 saal ki hai.
+hinglish||Refund 7 din mein aa jayega.
+hinglish|12|18 saal se kam umar ke bachche ka data lene se pehle maa-baap ki manzoori lete hain.
+hinglish|12|Bachche ki details bharne se pehle guardian ko OTP se haan karni hogi.
+hinglish||Chhote bachche bade ke saath hi pool mein jayein.
+hinglish||School trip ke liye parents ki sign zaroori hai.
+hinglish|8,9|Naam aur phone number lete hain taaki booking confirm kar sakein.
+hinglish|9,10|Claim pass karwane ke liye aapki details insurance company ko dete hain.
+hinglish|2,3,4|Aap apna data dekh sakte hain, sudhar sakte hain aur delete bhi karwa sakte hain.
+hinglish|5,6|Pehle humare officer ko likhiye, baat na bane to Data Protection Board jaiye.
+hinglish||Data pack 28 din chalega.
+hinglish||Hum aapke data ko surakshit rakhte hain.
+hinglish||Dukaan subah 10 se raat 9 tak khuli rehti hai.
+hinglish||Yeh policy samay samay par badal sakti hai.
+hi|1|आप अपनी सहमति कभी भी वापस ले सकते हैं। इसके लिए ऐप में सेटिंग्स खोलें और "सहमति वापस लें" दबाएँ।
+hi|1|सहमति वापस लेने हेतु अपने पंजीकृत मोबाइल नंबर से हमें संदेश भेजें या शाखा में आवेदन दें।
+hi|1|यदि आप नहीं चाहते कि हम आपके डेटा का उपयोग करें, तो नीचे दिए लिंक से अपनी अनुमति रद्द कर सकते हैं।
+hi||आप अपनी सहमति वापस ले सकते हैं।
+hi||एक लाख रुपये से अधिक की नकद निकासी के लिए एक दिन पहले बताना होगा।
+hi||आवेदन वापस लेने की अंतिम तिथि 10 जून है।
+hi|2|आप हमसे पूछ सकते हैं कि हमारे पास आपकी कौन-सी जानकारी है और उसकी प्रति ले सकते हैं।
+hi|2|डेटा प्रिंसिपल को अपने व्यक्तिगत डेटा का सारांश प्राप्त करने का अधिकार है।
+hi||परीक्षा का समय-सारणी हमारी वेबसाइट पर देख सकते हैं।
+hi|3|आपके नाम या पते में कोई गलती हो तो हमें बताएँ, हम उसे ठीक कर देंगे।
+hi|3|अपूर्ण या गलत व्यक्तिगत डेटा को सुधरवाने का अधिकार आपके पास है।
+hi||बिल में गलती हो तो दस दिन में बताएँ।
+hi|4|आपके अनुरोध पर हम आपका व्यक्तिगत डेटा मिटा देंगे, जब तक कि कानून उसे रखने को न कहे।
+hi|4|अपना खाता और उसकी सारी जानकारी हटाने के लिए "खाता हटाएँ" चुनें।
+hi||आपत्तिजनक टिप्पणियाँ संपादक हटा सकता है।
+hi|5|अपने डेटा से जुड़े प्रश्नों के लिए हमारे डेटा संरक्षण अधिकारी से संपर्क करें।
+hi|5|व्यक्तिगत जानकारी के दुरुपयोग की शिकायत शिकायत निवारण अधिकारी, मुख्य कार्यालय को भेजें।
+hi||टिकट बुकिंग में सहायता के लिए हेल्पलाइन पर कॉल करें।
+hi|6|यदि आप हमारे उत्तर से संतुष्ट नहीं हैं, तो भारतीय डेटा संरक्षण बोर्ड में शिकायत कर सकते हैं।
+hi||डेटा संरक्षण बोर्ड में एक अध्यक्ष और अन्य सदस्य होते हैं।
+hi||निदेशक मंडल की बैठक साल में चार बार होती है।
+hi|7|आप किसी व्यक्ति को नामित कर सकते हैं जो आपकी मृत्यु या अक्षमता की स्थिति में आपके डेटा से जुड़े अधिकारों का उपयोग करे।
+hi||पॉलिसीधारक की मृत्यु पर राशि नामांकित व्यक्ति को दी जाती है।
+hi|8|हम आपका नाम, जन्म तिथि, मोबाइल नंबर और पता दर्ज करते हैं।
+hi|8|आवेदन पत्र में फोटो, हस्ताक्षर, जाति प्रमाण पत्र और अंकतालिका माँगी जाती है।
+hi||हम आपसे कुछ जानकारी एकत्र कर सकते हैं।
+hi||पार्सल काउंटर से अपना सामान ले लें।
+hi|9|आपके मोबाइल नंबर का उपयोग डिलीवरी की सूचना देने के लिए किया जाता है।
+hi|9|हम यह जानकारी ऋण की पात्रता जाँचने के लिए लेते हैं।
+hi||इस शुल्क का उपयोग भवन के रखरखाव में होता है।
+hi|10|आपकी जानकारी बीमा कंपनी, लैब और सरकारी विभागों को दी जा सकती है।
+hi|10|हम आपका डेटा अपने डिलीवरी साझेदार के साथ साझा करते हैं।
+hi||हम आपका डेटा किसी को नहीं बेचते और किसी से साझा नहीं करते।
+hi||अपने विचार हमारे साथ साझा करें।
+hi|11|आपका डेटा खाता बंद होने के बाद पाँच साल तक रखा जाता है।
+hi|11|सीसीटीवी फुटेज तीस दिन बाद अपने आप मिट जाती है।
+hi|11|उद्देश्य पूरा होने पर आपका डेटा हटा दिया जाएगा।
+hi||यह वारंटी दो साल तक मान्य है।
+hi||किताब दो हफ्ते तक रख सकते हैं।
+hi|12|18 वर्ष से कम आयु के बच्चे का डेटा लेने से पहले माता-पिता की सत्यापन योग्य सहमति ली जाती है।
+hi|12|बच्चे का खाता तभी खुलेगा जब अभिभावक ओटीपी से मंजूरी दे देंगे कि उसकी जानकारी ली जा सकती है।
+hi||12 साल से छोटे बच्चे बड़ों के साथ ही आएँ।
+hi||पिकनिक के लिए अभिभावक की अनुमति पत्र पर हस्ताक्षर चाहिए।
+hi|8,9|बुकिंग पक्की करने के लिए हम आपका नाम और फोन नंबर लेते हैं।
+hi|9,10|दावा निपटाने के लिए हम आपका विवरण बीमा कंपनी को भेजते हैं।
+hi|2,3,4|आप अपना डेटा देख सकते हैं, सुधार सकते हैं और मिटवा सकते हैं।
+hi|5,6|पहले हमारे शिकायत अधिकारी को लिखें, समाधान न मिले तो डेटा संरक्षण बोर्ड जाएँ।
+hi|1,5|सहमति वापस लेने या अपने डेटा के बारे में पूछने के लिए privacy@gramseva.example पर लिखें।
+hi||हम आपकी जानकारी को सुरक्षित रखने के लिए एन्क्रिप्शन का उपयोग करते हैं।
+hi||यह नीति समय-समय पर बदली जा सकती है।
+hi||दुकान रविवार को बंद रहती है।
+hi||सभी विवाद दिल्ली की अदालतों के अधीन हैं।
+hi||कीमतों में जीएसटी शामिल है।
+mr|1|तुम्ही तुमची संमती कधीही मागे घेऊ शकता; अ‍ॅपमधील सेटिंग्जमध्ये "संमती रद्द करा" निवडा.
+mr|2|आमच्याकडे तुमची कोणती माहिती आहे हे तुम्ही पाहू शकता व तिची प्रत मागू शकता.
+mr|3|तुमचा पत्ता किंवा नाव चुकीचे असल्यास आम्हाला कळवा, आम्ही ते दुरुस्त करू.
+mr|4|तुमच्या विनंतीवरून आम्ही तुमचा वैयक्तिक डेटा कायमचा पुसून टाकू.
+mr|5|तुमच्या डेटाबद्दल प्रश्न किंवा तक्रार असल्यास आमच्या तक्रार निवारण अधिकाऱ्याशी संपर्क साधा.
+mr|6|आमच्या उत्तराने समाधान न झाल्यास तुम्ही डेटा संरक्षण मंडळाकडे तक्रार करू शकता.
+mr|7|तुमच्या मृत्यूनंतर किंवा तुम्ही असमर्थ झाल्यास तुमच्या डेटाचे हक्क वापरणारी व्यक्ती तुम्ही नेमू शकता.
+mr|8|आम्ही तुमचे नाव, जन्मतारीख, मोबाइल क्रमांक आणि पत्ता घेतो.
+mr|9|डिलिव्हरीची सूचना देण्यासाठी तुमचा फोन नंबर वापरला जातो.
+mr|10|तुमची माहिती विमा कंपनी आणि सरकारी कार्यालयांना दिली जाते.
+mr|11|खाते बंद झाल्यानंतर तुमचा डेटा तीन वर्षे ठेवला जातो.
+mr|12|१८ वर्षांखालील मुलांचा डेटा घेण्यापूर्वी पालकांची संमती घेतली जाते.
+mr||आम्ही तुमचा डेटा कोणालाही विकत नाही.
+mr||विम्याची रक्कम नामनिर्देशित व्यक्तीला मिळते.
+mr||या उत्पादनाची वॉरंटी एक वर्ष आहे.
+mr||सहलीसाठी पालकांचे परवानगी पत्र आणा.
+mr||ऑर्डरबद्दल विचारण्यासाठी ग्राहक सेवा केंद्राला फोन करा.
+mr||हे धोरण वेळोवेळी बदलू शकते.
+bn|1|আপনি যেকোনো সময় সম্মতি ফিরিয়ে নিতে পারেন; অ্যাপের সেটিংসে গিয়ে "সম্মতি বাতিল" চাপুন।
+bn|2|আমাদের কাছে আপনার কী কী তথ্য আছে তা দেখতে ও তার কপি চাইতে পারেন।
+bn|3|আপনার নাম বা ঠিকানায় ভুল থাকলে জানান, আমরা ঠিক করে দেব।
+bn|4|আপনি অনুরোধ করলে আমরা আপনার ব্যক্তিগত তথ্য মুছে ফেলব।
+bn|5|আপনার তথ্যের ব্যবহার নিয়ে প্রশ্ন বা অভিযোগ থাকলে আমাদের তথ্য সুরক্ষা আধিকারিককে লিখুন।
+bn|6|আমাদের উত্তরে সন্তুষ্ট না হলে ডেটা সুরক্ষা বোর্ডে অভিযোগ জানাতে পারেন।
+bn|7|আপনার মৃত্যু বা অক্ষমতার ক্ষেত্রে আপনার তথ্যের অধিকার প্রয়োগ করার জন্য একজনকে মনোনীত করতে পারেন।
+bn|8|আমরা আপনার নাম, জন্মতারিখ, মোবাইল নম্বর ও ঠিকানা নথিভুক্ত করি।
+bn|9|ডেলিভারির খবর দেওয়ার জন্য আপনার ফোন নম্বর ব্যবহার করা হয়।
+bn|10|আপনার তথ্য বীমা সংস্থা ও সরকারি দপ্তরকে দেওয়া হয়।
+bn|11|অ্যাকাউন্ট বন্ধ হওয়ার পর আপনার তথ্য তিন বছর রাখা হয়।
+bn|12|১৮ বছরের কম বয়সী শিশুর তথ্য নেওয়ার আগে অভিভাবকের সম্মতি নেওয়া হয়।
+bn||আমরা আপনার তথ্য কারও কাছে বিক্রি করি না।
+bn||পলিসিধারকের মৃত্যুতে টাকা নমিনিকে দেওয়া হয়।
+bn||এই পণ্যের ওয়ারেন্টি এক বছর।
+bn||পিকনিকে যেতে অভিভাবকের সই করা অনুমতিপত্র লাগবে।
+bn||অর্ডারের খোঁজ নিতে কাস্টমার কেয়ারে ফোন করুন।
+bn||এই নীতি সময়ে সময়ে বদলাতে পারে।
+ta|1|உங்கள் ஒப்புதலை எப்போது வேண்டுமானாலும் திரும்பப் பெறலாம்; செயலியின் அமைப்புகளில் "ஒப்புதலை ரத்து செய்" என்பதை அழுத்தவும்.
+ta|2|எங்களிடம் உள்ள உங்கள் தகவல்களை நீங்கள் பார்க்கலாம், அதன் நகலையும் கேட்டுப் பெறலாம்.
+ta|3|உங்கள் பெயர் அல்லது முகவரி தவறாக இருந்தால் தெரிவியுங்கள், நாங்கள் திருத்துவோம்.
+ta|4|நீங்கள் கேட்டால் உங்கள் தனிப்பட்ட தரவை முழுவதுமாக அழித்துவிடுவோம்.
+ta|5|உங்கள் தரவு பற்றிய கேள்விகள் அல்லது புகார்களுக்கு எங்கள் தரவு பாதுகாப்பு அலுவலரைத் தொடர்பு கொள்ளவும்.
+ta|6|எங்கள் பதில் திருப்தி அளிக்கவில்லை என்றால் தரவு பாதுகாப்பு வாரியத்திடம் புகார் செய்யலாம்.
+ta|7|உங்கள் மரணம் அல்லது இயலாமையின் போது உங்கள் தரவு உரிமைகளைப் பயன்படுத்த ஒருவரை நீங்கள் நியமிக்கலாம்.
+ta|8|உங்கள் பெயர், பிறந்த தேதி, கைபேசி எண் மற்றும் முகவரியை நாங்கள் பதிவு செய்கிறோம்.
+ta|9|பொருள் வரும் நேரத்தைத் தெரிவிக்க உங்கள் தொலைபேசி எண் பயன்படுத்தப்படுகிறது.
+ta|10|உங்கள் விவரங்கள் காப்பீட்டு நிறுவனத்திற்கும் அரசு அலுவலகங்களுக்கும் வழங்கப்படுகின்றன.
+ta|11|கணக்கு மூடப்பட்ட பிறகு உங்கள் தரவு மூன்று ஆண்டுகள் வைத்திருக்கப்படும்.
+ta|12|18 வயதுக்குட்பட்ட குழந்தையின் தரவைப் பெறுவதற்கு முன் பெற்றோரின் ஒப்புதல் பெறப்படும்.
+ta||உங்கள் தரவை யாருக்கும் விற்பதில்லை.
+ta||பாலிசிதாரர் இறந்தால் தொகை நாமினிக்கு வழங்கப்படும்.
+ta||இந்தப் பொருளுக்கு ஒரு வருட உத்தரவாதம் உண்டு.
+ta||சுற்றுலாவுக்குப் பெற்றோரின் அனுமதிக் கடிதம் தேவை.
+ta||ஆர்டர் நிலையை அறிய வாடிக்கையாளர் சேவையை அழைக்கவும்.
+ta||இந்தக் கொள்கை அவ்வப்போது மாறலாம்.
+te|1|మీ సమ్మతిని ఎప్పుడైనా వెనక్కి తీసుకోవచ్చు; యాప్‌లో సెట్టింగ్స్ తెరిచి "సమ్మతి రద్దు" నొక్కండి.
+te|2|మా దగ్గర ఉన్న మీ సమాచారాన్ని మీరు చూడవచ్చు, దాని కాపీ అడగవచ్చు.
+te|3|మీ పేరు లేదా చిరునామా తప్పుగా ఉంటే చెప్పండి, మేము సరిచేస్తాము.
+te|4|మీరు కోరితే మీ వ్యక్తిగత డేటాను శాశ్వతంగా తొలగిస్తాము.
+te|5|మీ డేటా గురించి ప్రశ్నలు లేదా ఫిర్యాదులు ఉంటే మా డేటా రక్షణ అధికారిని సంప్రదించండి.
+te|6|మా సమాధానంతో సంతృప్తి చెందకపోతే డేటా ప్రొటెక్షన్ బోర్డుకు ఫిర్యాదు చేయవచ్చు.
+te|7|మీరు మరణించినా లేదా అశక్తులైనా మీ డేటా హక్కులను వినియోగించే వ్యక్తిని మీరు నామినేట్ చేయవచ్చు.
+te|8|మేము మీ పేరు, పుట్టిన తేదీ, మొబైల్ నంబర్, చిరునామా తీసుకుంటాము.
+te|9|డెలివరీ సమాచారం ఇవ్వడానికి మీ ఫోన్ నంబర్ ఉపయోగిస్తాము.
+te|10|మీ వివరాలు బీమా కంపెనీకి, ప్రభుత్వ కార్యాలయాలకు ఇవ్వబడతాయి.
+te|11|ఖాతా మూసిన తర్వాత మీ డేటా మూడు సంవత్సరాలు ఉంచబడుతుంది.
+te|12|18 ఏళ్ల లోపు పిల్లల డేటా తీసుకునే ముందు తల్లిదండ్రుల సమ్మతి తీసుకుంటాము.
+te||మీ డేటాను ఎవరికీ అమ్మము.
+te||పాలసీదారు మరణిస్తే డబ్బు నామినీకి ఇస్తారు.
+te||ఈ వస్తువుకు ఒక సంవత్సరం వారంటీ ఉంది.
+te||విహారయాత్రకు తల్లిదండ్రుల అనుమతి పత్రం కావాలి.
+te||ఆర్డర్ వివరాల కోసం కస్టమర్ కేర్‌కు కాల్ చేయండి.
+te||ఈ విధానం ఎప్పటికప్పుడు మారవచ్చు.
+kn|1|ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಹಿಂಪಡೆಯಬಹುದು; ಆ್ಯಪ್‌ನ ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ "ಒಪ್ಪಿಗೆ ರದ್ದು" ಒತ್ತಿರಿ.
+kn|2|ನಮ್ಮ ಬಳಿ ಇರುವ ನಿಮ್ಮ ಮಾಹಿತಿಯನ್ನು ನೀವು ನೋಡಬಹುದು ಮತ್ತು ಅದರ ಪ್ರತಿಯನ್ನು ಕೇಳಬಹುದು.
+kn|3|ನಿಮ್ಮ ಹೆಸರು ಅಥವಾ ವಿಳಾಸ ತಪ್ಪಾಗಿದ್ದರೆ ತಿಳಿಸಿ, ನಾವು ಸರಿಪಡಿಸುತ್ತೇವೆ.
+kn|4|ನೀವು ಕೇಳಿದರೆ ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಡೇಟಾವನ್ನು ಶಾಶ್ವತವಾಗಿ ಅಳಿಸುತ್ತೇವೆ.
+kn|5|ನಿಮ್ಮ ಡೇಟಾ ಕುರಿತ ಪ್ರಶ್ನೆ ಅಥವಾ ದೂರಿಗೆ ನಮ್ಮ ಡೇಟಾ ಸಂರಕ್ಷಣಾ ಅಧಿಕಾರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ.
+kn|6|ನಮ್ಮ ಉತ್ತರ ತೃಪ್ತಿ ನೀಡದಿದ್ದರೆ ಡೇಟಾ ಸಂರಕ್ಷಣಾ ಮಂಡಳಿಗೆ ದೂರು ನೀಡಬಹುದು.
+kn|7|ನಿಮ್ಮ ಮರಣ ಅಥವಾ ಅಸಮರ್ಥತೆಯ ಸಂದರ್ಭದಲ್ಲಿ ನಿಮ್ಮ ಡೇಟಾ ಹಕ್ಕುಗಳನ್ನು ಚಲಾಯಿಸಲು ಒಬ್ಬರನ್ನು ನಾಮನಿರ್ದೇಶನ ಮಾಡಬಹುದು.
+kn|8|ನಾವು ನಿಮ್ಮ ಹೆಸರು, ಹುಟ್ಟಿದ ದಿನಾಂಕ, ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಮತ್ತು ವಿಳಾಸ ಪಡೆಯುತ್ತೇವೆ.
+kn|9|ವಿತರಣೆಯ ಮಾಹಿತಿ ನೀಡಲು ನಿಮ್ಮ ಫೋನ್ ಸಂಖ್ಯೆಯನ್ನು ಬಳಸಲಾಗುತ್ತದೆ.
+kn|10|ನಿಮ್ಮ ವಿವರಗಳನ್ನು ವಿಮಾ ಕಂಪನಿಗೆ ಮತ್ತು ಸರ್ಕಾರಿ ಕಚೇರಿಗಳಿಗೆ ನೀಡಲಾಗುತ್ತದೆ.
+kn|11|ಖಾತೆ ಮುಚ್ಚಿದ ನಂತರ ನಿಮ್ಮ ಡೇಟಾವನ್ನು ಮೂರು ವರ್ಷ ಇಡಲಾಗುತ್ತದೆ.
+kn|12|18 ವರ್ಷದೊಳಗಿನ ಮಕ್ಕಳ ಡೇಟಾ ಪಡೆಯುವ ಮೊದಲು ಪೋಷಕರ ಒಪ್ಪಿಗೆ ಪಡೆಯಲಾಗುತ್ತದೆ.
+kn||ನಿಮ್ಮ ಡೇಟಾವನ್ನು ಯಾರಿಗೂ ಮಾರುವುದಿಲ್ಲ.
+kn||ಪಾಲಿಸಿದಾರರು ಮರಣ ಹೊಂದಿದರೆ ಹಣ ನಾಮಿನಿಗೆ ಸಿಗುತ್ತದೆ.
+kn||ಈ ವಸ್ತುವಿಗೆ ಒಂದು ವರ್ಷದ ವಾರಂಟಿ ಇದೆ.
+kn||ಪ್ರವಾಸಕ್ಕೆ ಪೋಷಕರ ಅನುಮತಿ ಪತ್ರ ಬೇಕು.
+kn||ಆರ್ಡರ್ ಸ್ಥಿತಿ ತಿಳಿಯಲು ಗ್ರಾಹಕ ಸೇವೆಗೆ ಕರೆ ಮಾಡಿ.
+kn||ಈ ನೀತಿ ಕಾಲಕಾಲಕ್ಕೆ ಬದಲಾಗಬಹುದು.
+ml|1|നിങ്ങളുടെ സമ്മതം എപ്പോൾ വേണമെങ്കിലും പിൻവലിക്കാം; ആപ്പിലെ ക്രമീകരണങ്ങളിൽ "സമ്മതം റദ്ദാക്കുക" അമർത്തുക.
+ml|2|ഞങ്ങളുടെ പക്കലുള്ള നിങ്ങളുടെ വിവരങ്ങൾ കാണാനും അതിന്റെ പകർപ്പ് ചോദിക്കാനും നിങ്ങൾക്ക് കഴിയും.
+ml|3|നിങ്ങളുടെ പേരോ വിലാസമോ തെറ്റാണെങ്കിൽ അറിയിക്കുക, ഞങ്ങൾ തിരുത്താം.
+ml|4|നിങ്ങൾ ആവശ്യപ്പെട്ടാൽ നിങ്ങളുടെ വ്യക്തിഗത ഡാറ്റ എന്നെന്നേക്കുമായി മായ്ക്കും.
+ml|5|നിങ്ങളുടെ ഡാറ്റയെക്കുറിച്ചുള്ള ചോദ്യങ്ങൾക്കോ പരാതികൾക്കോ ഞങ്ങളുടെ ഡാറ്റ സംരക്ഷണ ഓഫീസറെ ബന്ധപ്പെടുക.
+ml|6|ഞങ്ങളുടെ മറുപടിയിൽ തൃപ്തിയില്ലെങ്കിൽ ഡാറ്റ പ്രൊട്ടക്ഷൻ ബോർഡിൽ പരാതി നൽകാം.
+ml|7|നിങ്ങളുടെ മരണത്തിലോ കഴിവില്ലായ്മയിലോ നിങ്ങളുടെ ഡാറ്റാ അവകാശങ്ങൾ ഉപയോഗിക്കാൻ ഒരാളെ നാമനിർദ്ദേശം ചെയ്യാം.
+ml|8|ഞങ്ങൾ നിങ്ങളുടെ പേര്, ജനനത്തീയതി, മൊബൈൽ നമ്പർ, വിലാസം എന്നിവ രേഖപ്പെടുത്തുന്നു.
+ml|9|ഡെലിവറി വിവരം അറിയിക്കാൻ നിങ്ങളുടെ ഫോൺ നമ്പർ ഉപയോഗിക്കുന്നു.
+ml|10|നിങ്ങളുടെ വിവരങ്ങൾ ഇൻഷുറൻസ് കമ്പനിക്കും സർക്കാർ ഓഫീസുകൾക്കും നൽകുന്നു.
+ml|11|അക്കൗണ്ട് അടച്ച ശേഷം നിങ്ങളുടെ ഡാറ്റ മൂന്ന് വർഷം സൂക്ഷിക്കും.
+ml|12|18 വയസ്സിന് താഴെയുള്ള കുട്ടിയുടെ ഡാറ്റ എടുക്കുന്നതിന് മുമ്പ് രക്ഷിതാവിന്റെ സമ്മതം വാങ്ങുന്നു.
+ml||നിങ്ങളുടെ ഡാറ്റ ആർക്കും വിൽക്കില്ല.
+ml||പോളിസി ഉടമ മരിച്ചാൽ തുക നോമിനിക്ക് ലഭിക്കും.
+ml||ഈ ഉൽപ്പന്നത്തിന് ഒരു വർഷത്തെ വാറന്റിയുണ്ട്.
+ml||വിനോദയാത്രയ്ക്ക് രക്ഷിതാവിന്റെ അനുമതിപത്രം വേണം.
+ml||ഓർഡറിന്റെ വിവരം അറിയാൻ കസ്റ്റമർ കെയറിൽ വിളിക്കുക.
+ml||ഈ നയം കാലാകാലങ്ങളിൽ മാറാം.
+gu|1|તમે તમારી સંમતિ ગમે ત્યારે પાછી ખેંચી શકો છો; એપના સેટિંગ્સમાં "સંમતિ રદ કરો" દબાવો.
+gu|2|અમારી પાસે તમારી કઈ માહિતી છે તે તમે જોઈ શકો છો અને તેની નકલ માંગી શકો છો.
+gu|3|તમારું નામ કે સરનામું ખોટું હોય તો જણાવો, અમે સુધારી આપીશું.
+gu|4|તમારી વિનંતી પર અમે તમારો અંગત ડેટા કાયમ માટે ભૂંસી નાખીશું.
+gu|5|તમારા ડેટા વિશે પ્રશ્ન કે ફરિયાદ હોય તો અમારા ડેટા સુરક્ષા અધિકારીનો સંપર્ક કરો.
+gu|6|અમારા જવાબથી સંતોષ ન હોય તો તમે ડેટા પ્રોટેક્શન બોર્ડમાં ફરિયાદ કરી શકો છો.
+gu|7|તમારા મૃત્યુ કે અસમર્થતાના કિસ્સામાં તમારા ડેટાના હક વાપરવા માટે તમે કોઈને નિયુક્ત કરી શકો છો.
+gu|8|અમે તમારું નામ, જન્મ તારીખ, મોબાઇલ નંબર અને સરનામું લઈએ છીએ.
+gu|9|ડિલિવરીની જાણ કરવા માટે તમારો ફોન નંબર વપરાય છે.
+gu|10|તમારી વિગતો વીમા કંપની અને સરકારી કચેરીઓને આપવામાં આવે છે.
+gu|11|ખાતું બંધ થયા પછી તમારો ડેટા ત્રણ વર્ષ સુધી રાખવામાં આવે છે.
+gu|12|18 વર્ષથી નાના બાળકનો ડેટા લેતા પહેલાં માતા-પિતાની સંમતિ લેવામાં આવે છે.
+gu||અમે તમારો ડેટા કોઈને વેચતા નથી.
+gu||પોલિસીધારકના મૃત્યુ પર રકમ નોમિનીને મળે છે.
+gu||આ વસ્તુની વોરંટી એક વર્ષની છે.
+gu||પ્રવાસ માટે વાલીનો પરવાનગી પત્ર જોઈએ.
+gu||ઓર્ડરની માહિતી માટે કસ્ટમર કેરમાં ફોન કરો.
+gu||આ નીતિ સમયાંતરે બદલાઈ શકે છે.
+pa|1|ਤੁਸੀਂ ਆਪਣੀ ਸਹਿਮਤੀ ਕਦੇ ਵੀ ਵਾਪਸ ਲੈ ਸਕਦੇ ਹੋ; ਐਪ ਦੀਆਂ ਸੈਟਿੰਗਾਂ ਵਿੱਚ "ਸਹਿਮਤੀ ਰੱਦ ਕਰੋ" ਦਬਾਓ।
+pa|2|ਤੁਸੀਂ ਦੇਖ ਸਕਦੇ ਹੋ ਕਿ ਸਾਡੇ ਕੋਲ ਤੁਹਾਡੀ ਕਿਹੜੀ ਜਾਣਕਾਰੀ ਹੈ ਅਤੇ ਉਸ ਦੀ ਕਾਪੀ ਮੰਗ ਸਕਦੇ ਹੋ।
+pa|3|ਜੇ ਤੁਹਾਡਾ ਨਾਮ ਜਾਂ ਪਤਾ ਗਲਤ ਹੈ ਤਾਂ ਸਾਨੂੰ ਦੱਸੋ, ਅਸੀਂ ਠੀਕ ਕਰ ਦੇਵਾਂਗੇ।
+pa|4|ਤੁਹਾਡੇ ਕਹਿਣ 'ਤੇ ਅਸੀਂ ਤੁਹਾਡਾ ਨਿੱਜੀ ਡਾਟਾ ਹਮੇਸ਼ਾ ਲਈ ਮਿਟਾ ਦੇਵਾਂਗੇ।
+pa|5|ਆਪਣੇ ਡਾਟਾ ਬਾਰੇ ਸਵਾਲ ਜਾਂ ਸ਼ਿਕਾਇਤ ਲਈ ਸਾਡੇ ਡਾਟਾ ਸੁਰੱਖਿਆ ਅਧਿਕਾਰੀ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।
+pa|6|ਜੇ ਤੁਸੀਂ ਸਾਡੇ ਜਵਾਬ ਤੋਂ ਸੰਤੁਸ਼ਟ ਨਹੀਂ ਹੋ ਤਾਂ ਡਾਟਾ ਪ੍ਰੋਟੈਕਸ਼ਨ ਬੋਰਡ ਕੋਲ ਸ਼ਿਕਾਇਤ ਕਰ ਸਕਦੇ ਹੋ।
+pa|7|ਤੁਹਾਡੀ ਮੌਤ ਜਾਂ ਅਸਮਰੱਥਾ ਦੀ ਸੂਰਤ ਵਿੱਚ ਤੁਹਾਡੇ ਡਾਟਾ ਦੇ ਹੱਕ ਵਰਤਣ ਲਈ ਤੁਸੀਂ ਕਿਸੇ ਨੂੰ ਨਾਮਜ਼ਦ ਕਰ ਸਕਦੇ ਹੋ।
+pa|8|ਅਸੀਂ ਤੁਹਾਡਾ ਨਾਮ, ਜਨਮ ਮਿਤੀ, ਮੋਬਾਈਲ ਨੰਬਰ ਅਤੇ ਪਤਾ ਲੈਂਦੇ ਹਾਂ।
+pa|9|ਡਿਲੀਵਰੀ ਦੀ ਜਾਣਕਾਰੀ ਦੇਣ ਲਈ ਤੁਹਾਡਾ ਫ਼ੋਨ ਨੰਬਰ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ।
+pa|10|ਤੁਹਾਡੇ ਵੇਰਵੇ ਬੀਮਾ ਕੰਪਨੀ ਅਤੇ ਸਰਕਾਰੀ ਦਫ਼ਤਰਾਂ ਨੂੰ ਦਿੱਤੇ ਜਾਂਦੇ ਹਨ।
+pa|11|ਖਾਤਾ ਬੰਦ ਹੋਣ ਤੋਂ ਬਾਅਦ ਤੁਹਾਡਾ ਡਾਟਾ ਤਿੰਨ ਸਾਲ ਰੱਖਿਆ ਜਾਂਦਾ ਹੈ।
+pa|12|18 ਸਾਲ ਤੋਂ ਘੱਟ ਉਮਰ ਦੇ ਬੱਚੇ ਦਾ ਡਾਟਾ ਲੈਣ ਤੋਂ ਪਹਿਲਾਂ ਮਾਪਿਆਂ ਦੀ ਸਹਿਮਤੀ ਲਈ ਜਾਂਦੀ ਹੈ।
+pa||ਅਸੀਂ ਤੁਹਾਡਾ ਡਾਟਾ ਕਿਸੇ ਨੂੰ ਨਹੀਂ ਵੇਚਦੇ।
+pa||ਪਾਲਿਸੀ ਧਾਰਕ ਦੀ ਮੌਤ 'ਤੇ ਰਕਮ ਨਾਮਜ਼ਦ ਵਿਅਕਤੀ ਨੂੰ ਮਿਲਦੀ ਹੈ।
+pa||ਇਸ ਚੀਜ਼ ਦੀ ਵਾਰੰਟੀ ਇੱਕ ਸਾਲ ਦੀ ਹੈ।
+pa||ਟੂਰ ਲਈ ਮਾਪਿਆਂ ਦੀ ਇਜਾਜ਼ਤ ਦੀ ਚਿੱਠੀ ਚਾਹੀਦੀ ਹੈ।
+pa||ਆਰਡਰ ਬਾਰੇ ਪੁੱਛਣ ਲਈ ਕਸਟਮਰ ਕੇਅਰ ਨੂੰ ਫ਼ੋਨ ਕਰੋ।
+pa||ਇਹ ਨੀਤੀ ਸਮੇਂ-ਸਮੇਂ 'ਤੇ ਬਦਲ ਸਕਦੀ ਹੈ।
+or|1|ଆପଣ ଯେକୌଣସି ସମୟରେ ସମ୍ମତି ଫେରାଇ ନେଇପାରିବେ; ଆପ୍‌ର ସେଟିଂସରେ "ସମ୍ମତି ବାତିଲ" ଦବାନ୍ତୁ।
+or|2|ଆମ ପାଖରେ ଆପଣଙ୍କର କେଉଁ ତଥ୍ୟ ଅଛି ତାହା ଦେଖିପାରିବେ ଏବଂ ତାହାର ନକଲ ମାଗିପାରିବେ।
+or|3|ଆପଣଙ୍କ ନାମ କିମ୍ବା ଠିକଣା ଭୁଲ ଥିଲେ ଜଣାନ୍ତୁ, ଆମେ ସଂଶୋଧନ କରିବୁ।
+or|4|ଆପଣ ଅନୁରୋଧ କଲେ ଆମେ ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ତଥ୍ୟ ସବୁଦିନ ପାଇଁ ଲିଭାଇ ଦେବୁ।
+or|5|ଆପଣଙ୍କ ତଥ୍ୟ ବିଷୟରେ ପ୍ରଶ୍ନ କିମ୍ବା ଅଭିଯୋଗ ଥିଲେ ଆମ ତଥ୍ୟ ସୁରକ୍ଷା ଅଧିକାରୀଙ୍କ ସହ ଯୋଗାଯୋଗ କରନ୍ତୁ।
+or|6|ଆମ ଉତ୍ତରରେ ସନ୍ତୁଷ୍ଟ ନ ହେଲେ ଡାଟା ସୁରକ୍ଷା ବୋର୍ଡରେ ଅଭିଯୋଗ କରିପାରିବେ।
+or|7|ଆପଣଙ୍କ ମୃତ୍ୟୁ କିମ୍ବା ଅକ୍ଷମତା ହେଲେ ଆପଣଙ୍କ ତଥ୍ୟର ଅଧିକାର ବ୍ୟବହାର କରିବା ପାଇଁ ଜଣଙ୍କୁ ମନୋନୀତ କରିପାରିବେ।
+or|8|ଆମେ ଆପଣଙ୍କ ନାମ, ଜନ୍ମ ତାରିଖ, ମୋବାଇଲ ନମ୍ବର ଓ ଠିକଣା ନେଉ।
+or|9|ଡେଲିଭରି ଖବର ଦେବା ପାଇଁ ଆପଣଙ୍କ ଫୋନ ନମ୍ବର ବ୍ୟବହାର କରାଯାଏ।
+or|10|ଆପଣଙ୍କ ବିବରଣୀ ବୀମା କମ୍ପାନୀ ଓ ସରକାରୀ କାର୍ଯ୍ୟାଳୟକୁ ଦିଆଯାଏ।
+or|11|ଖାତା ବନ୍ଦ ହେବା ପରେ ଆପଣଙ୍କ ତଥ୍ୟ ତିନି ବର୍ଷ ରଖାଯାଏ।
+or|12|୧୮ ବର୍ଷରୁ କମ୍ ପିଲାଙ୍କ ତଥ୍ୟ ନେବା ପୂର୍ବରୁ ପିତାମାତାଙ୍କ ସମ୍ମତି ନିଆଯାଏ।
+or||ଆମେ ଆପଣଙ୍କ ତଥ୍ୟ କାହାକୁ ବିକ୍ରି କରୁନାହୁଁ।
+or||ପଲିସିଧାରୀଙ୍କ ମୃତ୍ୟୁରେ ଟଙ୍କା ନୋମିନିଙ୍କୁ ମିଳେ।
+or||ଏହି ଜିନିଷର ୱାରେଣ୍ଟି ଏକ ବର୍ଷ।
+or||ବଣଭୋଜି ପାଇଁ ଅଭିଭାବକଙ୍କ ଅନୁମତି ପତ୍ର ଦରକାର।
+or||ଅର୍ଡର ବିଷୟରେ ଜାଣିବାକୁ କଷ୍ଟମର କେୟାରକୁ ଫୋନ କରନ୍ତୁ।
+or||ଏହି ନୀତି ସମୟ ସମୟରେ ବଦଳିପାରେ।
+as|1|আপুনি যিকোনো সময়তে সন্মতি উঠাই ল'ব পাৰে; এপৰ ছেটিংছত "সন্মতি বাতিল" টিপক।
+as|2|আমাৰ ওচৰত আপোনাৰ কি কি তথ্য আছে সেয়া আপুনি চাব পাৰে আৰু তাৰ কপি বিচাৰিব পাৰে।
+as|3|আপোনাৰ নাম বা ঠিকনা ভুল হ'লে জনাওক, আমি শুধৰাই দিম।
+as|4|আপুনি অনুৰোধ কৰিলে আমি আপোনাৰ ব্যক্তিগত তথ্য চিৰদিনৰ বাবে মচি পেলাম।
+as|5|আপোনাৰ তথ্য সম্পৰ্কে প্ৰশ্ন বা অভিযোগ থাকিলে আমাৰ তথ্য সুৰক্ষা বিষয়াৰ সৈতে যোগাযোগ কৰক।
+as|6|আমাৰ উত্তৰত সন্তুষ্ট নহ'লে ডাটা সুৰক্ষা ব'ৰ্ডত অভিযোগ দিব পাৰে।
+as|7|আপোনাৰ মৃত্যু বা অক্ষমতাৰ ক্ষেত্ৰত আপোনাৰ তথ্যৰ অধিকাৰ ব্যৱহাৰ কৰিবলৈ এজনক মনোনীত কৰিব পাৰে।
+as|8|আমি আপোনাৰ নাম, জন্ম তাৰিখ, মোবাইল নম্বৰ আৰু ঠিকনা লওঁ।
+as|9|ডেলিভাৰীৰ খবৰ দিবলৈ আপোনাৰ ফোন নম্বৰ ব্যৱহাৰ কৰা হয়।
+as|10|আপোনাৰ বিৱৰণ বীমা কোম্পানী আৰু চৰকাৰী কাৰ্যালয়ক দিয়া হয়।
+as|11|একাউণ্ট বন্ধ হোৱাৰ পিছত আপোনাৰ তথ্য তিনি বছৰ ৰখা হয়।
+as|12|১৮ বছৰৰ তলৰ শিশুৰ তথ্য লোৱাৰ আগতে অভিভাৱকৰ সন্মতি লোৱা হয়।
+as||আমি আপোনাৰ তথ্য কাকো বিক্ৰী নকৰোঁ।
+as||পলিচীধাৰীৰ মৃত্যু হ'লে টকা নমিনীয়ে পায়।
+as||এই সামগ্ৰীৰ ৱাৰেণ্টি এবছৰ।
+as||বনভোজলৈ যাবলৈ অভিভাৱকৰ অনুমতি পত্ৰ লাগিব।
+as||অৰ্ডাৰৰ বিষয়ে জানিবলৈ কাষ্টমাৰ কেয়াৰলৈ ফোন কৰক।
+as||আমি এই জাননী মাজে মাজে সলনি কৰিব পাৰোঁ।
+ur|1|آپ اپنی رضامندی کسی بھی وقت واپس لے سکتے ہیں؛ ایپ کی سیٹنگز میں "رضامندی منسوخ کریں" دبائیں۔
+ur|2|آپ دیکھ سکتے ہیں کہ ہمارے پاس آپ کی کون سی معلومات ہیں اور اس کی نقل مانگ سکتے ہیں۔
+ur|3|اگر آپ کا نام یا پتہ غلط ہے تو ہمیں بتائیں، ہم درست کر دیں گے۔
+ur|4|آپ کی درخواست پر ہم آپ کا ذاتی ڈیٹا ہمیشہ کے لیے مٹا دیں گے۔
+ur|5|اپنے ڈیٹا کے بارے میں سوال یا شکایت کے لیے ہمارے ڈیٹا پروٹیکشن افسر سے رابطہ کریں۔
+ur|6|اگر آپ ہمارے جواب سے مطمئن نہیں ہیں تو ڈیٹا پروٹیکشن بورڈ میں شکایت کر سکتے ہیں۔
+ur|7|آپ کسی شخص کو نامزد کر سکتے ہیں جو آپ کی موت یا معذوری کی صورت میں آپ کے ڈیٹا کے حقوق استعمال کرے۔
+ur|8|ہم آپ کا نام، تاریخ پیدائش، موبائل نمبر اور پتہ لیتے ہیں۔
+ur|9|ڈیلیوری کی اطلاع دینے کے لیے آپ کا فون نمبر استعمال ہوتا ہے۔
+ur|10|آپ کی تفصیلات بیمہ کمپنی اور سرکاری دفاتر کو دی جاتی ہیں۔
+ur|11|اکاؤنٹ بند ہونے کے بعد آپ کا ڈیٹا تین سال تک رکھا جاتا ہے۔
+ur|12|18 سال سے کم عمر بچے کا ڈیٹا لینے سے پہلے والدین کی رضامندی لی جاتی ہے۔
+ur||ہم آپ کا ڈیٹا کسی کو نہیں بیچتے۔
+ur||پالیسی ہولڈر کی وفات پر رقم نامزد شخص کو ملتی ہے۔
+ur||اس چیز کی وارنٹی ایک سال کی ہے۔
+ur||سیر کے لیے والدین کا اجازت نامہ چاہیے۔
+ur||آرڈر کے بارے میں جاننے کے لیے کسٹمر کیئر کو فون کریں۔
+ur||یہ پالیسی وقتاً فوقتاً بدل سکتی ہے۔
