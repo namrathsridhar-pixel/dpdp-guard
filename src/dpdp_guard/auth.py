@@ -215,6 +215,11 @@ def local_user(name="local") -> dict:
     }
 
 
+def single_user() -> bool:
+    """True in local mode with one full-access person and no sign-in (DPDP_SINGLE_USER, the default)."""
+    return mode() == "open" and os.environ.get("DPDP_SINGLE_USER", "1") != "0"
+
+
 def owner_user() -> dict:
     """Single-user local mode (DPDP_SINGLE_USER, the default): one full-access person named "Administrator", no sign-in.
 

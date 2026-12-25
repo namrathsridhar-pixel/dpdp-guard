@@ -154,6 +154,7 @@ def _open():
         "every",
         "next_at",
         "schedule_uid",
+        "schedule_note",  # why the last scheduled rescan did not start
     ):  # v2: owners, products, schedules
         if col not in srccols:
             c.execute(f"ALTER TABLE sources ADD COLUMN {col} TEXT DEFAULT ''")
@@ -1425,15 +1426,20 @@ def product_save(name: str, description: str, owner: str, actor: str, org_id="de
 def source_meta(sid: str, actor: str, org_id="default", **kw):
     """Owner, team, product and schedule of a saved source (brief §8)."""
     allowed = {
-        k: str(v or "")[:120]
+        k: str(v or "")[: 300 if k == "schedule_note" else 120]
         for k, v in kw.items()
-        if k in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid")
+        if k in ("owner_name", "owner_team", "product_id", "every", "next_at", "schedule_uid", "schedule_note")
     }
     if not allowed:
         return
     sets = ", ".join(f"{k}=?" for k in allowed)
     _exec(f"UPDATE sources SET {sets} WHERE id=? AND org_id=?", (*allowed.values(), sid, org_id))
-    audit(actor, "source.meta", sid, ", ".join(f"{k}={v}" for k, v in allowed.items() if k != "next_at"))
+    audit(
+        actor,
+        "source.meta",
+        sid,
+        ", ".join(f"{k}={v}" for k, v in allowed.items() if k not in ("next_at", "schedule_note")),
+    )
 
 
 def due_sources(now=None, org_id="default"):

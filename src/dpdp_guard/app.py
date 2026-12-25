@@ -106,7 +106,7 @@ AUTH_MODE = auth.mode()
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
 # v3 default: one full-access user ("Owner") and no sign-in screen in local mode. DPDP_SINGLE_USER=0 brings back the
 # local role picker (DPDP_LOCAL_LOGIN, DPDP_DEMO_ROLES); SSO and the shared password are never affected.
-SINGLE_USER = AUTH_MODE == "open" and os.environ.get("DPDP_SINGLE_USER", "1") != "0"
+SINGLE_USER = auth.single_user()
 LOCAL_LOGIN = AUTH_MODE == "open" and not SINGLE_USER and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 DEMO_ROLES = os.environ.get("DPDP_DEMO_ROLES") == "1"
 LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"full": "Full access"}
@@ -2566,6 +2566,8 @@ MAX_PER_DAY = int(os.environ.get("DPDP_MAX_SCANS_PER_DAY", "0"))  # organisation
 
 
 class RunRefused(Exception):
+    said = True  # its text is written for the person who reads the page
+
     def __init__(self, msg, code=403):
         super().__init__(msg)
         self.code = code
@@ -3030,7 +3032,7 @@ async def source_meta(request: Request, sid: str):
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
-    every = form.get("every", "")
+    every = form.get("every", s.get("every") or "")  # the page does not send the choice while scheduling is off
     if every not in ("", "daily", "weekly"):
         raise HTTPException(400, "Choose daily, weekly or no schedule")
     product = form.get("product_id", "")
@@ -3043,7 +3045,9 @@ async def source_meta(request: Request, sid: str):
         "every": every,
     }
     if every != (s.get("every") or ""):
-        changes.update(next_at=schedule.next_at(every), schedule_uid=user.get("id") or "" if every else "")
+        changes.update(
+            next_at=schedule.next_at(every), schedule_uid=user.get("id") or "" if every else "", schedule_note=""
+        )
     storage.source_meta(sid, user["name"], user.get("org_id", "default"), **changes)
     return RedirectResponse(f"/sources/{sid}#owner", status_code=303)
 

@@ -1,7 +1,8 @@
 """Daily or weekly rescans of saved sources (brief §8). Off unless the installation sets DPDP_SCHEDULES=1.
 
 A scheduled run starts as the person who set the schedule and is checked against that person's current access when
-it starts, exactly like a manual run. The legacy schedules table of earlier versions is never replayed.
+it starts, exactly like a manual run. With one user and no sign-in it starts as the owner of the installation. When a
+run does not start, the source page says why. The legacy schedules table of earlier versions is never replayed.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import os
 import threading
 import time
 
-from . import storage
+from . import auth, storage
 
 EVERY = {"daily": 86400, "weekly": 7 * 86400}
 TICK_S = 60
@@ -36,14 +37,21 @@ def tick(launch, now: float | None = None) -> list[str]:
         if not src:
             continue
         storage.source_meta(sid, "scheduler", next_at=next_at(src.get("every"), now))  # never twice for one slot
-        user = storage.get_user(src.get("schedule_uid") or "")
+        user = auth.owner_user() if auth.single_user() else storage.get_user(src.get("schedule_uid") or "")
+        why = ""
         if not user:
+            why = "The person who set the schedule no longer has access. Choose the rescan again to run it as you."
             storage.audit("scheduler", "schedule.skipped", sid, "the person who set the schedule no longer has access")
-            continue
-        try:
-            started += launch(user, [src], kind="scheduled", mode="standard")
-        except Exception as e:  # a refused run (access removed, source disabled) is logged, not retried
-            storage.audit("scheduler", "schedule.refused", sid, type(e).__name__)
+        else:
+            try:
+                started += launch(user, [src], kind="scheduled", mode="standard")
+            except Exception as e:  # a refused run (access removed, source disabled) is logged, not retried
+                # Only a text written for people is kept: another error may carry an address or a password.
+                why = str(e) if getattr(e, "said", False) else f"An unexpected error stopped it ({type(e).__name__})."
+                storage.audit("scheduler", "schedule.refused", sid, type(e).__name__)
+        note = f"{time.strftime('%d %b %Y, %H:%M', time.localtime(now))}: {why}" if why else ""
+        if note != (src.get("schedule_note") or ""):
+            storage.source_meta(sid, "scheduler", schedule_note=note)
     return started
 
 
