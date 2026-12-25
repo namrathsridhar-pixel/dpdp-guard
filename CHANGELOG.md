@@ -22,11 +22,11 @@ so the dates below are the dates the work landed, not release dates.
 
 ### Fixed
 - Code scan: a phone number or an e-mail address given to a cloud message service (SMS, e-mail) is a question also when the
-  program keeps the client in a class. A client whose messages cannot be followed is "could not confirm". Both said "No personal
-  data was seen going to outside services" (CODE-TP-002).
+  program keeps the client in a class. A client whose messages cannot be followed is "could not confirm", in every language that
+  the scan reads. Both said "No personal data was seen going to outside services" (CODE-TP-002).
 - Code scan, no longer "Failed" (each was found on a real public project and is repeated with invented data in a test): values in
   Android and Gradle test folders (`src/androidTest/java`) and in modules such as `api-test`; a part of a UUID that looks like a
-  passport number; a key of the keyboard such as "shift+enter". The app key of Firebase and the site key of a captcha go to
+  passport number; a key of the keyboard such as "shift+enter"; the web address of a product ("url_key"). The app key of Firebase and the site key of a captcha go to
   every visitor, so they are a question and no proven secret. The secret key of a captcha still fails.
 - Personal data written to a file that is used as a log no longer gives "Passed" (CODE-SEC-002): PHP, Python, JavaScript,
   TypeScript, Java, Go and C#. A file counts as a log when its name or folder says log, debug, dump, trace or tmp, or when lines are

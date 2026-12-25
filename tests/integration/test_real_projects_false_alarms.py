@@ -117,3 +117,32 @@ def test_a_key_that_every_visitor_gets_is_a_question(rule, path, line):
 )
 def test_a_real_secret_stays_proven(rule, path, line):
     assert repo.secret_doubt([line], {"RuleID": rule, "StartLine": 1}, False, path) == ""
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '"url_key": "ab-riverstone-sandals-3-5y",',
+        '"url_key": "kids-raincoat-2t-4t-blue",',
+        "slug: 'summer-kurta-xl-2pc-set',",
+        '"permalink" = "winter-shawl-90x200cm-red"',
+    ],
+)
+def test_the_web_address_of_a_product_is_no_secret(line):
+    """url_key holds the last part of the address of a page; every visitor sees it."""
+    leak = {"RuleID": "generic-api-key", "StartLine": 1, "Match": ""}
+    assert repo.secret_doubt([line], leak, path="data/products.json") == "no"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '"url_key": "9f3kQz-77Lmx2-Vb81Tn-c0Pw5e",',
+        '"api_key": "ab-riverstone-sandals-3-5y",',
+        '"url_signing_key": "ab-riverstone-sandals-3-5y",',
+        '"slug_secret": "summer-kurta-xl-2pc-set",',
+    ],
+)
+def test_a_random_value_or_another_key_stays(line):
+    leak = {"RuleID": "generic-api-key", "StartLine": 1, "Match": ""}
+    assert repo.secret_doubt([line], leak, path="data/products.json") != "no"

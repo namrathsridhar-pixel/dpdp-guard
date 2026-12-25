@@ -575,6 +575,11 @@ _LOOKUP = re.compile(
 _SECRET_NAME = re.compile(
     r"(?i)(api|secret|access|auth|client|encryption|signing|private|license)[_-]?key|secret|token|passw"
 )
+# The last part of the address of a page, "url_key": "kids-raincoat-2t-blue": every visitor sees it
+_PAGE_NAME = re.compile(r"(?i)(?<![a-z0-9_.-])(?:url[_-]?key|slug|permalink)\W*$")
+_PAGE_PARTS = re.compile(
+    r"(?=(?:.*(?<![a-z0-9])[a-z]{4,}(?![a-z0-9])){2})(?:[a-z]+|\d+(?:x\d+)?[a-z]{0,3})(?:-(?:[a-z]+|\d+(?:x\d+)?[a-z]{0,3}))+"
+)
 NAME_LIKE = "It is made of words, like a name. If it opens something, change it and take it out of the code."
 
 
@@ -648,6 +653,8 @@ def secret_doubt(text: list[str], leak: dict, code: bool = False, path: str = ""
         return PUBLIC_KEY
     if _SHORTCUT.fullmatch(m.group(2)):
         return "no"  # "key": "shift+enter": a key of the keyboard
+    if _PAGE_NAME.search(lines[0][: m.start() + 1]) and len(m.group(2)) <= 200 and _PAGE_PARTS.fullmatch(m.group(2)):
+        return "no"
     value, parts = m.group(2), [p for p in re.split(r"[-_./:]+", m.group(2)) if p]
     if code and not m.group(1) and re.fullmatch(r"[A-Za-z_$][\w$.]*", value):
         return "no"  # EncryptionKey = organizationKeyB64: a variable
