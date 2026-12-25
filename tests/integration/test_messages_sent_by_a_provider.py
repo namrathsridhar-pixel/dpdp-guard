@@ -78,3 +78,59 @@ def test_a_client_in_a_simple_name_is_asked_about_once(tmp_path):
 def test_a_message_without_a_person_through_a_followed_client_still_passes(tmp_path):
     code = 'import boto3\n\nsns = boto3.client("sns")\n\n\ndef tell(n):\n    sns.publish(TopicArn=TOPIC, Message=f"{n} orders")\n'
     assert outcome(tmp_path, {"app/sms.py": code})[0]["outcome"] == "Passed"
+
+
+JS = {"src/app.js": "const express = require('express');\nconst app = express();\n"}
+JAVA = {"src/main/java/in/demo/App.java": "package in.demo;\n@SpringBootApplication\npublic class App { }\n"}
+GO = {"main.go": 'package main\n\nimport "net/http"\n\nfunc main() { http.ListenAndServe(":80", nil) }\n'}
+OTHERS = [  # the same thing in other languages, and with another provider
+    {
+        **JS,
+        "src/sms.js": "const AWS = require('aws-sdk');\nclass Sender {\n  constructor() { this.sns = new AWS.SNS(); }\n"
+        "  send(to, text) { return this.sns.publish({ PhoneNumber: to, Message: text }).promise(); }\n}\n"
+        "module.exports = Sender;\n",
+    },
+    {
+        **JAVA,
+        "src/main/java/in/demo/Sms.java": "package in.demo;\nimport software.amazon.awssdk.services.sns.SnsClient;\n"
+        "public class Sms {\n  private final SnsClient sns = SnsClient.create();\n  void send(String to, String text) {\n"
+        "    sns.publish(PublishRequest.builder().phoneNumber(to).message(text).build());\n  }\n}\n",
+    },
+    {
+        **GO,
+        "sms.go": 'package main\n\nimport (\n\t"errors"\n\t"github.com/aws/aws-sdk-go/service/sns"\n)\n\n'
+        "type Sender struct{ svc *sns.SNS }\n\nfunc (s *Sender) Send(to string, text string) error {\n"
+        "\t_, err := s.svc.Publish(&sns.PublishInput{PhoneNumber: &to, Message: &text})\n\treturn err\n}\n",
+    },
+    {
+        "app/sms.py": "from twilio.rest import Client\n\n\nclass Sender:\n    _c = None\n\n    @classmethod\n"
+        "    def client(cls):\n        cls._c = cls._c or Client(SID, TOKEN)\n        return cls._c\n\n"
+        "    def send(self, to, text):\n        c = self.client()\n        c.messages.create(to=to, body=text)\n"
+    },
+]
+
+
+@pytest.mark.parametrize("files", OTHERS, ids=["javascript", "java", "go", "twilio"])
+def test_the_same_in_other_languages_is_never_passed(tmp_path, files):
+    check, _ = outcome(tmp_path, files)
+    assert check["outcome"] in ("Not Tested", "Needs Review")
+    assert "another company" in str(check["evidence"]) or "third-party" in str(check["evidence"])
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {
+            **JS,
+            "src/pay.js": "// twilio was used here before\nconst provider = 'twilio';\nmodule.exports = provider;\n",
+        },
+        {
+            **JAVA,
+            "src/main/java/in/demo/Up.java": "package in.demo;\nimport software.amazon.awssdk.services.s3.S3Client;\nclass Up {}\n",
+        },
+        {**GO, "up.go": 'package main\n\nimport "github.com/aws/aws-sdk-go/service/s3"\n\nvar store *s3.S3\n'},
+    ],
+    ids=["a word", "java store", "go store"],
+)
+def test_a_word_or_another_service_changes_nothing(tmp_path, files):
+    assert outcome(tmp_path, files)[0]["outcome"] == "Passed"

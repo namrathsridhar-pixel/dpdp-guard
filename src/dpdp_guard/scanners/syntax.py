@@ -407,6 +407,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     held, held_whole = _bindings(src, tree, lang) if lang in ("java", "go", "php", "c_sharp") else ({}, set())
     out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
     out["functions"], out["protections"] = [], []
+    followed = False  # was a call through the library of another company read?
     writes = logfiles.tree_writes(src, tree, lang)
     fn_facts = _tree_functions(src, tree, lang, classify)
     by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
@@ -562,6 +563,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         third = (
             bool(THIRD_PARTY.search(callee)) or head in sdk_objs or head in http_objs or bool(SDK_GLOBAL.match(head))
         )
+        followed = followed or head in sdk_objs or (third and bool(_MESSAGE_LIBRARY.search(callee)))
         if third and head not in sdk_objs and head not in http_objs:
             url = _first_string(src, args)
             if url is not None and url.startswith(("/", "./", "../")):
@@ -618,6 +620,9 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             out["flows"].append(
                 {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": callee[:60]}
             )
+    if not followed and not any(x["sink"] == "third-party" for x in [*out["flows"], *out["open_calls"]]):
+        if at := message_service_at(text):
+            out["open_calls"].append({"line": at, "sink": "third-party", "call": "message service"})
     return out
 
 
@@ -755,6 +760,32 @@ _PY_WEAK = {
 _PY_LOG_PLAIN = {"print", "pprint.pprint", "sys.stdout.write", "sys.stderr.write"}
 PY_LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
 PY_LOGGER_NAME = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
+
+
+# The library of a company that sends SMS or e-mail, in any language, as it stands in an import line. A client that is kept
+# in a class, or handed out by a function, cannot be followed: "could not confirm", never a pass.
+_MESSAGE_LIBRARY = re.compile(
+    r"\b(?i:twilio|sendgrid|plivo|vonage|nexmo|messagebird|mailgun|postmark|msg91|gupshup|textlocal|kaleyra|exotel)|"
+    r"@aws-sdk/client-(?:sns|sesv2|ses|pinpoint)\b|\bservices[./](?:sns|sesv2|ses|simpleemail|pinpoint)\b|"
+    r"\bservice/(?:sns|sesv2|ses|pinpoint)\b|\bAws\\(?:Sns|Ses|SesV2|Pinpoint)\b|"
+    r"\bAmazon\.(?:SimpleNotificationService|SimpleEmail|Pinpoint)"
+)
+_IMPORT_LINE = re.compile(
+    r"""^\s*(?:import|from|use|using)\b|\brequire(?:_once)?\b|^\s*(?:[\w.]+\s+)?"[\w.-]+/[\w./-]+"\s*$"""
+)
+_MESSAGE_CLIENT = re.compile(r"\bnew\s+AWS\.(?:SNS|SES|SESV2|Pinpoint)\(")  # aws-sdk of JavaScript, version 2
+
+
+def message_service_at(source: str) -> int:
+    """The line where a file takes the library of a message service, or 0."""
+    if not _MESSAGE_LIBRARY.search(source) and not _MESSAGE_CLIENT.search(source):
+        return 0
+    for n, line in enumerate(source.splitlines(), 1):
+        if len(line) <= 400 and (
+            _MESSAGE_CLIENT.search(line) or (_MESSAGE_LIBRARY.search(line) and _IMPORT_LINE.search(line))
+        ):
+            return n
+    return 0
 
 
 _AWS_MESSAGES = re.compile(r"^boto3\.(client|resource):(sns|ses|sesv2|pinpoint|sms-voice)$")
@@ -1103,6 +1134,8 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             out["flows"].append(
                 {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": d[:60]}
             )
+    if not followed and not senders and (at := message_service_at(source)):
+        senders.append(at)
     if senders and not followed:  # a client that is kept in a class or handed out by a function: never a pass
         out["open_calls"] += [{"line": n, "sink": "third-party", "call": "message service"} for n in senders[:3]]
     _python_proofs(tree, source, classify, out)
