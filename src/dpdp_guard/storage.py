@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any, cast
 
 DB_PATH = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
-_lock = threading.Lock()
+_lock = threading.Lock()  # every use of the shared connection
+_opening = threading.Lock()  # the first start
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scans(
@@ -105,61 +106,81 @@ _db = None
 
 
 def db():
-    """Open the app database, creating and migrating it on first use."""
+    """The app database, opened on first use. Nobody gets the connection before its tables exist."""
     global _db
     if _db is None:
-        _db = _conn()
-        _db.executescript(SCHEMA)
-        cols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        if "activity" not in cols:
-            _db.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
-        if "step_log" not in cols:  # per-step outcomes confirmed by the server
-            _db.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
-        if "db_label" not in cols:
-            _db.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
-        scols = {r[1] for r in _db.execute("PRAGMA table_info(scans)")}
-        for c in (
-            "source_id",
-            "run_kind",
-            "parent_id",
-            "initiated_by",
-            "initiator",
-            "config_version",
-            "detail",
-            "idem",
-            "summary",
-            "scan_type",
-            "scan_mode",
-            "live",
-            "shared_viewers",
-            "left_out",
-            "matched_source",
-        ):
-            if c not in scols:  # run history (RBAC phase 2, BR-25)
-                _db.execute(f"ALTER TABLE scans ADD COLUMN {c} TEXT DEFAULT ''")
-        srccols = {r[1] for r in _db.execute("PRAGMA table_info(sources)")}
-        for c in (
-            "owner_name",
-            "owner_team",
-            "product_id",
-            "every",
-            "next_at",
-            "schedule_uid",
-        ):  # v2: owners, products, schedules
-            if c not in srccols:
-                _db.execute(f"ALTER TABLE sources ADD COLUMN {c} TEXT DEFAULT ''")
-        hcols = {r[1] for r in _db.execute("PRAGMA table_info(schedules)")}
-        for c in ("source_id", "owner_uid"):
-            if c not in hcols:
-                _db.execute(f"ALTER TABLE schedules ADD COLUMN {c} TEXT DEFAULT ''")
-        # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
-        for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
-            if "org_id" not in {r[1] for r in _db.execute(f"PRAGMA table_info({t})")}:
-                _db.execute(f"ALTER TABLE {t} ADD COLUMN org_id TEXT DEFAULT 'default'")
-        _db.execute("INSERT OR IGNORE INTO orgs VALUES('default','My organisation',?)", (time.time(),))
-        _db.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
-        _db.commit()
+        with _opening:
+            if _db is None:
+                _db = _open()
     return _db
+
+
+def _open():
+    """A new connection with every table and column of this version."""
+    c = _conn()
+    c.executescript(SCHEMA)
+    cols = {r[1] for r in c.execute("PRAGMA table_info(scans)")}
+    if "activity" not in cols:
+        c.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
+    if "step_log" not in cols:  # per-step outcomes confirmed by the server
+        c.execute("ALTER TABLE scans ADD COLUMN step_log TEXT")
+    if "db_label" not in cols:
+        c.execute("ALTER TABLE scans ADD COLUMN db_label TEXT")
+    scols = {r[1] for r in c.execute("PRAGMA table_info(scans)")}
+    for col in (
+        "source_id",
+        "run_kind",
+        "parent_id",
+        "initiated_by",
+        "initiator",
+        "config_version",
+        "detail",
+        "idem",
+        "summary",
+        "scan_type",
+        "scan_mode",
+        "live",
+        "shared_viewers",
+        "left_out",
+        "matched_source",
+    ):
+        if col not in scols:  # run history (RBAC phase 2, BR-25)
+            c.execute(f"ALTER TABLE scans ADD COLUMN {col} TEXT DEFAULT ''")
+    srccols = {r[1] for r in c.execute("PRAGMA table_info(sources)")}
+    for col in (
+        "owner_name",
+        "owner_team",
+        "product_id",
+        "every",
+        "next_at",
+        "schedule_uid",
+    ):  # v2: owners, products, schedules
+        if col not in srccols:
+            c.execute(f"ALTER TABLE sources ADD COLUMN {col} TEXT DEFAULT ''")
+    hcols = {r[1] for r in c.execute("PRAGMA table_info(schedules)")}
+    for col in ("source_id", "owner_uid"):
+        if col not in hcols:
+            c.execute(f"ALTER TABLE schedules ADD COLUMN {col} TEXT DEFAULT ''")
+    # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
+    for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
+        if "org_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({t})")}:
+            c.execute(f"ALTER TABLE {t} ADD COLUMN org_id TEXT DEFAULT 'default'")
+    c.execute("INSERT OR IGNORE INTO orgs VALUES('default','My organisation',?)", (time.time(),))
+    c.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
+    c.commit()
+    return c
+
+
+def _all(sql, args=()) -> list:
+    """Every row of a question to the database, read while nobody else uses the connection."""
+    with _lock:
+        return db().execute(sql, args).fetchall()
+
+
+def _one(sql, args=()):
+    """The first row of a question to the database, or None."""
+    with _lock:
+        return db().execute(sql, args).fetchone()
 
 
 def _exec(sql, args=()):
@@ -356,15 +377,13 @@ def pictures_save(scan_id: str, items: list[dict]):
 def pictures_list(scan_id: str) -> dict[str, str]:
     """{key: page address} of the pictures kept for a scan."""
     pictures_purge()
-    return {
-        r["key"]: r["page"] for r in db().execute("SELECT key, page FROM page_pictures WHERE scan_id=?", (scan_id,))
-    }
+    return {r["key"]: r["page"] for r in _all("SELECT key, page FROM page_pictures WHERE scan_id=?", (scan_id,))}
 
 
 def picture_get(scan_id: str, key: str) -> bytes | None:
     """One picture as JPEG, or None."""
     pictures_purge()
-    r = db().execute("SELECT jpeg FROM page_pictures WHERE scan_id=? AND key=?", (scan_id, key)).fetchone()
+    r = _one("SELECT jpeg FROM page_pictures WHERE scan_id=? AND key=?", (scan_id, key))
     return r["jpeg"] if r else None
 
 
@@ -401,7 +420,7 @@ def locators_get(scan_id: str) -> tuple[list[dict], float | None]:
     from . import vault
 
     locators_purge()
-    row = db().execute("SELECT sealed, expires_at FROM row_locators WHERE scan_id=?", (scan_id,)).fetchone()
+    row = _one("SELECT sealed, expires_at FROM row_locators WHERE scan_id=?", (scan_id,))
     if not row:
         return [], None
     try:
@@ -1219,7 +1238,7 @@ REGISTER_FIELDS = ("category", "purpose", "basis", "retention", "shared_with", "
 
 def register_rows(org_id="default"):
     """Rows of the data register."""
-    rows = db().execute("SELECT * FROM data_register WHERE org_id=? ORDER BY category", (org_id,)).fetchall()
+    rows = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category", (org_id,))
     return [dict(r) for r in rows]
 
 
@@ -1280,11 +1299,7 @@ def register_delete(rid: str, actor: str, org_id="default"):
 def register_history(org_id="default", limit=50) -> list[dict]:
     """Changes to the register, newest first: {category, was, became, by, at}. was is None for a new entry, became for a
     removed one."""
-    rows = (
-        db()
-        .execute("SELECT * FROM register_history WHERE org_id=? ORDER BY changed_at DESC LIMIT ?", (org_id, limit))
-        .fetchall()
-    )
+    rows = _all("SELECT * FROM register_history WHERE org_id=? ORDER BY changed_at DESC LIMIT ?", (org_id, limit))
     load = lambda v: json.loads(v) if v else None
     return [
         {
@@ -1300,7 +1315,7 @@ def register_history(org_id="default", limit=50) -> list[dict]:
 
 def custom_types(org_id="default") -> list[dict]:
     """The organisation's own data types: name, column names and pattern. Example values are never stored."""
-    rows = db().execute("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,)).fetchall()
+    rows = _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))
     return [
         {**dict(r), "sensitive": bool(r["sensitive"]), "words": [w for w in (r["words"] or "").split(",") if w]}
         for r in rows
@@ -1314,7 +1329,7 @@ def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = 
 
     fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], ",".join(rec["words"]), actor, time.time())
     if tid:
-        if not db().execute("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone():
+        if not _one("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)):
             raise NotYours(tid)
         _exec(
             "UPDATE custom_types SET name=?, sensitive=?, pattern=?, words=?, updated_by=?, updated_at=? "
@@ -1335,7 +1350,7 @@ def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = 
 
 def custom_type_delete(tid: str, actor: str, org_id="default"):
     """Remove one own data type, and its line in the data register (kept in the register's history)."""
-    row = db().execute("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
+    row = _one("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
     if not row:
         raise NotYours(tid)
     _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
@@ -1348,11 +1363,7 @@ def custom_type_delete(tid: str, actor: str, org_id="default"):
 # ---------------------------------------------------------------- policy profile (brief §9)
 def policy_get(org_id="default") -> dict:
     """The current policy profile."""
-    rows = (
-        db()
-        .execute("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
-        .fetchall()
-    )
+    rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
     for r in rows:
         try:
@@ -1387,14 +1398,9 @@ def policy_save(section: str, value, actor: str, org_id="default"):
 
 def policy_history(org_id="default", limit=50):
     """Earlier versions of the policy profile, newest first."""
-    rows = (
-        db()
-        .execute(
-            "SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? "
-            "ORDER BY updated_at DESC LIMIT ?",
-            (org_id, limit),
-        )
-        .fetchall()
+    rows = _all(
+        "SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? ORDER BY updated_at DESC LIMIT ?",
+        (org_id, limit),
     )
     return [dict(r) for r in rows]
 
@@ -1402,7 +1408,7 @@ def policy_history(org_id="default", limit=50):
 # ---------------------------------------------------------------- products (brief §6.5)
 def products(org_id="default"):
     """Products of the organisation."""
-    return [dict(r) for r in db().execute("SELECT * FROM products WHERE org_id=? ORDER BY name", (org_id,)).fetchall()]
+    return [dict(r) for r in _all("SELECT * FROM products WHERE org_id=? ORDER BY name", (org_id,))]
 
 
 def product_save(name: str, description: str, owner: str, actor: str, org_id="default", pid: str | None = None) -> str:
@@ -1433,21 +1439,17 @@ def source_meta(sid: str, actor: str, org_id="default", **kw):
 def due_sources(now=None, org_id="default"):
     """Saved sources whose daily or weekly rescan is due (brief §8)."""
     now = now or time.time()
-    rows = (
-        db()
-        .execute(
-            "SELECT id FROM sources WHERE org_id=? AND enabled=1 AND every IN ('daily','weekly') "
-            "AND CAST(COALESCE(NULLIF(next_at,''),'0') AS REAL) <= ?",
-            (org_id, now),
-        )
-        .fetchall()
+    rows = _all(
+        "SELECT id FROM sources WHERE org_id=? AND enabled=1 AND every IN ('daily','weekly') "
+        "AND CAST(COALESCE(NULLIF(next_at,''),'0') AS REAL) <= ?",
+        (org_id, now),
     )
     return [r["id"] for r in rows]
 
 
 def org_name(org_id="default") -> str:
     """Display name of the organisation."""
-    r = db().execute("SELECT name FROM orgs WHERE id=?", (org_id,)).fetchone()
+    r = _one("SELECT name FROM orgs WHERE id=?", (org_id,))
     return r["name"] if r else "My organisation"
 
 
@@ -1470,7 +1472,7 @@ def live_add(scan_id: str, item: dict):
 
 def live_items(scan_id: str, after: int = 0) -> list:
     """Live findings of a scan after a sequence number."""
-    row = db().execute("SELECT live FROM scans WHERE id=?", (scan_id,)).fetchone()
+    row = _one("SELECT live FROM scans WHERE id=?", (scan_id,))
     return [i for i in json.loads((row["live"] if row else None) or "[]") if i.get("n", 0) > after]
 
 
@@ -1528,7 +1530,7 @@ def work_save(target: str, group: str, owner: str, due: str, actor: str, org_id=
 
 def work_list(target: str, org_id="default") -> dict[str, dict]:
     """{table, file or check: {owner, due, at}} for one target."""
-    rows = db().execute("SELECT grp, owner, due, at FROM place_work WHERE org_id=? AND target=?", (org_id, target))
+    rows = _all("SELECT grp, owner, due, at FROM place_work WHERE org_id=? AND target=?", (org_id, target))
     return {r["grp"]: dict(r) for r in rows}
 
 
@@ -1542,19 +1544,13 @@ def place_check_save(scan_id: str, place: str, status: str, says: str, actor: st
 
 
 def place_checks(scan_id: str, org_id="default") -> dict[str, dict]:
-    rows = db().execute(
-        "SELECT place, status, says, at FROM place_checks WHERE org_id=? AND scan_id=?", (org_id, scan_id)
-    )
+    rows = _all("SELECT place, status, says, at FROM place_checks WHERE org_id=? AND scan_id=?", (org_id, scan_id))
     return {r["place"]: dict(r) for r in rows}
 
 
 def column_answers(source_id: str, org_id="default") -> list[dict]:
     """The answers that count now for one saved database: the latest per table or column, without cleared ones."""
-    rows = (
-        db()
-        .execute("SELECT * FROM column_answers WHERE org_id=? AND source_id=? ORDER BY at", (org_id, source_id))
-        .fetchall()
-    )
+    rows = _all("SELECT * FROM column_answers WHERE org_id=? AND source_id=? ORDER BY at", (org_id, source_id))
     latest: dict = {}
     for r in rows:
         latest[(r["tbl"], r["col"])] = r
@@ -1575,26 +1571,17 @@ def column_answers(source_id: str, org_id="default") -> list[dict]:
 
 def column_answer_history(source_id: str, org_id="default") -> list[dict]:
     """Every answer ever given for one saved database, oldest first."""
-    rows = (
-        db()
-        .execute(
-            "SELECT tbl, col, answer, reason, actor, at FROM column_answers WHERE org_id=? AND source_id=? ORDER BY at",
-            (org_id, source_id),
-        )
-        .fetchall()
+    rows = _all(
+        "SELECT tbl, col, answer, reason, actor, at FROM column_answers WHERE org_id=? AND source_id=? ORDER BY at",
+        (org_id, source_id),
     )
     return [dict(r) for r in rows]
 
 
 def column_answers_for_scan(scan_id: str) -> tuple[str | None, list[dict]]:
     """(saved source, its answers) for a scan of an organisation's saved database; (None, []) for an external check."""
-    row = (
-        db()
-        .execute(
-            "SELECT s.source_id, src.org_id FROM scans s JOIN sources src ON src.id = s.source_id WHERE s.id=?",
-            (scan_id,),
-        )
-        .fetchone()
+    row = _one(
+        "SELECT s.source_id, src.org_id FROM scans s JOIN sources src ON src.id = s.source_id WHERE s.id=?", (scan_id,)
     )
     if not row or not row["source_id"]:
         return None, []
