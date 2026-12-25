@@ -1,7 +1,8 @@
 """Product and organisation readiness (brief §6.5): one view across a product's website, repository and databases.
 
 Readiness is not another score. For each of the 10 criteria it takes the worst status seen in the latest completed
-scan of each source, then counts criteria Met out of criteria assessed. The Compliance score of each source stays its
+scan of each source together with the organisation's answers (criteria.together, the rule of every page), then counts
+criteria Met out of criteria assessed. An area that only answers can speak for is counted apart, never as Met. The Compliance score of each source stays its
 own. Failed checks are listed by severity so the top risks come first.
 """
 
@@ -11,7 +12,6 @@ from datetime import date
 
 from . import criteria, points
 
-WORST = ["Not met", "Needs review", "Partly checked", "Met", "Not checked"]
 DEADLINE = date(2027, 5, 13)
 
 
@@ -29,11 +29,11 @@ def rollup(entries, today: date | None = None) -> dict:
             scores.append(P["score"])
         for c in P["criteria"]["criteria"]:
             scored = [x for x in c["checks"] if x.get("in_k")]
-            tested = criteria.status([x for x in scored if not x["rule_id"].startswith("POL-")])
+            tested = criteria.status([x for x in scored if not criteria.is_answer(x)])
             if tested:  # a system is named only where a scan of it can test something
                 found.setdefault(c["key"], []).append(tested)
                 areas.setdefault(c["key"], []).append({"source": e["source"]["name"], "status": tested, "score": None})
-            said.setdefault(c["key"], [x for x in scored if x["rule_id"].startswith("POL-")])
+            said.setdefault(c["key"], [x for x in scored if criteria.is_answer(x)])
         for i in P.get("fixes") or []:
             if i["rule_id"].startswith("POL-") and i["rule_id"] in listed:
                 continue  # one answer is one issue, however many systems were scanned
@@ -47,18 +47,16 @@ def rollup(entries, today: date | None = None) -> dict:
                     "scan_id": e["scan"]["id"],
                 }
             )
+    kinds = criteria.scan_kinds()
     for key, *_ in criteria.CRITERIA:
         answers = said.get(key) or []
         # An answer is the organisation's word. It can show a gap, never prove that a duty is met.
-        word = criteria.status(answers)
-        if word:
-            areas.setdefault(key, []).append(
-                {"source": "Your answers", "status": "Answered, not proven" if word == "Met" else word, "score": None}
-            )
-        both = [*found.get(key, []), *(["Partly checked"] if word == "Met" else [word] if word else [])]
-        if both:
-            worst = min(both, key=WORST.index)
-            status[key] = "Partly checked" if worst == "Met" and "Not checked" in both else worst
+        if word := {"no": "Not met", "open": "Needs review", "good": "Answered, not proven"}.get(
+            criteria.said(answers)
+        ):
+            areas.setdefault(key, []).append({"source": "Your answers", "status": word, "score": None})
+        if st := criteria.together(found.get(key, []), answers, bool(kinds.get(key))):
+            status[key] = st
     risks.sort(
         key=lambda r: (points.SEV_ORDER.index(r["severity"]) if r["severity"] in points.SEV_ORDER else 9, r["rule_id"])
     )
@@ -69,6 +67,7 @@ def rollup(entries, today: date | None = None) -> dict:
         "readiness": round(100 * len(met) / len(assessed)) if assessed else None,
         "met": len(met),
         "assessed": len(assessed),
+        "answered": sum(status[k] == criteria.ANSWERED for k in assessed),
         "not_met": sum(status[k] == "Not met" for k in assessed),
         "review": sum(status[k] in ("Needs review", "Partly checked") for k in assessed),
         "areas": [

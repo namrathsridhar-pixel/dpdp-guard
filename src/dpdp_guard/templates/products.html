@@ -1,11 +1,11 @@
 {% extends "_base.html" %}
 {% block title %}Products and readiness · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><span>Products</span></div>{% endblock %}
-{% set ST = {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na',None:'na'} %}
+{% set ST = {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na','Answered, keep your documents ready':'proc',None:'na'} %}
 {% macro ready(R, big=False) %}
 {% if R.readiness is none %}<span class="muted small">No completed organisation scan yet</span>
-{% else %}<div class="rd"><b style="font-size:{{ 34 if big else 24 }}px">{{ R.readiness }}%</b><span class="small muted"> ready · {{ R.met }} of {{ R.assessed }} areas met{% if R.not_met %} · <span class="t-fail">{{ R.not_met }} not met</span>{% endif %}{% if R.review %} · {{ R.review }} need review{% endif %}</span></div>
-<div class="v-bar" style="margin-top:8px" role="img" aria-label="{{ R.met }} of {{ R.assessed }} areas met">{% if R.not_met %}<span class="vb-fail" style="flex:{{ R.not_met }}"></span>{% endif %}{% if R.review %}<span class="vb-warn" style="flex:{{ R.review }}"></span>{% endif %}{% if R.met %}<span class="vb-pass" style="flex:{{ R.met }}"></span>{% endif %}</div>{% endif %}
+{% else %}<div class="rd"><b style="font-size:{{ 34 if big else 24 }}px">{{ R.readiness }}%</b><span class="small muted"> ready · {{ R.met }} of {{ R.assessed }} areas met{% if R.not_met %} · <span class="t-fail">{{ R.not_met }} not met</span>{% endif %}{% if R.review %} · {{ R.review }} need review{% endif %}{% if R.answered %} · {{ R.answered }} answered{% endif %}</span></div>
+<div class="v-bar" style="margin-top:8px" role="img" aria-label="{{ R.met }} of {{ R.assessed }} areas met">{% if R.not_met %}<span class="vb-fail" style="flex:{{ R.not_met }}"></span>{% endif %}{% if R.review %}<span class="vb-warn" style="flex:{{ R.review }}"></span>{% endif %}{% if R.answered %}<span style="flex:{{ R.answered }};background:var(--brand-100)"></span>{% endif %}{% if R.met %}<span class="vb-pass" style="flex:{{ R.met }}"></span>{% endif %}</div>{% endif %}
 {% endmacro %}
 {% macro areas(R) %}<div class="v-chips" style="margin-top:10px">{% for a in R.areas if a.status %}<span class="v-chip vc-{{ ST[a.status] }}" title="{% for b in a.by_source %}{{ b.source }}: {{ b.status }}{{ '; ' if not loop.last }}{% endfor %}">{{ a.label }}</span>{% endfor %}</div>{% endmacro %}
 {% macro risks(R) %}{% if R.top %}<h3 class="fh">Top risks</h3><ol class="small" style="padding-left:18px;margin:4px 0">{% for r in R.top %}<li><span class="sev sev-{{ r.severity }}">{{ r.severity|lower }}</span> {{ r.title }} <span class="muted">· {{ r.source }}</span> <a href="/scan/{{ r.scan_id }}#f-{{ r.rule_id }}">Open</a></li>{% endfor %}</ol>{% endif %}{% endmacro %}

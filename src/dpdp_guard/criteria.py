@@ -10,6 +10,10 @@ status on a scan comes only from its checks on that scan:
     Met            every check that applies passed
     Not checked    no check for this criterion could run on this scan
 
+The organisation's own answers count beside the checks (together()): an answer "No" makes an area Not met, an open answer
+keeps it open, and a good answer never makes it Met. An area that no kind of scan can test is then Answered, keep your
+documents ready.
+
 Criteria with no automated check in the scanned sources are listed as "Needs your documents" (organisation
 evidence). They never count as failures of a scan.
 """
@@ -108,6 +112,7 @@ RULE_HOME = {
 }
 OBLIGATION_HOME = {"G1": "sharing", "G2": "sharing"}  # processors are a sharing question for users
 STATUS_ORDER = ["Not met", "Needs review", "Partly checked", "Met", "Not checked"]
+ANSWERED = "Answered, keep your documents ready"  # good answers in an area that no scan can test: never counted as Met
 STATE_TO_RESULT = {"done": "Passed", "fix": "Failed", "review": "Needs review", "untested": "Not checked"}
 
 
@@ -156,6 +161,40 @@ def status(checks) -> str | None:
     return "Not checked"
 
 
+def is_answer(check: dict) -> bool:
+    """A check of the policy profile: what the organisation says, not what a scan saw."""
+    return str(check["rule_id"]).startswith("POL-")
+
+
+def said(answers) -> str | None:
+    """What the organisation's answers say about an area: "no", "open" (missing or not sure), "good", or None."""
+    if not answers:
+        return None
+    if any(a["state"] == "fix" for a in answers):
+        return "no"
+    return "good" if all(a.get("stated") or a["state"] == "done" for a in answers) else "open"
+
+
+def together(tested: list[str], answers, scannable: bool) -> str | None:
+    """The one result of an area, from the status in each scan that tests it and the organisation's answers.
+
+    scans all passed + good answers -> Met               nothing to scan + good answers -> Answered, never Met
+    scans all passed + open answers -> not proven yet    a problem, or an answer "No"   -> Not met
+    """
+    word = said(answers)
+    if word == "no" or "Not met" in tested:
+        return "Not met"
+    if word == "open":
+        return "Needs review"
+    if tested:
+        worst = min(tested, key=STATUS_ORDER.index)
+        unsure = "Not checked" in tested and (worst == "Met" or word == "good")
+        return "Partly checked" if unsure and worst != "Needs review" else worst
+    if word == "good":
+        return ANSWERED if not scannable and any(a.get("stated") for a in answers) else "Partly checked"
+    return None
+
+
 KIND_OF_PREFIX = {"WEB": "website", "CODE": "code", "DB": "database"}
 NOT_COVERED = "Not covered by this scan type"
 
@@ -184,6 +223,11 @@ def area_state(c: dict, kinds: tuple[str, ...] = ()) -> tuple[str, str]:
         return st, _plural(c["failed"], "check failed", "checks failed")
     if st == "Needs review":
         return st, _plural(c["review"], "check needs", "checks need") + " a person to decide"
+    if st == ANSWERED:
+        return st, "No scan can test this area. Your answers fit the law. They are no proof: keep a document for each"
+    if st == "Partly checked" and not c["untested"]:  # only answers: another kind of scan has to test the area
+        by = " or ".join(kinds) or "scan of your systems"
+        return st, f"Your answers fit the law. A {by}{' scan' if kinds else ''} has to test this area"
     if st == "Partly checked":
         return st, f"{c['passed']} passed; {_plural(c['untested'], 'check', 'checks')} could not run on this scan"
     if st == "Not checked":  # its checks exist on this scan but none could run: never shown as met
@@ -236,6 +280,7 @@ def build(items, manual=(), extra=()):
     """
     rp = rulepack.load()
     themes = {o["id"]: o for o in rp["obligations"]}
+    kinds = scan_kinds()
     out = []
     for key, label, about, ref in CRITERIA:
         checks = []
@@ -246,7 +291,9 @@ def build(items, manual=(), extra=()):
                 continue
             checks.append({**i, "result": STATE_TO_RESULT.get(i["state"], "For information")})
         scored = [c for c in checks if c.get("in_k")]
-        st = status(scored)
+        answers = [c for c in scored if is_answer(c)]
+        seen = status([c for c in scored if not is_answer(c)])
+        st = together([seen] if seen else [], answers, bool(kinds.get(key)))
         decided = [c for c in scored if c["state"] in ("done", "fix")]
         d_pts = sum(c.get("points", 0) for c in decided)
         e_pts = sum(c.get("points", 0) for c in decided if c["state"] == "done")
@@ -283,7 +330,8 @@ def build(items, manual=(), extra=()):
                 "scored": len(scored),
                 "passed": sum(c["state"] == "done" for c in scored),
                 "failed": sum(c["state"] == "fix" for c in scored),
-                "review": sum(c["state"] == "review" for c in scored),
+                "review": sum(c["state"] == "review" and not c.get("stated") for c in scored),
+                "stated": sum(bool(c.get("stated")) for c in scored),  # good answers: no proof, and nothing to do
                 "untested": sum(c["state"] == "untested" for c in scored),
                 "info": sum(c["state"] == "excluded" for c in checks),
                 "docs": docs,
@@ -291,7 +339,6 @@ def build(items, manual=(), extra=()):
                 "requirements": [themes[o] for o in reqs if o in themes],
             }
         )
-    kinds = scan_kinds()
     for c in out:
         c["kinds"] = kinds.get(c["key"], ())
         c["state"], c["reason"] = area_state(c, c["kinds"])
@@ -300,6 +347,7 @@ def build(items, manual=(), extra=()):
     not_met = [c for c in assessed if c["status"] == "Not met"]
     review = [c for c in assessed if c["status"] in ("Needs review", "Partly checked")]
     unchecked = [c for c in assessed if c["status"] == "Not checked"]
+    answered = [c for c in assessed if c["status"] == ANSWERED]
     if not assessed:
         verdict = ("none", "No criteria could be checked on this scan")
     elif not_met:
@@ -310,6 +358,11 @@ def build(items, manual=(), extra=()):
             "warn",
             f"No failures found. {k} area{'s still need' if k != 1 else ' still needs'} a decision or a rescan",
         )
+    elif answered:
+        verdict = (
+            "good" if met else "none",
+            f"No problem found. {_plural(len(met), 'area', 'areas')} met, {len(answered)} answered",
+        )
     else:
         verdict = ("good", f"All {len(assessed)} areas checked meet the requirements")
     return {
@@ -319,6 +372,7 @@ def build(items, manual=(), extra=()):
         "not_met": len(not_met),
         "review": len(review),
         "unchecked": len(unchecked),
+        "answered": len(answered),
         "total": len(assessed),
         "documents_only": [c for c in out if not c["status"] and c["docs"]],
         "not_covered": [c for c in out if not c["status"] and not c["docs"]],

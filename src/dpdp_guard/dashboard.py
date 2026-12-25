@@ -31,6 +31,7 @@ def areas_and_issues(p: dict) -> dict:
     return {
         "older": bool(then),
         "areas_met": None if then else (p.get("criteria") or {}).get("met", 0),
+        "areas_answered": None if then else (p.get("criteria") or {}).get("answered", 0),  # by your answers, not Met
         "areas_total": (p.get("criteria") or {}).get("total", 0),  # the areas this scan can test, not all 10
         "areas_scope": len(CRITERIA),
         "issues": issues,
@@ -39,6 +40,12 @@ def areas_and_issues(p: dict) -> dict:
         "checks_known": then["known"] if then else p.get("known") or 0,
         "checks_review": then["review"] if then else sum(1 for i in p.get("todo") or [] if i.get("state") == "review"),
     }
+
+
+def areas_line(h: dict) -> str:
+    """ "Areas met: 6 of 8, 1 answered": an area that only your answers speak for is never counted as met."""
+    more = f", {h['areas_answered']} answered" if h.get("areas_answered") else ""
+    return f"Areas met: {h['areas_met']} of {h['areas_total']}{more}"
 
 
 def issue_line(h: dict) -> str:

@@ -83,7 +83,9 @@ GLOSSARY = [
     (
         "Areas met",
         "How many of the 10 areas of the DPDP Act and Rules are Met on a scan. Every report lists all 10, each with "
-        "one state: Met, Not met, Needs review, Partly checked, Not checked or Not covered by this scan type.",
+        "one state: Met, Not met, Needs review, Partly checked, Not checked or Not covered by this scan type. An area "
+        "that no scan can test and where all your answers fit the law says Answered, keep your documents ready. It is "
+        "counted apart, never as met.",
         [],
     ),
     (

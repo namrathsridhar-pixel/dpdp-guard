@@ -4,13 +4,13 @@
 {% block content %}
 <div class="card">
 <h1>DPDP readiness</h1>
-<p class="muted" style="margin-top:6px;max-width:780px">Where your whole organisation stands on the DPDP Act and Rules. Under each area you see the systems a scan can test, and your own answers from the policy profile. One problem in one system makes the area Not met. An answer alone never makes it Met. External checks do not count here.</p>
+<p class="muted" style="margin-top:6px;max-width:780px">Where your whole organisation stands on the DPDP Act and Rules. Under each area you see the systems a scan can test, and your own answers from the policy profile. One problem in one system makes the area Not met. An answer alone never makes it Met: when no scan can test an area, it says “Answered, keep your documents ready”. External checks do not count here.</p>
 </div>
 {% if R and R.sources %}
 <div class="card section ready">
 <div class="ready-h"><div><h2>All areas</h2><p class="small muted" style="margin:2px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} not proven yet · {{ 10 - R.assessed }} not tested yet · {{ R.days_left }} days until 13 May 2027</p></div>
-<div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met</span></div></div>
-<div class="ready-list">{% for a in R.areas %}{% set st = a.status %}{% set k = {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na'}.get(st, 'none') %}
+<div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met{% if R.answered %}, {{ R.answered }} answered{% endif %}</span></div></div>
+<div class="ready-list">{% for a in R.areas %}{% set st = a.status %}{% set k = {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na','Answered, keep your documents ready':'said'}.get(st, 'none') %}
 <div class="ready-row s-{{ k }}"><div class="rr-l"><b>{{ a.label }}</b><span class="rr-st">{{ {'Needs review': 'Not proven yet', 'Partly checked': 'Not proven yet', 'Not checked': 'Not proven yet'}.get(st, st) or 'Not tested yet' }}</span></div>
 <div class="rr-r small">{% for x in a.by_source %}<span class="rr-src">{{ x.source }}: <b>{{ {'Met': 'No problem found', 'Not met': 'Problem found', 'Needs review': 'Needs your decision', 'Partly checked': 'Not everything could be checked', 'Not checked': 'Could not check'}.get(x.status, x.status) if x.source != 'Your answers' else {'Not met': 'Show a gap', 'Needs review': 'Not complete'}.get(x.status, x.status) }}</b></span>{% else %}<span class="muted">No source tests this yet. Add a website, code or database source, or complete your documents. <a href="/controls">How each area is checked</a></span>{% endfor %}</div></div>{% endfor %}</div>
 </div>
@@ -28,6 +28,7 @@
 .ready-row.s-ok{background:var(--pass-bg);border-color:var(--pass-line)}.ready-row.s-ok .rr-st{color:var(--pass)}
 .ready-row.s-bad{background:var(--fail-bg);border-color:var(--fail-line)}.ready-row.s-bad .rr-st{color:var(--fail)}
 .ready-row.s-warn{background:var(--warn-bg);border-color:var(--warn-line)}.ready-row.s-warn .rr-st{color:var(--warn)}
+.ready-row.s-said{background:var(--brand-50);border-color:var(--brand-100)}.ready-row.s-said .rr-st{color:var(--brand-600)}
 .ready-row.s-none{border-style:dashed}
 .rr-top{margin:10px 0 0;padding-left:20px}.rr-top li{padding:6px 0;border-top:1px solid var(--line-2)}.rr-top li:first-child{border-top:0}
 @media (max-width:760px){.ready-row{grid-template-columns:1fr}}</style>

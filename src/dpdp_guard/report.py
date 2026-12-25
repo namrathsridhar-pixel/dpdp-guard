@@ -832,6 +832,7 @@ def areas_json(p: dict, meta: dict | None = None) -> dict:
     h = dashboard.areas_and_issues(p)
     return {
         "met": h["areas_met"],
+        "answered": h["areas_answered"],  # no scan can test these; good answers, never counted as met
         "total": h["areas_total"],  # the areas this scan tests
         "scope": h["areas_scope"],  # all DPDP areas (10); the list below has each one with its state
         "issues": h["issues"],
@@ -1000,7 +1001,7 @@ def pr_summary(report: dict) -> str:
         if st.get("pr_mode")
         else f"{st.get('files_scanned', 0)} of {st.get('files_in_scope', st.get('files_scanned', 0))} files"
     )
-    areas = f"Areas met: {h['areas_met']} of {h['areas_total']}" if not h["older"] else "Older scan, numbers of its day"
+    areas = dashboard.areas_line(h) if not h["older"] else "Older scan, numbers of its day"
     lines = [
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",
