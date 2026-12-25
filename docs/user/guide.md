@@ -5,6 +5,9 @@ How to run DPDP Guard, scan, read a report and keep your organisation's records.
 
 ## Start the app
 
+**Windows, with a double-click.** Open the project folder and double-click `Start-DPDP-Guard.bat`. It needs Python (python.org, choose
+*Install for me only*; no admin rights). The first start takes a few minutes, then the browser opens. To stop the app, close the window.
+
 **Windows (PowerShell), from the project folder.** One command updates `main`, installs, and starts the app:
 
 ```bash

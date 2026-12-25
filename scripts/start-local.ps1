@@ -9,12 +9,12 @@
 #   .\scripts\start-local.ps1 -Tests     ...and run the fast tests before starting
 #   .\scripts\start-local.ps1 -NoUpdate  skip "git pull" (work on whatever branch you are on)
 #   .\scripts\start-local.ps1 -Postgres  ...and start the local PostgreSQL first (port 55432) if it is not running.
-#                                        -PgHome sets its folder (default C:\Users\Namrath HS\pgsql); the log is
+#                                        -PgHome sets its folder (default: the folder pgsql in your user folder); the log is
 #                                        log.txt next to its data folder. No password is asked for or used.
 #
 # Safe by design: it only fast-forwards main (never resets, merges or pushes), stops only a python process
 # that is using port 8000, and never asks for or stores a password. Run it from the project folder.
-param([switch]$Reset, [switch]$SkipWebsite, [switch]$Tests, [switch]$NoUpdate, [switch]$Postgres, [string]$PgHome = "C:\Users\Namrath HS\pgsql")
+param([switch]$Reset, [switch]$SkipWebsite, [switch]$Tests, [switch]$NoUpdate, [switch]$Postgres, [string]$PgHome = "$env:USERPROFILE\pgsql")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -32,10 +32,13 @@ if (-not $NoUpdate) {
     git pull --ff-only origin main
     if ($LASTEXITCODE -ne 0) { Fail "main could not be updated without merging. Paste this output to Claude." }
 } else { Step "2/6 Skipping update (-NoUpdate)" }
-git log --oneline -1
+if ((Test-Path ".git") -and (Get-Command git -ErrorAction SilentlyContinue)) { git log --oneline -1 }
 
 Step "3/6 Python environment"
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
+    if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
+        Fail "Python was not found. Install Python 3.12 from python.org (choose 'Install for me only', no admin rights needed) and start again."
+    }
     py -3.12 -m venv .venv
     if ($LASTEXITCODE -ne 0) { py -3 -m venv .venv }
 }
