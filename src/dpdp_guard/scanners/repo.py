@@ -126,6 +126,12 @@ SAMPLE_DIRS = {
     "doc",
 }
 SAMPLE_DOC_EXT = {".md", ".mdx", ".rst", ".adoc"}
+# Folders for tests with another name: src/androidTest/java, src/integrationTest/kotlin (the form of Gradle, so
+# src/labTest/Booking.java of a laboratory is none), and modules such as api-test or e2e_tests
+_TEST_SOURCES = re.compile(r"(?:^|/)src/(?:[a-z][A-Za-z0-9]*Test|testFixtures)/(?:java|kotlin|resources|res|assets)/")
+_TEST_MODULE = re.compile(
+    r"(?:api|unit|integration|e2e|end[-_]to[-_]end|functional|acceptance|smoke|regression|contract)[-_]tests?", re.I
+)
 SAMPLE_NAME = re.compile(r"^(test_.+|.+_test\.[^.]+|.+\.(test|spec)\.[^.]+|conftest\.py)$", re.I)
 
 
@@ -188,7 +194,8 @@ def is_sample(path: str) -> bool:
         return False
     name = parts[-1]
     return (
-        any(p.lower() in SAMPLE_DIRS for p in parts[:-1])
+        any(p.lower() in SAMPLE_DIRS or _TEST_MODULE.fullmatch(p) for p in parts[:-1])
+        or bool(_TEST_SOURCES.search("/".join(parts)))
         or bool(SAMPLE_NAME.match(name))
         or os.path.splitext(name)[1].lower() in SAMPLE_DOC_EXT
     )
@@ -568,12 +575,27 @@ _LOOKUP = re.compile(
 _SECRET_NAME = re.compile(
     r"(?i)(api|secret|access|auth|client|encryption|signing|private|license)[_-]?key|secret|token|passw"
 )
+# The last part of the address of a page, "url_key": "kids-raincoat-2t-blue": every visitor sees it
+_PAGE_NAME = re.compile(r"(?i)(?<![a-z0-9_.-])(?:url[_-]?key|slug|permalink)\W*$")
+_PAGE_PARTS = re.compile(
+    r"(?=(?:.*(?<![a-z0-9])[a-z]{4,}(?![a-z0-9])){2})(?:[a-z]+|\d+(?:x\d+)?[a-z]{0,3})(?:-(?:[a-z]+|\d+(?:x\d+)?[a-z]{0,3}))+"
+)
 NAME_LIKE = "It is made of words, like a name. If it opens something, change it and take it out of the code."
+
+
+# Keys that every visitor or every copy of an app gets: they name the app, they do not open it.
+_APP_FILES = ("google-services.json", "googleservice-info.plist")  # the settings that Firebase gives to an app
+_SITE_KEY = re.compile(r"(?i)captcha\w*[-_. ]?site[-_. ]?key\W*$|turnstile\w*[-_. ]?site[-_. ]?key\W*$")
+PUBLIC_KEY = (
+    "Every visitor or every copy of the app gets this key, so it is no secret. Check that the provider accepts it only "
+    "from your own app or website."
+)
+_SHORTCUT = re.compile(r"(?i)(?:(?:cmd|command|ctrl|control|shift|alt|option|meta|mod|super|win)\+)+[a-z0-9]{1,12}")
 
 
 def is_a_secret(file: Path, leak: dict) -> bool:
     """secret_doubt() for a find in a file: is it more than a name? A file that cannot be read again keeps its find."""
-    return secret_doubt(_lines_of(file), leak, _is_program(file)) != "no"
+    return secret_doubt(_lines_of(file), leak, _is_program(file), str(file)) != "no"
 
 
 EXPIRED = "This sign-in token has expired, so it opens nothing any more. Take it out, and check how it got here."
@@ -605,7 +627,7 @@ def _lines_of(file: Path) -> list[str]:
         return []
 
 
-def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
+def secret_doubt(text: list[str], leak: dict, code: bool = False, path: str = "") -> str:
     """ "" for a secret, "no" for a name, a sentence when a person has to look. Gitleaks' rule "generic-api-key" goes by a
     word such as "key" and a value with some variety: "url_key": "mens-grey-denim-jeans-28" passes. A private key needs its
     body. code: a file of program code, where a value without quotes is a variable. The value is looked at in memory and
@@ -613,6 +635,8 @@ def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
     rule, at = leak.get("RuleID"), int(leak.get("StartLine") or 1)
     if rule == "jwt" and 0 < at <= len(text) and _expired(text[at - 1]):
         return EXPIRED
+    if rule == "gcp-api-key" and Path(path).name.lower() in _APP_FILES:
+        return PUBLIC_KEY
     if rule not in ("generic-api-key", "private-key"):
         return ""
     lines = text[at - 1 : at + 3]
@@ -625,6 +649,12 @@ def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
     m = re.compile(r"""[=:>(,]\s*(["'`]?)([^\s"'`,;)]{8,})""").search(lines[0], begin)
     if not m:
         return ""
+    if _SITE_KEY.search(lines[0][: m.start() + 1]):
+        return PUBLIC_KEY
+    if _SHORTCUT.fullmatch(m.group(2)):
+        return "no"  # "key": "shift+enter": a key of the keyboard
+    if _PAGE_NAME.search(lines[0][: m.start() + 1]) and len(m.group(2)) <= 200 and _PAGE_PARTS.fullmatch(m.group(2)):
+        return "no"
     value, parts = m.group(2), [p for p in re.split(r"[-_./:]+", m.group(2)) if p]
     if code and not m.group(1) and re.fullmatch(r"[A-Za-z_$][\w$.]*", value):
         return "no"  # EncryptionKey = organizationKeyB64: a variable
@@ -2270,6 +2300,33 @@ class _InThisFile:
         return getattr(self._clf, name)
 
 
+JOINED = ("open_calls", "weak_helpers", "secret_calls", "log_helpers", "given")  # joined over the files of a project
+
+
+def _log_place(rel: str, h: dict) -> dict:
+    """The place of a log that is given personal data: a logger, or a file that is used as a log."""
+    what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h.get("whole") or ()) + ")"
+    how = f"Logging call passes {what}"
+    if why := h.get("file"):
+        how = f"{what} written to a file that is used as a log ({why})"
+        how = how[:1].upper() + how[1:]
+    keys = [w for w in h.get("whole") or () if syntax.is_sign_in_key(w)]
+    kinds = {k for k, on in (("secret", keys), ("whole", set(h.get("whole") or ()) - set(keys))) if on}
+    return {
+        "file": rel,
+        "line": h["line"],
+        "snippet": f"{how} (syntax tree)",
+        "categories": h["categories"],
+        "whole": sorted(kinds),
+    }
+
+
+def _open_places(where: list[str], what: str, why: str) -> str:
+    """One sentence for all places of a project that the scan could not judge: their number, and the first two."""
+    more = f" and {len(where) - 2} more" if len(where) > 2 else ""
+    return f"The code {what} at {', '.join(where[:2])}{more}, and {why}."
+
+
 def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     """Everything one file contributes to a repository scan, in reading order; None if it cannot be read.
     Runs in the scan's process or in a worker process. Identifier values are masked here and never returned."""
@@ -2327,16 +2384,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         lang = tree["language"]
         parsed[lang] = parsed.get(lang, 0) + 1
         for h in tree["logs"]:
-            what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h.get("whole") or ()) + ")"
-            add(
-                "CODE-SEC-002",
-                {
-                    "file": rel,
-                    "line": h["line"],
-                    "snippet": f"Logging call passes {what} (syntax tree)",
-                    "categories": h["categories"],
-                },
-            )
+            add("CODE-SEC-002", _log_place(rel, h))
         for h in tree["hashes"]:
             if h["password"] or h["categories"]:
                 add(
@@ -2363,32 +2411,21 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             out["dynamic"] = tree.get("dynamic", 0)
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
-        out["joins"] = {k: tree[k] for k in ("open_calls", "weak_helpers", "secret_calls")}
+        out["joins"] = {k: tree[k] for k in JOINED}
     if suffix == ".py" and not big:
         py = syntax.python_analysis("\n".join(lines), clf.classify, in_log)
         py_ast = py is not None
         if py:
-            out["joins"] = {k: py[k] for k in ("open_calls", "weak_helpers", "secret_calls")}
+            out["joins"] = {k: py[k] for k in JOINED}
         parsed["python"] = parsed.get("python", 0) + int(py_ast)
         parsed["python_failed"] = parsed.get("python_failed", 0) + int(not py_ast)
         for h in (py or {}).get("logs", ()):
-            what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h["whole"]) + ")"
-            add(
-                "CODE-SEC-002",
-                {
-                    "file": rel,
-                    "line": h["line"],
-                    "snippet": f"Logging call passes {what} (syntax tree)",
-                    "categories": h["categories"],
-                    **(
-                        {
-                            "reason": f"A whole record ({', '.join(h['whole'])}) is written to a log; it may hold personal data."
-                        }
-                        if not h["categories"]
-                        else {}
-                    ),
-                },
-            )
+            place = _log_place(rel, h)
+            if not h["categories"]:
+                place["reason"] = (
+                    f"A whole record ({', '.join(h['whole'])}) is written to a log; it may hold personal data."
+                )
+            add("CODE-SEC-002", place)
         for f in (py or {}).get("flows", ()):
             flows.append({**f, "file": rel, "_sample": sample})
         for h in (py or {}).get("hashes", ()):
@@ -2788,7 +2825,7 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
             text = body[int(lk.get("StartLine") or 1) - 1]
         except Exception:
             text = ""
-        doubt = secret_doubt(body, lk, _is_program(file)) if body else ""
+        doubt = secret_doubt(body, lk, _is_program(file), str(file)) if body else ""
         if doubt == "no":
             continue
         at = int(lk.get("StartLine") or 1)
@@ -2927,7 +2964,7 @@ def _inspect(
 
     framework_at = None  # first route-framework location outside test and sample files
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
-    joins: dict = {"open_calls": [], "weak_helpers": [], "secret_calls": []}
+    joins: dict = {k: [] for k in JOINED}
     dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
@@ -2952,7 +2989,8 @@ def _inspect(
             if now >= next_update:
                 progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
                 next_update = now + 1
-            if res is None:  # unreadable file
+            if res is None:  # locked by another program, or no right to read it
+                not_read.append((_p.relative_to(root).as_posix(), "it could not be opened"))
                 continue
             if res.get("late"):
                 timed_out = True
@@ -3027,6 +3065,12 @@ def _inspect(
             told = f"{name}() is given a password, and it uses MD5 or SHA-1 ({helpers[name]})"
             add("CODE-SEC-004", {"file": f, "line": line, "categories": [], "snippet": told})
 
+    loggers = {name: f"{f}:{line}" for f, (name, line) in joins["log_helpers"]}
+    for f, (name, line, cats) in joins["given"]:  # a function of the project that writes what it is given to a log file
+        if name in loggers and f"{f}:{line}" != loggers[name]:
+            told = f"{name}() is given {', '.join(cats) or 'a whole record'}, and it writes to a log file ({loggers[name]})"
+            add("CODE-SEC-002", {"file": f, "line": line, "categories": cats, "snippet": told})
+
     seen_flow = set()
     # test code does not show how production data moves
     flows = [{k: v for k, v in f.items() if k != "_sample"} for f in flows if not f["_sample"]]
@@ -3089,7 +3133,7 @@ def _inspect(
         for l in leaks:
             where = _rel(root, l.get("File", ""))
             text = _lines_of(root / where)
-            doubt = secret_doubt(text, l, _is_program(where))
+            doubt = secret_doubt(text, l, _is_program(where), where)
             if doubt == "no":
                 continue
             # the key of a provider in its own form (sk_live_..., AKIA...) is real until somebody shows that it is not
@@ -3389,7 +3433,7 @@ def _inspect(
     if not truncated and files_scanned:
         if not signals.get("CODE-SEC-002"):
             executed["CODE-SEC-002"] = (
-                f"No logging call passes personal data in {files_scanned} files"
+                f"No logging call and no write to a log file passes personal data in {files_scanned} files"
                 + (f" ({parsed['python']} Python files checked by syntax tree)" if parsed["python"] else "")
                 + apart("CODE-SEC-002")
             )
@@ -3420,6 +3464,16 @@ def _inspect(
             + (f" and {more_n} more" if more_n > 0 else "")
             + "."
         )
+    # A code file that was left out may hold anything: the checks that read code say so too, and never pass
+    left_out = [(f, why) for f, why in not_read if _is_program(f) and not is_sample(f)]
+    for rule, what in FLOW_CHECKS if left_out else ():
+        if not signals.get(rule):
+            executed.pop(rule, None)
+            unproven[rule] = (
+                f"{_count(len(left_out), 'code')} {'were' if len(left_out) != 1 else 'was'} not read for {what}: "
+                + ", ".join(f"{_location(f)} ({why})" for f, why in left_out[:3])
+                + "."
+            )
     if unparsed or parsed["python_failed"] or big_sources:
         parts = [_count(n, lang) for lang, n in sorted(unparsed.items())]
         if parsed["python_failed"]:
@@ -3436,12 +3490,23 @@ def _inspect(
         ("third-party", "CODE-TP-002", "sends data to another company"),
         ("log", "CODE-SEC-002", "writes data to a log"),
     ):
-        where_ = [f"{f}:{c['line']}" for f, c in joins["open_calls"] if c["sink"] == sink]
-        if where_ and rule in executed:
+        at = {kind: [] for kind in ("", "data", "name")}
+        for f, c in joins["open_calls"]:
+            if c["sink"] == sink:
+                at[c.get("file", "")].append(f"{f}:{c['line']}")
+        if any(at.values()) and rule in executed:
             executed.pop(rule)
-            more_ = f" and {len(where_) - 2} more" if len(where_) > 2 else ""
-            unproven[rule] = (
-                f"The code {what} at {', '.join(where_[:2])}{more_}, and the scan could not see what is in it."
+            unproven[rule] = " ".join(
+                _open_places(found, *said)
+                for found, said in (
+                    (at[""], (what, "the scan could not see what is in it")),
+                    (at["data"], ("adds text to a file that is used as a log", "the scan could not see what is in it")),
+                    (
+                        at["name"],
+                        ("writes personal data to a file", "the scan could not see whether that file is a log"),
+                    ),
+                )
+                if found
             )
     if dynamic_calls:  # call_user_func, $this->$method(), reflection: where the data goes is decided while running
         for rule in ("CODE-SEC-002", "CODE-TP-002"):

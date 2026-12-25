@@ -175,7 +175,7 @@ dates, results and places, never a value. You see only the record of scans you m
 ## Your organisation's records
 
 **Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
-basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Add data type** asks four short
+basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Record data we hold** asks four short
 questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
 so scans can check it. Import or export the register as CSV or Excel.
 
@@ -191,6 +191,12 @@ is not proof. Everything else is your word only, so keep a document ready. An ex
 
 **DPDP readiness** combines the latest scan of every organisation source that is switched on with your register and
 questionnaire, area by area (each area takes the worst result). External checks never count.
+
+- **Met:** every scan that tests the area found no problem, and your answers fit the law.
+- **Answered, keep your documents ready:** no scan can test this area, and all your answers fit the law. This is your word,
+  not proof, so the area is counted apart ("8 of 10 areas met, 1 answered") and never as Met.
+- **Not proven yet:** an answer is missing or "Not sure", or a scan still needs your decision.
+- **Not met:** a scan found a problem, or you answered "No".
 
 ## Demo data
 

@@ -28,6 +28,7 @@ groups:
   - [IDs you give them, [ISSUED_ID, IDENTIFIER]]
   - [Files, [FILE]]
 # How to fix a place: the first choice is the best one. keys: a data type, or the check when the type does not matter.
+# A check that is not here uses its own text for each situation (plain.yaml: cases, fix and old).
 fixes:
   AADHAAR:
     - name: Replace with a token
@@ -61,10 +62,6 @@ fixes:
       steps: ["Keep the real values in a separate vault, with its own access.", "Store only the token in this table, then empty the old column."]
     - name: Delete it
       steps: [Check whether the purpose still needs it (s.8(7))., Empty the column and remove it from the forms that fill it.]
-  DB-SEC-003:
-    - name: Write an ID instead
-      best: best for logs
-      steps: ["Change the code that writes this log: write the person's internal ID, not their details.", "Mask or delete the rows that are already there, and keep the rest of each log line."]
   DB-SEC-004:
     - name: Use made-up data
       best: best for test copies
@@ -85,36 +82,18 @@ fixes:
     - name: Add a date
       best: ""
       steps: [Add a created or last-used date to the table., Fill it for old rows from another system or with the date of import., Add a job that deletes rows after your period.]
-  DB-RET-002:
-    - name: Decide, then delete
-      best: ""
-      steps: [Ask first whether another law or the one-year rule (Rule 8(3)) needs these rows., "If not, delete them, and tell the vendors who hold a copy.", "If yes, write the longer period and the reason in your data register."]
   DB-INV-003:
     - name: Look once and tell us
       best: ""
       steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
-  DB-SEC-005:
-    - name: Send less in the message
-      best: ""
-      steps: ["Write the last four digits only, or leave the detail out.", "If the person needs it, send a link that asks them to sign in.", "Change the template in the tool that manages it, so that an update does not bring the old text back."]
   CODE-SEC-001:
     - name: Take the number out
       best: ""
       steps: ["Delete it from the file. In a test, use a made-up number that fails the check digit.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
-  CODE-SEC-002:
-    - name: Log an ID instead
-      best: best for logs
-      steps: ["Write the internal ID of the person, not their details.", "Clean the logs that were already written, and check how long they are kept."]
-    - name: Mask the value
-      steps: ["If support staff need it, show the last 4 characters only.", "Mask in one shared function, so that no log is forgotten."]
   CODE-SEC-003:
     - name: Replace it and move it out
       best: ""
       steps: ["Change the password or key now. It is in the history of the repository even after you delete it.", "Read the new one from a secret store or the environment."]
-  CODE-SEC-004:
-    - name: Use a slow, salted hash
-      best: for passwords
-      steps: ["Use bcrypt, scrypt or Argon2 for passwords and codes.", "For an ID or phone number use a token or encryption: a hash of a short number can be reversed."]
   CODE-TP-002:
     - name: Send less, or nothing
       best: ""

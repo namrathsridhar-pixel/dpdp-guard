@@ -285,6 +285,10 @@ def _name_of_a_person(text: str, records) -> list[str]:
 _KEYS = re.compile(r"^(jwt|bearer|otp|(access|refresh|id|auth|session|api|user|login|bearer)_?token)$", re.I)
 
 
+def is_sign_in_key(name: str) -> bool:
+    return name.lower() == "token" or bool(_KEYS.match(name.replace("-", "_")))
+
+
 def _sign_in_keys(text: str, names) -> list[str]:
     """What opens an account, written to a log: accessToken, otp, or "token" where the text speaks of a sign-in. In a
     program that reads a language a token is a word."""
@@ -292,6 +296,76 @@ def _sign_in_keys(text: str, names) -> list[str]:
     if re.search(r"(?i)\b(jwt|bearer|login|log in|sign in|session|auth\w*)\b", text):
         found |= {n for n in names if n.lower() == "token"}
     return sorted(found)
+
+
+# What a form or a record is called: $_POST['aadhaar'] asks for a person's number, $errors['aadhaar'] is a message about it
+_ASKED = re.compile(
+    r"^(?:_?(?:post|get|request|req|form|body|query|params|input|payload|data|args|values|fields|row|record|json)|"
+    r"(?:form|post|request|req|user|customer|member|patient|employee|student|applicant)_?(?:data|body|form|row|record|info|input|details)?)$",
+    re.I,
+)
+_ASKING = re.compile(r"^(?:getParameter|FormValue|PostFormValue|PostForm|GetPostForm)$")  # only a request has these
+_ASKING_OF = re.compile(r"^(?:get|input|post|query|getlist|getString|param|string|Query|Get|value)$")
+
+
+def _asked_fields(src, node) -> list[str]:
+    """The fields that a call reads by their name from a request or a record: $_POST['aadhaar'], req.body["pan"],
+    request.getParameter("aadhaar"), r.FormValue("aadhaar")."""
+    if node is None:
+        return []
+    out: list[str] = []
+    if node.type in CALLS:
+        callee = _callee(src, node)
+        if is_sanitizer(callee) or SANITIZERS.search(callee.split(".")[-1]):
+            return []
+        holder, _, last = callee.rpartition(".")
+        of = re.findall(r"\w+", holder)[-1:]
+        if _ASKING.match(last) or (of and _ASKING_OF.match(last) and _ASKED.match(of[0])):
+            out += [x for x in [_first_string(src, _args(node))] if x]
+    elif node.type in ("subscript_expression", "element_access_expression", "index_expression") and node.named_children:
+        of = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", _text(src, node.named_children[0])))[-1:]
+        key = re.fullmatch(r"\W*(['\"`])([\w.-]{1,60})\1\W*", _text(src, node.named_children[-1]))
+        if of and key and (_ASKED.match(of[0]) or PERSON_OBJECT.match(of[0])):
+            out.append(key[2])
+    return out + [f for ch in node.children for f in _asked_fields(src, ch)]
+
+
+def _own_parameters(src, node) -> dict[str, str]:
+    """{parameter: function} of the functions around a call, the inner one first."""
+    out: dict[str, str] = {}
+    while node is not None:
+        if node.type in FUNCTION_NODES:
+            params = node.child_by_field_name("parameters") or node.child_by_field_name("parameter")
+            name = node.child_by_field_name("name")
+            up = node.parent
+            if name is None and up is not None and up.type in ("variable_declarator", "pair", "assignment_expression"):
+                name = up.child_by_field_name("name") or up.child_by_field_name("key") or up.child_by_field_name("left")
+            called = _text(src, name).split(".")[-1].strip("'\"$ ") if name is not None else ""
+            for p in _names(src, params, []):
+                out.setdefault(p.lstrip("$"), called)
+        node = node.parent
+    return out
+
+
+def _to_file(out: dict, write, line: int, call: str, cats, whole, names, known, params: dict[str, str]):
+    """One file write that is no logger call: what it means for the check on logs (logfiles.py)."""
+    from . import logfiles
+
+    state, why = logfiles.judge(write.target, write.append)
+    if state == logfiles.ORDINARY:
+        return
+    if cats or whole:
+        if state == logfiles.LOG:
+            out["logs"].append({"line": line, "categories": cats, "whole": sorted(set(whole))[:3], "file": why})
+        else:
+            out["open_calls"].append({"line": line, "sink": "log", "call": call[:60], "file": "name"})
+        return
+    plain = [n.lstrip("$") for n in names]
+    given = [n for n in plain if n in params and (logfiles.OPEN_TEXT.match(n) or UNKNOWN_BODY.match(n))]
+    if (given or (not known and any(UNKNOWN_BODY.match(n) for n in plain))) and (state == logfiles.LOG or write.append):
+        out["open_calls"].append({"line": line, "sink": "log", "call": call[:60], "file": "data"})
+        if given and state == logfiles.LOG and len(params[given[0]]) > 2:
+            out["log_helpers"].append([params[given[0]], line])
 
 
 def _own_parameter(src, node, operands) -> str:
@@ -319,6 +393,8 @@ def _own_parameter(src, node, operands) -> str:
 def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     """Syntax-tree findings for one file, or None when the language is not supported here.
     in_log: the types that must not reach a log (default: classify)."""
+    from . import logfiles
+
     in_log = in_log or classify
     lang = LANG.get(suffix.lower())
     p = parser(lang) if lang else None
@@ -329,8 +405,10 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     out = {"language": lang, "logs": [], "hashes": [], "routes": [], "flows": [], "errors": tree.root_node.has_error}
     sdk_objs, http_objs, consts, taint, wtaint = _js_bindings(src, tree, lang)
     held, held_whole = _bindings(src, tree, lang) if lang in ("java", "go", "php", "c_sharp") else ({}, set())
-    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": []}
+    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
     out["functions"], out["protections"] = [], []
+    followed = False  # was a call through the library of another company read?
+    writes = logfiles.tree_writes(src, tree, lang)
     fn_facts = _tree_functions(src, tree, lang, classify)
     by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
     out["functions"] = list(fn_facts.values())
@@ -485,10 +563,30 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         third = (
             bool(THIRD_PARTY.search(callee)) or head in sdk_objs or head in http_objs or bool(SDK_GLOBAL.match(head))
         )
+        followed = followed or head in sdk_objs or (third and bool(_MESSAGE_LIBRARY.search(callee)))
         if third and head not in sdk_objs and head not in http_objs:
             url = _first_string(src, args)
             if url is not None and url.startswith(("/", "./", "../")):
                 third = False  # the app's own address, not another company
+        if not is_log:
+            write = writes.get(node.id)
+            at = _function_of(node) if held or held_whole else 0
+            records = wtaint | {n for f, n in held_whole if f == at}
+            data = write.data if write else [args]
+            got = [n for d in data for n in [*_names(src, d, []), *_asked_fields(src, d)]]
+            known = [t for n in got for t in taint.get(n, [])]
+            known += [t for n in got for t in held.get((at, n.lstrip("$")), [])]
+            cats, fields = _classify([*got, *known], in_log)
+            whole = [w for d in data for w in _wholes(src, d, records)]
+            said = " ".join(_text(src, d) for d in data)
+            whole = sorted({*whole, *_name_of_a_person(said, records), *_sign_in_keys(said, [*got, *known])})
+            if write:
+                _to_file(out, write, line, callee, cats, whole, got, known, _own_parameters(src, node))
+                for f in sorted(set(fields))[:4] if out["logs"] and out["logs"][-1]["line"] == line else ():
+                    flow = {"line": line, "field": f, "category": in_log(f), "sink": "log", "call": callee[:60]}
+                    out["flows"].append(flow)
+            elif (cats or whole) and len(out["given"]) < 300:
+                out["given"].append([last, line, cats])
         stored = bool(
             STORAGE.search(callee)
             or (lang == "php" and STORAGE_PHP.search(callee))
@@ -502,7 +600,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         at = _function_of(node) if held or held_whole else 0
         plain = [n.lstrip("$") for n in got]
         known = [t for n in got for t in taint.get(n, [])] + [t for n in plain for t in held.get((at, n), [])]
-        got += known
+        got += known + (_asked_fields(src, args) if sink == "log" else [])
         cats, fields = _classify(got, kind)
         records = wtaint | {n for f, n in held_whole if f == at}
         whole = [] if sink == "storage" else _wholes(src, args, records)
@@ -522,6 +620,9 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             out["flows"].append(
                 {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": callee[:60]}
             )
+    if not followed and not any(x["sink"] == "third-party" for x in [*out["flows"], *out["open_calls"]]):
+        if at := message_service_at(text):
+            out["open_calls"].append({"line": at, "sink": "third-party", "call": "message service"})
     return out
 
 
@@ -661,7 +762,47 @@ PY_LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "cri
 PY_LOGGER_NAME = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
 
 
+# The library of a company that sends SMS or e-mail, in any language, as it stands in an import line. A client that is kept
+# in a class, or handed out by a function, cannot be followed: "could not confirm", never a pass.
+_MESSAGE_LIBRARY = re.compile(
+    r"\b(?i:twilio|sendgrid|plivo|vonage|nexmo|messagebird|mailgun|postmark|msg91|gupshup|textlocal|kaleyra|exotel)|"
+    r"@aws-sdk/client-(?:sns|sesv2|ses|pinpoint)\b|\bservices[./](?:sns|sesv2|ses|simpleemail|pinpoint)\b|"
+    r"\bservice/(?:sns|sesv2|ses|pinpoint)\b|\bAws\\(?:Sns|Ses|SesV2|Pinpoint)\b|"
+    r"\bAmazon\.(?:SimpleNotificationService|SimpleEmail|Pinpoint)"
+)
+_IMPORT_LINE = re.compile(
+    r"""^\s*(?:import|from|use|using)\b|\brequire(?:_once)?\b|^\s*(?:[\w.]+\s+)?"[\w.-]+/[\w./-]+"\s*$"""
+)
+_MESSAGE_CLIENT = re.compile(r"\bnew\s+AWS\.(?:SNS|SES|SESV2|Pinpoint)\(")  # aws-sdk of JavaScript, version 2
+
+
+def message_service_at(source: str) -> int:
+    """The line where a file takes the library of a message service, or 0."""
+    if not _MESSAGE_LIBRARY.search(source) and not _MESSAGE_CLIENT.search(source):
+        return 0
+    for n, line in enumerate(source.splitlines(), 1):
+        if len(line) <= 400 and (
+            _MESSAGE_CLIENT.search(line) or (_MESSAGE_LIBRARY.search(line) and _IMPORT_LINE.search(line))
+        ):
+            return n
+    return 0
+
+
 _AWS_MESSAGES = re.compile(r"^boto3\.(client|resource):(sns|ses|sesv2|pinpoint|sms-voice)$")
+# The receiver of a message, in the words of that library: clear under any name of the client
+_MESSAGE_TO = {
+    "PhoneNumber": (re.compile(r"publish"), "PHONE"),
+    "DestinationPhoneNumber": (re.compile(r"send_\w+_message"), "PHONE"),
+    "Destination": (re.compile(r"send_(bulk_|templated_)?(templated_)?email"), "EMAIL"),
+    "Destinations": (re.compile(r"send_(raw|bulk_templated)_email"), "EMAIL"),
+}
+
+
+def _joined(node) -> list:
+    """The parts of "a" + b + "c", and of "%s" % b."""
+    import ast
+
+    return [*_joined(node.left), *_joined(node.right)] if isinstance(node, ast.BinOp) else [node]
 
 
 def _is_company_library(module: str) -> bool:
@@ -675,6 +816,8 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
     imports (`import requests as rq`, `from requests import post`), simple assignments (a logger, a session, a hash
     object, a payload or a renamed field built earlier) and whole objects. None when the file does not parse."""
     import ast
+
+    from . import logfiles
 
     try:
         tree = parse_quietly(source)
@@ -759,6 +902,19 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
         if isinstance(node, (ast.Starred, ast.Await)):
             return names(node.value)
         return []
+
+    def asked(node) -> list[str]:
+        """Fields read by their name from a request or a record: request.form.get("aadhaar")."""
+        if isinstance(node, ast.Call):
+            if is_sanitizer(dotted(node.func) or getattr(node.func, "attr", "")):
+                return []
+            of = getattr(node.func, "value", None)
+            name = of.id if isinstance(of, ast.Name) else getattr(of, "attr", "")
+            first = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
+            if isinstance(first, str) and getattr(node.func, "attr", "") in ("get", "getlist", "getfirst", "pop"):
+                if _ASKED.match(name) or PERSON_OBJECT.match(name):
+                    return [first]
+        return [f for ch in ast.iter_child_nodes(node) for f in asked(ch)]
 
     def wholes(node) -> list[str]:
         """Whole person records and whole request bodies that reach an expression."""
@@ -855,7 +1011,9 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
                         whole_taint.add(t)
 
     out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": [], "protections": [], "functions": [], "schemas": []}
-    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": []}
+    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
+    writes = logfiles.python_writes(tree, dotted)
+    senders, followed = [], False  # clients of a message service, and whether a call through one was read
     inside = {}  # call -> the function around it, to find helpers that hash what they are given
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -871,6 +1029,16 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             prot := protection_of(callee, sorted({c for a in args for n in names(a) if (c := classify(n))}))
         ):
             out["protections"].append({**prot, "line": line})
+        if _AWS_MESSAGES.match(d + ":" + str(getattr((node.args or [None])[0], "value", ""))):
+            senders.append(line)
+        for k in node.keywords if isinstance(node.func, ast.Attribute) else ():
+            method, kind_ = _MESSAGE_TO.get(k.arg or "", (None, ""))
+            if method and method.fullmatch(node.func.attr) and not isinstance(k.value, ast.Constant):
+                followed = True
+                if root(node.func) in company and kind_ in {classify(n) for n in names(k.value)}:
+                    continue  # read below, under the name that the project uses
+                flow = {"line": line, "field": k.arg, "category": kind_, "sink": "third-party", "call": callee[:60]}
+                out["flows"].append(flow)
         if d == "sentry_sdk.init":
             kw = {k.arg: k.value for k in node.keywords if k.arg}
             pii = kw.get("send_default_pii")
@@ -916,12 +1084,35 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             and node.func.value.id in clients
             and node.func.attr in ("post", "put", "patch", "get", "request", "send", "delete")
         )
-        third = third or (isinstance(node.func, ast.Attribute) and root(node.func) in company)
+        if isinstance(node.func, ast.Attribute) and root(node.func) in company:
+            third = followed = True
+        if not is_log:
+            write = writes.get(id(node))
+            data = write.data if write else args
+            got = [n for a in data for n in [*names(a), *asked(a)]]
+            cats = sorted({c for n in got if (c := in_log(n))})
+            parts = [p for a in data for p in (_joined(a) if write else [a])]
+            whole = [w for a in parts for w in wholes(a)]
+            whole += _sign_in_keys(" ".join(str(a.value) for a in parts if isinstance(a, ast.Constant)), got)
+            if write:
+                around = inside.get(id(node))
+                mine = [*around.args.args, *around.args.kwonlyargs] if around is not None else []
+                known = [t for n in got for t in taint.get(n, [])]
+                params = {a.arg: around.name for a in mine if a.arg not in ("self", "cls")}
+                _to_file(out, write, line, d, cats, whole, got, known, params)
+                for f in (
+                    sorted({n for n in got if in_log(n)})[:4] if out["logs"] and out["logs"][-1]["line"] == line else ()
+                ):
+                    out["flows"].append(
+                        {"line": line, "field": f, "category": in_log(f), "sink": "log", "call": d[:60]}
+                    )
+            elif (cats or whole) and len(out["given"]) < 300:
+                out["given"].append([callee.split(".")[-1], line, cats])
         sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(d) else None))
         if not sink:
             continue
         kind = in_log if sink == "log" else classify
-        fields = [n for a in args for n in names(a)]
+        fields = [n for a in args for n in [*names(a), *(asked(a) if sink == "log" else [])]]
         cats = sorted({c for n in fields if (c := kind(n))})
         whole = sorted({w for a in args for w in wholes(a)}) if sink != "storage" else []
         if sink == "log":
@@ -943,6 +1134,10 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             out["flows"].append(
                 {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": d[:60]}
             )
+    if not followed and not senders and (at := message_service_at(source)):
+        senders.append(at)
+    if senders and not followed:  # a client that is kept in a class or handed out by a function: never a pass
+        out["open_calls"] += [{"line": n, "sink": "third-party", "call": "message service"} for n in senders[:3]]
     _python_proofs(tree, source, classify, out)
     return out
 

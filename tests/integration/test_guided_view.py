@@ -212,3 +212,23 @@ def test_a_website_problem_says_what_the_scan_saw():
     item = {"say": "Trackers were contacted.", "evidence": {"facts": ["A loaded", "B loaded.", "C loaded", "D loaded"]}}
     assert _seen(item) == "Trackers were contacted. A loaded; B loaded; C loaded and 1 more."
     assert _seen({"say": "Only this.", "evidence": {}}) == "Only this."
+
+
+def test_prove_uses_the_words_of_readiness_for_an_area_that_only_answers_cover(app, monkeypatch):
+    """No scan can test breach response: good answers are "Answered", never "Met" and never "Not proven yet"."""
+    from dpdp_guard import criteria
+
+    c, _, scan, _, app_mod = app
+    scan()
+    real = app_mod._readiness
+
+    def one_answered(user):
+        entries, x, R = real(user)
+        area = next(a for a in R["areas"] if a["label"] == "Breach response")
+        area["status"] = criteria.ANSWERED
+        return entries, x, {**R, "answered": 1}
+
+    monkeypatch.setattr(app_mod, "_readiness", one_answered)
+    html = c.get("/prove").text
+    row = next(x for x in html.split('<div class="gd-area">') if "Breach response" in x)
+    assert "Answered, keep your documents" in row and "Not proven yet" not in row and "1 answered" in html

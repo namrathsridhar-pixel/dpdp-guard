@@ -237,7 +237,7 @@ def find(text: str) -> list[tuple[str, str, int, int]]:
     """[(type, value, start, end)] for every number that a word names."""
     if not text or not re.search(r"\d{3}", plain := _plain(text)):
         return []
-    from ..validators import DL_STATES
+    from ..validators import DL_STATES, UUID
 
     upper, out = plain.upper(), []
     if len(upper) != len(plain):
@@ -247,7 +247,8 @@ def find(text: str) -> list[tuple[str, str, int, int]]:
         for m in _WORD.finditer(plain)
         if not plain[m.end() : m.end() + 1].isdigit() and not plain[max(0, m.start() - 1) : m.start()].isdigit()
     ]
-    for m in _ANY.finditer(upper):
+    # "B3456789" at the start of a UUID has the form of a passport number, and is none. Same length: places still match.
+    for m in _ANY.finditer(UUID.sub(lambda u: "-" * len(u.group()), upper)):
         raw, s, e = m.group(), m.start(), m.end()
         if sum(c.isdigit() for c in raw) < 3 or _DATE.fullmatch(raw) or _MONEY.search(plain[:s]):
             continue

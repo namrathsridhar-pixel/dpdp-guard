@@ -55,7 +55,18 @@
 
 {% if r.stale_resolutions %}<div class="callout warn section"><div><b>{{ r.stale_resolutions|length }} approved decision{{ 's' if r.stale_resolutions|length != 1 }} need revalidation</b> because the observation changed. They no longer count until reviewed again.</div></div>{% endif %}
 {% set urgent = fixes|selectattr('severity','in',['BLOCKER','CRITICAL'])|list %}
-{% macro check_card(i) %}{% set st = 'done' if i.state in ('done','cleared') else i.state %}{% set R = rules.get(i.rule_id, {}) %}{% set w = WR.get(i.rule_id) %}
+{% macro the_law(i, R) %}{% set ob = [] %}{% for oid in R.obligations or [] if obls.get(oid) %}{% set _ = ob.append(obls[oid]) %}{% endfor %}
+{% for o in ob %}<div class="law-q">{% if o.quote %}<blockquote>“{{ o.quote }}”</blockquote>{% endif %}
+<div class="xs" style="display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">{{ refs(o.ref, printable) }}<span class="muted">{{ o.summary }} · applies from {{ o.effective }}</span>{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">Open requirement {{ o.id }} →</a>{% endif %}</div></div>
+{% else %}{% if R.ref or i.ref %}<div class="xs">{{ refs(R.ref or i.ref, printable) }}</div>{% endif %}{% endfor %}{% endmacro %}
+{# A finding in the PDF has the same four parts, in the same order and with the same words, as its page (finding.html). #}
+{% macro instead(q, fx) %}<h3 class="fh">3. What should be there instead</h3>
+{% for c in q.cases %}<p class="small"><b>{{ c.label }}</b><br>{{ c.fix }}{% if q.cases|length > 1 %}<br><span class="muted mono xs">{{ c.places[:3]|join(', ') }}{% if c.places|length > 3 %} and {{ c.places|length - 3 }} more{% endif %}</span>{% endif %}</p>{% else %}<p class="small">{{ q.fix }}</p>{% endfor %}
+{% if q.old %}<p class="small">{{ q.old }}</p>{% endif %}{% if q.advice %}<p class="small muted">{{ q.advice }}</p>{% endif %}{% if q.wording %}<p class="small"><b>Words you can use:</b> {{ q.wording }}</p>{% endif %}
+{% for lang, code in fx.items() %}<div class="xs muted" style="margin-top:6px">Example in {{ {'javascript': 'JavaScript'}.get(lang, lang|title) }}</div><pre class="code">{{ code }}</pre>{% endfor %}
+<h3 class="fh">4. How you see that it is done</h3><p class="small">Scan again. This check must be <b>Passed</b>{% if q.state == 'review' %}, or your answer to the question above is recorded{% endif %}.</p>
+<p class="small" style="margin-bottom:0"><b>Check it yourself</b></p><ol class="small" style="margin:2px 0 0;padding-left:20px">{% for s in q.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endmacro %}
+{% macro check_card(i) %}{% set q = (four or {}).get(i.rule_id) %}{% set st = 'done' if i.state in ('done','cleared') else i.state %}{% set R = rules.get(i.rule_id, {}) %}{% set w = WR.get(i.rule_id) %}
 <details class="act" id="f-{{ i.rule_id }}" data-s="{{ st }}" data-urgent="{{ 1 if i in urgent else 0 }}"{% if printable %} open{% endif %}>
 <summary><span class="act-st st-{{ ICON[i.state][1] }}" aria-hidden="true">{{ ICON[i.state][0] }}</span>
 <span class="act-t"><b>{{ i.issue if i.state == 'fix' else i.title }}</b>
@@ -63,9 +74,9 @@
 {% if show_score and i.points %}{% include "_legacy_check_points.html" %}{% endif %}</summary>
 <div class="act-b">
 {% if i.state == 'untested' %}<p class="small"><b>Why it was not checked:</b> {% if w and w.instances %}{{ w.instances[0].limitation or w.instances[0].observed }}{% elif OF and i.evidence %}{{ i.evidence[0] }}{{ '.' if not i.evidence[0].endswith('.') }}{% else %}This part of the scan did not run.{% endif %} It is not counted as passed.{% if not OF %} Rescan to check it.{% endif %}</p>{% endif %}
-{% if i.state == 'review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(i.rule_id, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
+{% if q %}<h3 class="fh">1. As per the DPDP Act</h3>{{ the_law(i, R) }}{% elif i.state == 'review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(i.rule_id, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
 
-<h3 class="fh">What we found</h3>
+<h3 class="fh">{{ '2. ' if q }}What we found</h3>{% if q %}<p class="small">{{ q.say }} {{ q.why }}</p>{% endif %}
 {% if w and w.instances %}<div class="ev-list">{% for x in w.instances|sort(attribute='outcome', reverse=false) %}{% set o = OUT.get(x.outcome, (x.outcome, 'na')) %}
 <div class="ev-i"{% if loop.index > 5 and not printable %} data-evmore hidden{% endif %}>
 <div class="ev-top"><span class="pill pill-{{ o[1] }}">{{ o[0] }}</span><b class="small">{{ x.observed }}</b></div>
@@ -77,7 +88,9 @@
 </div>{% endfor %}
 {% if w.instances|length > 5 and not printable %}<button type="button" class="btn-link small" data-evbtn>Show all {{ w.instances|length }}</button>{% endif %}</div>
 {% elif i.section in ('code','database') %}{% set ms = r.findings|selectattr('rule_id','equalto',i.rule_id)|list %}
-{% if ms %}<div class="ev-list">{% for f in ms[:10] %}{% set e = f.evidence %}{% if e.how_much and e.where is not string %}<div class="ev-i db-ev"><dl class="xs dbx"><dt>What was found</dt><dd>{{ e.what }}</dd><dt>Where</dt><dd>{% if not OF %}{{ e.database }}: {% endif %}{% for w in e.where %}<code>{{ file_said(FT, w) }}</code>{{ ", " if not loop.last }}{% else %}{{ files_at(FT, e) }}{% endfor %}</dd><dt>How much</dt><dd>{{ e.how_much }}</dd><dt>Why it is not passed</dt><dd>{{ e.why }}</dd></dl></div>{% else %}<div class="ev-i"><div class="ev-m xs"><span>Where: {% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% if e.column %} · <code>{{ e.column }}</code>{% endif %}{% else %}—{% endif %}</span></div>{% if e.snippet %}<code class="code" style="margin:4px 0 0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="xs muted">{{ e.categories|join(', ') }}</div>{% endif %}</div>{% endif %}{% endfor %}
+{% if ms and q and i.section == 'code' %}<div class="ev-list">{% for e in shown_code(ms[:10]|map(attribute='evidence')|list) %}<div class="ev-i">{% if e.file %}<div class="ev-m xs"><span>Where: {{ where(r.meta, e, printable) }}</span></div>{% endif %}<p class="small" style="margin:2px 0 0">{{ e.said }}</p>{% if e.line_text %}<code class="code" style="margin:4px 0 0">{{ e.line_text }}</code>{% endif %}</div>{% endfor %}
+{% if ms|length > 10 %}<p class="xs muted">{{ ms|length - 10 }} more.</p>{% endif %}</div>
+{% elif ms %}<div class="ev-list">{% for f in ms[:10] %}{% set e = f.evidence %}{% if e.how_much and e.where is not string %}<div class="ev-i db-ev"><dl class="xs dbx"><dt>What was found</dt><dd>{{ e.what }}</dd><dt>Where</dt><dd>{% if not OF %}{{ e.database }}: {% endif %}{% for w in e.where %}<code>{{ file_said(FT, w) }}</code>{{ ", " if not loop.last }}{% else %}{{ files_at(FT, e) }}{% endfor %}</dd><dt>How much</dt><dd>{{ e.how_much }}</dd><dt>Why it is not passed</dt><dd>{{ e.why }}</dd></dl></div>{% else %}<div class="ev-i"><div class="ev-m xs"><span>Where: {% if e.file or e.url %}{{ where(r.meta, e, printable) }}{% if e.column %} · <code>{{ e.column }}</code>{% endif %}{% else %}—{% endif %}</span></div>{% if e.snippet %}<code class="code" style="margin:4px 0 0">{{ e.snippet }}</code>{% endif %}{% if e.categories %}<div class="xs muted">{{ e.categories|join(', ') }}</div>{% endif %}</div>{% endif %}{% endfor %}
 {% if ms|length > 10 %}<p class="xs muted">{{ ms|length - 10 }} more{% if live %} under <a href="#issues" data-goto="issues">All matches</a>{% endif %}.</p>{% endif %}</div>
 {% elif i.state in ('done','cleared') and i.evidence %}<div class="ev-list">{% for e in i.evidence[:5] %}<div class="ev-i"><div class="ev-top"><span class="pill pill-pass">Passed</span><b class="small">{{ e }}</b></div></div>{% endfor %}</div>
 {% else %}<p class="small muted">{{ ('No match in the sampled values.' if i.section == 'database' else 'No match found in the files read.') if i.state in ('done','cleared') else 'No location recorded.' }}</p>{% endif %}
@@ -89,15 +102,12 @@
 <form method="post" action="/scan/{{ scan_id }}/resolution" class="act-form" style="margin-top:6px"><input type="hidden" name="kind" value="not_applicable"><input type="hidden" name="rule_id" value="{{ i.rule_id }}">
 <label class="xs" for="na-{{ i.rule_id }}">Justification and basis (for example, the exemption or the missing condition)</label><textarea class="input" id="na-{{ i.rule_id }}" name="reason" rows="2" minlength="20" maxlength="300" required></textarea>
 <button class="btn btn-sm">Request independent review</button><span class="xs muted">Approved, it is no longer counted in the results.</span></form></details>{% endif %}
-<h3 class="fh">Legal reference</h3>
-{% set ob = [] %}{% for oid in R.obligations or [] if obls.get(oid) %}{% set _ = ob.append(obls[oid]) %}{% endfor %}
-{% for o in ob %}<div class="law-q">{% if o.quote %}<blockquote>“{{ o.quote }}”</blockquote>{% endif %}
-<div class="xs" style="display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">{{ refs(o.ref, printable) }}<span class="muted">{{ o.summary }} · applies from {{ o.effective }}</span>{% if live %}<a href="/scan/{{ scan_id }}/obligation/{{ o.id }}">Open requirement {{ o.id }} →</a>{% endif %}</div></div>
-{% else %}{% if R.ref or i.ref %}<div class="xs">{{ refs(R.ref or i.ref, printable) }}</div>{% endif %}{% endfor %}
-{% if R.rationale or i.reason %}<p class="small" style="margin-top:8px"><b>Why it matters:</b> {{ R.rationale or i.reason }}</p>{% endif %}
+{% if not q %}<h3 class="fh">Legal reference</h3>{{ the_law(i, R) }}
+{% if R.rationale or i.reason %}<p class="small" style="margin-top:8px"><b>Why it matters:</b> {{ R.rationale or i.reason }}</p>{% endif %}{% endif %}
 {% if i.section == 'register' and live %}<p class="small">{% if i.rule_id == 'REG-001' and i.state == 'fix' and can('register.edit') %}{% for d in i.declare or [] %}<a class="btn btn-sm btn-primary" style="margin:0 6px 6px 0" href="/register?focus={{ d.focus }}#declare-{{ d.key|replace('|','-') }}">Declare {{ d.label }}</a>{% endfor %}{% elif i.rule_id.startswith('POL-') %}<a href="/policy">Open the policy profile →</a>{% else %}<a href="/register">Open the data register →</a>{% endif %}</p>{% endif %}
 
-{% if i.state in ('fix','review') and (i.remediation or R.remediation) %}<h3 class="fh">How to fix</h3><p class="small">{{ i.remediation or R.remediation }}</p>
+{% if q %}{% if q.state == 'review' %}<p class="small why-review"><b>{{ q.ask.text }}</b><br>{% if q.ask.fine %}If yes, it is fine: record that as your answer. If no, change it as part 3 says.{% else %}If yes, change it as part 3 says. If no, it is fine: record that as your answer.{% endif %}</p>{% endif %}{{ instead(q, fix_examples(i.rule_id, q)) }}
+{% elif i.state in ('fix','review') and (i.remediation or R.remediation) %}<h3 class="fh">How to fix</h3><p class="small">{{ i.remediation or R.remediation }}</p>
 {% set fx = (fix_snippets or {}).get(i.rule_id) %}{% if fx and i.section == 'code' %}<details class="xs fixex"{% if printable %} open{% endif %}><summary>Fix example{{ 's' if fx|length > 1 }} ({{ fx.keys()|map('title')|join(', ') }})</summary>{% for lang, code in fx.items() %}<div class="xs muted" style="margin-top:6px">{{ lang|title }}</div><pre class="code">{{ code }}</pre>{% endfor %}</details>{% endif %}
 {% if ui_rule(i.rule_id, 'review_hint') and i.state == 'review' %}<p class="small"><b>What to check:</b> {{ ui_rule(i.rule_id, 'review_hint') }}</p>{% endif %}
 <p class="small muted"><b>Verify</b> · {{ {'database':'Check the affected columns directly, then repeat the same sampling mode. A missing match alone cannot prove deletion.', 'website':'Repeat the same journey on the affected page and compare the observed behaviour.', 'code':'Rescan the updated branch and check each affected location in the new commit.'}.get(i.section, 'Repeat this check in the same scope.') }}</p>{% endif %}

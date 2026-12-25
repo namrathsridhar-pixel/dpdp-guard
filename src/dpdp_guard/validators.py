@@ -43,6 +43,7 @@ PRESIDIO_TO_CAT = {
     "IMEI": "DEVICE_ID",
     "GEO_COORDINATES": "LOCATION",
 }
+UUID = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![0-9a-f])", re.I)
 INVENTORY_ONLY = {"DEVICE_ID", "BANK", "UPI", "DRIVING_LICENSE", "HEALTH", "LOCATION"}
 UPI_HANDLES = {
     "okaxis",
@@ -447,6 +448,8 @@ def detect_all(text: str, context: list[str] | None = None):
             & CONTEXT["IP_ADDRESS"]
         ):
             continue  # "version 1.2.3.4" is not a device identifier
+        if cat == "PASSPORT" and any(u.start() <= r.start < u.end() for u in UUID.finditer(text)):
+            continue  # "b3456789" at the start of a UUID has the form of a passport number, and is none
         if cat and r.score >= min_score.get(cat, 0.5):
             hits.append((r.score, cat, r.start, r.end, r.entity_type))
     for s, e, entity in _phones(text):

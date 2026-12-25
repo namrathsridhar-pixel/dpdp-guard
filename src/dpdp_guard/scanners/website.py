@@ -60,6 +60,40 @@ def _measurement(url):
     return "Possible measurement endpoint"
 
 
+_PLUGIN = re.compile(r"/(?:sdk|all)(?:/debug)?\.js/?$|/sdk/xfbml\.[\w.]+\.js$")  # Facebook's page plugin, chat or login
+_PLAYERS = ("youtube.com", "youtube-nocookie.com")
+
+
+def embedded(url, frames):
+    """The name of a video or plugin that made this request, or "". frames: the address of the frame that asked, and of the
+    frames around it. The player of YouTube calls the advertising server of Google by itself: that is no advertisement of the
+    site. The plugin of Facebook comes from the host of its pixel. What they collect is a question for a person."""
+
+    def of(host, *names):
+        return any(host == n or host.endswith("." + n) for n in names)
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host == "connect.facebook.net" and _PLUGIN.search(parsed.path):
+        return "Facebook plugin"
+    if of(host, "doubleclick.net") and any(of((urlparse(f).hostname or "").lower(), *_PLAYERS) for f in frames):
+        return "Embedded YouTube video"
+    return ""
+
+
+def _frames(request):
+    """The address of the frame that made a request and of every frame around it."""
+    out = []
+    try:
+        frame = request.frame
+        while frame and len(out) < 10:
+            out.append(frame.url)
+            frame = frame.parent_frame
+    except Exception:  # a service worker has no frame, and a frame can be gone
+        pass
+    return out
+
+
 SKIP_EXT = (
     ".jpg",
     ".jpeg",
@@ -354,7 +388,7 @@ BANNER_JS = r"""([phrases, controls]) => {
   const take = (el, t, buttons) => {
     deep('[data-dpdp-banner]').forEach(x => x.removeAttribute('data-dpdp-banner'));
     el.setAttribute('data-dpdp-banner', '1');
-    return {text: t.slice(0, 300), buttons}; };
+    return {text: t.slice(0, 4000), buttons}; };
   let fallback = null;  // a matching container without controls, used only if nothing better exists
   let plain = null;  // an ordinary block that asks about cookies and holds a control to accept or refuse them
   for (const el of deep('body *')) {
@@ -393,7 +427,7 @@ FRAME_BANNER_JS = r"""(phrases) => {
   const buttons = [...document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')]
     .map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').trim().toLowerCase()).filter(Boolean);
   if (buttons.length) document.body.setAttribute('data-dpdp-banner', '1');
-  return buttons.length ? {text: t.slice(0, 300), buttons} : null;
+  return buttons.length ? {text: t.slice(0, 4000), buttons} : null;
 }"""
 # Click only an element inside the recognised banner whose label equals the verified control label.
 CLICK_IN_BANNER_JS = r"""(label) => {
@@ -826,6 +860,7 @@ class Collector:
             rec["requests"].append(
                 {
                     "measurement": _measurement(req.url),
+                    "embedded": embedded(req.url, _frames(req)),
                     "host": (urlparse(req.url).hostname or "").lower(),
                     "phase": rec["phase"],
                     "page": tab,
@@ -904,7 +939,7 @@ class Collector:
                         }
                     )
                 continue
-            name = next(
+            name = r.get("embedded") or next(
                 (
                     n
                     for k, n in trackers.items()
@@ -1336,6 +1371,8 @@ class Collector:
                 "found": bool(banner),
                 "location": banner["location"] if banner else None,
                 "buttons": banner["buttons"][:10] if banner else [],
+                # a banner that comes late, or stands in a frame, is not in the text of the page
+                "text": banner["text"] if banner else "",
             }
             if not banner:
                 try:
@@ -1924,7 +1961,6 @@ def _safe_observations(source):
         obs["scope"]["omitted"] = [safe_url(u) for u in obs["scope"]["omitted"]]
     if obs.get("banner"):
         obs["banner"]["buttons"] = [b if b in labels else "other control" for b in obs["banner"].get("buttons", [])]
-        obs["banner"].pop("text", None)
     for journey in obs.get("journeys", {}).values():
         for key in ("control", "save_control"):
             if journey.get(key) and journey[key] not in labels:
@@ -1967,6 +2003,8 @@ def persistable(obs: dict) -> dict:
         for n in obs.get("notice_docs", [])
     ]
     out = {k: v for k, v in obs.items() if k not in ("pages", "notice_docs")}
+    if out.get("banner"):
+        out["banner"] = {k: v for k, v in out["banner"].items() if k != "text"}
     return {**out, "pages": pages, "notice_docs": notices}
 
 

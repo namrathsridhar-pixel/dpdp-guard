@@ -4,7 +4,7 @@
 {% set THEN = P.then if P.legacy else none %}
 {% set top = THEN.failed[:3] if THEN else P.fixes[:3] if P.fixes else P.reviews[:3] %}
 {% set GC = {'A':'#15803d','B':'#15803d','C':'#b45309','D':'#b91c1c','E':'#b91c1c'} %}
-{% set ST = {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na'} %}
+{% set ST = {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na','Answered, keep your documents ready':'proc'} %}
 {% set prev = r.comparison or {} %}
 {% set dl = deadlines|selectattr('date','equalto','2027-05-13')|list %}
 {% if printable %}
@@ -15,7 +15,7 @@
 <div class="board-row">
 {% set H = headline(P) %}{% if show_score %}{% include "_legacy_board_score.html" %}{% else %}<div class="board-k"><div class="lbl">{{ 'Issues at that time' if THEN else 'Issues to fix' }}</div><b style="font-size:24px">{{ H.issues_total }}</b><div class="xs">{{ H.issues.critical }} critical · {{ H.issues.major }} major · {{ H.issues.minor }} minor</div></div>
 <div class="board-k"><div class="lbl">Clear results</div><b style="font-size:24px">{{ H.checks_clear }} of {{ H.checks_known }}</b><div class="xs">checks gave a clear result; {{ H.checks_review }} need{{ 's' if H.checks_review == 1 }} a person to review</div></div>{% endif %}
-<div class="board-k"><div class="lbl">Areas met</div>{% if THEN %}<b style="font-size:24px">—</b><div class="xs">not judged again: the checks have changed since then</div>{% else %}<b style="font-size:24px">{{ C.met }} of {{ C.total }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review</div>{% endif %}</div>
+<div class="board-k"><div class="lbl">Areas met</div>{% if THEN %}<b style="font-size:24px">—</b><div class="xs">not judged again: the checks have changed since then</div>{% else %}<b style="font-size:24px">{{ C.met }} of {{ C.total }}</b><div class="xs">{{ C.not_met }} not met · {{ C.review }} need review{% if C.answered %} · {{ C.answered }} answered{% endif %}</div>{% endif %}</div>
 <div class="board-k"><div class="lbl">Deadline</div><b style="font-size:24px">{{ dl[0].days if dl else '' }} days</b><div class="xs">until 13 May 2027, when most duties apply</div></div>
 </div>
 {% if FO and FO.missed %}<p class="small" id="board-unread" style="margin:10px 0 0">{{ FO.says|join(' ') }}{% if files_unread(r) %} <b>{{ files_unread(r) }}</b>{% endif %}</p>{% endif %}

@@ -1,6 +1,6 @@
 {# Results by area (v3): all 10 DPDP areas in their fixed order, each with one state and the reason. Open an area for every check, its evidence, the law and the fix. #}
 {% set C = P.criteria %}
-{% set CST = {'Met':('pass','✓'),'Not met':('fail','!'),'Needs review':('warn','?'),'Partly checked':('warn','◐'),'Not checked':('na','–'),'Not covered by this scan type':('na','–')} %}
+{% set CST = {'Met':('pass','✓'),'Not met':('fail','!'),'Needs review':('warn','?'),'Partly checked':('warn','◐'),'Not checked':('na','–'),'Not covered by this scan type':('na','–'),'Answered, keep your documents ready':('proc','•')} %}
 {% set NC = C.criteria|rejectattr('status')|list %}
 <div class="section card crit-card" id="todo-criteria">
 <div class="card-h"><div><h2>Results by area</h2><p class="muted small" style="margin-top:2px">The DPDP areas this scan tests. Open an area to see each check, where it was found, the law and the fix.</p></div></div>
@@ -10,6 +10,7 @@
 {% if C.not_met %}<button type="button" class="chip" aria-pressed="false" data-c="fail">Not met ({{ C.not_met }})</button>{% endif %}
 {% if C.review %}<button type="button" class="chip" aria-pressed="false" data-c="warn">Needs review ({{ C.review }})</button>{% endif %}
 {% if C.met %}<button type="button" class="chip" aria-pressed="false" data-c="pass">Met ({{ C.met }})</button>{% endif %}
+{% if C.answered %}<button type="button" class="chip" aria-pressed="false" data-c="proc">Answered ({{ C.answered }})</button>{% endif %}
 {% if C.unchecked %}<button type="button" class="chip" aria-pressed="false" data-c="na">Not checked ({{ C.unchecked }})</button>{% endif %}
 </div>
 {% set opened = namespace(done=false) %}
@@ -31,7 +32,7 @@
 <span class="act-st st-{{ cs[0] }}" aria-hidden="true">{{ cs[1] }}</span>
 <span class="crit-t"><b>{{ c.label }}</b><span class="xs" data-reason>{{ area_reason(c, P.public, present_kinds(r.meta)) }}</span>{% if show_score and c.score is not none %}<span class="xs muted">{% include "_legacy_area_score.html" %}</span>{% endif %}</span>
 <span class="crit-m">
-<span class="crit-n"><b>{{ c.passed }}</b> of {{ c.scored }} passed{% if c.failed %} · <span class="t-fail">{{ c.failed }} failed</span>{% endif %}{% if c.review %} · <span class="t-warn">{{ c.review }} need review</span>{% endif %}{% if c.untested %} · {{ c.untested }} not checked{% endif %}</span>
+<span class="crit-n"><b>{{ c.passed }}</b> of {{ c.scored }} passed{% if c.failed %} · <span class="t-fail">{{ c.failed }} failed</span>{% endif %}{% if c.review %} · <span class="t-warn">{{ c.review }} need review</span>{% endif %}{% if c.stated %} · {{ c.stated }} answered{% endif %}{% if c.untested %} · {{ c.untested }} not checked{% endif %}</span>
 <span class="crit-bar" aria-hidden="true">{% if c.failed %}<i class="vb-fail" style="flex:{{ c.failed }}"></i>{% endif %}{% if c.review %}<i class="vb-warn" style="flex:{{ c.review }}"></i>{% endif %}{% if c.untested %}<i class="vb-na" style="flex:{{ c.untested }}"></i>{% endif %}{% if c.passed %}<i class="vb-pass" style="flex:{{ c.passed }}"></i>{% endif %}</span>
 </span>
 <span class="pill pill-{{ cs[0] }} crit-pill">{{ c.state }}</span>
