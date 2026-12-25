@@ -335,6 +335,43 @@ def count_sql(key, cols: dict, types: dict, backend: str, q, fq):
     return sql, params
 
 
+_NO_NAME = re.compile(  # 1, cf_7, custom_field_3, col12: the name says nothing about the value
+    r"(?i)(?:(?:cf|col|column|field|custom|attr|attribute|value|val|extra|answer|option|x|f|c)[_-]?)*\d{1,6}"
+)
+LONG_AGO = 25  # years: a visit, an order or a contract is hardly ever older
+
+
+def hidden_age(name: str, kind: str | None, value) -> int | None:
+    """The age that a date shows under a name in JSON that says birth, or under a name that says nothing."""
+    if kind != "DOB" and not _NO_NAME.fullmatch(name or ""):
+        return None
+    if re.fullmatch(r"\d+", str(value or "").strip()):
+        return None  # a number alone may be anything
+    return datatypes.age_shown("dob", value)
+
+
+def births(ages: dict) -> tuple[int, int] | None:
+    """(dates, of them under 18) when they are dates of birth: the name says so, or a quarter of them lies long ago and they
+    are spread over many years, as the ages of people are."""
+    rows = young = 0
+    for (_name, said), seen in ages.items():
+        old = sum(a >= LONG_AGO for a in seen)
+        if said or (len(seen) >= 5 and old * 4 >= len(seen) and len(set(seen)) >= 5):
+            rows, young = rows + len(seen), young + sum(a < 18 for a in seen)
+    return (rows, young) if rows else None
+
+
+def hidden(table: str, found: list) -> dict:
+    """The result for a table whose dates of birth stand under another name: a question, never "not applicable"."""
+    names = ", ".join(c for c, _ in found[:3])
+    rows, young = (sum(n[i] for _, n in found) for i in (0, 1))
+    if young:
+        text = f"{names} in {table} seems to hold dates of birth: {young} of {rows} sampled ones are under 18"
+        return {"state": "ask", "text": text + ". No parent's or guardian's yes was looked for", "count": 0}
+    text = f"{names} in {table} seems to hold dates of birth, although its name does not say so. Only a sample was read"
+    return {"state": "unknown", "text": text, "count": 0}
+
+
 def judge(table: str, columns: list, types: dict, sample: dict | None, whole: dict | None, linked: dict | None) -> dict:
     """The result for one table: {"state", "text", "count"}.
 

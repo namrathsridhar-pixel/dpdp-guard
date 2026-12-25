@@ -25,6 +25,8 @@ so the dates below are the dates the work landed, not release dates.
   equally deep are not compared.
 
 ### Fixed
+- Databases: a date of birth inside JSON, or in a field whose name is only a number, is noticed. The check for children's data
+  (DB-CHD-001) asks a person then, and no longer says "not applicable".
 - Website: a page whose script never ends no longer holds up the scan for ever, and every scan after it. Each question to a page has a
   limit of 20 seconds, a stuck page is not asked again, and what could not be seen is not tested, never passed.
 - Phone numbers in sentences: a landline, or a number of a newer mobile series, is noticed when the words beside it speak of a phone
