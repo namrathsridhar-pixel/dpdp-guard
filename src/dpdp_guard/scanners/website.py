@@ -743,6 +743,32 @@ def _challenge(text, phrases):
     return len(body) < 1500 and any(ph in body for ph in phrases)
 
 
+ASK_S = 20  # seconds: a page answers in milliseconds, a busy one in a second or two
+
+
+class PageStuck(Exception):
+    """A script on the page never ends, so the page answers nothing any more."""
+
+
+def ask(target, js: str, arg=None):
+    """Run our own script in a page or a frame. Playwright waits for the answer without any limit, so a page whose script
+    never ends would hold up the scan, and every scan after it, for ever."""
+    import asyncio
+
+    from playwright.sync_api._generated import mapping
+
+    page = getattr(target, "page", None) or target
+    if getattr(page, "_dpdp_stuck", False):
+        raise PageStuck("the page does not answer")  # asked once: not again for every question
+    inner = target._impl_obj
+    try:
+        return mapping.from_maybe_impl(target._sync(asyncio.wait_for(inner.evaluate(js, mapping.to_impl(arg)), ASK_S)))
+    except TimeoutError:
+        if target in (page, page.main_frame):
+            page._dpdp_stuck = True
+        raise PageStuck("the page does not answer") from None
+
+
 class Collector:
     """Visit a website with Chromium and collect the observations the rules need."""
 
@@ -1058,7 +1084,7 @@ class Collector:
             for name, handler in job["on"].items():
                 page.on(name, handler)
             try:
-                page.evaluate("u => { setTimeout(() => location.assign(u), 0) }", url)
+                ask(page, "u => { setTimeout(() => location.assign(u), 0) }", url)
             except Exception as e:
                 job["why"] = str(e)
         until = time.monotonic() + min(self.lim["page_timeout_ms"], self._left_ms()) / 1000
@@ -1083,7 +1109,7 @@ class Collector:
                 self._load_failed(o, e, [])
                 continue
             try:
-                loaded = page.evaluate("Date.now() - (performance.timing.loadEventEnd || Date.now())")
+                loaded = ask(page, "Date.now() - (performance.timing.loadEventEnd || Date.now())")
                 quiet = min(6000 - loaded, self._left_ms())
                 page.wait_for_load_state("networkidle", timeout=max(1, quiet))
             except Exception:
@@ -1143,7 +1169,7 @@ class Collector:
         low = text.lower()
         # a form with several fields and a captcha is an ordinary form; a bot check shows nothing else
         fields = "() => document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select').length"
-        words = [w for w in self.cfg1["challenge_phrases"] if w != "captcha" or page.evaluate(fields) < 2]
+        words = [w for w in self.cfg1["challenge_phrases"] if w != "captcha" or ask(page, fields) < 2]
         if _challenge(low, words):
             o.update(error="Bot challenge or access-denied page instead of content", error_kind="challenge")
             return
@@ -1152,12 +1178,12 @@ class Collector:
         o.update(
             ok=True,
             text=text,
-            lang=(page.evaluate("document.documentElement.lang") or "").lower(),
+            lang=(ask(page, "document.documentElement.lang") or "").lower(),
             headers={k: (v[:200] if k == "content-security-policy" else "") for k, v in hdrs.items() if k in keep},
             https=urlparse(page.url).scheme == "https",
-            title=(page.title() or "")[:120],
+            title=(ask(page, "document.title") or "")[:120],
         )
-        forms = page.evaluate(FORMS_JS, self.cfg1["field_categories"])
+        forms = ask(page, FORMS_JS, self.cfg1["field_categories"])
         for f in forms:
             # Names and labels are turned into types here and dropped: only the types are kept.
             asks = f.pop("asks", [])
@@ -1167,12 +1193,12 @@ class Collector:
             f["action_scheme"], f["action_host"] = a.scheme, (a.hostname or "").lower()
         o["forms"] = forms
         try:  # error reporting and session replay set up on the page: settings only (stage C)
-            o["error_reporting"] = page.evaluate(ERROR_JS) or []
+            o["error_reporting"] = ask(page, ERROR_JS) or []
         except Exception:
             o["error_reporting"] = []
-        o["language_variants"] = page.evaluate(LANG_JS, self.cfg["indian_language_names"])
-        o["inline_notices"] = page.evaluate(INLINE_NOTICE_JS, self.cfg1["notice_heading"])
-        o["links"] = page.evaluate(LINKS_JS)
+        o["language_variants"] = ask(page, LANG_JS, self.cfg["indian_language_names"])
+        o["inline_notices"] = ask(page, INLINE_NOTICE_JS, self.cfg1["notice_heading"])
+        o["links"] = ask(page, LINKS_JS)
 
     def _keep_notice_links(self, page):
         """Links are dropped after discovery, except those to a privacy notice: WEB-NOT-013 asks whether a form page
@@ -1190,14 +1216,19 @@ class Collector:
         group = datatypes.WEB_CATEGORY.get(ask["group"]) or []
         return found or (group[0] if len(group) == 1 else None)
 
-    def _find_banner(self, page):
+    def _find_banner(self, page, start=False):
+        """start: only looking. After a click, a frame that does not answer any more is no proof that the banner is gone."""
         phrases = self.cfg["consent_banner"]
-        b = page.evaluate(BANNER_JS, [phrases, [*self.cfg1["accept_labels"], *self.cfg1["reject_labels"]]])
+        b = ask(page, BANNER_JS, [phrases, [*self.cfg1["accept_labels"], *self.cfg1["reject_labels"]]])
         if b:
             return {**b, "frame": page.main_frame, "location": "main"}
         for fr in page.frames[1:]:
             try:
-                b = fr.evaluate(FRAME_BANNER_JS, phrases)
+                b = ask(fr, FRAME_BANNER_JS, phrases)
+            except PageStuck:
+                if not start:
+                    raise
+                continue
             except Exception:
                 continue
             if b:
@@ -1276,7 +1307,7 @@ class Collector:
             if words or selector:
                 # the page is masked by now, so look for the longest part of the passage that has nothing to mask
                 part = max(re.split(MASKED_IN_PICTURE, words), key=len).strip()
-                r = page.evaluate(PLACE_PICTURE_JS, [part[:70], selector, mark])
+                r = ask(page, PLACE_PICTURE_JS, [part[:70], selector, mark])
                 if not r:
                     return
                 x = max(0, min(r["x"] - 24, r["vw"] - 480))
@@ -1298,7 +1329,7 @@ class Collector:
 
     def _prepare(self, page, keep_fixed=False) -> bool:
         try:
-            page.evaluate(PREPARE_PICTURE_JS, keep_fixed)
+            ask(page, PREPARE_PICTURE_JS, keep_fixed)
             return True
         except Exception:
             return False  # not masked: no picture
@@ -1335,7 +1366,7 @@ class Collector:
         for n, f in enumerate(o.get("forms", [])):
             if f.get("fields"):
                 key = "form" if "form" not in self.pictured else "form2"
-                page.evaluate("n => document.forms[n] && document.forms[n].setAttribute('data-dpdp-form', '1')", n)
+                ask(page, "n => document.forms[n] && document.forms[n].setAttribute('data-dpdp-form', '1')", n)
                 self._take(page, key, o["url"], selector="[data-dpdp-form]", mark=False, height=380)
                 return
 
@@ -1361,12 +1392,12 @@ class Collector:
                 self.obs["journeys"]["before_choice"] = {"state": "error", "reason": start["error"]}
                 return self.obs
             self.obs["pages"].append(start)
-            banner = self._find_banner(page)
+            banner = self._find_banner(page, start=True)
             if not banner and self._services(rec)[0]:  # optional services were loaded: "no banner" would be a finding
                 until = time.monotonic() + BANNER_WAIT
                 while not banner and time.monotonic() < until and self._left_ms() > 10_000:
                     page.wait_for_timeout(500)
-                    banner = self._find_banner(page)
+                    banner = self._find_banner(page, start=True)
             self.obs["banner"] = {
                 "found": bool(banner),
                 "location": banner["location"] if banner else None,
@@ -1376,7 +1407,7 @@ class Collector:
             }
             if not banner:
                 try:
-                    self.obs["banner"]["tool"] = page.evaluate(CMP_JS)
+                    self.obs["banner"]["tool"] = ask(page, CMP_JS)
                 except Exception:
                     self.obs["banner"]["tool"] = None
             self._picture_start(page, start, banner)
@@ -1555,9 +1586,7 @@ class Collector:
             for d in docs:
                 try:
                     page.goto(d["url"], wait_until="domcontentloaded", timeout=15000)
-                    d["scriptless_chars"] = int(
-                        page.evaluate("document.body ? document.body.innerText.trim().length : 0")
-                    )
+                    d["scriptless_chars"] = int(ask(page, "document.body ? document.body.innerText.trim().length : 0"))
                 except Exception:
                     continue  # could not be read without scripts: the rule says so
         finally:
@@ -1630,7 +1659,7 @@ class Collector:
                 return
             j["control"] = label
             rec["phase"] = "immediate"
-            res = b["frame"].evaluate(CLICK_IN_BANNER_JS, label)
+            res = ask(b["frame"], CLICK_IN_BANNER_JS, label)
             if res != "clicked":
                 j.update(reason="Control could not be clicked safely")
                 return
@@ -1674,12 +1703,12 @@ class Collector:
         """The refusal opened a second layer: switch every optional purpose off and save, inside that panel only.
         Anything unclear (no switches, one that stays on, no single save button) is left alone and reported."""
         words = self.cfg1["necessary_words"]
-        if not panel["frame"].evaluate(PANEL_JS, [words, True]):
+        if not ask(panel["frame"], PANEL_JS, [words, True]):
             return False
-        if any(c["initial"] and not c["necessary"] for c in panel["frame"].evaluate(PANEL_JS, [words, False])):
+        if any(c["initial"] and not c["necessary"] for c in ask(panel["frame"], PANEL_JS, [words, False])):
             return False
         save = self._pick(panel["buttons"], self.cfg1["save_labels"])
-        if not save or panel["frame"].evaluate(CLICK_IN_BANNER_JS, save) != "clicked":
+        if not save or ask(panel["frame"], CLICK_IN_BANNER_JS, save) != "clicked":
             return False
         j.update(steps=2, save_control=save)
         return True
@@ -1736,10 +1765,10 @@ class Collector:
                 return j.update(state="error", reason=o["error"])
             b = self._find_banner(page)
             accept = self._pick(b["buttons"], cfg1["accept_labels"]) if b else None
-            if not accept or b["frame"].evaluate(CLICK_IN_BANNER_JS, accept) != "clicked":
+            if not accept or ask(b["frame"], CLICK_IN_BANNER_JS, accept) != "clicked":
                 return j.update(reason="Accept could not be given safely, so withdrawal was not tested")
             page.wait_for_timeout(self.lim["observe_ms"])
-            route = page.evaluate(FIND_WITHDRAW_JS, list(WITHDRAW_LABELS))
+            route = ask(page, FIND_WITHDRAW_JS, list(WITHDRAW_LABELS))
             if not route:
                 return j.update(reason="No visible control to change or withdraw consent was found on the page")
             j["route"], j["steps"] = route, 1
@@ -1753,7 +1782,7 @@ class Collector:
                 return j.update(reason="The reopened choices showed no unambiguous refusal control")
             j["control"], j["steps"] = label, 2
             rec["phase"] = "immediate"
-            if b2["frame"].evaluate(CLICK_IN_BANNER_JS, label) != "clicked":
+            if ask(b2["frame"], CLICK_IN_BANNER_JS, label) != "clicked":
                 return j.update(reason="The refusal control could not be clicked safely")
             page.wait_for_timeout(self.lim["observe_ms"])
             rec["phase"] = "reload"
@@ -1796,11 +1825,11 @@ class Collector:
                 j.update(reason="No preferences control in the banner")
                 return
             j["control"] = label
-            if b["frame"].evaluate(CLICK_IN_BANNER_JS, label) != "clicked":
+            if ask(b["frame"], CLICK_IN_BANNER_JS, label) != "clicked":
                 j.update(reason="Control could not be clicked safely")
                 return
             page.wait_for_timeout(800)
-            cats = b["frame"].evaluate(PANEL_JS, [self.cfg1["necessary_words"], True])
+            cats = ask(b["frame"], PANEL_JS, [self.cfg1["necessary_words"], True])
             j["categories"] = [
                 {"label": c["label"][:60], "initial": c["initial"], "necessary": c["necessary"]} for c in cats
             ]
@@ -1809,7 +1838,7 @@ class Collector:
                 return
             save = None
             for lab in self.cfg1["save_labels"]:
-                r = b["frame"].evaluate(CLICK_BUTTON_JS, lab)
+                r = ask(b["frame"], CLICK_BUTTON_JS, lab)
                 if r == "clicked":
                     save = lab
                     break

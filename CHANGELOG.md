@@ -25,6 +25,8 @@ so the dates below are the dates the work landed, not release dates.
   equally deep are not compared.
 
 ### Fixed
+- Website: a page whose script never ends no longer holds up the scan for ever, and every scan after it. Each question to a page has a
+  limit of 20 seconds, a stuck page is not asked again, and what could not be seen is not tested, never passed.
 - Phone numbers in sentences: a landline, or a number of a newer mobile series, is noticed when the words beside it speak of a phone
   ("please call on 71...", "मेरा नंबर 71... है"). It is a question for a person, never "Failed". Without such a word ten digits stay
   quiet, because an order number looks the same. On 40 sentences written after the rule was finished it noticed 37, and it took none of
