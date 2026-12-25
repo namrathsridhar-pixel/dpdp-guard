@@ -333,10 +333,10 @@ rules:
     good: No sentence that takes a visit as consent was found on the pages of this site
     check: Whether using the site is taken as consent
     gap: The site seems to take a visit as consent
-    say: A sentence on this site says that people agree to the use of their data just by using it.
-    why: Consent must be a clear action of its own, such as ticking a box. A visit is not one.
+    say: A sentence on this site takes something people do anyway as their consent, for example using the site, scrolling, staying or closing the banner.
+    why: Consent must be a clear action of its own, such as ticking a box. Visiting or scrolling is not one.
     fix: Remove the sentence, and ask for consent with an unticked box for one stated purpose.
-    steps: [Open the page named above and search for "by using" or "by visiting", Read what people would agree to, Ask your lawyer if you are not sure]
+    steps: ['Open the page named above and search for "by using", "by continuing" or "scrolling"', Read what people would agree to, Ask your lawyer if you are not sure]
     shows: [home]
   CODE-SEC-008:
     pick: "People can open only their own records"

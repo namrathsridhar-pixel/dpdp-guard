@@ -439,6 +439,7 @@ class _Eval:
             said.consent_by_use,
             "Consent needs a clear action of its own (s.6(1))",
             "The site takes a visit or use as consent to the use of personal data",
+            reads=("en", "hi"),
         )
         self.terms(
             "WEB-CON-010",
@@ -448,10 +449,13 @@ class _Eval:
         )
         return self.out
 
-    def terms(self, rid, look, exp, found):
-        """A sentence on any page that was read. Always for a person to judge: the words can stand in a quotation."""
+    def terms(self, rid, look, exp, found, reads=("en",)):
+        """A sentence on any page that was read. Always for a person to judge: the words can stand in a quotation.
+        reads: the languages this look understands. A sentence in another one is never a pass."""
         read = [(p["url"], p.get("text") or "") for p in self.pages()]
         read += [(n["url"], n["text"]) for n in self.notices()]
+        banner = self.obs.get("banner") or {}
+        read += [((self.obs.get("start") or {}).get("url") or "", banner.get("text") or "")]
         hits = {url: s for url, text in reversed(read) if (s := look(text))}
         for url, s in list(hits.items())[:5]:
             self.add(
@@ -466,6 +470,21 @@ class _Eval:
                 evidence=[excerpt(s)],
             )
         if hits:
+            return
+        strange = [(url, lang) for url, text in read if (lang := said.unread_language(text, reads))]
+        if strange:
+            langs = ", ".join(sorted({lang for _, lang in strange}))
+            self.add(
+                rid,
+                "Not Tested",
+                "language_not_read",
+                exp,
+                f"No such sentence was found, but some text is in {langs}, which this check cannot read",
+                page=strange[0][0],
+                component="page text",
+                confidence="Low",
+                limitation="Ask somebody who reads the language to look for such a sentence",
+            )
             return
         scope = self.obs.get("scope") or {}
         n, whole = len(self.pages()), not (scope.get("omitted") or scope.get("failed") or scope.get("beyond_depth"))
