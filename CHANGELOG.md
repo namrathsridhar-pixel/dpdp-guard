@@ -9,6 +9,13 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Added
+- **Journey of your data** (from DPDP readiness): choose a kind of data, such as phone numbers, and see where your scans saw it: in
+  a form, in the code, in a log, sent to another company, in a database, in files. What must be fixed is the same as on the result
+  pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.
+- **What's new**: only the new places with personal data and the new companies since the scan before. Two scans that did not look
+  equally deep are not compared.
+
 ### Fixed
 - A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up
   a scan of files, databases or code: it took a quarter of an hour.
