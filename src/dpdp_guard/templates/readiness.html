@@ -7,6 +7,7 @@
 <p class="muted" style="margin-top:6px;max-width:780px">Where your whole organisation stands on the DPDP Act and Rules. Under each area you see the systems a scan can test, and your own answers from the policy profile. One problem in one system makes the area Not met. An answer alone never makes it Met. External checks do not count here.</p>
 </div>
 {% if R and R.sources %}
+<div class="card section"><a href="/journey"><b>Follow your data</b></a> <span class="muted">See where each kind of personal data goes.</span> · <a href="/whats-new"><b>What’s new</b></a> <span class="muted">Only what changed since the scan before.</span></div>
 <div class="card section ready">
 <div class="ready-h"><div><h2>All areas</h2><p class="small muted" style="margin:2px 0 0">{{ R.sources }} source{{ 's' if R.sources != 1 }} scanned · {{ R.not_met }} not met · {{ R.review }} not proven yet · {{ 10 - R.assessed }} not tested yet · {{ R.days_left }} days until 13 May 2027</p></div>
 <div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met</span></div></div>

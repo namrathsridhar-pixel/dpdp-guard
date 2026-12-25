@@ -4118,3 +4118,7 @@ from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each
 from .routes_places import router as _places_router  # noqa: E402
 
 app.include_router(_places_router)
+
+from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
+
+app.include_router(_journey_router)
