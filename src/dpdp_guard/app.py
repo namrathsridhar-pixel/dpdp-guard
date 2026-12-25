@@ -3680,7 +3680,7 @@ def register_page(request: Request, edit: str = ""):
 def _register_page(
     request: Request, edit: str = "", draft: dict | None = None, own_problems=(), typed: dict | None = None, plan=None
 ):
-    """draft and own_problems: the "Add your own type" form again, with what to correct. Examples are not repeated.
+    """draft and own_problems: the "Teach the scanner a new type" form again, with what to correct. Examples are not repeated.
     typed: a new entry for a type that is already declared, to be merged by the person.
     plan: what an import would change, to be confirmed: {"rows", "problems", "file"}."""
     from . import register

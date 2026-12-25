@@ -156,7 +156,7 @@ dates, results and places, never a value. You see only the record of scans you m
 ## Your organisation's records
 
 **Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
-basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Add data type** asks four short
+basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Record data we hold** asks four short
 questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
 so scans can check it. Import or export the register as CSV or Excel.
 

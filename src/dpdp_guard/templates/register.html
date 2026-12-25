@@ -89,9 +89,9 @@
 </form>
 <div class="divider"></div><a class="small" href="/register/export.csv">Export the register (CSV)</a>
 </div></details>
-<button type="button" class="btn btn-sm" data-open="p-own">Add your own type</button>
+<button type="button" class="btn btn-sm" data-open="p-own">Teach the scanner a new type</button>
 {% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
-<button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Add data type</button>
+<button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Record data we hold</button>
 </div>{% endif %}
 </div>
 <p class="muted" style="margin-top:6px;max-width:820px">Your record of processing: what personal data you hold, why, on what legal basis, how long you keep it and who receives it. Every scan of an organisation source is compared with this list; external checks never are. The Act does not ask for a register: this record helps you show what you do. <span class="law">DPDP s.5, s.6(1), s.8(2), s.8(7)</span></p>
@@ -151,7 +151,7 @@
 <td>{% if r.complete %}<span class="chip ok">Complete</span>{% else %}<span class="chip warn">{% if not r.retention %}Retention missing{% elif not r.basis %}Basis missing{% else %}Purpose missing{% endif %}</span>{% endif %}</td>
 </tr>{% endfor %}
 </tbody></table></div>
-{% else %}<div class="empty"><div class="big">Nothing declared yet</div>{% if can('register.edit') %}Use <b>Add data type</b>, declare what your scans found under <b>To do</b>, import an Excel file, or press <b>Load demo data</b>.{% endif %}</div>{% endif %}
+{% else %}<div class="empty"><div class="big">Nothing declared yet</div>{% if can('register.edit') %}Use <b>Record data we hold</b>, declare what your scans found under <b>To do</b>, import an Excel file, or press <b>Load demo data</b>.{% endif %}</div>{% endif %}
 </div>
 
 {% if history %}<details class="card section" id="history"><summary class="small" style="cursor:pointer;font-weight:600">Earlier versions ({{ history|length }})</summary><ul class="small" style="margin-top:8px">{% for h in history %}<li><b>{{ h.label }}</b> {{ 'removed' if not h.became else 'changed' }} by {{ h.by }}, {{ h.at|day }}{% for name, was, now in h.changes %}<div class="xs muted">{{ name }}: {{ was or '(empty)' }}{% if h.became %} → {{ now or '(empty)' }}{% endif %}</div>{% endfor %}</li>{% endfor %}</ul></details>{% endif %}
@@ -169,7 +169,7 @@
 <dialog class="panel" id="p-own" aria-labelledby="p-own-h">
 <form method="post" action="/register/types" style="display:contents" autocomplete="off">
 <input type="hidden" name="tid" id="own-tid" value="{{ draft.tid or '' }}">
-<div class="panel-h"><div><h2 id="p-own-h">{{ 'Change your own type' if draft.tid else 'Add your own type' }}</h2><p class="xs muted" style="margin:4px 0 0">Tell the scans how to recognise it: by column name, by a pattern, or both.</p></div>
+<div class="panel-h"><div><h2 id="p-own-h">{{ 'Change your own type' if draft.tid else 'Teach the scanner a new type' }}</h2><p class="xs muted" style="margin:4px 0 0">Tell the scans how to recognise it: by column name, by a pattern, or both.</p></div>
 <button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
 <div class="panel-b">{% if own_problems %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for p in own_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
 <div class="f-grid">
@@ -185,7 +185,7 @@
 <div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Check and save</button></span></div>
 </form></dialog>
 <datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
-{{ reg_panel('p-new', 'Add data type') }}
+{{ reg_panel('p-new', 'Record data we hold') }}
 {% for t in todo %}{{ reg_panel('p-t' ~ loop.index, 'Declare ' ~ t.label, cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}{% endfor %}
 {% for r in rows %}{{ reg_panel('p-r' ~ r.id, 'Edit ' ~ r.label, r=r) }}{% endfor %}
 <script>
@@ -198,11 +198,11 @@
   }
   const own = t => { for (const k of ['name', 'pattern']) document.getElementById('own-' + k).value = t[k] || '';
     document.getElementById('own-words').value = (t.words || []).join(', '); document.getElementById('own-sensitive').checked = !!t.sensitive;
-    document.getElementById('own-tid').value = t.id || ''; document.getElementById('p-own-h').textContent = t.id ? 'Change your own type' : 'Add your own type'; };
+    document.getElementById('own-tid').value = t.id || ''; document.getElementById('p-own-h').textContent = t.id ? 'Change your own type' : 'Teach the scanner a new type'; };
   for (const b of document.querySelectorAll('[data-own]')) b.onclick = () => { own(JSON.parse(b.dataset.own)); open('p-own'); };
   for (const b of document.querySelectorAll('.reg-actions [data-open="p-own"]')) b.addEventListener('click', () => { if (document.getElementById('own-tid').value) own({}); }, true);
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
-  // "Add data type" and "Declare": four short steps, each checked before the next
+  // "Record data we hold" and "Declare": four short steps, each checked before the next
   for (const d of document.querySelectorAll('dialog')) {
     const steps = [...d.querySelectorAll('[data-wz]')]; if (!steps.length) continue;
     let i = 0; const bars = [...d.querySelectorAll('.wz-steps span')];
@@ -218,7 +218,7 @@
   for (const f of document.querySelectorAll('form[data-confirm]')) f.onsubmit = () => confirm(f.dataset.confirm);
   const focus = {{ (focus or '')|tojson }};
   if (focus) { const t = document.getElementById('declare-' + focus.replace('|', '-')); const b = t && t.querySelector('[data-open]'); if (b) open(b.dataset.open); }
-  if ({{ (own_problems|length > 0)|tojson }}) open('p-own');
+  if ({{ (own_problems|length > 0)|tojson }} || (location.hash === '#new-type' && document.getElementById('p-own'))) open('p-own');
   if (location.hash === '#saved') { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = 'Saved ✓'; document.body.append(t); setTimeout(() => t.remove(), 2500); history.replaceState(null, '', location.pathname); }
 })();
 </script>

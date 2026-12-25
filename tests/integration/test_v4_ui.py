@@ -47,7 +47,9 @@ def test_register_page_to_do_panels_and_export(env):
     cm = member(storage, "cara", ["compliance_manager"])
     c = as_user(env, cm["id"])
     html = c.get("/register").text
-    assert "Add data type" in html and 'dialog class="panel" id="p-new"' in html and "Nothing declared yet" in html
+    assert (
+        "Record data we hold" in html and 'dialog class="panel" id="p-new"' in html and "Nothing declared yet" in html
+    )
     c.post(
         "/register",
         data={"category": "EMAIL", "purpose": "Order updates", "basis": "Consent (s.6)", "retention": "3 years"},

@@ -114,5 +114,7 @@ def test_register_is_guided(local):
     c, _ = local
     html = c.get("/register").text
     assert "Declare what scans found" in html and "Complete every entry" in html and "Add what scans cannot see" in html
-    assert "Step 1 of 4" in html and "Step 4 of 4" in html and "data-wz-next" in html  # the Add data type wizard
+    assert (
+        "Step 1 of 4" in html and "Step 4 of 4" in html and "data-wz-next" in html
+    )  # the "Record data we hold" wizard
     assert "Your record of processing" in html
