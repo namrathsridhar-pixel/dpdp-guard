@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
+from . import lead as _lead
 from .report import (
     SHOW_SCORE,
     env,
@@ -139,6 +140,7 @@ env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+env.globals["guided"] = _lead.guided  # which view this person chose
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
 from .report import personal_data_view as _pdv  # noqa: E402
@@ -194,6 +196,7 @@ async def authenticate(request: Request, call_next):
             "add it to DPDP_ALLOWED_HOSTS.",
             status_code=403,
         )
+    _lead.choose(request.cookies.get(_lead.COOKIE), os.environ.get("DPDP_VIEW", ""))
     response = await _authenticate(request, call_next)
     guard.protect(response)
     return response
@@ -663,6 +666,10 @@ def _my_scans(user, limit=200):
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
+    if _lead.guided():
+        from .routes_lead import home
+
+        return home(request, _user(request))
     return _home(request)
 
 
@@ -4122,3 +4129,7 @@ app.include_router(_places_router)
 from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
 
 app.include_router(_journey_router)
+
+from .routes_lead import router as _lead_router  # noqa: E402  (the guided view: Scan, Fix, Prove)
+
+app.include_router(_lead_router)

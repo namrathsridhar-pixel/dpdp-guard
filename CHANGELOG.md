@@ -10,6 +10,10 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
+  problem at a time (as per the DPDP Act, what we found, what should be there, done when), and "Prove" asks one question at a time.
+  Everybody chooses with "Try the new view" and "Back to the classic view" in the menu; the classic view is unchanged.
+  `DPDP_VIEW=guided` makes it the first view for an installation.
 - **Journey of your data** (from DPDP readiness): choose a kind of data, such as phone numbers, and see where your scans saw it: in
   a form, in the code, in a log, sent to another company, in a database, in files. What must be fixed is the same as on the result
   pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.
@@ -17,6 +21,8 @@ so the dates below are the dates the work landed, not release dates.
   equally deep are not compared.
 
 ### Fixed
+- SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
+  "Not tested".
 - A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up
   a scan of files, databases or code: it took a quarter of an hour.
 - Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the
