@@ -294,6 +294,76 @@ def _sign_in_keys(text: str, names) -> list[str]:
     return sorted(found)
 
 
+# What a form or a record is called: $_POST['aadhaar'] asks for a person's number, $errors['aadhaar'] is a message about it
+_ASKED = re.compile(
+    r"^(?:_?(?:post|get|request|req|form|body|query|params|input|payload|data|args|values|fields|row|record|json)|"
+    r"(?:form|post|request|req|user|customer|member|patient|employee|student|applicant)_?(?:data|body|form|row|record|info|input|details)?)$",
+    re.I,
+)
+_ASKING = re.compile(r"^(?:getParameter|FormValue|PostFormValue|PostForm|GetPostForm)$")  # only a request has these
+_ASKING_OF = re.compile(r"^(?:get|input|post|query|getlist|getString|param|string|Query|Get|value)$")
+
+
+def _asked_fields(src, node) -> list[str]:
+    """The fields that a call reads by their name from a request or a record: $_POST['aadhaar'], req.body["pan"],
+    request.getParameter("aadhaar"), r.FormValue("aadhaar")."""
+    if node is None:
+        return []
+    out: list[str] = []
+    if node.type in CALLS:
+        callee = _callee(src, node)
+        if is_sanitizer(callee) or SANITIZERS.search(callee.split(".")[-1]):
+            return []
+        holder, _, last = callee.rpartition(".")
+        of = re.findall(r"\w+", holder)[-1:]
+        if _ASKING.match(last) or (of and _ASKING_OF.match(last) and _ASKED.match(of[0])):
+            out += [x for x in [_first_string(src, _args(node))] if x]
+    elif node.type in ("subscript_expression", "element_access_expression", "index_expression") and node.named_children:
+        of = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", _text(src, node.named_children[0])))[-1:]
+        key = re.fullmatch(r"\W*(['\"`])([\w.-]{1,60})\1\W*", _text(src, node.named_children[-1]))
+        if of and key and (_ASKED.match(of[0]) or PERSON_OBJECT.match(of[0])):
+            out.append(key[2])
+    return out + [f for ch in node.children for f in _asked_fields(src, ch)]
+
+
+def _own_parameters(src, node) -> dict[str, str]:
+    """{parameter: function} of the functions around a call, the inner one first."""
+    out: dict[str, str] = {}
+    while node is not None:
+        if node.type in FUNCTION_NODES:
+            params = node.child_by_field_name("parameters") or node.child_by_field_name("parameter")
+            name = node.child_by_field_name("name")
+            up = node.parent
+            if name is None and up is not None and up.type in ("variable_declarator", "pair", "assignment_expression"):
+                name = up.child_by_field_name("name") or up.child_by_field_name("key") or up.child_by_field_name("left")
+            called = _text(src, name).split(".")[-1].strip("'\"$ ") if name is not None else ""
+            for p in _names(src, params, []):
+                out.setdefault(p.lstrip("$"), called)
+        node = node.parent
+    return out
+
+
+def _to_file(out: dict, write, line: int, call: str, cats, whole, names, known, params: dict[str, str]):
+    """One file write that is no logger call: what it means for the check on logs (logfiles.py)."""
+    from . import logfiles
+
+    state, why = logfiles.judge(write.target, write.append)
+    if state == logfiles.ORDINARY:
+        return
+    if cats or whole:
+        if state == logfiles.LOG:
+            out["logs"].append({"line": line, "categories": cats, "whole": sorted(set(whole))[:3], "file": why})
+        else:
+            out["open_calls"].append({"line": line, "sink": "log", "call": call[:60], "file": "name"})
+        return
+    plain = [n.lstrip("$") for n in names]
+    given = [n for n in plain if n in params and (logfiles.OPEN_TEXT.match(n) or UNKNOWN_BODY.match(n))]
+    if (given or (not known and any(UNKNOWN_BODY.match(n) for n in plain))) and (state == logfiles.LOG or write.append):
+        out["open_calls"].append({"line": line, "sink": "log", "call": call[:60], "file": "data"})
+        if given and state == logfiles.LOG and len(params[given[0]]) > 2:
+            out["log_helpers"].append([params[given[0]], line])
+
+
 def _own_parameter(src, node, operands) -> str:
     """The name of the function around a weak hash when it hashes one of its own parameters: hash(data) with md5 inside is
     called with a password somewhere else."""
@@ -319,6 +389,8 @@ def _own_parameter(src, node, operands) -> str:
 def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     """Syntax-tree findings for one file, or None when the language is not supported here.
     in_log: the types that must not reach a log (default: classify)."""
+    from . import logfiles
+
     in_log = in_log or classify
     lang = LANG.get(suffix.lower())
     p = parser(lang) if lang else None
@@ -329,8 +401,9 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     out = {"language": lang, "logs": [], "hashes": [], "routes": [], "flows": [], "errors": tree.root_node.has_error}
     sdk_objs, http_objs, consts, taint, wtaint = _js_bindings(src, tree, lang)
     held, held_whole = _bindings(src, tree, lang) if lang in ("java", "go", "php", "c_sharp") else ({}, set())
-    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": []}
+    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
     out["functions"], out["protections"] = [], []
+    writes = logfiles.tree_writes(src, tree, lang)
     fn_facts = _tree_functions(src, tree, lang, classify)
     by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
     out["functions"] = list(fn_facts.values())
@@ -489,6 +562,25 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             url = _first_string(src, args)
             if url is not None and url.startswith(("/", "./", "../")):
                 third = False  # the app's own address, not another company
+        if not is_log:
+            write = writes.get(node.id)
+            at = _function_of(node) if held or held_whole else 0
+            records = wtaint | {n for f, n in held_whole if f == at}
+            data = write.data if write else [args]
+            got = [n for d in data for n in [*_names(src, d, []), *_asked_fields(src, d)]]
+            known = [t for n in got for t in taint.get(n, [])]
+            known += [t for n in got for t in held.get((at, n.lstrip("$")), [])]
+            cats, fields = _classify([*got, *known], in_log)
+            whole = [w for d in data for w in _wholes(src, d, records)]
+            said = " ".join(_text(src, d) for d in data)
+            whole = sorted({*whole, *_name_of_a_person(said, records), *_sign_in_keys(said, [*got, *known])})
+            if write:
+                _to_file(out, write, line, callee, cats, whole, got, known, _own_parameters(src, node))
+                for f in sorted(set(fields))[:4] if out["logs"] and out["logs"][-1]["line"] == line else ():
+                    flow = {"line": line, "field": f, "category": in_log(f), "sink": "log", "call": callee[:60]}
+                    out["flows"].append(flow)
+            elif (cats or whole) and len(out["given"]) < 300:
+                out["given"].append([last, line, cats])
         stored = bool(
             STORAGE.search(callee)
             or (lang == "php" and STORAGE_PHP.search(callee))
@@ -502,7 +594,7 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
         at = _function_of(node) if held or held_whole else 0
         plain = [n.lstrip("$") for n in got]
         known = [t for n in got for t in taint.get(n, [])] + [t for n in plain for t in held.get((at, n), [])]
-        got += known
+        got += known + (_asked_fields(src, args) if sink == "log" else [])
         cats, fields = _classify(got, kind)
         records = wtaint | {n for f, n in held_whole if f == at}
         whole = [] if sink == "storage" else _wholes(src, args, records)
@@ -664,6 +756,13 @@ PY_LOGGER_NAME = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
 _AWS_MESSAGES = re.compile(r"^boto3\.(client|resource):(sns|ses|sesv2|pinpoint|sms-voice)$")
 
 
+def _joined(node) -> list:
+    """The parts of "a" + b + "c", and of "%s" % b."""
+    import ast
+
+    return [*_joined(node.left), *_joined(node.right)] if isinstance(node, ast.BinOp) else [node]
+
+
 def _is_company_library(module: str) -> bool:
     """Is this module the library of another company (sdks.yaml), such as stripe or firebase_admin.messaging?"""
     first = module.lower().split(".")[0].replace("_", "-")
@@ -675,6 +774,8 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
     imports (`import requests as rq`, `from requests import post`), simple assignments (a logger, a session, a hash
     object, a payload or a renamed field built earlier) and whole objects. None when the file does not parse."""
     import ast
+
+    from . import logfiles
 
     try:
         tree = parse_quietly(source)
@@ -759,6 +860,19 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
         if isinstance(node, (ast.Starred, ast.Await)):
             return names(node.value)
         return []
+
+    def asked(node) -> list[str]:
+        """Fields read by their name from a request or a record: request.form.get("aadhaar")."""
+        if isinstance(node, ast.Call):
+            if is_sanitizer(dotted(node.func) or getattr(node.func, "attr", "")):
+                return []
+            of = getattr(node.func, "value", None)
+            name = of.id if isinstance(of, ast.Name) else getattr(of, "attr", "")
+            first = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
+            if isinstance(first, str) and getattr(node.func, "attr", "") in ("get", "getlist", "getfirst", "pop"):
+                if _ASKED.match(name) or PERSON_OBJECT.match(name):
+                    return [first]
+        return [f for ch in ast.iter_child_nodes(node) for f in asked(ch)]
 
     def wholes(node) -> list[str]:
         """Whole person records and whole request bodies that reach an expression."""
@@ -855,7 +969,8 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
                         whole_taint.add(t)
 
     out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": [], "protections": [], "functions": [], "schemas": []}
-    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": []}
+    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
+    writes = logfiles.python_writes(tree, dotted)
     inside = {}  # call -> the function around it, to find helpers that hash what they are given
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -917,11 +1032,33 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             and node.func.attr in ("post", "put", "patch", "get", "request", "send", "delete")
         )
         third = third or (isinstance(node.func, ast.Attribute) and root(node.func) in company)
+        if not is_log:
+            write = writes.get(id(node))
+            data = write.data if write else args
+            got = [n for a in data for n in [*names(a), *asked(a)]]
+            cats = sorted({c for n in got if (c := in_log(n))})
+            parts = [p for a in data for p in (_joined(a) if write else [a])]
+            whole = [w for a in parts for w in wholes(a)]
+            whole += _sign_in_keys(" ".join(str(a.value) for a in parts if isinstance(a, ast.Constant)), got)
+            if write:
+                around = inside.get(id(node))
+                mine = [*around.args.args, *around.args.kwonlyargs] if around is not None else []
+                known = [t for n in got for t in taint.get(n, [])]
+                params = {a.arg: around.name for a in mine if a.arg not in ("self", "cls")}
+                _to_file(out, write, line, d, cats, whole, got, known, params)
+                for f in (
+                    sorted({n for n in got if in_log(n)})[:4] if out["logs"] and out["logs"][-1]["line"] == line else ()
+                ):
+                    out["flows"].append(
+                        {"line": line, "field": f, "category": in_log(f), "sink": "log", "call": d[:60]}
+                    )
+            elif (cats or whole) and len(out["given"]) < 300:
+                out["given"].append([callee.split(".")[-1], line, cats])
         sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(d) else None))
         if not sink:
             continue
         kind = in_log if sink == "log" else classify
-        fields = [n for a in args for n in names(a)]
+        fields = [n for a in args for n in [*names(a), *(asked(a) if sink == "log" else [])]]
         cats = sorted({c for n in fields if (c := kind(n))})
         whole = sorted({w for a in args for w in wholes(a)}) if sink != "storage" else []
         if sink == "log":

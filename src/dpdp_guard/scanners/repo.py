@@ -2270,6 +2270,25 @@ class _InThisFile:
         return getattr(self._clf, name)
 
 
+JOINED = ("open_calls", "weak_helpers", "secret_calls", "log_helpers", "given")  # joined over the files of a project
+
+
+def _log_place(rel: str, h: dict) -> dict:
+    """The place of a log that is given personal data: a logger, or a file that is used as a log."""
+    what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h.get("whole") or ()) + ")"
+    how = f"Logging call passes {what}"
+    if why := h.get("file"):
+        how = f"{what} written to a file that is used as a log ({why})"
+        how = how[:1].upper() + how[1:]
+    return {"file": rel, "line": h["line"], "snippet": f"{how} (syntax tree)", "categories": h["categories"]}
+
+
+def _open_places(where: list[str], what: str, why: str) -> str:
+    """One sentence for all places of a project that the scan could not judge: their number, and the first two."""
+    more = f" and {len(where) - 2} more" if len(where) > 2 else ""
+    return f"The code {what} at {', '.join(where[:2])}{more}, and {why}."
+
+
 def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     """Everything one file contributes to a repository scan, in reading order; None if it cannot be read.
     Runs in the scan's process or in a worker process. Identifier values are masked here and never returned."""
@@ -2327,16 +2346,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         lang = tree["language"]
         parsed[lang] = parsed.get(lang, 0) + 1
         for h in tree["logs"]:
-            what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h.get("whole") or ()) + ")"
-            add(
-                "CODE-SEC-002",
-                {
-                    "file": rel,
-                    "line": h["line"],
-                    "snippet": f"Logging call passes {what} (syntax tree)",
-                    "categories": h["categories"],
-                },
-            )
+            add("CODE-SEC-002", _log_place(rel, h))
         for h in tree["hashes"]:
             if h["password"] or h["categories"]:
                 add(
@@ -2363,32 +2373,21 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
             out["dynamic"] = tree.get("dynamic", 0)
         for f in tree["flows"]:
             flows.append({**f, "file": rel, "_sample": sample})
-        out["joins"] = {k: tree[k] for k in ("open_calls", "weak_helpers", "secret_calls")}
+        out["joins"] = {k: tree[k] for k in JOINED}
     if suffix == ".py" and not big:
         py = syntax.python_analysis("\n".join(lines), clf.classify, in_log)
         py_ast = py is not None
         if py:
-            out["joins"] = {k: py[k] for k in ("open_calls", "weak_helpers", "secret_calls")}
+            out["joins"] = {k: py[k] for k in JOINED}
         parsed["python"] = parsed.get("python", 0) + int(py_ast)
         parsed["python_failed"] = parsed.get("python_failed", 0) + int(not py_ast)
         for h in (py or {}).get("logs", ()):
-            what = ", ".join(h["categories"]) or "a whole record (" + ", ".join(h["whole"]) + ")"
-            add(
-                "CODE-SEC-002",
-                {
-                    "file": rel,
-                    "line": h["line"],
-                    "snippet": f"Logging call passes {what} (syntax tree)",
-                    "categories": h["categories"],
-                    **(
-                        {
-                            "reason": f"A whole record ({', '.join(h['whole'])}) is written to a log; it may hold personal data."
-                        }
-                        if not h["categories"]
-                        else {}
-                    ),
-                },
-            )
+            place = _log_place(rel, h)
+            if not h["categories"]:
+                place["reason"] = (
+                    f"A whole record ({', '.join(h['whole'])}) is written to a log; it may hold personal data."
+                )
+            add("CODE-SEC-002", place)
         for f in (py or {}).get("flows", ()):
             flows.append({**f, "file": rel, "_sample": sample})
         for h in (py or {}).get("hashes", ()):
@@ -2927,7 +2926,7 @@ def _inspect(
 
     framework_at = None  # first route-framework location outside test and sample files
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
-    joins: dict = {"open_calls": [], "weak_helpers": [], "secret_calls": []}
+    joins: dict = {k: [] for k in JOINED}
     dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
@@ -3026,6 +3025,12 @@ def _inspect(
         if name in helpers and f"{f}:{line}" != helpers[name]:
             told = f"{name}() is given a password, and it uses MD5 or SHA-1 ({helpers[name]})"
             add("CODE-SEC-004", {"file": f, "line": line, "categories": [], "snippet": told})
+
+    loggers = {name: f"{f}:{line}" for f, (name, line) in joins["log_helpers"]}
+    for f, (name, line, cats) in joins["given"]:  # a function of the project that writes what it is given to a log file
+        if name in loggers and f"{f}:{line}" != loggers[name]:
+            told = f"{name}() is given {', '.join(cats) or 'a whole record'}, and it writes to a log file ({loggers[name]})"
+            add("CODE-SEC-002", {"file": f, "line": line, "categories": cats, "snippet": told})
 
     seen_flow = set()
     # test code does not show how production data moves
@@ -3389,7 +3394,7 @@ def _inspect(
     if not truncated and files_scanned:
         if not signals.get("CODE-SEC-002"):
             executed["CODE-SEC-002"] = (
-                f"No logging call passes personal data in {files_scanned} files"
+                f"No logging call and no write to a log file passes personal data in {files_scanned} files"
                 + (f" ({parsed['python']} Python files checked by syntax tree)" if parsed["python"] else "")
                 + apart("CODE-SEC-002")
             )
@@ -3436,12 +3441,23 @@ def _inspect(
         ("third-party", "CODE-TP-002", "sends data to another company"),
         ("log", "CODE-SEC-002", "writes data to a log"),
     ):
-        where_ = [f"{f}:{c['line']}" for f, c in joins["open_calls"] if c["sink"] == sink]
-        if where_ and rule in executed:
+        at = {kind: [] for kind in ("", "data", "name")}
+        for f, c in joins["open_calls"]:
+            if c["sink"] == sink:
+                at[c.get("file", "")].append(f"{f}:{c['line']}")
+        if any(at.values()) and rule in executed:
             executed.pop(rule)
-            more_ = f" and {len(where_) - 2} more" if len(where_) > 2 else ""
-            unproven[rule] = (
-                f"The code {what} at {', '.join(where_[:2])}{more_}, and the scan could not see what is in it."
+            unproven[rule] = " ".join(
+                _open_places(found, *said)
+                for found, said in (
+                    (at[""], (what, "the scan could not see what is in it")),
+                    (at["data"], ("adds text to a file that is used as a log", "the scan could not see what is in it")),
+                    (
+                        at["name"],
+                        ("writes personal data to a file", "the scan could not see whether that file is a log"),
+                    ),
+                )
+                if found
             )
     if dynamic_calls:  # call_user_func, $this->$method(), reflection: where the data goes is decided while running
         for rule in ("CODE-SEC-002", "CODE-TP-002"):
