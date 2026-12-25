@@ -154,6 +154,9 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 
 ## 8. How the report is classified
 
+An [optional open model](models.md) on your own computer may stand a suggestion beside a column or a check on a notice. It speaks
+after all rules have finished and changes nothing in the table below.
+
 | Level | Rule |
 |---|---|
 | Each check | **Passed** ran and found no problem (a lead, not proof) · **Failed** clear evidence of a problem · **Needs review** a person must decide · **Not checked** could not run, never counted as passed |

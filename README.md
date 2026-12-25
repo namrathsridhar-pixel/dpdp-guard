@@ -37,6 +37,8 @@ cannot see, and your data register is compared with what the scans find. Everyth
   MySQL/MariaDB, SQL Server, Oracle and MongoDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
   no AI model); a **Personal data** tab per table and column; data used after consent is withdrawn; rows kept past the
   declared retention period; children's data without parental consent. Counts only, never values.
+- **An optional open model** on your own computer can add suggestions for columns, free texts and notices that no rule knows. It is
+  off until you install it, decides nothing and sends nothing: [what it does and how good it is](docs/user/models.md).
 - **Files:** a folder that the owner allows on the server, or uploaded files. Excel, CSV, JSON, text and log files get the
   checks of a database; all others are counted and named as not read. Nothing is changed, and an upload is never written to
   a disk.
@@ -119,6 +121,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_MAX_REPO_MB` | `500` | Largest repository download |
 | `DPDP_WORKERS` / `DPDP_RATE_PER_HOUR` / `DPDP_MAX_SCANS_PER_DAY` | `2` / `20` / `0` (no limit) | Scan concurrency and limits |
 | `DPDP_REPO_WORKERS` | `0` (up to 4 cores) | Processes that read repository files (`1` switches parallel reading off) |
+| `DPDP_MODELS` / `DPDP_MODELS_OFF` | `models` next to `DPDP_DB` / off | Folder of the [optional open model](docs/user/models.md) / `1` switches the model off |
 | `DPDP_SCHEDULES` | `0` | `1` runs daily or weekly rescans of saved sources |
 | `DPDP_TICKET_WEBHOOK_URL` | unset | HTTPS webhook for breach-case tickets |
 | `DPDP_SHOW_SCORE` / `DPDP_SHOW_PRODUCTS` / `DPDP_SHOW_LEARN` | `0` | Bring back the earlier score display, the Products page, or the learning pages |

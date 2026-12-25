@@ -106,8 +106,8 @@ many checks noticed it, so the numbers are the same on every screen.
 - **Fix list**: every place, by table, file or part of the site, or by problem. Choose an **owner** and a **date** for each
   group. They stay for the next scan. **Download as a plan (CSV)** gives the list as a plan of work.
 - **Data map**: for a database, every table and column (open **Say what a column is** to answer for one; columns that look
-  the same are then suggested, and you tick them); for code, which data is where and which company receives it; for a
-  website, the forms, trackers and cookies.
+  the same are then suggested, and you tick them; an [optional open model](models.md) can add suggestions of its own); for
+  code, which data is where and which company receives it; for a website, the forms, trackers and cookies.
 - **One place** shows where it is, how sure we are, what the law asks and how to fix it.
   - Database: the table with dots in place of the values, a query to see it yourself (it shows the last 4 characters at most),
     and how many accounts can read the table. **Check this table again** reads only that table after a fix. The scan itself

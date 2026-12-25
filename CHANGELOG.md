@@ -76,6 +76,11 @@ so the dates below are the dates the work landed, not release dates.
   asks to leave out is shown as a question.
 
 ### Added
+- **An optional open model on your own computer** ([docs/user/models.md](docs/user/models.md)): `dpdp-guard models install
+  indic-e5-small` (57 MB, MIT). It suggests what a column that no rule knows may hold, which delicate facts the texts of a column speak
+  about, and where a privacy notice seems to make a statement that no rule found. It is off until it is installed. It never makes a
+  check Failed or Passed and never hides a result; without it every result is the same. No network during a scan, and no value is
+  stored or shown.
 - **Files** as a source: choose a folder or upload files, and see the result on the screens of a database: Overview, Fix list,
   Data map, All checks, PDF and lists. Excel (.xlsx), CSV, JSON, text and log files are read; every other file is counted by
   its kind. The Overview says what was read, what could not be opened and what to do about it, and nothing is called clean

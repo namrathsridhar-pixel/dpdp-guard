@@ -34,6 +34,17 @@ Licences are re-checked before each release. Versions are the minimums or ranges
 | py-tree-sitter | MIT | Syntax trees for code analysis |
 | tree-sitter-javascript, tree-sitter-typescript, tree-sitter-java, tree-sitter-go | MIT | Grammars for JavaScript/TypeScript, Java and Go |
 
+## Optional: an open model on the owner's computer (docs/user/models.md)
+
+Off until the owner installs it. The model is downloaded from its maker, not shipped with DPDP Guard. It adds suggestions and
+decides no result.
+
+| Component | Licence | Used for |
+|---|---|---|
+| [cidcodes/indic-e5-small](https://huggingface.co/cidcodes/indic-e5-small), made from intfloat/multilingual-e5-small | MIT, both | Suggestions for columns, free texts and notices |
+| ONNX Runtime | MIT | Runs the model |
+| Hugging Face Tokenizers | Apache-2.0 | Cuts a text into the pieces the model knows |
+
 ## Separate programs (run as subprocesses, not linked)
 
 | Component | Licence | Used for |

@@ -12,6 +12,7 @@ certification**.
 | [How DPDP Guard works](user/how-it-works.md) | Every stage of a website, code, database and files scan, how findings map to the law, how reports are classified. |
 | [Demo script](user/demo-script.md) | A guided walk through the demo organisation, screen by screen. |
 | [Website journeys](user/website-journeys.md) | What the website scanner clicks, crawls and revisits. |
+| [An optional open model](user/models.md) | A small model on your own computer that adds suggestions and decides nothing: what it does, how to install it, how good it is. |
 | [Scanner limitations](user/scanner-limitations.md) | What each scanner cannot see, and what that means for a result. |
 | [CI examples](user/examples/) | GitHub workflows that run DPDP Guard on pushes and pull requests. |
 
