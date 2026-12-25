@@ -625,7 +625,8 @@ def render_html(
         }
         for d, n in sorted(by_day.items())
     ]
-    summary = None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    told = findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    summary = None if printable else told
     PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id else None
     return env.get_template("report.html").render(
         r=report,
@@ -651,6 +652,9 @@ def render_html(
         auth_mode=auth_mode,
         dismiss_reasons=points.DISMISS_REASONS,
         fix_snippets=fix_examples(),
+        four={i["rule_id"]: i for i in told["items"]} if printable and told else {},
+        shown_code=lambda found: findings.shown(report, found),
+        fix_examples=lambda rid, i: _snippets(rid, i["evidence"].get("places") or []),
         expand=expand,
     )
 
@@ -703,6 +707,7 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
             **(findings.words()["rules"].get(p["lead"]) or {}),
             **places_files.rule_words(report).get(p["lead"], {}),
         },
+        ask=findings.question(p["lead"], [f["evidence"] for f in p["findings"]]),
         work=(plan.get("work") or {}).get(p["group"]) or {},
         again=(plan.get("again") or {}).get(key),
         seen=(since or {}).get(p["lead"]),

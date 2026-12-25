@@ -137,7 +137,7 @@ def test_the_summary_opens_first_and_every_finding_has_its_page(env, people):  #
     for link in links:
         page = c.get(link)
         assert page.status_code == 200, link
-        assert "What the law asks" in page.text and re.search(r'href="/legal/(act|rules)\.pdf#page=\d+"', page.text)
+        assert "As per the DPDP Act" in page.text and re.search(r'href="/legal/(act|rules)\.pdf#page=\d+"', page.text)
         seen.add(re.search(rf"(\d+) of {len(links)}\b", page.text)[1])
         assert "Check it yourself" in page.text and ("✕ Fix" in page.text or "? Check" in page.text)
     assert len(seen) == len(links)

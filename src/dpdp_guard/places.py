@@ -571,24 +571,22 @@ def one(report: dict, key: str) -> dict | None:
 
 
 def fixes(place: dict) -> list[dict]:
-    """The ways to fix a place, the best one first."""
-    known = words()["fixes"]
-    if place["lead"].startswith("CODE-") and place["lead"] not in known:
-        from .findings import words as plain
+    """The ways to fix a place, the best one first. A check that has a text for each situation (plain.yaml) uses it."""
+    from . import findings
 
-        return [
-            {
-                "name": "What to do",
-                "best": "",
-                "steps": [(plain()["rules"].get(place["lead"]) or {}).get("fix") or "Look at this line."],
-            }
-        ]
-    by_type = ("CREDENTIAL", "AADHAAR", "CARD")
+    known, by_type, lead = words()["fixes"], ("CREDENTIAL", "AADHAAR", "CARD"), place["lead"]
     if place.get("file"):  # nobody encrypts one column of a file: its own ways lie over the ways of a database
         known, by_type = known | words()["files"], ("CREDENTIAL", "CARD")
-    if place["lead"] in known and place["lead"] not in ("DB-SEC-001", "DB-SEC-002"):
-        return known[place["lead"]]
-    return next((known[k] for k in by_type if k in place["types"]), known["protect"])
+    if lead in ("DB-SEC-001", "DB-SEC-002"):
+        return next((known[k] for k in by_type if k in place["types"]), known["protect"])
+    plain = findings.words()["rules"].get(lead) or {}
+    old = [plain["old"]] if plain.get("old") else []
+    if lead not in known:
+        found = [f["evidence"] for f in place["findings"] if f.get("rule_id", lead) == lead]
+        ways = [{"name": c["label"], "steps": [c["fix"], *old]} for c in findings.situations(lead, found)]
+        if ways:
+            return ways
+    return known.get(lead) or [{"name": "What to do", "steps": [plain.get("fix") or "Look at this place.", *old]}]
 
 
 # ---------------------------------------------------------------- what the screens show

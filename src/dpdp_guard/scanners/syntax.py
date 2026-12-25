@@ -285,6 +285,10 @@ def _name_of_a_person(text: str, records) -> list[str]:
 _KEYS = re.compile(r"^(jwt|bearer|otp|(access|refresh|id|auth|session|api|user|login|bearer)_?token)$", re.I)
 
 
+def is_sign_in_key(name: str) -> bool:
+    return name.lower() == "token" or bool(_KEYS.match(name.replace("-", "_")))
+
+
 def _sign_in_keys(text: str, names) -> list[str]:
     """What opens an account, written to a log: accessToken, otp, or "token" where the text speaks of a sign-in. In a
     program that reads a language a token is a word."""

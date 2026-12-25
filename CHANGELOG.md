@@ -9,6 +9,17 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Changed
+- Every finding has four parts, always in this order, on its page, in the PDF and on the page of one column or line of code:
+  1. As per the DPDP Act, 2. What we found, 3. What should be there instead, 4. How you see that it is done.
+- One situation, one text. Logs, weak hashes, message templates and readable, sensitive or logged columns say what to do for a
+  password, for an ID or card number and for other data apart, and only for what was found. "Kept too long" says: delete or make
+  anonymous. What the one-year minimum of Rule 8(3) means stands in its own sentence. 17 website reasons that had the advice
+  of another situation have their own, and a service we do not know is no longer called a recorder of visits.
+- Every check that can need a person asks one question of its own, and says what a yes and a no mean.
+- Data register: "Add data type" is now "Record data we hold", and "Add your own type" is now "Teach the scanner a new type". The
+  start page says that there are 27 built-in types plus your own, with a link.
+
 ### Fixed
 - Personal data written to a file that is used as a log no longer gives "Passed" (CODE-SEC-002): PHP, Python, JavaScript,
   TypeScript, Java, Go and C#. A file counts as a log when its name or folder says log, debug, dump, trace or tmp, or when lines are

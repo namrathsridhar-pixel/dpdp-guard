@@ -2280,7 +2280,15 @@ def _log_place(rel: str, h: dict) -> dict:
     if why := h.get("file"):
         how = f"{what} written to a file that is used as a log ({why})"
         how = how[:1].upper() + how[1:]
-    return {"file": rel, "line": h["line"], "snippet": f"{how} (syntax tree)", "categories": h["categories"]}
+    keys = [w for w in h.get("whole") or () if syntax.is_sign_in_key(w)]
+    kinds = {k for k, on in (("secret", keys), ("whole", set(h.get("whole") or ()) - set(keys))) if on}
+    return {
+        "file": rel,
+        "line": h["line"],
+        "snippet": f"{how} (syntax tree)",
+        "categories": h["categories"],
+        "whole": sorted(kinds),
+    }
 
 
 def _open_places(where: list[str], what: str, why: str) -> str:
