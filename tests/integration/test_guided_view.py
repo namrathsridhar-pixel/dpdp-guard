@@ -180,3 +180,14 @@ def test_without_a_sign_in_nothing_is_shown(env):
     c = make(app_)
     for url in ("/fix", "/prove", "/ask"):
         assert c.get(url, follow_redirects=False).status_code in (302, 303, 307, 401, 403)
+
+
+def test_a_check_that_is_not_marked_as_yours_is_named(app):
+    """A person uploads a file and opens Fix: the page must not say that there is nothing."""
+    c, storage, scan, *_ = app
+    sid = scan("a list.csv")
+    storage._exec("UPDATE scans SET scan_type='external', source_id=NULL WHERE id=?", (sid,))
+    c.get("/view/guided")
+    for url in ("/", "/fix"):
+        html = c.get(url).text
+        assert "Single checks" in html and f'href="/scan/{sid}"' in html and "Nothing to fix" not in html

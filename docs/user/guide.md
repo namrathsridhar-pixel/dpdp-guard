@@ -40,6 +40,22 @@ docker run -p 8000:8000 dpdp-guard
 
 Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
 
+## Two views
+
+**Try the new view** in the menu leads you from one thing to do to the next. **Back to the classic view** returns to the full menu. The
+choice is yours alone and changes no result: both views read the same scans.
+
+| Page | What it is for |
+|---|---|
+| **Scan** | The next problem of your own sources, and the start of a new scan |
+| **Fix** | One problem at a time: as per the DPDP Act, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
+| **Prove** | What you can show today: the 10 areas, and one open question at a time |
+
+The Journey of your data shows what each kind of data does: collected, stored, sent out, deleted. What's new compares the last two scans
+of each source. Problems of a check that is not marked **Owned by our organisation** stay on its own page.
+
+To let other people test, see [Let other people test it](hosting.md).
+
 ## The menu
 
 | Menu | What it is for |

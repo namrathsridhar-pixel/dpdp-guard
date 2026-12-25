@@ -41,6 +41,14 @@ def _entries(user) -> list[dict]:
     return out
 
 
+def _single(user) -> list[dict]:
+    """The newest finished checks that belong to no source of the organisation. Their problems are not in "Fix", so the
+    pages name them: else a person who has just uploaded a file would read that there is nothing to fix."""
+    from .app import _my_scans
+
+    return [s for s in _my_scans(user, 20) if s["status"] == "done" and (s.get("scan_type") or "external") != "org"][:3]
+
+
 def home(request: Request, user) -> HTMLResponse:
     from .app import _my_scans, page
 
@@ -55,6 +63,7 @@ def home(request: Request, user) -> HTMLResponse:
         fixed=fixed,
         sources=len(entries),
         running=running[:3],
+        single=_single(user),
         old=[e for e in entries if e.get("old")],
     )
 
@@ -90,6 +99,7 @@ def fix_page(request: Request, at: str = "", done: str = ""):
         x=lead.explained(p) if p else None,
         second=second,
         sources=len(entries),
+        single=_single(u),
     )
 
 

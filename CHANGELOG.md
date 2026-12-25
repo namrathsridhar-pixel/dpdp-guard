@@ -10,6 +10,7 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- A guide to let other people test one copy behind a password, with a file of made-up customers (`docs/user/hosting.md`).
 - **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
   problem at a time (as per the DPDP Act, what we found, what should be there, done when), and "Prove" asks one question at a time.
   Everybody chooses with "Try the new view" and "Back to the classic view" in the menu; the classic view is unchanged.
@@ -21,6 +22,7 @@ so the dates below are the dates the work landed, not release dates.
   equally deep are not compared.
 
 ### Fixed
+- `render.yaml` asked for a plan with 512 MB of memory, which its own note called too small. It asks for 2 GB now.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 - A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up

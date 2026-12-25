@@ -3,11 +3,14 @@ services:
   - type: web
     name: dpdp-guard
     runtime: docker
-    plan: starter            # Chromium needs > 512 MB RAM; the free plan is too small
+    plan: standard           # 2 GB: the browser needs more than the 512 MB of the free and the starter plan
+    region: singapore        # the closest one to India
     healthCheckPath: /healthz
     envVars:
       - key: DPDP_PASSWORD   # protects the public link; set the value in the Render dashboard
         sync: false
+      - key: DPDP_VIEW       # testers start with Scan, Fix, Prove; "Back to the classic view" is in the menu
+        value: guided
       - key: DPDP_WORKERS
         value: "1"
       - key: DPDP_RATE_PER_HOUR

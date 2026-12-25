@@ -9,6 +9,7 @@ certification**.
 | Page | For |
 |---|---|
 | [User guide](user/guide.md) | Running the app; scanning; reading reports; your organisation's records; exports; sign-in. |
+| [Let other people test it](user/hosting.md) | One test copy on the internet behind a password: the set-up, the rules and a text for testers. |
 | [How DPDP Guard works](user/how-it-works.md) | Every stage of a website, code, database and files scan, how findings map to the law, how reports are classified. |
 | [Demo script](user/demo-script.md) | A guided walk through the demo organisation, screen by screen. |
 | [Website journeys](user/website-journeys.md) | What the website scanner clicks, crawls and revisits. |

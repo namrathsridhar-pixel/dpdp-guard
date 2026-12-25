@@ -320,14 +320,18 @@ def count_sql(key, cols: dict, types: dict, backend: str, q, fq):
     if not agreed and (own["refs"] or other):
         return None  # a record exists, but nothing here says what the parent answered
     is_young, ok = " OR ".join(dialects.surely(backend, y) for y in young), agreed or "0=1"
-    # each row is judged first and counted afterwards: SQL Server refuses a question about another table inside COUNT
-    one = lambda what: f"CASE WHEN {what} THEN 1 ELSE 0 END"  # noqa: E731
-    unknown = f"NOT ({is_young}) AND ({' OR '.join(unread)})"
-    rows = (
-        f"SELECT {one(is_young)} AS young, {one(f'({is_young}) AND NOT ({ok})')} AS alone, {one(unknown)} AS unread "
-        f"FROM {fq(q, key)} c"
+    alone, unknown = f"({is_young}) AND NOT ({ok})", f"NOT ({is_young}) AND ({' OR '.join(unread)})"
+    if dialects.family(backend) == "mssql":
+        # each row is judged first and counted afterwards: SQL Server refuses a question about another table inside COUNT
+        one = lambda what: f"CASE WHEN {what} THEN 1 ELSE 0 END"  # noqa: E731
+        rows = f"SELECT {one(is_young)} AS young, {one(alone)} AS alone, {one(unknown)} AS unread FROM {fq(q, key)} c"
+        sums = ", ".join(f"COALESCE(SUM({x}), 0)" for x in ("young", "alone", "unread"))
+        return f"SELECT COUNT(*), {sums} FROM ({rows}) j", params
+    sql = (
+        f"SELECT COUNT(*), COUNT(CASE WHEN {is_young} THEN 1 END), "
+        f"COUNT(CASE WHEN {alone} THEN 1 END), "
+        f"COUNT(CASE WHEN {unknown} THEN 1 END) FROM {fq(q, key)} c"
     )
-    sql = f"SELECT COUNT(*), COALESCE(SUM(young), 0), COALESCE(SUM(alone), 0), COALESCE(SUM(unread), 0) FROM ({rows}) j"
     return sql, params
 
 
