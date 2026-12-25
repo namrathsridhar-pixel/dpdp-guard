@@ -1,0 +1,14 @@
+{% extends "_base.html" %}
+{% block title %}Journey of your data · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/readiness">DPDP readiness</a><span class="sep">›</span><span>Journey of your data</span></div>{% endblock %}
+{% block head %}{% include "_plain_css.html" %}{% include "_journey_css.html" %}{% endblock %}
+{% block content %}{% set SAY = {'fix': 'Must be fixed', 'check': 'Please look', 'ok': 'No problem found here', 'seen': 'Seen here', 'none': 'Not found here', 'part': 'Not seen in the part that was read', 'unseen': 'Not looked at yet'} %}{% set DOT = {'fix': '!', 'check': '?', 'ok': '✓', 'seen': '•', 'none': '–', 'part': '–', 'unseen': ''} %}
+<div class="jr"><h1>{% if t %}Where does “{{ t.label }}” go?{% else %}Where does your data go?{% endif %}</h1>
+<p class="lead">Choose a kind of personal data and follow it through your website, your code, your databases and your files.</p>
+<div class="jr-tabs"><a href="/journey" aria-current="page">Journey</a><a href="/whats-new">What’s new</a></div>
+{% if t %}<nav class="jr-types" aria-label="Kind of data">{% for x in J.types %}<a href="/journey?type={{ x.key|urlencode }}"{% if x.key == t.key %} aria-current="page"{% endif %}>{{ x.label }}{% if x.fix %}<span class="jr-n">{{ x.fix }} to fix</span>{% elif x.check %}<span class="jr-n c">{{ x.check }} to check</span>{% endif %}</a>{% endfor %}</nav>
+<div class="card"><ol class="jr-road">{% for s in t.steps %}<li class="{{ s.state }}"><div class="jr-dot" aria-hidden="true">{{ DOT[s.state] }}</div><h2>{{ s.title }}</h2><p>{{ s.what }}</p><div class="jr-say">{{ SAY[s.state] }}</div>
+{% if s.stops %}<ul>{% for x in s.stops %}<li><a href="/scan/{{ x.scan }}{% if x.key %}/place/{{ x.key|urlencode }}{% endif %}">{{ x.at }}</a><small>{{ x.source }}</small></li>{% endfor %}{% if s.more > 0 %}<li class="muted">and {{ s.more }} more</li>{% endif %}</ul>{% elif s.state == 'unseen' and can('source.manage') %}<ul><li><a href="/sources">Add a {{ {'website': 'website', 'repo': 'code repository', 'database': 'database', 'files': 'folder'}[s.needs] }}</a></li></ul>{% endif %}</li>{% endfor %}</ol></div>
+<p class="jr-note">This shows where the same kind of data was seen in the latest scan of {{ sources }} source{{ 's' if sources != 1 }}. It cannot show that one person’s number moved from one place to the next.</p>
+{% else %}<div class="card"><div class="empty"><div class="big">Nothing to follow yet</div>Scan one of your saved sources. If personal data is found, its journey appears here. <a href="/sources">Go to your data sources</a></div></div>{% endif %}</div>
+{% endblock %}

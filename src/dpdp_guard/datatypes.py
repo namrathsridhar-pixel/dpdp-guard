@@ -1,7 +1,7 @@
 """One catalogue of personal-data types for every scanner, plus the organisation's own types.
 
 Built-in types come from the rule pack (dictionaries/pii_fields.yaml, columns.yaml). An organisation can add its own in
-Data register > Add your own type: a name, usual column names and, optionally, a pattern. The pattern is checked against
+Data register > Teach the scanner a new type: a name, usual column names and, optionally, a pattern. The pattern is checked against
 made-up examples when it is saved; the examples are never stored. An own type is listed or needs review: it never fails
 a check, because nobody has measured its false alarms.
 """

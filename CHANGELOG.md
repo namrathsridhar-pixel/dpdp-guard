@@ -9,7 +9,73 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Added
+- The Removal of Difficulties Order, 2026 (S.O. 5458(E), 6 October 2026): the two duties it touches show the new words of section 9(1)
+  and section 10(2)(c)(ii) and open the Gazette text. No duty and no check changes.
+- `Start-DPDP-Guard.bat`: start the app on Windows with a double-click.
+- A guide to let other people test one copy behind a password, with a file of made-up customers (`docs/user/hosting.md`).
+- **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
+  problem at a time (as per the DPDP Act, what we found, what should be there, done when), and "Prove" asks one question at a time.
+  Everybody chooses with "Try the new view" and "Back to the classic view" in the menu; the classic view is unchanged.
+  `DPDP_VIEW=guided` makes it the first view for an installation.
+- **Journey of your data** (from DPDP readiness): choose a kind of data, such as phone numbers, and see where your scans saw it: in
+  a form, in the code, in a log, sent to another company, in a database, in files. What must be fixed is the same as on the result
+  pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.
+- **What's new**: only the new places with personal data and the new companies since the scan before. Two scans that did not look
+  equally deep are not compared.
+
 ### Fixed
+- Databases: a date of birth inside JSON, or in a field whose name is only a number, is noticed. The check for children's data
+  (DB-CHD-001) asks a person then, and no longer says "not applicable".
+- Website: a page whose script never ends no longer holds up the scan for ever, and every scan after it. Each question to a page has a
+  limit of 20 seconds, a stuck page is not asked again, and what could not be seen is not tested, never passed.
+- Phone numbers in sentences: a landline, or a number of a newer mobile series, is noticed when the words beside it speak of a phone
+  ("please call on 71...", "मेरा नंबर 71... है"). It is a question for a person, never "Failed". Without such a word ten digits stay
+  quiet, because an order number looks the same. On 40 sentences written after the rule was finished it noticed 37, and it took none of
+  100 look-alikes for a phone number.
+- `render.yaml` asked for a plan with 512 MB of memory, which its own note called too small. It asks for 2 GB now.
+- SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
+  "Not tested".
+### Changed
+- Every finding has four parts, always in this order, on its page, in the PDF and on the page of one column or line of code:
+  1. As per the DPDP Act, 2. What we found, 3. What should be there instead, 4. How you see that it is done.
+- One situation, one text. Logs, weak hashes, message templates and readable, sensitive or logged columns say what to do for a
+  password, for an ID or card number and for other data apart, and only for what was found. "Kept too long" says: delete or make
+  anonymous. What the one-year minimum of Rule 8(3) means stands in its own sentence. 17 website reasons that had the advice
+  of another situation have their own, and a service we do not know is no longer called a recorder of visits.
+- Every check that can need a person asks one question of its own, and says what a yes and a no mean.
+- Data register: "Add data type" is now "Record data we hold", and "Add your own type" is now "Teach the scanner a new type". The
+  start page says that there are 27 built-in types plus your own, with a link.
+
+### Fixed
+- Website scan: an embedded YouTube video was called "Google Ads" and a Facebook page plugin "Meta Pixel", and the check for
+  services before a choice failed (WEB-CON-001, WEB-CON-002). Both are now a question with their right name. The real pixel
+  and the site's own advertisements still fail.
+- Code scan: when a code file was left out because it took too long or could not be opened, the checks about logs, other companies and weak hashing
+  could still pass. They now say "could not confirm" and name the file. A busy computer no longer loses the first file: the
+  reader loads its patterns before the time for a file starts.
+- Code scan: a phone number or an e-mail address given to a cloud message service (SMS, e-mail) is a question also when the
+  program keeps the client in a class. A client whose messages cannot be followed is "could not confirm", in every language that
+  the scan reads. Both said "No personal data was seen going to outside services" (CODE-TP-002).
+- Code scan, no longer "Failed" (each was found on a real public project and is repeated with invented data in a test): values in
+  Android and Gradle test folders (`src/androidTest/java`) and in modules such as `api-test`; a part of a UUID that looks like a
+  passport number; a key of the keyboard such as "shift+enter"; the web address of a product ("url_key"). The app key of Firebase and the site key of a captcha go to
+  every visitor, so they are a question and no proven secret. The secret key of a captcha still fails.
+- Personal data written to a file that is used as a log no longer gives "Passed" (CODE-SEC-002): PHP, Python, JavaScript,
+  TypeScript, Java, Go and C#. A file counts as a log when its name or folder says log, debug, dump, trace or tmp, or when lines are
+  added to a text file. One field and a whole form are both "Needs review". Exports, uploads, templates, caches, counters and
+  settings stay quiet. A field named in brackets, such as `$_POST['aadhaar']`, is read now, also in an ordinary logger call. Places
+  that the scan cannot judge are one line for each project with their number: "could not confirm", never a pass.
+- Website: consent by scrolling, staying, going on, doing nothing or closing the banner is found (WEB-CON-009), in English, Hindi and
+  Hindi in Latin letters, also when the sentence does not name cookies, and also in a banner that comes late or stands in a frame. A
+  text in a language that the check cannot read is "Not tested" and names the language. The same holds for WEB-CON-010.
+- DPDP readiness: good answers no longer pull an area down. An area is Met when every scan of it passed and all answers are good. An
+  area that no scan can test, such as breach response, says "Answered, keep your documents ready" and is counted apart. Result
+  page, exports and command line use the same rule.
+- Daily and weekly rescans run with one user and no sign-in. When one is skipped or refused, the source page says so and why. While
+  scheduling is off for the installation, the choice cannot be made and does not look active.
+- The first start with an empty database no longer stops with "no such table" when many requests come at the same moment, and
+  every use of the shared database connection has its lock.
 - A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up
   a scan of files, databases or code: it took a quarter of an hour.
 - Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the

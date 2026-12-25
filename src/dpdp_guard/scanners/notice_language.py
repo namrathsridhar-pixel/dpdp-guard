@@ -147,8 +147,74 @@ def names(text: str, terms) -> bool:
 
 
 def consent_by_use(text: str) -> str | None:
-    """A sentence that takes a visit as consent: "By using this site you consent to our use of your data" (s.6(1))."""
-    return next((s for s in sentences(text) if _rx("consent_by_use").search(s)), None)
+    """A sentence that takes a visit as consent (s.6(1)): "By using this site you consent to our use of your data",
+    "By scrolling you agree", "Still here? Then you agree." English, Hindi and Hinglish; see unread_language."""
+    lines = sentences(text)
+    for i, s in enumerate(lines):
+        before, after = lines[i - 1] if i else "", lines[i + 1] if i + 1 < len(lines) else ""
+        if _rx("consent_by_use").search(s):
+            return s
+        if _taken_from_use(s, bool(_rx("cookie_line").search(before) or _rx("cookie_line").search(after))):
+            return s
+        if _rx("still_here").search(before) and _rx("then_agrees").search(s):
+            return f"{before} {s}"
+    return None
+
+
+def _taken_from_use(sentence: str, beside_cookies: bool) -> bool:
+    """Does this sentence make consent out of scrolling, staying, going on or closing the banner? Agreeing to terms of sale
+    is another matter, unless the sentence or the one beside it is about cookies or personal data."""
+    if _rx("asks_or_quotes").search(sentence):
+        return False
+    for act, consent in (("passive_act", "taken_as_consent"), ("passive_name", "named_as_consent")):
+        for a in _rx(act).finditer(sentence):
+            rest = sentence[a.end() : a.end() + 240]
+            m = _rx(consent).search(rest)
+            if not m or _rx("consent_words_after").search(rest[m.end() :]):
+                continue
+            if act == "passive_name" and not _rx("means").search(a.group() + rest[: m.start()]):
+                continue
+            if _rx("no_consent").search(rest[: m.end()][: m.end() - len(_last_word(m.group()))]):
+                continue
+            about = sentence[: a.start()] + rest
+            if _rx("consent_about_data").search(about) or beside_cookies or not _rx("consent_about_terms").search(rest):
+                return True
+    for m in _rx("agrees_by_use").finditer(sentence):  # the other way round: "You agree by scrolling"
+        if _rx("consent_about_data").search(sentence) or beside_cookies or not _rx("consent_about_terms").search(m[0]):
+            return True
+    return False
+
+
+def _last_word(text: str) -> str:
+    return text.split()[-1] if text.split() else ""
+
+
+def unread_language(text: str, reads=("en",)) -> str | None:
+    """The language of a sentence that the wording checks cannot read, or None. reads: "en", "hi" (with Hinglish).
+    A name in a language menu or in a page header is not a sentence."""
+    for s in sentences(text):
+        words = s.split()
+        letters = [ord(ch) for ch in s if ch.isalpha()]
+        if len(words) < 5 or len(letters) < 20:
+            continue
+        for block, name in _words()["script_names"].items():
+            size = 256 if block == 0x0600 else 128
+            if sum(block <= n < block + size for n in letters) * 2 > len(letters):
+                return name
+        if sum(0x0900 <= n < 0x0980 for n in letters) * 2 > len(letters):
+            if _rx("other_devanagari").search(s):
+                return "Marathi or Nepali"
+            if "hi" not in reads:
+                return "Hindi"
+            continue
+        plain = re.findall(r"[^\W\d_]+", s.lower())
+        if sum(w in _words()["english"] for w in plain) * 8 >= len(plain):
+            continue
+        if len({w for w in plain if w in _words()["other_latin"]}) >= 3:
+            return "a language other than English or Hindi"
+        if "hi" not in reads and len({w for w in plain if w in _words()["hinglish"]}) >= 3:
+            return "Hindi in Latin letters"
+    return None
 
 
 def right_given_up(text: str) -> str | None:

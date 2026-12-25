@@ -1,0 +1,18 @@
+{"note": "Written before the rule for landlines was built. # is a made-up ten-digit number that begins with 6 to 9 and that the phone library calls a landline; @ is a landline with its area code. Never change a line to make the rule pass.",
+ "phone": [
+  "please call on #", "Customer asked us to call back at #", "Reached her on mobile # after two tries", "alternate phone: #", "Mob: #", "My number is #, call after 6 pm",
+  "contact person Asha, #", "WhatsApp # for the invoice", "Ph. #", "OTP sent to #", "new mobile no. is #", "He changed his SIM, the new phone number is #",
+  "landline @", "Office phone @", "Residence tel: @", "Tel @ ext 12", "Call the patient's home at @", "Father can be reached on phone @", "her contact no is @", "phone (R) @",
+  "reach Asha at # after six", "ring me on #", "text me at #", "Driver Ramesh # will pick up", "Spoke to Meena (#) today", "You can reach the tenant on #", "emergency contact: #", "call karo # par",
+  "mera number # hai", "phone number # hai sir", "is number par call karna #", "papa ka mobile #", "ghar ka phone @ hai", "WhatsApp karo # pe", "naya mobile number # note kar lo",
+  "मेरा मोबाइल नंबर # है", "कृपया # पर कॉल करें", "फ़ोन: #", "घर का फोन @", "संपर्क #", "எனது மொபைல் #", "ఫోన్ నంబర్ #", "ನನ್ನ ಫೋನ್ #", "আমার ফোন নম্বর #", "મારો મોબાઇલ #",
+  "+91 #", "Caller +91# complained about the bill", "SMS failed for #", "missed call from #", "Cell # (husband)"
+ ],
+ "not_phone": [
+  "Order number #", "order # shipped", "Invoice no. # dated 3 May", "Ticket # closed", "Your booking ID is #", "Tracking number #", "AWB # out for delivery", "PNR and transaction #", "UTR # received",
+  "Reference #", "ref no #", "Batch # expired", "SKU # is out of stock", "Barcode #", "mobile order # delivered", "Phone case, item #", "Mobile phone, product code #", "call ticket # was closed",
+  "Session # timed out", "Call ID #", "Policy number #", "Consumer number #", "meter reading #", "Complaint # registered", "Challan no. #", "FIR number #", "Serial no # of the handset", "Phone serial number #",
+  "IMEI check failed for device #", "Loan account #", "Customer ID #", "Employee code #", "Roll number #", "Application no #", "Receipt # for mobile recharge", "Recharge transaction #", "SMS batch # sent", "Campaign # finished",
+  "timestamp #", "Population of the state #", "Total views: #", "Rs # sanctioned", "INR # in the budget", "disk size # bytes", "order number # hai", "bill number # ka payment", "token # le lo",
+  "ऑर्डर नंबर #", "बिल संख्या #", "टिकट # बंद", "ஆர்டர் எண் #", "ఆర్డర్ నంబర్ #", "Phone model A7, SKU #", "Contact form submission #", "call centre ticket #", "Mobile app build #", "WhatsApp message id #", "OTP request id #", "Phone bill receipt #", "contact lens lot #"
+ ]}

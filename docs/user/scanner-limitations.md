@@ -21,8 +21,16 @@ is shown as **Not checked**, never counted as a pass.
   privacy notice. Nothing behind a login, no form submissions, no purchases.
 - **Consent journeys:** before any choice, Reject, a revisit after a saved Reject, and Preferences run by default.
   Accept, and withdrawal after Accept, run only when you approve Accept. See [Website journeys](website-journeys.md).
+- **A slow site** is read only in part: the visit stops at the time limit, and the report names how many pages were left out.
+  Two visits of the same slow site can therefore read different pages and give different answers.
+- **Embedded YouTube videos and Facebook plugins** collect data by themselves, also when the site has no advertising of its
+  own. They need review; the advertising pixel of Facebook and advertisements of the site still fail the check.
 - **Missing reject control (WEB-CON-005):** a banner with no visible reject control is Needs review, not Failed,
   because absence cannot be proven from button text alone.
+- **Consent by use (WEB-CON-009)** is read in English, Hindi and Hindi in Latin letters. **Giving up a right (WEB-CON-010)** is
+  read in English only. A sentence in another language gives Not tested with the name of the language, also when only one page
+  has one. A language that is written in Latin letters and is neither English nor Hindi is noticed for the larger European
+  languages, Malay and Indonesian, not for Tamil or Telugu in Latin letters.
 - **Languages:** English wording rules are the most complete. Hindi and Kannada notices have fixtures; other languages
   return Needs review rather than pass or fail.
 - **Notices in other words:** a right is recognised when one sentence gives the person an action on their own data ("You
@@ -52,13 +60,26 @@ is shown as **Not checked**, never counted as a pass.
   of one branch, by mode. Other branches and tags are not read. The history is read through an own, empty Git folder, so
   that settings in a folder from somebody else cannot start a program.
 - **What Gitleaks finds** by a name such as "key" is dropped when the value is four or more plain words, such as the web
-  address of a product. A pointer to a secret store is no password.
+  address of a product. A pointer to a secret store is no password. The app key of Firebase and the site key of a captcha go
+  to every visitor: they need review and never fail.
+- **SMS and e-mail services** are known by the name of their library (Twilio, SendGrid, the message services of AWS and
+  others in the same list). When the calls through such a library cannot be followed, the result is "could not confirm". A
+  service with a library that the scan does not know is not seen.
+- **Test folders** are known by their usual names, also those of Android and Gradle (`src/androidTest`) and modules such as
+  `api-test`. What is found there is shown as test data and never fails.
 - **"Control present" checks** (consent records, rights endpoints, retention jobs) look for code patterns. Finding one
   is a lead, not proof that it works.
 - **Gitleaks** must be installed for committed-secret checks; without it CODE-SEC-003 is Not checked, never Passed.
-- **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile can be missed.
+- **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile are found only beside a word
+  for a phone or `+91`, and are a question for a person. "Spoke to Meena (71...) today" has no such word and is missed.
 - **Personal data in logs:** Python, JavaScript, TypeScript, Java, Go, PHP and C# are read by syntax tree; other languages use
   patterns. An IP address or device ID in a log is not reported, because a log may hold it (Rule 6(1)(c)).
+- **Files used as a log** are found in the same seven languages when the code names them log, debug, dump, trace or tmp, or adds
+  lines to a text file. Not reported: a file that is written anew under a name the scan cannot see with content it cannot see
+  (`write(path, data)`), and a CSV file named as an export. Error objects written to a log are not reported either.
+  Not followed yet: a PHP `SplFileObject`, and in JavaScript and TypeScript a write stream that is kept in a field of a class
+  and the file handle of `open` from `fs/promises`. In a new test of 12 cases, two for each language, 9 were found; the other
+  three were of these kinds.
 
 ## What is detected, and how
 

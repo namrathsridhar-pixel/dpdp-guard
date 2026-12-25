@@ -52,6 +52,7 @@ def build(today: date | None = None) -> dict:
                 "in_force": eff <= today,
                 "quote": o.get("quote", ""),
                 "source": o.get("source", ""),
+                "changed": o.get("changed"),
             }
         )
     totals = {k: sum(k in r["checked_by"] for r in rows) for k in ORDER}

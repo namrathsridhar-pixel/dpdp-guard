@@ -85,7 +85,7 @@ def tables() -> sa.MetaData:
     return m
 
 
-def fill(url: str, rows: dict):
+def fill(url: str, rows: dict, meta: sa.MetaData | None = None):
     """Returns what removes it again."""
     if mongo.is_address(url):
         from pymongo import MongoClient
@@ -98,7 +98,7 @@ def fill(url: str, rows: dict):
                 [{("_id" if k == "id" else k): as_doc(k, v) for k, v in d.items() if v is not None} for d in docs]
             )
         return lambda: [db[name].drop() for name in rows]
-    eng, m = sa.create_engine(dialects.address(sa.engine.make_url(url))), tables()
+    eng, m = sa.create_engine(dialects.address(sa.engine.make_url(url))), meta or tables()
     with eng.begin() as c:
         m.drop_all(c)
         m.create_all(c)
@@ -188,3 +188,29 @@ def test_oracle_refuses_a_change():
     finally:
         eng.dispose()
         remove()
+
+
+@pytest.mark.parametrize("last,outcome", [("approved", "Passed"), ("withdrawn", "Needs Review")])
+@pytest.mark.parametrize("url", URLS[:2])
+def test_the_newest_answer_of_a_parent_is_counted_for_every_child(url, last, outcome):
+    """SQL Server refuses a question about another table inside COUNT: this check once never ran there."""
+    m, n = sa.MetaData(), 40
+    number = lambda c, **k: sa.Column(c, sa.Integer, autoincrement=False, **k)  # noqa: E731
+    sa.Table("users", m, number("id", primary_key=True), sa.Column("dob", sa.Date))
+    answers = [number("user_id"), sa.Column("decision", sa.Unicode(40)), sa.Column("created_at", sa.DateTime)]
+    sa.Table("parental_consents", m, number("id", primary_key=True), *answers)
+    said = [(i, "approved", datetime(2026, 1, 1)) for i in range(n)] + [
+        (i, last, datetime(2026, 5, 1)) for i in range(n)
+    ]
+    rows = {
+        "users": [{"id": i, "dob": date(2016, 4, 5)} for i in range(n)],
+        "parental_consents": [
+            {"id": k, "user_id": i, "decision": d, "created_at": t} for k, (i, d, t) in enumerate(said)
+        ],
+    }
+    clear = fill(url, rows, m)
+    try:
+        r = engine.evaluate({"database": scan_database(url)}, {"database": "x"})
+        assert r["checks"]["DB-CHD-001"]["outcome"] == outcome
+    finally:
+        clear()

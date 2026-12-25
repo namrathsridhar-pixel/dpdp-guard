@@ -96,10 +96,66 @@ def _copy(rid, reasons, state, said=None):
     """The words for this result. A result the scan could not settle never uses the words of a clear failure.
     said: words that fit a scan of files better."""
     w = {**(words()["rules"].get(rid) or {}), **(said or {})}
+    if (said or {}).get("fix"):  # a file has one answer for all kinds of data: it has no protection of its own
+        w = {k: v for k, v in w.items() if k not in ("cases", "old")}
     by = w.get("by") or {}
     reason = next((r for r in by if r in reasons), "")  # the order in plain.yaml says which reason leads
     unsure = (w.get("maybe") or {}) if state == "review" else {}
     return {**w, **unsure, **(by.get(reason) or {})}, reason
+
+
+NUMBERS = {
+    "AADHAAR",
+    "PAN",
+    "PASSPORT",
+    "VOTER_ID",
+    "DRIVING_LICENSE",
+    "BANK",
+    "CARD",
+    "UPI",
+    "GSTIN",
+    "ABHA",
+    "ISSUED_ID",
+}
+
+
+def _cases(copy, found) -> list[dict]:
+    """What should be there instead, one text for each situation that was found: {label, fix, places}. Empty when the check
+    has one situation only. A situation is a type of data (card), a group of types (secret, number, field), any data about a
+    person (person) or a whole record (whole)."""
+    texts, at = copy.get("cases") or {}, {}
+    for e in found if texts else ():
+        told = e.get("snippet") or ""
+        kinds = set(e.get("whole") or ())
+        for c in e.get("categories") or ():
+            group = "secret" if c == "CREDENTIAL" else "number" if c in NUMBERS else "field"
+            kinds.add(next((k for k in (c.lower(), group, "person") if k in texts), group))
+        if not kinds and "whole record" in told:  # a report from before this version
+            kinds = {"whole"}
+        if " a password" in told or (not kinds and "secret" in texts):  # a hash with no type beside it is of a password
+            kinds.add("secret")
+        for k in kinds:
+            at.setdefault(k, []).append(_place(e) or f"{e.get('file')}:{e.get('line')}")
+    return [{**texts[k], "places": list(dict.fromkeys(at[k]))} for k in texts if k in at]
+
+
+def _question(copy, found: bool) -> dict:
+    """The one question for a person, and what a yes means: {text, fine}. found: every part is in the code, and only a
+    person can say that it works."""
+    if found:
+        return {"text": copy.get("confirm") or "Does this control work?", "fine": True}
+    yes, text = copy.get("ask") or ("problem", "Is this a real gap?")
+    return {"text": text, "fine": yes == "fine"}
+
+
+def question(rule_id: str, found=()) -> dict:
+    """The question for one place: {text, fine}."""
+    return _question(words()["rules"].get(rule_id) or {}, any((e or {}).get("found") for e in found))
+
+
+def situations(rule_id: str, found) -> list[dict]:
+    """What should be there instead at one place, for each situation that was found there."""
+    return _cases(words()["rules"].get(rule_id) or {}, found)
 
 
 def _picture(shows, pages, pictures):
@@ -139,8 +195,40 @@ def _evidence(report, item, instances, pictures, copy, rows, columns, files):
             else list(dict.fromkeys(e["how_much"] for e in found if e.get("how_much")))[:3],
         }
     if section == "code":
-        return {"kind": "code", "places": found[:5], "more": max(0, len(found) - 5), "facts": []}
+        return {
+            "kind": "code",
+            "places": shown(report, sorted(found, key=_in_file))[:5],
+            "more": max(0, len(found) - 5),
+            "facts": [],
+        }
     return {"kind": "text", "facts": list(item.get("evidence") or [])[:6]}
+
+
+def _in_file(e):
+    return e.get("file") or "", e.get("line") or 0
+
+
+def shown(report, found):
+    """Places in the code as a person reads them: the type by its name, and the line itself when the scan kept it. Texts
+    and values in that line were hidden by the scan (scanners/excerpt.py)."""
+    from . import datatypes
+
+    own = (report.get("meta") or {}).get("own_types") or {}
+    labels = {k: v["label"] for k, v in datatypes.categories().items()} | own
+    out = []
+    for e in found:
+        said = (e.get("snippet") or "").replace(" (syntax tree)", "")
+        for c in e.get("categories") or ():
+            said = re.sub(rf"\b{re.escape(c)}\b", lambda _, c=c: labels.get(c) or c, said)
+        said = re.sub(r"^Logging call passes (.+)$", lambda m: f"{m[1][:1].upper()}{m[1][1:]} written to a log", said)
+        said = (
+            re.sub(r"\((\w+)\)$", r'(the name says "\1")', said)
+            if e.get("call") and "used as a log (" in said
+            else said
+        )
+        line = next((x["text"].strip() for x in e.get("code") or () if x["n"] == e.get("line")), "")
+        out.append({**e, "said": said, "line_text": line})
+    return out
 
 
 def _place(e):
@@ -296,6 +384,10 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
                 }
         lead = [x for x in instances if x["reason"] == reason] or instances
         kind = i["section"] if i["section"] in KIND else "register"
+        evidence = _evidence(report, i, lead, pictures or {}, copy, rows, columns, files)
+        by_hand = "files" if of_files and kind == "database" else kind
+        if kind == "code" and not any(e.get("line") for e in evidence["places"]):
+            by_hand = "missing"
         items.append(
             {
                 "n": len(items) + 1,
@@ -311,11 +403,20 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
                 "say": copy.get("say") or i["issue"],
                 "why": copy.get("why") or i["reason"],
                 "fix": copy.get("fix") or i["remediation"],
+                "cases": _cases(
+                    copy,
+                    sorted(
+                        (f["evidence"] for f in report.get("findings") or [] if f.get("rule_id") == rid), key=_in_file
+                    ),
+                ),
+                "old": copy.get("old") or "",
+                "advice": copy.get("advice") or "",
+                "ask": _question(copy, bool(i.get("found"))),
                 "wording": copy.get("wording") or "",
-                "steps": copy.get("steps") or copy_all["steps"]["files" if of_files and kind == "database" else kind],
+                "steps": copy.get("steps") or copy_all["steps"][by_hand],
                 "law": law(rid, i["ref"]),
                 "area": labels.get(criteria.criterion_of(rid), ""),
-                "evidence": _evidence(report, i, lead, pictures or {}, copy, rows, columns, files),
+                "evidence": evidence,
                 "limits": list(dict.fromkeys(x["limitation"] for x in lead if x.get("limitation")))[:2],
             }
         )

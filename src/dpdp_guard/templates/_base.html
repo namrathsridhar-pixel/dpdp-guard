@@ -9,8 +9,9 @@
 <aside class="side" id="side" aria-label="Main navigation">
 <a class="brand side-brand" href="/"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--brand)" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/><path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>DPDP <b>Guard</b></span></a>
 {% if user %}<nav class="side-nav">
+{% if guided is defined and guided() %}<div class="gd-nav"><a href="/" data-nav="/">{{ ico('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>') }}Scan</a><a href="/fix" data-nav="/fix">{{ ico('<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.8 2.8 0 0 1-4-4z"/>') }}Fix</a>{% if can and can('register.view') %}<a href="/prove" data-nav="/prove">{{ ico('<path d="M12 3 4 6v6c0 4.5 3.2 8.2 8 9 4.8-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>') }}Prove</a>{% endif %}</div><details class="gd-more"><summary>Everything else</summary><a href="/scan-new" data-nav="/scan-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}All scans</a>{% endif %}
 <div class="side-h">Scan</div>
-<a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Scans</a>
+{% if not (guided is defined and guided()) %}<a href="/" data-nav="/">{{ ico('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') }}Scans</a>{% endif %}
 <a href="/history" data-nav="/history">{{ ico('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>') }}History</a>
 {% if show.products and (not can or can('source.view') or can('scan.run')) %}<a href="/products" data-nav="/products">{{ ico('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>') }}Products</a>{% endif %}
 {% if can and can('scan.run') or (user and user.grants) or (can and can('source.view')) %}<a href="/sources" data-nav="/sources">{{ ico('<ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/>') }}Data sources</a>{% endif %}
@@ -27,7 +28,9 @@
 {% if can and (can('audit.view') or (show.users and can('users.manage'))) %}<div class="side-h">Admin</div>{% endif %}
 {% if show.users and can and can('users.manage') %}<a href="/admin/users" data-nav="/admin/users">{{ ico('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>') }}Users and access</a>{% endif %}
 {% if can and can('audit.view') %}<a href="/audit" data-nav="/audit">{{ ico('<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>') }}Audit log</a>{% endif %}
+{% if guided is defined and guided() %}</details>{% endif %}
 </nav>
+{% if guided is defined %}<a class="gd-switch" href="/view/{{ 'classic' if guided() else 'guided' }}">{{ 'Back to the classic view' if guided() else 'Try the new view' }}</a>{% endif %}
 {% set rname = (role_names or {}).get(user.roles[0], (user.roles[0] or '')|replace('_',' ')|title) if user.roles else 'No role' %}
 <div class="side-user">
 <span class="avatar" aria-hidden="true">{{ (user.name or '?')[:1]|upper }}</span>
@@ -43,7 +46,7 @@
 <a class="brand mobile-brand" href="/"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--brand)" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/></svg><span>DPDP <b>Guard</b></span></a>{% else %}
 <span class="brand"><span>DPDP <b>Guard</b></span></span>{% endif %}
 {% block crumbs %}{% endblock %}
-{% if not printable %}<nav class="topnav">{% block nav %}{% if can and can('source.manage') %}<a href="/#scan" class="btn btn-sm btn-primary">{{ ico('<path d="M12 5v14M5 12h14"/>') }}New scan</a>{% endif %}{% endblock %}</nav>{% endif %}
+{% if not printable %}<nav class="topnav">{% block nav %}{% if can and can('source.manage') %}<a href="{{ '/scan-new' if guided is defined and guided() else '/#scan' }}" class="btn btn-sm btn-primary">{{ ico('<path d="M12 5v14M5 12h14"/>') }}New scan</a>{% endif %}{% endblock %}</nav>{% endif %}
 </div></header>
 
 <main id="main" class="{% block mainclass %}container{% endblock %}">{% block content %}{% endblock %}</main>
@@ -53,7 +56,7 @@
 (() => {
   const p = location.pathname, links = [...document.querySelectorAll('.side-nav a')];
   const hit = links.filter(a => a.dataset.nav === '/' ? (p === '/' || p.startsWith('/scan')) : p.startsWith(a.dataset.nav)).pop();
-  if (hit) hit.setAttribute('aria-current', 'page');
+  if (hit) { hit.setAttribute('aria-current', 'page'); const more = hit.closest('details'); if (more) more.open = true; }
   const side = document.getElementById('side'), scrim = document.getElementById('scrim'), btn = document.getElementById('menubtn');
   const set = on => { document.body.classList.toggle('side-open', on); scrim.hidden = !on; btn.setAttribute('aria-expanded', on); };
   btn?.addEventListener('click', () => set(!document.body.classList.contains('side-open')));

@@ -11,14 +11,20 @@
 #   maybe    the words when the scan is not sure (needs review), where `gap` states a clear failure
 #   by       other words for one reason code of the check; the first one listed that was seen leads
 #   duty     the duty whose words to quote, when a check has several
+#   ask      the one question for a person when the scan cannot decide, answered by looking at one place: what "yes" means
+#            (problem or fine), and the question
+#   confirm  the question when all parts were found in the code and only a person can say that they work; yes means fine
+#   cases    what should be there instead, for each situation of its own (findings.CASES says when): label and fix
+#   advice   where our advice goes further than the words of the law, said in one sentence
 # Rules: no codes, no score, no penalty amounts, never "compliant". Say "the scan did not find", not "there is no", when
 # the check rests on wording. The law itself is quoted from rulepack/obligations.yaml, never written here.
 
 steps:                       # used when a check has none of its own
   website: [Open the page named above in a private window, Look for what the finding describes, Ask the page's owner if you are not sure]
-  code: [Open the file and line named above, Check what the code really does with the value, Rescan after the change]
-  database: [Ask the table's owner what the column holds, Look at a few rows with a read-only account, Rescan after the change]
-  files: [Open the file and look at a few rows with someone who knows it, Ask who still needs this file and who else has a copy, Scan again after the change]
+  code: [Open the file and line named above, Check what the code really does with the value]
+  missing: [Ask the team where this is done if not in this code, Try it once in a test system with made-up data]  # nothing in the code does it
+  database: [Ask the table's owner what the column holds, Look at a few rows with a read-only account]
+  files: [Open the file and look at a few rows with someone who knows it, Ask who still needs this file and who else has a copy]
   register: [Open the data register, Compare it with what the scan found, Save the missing entry]
 
 scope:                       # the start screen: one question per area of checks a person can switch off (scope.py)
@@ -73,6 +79,7 @@ rules:
     say: The site asks people for personal data, but the scan found no privacy notice on the pages it visited.
     why: People must be told what you collect and why, before or when you ask for it.
     fix: Publish a privacy notice and link it from every page and every form.
+    ask: [fine, "Can people reach a privacy notice from the pages and forms of this site?"]
     steps: [Open the home page in a private window, "Look for a “Privacy” link at the top and bottom of the page", Open a form and look for the same link beside it]
     shows: [form, home]
   WEB-NOT-002:
@@ -83,6 +90,7 @@ rules:
     say: The scan could not match the personal data you collect to a purpose in the notice.
     why: People can only agree to something they can see. A notice should list the data item by item, with the purpose.
     fix: List each item of personal data with the reason you need it.
+    ask: [fine, "Does the notice name every detail that the forms ask for, each with the reason?"]
     wording: "We collect your [name, email address and mobile number] to [contact you about your request]. We collect [next item] to [its purpose]."
     steps: [Open the privacy notice, Open each form on the site beside it, Check that every field on a form is named in the notice with a purpose]
     shows: [data, top]
@@ -107,6 +115,7 @@ rules:
     say: The scan did not find instructions for taking back consent.
     why: Taking back consent must be as easy as giving it. People need to know where to do it.
     fix: Say how to withdraw consent, with a link or an address next to the sentence.
+    ask: [fine, "Does the text tell the reader how to withdraw consent, with a place, a button, a link or a contact?"]
     wording: "You can withdraw your consent at any time at [link to your privacy settings] or by writing to [your privacy email]."
     steps: [Open the privacy notice, "Search for “withdraw”", Check that the same sentence or the next one gives a link or an address]
     shows: [withdraw, rights, top]
@@ -114,6 +123,16 @@ rules:
       statement_without_route:
         gap: People can withdraw consent, but the notice does not say how
         say: The notice says consent can be withdrawn. It gives no link, address or form next to that sentence.
+      harder_than_consent:
+        gap: Taking back consent is harder than giving it
+        say: "People give consent with a click. To take it back, the notice asks for a visit or a letter."
+        fix: Let people take back consent the way they gave it, for example with a link or a button.
+        ask: [fine, "Can people take back consent as easily as they gave it?"]
+      denied_or_unavailable:
+        gap: The notice limits the way to withdraw consent
+        say: The notice speaks of taking back consent, but it refuses it, limits it or says that it comes later.
+        fix: "Remove the limit, and say how people can take back consent today."
+        ask: [problem, "Does the notice refuse, limit or put off taking back consent?"]
   WEB-NOT-004:
     pick: "The notice explains access, correction and deletion"
     good: "The notice has words on access, correction and deletion"
@@ -122,6 +141,7 @@ rules:
     say: The scan did not find how a person can see, correct or delete their data.
     why: People can use these rights only if the notice names them and says how to ask.
     fix: Name each right and say how to use it.
+    ask: [fine, "Does the notice tell people how to see, correct and delete their data?"]
     wording: "You can ask to see, correct or delete your personal data. Write to [your privacy email]. We will reply within [your time limit]."
     steps: [Open the privacy notice, "Search for “rights”, “access”, “correct” and “delete”", Check that each one says how to make the request]
     shows: [rights, top]
@@ -133,6 +153,7 @@ rules:
     say: The scan did not find how a person can complain to the Data Protection Board of India.
     why: People need somewhere to go if you do not resolve their problem.
     fix: Add how to complain to the Board, below your own contact details.
+    ask: [fine, "Does the notice say how to complain to the Data Protection Board, with a link or an address?"]
     wording: "If we do not resolve your concern, you may complain to the Data Protection Board of India: [the Board's official link]."
     steps: [Open the privacy notice, "Search for “Board” and “complain”", Check that a working link or address follows]
     shows: [contact, rights, top]
@@ -148,8 +169,18 @@ rules:
     say: The page does not declare a language the scan recognises, and its text was too short to tell.
     why: People must be able to read the notice in English or a language listed in the Eighth Schedule.
     fix: Set the page language, and offer the notice in English or an Eighth Schedule language.
+    ask: [fine, "Is the notice written in English or in a language of the Eighth Schedule?"]
     steps: [Open the privacy notice, Check which language it is written in, Look for a language choice at the top or bottom]
     shows: [top]
+    by:
+      no_real_notice:
+        gap: The text found is not a privacy notice yet
+        say: "The text does not say which data is used and why. So there is no notice whose language can be judged."
+        fix: Publish the notice first. Then offer it in English or an Eighth Schedule language.
+        ask: [fine, "Is there a real privacy notice, in English or in a language of the Eighth Schedule?"]
+      language_unsupported:
+        say: "The page names a language, but the text does not read like it."
+        fix: Set the language of the page to the language that the notice is really written in.
   WEB-NOT-013:
     pick: "Every form links to the notice"
     good: "Each form page we opened has a privacy link or text"
@@ -158,6 +189,7 @@ rules:
     say: The scan found a page with a form, but no link to the privacy notice and no short notice beside the form.
     why: The notice must come with the request for data, not only somewhere else on the site.
     fix: Put a link to the notice next to the form, with one line on what the data is for.
+    ask: [fine, "Is there a link to the privacy notice, or a short notice, next to this form?"]
     wording: "We use these details only to [purpose]. Read our privacy notice: [link]."
     steps: [Open the form page, Look for a privacy link next to the form and at the bottom of the page]
     shows: [form]
@@ -169,6 +201,7 @@ rules:
     say: The scan did not find who answers questions about personal data, with a way to reach them.
     why: A person with a question or a problem needs a named place to write to.
     fix: Publish the name or role of the contact, with an email address or phone number.
+    ask: [fine, "Does the notice name who answers privacy questions, with an address or a phone number?"]
     wording: "Questions about your personal data: [name or role], [your privacy email]."
     steps: [Open the privacy notice, "Search for “contact”, “officer” and “@”", Check that the address is for privacy questions]
     shows: [contact, top]
@@ -181,6 +214,7 @@ rules:
     say: The scan did not find how a person can raise a grievance, or when they will get an answer.
     why: People have a right to an easy way to raise a grievance, and to an answer within 90 days at most.
     fix: Name the route and the time limit you can keep.
+    ask: [fine, "Does the notice say how to raise a grievance, and by when people get an answer?"]
     wording: "To raise a grievance about your personal data, write to [your grievance email]. We will respond within [your time limit, up to 90 days]."
     steps: [Open the privacy notice, "Search for “grievance”", Check that a contact and a response time are given]
     shows: [contact, rights, top]
@@ -193,6 +227,7 @@ rules:
     say: The scan did not find that a person can nominate someone to use their rights if they die or can no longer act.
     why: People can only use a right they know about. This one is specific to India, so notices written for other laws often miss it.
     fix: Add a sentence to the section on people's rights.
+    ask: [fine, "Does the notice say how a person can nominate somebody?"]
     wording: "You may nominate another person to exercise your rights if you die or become unable to act. To do this, write to [your privacy email]."
     steps: [Open the privacy notice, "Search for “nominat”", No match means the gap is real]
     shows: [rights, top]
@@ -200,6 +235,7 @@ rules:
       statement_without_route:
         gap: The right to nominate is named, but not how to use it
         say: The notice mentions nominating another person. It does not say how to do it.
+        fix: "Say next to the sentence how a person nominates somebody: a link, a form or an address."
   # ------------------------------------------------------------------ website: cookies and consent
   WEB-CON-001:
     pick: "Nothing optional loads before a choice"
@@ -212,6 +248,7 @@ rules:
     say: Analytics or advertising services were contacted before the visitor touched the cookie banner.
     why: By then the visitor's data has already gone to another company, whatever they choose next.
     fix: Hold back analytics and advertising until the visitor agrees.
+    ask: [problem, "Does one of these services do more than the site strictly needs, such as measuring visits or advertising?"]
     steps: [Open the site in a private window, "Open the browser's developer tools (F12) and choose Network", Reload without touching the banner and look for the services named above]
     shows: [banner, home]
     by:
@@ -230,8 +267,20 @@ rules:
     say: Optional services load on the site, but the scan found no banner that asks first.
     why: Without a question there is no choice, and without a choice there is no consent.
     fix: Add a banner with an equal choice to accept or refuse.
+    ask: [fine, "Does the site ask people before it loads something it does not strictly need?"]
     steps: [Open the site in a private window, Look for a cookie message, Check that it offers a way to refuse]
     shows: [home]
+    by:
+      no_controls:
+        gap: Check whether the cookie message offers a choice
+        say: The site shows a message about cookies. The scan did not recognise a button in it.
+        fix: "Put two buttons into the message, to accept and to refuse, equally easy to see."
+        ask: [fine, "Does the cookie message have a button to refuse?"]
+      consent_tool_without_banner:
+        gap: "A tool that asks for consent is there, but its banner was not seen"
+        say: The site loads a tool that asks for consent. The scan never saw the question.
+        fix: "Open the settings of the tool and let it ask visitors from India too, before anything optional loads."
+        ask: [fine, "Do visitors from India see the question of this tool on their first visit?"]
   WEB-CON-003:
     pick: "No consent box is ticked in advance"
     maybe:
@@ -243,6 +292,7 @@ rules:
     say: A form has a consent box that is ticked before the person touches it.
     why: Consent needs a clear action by the person. A box ticked for them is not one.
     fix: Leave every consent box empty until the person ticks it.
+    ask: [problem, "Is a box that gives consent already ticked when the form opens?"]
     steps: [Open the form in a private window, Look at each tick box before touching anything]
     shows: [form]
   WEB-CON-004:
@@ -256,27 +306,40 @@ rules:
     say: After the visitor refused, optional services were still contacted.
     why: A refusal that changes nothing is worse than no question at all.
     fix: Connect the refusal to every analytics and advertising tag, and test it after a reload.
+    ask: [problem, "After you refuse, does something still load that the site does not strictly need?"]
     steps: [Open the site in a private window and refuse cookies, "Open the developer tools (F12), choose Network and reload", Look for the services named above]
     shows: [banner, home]
     by:
       reject_unconfirmed:
         gap: The scan could not confirm that refusing works
         say: The visitor's refusal was clicked, but the site gave no clear sign that it took effect.
+        fix: "Let the site keep the refusal, and test after a reload that nothing optional loads."
+        ask: [fine, "After you refuse and reload, is your refusal kept and does nothing optional load?"]
       unclassified_after_reject:
         gap: Some services still load after people refuse
         say: After the refusal, the scan still saw requests and could not tell what all of them are for.
+        fix: "Check what each one is for. Hold back everything that is not strictly necessary."
+        ask: [problem, "Does one of these services do more than the site strictly needs, such as measuring visits or advertising?"]
       optional_after_withdrawal:
         gap: Trackers still load after people withdraw consent
         say: After the visitor took back their cookie consent, optional services were still contacted.
+        fix: "Connect the withdrawal to every analytics and advertising tag, and test it after a reload."
+        ask: [problem, "After you take back your consent, does something optional still load?"]
       optional_on_revisit:
         gap: Trackers load when people come back after refusing
         say: The visitor refused and returned later. Optional services were contacted again.
+        fix: "Read the saved refusal first on every visit, before any optional tag is loaded."
+        ask: [problem, "When you come back after refusing, does something optional load?"]
       choice_not_remembered:
         gap: The site may not remember a refusal
         say: The cookie banner came back when the visitor returned after refusing.
+        fix: "Save the refusal as long as you save an agreement, and do not ask again on every visit."
+        ask: [problem, "Does the banner come back when you open the site again after refusing?"]
       withdraw_control_missing:
         gap: No visible way to change a cookie choice later
         say: The scan did not find a control for changing or withdrawing a cookie choice.
+        fix: "Keep a “Cookie settings” link on every page that opens the choices again."
+        ask: [fine, "Is there a link or a button on the site to change the cookie choice later?"]
   WEB-CON-005:
     pick: "The banner lets people refuse"
     maybe:
@@ -288,6 +351,7 @@ rules:
     say: The scan did not find a button that refuses optional cookies.
     why: If accepting is the only easy button, the choice is not free.
     fix: Add “Reject all” or “Necessary only”, as easy to see as “Accept”.
+    ask: [fine, "Can a visitor refuse the cookies with one of the buttons or links on the banner?"]
     steps: [Open the site in a private window, Read every button on the cookie banner, Count the clicks to refuse and the clicks to accept]
     shows: [banner, home]
     by:
@@ -295,6 +359,7 @@ rules:
         gap: The scan could not confirm that refusing works
         say: The cookie banner offers a way to refuse, but it was still showing after the scan used it.
         fix: Refuse once by hand and check that the banner closes and stays closed after a reload.
+        ask: [fine, "After you refuse, does the banner close and stay closed after a reload?"]
   WEB-CON-006:
     pick: "Optional purposes start switched off"
     maybe:
@@ -306,6 +371,7 @@ rules:
     say: In the cookie preferences, a purpose that is not necessary was already on.
     why: Consent needs a clear action by the person. A switch turned on for them is not one.
     fix: Start every optional purpose switched off.
+    ask: [problem, "Is a purpose that is not strictly needed already switched on when the preferences open?"]
     steps: [Open the site in a private window, Open the cookie preferences, Look at each switch before touching anything]
     shows: [banner, home]
   WEB-CON-007:
@@ -316,8 +382,15 @@ rules:
     say: After accepting cookies, the scan did not find a quick way to change that choice.
     why: Taking back consent must be as easy as giving it.
     fix: Keep a “Cookie settings” link on every page that opens the choices again.
+    ask: [fine, "Can people take back their cookie choice about as easily as they gave it?"]
     steps: [Accept cookies in a private window, Look for a cookie or privacy settings link on any page, Count the clicks to refuse]
     shows: [banner, home]
+    by:
+      withdraw_effect_unverified:
+        gap: Check that taking back consent really works
+        say: "The scan could take back the cookie choice, but could not confirm that tracking stopped."
+        fix: "Connect the withdrawal to every analytics and advertising tag, and test it after a reload."
+        ask: [fine, "After you take back your choice and reload, does the tracking stop?"]
   WEB-CON-008:
     pick: "Visits to pages with forms are not recorded"
     good: No session recording was seen on pages with forms
@@ -326,17 +399,25 @@ rules:
     say: A session-recording service was seen on a site that asks for personal data. It can capture what people type.
     why: People do not expect their typing to be watched before they press Send.
     fix: Remove it from pages with forms, or load it only after consent with every field hidden.
+    ask: [problem, "Can this service record what people type into a form?"]
     steps: [Ask who added the service named above, Check in its settings whether form fields are hidden, Check that it waits for consent]
     shows: [form, home]
+    by:
+      recorder_unknown:
+        gap: The scan could not tell whether visits are recorded
+        say: "A request could not be identified or was blocked. It may belong to a service that records visits."
+        fix: "Find out which service it is. If it records visits, remove it from pages with forms, or load it only after consent with every field hidden."
+        ask: [problem, "Does one of these requests belong to a service that records what people do on the page?"]
   WEB-CON-009:
     pick: "Using the site is not taken as consent"
     good: No sentence that takes a visit as consent was found on the pages of this site
     check: Whether using the site is taken as consent
     gap: The site seems to take a visit as consent
-    say: A sentence on this site says that people agree to the use of their data just by using it.
-    why: Consent must be a clear action of its own, such as ticking a box. A visit is not one.
+    say: A sentence on this site takes something people do anyway as their consent, for example using the site, scrolling, staying or closing the banner.
+    why: Consent must be a clear action of its own, such as ticking a box. Visiting or scrolling is not one.
     fix: Remove the sentence, and ask for consent with an unticked box for one stated purpose.
-    steps: [Open the page named above and search for "by using" or "by visiting", Read what people would agree to, Ask your lawyer if you are not sure]
+    ask: [problem, "Does this text treat using the site, scrolling or staying on it as consent to tracking or advertising?"]
+    steps: ['Open the page named above and search for "by using", "by continuing" or "scrolling"', Read what people would agree to, Ask your lawyer if you are not sure]
     shows: [home]
   CODE-SEC-008:
     pick: "People can open only their own records"
@@ -346,6 +427,7 @@ rules:
     say: "A web address takes a record's number and opens it. We saw no check that the record belongs to the person who asks."
     why: "Changing one number in the address could show another person's data."
     fix: "Check that the record belongs to the signed-in person, or that they have the right to see it."
+    ask: [fine, "Before the record is returned, does the code check that it belongs to the signed-in person, or that this person has permission for it? Being signed in is not enough."]
     steps: ["Sign in as one test person and open one of their records", "Change the number in the address to a record of another test person", "It must be refused"]
   CODE-SEC-009:
     pick: "Exports of personal data are logged"
@@ -355,6 +437,7 @@ rules:
     say: "This code exports, prints or downloads personal data. We saw no log of who did it."
     why: "If the file leaks, nobody can tell who took it out, or when."
     fix: "Log each export: who, when, which kind of data and how many people."
+    ask: [fine, "Does this code record who exported or opened the data?"]
     steps: ["Make an export with a test account", "Look for it in your access log"]
   CODE-CON-003:
     pick: "Consent is saved before a message goes out"
@@ -364,6 +447,7 @@ rules:
     say: "In this function the message is sent first, and the consent is saved after it."
     why: "If saving fails, you have used a person's data and cannot prove that they agreed."
     fix: "Save the consent first. Send the message only after it was saved."
+    ask: [problem, "Can this message go out before the consent that it needs is saved?"]
     steps: ["Open the function named above", "Check the order: consent first, then the message"]
   CODE-SEC-010:
     pick: "Messages carry no private details"
@@ -372,7 +456,11 @@ rules:
     gap: "A message carries a private detail"
     say: "This SMS, e-mail, WhatsApp or push template puts an ID number, an account, a health detail or a similar field into the message."
     why: "Messages pass through other companies and can be read on a locked phone."
-    fix: "Send the last four digits only, or a link that asks people to sign in."
+    fix: "Leave the detail out of the message, or send a link that asks people to sign in."
+    ask: [problem, "Does the message contain more personal detail than needed, such as a full account number or a balance? The last four digits alone are fine."]
+    cases:
+      number: {label: "Account, card and ID numbers", fix: "Write at most the last 4 digits."}
+      person: {label: "Health, money and other private details", fix: "Leave the detail out. If the person needs it, send a link that asks them to sign in."}
     steps: ["Open the template named above", "Ask whether the person needs this detail in the message", "Send a test message to yourself and read it on the locked screen"]
   CODE-SEC-011:
     pick: "Queues and streams are encrypted"
@@ -382,6 +470,7 @@ rules:
     say: "Your cloud files set up a queue, topic or stream without encryption."
     why: "Messages with personal data may wait there in readable form."
     fix: "Turn encryption on in the cloud file. It is one setting."
+    ask: [problem, "Can personal data pass through this queue or stream?"]
     steps: ["Open the cloud file named above", "Check in your cloud console whether encryption is on"]
   CODE-XB-001:
     pick: "Data is kept in India, or you know where else"
@@ -391,6 +480,7 @@ rules:
     say: "A cloud file sets a region or a storage location outside India."
     why: "The law allows it for most countries, but you must know it, and some other laws ask for storage in India."
     fix: "Check whether personal data is kept there, and write the country in your data register."
+    ask: [problem, "Is personal data kept in this region?"]
     steps: ["Open the cloud file named above", "Ask the cloud team which data is kept in this region"]
   CODE-TP-003:
     pick: "Error reports from the browser carry no personal data"
@@ -400,6 +490,7 @@ rules:
     say: "The settings of this tool let names, inputs or screens go to the company that runs it."
     why: "A replay can show everything a person typed or saw."
     fix: "Turn on masking of text and inputs, and switch off user details."
+    ask: [problem, "Can you read a name, an input or a screen of a person in one report or replay of this tool?"]
     steps: ["Open the settings named above", "Look at one report or replay in the tool: can you read a name?"]
   CODE-INV-002:
     pick: "Data that needs extra care is really needed"
@@ -409,6 +500,7 @@ rules:
     say: "Fields for caste, religion, income, pregnancy or mental health are used in this code."
     why: "A leak of such data can hurt a person badly."
     fix: "Ask whether you need each field. If yes, say why in your notice and limit who can read it."
+    ask: [problem, "Does this code hold data about people that the stated purpose does not need?"]
     steps: ["Look at the fields named above", "Ask the product owner what each one is for"]
   DB-SEC-005:
     pick: "Message templates carry no private details"
@@ -417,7 +509,12 @@ rules:
     gap: "A message template carries a private detail"
     say: "A template for an SMS, e-mail, WhatsApp or push message puts an ID number, an account, a health detail or a similar field into the message."
     why: "Messages pass through other companies and can be read on a locked phone."
-    fix: "Send the last four digits only, or a link that asks people to sign in."
+    fix: "Leave the detail out of the message, or send a link that asks people to sign in."
+    ask: [problem, "Does the message contain more personal detail than needed, such as a full account number or a balance? The last four digits alone are fine."]
+    cases:
+      number: {label: "Account, card and ID numbers", fix: "Write at most the last 4 digits."}
+      person: {label: "Health, money and other private details", fix: "Leave the detail out. If the person needs it, send a link that asks them to sign in."}
+    old: Change the template in the tool that manages it, so that an update does not bring the old text back.
     steps:
       - "Open the template and find the placeholder named in the finding."
       - "Leave it out, or show the last four digits only."
@@ -431,6 +528,7 @@ rules:
     say: "A table about people has columns for caste, religion, income, pregnancy or mental health."
     why: "A leak of such data can hurt a person badly."
     fix: "Ask whether you need each column. If yes, say why in your notice and limit who can read it."
+    ask: [problem, "Does this table hold data about people that the stated purpose does not need?"]
     steps: ["Look at the columns named above", "Ask the owner of the data what each one is for"]
   WEB-INV-002:
     pick: "Forms ask only for what they need"
@@ -440,6 +538,7 @@ rules:
     say: "This form asks for caste, religion, income, pregnancy or mental health."
     why: "People should know why you ask, and may not want to say."
     fix: "Ask only if you need it. Say why next to the field."
+    ask: [problem, "Does the form require a field that the purpose of the form does not need?"]
     steps: ["Open the form named above", "Read what people are told next to the field"]
   WEB-CHD-001:
     pick: "A form that asks for the age needs an answer"
@@ -449,6 +548,7 @@ rules:
     say: "This form asks for age or date of birth, but it can be left empty."
     why: "If a child skips it, their data is used without a parent's yes."
     fix: "If children may use your service, make the answer required."
+    ask: [problem, "Does this form collect data about children without asking a parent?"]
     steps: ["Open the form named above", "Leave the age empty and look whether it can be sent. Do not send it on a live site"]
   WEB-GRV-002:
     pick: "Privacy questions have a contact of their own"
@@ -458,6 +558,7 @@ rules:
     say: "The privacy notice sends people to a general address, such as the one for support."
     why: "A request can get lost there, while the time to answer runs."
     fix: "Use an address of its own for privacy questions, and say who reads it."
+    ask: [fine, "Do privacy questions sent to this address reach a person who answers them in time?"]
     steps: ["Read the contact in the privacy notice", "Ask who reads that inbox, and how fast"]
   WEB-NOT-015:
     pick: "The notice can be read without scripts"
@@ -467,6 +568,7 @@ rules:
     say: "We opened the notice with scripts switched off, and hardly any text was there."
     why: "Some people and some reading aids will see an empty page."
     fix: "Put the text into the page itself, not only into a script."
+    ask: [problem, "Is the notice empty when JavaScript is switched off in the browser?"]
     steps: ["Switch JavaScript off in your browser", "Open the privacy notice"]
   WEB-SEC-003:
     pick: "Error reports on the site carry no personal data"
@@ -476,6 +578,7 @@ rules:
     say: "The settings on the live page let names, inputs or screens go to the company that runs this tool."
     why: "A replay can show everything a person typed or saw."
     fix: "Turn on masking of text and inputs, and switch off user details."
+    ask: [problem, "Can you read a name, an input or a screen of a person in one report or replay of this tool?"]
     steps: ["Look at one report or replay in the tool: can you read a name?"]
   WEB-CON-010:
     pick: "No term takes away a right"
@@ -485,6 +588,7 @@ rules:
     say: A sentence on this site seems to make people give up a right, such as complaining or taking back consent.
     why: The law gives such a term no effect, and people may believe it and never use their right.
     fix: Remove the term.
+    ask: [problem, "Does this term take away a right that people have over their own data, such as to complain, correct or erase?"]
     steps: [Open the page named above and search for "waive" or "agree not to", Read which right it means, Ask your lawyer if you are not sure]
     shows: [home]
   WEB-SEC-001:
@@ -497,40 +601,67 @@ rules:
     gap: A page or form does not use a secure connection
     say: Data sent from this page can be read on the way, because it does not use HTTPS.
     why: Anyone on the same network could read or change what a person sends.
-    fix: Serve every page over HTTPS, and send every form to an HTTPS address.
+    fix: "Serve every page over HTTPS, and let every form send to an address that starts with https://."
+    ask: [problem, "Does this form send its data to an address that does not start with https://?"]
     steps: [Open the page, "Look at the address: it must start with https://", Check the form's destination with your developer]
     shows: [form, home]
+    by:
+      landing_http:
+        gap: The start page does not use a secure connection
+        say: "The start page opens without HTTPS. What people send or read there can be seen on the way."
+      form_action_http:
+        gap: A form sends personal data over a connection that is not secure
+        say: "This form is set up to send its data to an address without HTTPS. Anyone on the way can read it."
+        fix: "Change the address that the form sends to. It must start with https://."
+      landing_http_no_data:
+        gap: The start page does not use a secure connection
+        say: "The start page opens without HTTPS. On the pages we read we saw no form for personal data and no cookie."
+        fix: "Serve every page over HTTPS, and lead every http:// address to the https:// one."
+        ask: [problem, "Does any page of this site ask for personal data, or show it?"]
   # ------------------------------------------------------------------ code
   CODE-SEC-001:
     pick: "No real ID, card or phone numbers are written in the code"
     maybe:
       gap: Check a number in the code that looks like an ID
       say: A number that looks like a real ID, card or phone number is in the source code. It may be made up.
+      fix: "If it belongs to a real person: take it out and clean the history of the code. If it is made up: use one that cannot be real, for example with a wrong check digit."
     good: "We found no number in a known ID, card or phone format in the files we read"
     check: Whether ID numbers are written in the code
     gap: "Numbers that look like real IDs are written in the code"
     say: A number that passes the checks for a real ID, card or phone number is saved in the source code.
     why: Everyone who can open the code can copy it, and it stays in the history after you delete it.
-    fix: Remove the number. If it belongs to a real person, clean the history too. Use made-up numbers for tests.
+    fix: "Take the number out, and use a made-up number in tests. If it belongs to a real person, clean the history of the code too."
+    ask: [problem, "Does this number belong to a real person?"]
   CODE-SEC-002:
     pick: "No names, phone numbers or other personal data go to logs"
     good: "We saw no known logging line that writes personal data"
     check: Whether personal data is written to logs
     gap: Personal data may be written to logs
-    say: The code sends a field that looks like personal data to a log.
+    say: The code writes something that looks like personal data, a password or a one-time code to a log.
     why: Logs are copied widely and kept for a long time, so one line can expose many people.
-    fix: Leave the field out of the log, or show only its last few characters.
+    steps: [Use the changed part once in a test system with made-up data, Open the log and search for that made-up data, "A password or a code must not be there at all; of a number, at most the last 4 digits"]
+    fix: Leave the field out. To find the case again, write the number of the request or of the record.
+    ask: [problem, "Does this log line write data about a person, a password or a one-time code?"]
+    advice: The Rules name masking as one example of a safeguard, and we recommend it here. They do not name logs.
+    cases:
+      secret: {label: "Passwords, tokens and one-time codes", fix: "Never write them to a log, also not in part. Write only that the sign-in worked or failed."}
+      number: {label: "Aadhaar, PAN, account and card numbers", fix: "Leave the number out. If someone needs it to find a case, write only the last 4 digits."}
+      whole: {label: "A whole form or record", fix: "Do not write all of it. Write only the number of the request, and the names of fields that were missing or wrong."}
+      field: {label: "Names, email addresses, phone numbers and other details", fix: "Leave them out. Write the internal number of the record, so that only people who may open the record can see whose it is."}
+    old: Clean the log files that already hold such data, and their copies and backups.
   CODE-SEC-003:
     pick: "No passwords or keys are in the code"
     maybe:
       gap: Check something that looks like a password or key
       say: The code contains text that looks like a password, token or key. It may be an example.
+      fix: "If it is real, or ever was: replace it first, then move it to a secret store and clean the history. If it is an example: write it so that nobody can take it for a real one, such as “your-key-here”."
     good: No passwords or keys were found in the code
     check: Whether passwords or keys are in the code
     gap: A password or key is saved in the code
     say: The code contains something that looks like a password, token or key.
     why: Whoever finds it may get straight into your systems and the personal data in them.
     fix: Cancel and replace the key first. Then move it to a secret store and clean the history.
+    ask: [problem, "Is this a real password or key, or was it ever one?"]
   CODE-SEC-004:
     pick: "Sensitive data is not scrambled with weak methods"
     good: No weak hashing was found near sensitive fields
@@ -538,7 +669,12 @@ rules:
     gap: A weak method is used to scramble sensitive data
     say: The code uses MD5 or SHA-1 near a sensitive field. Both can be broken quickly.
     why: If the data leaks, the original values can be guessed.
-    fix: Use bcrypt or Argon2 for passwords, and a keyed hash or tokens for ID numbers.
+    fix: "Do not use MD5 or SHA-1 for this. What to use instead depends on the data."
+    ask: [problem, "Is the weak method (MD5 or SHA-1) used here for a password or for data about a person?"]
+    advice: "The Act and the Rules do not name a method. These are our recommendations."
+    cases:
+      secret: {label: "Passwords", fix: "Use a slow method made for passwords, such as bcrypt or argon2. Set a new hash when the person signs in the next time."}
+      person: {label: "Aadhaar, PAN, mobile number and other data about a person", fix: "Use a token, or a hash with a secret key (HMAC) that is kept outside this database. An ordinary hash can be guessed by trying every number, also with a salt."}
   CODE-SEC-005:
     pick: "Sensitive data is masked or encrypted"
     good: "We found code that can mask or encrypt. Check that it covers every sensitive field"
@@ -546,7 +682,9 @@ rules:
     gap: No masking or encryption was found for sensitive data
     say: The code handles sensitive fields, but the scan found nothing that masks or encrypts them.
     why: Without protection, one leak exposes the full numbers.
-    fix: Encrypt or tokenise ID, bank and health data, and show only part of it on screen.
+    fix: "Encrypt ID, bank and health data, or replace it with tokens. On a screen, show at most the last 4 digits of a number."
+    ask: [fine, "Is this data encrypted or masked somewhere else, for example by the database or a shared library?"]
+    confirm: "Does this code encrypt or mask every sensitive field, and not only some of them?"
   CODE-SEC-006:
     pick: "Access to personal data is logged"
     good: "We found code that writes an access log. Check what it records"
@@ -555,6 +693,8 @@ rules:
     say: The scan found nothing in the code that records who opened which record.
     why: After a breach you must be able to say what was seen, and by whom.
     fix: Record who opened or changed a person's record, and when.
+    ask: [fine, "Does another part of your system record who opened or changed a person's record, and when?"]
+    confirm: "Does this code record who opened or changed which record, and when?"
   CODE-SEC-007:
     pick: "Logs are kept for at least one year"
     good: "We found a setting for how long logs are kept. Check that it is at least one year"
@@ -563,6 +703,8 @@ rules:
     say: The scan found no setting for how long logs are kept.
     why: Logs must be kept for one year so that a breach can be investigated.
     fix: Set log retention to at least one year, here or in your logging service.
+    ask: [fine, "Does your logging service or your server keep the logs for at least one year?"]
+    confirm: "Does this setting keep the logs for at least one year?"
   CODE-CON-001:
     pick: "Consent is recorded"
     good: "We found code that looks like a consent record. Check what it saves"
@@ -571,6 +713,8 @@ rules:
     say: The scan found no place in the code where a person's consent is saved.
     why: If anyone asks, you must be able to show who agreed, to what, and when.
     fix: Save the person, the purpose, the notice version and the time for each consent.
+    ask: [fine, "Is consent saved somewhere outside this code, for example in another project or service?"]
+    confirm: "Does this code save who agreed, to what, when, and which notice the person saw?"
   CODE-CON-002:
     pick: "Consent can be withdrawn"
     good: "We found code that looks like a way to take back consent. Check that it works"
@@ -579,6 +723,8 @@ rules:
     say: The scan found no route in the code for taking back consent.
     why: "Taking back consent must be about as easy as giving it. After that you and your vendors must stop within a reasonable time, unless a law requires or allows you to go on (s.6(4), s.6(6))."
     fix: Add a withdraw action, and make it stop the processing for that purpose.
+    ask: [fine, "Can people withdraw consent somewhere outside this code, so that the use of their data stops?"]
+    confirm: "After a person withdraws consent, do the messages to this person stop in this code?"
   CODE-RET-001:
     pick: "Old personal data is deleted"
     good: "We found code that deletes data. Check that it deletes personal data on time"
@@ -586,7 +732,9 @@ rules:
     gap: Nothing was found that deletes old personal data
     say: The scan found no job or rule that deletes personal data when it is no longer needed.
     why: Data kept for ever is data that can leak for ever.
-    fix: "Add a job that deletes data when its period ends. The period must respect the one-year minimum in Rule 8(3) and other laws."
+    fix: "Add a job that deletes data when its period ends. Set the period with Rule 8(3) in mind, which asks for at least one year, and with other laws that ask for longer."
+    ask: [fine, "Is old personal data deleted by something outside this code, for example a job in the database?"]
+    confirm: "Does this code delete personal data on its own when its period ends?"
   CODE-DPR-001:
     pick: "People can get a summary of their data"
     good: "We found code that looks like a way to get a summary. Check that it works"
@@ -595,6 +743,8 @@ rules:
     say: The scan found no route that gives a person a summary of their data.
     why: People who gave their data with consent have a right to a summary of it, and to know who received it (s.11).
     fix: Add a page or request route that returns the person's data and what it is used for.
+    ask: [fine, "Can people get a summary of their data in another way, such as through your support team?"]
+    confirm: "Does this code give people a summary of their data, and say who received it?"
   CODE-DPR-002:
     pick: "People can correct or delete their data"
     good: "We found code that looks like a way to correct or delete data. Check that it works"
@@ -602,7 +752,9 @@ rules:
     gap: No way for people to correct or delete their data was found
     say: The scan found no route for changing a profile or deleting an account.
     why: People have a right to have wrong data corrected and unneeded data erased.
-    fix: Add “edit my details” and “delete my account”, and make deletion reach every copy once the year of Rule 8(3) is over.
+    fix: "Add “edit my details” and “delete my account”. Deleting must reach every copy. What Rule 8(3) asks you to keep goes when its year is over."
+    ask: [fine, "Can people have their data corrected or erased in another way, such as through your support team?"]
+    confirm: "Does this code really erase the person's data or make it anonymous? Switching the account off or hiding it is not erasing."
   CODE-DPR-003:
     pick: "People can raise a grievance"
     good: "We found code that looks like a way to raise a grievance. Check that it works"
@@ -611,6 +763,8 @@ rules:
     say: The scan found no route for sending a grievance.
     why: People have a right to an easy way to raise a grievance.
     fix: Add a form or address that opens a tracked request, answered within 90 days.
+    ask: [fine, "Can people raise a grievance in another way, such as through a help desk?"]
+    confirm: "Does a grievance sent here reach a person who answers it within 90 days?"
   CODE-DPR-004:
     pick: "People can nominate someone"
     good: "We found code that looks like a way to nominate someone. Check that it works"
@@ -619,6 +773,8 @@ rules:
     say: The scan found no route for nominating someone to act if the person dies or cannot act.
     why: The Act gives every person this right.
     fix: Let people name a nominee in their account or by a request.
+    ask: [fine, "Can people nominate somebody in another way, such as with a form on paper?"]
+    confirm: "Does this code save whom a person nominated, so that the nominee can act later?"
   CODE-CHD-001:
     pick: "Children's data has an age or parent check"
     good: "We found code that looks like an age or parent check. Check that it works"
@@ -627,6 +783,8 @@ rules:
     say: The code has fields about children, but the scan found no age check or parental consent.
     why: "You need a parent's consent that can be checked (s.9(1)). Some health, school, childcare and transport uses are exempt under conditions (Rule 12)."
     fix: Check age first, and get a parent's verifiable consent before anything else happens.
+    ask: [fine, "Is the age or a parent's consent checked somewhere else, before a child's data is used?"]
+    confirm: "Does this check stop the use of a child's data until a parent has agreed?"
   CODE-CHD-002:
     pick: "No tracking sits beside children's data"
     good: No tracking was found beside children's data
@@ -635,6 +793,7 @@ rules:
     say: The same code has fields about children and an analytics or advertising library.
     why: "Tracking children and ads aimed at them are banned (s.9(3)), apart from the uses in Rule 12 and the Fourth Schedule."
     fix: Remove the library, or make sure it never loads for anyone under 18.
+    ask: [problem, "Can this tracking or advertising run while a child uses the service?"]
   CODE-TP-002:
     pick: "No personal data goes to outside services unnoticed"
     good: No personal data was seen going to outside services
@@ -643,6 +802,7 @@ rules:
     say: A field that looks like personal data reaches an outside company's service in the code.
     why: "You still answer for data that a vendor handles for you, and you need a valid contract with it (s.8(1), 8(2)). A person can ask you who received their data (s.11(1)(b))."
     fix: Send only what is needed, sign a contract with the company, and declare it in your data register.
+    ask: [problem, "Does this line send data about a person to another company?"]
   # ------------------------------------------------------------------ database
   DB-SEC-001:
     pick: "ID, card, bank, UPI and health numbers cannot be read"
@@ -654,7 +814,12 @@ rules:
     gap: Personal ID or payment numbers can be read in plain text
     say: The columns below hold numbers that anyone with access can read.
     why: One leaked copy of this table is enough to misuse people's identity or money.
-    fix: Encrypt or mask the column, or replace the numbers with tokens and keep the originals in a vault.
+    fix: "Protect each column in the way its data needs, or delete it if nobody needs it any more."
+    ask: [problem, "Can a real person's number be read in one of these columns?"]
+    cases:
+      aadhaar: {label: "Aadhaar numbers", fix: "Replace the number with a token, and keep the real number in a separate vault with its own access. A hash is not enough."}
+      card: {label: "Card numbers", fix: "Keep a token of your payment company and the last 4 digits only. Encrypting the full number is not enough, unless you are the card issuer or the card network."}
+      person: {label: "Other ID, bank and health numbers", fix: "Encrypt the column with a key that is kept outside this database, or replace the value with a token. On a screen, show at most the last 4 digits."}
   DB-UID-001:
     pick: "No Aadhaar Virtual ID is stored"
     good: No column holds an Aadhaar Virtual ID
@@ -663,6 +828,7 @@ rules:
     say: A column is named like a Virtual ID, and its values have the right length.
     why: "UIDAI does not allow anyone to store it (Aadhaar Authentication Regulations 2021, regulation 4A(4)). This is UIDAI's rule, not the DPDP Act's."
     fix: Use a Virtual ID once and do not keep it. Delete the stored ones and keep the reference that UIDAI returns.
+    ask: [problem, "Does this column hold Aadhaar Virtual IDs?"]
   DB-SEC-002:
     pick: "Passwords, biometrics and other sensitive columns are protected"
     good: "Sensitive columns are named as protected, or showed no readable value in our sample"
@@ -670,7 +836,11 @@ rules:
     gap: Check that a sensitive column is protected
     say: These columns are named like sensitive data. The scan could not see how they are protected.
     why: A password or ID number that is stored without protection is exposed by any leak.
-    fix: Confirm the protection with the table's owner. Hash passwords and one-time codes; encrypt ID and bank data.
+    fix: "Ask the owner of the table how each column is protected, and protect what can still be read."
+    ask: [problem, "Can someone who opens this table read or guess the real values in one of these columns?"]
+    cases:
+      secret: {label: "Passwords and one-time codes", fix: "Of a password, keep only a slow hash, such as bcrypt or argon2. Delete a one-time code as soon as it is used or has run out."}
+      person: {label: "ID, bank, health and other sensitive data", fix: "Encrypt the column with a key that is kept outside this database, or replace the value with a token. A plain hash of a short number can be guessed."}
   DB-SEC-003:
     pick: "No names, phone numbers, emails or IDs can be read in logs"
     maybe:
@@ -681,7 +851,13 @@ rules:
     gap: Personal data can be read in logs
     say: A log, audit trail or analytics list holds personal data in plain text.
     why: Logs are read by many people and kept for a long time.
-    fix: Store a reference or a masked value instead, and clean the rows already there.
+    fix: "Write a reference to the person instead of their data."
+    ask: [problem, "Can data about a person be read in this log?"]
+    cases:
+      secret: {label: "Passwords, tokens and one-time codes", fix: "Never write them to a log, also not in part."}
+      number: {label: "Aadhaar, PAN, account and card numbers", fix: "Leave the number out. If someone needs it to find a case, write only the last 4 digits."}
+      field: {label: "Names, email addresses, phone numbers and other details", fix: "Write the internal number of the record instead."}
+    old: Clean the rows that are already there, and keep the rest of each log line.
   DB-SEC-004:
     pick: "Test copies hold no real people's data"
     maybe:
@@ -692,7 +868,8 @@ rules:
     gap: A test copy holds readable personal data
     say: This is marked as a test or development copy, and real-looking personal data can be read in it.
     why: More people can open a test copy, and it is rarely protected like the live one.
-    fix: Mask or generate the data when a copy is made.
+    fix: "Delete this copy. Make a new one with made-up data, or mask the values when the copy is made."
+    ask: [problem, "Was this test copy made from the data of real people?"]
   DB-RET-001:
     pick: "Tables with personal data have a date to delete by"
     good: "Each table with personal data has a date column. Check that it shows when to delete"
@@ -701,6 +878,7 @@ rules:
     say: These tables hold personal data, but have no date column that shows how old a row is.
     why: Without a date nobody can tell which rows are due for deletion.
     fix: Add a created or last-used date, and a job that deletes rows after the retention period.
+    ask: [fine, "Is it written somewhere else when these rows must be deleted?"]
   DB-RET-002:
     pick: "Nothing is kept longer than you declared"
     maybe:
@@ -710,8 +888,10 @@ rules:
     check: Whether data is kept longer than you declared
     gap: Personal data is kept longer than you declared
     say: Some rows are older than the period in your data register.
-    why: "You must delete data when its purpose is over, unless a law needs it kept (s.8(7)). Rule 8(3) says to keep data and logs of processing for at least one year first."
-    fix: "First ask your lawyer if another law or the one-year rule (Rule 8(3)) needs these rows. If not, delete them. If yes, write the longer period and the reason in your data register."
+    why: "You must delete data when its purpose is over, unless a law needs it kept (s.8(7))."
+    fix: "Delete these rows, or make them anonymous, also in copies and at your vendors. If another law asks for a longer time, write that law and the period in your data register."
+    ask: [fine, "Does another law, or a purpose that still goes on, need these old rows?"]
+    old: "Rule 8(3) asks you to keep personal data and the logs of its use for at least one year after the use, for the purposes in the Seventh Schedule. That is a minimum. It is no reason to keep rows whose last use is already longer ago."
   DB-CON-001:
     pick: "Nobody's data is used after they withdraw consent"
     maybe:
@@ -723,6 +903,7 @@ rules:
     say: Some rows were processed after the same person took back their consent.
     why: "After a person takes back consent, you and your vendors must stop within a reasonable time, unless a law requires or allows you to go on (s.6(6))."
     fix: Cancel queued work for that person and purpose, and check consent again before each send.
+    ask: [problem, "Was the data of these people used after they took back their consent?"]
   DB-CHD-001:
     pick: "Children's records have a parent's consent"
     good: "We found no children's data without a parent-consent column."
@@ -731,6 +912,7 @@ rules:
     say: The table shows people under 18, but the scan found no record of a parent's consent.
     why: A parent's verifiable consent is needed before a child's data is used.
     fix: Record the parent's consent for each child, with how and when it was checked.
+    ask: [fine, "Is the consent of a parent recorded somewhere else for these children?"]
   DB-INV-003:
     pick: "No names or other personal data hide in notes and comments"
     good: No other column showed signs of personal data
@@ -739,6 +921,7 @@ rules:
     say: The scan noticed signs of personal data here, but cannot be sure.
     why: You can only protect data you know about.
     fix: Look at the column. If it holds personal data, declare it in the data register.
+    ask: [problem, "Does this column hold data about a person that your data register does not list?"]
   # ------------------------------------------------------------------ your records
   REG-001:
     good: All personal data found is in your register
@@ -747,6 +930,7 @@ rules:
     say: The scan found types of personal data that your data register does not list.
     why: Data nobody has declared usually has no purpose, notice or deletion date.
     fix: Add each type to the data register, or stop collecting it.
+    ask: [problem, "Do you keep these types of personal data?"]
   REG-002:
     good: Every register entry is complete
     check: Whether every register entry is complete
@@ -754,6 +938,7 @@ rules:
     say: Some entries have no purpose, legal basis or retention period.
     why: Without them you cannot show that you may keep the data, or when it must go.
     fix: Complete the missing fields in the data register.
+    ask: [problem, "Is a purpose, a legal basis or a period really missing for one of these entries?"]
   REG-003:
     good: Every outside service is in your register
     check: Whether every outside service is in your register
@@ -761,6 +946,7 @@ rules:
     say: The scan saw services that your records do not list.
     why: "A vendor may process personal data for you only under a valid contract (s.8(2))."
     fix: Add each service with its contract, or remove it.
+    ask: [problem, "Do these services get personal data from you?"]
   POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your grievance time limit is missing or too long, say: The policy profile has no response time of 90 days or less.}
   POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your policy profile, say: The policy profile does not name who answers privacy questions.}
   POL-003: {good: "You named a person in charge and a 72-hour report. Stated, not proven", gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}

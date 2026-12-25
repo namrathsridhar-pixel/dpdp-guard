@@ -1,0 +1,11 @@
+{% extends "_base.html" %}
+{% block title %}What’s new · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/readiness">DPDP readiness</a><span class="sep">›</span><span>What’s new</span></div>{% endblock %}
+{% block head %}{% include "_plain_css.html" %}{% include "_journey_css.html" %}{% endblock %}
+{% block content %}<div class="jr"><h1>{% if total %}{{ total }} new thing{{ 's' if total != 1 }} since the scan before{% elif rows %}Nothing new{% else %}What’s new{% endif %}</h1>
+<p class="lead">Only what changed: new places with personal data, and new companies that are contacted. New does not mean wrong. It means that somebody should know about it.</p>
+<div class="jr-tabs"><a href="/journey">Journey</a><a href="/whats-new" aria-current="page">What’s new</a></div>
+<div class="nw">{% for r in rows %}<div class="card"><h2><a href="/scan/{{ r.scan.id }}">{{ r.source.name }}</a></h2><p class="small muted">{% if r.first %}First scan on {{ r.at }}. From the next scan on, you see here what changed.{% elif r.why_not %}{{ r.at }}, cannot be compared with {{ r.since }}. {{ r.why_not }}{% elif r.new or r.gone %}{{ r.at }}, compared with {{ r.since }}{% else %}{{ r.at }}: no new place and no new company since {{ r.since }}{% endif %}</p>
+{% if r.new or r.gone %}<ul>{% for x in r.new %}<li><b>New: {{ x.what }}</b><small>{{ x.title }}{% if x.places %}: {{ x.places|join(', ') }}{% if x.more %} and {{ x.more }} more{% endif %}{% endif %}{% if x.sample %}. The column was there before. A scan reads a random sample, so it may also have been missed last time{% endif %}</small></li>{% endfor %}{% for x in r.gone %}<li>No longer seen: {{ x.what }}<small>{{ x.title }}{% if x.places %}: {{ x.places|join(', ') }}{% if x.more %} and {{ x.more }} more{% endif %}{% endif %}</small></li>{% endfor %}</ul>{% endif %}</div>
+{% else %}<div class="card"><div class="empty"><div class="big">No scans of your own sources yet</div><a href="/sources">Go to your data sources</a></div></div>{% endfor %}</div></div>
+{% endblock %}

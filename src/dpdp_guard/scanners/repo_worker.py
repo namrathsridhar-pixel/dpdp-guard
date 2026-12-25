@@ -13,11 +13,15 @@ from pathlib import Path
 
 def main() -> None:
     from dpdp_guard.scanners.repo import _analyse_file, _names_in_code
+    from dpdp_guard.validators import detect_all
 
     job = json.loads(sys.stdin.read() or "{}")
     root = Path(job["root"])
     out = sys.stdout
     _names_in_code(job.get("own") or "[]")  # the word lists, so that the first file does not wait for them
+    list(
+        detect_all("order 1234567890")
+    )  # and the patterns: on a busy computer they alone took longer than one file may take
     out.write('{"ready": true}\n')
     out.flush()
     for f in job.get("files", []):

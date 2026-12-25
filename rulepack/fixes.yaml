@@ -10,14 +10,14 @@ CODE-SEC-001:
     const testAadhaar = require("./fixtures/synthetic.json").aadhaar;
 CODE-SEC-002:
   python: |
-    def mask(v: str) -> str:
-        return "*" * max(0, len(v) - 4) + v[-4:]
-    log.info("OTP sent to %s", mask(user.mobile))   # never the full number
+    # Before: log.info("OTP sent to %s", user.mobile)
+    log.info("OTP sent, user %s", user.id)               # the number of the record, not the person's data
+    log.info("PAN check failed, ends in %s", pan[-4:])   # only when someone needs it to find the case
   javascript: |
-    const mask = v => "*".repeat(Math.max(0, v.length - 4)) + v.slice(-4);
-    logger.info({ mobile: mask(user.mobile) }, "OTP sent");
+    // Before: logger.info({ mobile: user.mobile }, "OTP sent");
+    logger.info({ userId: user.id }, "OTP sent");        // the number of the record, not the person's data
   java: |
-    log.info("OTP sent to {}", Masker.lastFour(user.getMobile()));
+    log.info("OTP sent, user {}", user.getId());   // the number of the record, not the person's data
 CODE-SEC-003:
   python: |
     import os
@@ -27,12 +27,13 @@ CODE-SEC-003:
 CODE-SEC-004:
   python: |
     import bcrypt
-    hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())   # not hashlib.md5 / sha1
+    hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())             # a password: not hashlib.md5 / sha1
+    lookup = hmac.new(KEY, mobile.encode(), hashlib.sha256).hexdigest()   # a mobile or ID number; KEY is kept elsewhere
   javascript: |
-    const argon2 = require("argon2");
-    const hash = await argon2.hash(password);
+    const hash = await argon2.hash(password);                                                // a password
+    const lookup = crypto.createHmac("sha256", KEY).update(mobile).digest("hex");   // a mobile or ID number; KEY is kept elsewhere
   java: |
-    String hash = new BCryptPasswordEncoder().encode(password);
+    String hash = new BCryptPasswordEncoder().encode(password);   // a password; for a mobile or ID number a token or an HMAC with a key
 CODE-SEC-005:
   python: |
     from cryptography.fernet import Fernet

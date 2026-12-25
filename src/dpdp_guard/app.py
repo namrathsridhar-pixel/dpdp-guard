@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
+from . import lead as _lead
 from .report import (
     SHOW_SCORE,
     env,
@@ -106,7 +107,7 @@ AUTH_MODE = auth.mode()
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
 # v3 default: one full-access user ("Owner") and no sign-in screen in local mode. DPDP_SINGLE_USER=0 brings back the
 # local role picker (DPDP_LOCAL_LOGIN, DPDP_DEMO_ROLES); SSO and the shared password are never affected.
-SINGLE_USER = AUTH_MODE == "open" and os.environ.get("DPDP_SINGLE_USER", "1") != "0"
+SINGLE_USER = auth.single_user()
 LOCAL_LOGIN = AUTH_MODE == "open" and not SINGLE_USER and os.environ.get("DPDP_LOCAL_LOGIN", "1") != "0"
 DEMO_ROLES = os.environ.get("DPDP_DEMO_ROLES") == "1"
 LOCAL_ROLES = {k: auth.ROLES[k] for k in auth.ONBOARDING} if DEMO_ROLES else {"full": "Full access"}
@@ -139,6 +140,7 @@ env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+env.globals["guided"] = _lead.guided  # which view this person chose
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
 from .report import personal_data_view as _pdv  # noqa: E402
@@ -194,6 +196,7 @@ async def authenticate(request: Request, call_next):
             "add it to DPDP_ALLOWED_HOSTS.",
             status_code=403,
         )
+    _lead.choose(request.cookies.get(_lead.COOKIE), os.environ.get("DPDP_VIEW", ""))
     response = await _authenticate(request, call_next)
     guard.protect(response)
     return response
@@ -663,6 +666,10 @@ def _my_scans(user, limit=200):
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
+    if _lead.guided():
+        from .routes_lead import home
+
+        return home(request, _user(request))
     return _home(request)
 
 
@@ -1047,7 +1054,7 @@ def repo_url_error(url: str) -> str | None:
 @app.get("/legal/{name}.pdf")
 def legal_pdf(name: str):
     """Official gazette PDFs that every obligation quotes (FR: two official references)."""
-    if name not in ("act", "rules"):
+    if name not in ("act", "rules", "order"):
         raise HTTPException(404, "Not found")
     return FileResponse(rulepack.ROOT / "legal" / f"{name}.pdf", media_type="application/pdf")
 
@@ -1854,7 +1861,10 @@ def obligation(request: Request, scan_id: str, oid: str):
     o = next((o for o in r["obligations"] if o["id"] == oid), None)
     if not o:
         raise HTTPException(404, "Obligation not found")
-    rules = places_files.rules_for(r, rulepack.load()["rules"])
+    pack = rulepack.load()
+    # from the pack of today: a report from before the change of the law shows the new words as well
+    o = {**o, "changed": next((x.get("changed") for x in pack["obligations"] if x["id"] == oid), None)}
+    rules = places_files.rules_for(r, pack["rules"])
     checks = [
         {
             "id": rid,
@@ -2566,6 +2576,8 @@ MAX_PER_DAY = int(os.environ.get("DPDP_MAX_SCANS_PER_DAY", "0"))  # organisation
 
 
 class RunRefused(Exception):
+    said = True  # its text is written for the person who reads the page
+
     def __init__(self, msg, code=403):
         super().__init__(msg)
         self.code = code
@@ -3030,7 +3042,7 @@ async def source_meta(request: Request, sid: str):
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
-    every = form.get("every", "")
+    every = form.get("every", s.get("every") or "")  # the page does not send the choice while scheduling is off
     if every not in ("", "daily", "weekly"):
         raise HTTPException(400, "Choose daily, weekly or no schedule")
     product = form.get("product_id", "")
@@ -3043,7 +3055,9 @@ async def source_meta(request: Request, sid: str):
         "every": every,
     }
     if every != (s.get("every") or ""):
-        changes.update(next_at=schedule.next_at(every), schedule_uid=user.get("id") or "" if every else "")
+        changes.update(
+            next_at=schedule.next_at(every), schedule_uid=user.get("id") or "" if every else "", schedule_note=""
+        )
     storage.source_meta(sid, user["name"], user.get("org_id", "default"), **changes)
     return RedirectResponse(f"/sources/{sid}#owner", status_code=303)
 
@@ -3676,7 +3690,7 @@ def register_page(request: Request, edit: str = ""):
 def _register_page(
     request: Request, edit: str = "", draft: dict | None = None, own_problems=(), typed: dict | None = None, plan=None
 ):
-    """draft and own_problems: the "Add your own type" form again, with what to correct. Examples are not repeated.
+    """draft and own_problems: the "Teach the scanner a new type" form again, with what to correct. Examples are not repeated.
     typed: a new entry for a type that is already declared, to be merged by the person.
     plan: what an import would change, to be confirmed: {"rows", "problems", "file"}."""
     from . import register
@@ -4118,3 +4132,11 @@ from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each
 from .routes_places import router as _places_router  # noqa: E402
 
 app.include_router(_places_router)
+
+from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
+
+app.include_router(_journey_router)
+
+from .routes_lead import router as _lead_router  # noqa: E402  (the guided view: Scan, Fix, Prove)
+
+app.include_router(_lead_router)

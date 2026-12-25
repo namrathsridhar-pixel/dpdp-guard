@@ -11,13 +11,13 @@
 {% else %}
 <div class="lbl">Verdict · {{ C.verdict.label }}</div>
 <h2 class="v-title">{{ C.verdict.text }}</h2>
-<p class="v-sub" id="areas-met"><b>{{ C.met }} of {{ C.total }}</b> areas met{% if C.not_met %} · <b class="t-fail">{{ C.not_met }} not met</b>{% endif %}{% if C.review %} · <b class="t-warn">{{ C.review }} need review</b>{% endif %}{% if C.unchecked %} · {{ C.unchecked }} not checked{% endif %}</p>
+<p class="v-sub" id="areas-met"><b>{{ C.met }} of {{ C.total }}</b> areas met{% if C.not_met %} · <b class="t-fail">{{ C.not_met }} not met</b>{% endif %}{% if C.review %} · <b class="t-warn">{{ C.review }} need review</b>{% endif %}{% if C.answered %} · {{ C.answered }} answered{% endif %}{% if C.unchecked %} · {{ C.unchecked }} not checked{% endif %}</p>
 {% set outside = C.not_covered + C.documents_only %}{% if outside %}<p class="xs muted v-scope" id="scan-scope">This scan tests {{ C.total }} of the {{ C.criteria|length }} DPDP areas. {{ 'The other area' if outside|length == 1 else 'The other ' ~ outside|length ~ ' areas' }} ({{ outside|map(attribute='label')|join(', ') }}) {{ 'is' if outside|length == 1 else 'are' }} tested by another kind of scan or by your documents{% if live %}: <a href="/controls">see DPDP controls</a> and your <a href="/readiness">overall DPDP readiness</a>{% endif %}.</p>{% endif %}
 {% if C.total %}
-<div class="v-bar" role="img" aria-label="{{ C.met }} met, {{ C.not_met }} not met, {{ C.review }} need review, {{ C.unchecked }} not checked">
-{% if C.not_met %}<span class="vb-fail" style="flex:{{ C.not_met }}"></span>{% endif %}{% if C.review %}<span class="vb-warn" style="flex:{{ C.review }}"></span>{% endif %}{% if C.unchecked %}<span class="vb-na" style="flex:{{ C.unchecked }}"></span>{% endif %}{% if C.met %}<span class="vb-pass" style="flex:{{ C.met }}"></span>{% endif %}
+<div class="v-bar" role="img" aria-label="{{ C.met }} met, {{ C.not_met }} not met, {{ C.review }} need review, {{ C.answered }} answered, {{ C.unchecked }} not checked">
+{% if C.not_met %}<span class="vb-fail" style="flex:{{ C.not_met }}"></span>{% endif %}{% if C.review %}<span class="vb-warn" style="flex:{{ C.review }}"></span>{% endif %}{% if C.unchecked %}<span class="vb-na" style="flex:{{ C.unchecked }}"></span>{% endif %}{% if C.answered %}<span style="flex:{{ C.answered }};background:var(--brand-100)"></span>{% endif %}{% if C.met %}<span class="vb-pass" style="flex:{{ C.met }}"></span>{% endif %}
 </div>
-<div class="v-chips">{% for c in C.assessed %}<a class="v-chip vc-{{ {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na'}[c.status] }}" href="#c-{{ c.key }}" data-crit="{{ c.key }}">{{ c.label }}</a>{% endfor %}</div>
+<div class="v-chips">{% for c in C.assessed %}<a class="v-chip vc-{{ {'Met':'pass','Not met':'fail','Needs review':'warn','Partly checked':'warn','Not checked':'na'}.get(c.status, 'proc') }}" href="#c-{{ c.key }}" data-crit="{{ c.key }}">{{ c.label }}</a>{% endfor %}</div>
 {% endif %}
 {% endif %}
 <p class="xs muted" style="margin-top:10px">{{ P.disclaimer }}</p>

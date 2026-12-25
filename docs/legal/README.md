@@ -7,6 +7,7 @@ The obligation mapping in `rulepack/obligations.yaml` is a **draft** (`legal_rev
 |---|---|
 | `dpdp-act-2023.pdf` | Digital Personal Data Protection Act, 2023 (Act No. 22 of 2023), Gazette of India, 11 Aug 2023 — meity.gov.in / egazette.gov.in |
 | `dpdp-rules-2025.pdf` | Digital Personal Data Protection Rules, 2025, notified 13 Nov 2025 — egazette.gov.in |
+| `rulepack/legal/order.pdf` (stored) | Digital Personal Data Protection (Removal of Difficulties) Order, 2026, S.O. 5458(E), Gazette of India No. 5248, 6 Oct 2026. Changes words in s.9(1) and s.10(2)(c)(ii); no duty is new |
 | `meity-faqs.pdf` | MeitY explanatory notes / FAQs on the Rules (if published) |
 | `cert-in-directions-2022.pdf` | CERT-In directions of 28 Apr 2022 (overlapping security timelines) |
 

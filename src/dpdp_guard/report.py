@@ -625,7 +625,8 @@ def render_html(
         }
         for d, n in sorted(by_day.items())
     ]
-    summary = None if printable else findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    told = findings.build(report, pts, pictures, (rows_to_fix or {}).get("by"))
+    summary = None if printable else told
     PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id else None
     return env.get_template("report.html").render(
         r=report,
@@ -651,6 +652,9 @@ def render_html(
         auth_mode=auth_mode,
         dismiss_reasons=points.DISMISS_REASONS,
         fix_snippets=fix_examples(),
+        four={i["rule_id"]: i for i in told["items"]} if printable and told else {},
+        shown_code=lambda found: findings.shown(report, found),
+        fix_examples=lambda rid, i: _snippets(rid, i["evidence"].get("places") or []),
         expand=expand,
     )
 
@@ -703,6 +707,7 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
             **(findings.words()["rules"].get(p["lead"]) or {}),
             **places_files.rule_words(report).get(p["lead"], {}),
         },
+        ask=findings.question(p["lead"], [f["evidence"] for f in p["findings"]]),
         work=(plan.get("work") or {}).get(p["group"]) or {},
         again=(plan.get("again") or {}).get(key),
         seen=(since or {}).get(p["lead"]),
@@ -832,6 +837,7 @@ def areas_json(p: dict, meta: dict | None = None) -> dict:
     h = dashboard.areas_and_issues(p)
     return {
         "met": h["areas_met"],
+        "answered": h["areas_answered"],  # no scan can test these; good answers, never counted as met
         "total": h["areas_total"],  # the areas this scan tests
         "scope": h["areas_scope"],  # all DPDP areas (10); the list below has each one with its state
         "issues": h["issues"],
@@ -1000,7 +1006,7 @@ def pr_summary(report: dict) -> str:
         if st.get("pr_mode")
         else f"{st.get('files_scanned', 0)} of {st.get('files_in_scope', st.get('files_scanned', 0))} files"
     )
-    areas = f"Areas met: {h['areas_met']} of {h['areas_total']}" if not h["older"] else "Older scan, numbers of its day"
+    areas = dashboard.areas_line(h) if not h["older"] else "Older scan, numbers of its day"
     lines = [
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",

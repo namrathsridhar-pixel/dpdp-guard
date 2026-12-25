@@ -25,7 +25,7 @@ from decimal import Decimal
 
 from .. import categories, datatypes, gazetteer, protection, rulepack
 from ..points import digest
-from ..validators import CONTEXT, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
+from ..validators import CONTEXT, LANDLINE, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
     access,
     code_more,
@@ -361,6 +361,7 @@ def read_column(
         "sampled": len(vals),
         "profile": linkage.profile(vals, len(values)),
         "minors": 0,
+        "births": None,  # dates of birth under a name that does not say so: (rows, of them under 18)
         "json": {},
         "cut": any(len(v) > MAX_CELL for v in full) or any(jsonwalk.is_cut(d) for d in docs.values()),
         "secrets_inside": 0,  # rows whose JSON holds a field named like a sign-in secret, which is never read
@@ -372,6 +373,8 @@ def read_column(
     chance, proves = by_chance(column, vals), whole_column_is(vals)
     first: dict = {}  # compared in memory only; never returned
     called: set = set()  # the numbers that the text itself calls a phone number: counted, never returned
+    ages: dict = {}  # {(name, the name says birth): ages}, in memory only
+    landlines: list = []  # compared in memory only: a question at most, see below
     different: dict = {}  # {type: {match: rows}}, to judge the matches of a type together: never returned
 
     def add(counts, key):
@@ -395,6 +398,9 @@ def read_column(
         by_word = {(k, s) for k, _, s, _ in named_}
         for cat, raw, start, end, entity, certain in detect_all(text, words):
             if proof.not_personal(cat, raw, text, start, end):
+                continue
+            if entity == LANDLINE:
+                landlines.append(re.sub(r"\D", "", raw)[-10:])
                 continue
             if entity in WORD_DECIDES and raw.strip() != text.strip() and (cat, start) not in by_word:
                 if cat != (named if name == column else clf.classify(name)):
@@ -453,6 +459,8 @@ def read_column(
                 if is_credential(key, kind):
                     out["secrets_inside"] += bool(leaf.strip())
                     continue  # a password or token inside JSON is not read either
+                if (age := db_children.hidden_age(key, kind, leaf)) is not None:
+                    ages.setdefault((key, kind == "DOB"), []).append(age)
                 types = look(leaf, key, context_words(key), v, seen)
                 if kind and leaf.strip() and not types and not protection.shape(leaf[:4096], key, kind):
                     types = {kind}  # known by its field name: listed
@@ -463,6 +471,8 @@ def read_column(
                     place = out["json"].setdefault(jsonwalk.shown(path, json_keys, clf.classify), [])
                     place += [t for t in sorted(types) if t not in place]
         else:
+            if not named and (age := db_children.hidden_age(column, named, v)) is not None:
+                ages.setdefault((column, False), []).append(age)
             look(v, column, ctx, v, seen)
         age = datatypes.age_shown(column, v) if named == "DOB" else None
         if age is not None and "DATE_OF_BIRTH" in proven:
@@ -499,6 +509,10 @@ def read_column(
         # a column named like a reference whose values are all identity numbers: too few to be sure, too many to ignore
         if protection.default_tier(cat) != "C" and (cat == "PAN" or n == len(vals)) and cat not in hits:
             possible[cat] = n
+    # A landline may belong to an office, so a person is asked. One and the same on many rows is the number of a helpline
+    if "PHONE" not in hits and named != "PHONE" and (len(landlines) == 1 or len(set(landlines)) > 1):
+        possible["PHONE"] = len(landlines)
+    out["births"] = db_children.births(ages)
     if _VIRTUAL_ID.fullmatch(column):
         out["virtual_ids"] = sum(bool(re.fullmatch(r"\d{4}(?:[ -]?\d{4}){3}", v.strip())) for v in vals)
     for cat, h in hits.items():
@@ -1392,6 +1406,9 @@ def _scan(
         child = db_children.judge(
             t, cl, by_name, children.get(key), young.get(key), db_children.consent_table(key, cols)
         )
+        if child["state"] in ("none", "adults", "agreed") and key in person:
+            hidden = [(c, d["births"]) for c, d in (found or {}).items() if d.get("births")]
+            child = db_children.hidden(t, hidden) if hidden else child
         child_results[key] = child
         if child["state"] in ("missing", "ask"):
             signals.append(

@@ -413,6 +413,10 @@ obligations:
   effective: '2027-05-13'
   quote: shall observe due diligence to verify that such guardian is appointed by a court of law, or by a designated authority or by a local level committee
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 11(1)
+  changed:  # Removal of Difficulties Order, 2026, in force from 6 October 2026
+    place: s.9(1)
+    was: 'child or a person with disability,'
+    now: 'child or of a person with disability'
 - id: K3
   evidence_weight: 10
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
@@ -519,6 +523,10 @@ obligations:
   effective: '2027-05-13'
   quote: A Significant Data Fiduciary shall cause the person carrying out the Data Protection Impact Assessment and audit to furnish to the Board a report containing significant observations
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 13(2)
+  changed:  # Removal of Difficulties Order, 2026, in force from 6 October 2026
+    place: s.10(2)(c)(ii)
+    was: 'audit'
+    now: 'data audit'
 - id: F5
   evidence_weight: 10
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
