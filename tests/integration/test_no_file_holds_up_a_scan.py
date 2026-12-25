@@ -92,6 +92,16 @@ def test_a_file_that_never_ends_is_left_out_and_named(tmp_path, monkeypatch):
     assert "slow.js" in said and "too long" in said and pan not in str(r)
 
 
+@pytest.mark.parametrize("rule", ["CODE-SEC-002", "CODE-TP-002", "CODE-SEC-004"])
+def test_a_code_file_that_was_left_out_is_never_part_of_a_pass(tmp_path, monkeypatch, rule):
+    """Only the check for identifiers said that a file was left out. The others passed, whatever stood in that file."""
+    left_out = "const md5 = require('md5');\nconsole.log(user.phone);\nsave(md5(user.password));\n"
+    root = runaway(tmp_path, monkeypatch, {"a.py": "import os\n\nx = os.sep\n", "slow.js": left_out})
+    r = repo.scan_path(root, time_budget_s=200, alone=True)
+    assert rule not in r["executed"]
+    assert "slow.js" in str(r["unproven"].get(rule)) and "too long" in str(r["unproven"].get(rule))
+
+
 def test_the_time_limit_of_the_scan_holds_inside_a_file(tmp_path, monkeypatch):
     root = runaway(tmp_path, monkeypatch, {"slow.js": "let a = 1;\n"})
     monkeypatch.setattr(repo, "FILE_SECONDS", 500.0)

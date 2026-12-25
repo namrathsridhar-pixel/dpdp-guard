@@ -21,6 +21,9 @@ is shown as **Not checked**, never counted as a pass.
   privacy notice. Nothing behind a login, no form submissions, no purchases.
 - **Consent journeys:** before any choice, Reject, a revisit after a saved Reject, and Preferences run by default.
   Accept, and withdrawal after Accept, run only when you approve Accept. See [Website journeys](website-journeys.md).
+- **A slow site** is read only in part: the visit stops at the time limit, and the report names how many pages were left out.
+  Two visits of the same slow site can therefore read different pages and give different answers.
+- **An embedded video** can call an advertising server by itself. The check then names the advertising service, not the video.
 - **Missing reject control (WEB-CON-005):** a banner with no visible reject control is Needs review, not Failed,
   because absence cannot be proven from button text alone.
 - **Consent by use (WEB-CON-009)** is read in English, Hindi and Hindi in Latin letters. **Giving up a right (WEB-CON-010)** is
@@ -56,7 +59,13 @@ is shown as **Not checked**, never counted as a pass.
   of one branch, by mode. Other branches and tags are not read. The history is read through an own, empty Git folder, so
   that settings in a folder from somebody else cannot start a program.
 - **What Gitleaks finds** by a name such as "key" is dropped when the value is four or more plain words, such as the web
-  address of a product. A pointer to a secret store is no password.
+  address of a product. A pointer to a secret store is no password. The app key of Firebase and the site key of a captcha go
+  to every visitor: they need review and never fail.
+- **SMS and e-mail services** are known by the name of their library (Twilio, SendGrid, the message services of AWS and
+  others in the same list). When the calls through such a library cannot be followed, the result is "could not confirm". A
+  service with a library that the scan does not know is not seen.
+- **Test folders** are known by their usual names, also those of Android and Gradle (`src/androidTest`) and modules such as
+  `api-test`. What is found there is shown as test data and never fails.
 - **"Control present" checks** (consent records, rights endpoints, retention jobs) look for code patterns. Finding one
   is a lead, not proof that it works.
 - **Gitleaks** must be installed for committed-secret checks; without it CODE-SEC-003 is Not checked, never Passed.

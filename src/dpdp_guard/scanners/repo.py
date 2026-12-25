@@ -3463,6 +3463,16 @@ def _inspect(
             + (f" and {more_n} more" if more_n > 0 else "")
             + "."
         )
+    # A code file that was left out may hold anything: the checks that read code say so too, and never pass
+    left_out = [(f, why) for f, why in not_read if _is_program(f) and not is_sample(f)]
+    for rule, what in FLOW_CHECKS if left_out else ():
+        if not signals.get(rule):
+            executed.pop(rule, None)
+            unproven[rule] = (
+                f"{_count(len(left_out), 'code')} {'were' if len(left_out) != 1 else 'was'} not read for {what}: "
+                + ", ".join(f"{_location(f)} ({why})" for f, why in left_out[:3])
+                + "."
+            )
     if unparsed or parsed["python_failed"] or big_sources:
         parts = [_count(n, lang) for lang, n in sorted(unparsed.items())]
         if parsed["python_failed"]:
