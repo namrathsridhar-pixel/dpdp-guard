@@ -22,6 +22,7 @@ STEPS = {  # in the order in which data usually moves; "needs": the kind of sour
     "files": {"title": "Copied to files", "what": "Excel, CSV and log files", "needs": "files"},
 }
 SINKS = {"log": "log", "third-party": "sent"}
+LEADS = {"CODE-SEC-002": "log", "CODE-TP-002": "sent"}  # the step that an open place in the code belongs to
 WORST = ("fix", "check", "seen", "ok")
 SHOWN = 4  # places named in one step; the rest is counted
 
@@ -79,6 +80,12 @@ def places(report: dict) -> list[dict]:
             for type_ in {c.get("category"), *(c.get("values") or {})}:
                 fine = p.get("state") == "ok" and p.get("type") in (None, type_)
                 add(type_, "files" if files else "database", at, key, "ok" if fine else "seen")
+    # what is open on the list but was not listed as this type above, for example a column that somebody must confirm
+    for key, p in todo.items():
+        for type_ in p["types"]:
+            if (type_, key) not in {(t, x["key"]) for (t, _s, _at), x in found.items()}:
+                step = LEADS.get(p["lead"], "code") if p["kind"] == "code" else "files" if files else "database"
+                add(type_, step, places_files.said_at(files, key) if files and p["kind"] != "code" else key, key)
     return [{"type": t, "step": s, "at": at, **x} for (t, s, at), x in found.items()]
 
 

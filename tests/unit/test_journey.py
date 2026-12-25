@@ -44,11 +44,15 @@ def reports(tmp_path_factory):
     c.commit()
     code = run_scan(repo_url=str(d / "app"), allow_local=True)
     db = run_scan(db_url=f"sqlite:///{d / 's.db'}")
+    (d / "files").mkdir()
+    lines = [f"Asha Verma,98{i:08d},{v}" for i, v in enumerate(values)]
+    (d / "files" / "export.csv").write_text("\n".join(["name,mobile,aadhaar", *lines]) + "\n", encoding="utf-8")
+    files = run_scan(files=(str(d / "files"), "Office"))
     web = copy.deepcopy(code)
     web["inventory"] = {
         "website": {"forms": [{"url": "https://shop.example/join?x=1", "types": ["PHONE"]}], "trackers": []}
     }
-    return {"code": code, "db": db, "web": web, "values": values}
+    return {"code": code, "db": db, "web": web, "files": files, "values": values}
 
 
 def entries(reports, *names):
@@ -166,7 +170,7 @@ def test_the_journey_and_the_result_page_never_disagree(reports):
     from dpdp_guard import places
 
     n = 0
-    for name in ("code", "db"):
+    for name in ("code", "db", "files"):
         said = {(p["key"], p["type"]): p["state"] for p in journey.places(reports[name]) if p["key"]}
         listed = {
             (p["key"], t): p["status"] for b in places.builds(reports[name]) for p in b["places"] for t in p["types"]
@@ -174,4 +178,4 @@ def test_the_journey_and_the_result_page_never_disagree(reports):
         shown = {k: v for k, v in listed.items() if k[1] != "CREDENTIAL"}
         assert {k: v for k, v in said.items() if k in shown} == shown
         n += len(shown)
-    assert n >= 3
+    assert n >= 5  # among them a column whose type somebody must confirm
