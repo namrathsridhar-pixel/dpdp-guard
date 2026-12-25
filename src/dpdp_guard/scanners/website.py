@@ -60,6 +60,40 @@ def _measurement(url):
     return "Possible measurement endpoint"
 
 
+_PLUGIN = re.compile(r"/(?:sdk|all)(?:/debug)?\.js/?$|/sdk/xfbml\.[\w.]+\.js$")  # Facebook's page plugin, chat or login
+_PLAYERS = ("youtube.com", "youtube-nocookie.com")
+
+
+def embedded(url, frames):
+    """The name of a video or plugin that made this request, or "". frames: the address of the frame that asked, and of the
+    frames around it. The player of YouTube calls the advertising server of Google by itself: that is no advertisement of the
+    site. The plugin of Facebook comes from the host of its pixel. What they collect is a question for a person."""
+
+    def of(host, *names):
+        return any(host == n or host.endswith("." + n) for n in names)
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host == "connect.facebook.net" and _PLUGIN.search(parsed.path):
+        return "Facebook plugin"
+    if of(host, "doubleclick.net") and any(of((urlparse(f).hostname or "").lower(), *_PLAYERS) for f in frames):
+        return "Embedded YouTube video"
+    return ""
+
+
+def _frames(request):
+    """The address of the frame that made a request and of every frame around it."""
+    out = []
+    try:
+        frame = request.frame
+        while frame and len(out) < 10:
+            out.append(frame.url)
+            frame = frame.parent_frame
+    except Exception:  # a service worker has no frame, and a frame can be gone
+        pass
+    return out
+
+
 SKIP_EXT = (
     ".jpg",
     ".jpeg",
@@ -826,6 +860,7 @@ class Collector:
             rec["requests"].append(
                 {
                     "measurement": _measurement(req.url),
+                    "embedded": embedded(req.url, _frames(req)),
                     "host": (urlparse(req.url).hostname or "").lower(),
                     "phase": rec["phase"],
                     "page": tab,
@@ -904,7 +939,7 @@ class Collector:
                         }
                     )
                 continue
-            name = next(
+            name = r.get("embedded") or next(
                 (
                     n
                     for k, n in trackers.items()

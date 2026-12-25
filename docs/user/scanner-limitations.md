@@ -23,7 +23,8 @@ is shown as **Not checked**, never counted as a pass.
   Accept, and withdrawal after Accept, run only when you approve Accept. See [Website journeys](website-journeys.md).
 - **A slow site** is read only in part: the visit stops at the time limit, and the report names how many pages were left out.
   Two visits of the same slow site can therefore read different pages and give different answers.
-- **An embedded video** can call an advertising server by itself. The check then names the advertising service, not the video.
+- **Embedded YouTube videos and Facebook plugins** collect data by themselves, also when the site has no advertising of its
+  own. They need review; the advertising pixel of Facebook and advertisements of the site still fail the check.
 - **Missing reject control (WEB-CON-005):** a banner with no visible reject control is Needs review, not Failed,
   because absence cannot be proven from button text alone.
 - **Consent by use (WEB-CON-009)** is read in English, Hindi and Hindi in Latin letters. **Giving up a right (WEB-CON-010)** is

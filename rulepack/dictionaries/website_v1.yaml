@@ -157,6 +157,8 @@ tracker_categories:
   Branch: analytics
   Adjust: analytics
   OneSignal: unclassified
+  Embedded YouTube video: unclassified  # its player calls the advertising server of Google by itself
+  Facebook plugin: unclassified         # a page plugin, chat or login; the pixel has another file
 optional_categories: [analytics, advertising]
 # Other names people write for a service in the data register or the vendor list (register.py). The name without "SDK",
 # "Pixel", "Tag", "Ads" or "Analytics" counts too, so "Google" declares Google Analytics.
@@ -165,6 +167,8 @@ service_names:
   Google Tag Manager: [gtm, google]
   Google Ads (DoubleClick): [doubleclick, google ads]
   Meta Pixel: [facebook pixel, facebook, meta, instagram]
+  Embedded YouTube video: [youtube, google]
+  Facebook plugin: [facebook, meta]
   Meta: [facebook, meta platforms]
   Facebook: [meta, meta platforms]
   LinkedIn Insight: [linkedin]
