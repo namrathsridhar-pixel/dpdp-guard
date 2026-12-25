@@ -126,6 +126,12 @@ SAMPLE_DIRS = {
     "doc",
 }
 SAMPLE_DOC_EXT = {".md", ".mdx", ".rst", ".adoc"}
+# Folders for tests with another name: src/androidTest/java, src/integrationTest/kotlin (the form of Gradle, so
+# src/labTest/Booking.java of a laboratory is none), and modules such as api-test or e2e_tests
+_TEST_SOURCES = re.compile(r"(?:^|/)src/(?:[a-z][A-Za-z0-9]*Test|testFixtures)/(?:java|kotlin|resources|res|assets)/")
+_TEST_MODULE = re.compile(
+    r"(?:api|unit|integration|e2e|end[-_]to[-_]end|functional|acceptance|smoke|regression|contract)[-_]tests?", re.I
+)
 SAMPLE_NAME = re.compile(r"^(test_.+|.+_test\.[^.]+|.+\.(test|spec)\.[^.]+|conftest\.py)$", re.I)
 
 
@@ -188,7 +194,8 @@ def is_sample(path: str) -> bool:
         return False
     name = parts[-1]
     return (
-        any(p.lower() in SAMPLE_DIRS for p in parts[:-1])
+        any(p.lower() in SAMPLE_DIRS or _TEST_MODULE.fullmatch(p) for p in parts[:-1])
+        or bool(_TEST_SOURCES.search("/".join(parts)))
         or bool(SAMPLE_NAME.match(name))
         or os.path.splitext(name)[1].lower() in SAMPLE_DOC_EXT
     )
@@ -571,9 +578,19 @@ _SECRET_NAME = re.compile(
 NAME_LIKE = "It is made of words, like a name. If it opens something, change it and take it out of the code."
 
 
+# Keys that every visitor or every copy of an app gets: they name the app, they do not open it.
+_APP_FILES = ("google-services.json", "googleservice-info.plist")  # the settings that Firebase gives to an app
+_SITE_KEY = re.compile(r"(?i)captcha\w*[-_. ]?site[-_. ]?key\W*$|turnstile\w*[-_. ]?site[-_. ]?key\W*$")
+PUBLIC_KEY = (
+    "Every visitor or every copy of the app gets this key, so it is no secret. Check that the provider accepts it only "
+    "from your own app or website."
+)
+_SHORTCUT = re.compile(r"(?i)(?:(?:cmd|command|ctrl|control|shift|alt|option|meta|mod|super|win)\+)+[a-z0-9]{1,12}")
+
+
 def is_a_secret(file: Path, leak: dict) -> bool:
     """secret_doubt() for a find in a file: is it more than a name? A file that cannot be read again keeps its find."""
-    return secret_doubt(_lines_of(file), leak, _is_program(file)) != "no"
+    return secret_doubt(_lines_of(file), leak, _is_program(file), str(file)) != "no"
 
 
 EXPIRED = "This sign-in token has expired, so it opens nothing any more. Take it out, and check how it got here."
@@ -605,7 +622,7 @@ def _lines_of(file: Path) -> list[str]:
         return []
 
 
-def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
+def secret_doubt(text: list[str], leak: dict, code: bool = False, path: str = "") -> str:
     """ "" for a secret, "no" for a name, a sentence when a person has to look. Gitleaks' rule "generic-api-key" goes by a
     word such as "key" and a value with some variety: "url_key": "mens-grey-denim-jeans-28" passes. A private key needs its
     body. code: a file of program code, where a value without quotes is a variable. The value is looked at in memory and
@@ -613,6 +630,8 @@ def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
     rule, at = leak.get("RuleID"), int(leak.get("StartLine") or 1)
     if rule == "jwt" and 0 < at <= len(text) and _expired(text[at - 1]):
         return EXPIRED
+    if rule == "gcp-api-key" and Path(path).name.lower() in _APP_FILES:
+        return PUBLIC_KEY
     if rule not in ("generic-api-key", "private-key"):
         return ""
     lines = text[at - 1 : at + 3]
@@ -625,6 +644,10 @@ def secret_doubt(text: list[str], leak: dict, code: bool = False) -> str:
     m = re.compile(r"""[=:>(,]\s*(["'`]?)([^\s"'`,;)]{8,})""").search(lines[0], begin)
     if not m:
         return ""
+    if _SITE_KEY.search(lines[0][: m.start() + 1]):
+        return PUBLIC_KEY
+    if _SHORTCUT.fullmatch(m.group(2)):
+        return "no"  # "key": "shift+enter": a key of the keyboard
     value, parts = m.group(2), [p for p in re.split(r"[-_./:]+", m.group(2)) if p]
     if code and not m.group(1) and re.fullmatch(r"[A-Za-z_$][\w$.]*", value):
         return "no"  # EncryptionKey = organizationKeyB64: a variable
@@ -2795,7 +2818,7 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
             text = body[int(lk.get("StartLine") or 1) - 1]
         except Exception:
             text = ""
-        doubt = secret_doubt(body, lk, _is_program(file)) if body else ""
+        doubt = secret_doubt(body, lk, _is_program(file), str(file)) if body else ""
         if doubt == "no":
             continue
         at = int(lk.get("StartLine") or 1)
@@ -3102,7 +3125,7 @@ def _inspect(
         for l in leaks:
             where = _rel(root, l.get("File", ""))
             text = _lines_of(root / where)
-            doubt = secret_doubt(text, l, _is_program(where))
+            doubt = secret_doubt(text, l, _is_program(where), where)
             if doubt == "no":
                 continue
             # the key of a provider in its own form (sk_live_..., AKIA...) is real until somebody shows that it is not
