@@ -8,7 +8,9 @@ The perfect organisation of these tests:
   except four where "No" is a full answer: processes children's data, Significant Data Fiduciary, Third Schedule
   organisation, registered Consent Manager. So 11 of the 15 checks are "stated" (good, no proof: POL-001, 002, 003, 005,
   006, 008 to 012 and 014), one is done (POL-007) and three do not apply (POL-004, 013, 015).
-- Result before the repair: 2 of 10 areas met (data inventory and children, the two areas without a "stated" answer).
+- Result before the repair, measured: 2 of 10 areas met, data inventory and children. No good answer counts there: no question
+  belongs to the inventory, and the two about children do not apply. In the other eight a good answer pulled the area down,
+  to "Needs review" (seven) or "Partly checked" (governance).
   Result now: 9 met, 1 answered (breach response, the only area that no scan can test).
 """
 
