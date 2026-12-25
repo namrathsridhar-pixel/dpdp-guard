@@ -511,7 +511,9 @@ def find_identifiers(text: str, include_mask_only: bool = False, context: list[s
     cfg = _cfg()
     allowed = set(cfg["report"]) | (set(cfg["mask_only"]) | INVENTORY_ONLY if include_mask_only else set())
     seen = set()
-    for cat, v, _, _ in detect(text, context):
+    for cat, v, _s, _e, entity, _certain in detect_all(text, context):
+        if entity == LANDLINE and not include_mask_only:
+            continue  # hidden in every text, but no finding
         if cat in allowed and v not in seen:
             seen.add(v)
             yield cat, v
