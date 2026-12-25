@@ -186,8 +186,20 @@ def test_a_check_that_is_not_marked_as_yours_is_named(app):
     """A person uploads a file and opens Fix: the page must not say that there is nothing."""
     c, storage, scan, *_ = app
     sid = scan("a list.csv")
-    storage._exec("UPDATE scans SET scan_type='external', source_id=NULL WHERE id=?", (sid,))
+    storage._exec(
+        "UPDATE scans SET scan_type='external', source_id=NULL, db_label=? WHERE id=?", ("upload:///a list.csv", sid)
+    )
     c.get("/view/guided")
     for url in ("/", "/fix"):
         html = c.get(url).text
-        assert "Single checks" in html and f'href="/scan/{sid}"' in html and "Nothing to fix" not in html
+        assert "Single checks" in html and f'href="/scan/{sid}"' in html
+        assert "<b>a list.csv</b>" in html and "Nothing to fix" not in html
+
+
+def test_from_fix_the_form_opens_with_the_box_ticked(app):
+    c, *_ = app
+    box = lambda html: re.search(r'<input type="checkbox" name="scan_type"[^>]*>', html).group(0)  # noqa: E731
+    assert 'href="/scan-new?own=1"' in c.get("/fix").text
+    mine = c.get("/scan-new?own=1").text
+    assert "checked" in box(mine) and 'id="more" open' in mine
+    assert "checked" not in box(c.get("/scan-new").text) and "checked" not in box(c.get("/").text)

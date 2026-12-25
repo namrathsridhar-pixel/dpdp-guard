@@ -69,11 +69,12 @@ def home(request: Request, user) -> HTMLResponse:
 
 
 @router.get("/scan-new", response_class=HTMLResponse)
-def new_scan(request: Request, kind: str = ""):
-    """The form for a new scan, whatever view is chosen."""
+def new_scan(request: Request, kind: str = "", own: int = 0):
+    """The form for a new scan, whatever view is chosen. own: the person said that the target is theirs."""
     from .app import _home
 
-    return _home(request, form={"mode": kind} if kind in ("website", "repo", "database", "files") else None)
+    form = {"mode": kind} if kind in ("website", "repo", "database", "files") else {}
+    return _home(request, form={**form, **({"scan_type": "org"} if own else {})} or None)
 
 
 @router.get("/fix", response_class=HTMLResponse)

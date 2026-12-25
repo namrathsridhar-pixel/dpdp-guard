@@ -61,9 +61,10 @@ readable.
 >
 > Please use only made-up data. Everybody who tests can see what you enter.
 >
-> 1. Choose **Files**, upload the file made-up-customers.csv and tick **Owned by our organisation**.
-> 2. Open **Fix**. Do you understand the first problem and what to do?
-> 3. Scan a website that belongs to you. Is something wrong in the result?
+> 1. Choose **Files** and upload the file made-up-customers.csv. Do you understand the result?
+> 2. Open **Fix**, choose **Scan something of ours** and enter a website that belongs to you. (Or start a scan and tick **Owned by our
+>    organisation** under **More options**.) Is something wrong in the result?
+> 3. Open **Fix** again. Do you understand the first problem and what to do?
 > 4. Open **Prove** and answer five questions.
 >
 > Then tell me: What did you not understand? What was wrong? What was missing? Would you use it at work, and for what?
