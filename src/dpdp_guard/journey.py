@@ -11,6 +11,7 @@ A step that no scan has looked at is shown as "not looked at", and one that was 
 from __future__ import annotations
 
 from . import datatypes, places_files, record, register
+from . import places as listed
 
 STEPS = {  # in the order in which data usually moves; "needs": the kind of source that can see it
     "form": {"title": "Collected", "what": "Forms on your website", "needs": "website"},
@@ -22,7 +23,6 @@ STEPS = {  # in the order in which data usually moves; "needs": the kind of sour
 }
 SINKS = {"log": "log", "third-party": "sent"}
 WORST = ("fix", "check", "seen", "ok")
-PROTECTED = {"failed": "fix", "review": "check", "ok": "ok"}
 SHOWN = 4  # places named in one step; the rest is counted
 
 
@@ -42,37 +42,44 @@ def _whole(report: dict) -> bool:
 
 
 def places(report: dict) -> list[dict]:
-    """Every place where a report saw a kind of personal data: [{type, step, at, state}], each place once."""
-    inv, found = report.get("inventory") or {}, {}
+    """Every place where a report saw a kind of personal data: [{type, step, at, state, key}], each place once.
 
-    def add(type_: str | None, step: str, at: str, state: str):
+    What must be fixed or looked at comes from the same list as the result page (places.py), so that two pages never
+    disagree. key: the name of the place on that list, or "" when nothing is open there."""
+    inv: dict = report.get("inventory") or {}
+    found: dict[tuple, dict] = {}
+    todo = {p["key"]: p for b in listed.builds(report) for p in b["places"]} if report.get("findings") else {}
+
+    def add(type_: str | None, step: str, at: str, key: str = "", state: str = "seen"):
         if not type_ or type_ in register.NOT_REGISTERED:
             return
+        p = todo.get(key)
+        if p and (not p["types"] or type_ in p["types"]):
+            state = p["status"]
         old = found.get((type_, step, at))
-        if old is None or WORST.index(state) < WORST.index(old):
-            found[(type_, step, at)] = state
+        if old is None or WORST.index(state) < WORST.index(old["state"]):
+            found[(type_, step, at)] = {"state": state, "key": key if state in ("fix", "check") else ""}
 
     for f in (inv.get("website") or {}).get("forms") or []:
         for t in f.get("types") or []:
-            add(t, "form", register._short(f.get("url", "")), "seen")
+            add(t, "form", register._short(f.get("url", "")))
     repo = inv.get("repo") or {}
     for f in repo.get("pii_fields") or []:
         for file in f.get("files") or []:
-            add(f["category"], "code", file, "seen")
+            add(f["category"], "code", file)
     for f in repo.get("flows") or []:
         if f.get("sink") in SINKS:
-            add(f.get("category"), SINKS[f["sink"]], f"{f['file']}:{f['line']}", "check")
+            at = f"{f['file']}:{f['line']}"
+            add(f.get("category"), SINKS[f["sink"]], at, at)
     files = places_files.by_table(report)
     for t in (inv.get("database") or {}).get("tables") or []:
         for c in t.get("columns") or []:
-            at = f"{t['name']}.{c['name']}"
-            at = places_files.said_at(files, at) if files else at
-            step, p = "files" if files else "database", c.get("protection") or {}
-            # a judgement belongs to the type it was made for; another type in the same column is only seen
+            key = f"{t['name']}.{c['name']}"
+            at, p = places_files.said_at(files, key) if files else key, c.get("protection") or {}
             for type_ in {c.get("category"), *(c.get("values") or {})}:
-                mine = p.get("type") in (None, type_)
-                add(type_, step, at, PROTECTED.get(p.get("state") or "", "seen") if mine else "seen")
-    return [{"type": t, "step": s, "at": at, "state": st} for (t, s, at), st in found.items()]
+                fine = p.get("state") == "ok" and p.get("type") in (None, type_)
+                add(type_, "files" if files else "database", at, key, "ok" if fine else "seen")
+    return [{"type": t, "step": s, "at": at, **x} for (t, s, at), x in found.items()]
 
 
 def journeys(entries: list[dict], custom=()) -> dict:
@@ -86,7 +93,13 @@ def journeys(entries: list[dict], custom=()) -> dict:
             if s["needs"] in kinds and looked[k] != "all":
                 looked[k] = how
         for p in places(e["report"]):
-            stop = {"at": p["at"], "state": p["state"], "source": e["source"]["name"], "scan": e["scan"]["id"]}
+            stop = {
+                "at": p["at"],
+                "state": p["state"],
+                "key": p["key"],
+                "source": e["source"]["name"],
+                "scan": e["scan"]["id"],
+            }
             seen.setdefault(p["type"], {}).setdefault(p["step"], []).append(stop)
     labels = {k: v["label"] for k, v in datatypes.categories(custom).items()}
     out = []

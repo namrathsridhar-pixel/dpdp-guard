@@ -18,7 +18,7 @@ def _latest(user, scans: int) -> list[dict]:
     for src in _visible_sources(user):
         if not src.get("enabled", 1):
             continue
-        runs = []
+        runs: list[dict] = []
         for r in storage.scans_for_source(src["id"], 30):
             if r["status"] == "done" and len(runs) < scans:
                 row = storage.get_scan(r["id"])
@@ -31,10 +31,10 @@ def _latest(user, scans: int) -> list[dict]:
 
 @router.get("/journey", response_class=HTMLResponse)
 def journey_page(request: Request, type: str = ""):
-    from .app import _need, page
+    from .app import _need, _reviewed, page
 
     u = _need(request, "register.view")
-    entries = [{"source": x["source"], "scan": x["runs"][0], "report": x["runs"][0]["report"]} for x in _latest(u, 1)]
+    entries = [{"source": x["source"], "scan": x["runs"][0], "report": _reviewed(x["runs"][0])} for x in _latest(u, 1)]
     J = journey.journeys(entries, storage.custom_types(u.get("org_id", "default")))
     chosen = next((t for t in J["types"] if t["key"] == type), J["types"][0] if J["types"] else None)
     return page(request, "journey.html", J=J, t=chosen, sources=len(entries))

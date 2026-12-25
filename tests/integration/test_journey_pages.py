@@ -14,7 +14,19 @@ def report(columns, name="people", state="failed"):
     return {
         "meta": {"scan_mode": "standard", "run_state": "complete"},
         "rulepack_version": "1",
-        "findings": [],
+        "findings": [
+            {
+                "rule_id": "DB-SEC-001",
+                "target": "database",
+                "title": "Readable",
+                "severity": "CRITICAL",
+                "confidence": "Confirmed",
+                "fingerprint": c,
+                "evidence": {"table": name, "column": c, "category": t},
+            }
+            for c, t in columns.items()
+            if state == "failed"
+        ],
         "checks": {},
         "inventory": {
             "database": {

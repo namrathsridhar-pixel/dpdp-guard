@@ -159,3 +159,19 @@ def test_scans_that_differ_are_not_compared(reports, change):
 
 def test_the_first_scan_has_nothing_to_compare(reports):
     assert journey.news(None, reports["db"]) == {"first": True, "why_not": "", "new": [], "gone": [], "count": 0}
+
+
+def test_the_journey_and_the_result_page_never_disagree(reports):
+    """Each open place about a type is open in the journey with the same word, and nothing else is."""
+    from dpdp_guard import places
+
+    n = 0
+    for name in ("code", "db"):
+        said = {(p["key"], p["type"]): p["state"] for p in journey.places(reports[name]) if p["key"]}
+        listed = {
+            (p["key"], t): p["status"] for b in places.builds(reports[name]) for p in b["places"] for t in p["types"]
+        }
+        shown = {k: v for k, v in listed.items() if k[1] != "CREDENTIAL"}
+        assert {k: v for k, v in said.items() if k in shown} == shown
+        n += len(shown)
+    assert n >= 3
