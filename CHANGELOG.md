@@ -10,6 +10,21 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Fixed
+- Personal data written to a file that is used as a log no longer gives "Passed" (CODE-SEC-002): PHP, Python, JavaScript,
+  TypeScript, Java, Go and C#. A file counts as a log when its name or folder says log, debug, dump, trace or tmp, or when lines are
+  added to a text file. One field and a whole form are both "Needs review". Exports, uploads, templates, caches, counters and
+  settings stay quiet. A field named in brackets, such as `$_POST['aadhaar']`, is read now, also in an ordinary logger call. Places
+  that the scan cannot judge are one line for each project with their number: "could not confirm", never a pass.
+- Website: consent by scrolling, staying, going on, doing nothing or closing the banner is found (WEB-CON-009), in English, Hindi and
+  Hindi in Latin letters, also when the sentence does not name cookies, and also in a banner that comes late or stands in a frame. A
+  text in a language that the check cannot read is "Not tested" and names the language. The same holds for WEB-CON-010.
+- DPDP readiness: good answers no longer pull an area down. An area is Met when every scan of it passed and all answers are good. An
+  area that no scan can test, such as breach response, says "Answered, keep your documents ready" and is counted apart. Result
+  page, exports and command line use the same rule.
+- Daily and weekly rescans run with one user and no sign-in. When one is skipped or refused, the source page says so and why. While
+  scheduling is off for the installation, the choice cannot be made and does not look active.
+- The first start with an empty database no longer stops with "no such table" when many requests come at the same moment, and
+  every use of the shared database connection has its lock.
 - A very long row of signs beside a number, such as 60,000 "=" in one line of a log or one field of a table, no longer holds up
   a scan of files, databases or code: it took a quarter of an hour.
 - Older reports keep their numbers. After every update of the rule pack each stored report said "0 issues to fix", also when the

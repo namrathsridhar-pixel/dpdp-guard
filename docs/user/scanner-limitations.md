@@ -23,6 +23,10 @@ is shown as **Not checked**, never counted as a pass.
   Accept, and withdrawal after Accept, run only when you approve Accept. See [Website journeys](website-journeys.md).
 - **Missing reject control (WEB-CON-005):** a banner with no visible reject control is Needs review, not Failed,
   because absence cannot be proven from button text alone.
+- **Consent by use (WEB-CON-009)** is read in English, Hindi and Hindi in Latin letters. **Giving up a right (WEB-CON-010)** is
+  read in English only. A sentence in another language gives Not tested with the name of the language, also when only one page
+  has one. A language that is written in Latin letters and is neither English nor Hindi is noticed for the larger European
+  languages, Malay and Indonesian, not for Tamil or Telugu in Latin letters.
 - **Languages:** English wording rules are the most complete. Hindi and Kannada notices have fixtures; other languages
   return Needs review rather than pass or fail.
 - **Notices in other words:** a right is recognised when one sentence gives the person an action on their own data ("You
@@ -59,6 +63,9 @@ is shown as **Not checked**, never counted as a pass.
 - **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile can be missed.
 - **Personal data in logs:** Python, JavaScript, TypeScript, Java, Go, PHP and C# are read by syntax tree; other languages use
   patterns. An IP address or device ID in a log is not reported, because a log may hold it (Rule 6(1)(c)).
+- **Files used as a log** are found in the same seven languages when the code names them log, debug, dump, trace or tmp, or adds
+  lines to a text file. Not reported: a file that is written anew under a name the scan cannot see with content it cannot see
+  (`write(path, data)`), and a CSV file named as an export. Error objects written to a log are not reported either.
 
 ## What is detected, and how
 
