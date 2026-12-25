@@ -21,7 +21,7 @@
 <div class="sec-h"><span class="stepno">1</span><h2>What the law says</h2></div>
 {% if o.quote %}<blockquote class="quote">“{{ o.quote }}”</blockquote>
 <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted small">Source:</span>{{ refs(o.ref) }}</div>
-<div class="muted xs" style="margin-top:6px">{{ o.source or o.ref }}. Click a reference to open the official gazette PDF at that page.</div>
+<div class="muted xs" style="margin-top:6px">{{ o.source or o.ref }}. Click a reference to open the official gazette PDF at that page.</div>{% include "_law_changed.html" %}
 {% else %}<p class="muted">Official text pending. Reference: {{ refs(o.ref) }}</p>{% endif %}
 </div>
 

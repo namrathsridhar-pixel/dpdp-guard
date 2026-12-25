@@ -1054,7 +1054,7 @@ def repo_url_error(url: str) -> str | None:
 @app.get("/legal/{name}.pdf")
 def legal_pdf(name: str):
     """Official gazette PDFs that every obligation quotes (FR: two official references)."""
-    if name not in ("act", "rules"):
+    if name not in ("act", "rules", "order"):
         raise HTTPException(404, "Not found")
     return FileResponse(rulepack.ROOT / "legal" / f"{name}.pdf", media_type="application/pdf")
 
@@ -1861,7 +1861,10 @@ def obligation(request: Request, scan_id: str, oid: str):
     o = next((o for o in r["obligations"] if o["id"] == oid), None)
     if not o:
         raise HTTPException(404, "Obligation not found")
-    rules = places_files.rules_for(r, rulepack.load()["rules"])
+    pack = rulepack.load()
+    # from the pack of today: a report from before the change of the law shows the new words as well
+    o = {**o, "changed": next((x.get("changed") for x in pack["obligations"] if x["id"] == oid), None)}
+    rules = places_files.rules_for(r, pack["rules"])
     checks = [
         {
             "id": rid,

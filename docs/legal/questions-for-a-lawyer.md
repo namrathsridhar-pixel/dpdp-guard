@@ -14,3 +14,4 @@ should answer these questions. Nothing here is legal advice.
 | Does a plain HTTP page without any form or cookie break the duty to protect data? | s.8(5), Rule 6(1) | A question; Failed as soon as the site takes personal data |
 | When must consent through a Consent Manager be accepted? | s.6(7) to (9), Rule 4 | From 13 May 2027; managers can register from 13 November 2026 |
 | Must contracts with vendors repeat breach notice and erasure? | s.8(2), Rule 6(1)(f) | Advised, not required |
+| Since October 2026 the Act says "data audit", not "audit". Is the yearly audit of Rule 13(1) this data audit, or may the two be separate? | s.10(2)(b), s.10(2)(c)(ii), Rule 13 | One question about a yearly audit |

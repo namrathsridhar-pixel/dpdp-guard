@@ -10,6 +10,8 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- The Removal of Difficulties Order, 2026 (S.O. 5458(E), 6 October 2026): the two duties it touches show the new words of section 9(1)
+  and section 10(2)(c)(ii) and open the Gazette text. No duty and no check changes.
 - `Start-DPDP-Guard.bat`: start the app on Windows with a double-click.
 - A guide to let other people test one copy behind a password, with a file of made-up customers (`docs/user/hosting.md`).
 - **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
