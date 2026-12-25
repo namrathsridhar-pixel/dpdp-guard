@@ -758,6 +758,13 @@ PY_LOGGER_NAME = re.compile(r"(^|_)(log|logger|logging|logs)$", re.I)
 
 
 _AWS_MESSAGES = re.compile(r"^boto3\.(client|resource):(sns|ses|sesv2|pinpoint|sms-voice)$")
+# The receiver of a message, in the words of that library: clear under any name of the client
+_MESSAGE_TO = {
+    "PhoneNumber": (re.compile(r"publish"), "PHONE"),
+    "DestinationPhoneNumber": (re.compile(r"send_\w+_message"), "PHONE"),
+    "Destination": (re.compile(r"send_(bulk_|templated_)?(templated_)?email"), "EMAIL"),
+    "Destinations": (re.compile(r"send_(raw|bulk_templated)_email"), "EMAIL"),
+}
 
 
 def _joined(node) -> list:
@@ -975,6 +982,7 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
     out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": [], "protections": [], "functions": [], "schemas": []}
     out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
     writes = logfiles.python_writes(tree, dotted)
+    senders, followed = [], False  # clients of a message service, and whether a call through one was read
     inside = {}  # call -> the function around it, to find helpers that hash what they are given
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -990,6 +998,16 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             prot := protection_of(callee, sorted({c for a in args for n in names(a) if (c := classify(n))}))
         ):
             out["protections"].append({**prot, "line": line})
+        if _AWS_MESSAGES.match(d + ":" + str(getattr((node.args or [None])[0], "value", ""))):
+            senders.append(line)
+        for k in node.keywords if isinstance(node.func, ast.Attribute) else ():
+            method, kind_ = _MESSAGE_TO.get(k.arg or "", (None, ""))
+            if method and method.fullmatch(node.func.attr) and not isinstance(k.value, ast.Constant):
+                followed = True
+                if root(node.func) in company and kind_ in {classify(n) for n in names(k.value)}:
+                    continue  # read below, under the name that the project uses
+                flow = {"line": line, "field": k.arg, "category": kind_, "sink": "third-party", "call": callee[:60]}
+                out["flows"].append(flow)
         if d == "sentry_sdk.init":
             kw = {k.arg: k.value for k in node.keywords if k.arg}
             pii = kw.get("send_default_pii")
@@ -1035,7 +1053,8 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             and node.func.value.id in clients
             and node.func.attr in ("post", "put", "patch", "get", "request", "send", "delete")
         )
-        third = third or (isinstance(node.func, ast.Attribute) and root(node.func) in company)
+        if isinstance(node.func, ast.Attribute) and root(node.func) in company:
+            third = followed = True
         if not is_log:
             write = writes.get(id(node))
             data = write.data if write else args
@@ -1084,6 +1103,8 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
             out["flows"].append(
                 {"line": line, "field": f"{w} (whole record)", "category": None, "sink": sink, "call": d[:60]}
             )
+    if senders and not followed:  # a client that is kept in a class or handed out by a function: never a pass
+        out["open_calls"] += [{"line": n, "sink": "third-party", "call": "message service"} for n in senders[:3]]
     _python_proofs(tree, source, classify, out)
     return out
 
