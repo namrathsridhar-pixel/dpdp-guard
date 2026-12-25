@@ -24,7 +24,7 @@ so the dates below are the dates the work landed, not release dates.
 - Website scan: an embedded YouTube video was called "Google Ads" and a Facebook page plugin "Meta Pixel", and the check for
   services before a choice failed (WEB-CON-001, WEB-CON-002). Both are now a question with their right name. The real pixel
   and the site's own advertisements still fail.
-- Code scan: when a code file was left out because it took too long, the checks about logs, other companies and weak hashing
+- Code scan: when a code file was left out because it took too long or could not be opened, the checks about logs, other companies and weak hashing
   could still pass. They now say "could not confirm" and name the file. A busy computer no longer loses the first file: the
   reader loads its patterns before the time for a file starts.
 - Code scan: a phone number or an e-mail address given to a cloud message service (SMS, e-mail) is a question also when the

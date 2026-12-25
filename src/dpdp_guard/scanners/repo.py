@@ -2989,7 +2989,8 @@ def _inspect(
             if now >= next_update:
                 progress(f"Analyzing file {index:,} of {len(selected):,} · Personal data, logs and API routes")
                 next_update = now + 1
-            if res is None:  # unreadable file
+            if res is None:  # locked by another program, or no right to read it
+                not_read.append((_p.relative_to(root).as_posix(), "it could not be opened"))
                 continue
             if res.get("late"):
                 timed_out = True

@@ -102,6 +102,24 @@ def test_a_code_file_that_was_left_out_is_never_part_of_a_pass(tmp_path, monkeyp
     assert "slow.js" in str(r["unproven"].get(rule)) and "too long" in str(r["unproven"].get(rule))
 
 
+@pytest.mark.parametrize("rule", ["CODE-SEC-001", "CODE-SEC-002", "CODE-TP-002", "CODE-SEC-004"])
+def test_a_file_that_cannot_be_opened_is_never_part_of_a_pass(tmp_path, monkeypatch, rule):
+    """Another program can lock a file. It was dropped without a word, and every check passed without it."""
+    (tmp_path / "a.py").write_text("import os\n\nx = os.sep\n")
+    (tmp_path / "locked.py").write_text("print(user.phone)\n")
+    read = repo.Path.read_text
+
+    def locked(self, *a, **k):
+        if self.name == "locked.py":
+            raise PermissionError("used by another program")
+        return read(self, *a, **k)
+
+    monkeypatch.setattr(repo.Path, "read_text", locked)
+    r = repo.scan_path(tmp_path)
+    assert rule not in r["executed"]
+    assert "locked.py" in str(r["unproven"].get(rule)) and "could not be opened" in str(r["unproven"].get(rule))
+
+
 def test_the_time_limit_of_the_scan_holds_inside_a_file(tmp_path, monkeypatch):
     root = runaway(tmp_path, monkeypatch, {"slow.js": "let a = 1;\n"})
     monkeypatch.setattr(repo, "FILE_SECONDS", 500.0)
