@@ -66,6 +66,9 @@ is shown as **Not checked**, never counted as a pass.
 - **Files used as a log** are found in the same seven languages when the code names them log, debug, dump, trace or tmp, or adds
   lines to a text file. Not reported: a file that is written anew under a name the scan cannot see with content it cannot see
   (`write(path, data)`), and a CSV file named as an export. Error objects written to a log are not reported either.
+  Not followed yet: a PHP `SplFileObject`, and in JavaScript and TypeScript a write stream that is kept in a field of a class
+  and the file handle of `open` from `fs/promises`. In a new test of 12 cases, two for each language, 9 were found; the other
+  three were of these kinds.
 
 ## What is detected, and how
 
