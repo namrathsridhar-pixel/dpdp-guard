@@ -46,7 +46,7 @@ def _single(user) -> list[dict]:
     pages name them: else a person who has just uploaded a file would read that there is nothing to fix."""
     from .app import _my_scans
 
-    return [s for s in _my_scans(user, 20) if s["status"] == "done" and (s.get("scan_type") or "external") != "org"][:3]
+    return [s for s in _my_scans(user, 20) if s["status"] == "done" and not s.get("source_id")][:3]
 
 
 def home(request: Request, user) -> HTMLResponse:

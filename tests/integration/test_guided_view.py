@@ -203,3 +203,12 @@ def test_from_fix_the_form_opens_with_the_box_ticked(app):
     mine = c.get("/scan-new?own=1").text
     assert "checked" in box(mine) and 'id="more" open' in mine
     assert "checked" not in box(c.get("/scan-new").text) and "checked" not in box(c.get("/").text)
+
+
+def test_a_website_problem_says_what_the_scan_saw():
+    """The first facts of the finding, in the words of its own page. More than three are counted, not dropped."""
+    from dpdp_guard.lead import _seen
+
+    item = {"say": "Trackers were contacted.", "evidence": {"facts": ["A loaded", "B loaded.", "C loaded", "D loaded"]}}
+    assert _seen(item) == "Trackers were contacted. A loaded; B loaded; C loaded and 1 more."
+    assert _seen({"say": "Only this.", "evidence": {}}) == "Only this."

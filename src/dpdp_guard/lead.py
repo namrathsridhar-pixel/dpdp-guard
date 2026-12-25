@@ -32,6 +32,7 @@ def problems(entries: list[dict]) -> list[dict]:
     left out, and says so on its own page."""
     out = []
     for e in entries:
+        said = {i["rule_id"]: _seen(i) for i in (e.get("summary") or {}).get("items", []) if i["section"] == "website"}
         for b in places.builds(e["report"], e.get("summary")):
             for p in b["places"]:
                 if (e["again"].get(p["key"]) or {}).get("status") == "fixed":
@@ -39,11 +40,20 @@ def problems(entries: list[dict]) -> list[dict]:
                 where = p["at"] if p["kind"] == "website" else p["key"]
                 if p.get("file"):
                     where = ", ".join(filter(None, (p["file"]["at"], p["file"].get("column"))))
+                if p["kind"] == "website":
+                    p = {**p, "found": {"text": said.get(p["lead"], "")}}
                 here = {"id": f"{e['scan']['id']}:{p['key']}", "where": where, "source": e["source"]}
                 out.append({**p, **here, "scan_id": e["scan"]["id"]})
     rank = {s: i for i, s in enumerate(("BLOCKER", "CRITICAL", "MAJOR", "MINOR"))}
     out.sort(key=lambda p: (p["status"] != "fix", rank.get(p["severity"], 9), p["source"]["name"], p["key"]))
     return out
+
+
+def _seen(item: dict) -> str:
+    """What a website scan saw, in the words of its own page: the sentence, then the first facts."""
+    facts = [str(f).rstrip(".") for f in item["evidence"].get("facts") or []]
+    more = f" and {len(facts) - 3} more" if len(facts) > 3 else ""
+    return " ".join(filter(None, (item.get("say"), "; ".join(facts[:3]) + more + "." if facts else "")))
 
 
 def explained(p: dict) -> dict:
