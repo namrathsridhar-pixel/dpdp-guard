@@ -56,7 +56,8 @@ is shown as **Not checked**, never counted as a pass.
 - **"Control present" checks** (consent records, rights endpoints, retention jobs) look for code patterns. Finding one
   is a lead, not proof that it works.
 - **Gitleaks** must be installed for committed-secret checks; without it CODE-SEC-003 is Not checked, never Passed.
-- **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile can be missed.
+- **Phone numbers** rely on Google's phone-number library; numbers it does not classify as mobile are found only beside a word
+  for a phone or `+91`, and are a question for a person. "Spoke to Meena (71...) today" has no such word and is missed.
 - **Personal data in logs:** Python, JavaScript, TypeScript, Java, Go, PHP and C# are read by syntax tree; other languages use
   patterns. An IP address or device ID in a log is not reported, because a log may hold it (Rule 6(1)(c)).
 

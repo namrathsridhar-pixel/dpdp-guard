@@ -215,6 +215,24 @@ def says_phone(text: str, start: int) -> bool:
     return False
 
 
+_ASKS = re.compile(  # "ring me on 71...", "call karo 71...", "my number is 71...", "Ph. 71..."
+    r"(?:\b(?:ring|text|reach|reached|call|called|phone|contact)(?:\s+(?!order|ticket|bill|item|target)[\w']+){1,3}\s+(?:on|at|to)"
+    r"|\b(?:call|phone|whatsapp|sms|contact)\s+(?:kar|karo|kare|karen|karein|karna|kijiye|kariye)"
+    r"|\b(?:my|mera|meri)\s+(?:number|no\.?)(?:\s+is)?|(?:मेरा|मेरी)\s+(?:नंबर|नम्बर)|\bph(?:\s*no)?\.?)\s*[:\-]?\s*(?:\+91[ -]?)?$",
+    re.I,
+)
+_THEN_CALL = re.compile(r"\s*(?:par|pe|पर|पे)\s+(?:call|phone|fon|whatsapp|sms|कॉल|फोन|फ़ोन)", re.I)
+
+
+def says_landline(text: str, start: int, end: int) -> bool:
+    """The same for a number that is no mobile number for the phone library. A few more ways to say it, also after the
+    number ("71... par call karna"), because such a number is only listed. "is order 71... par call karna" is no phone."""
+    if says_phone(text, start) or _ASKS.search(text[max(0, start - 80) : start]):
+        return True
+    word = re.search(r"([^\s:]+)\s*$", text[:start])
+    return bool(_THEN_CALL.match(text[end:])) and not (word and _says(word[1].lower()))
+
+
 def find(text: str) -> list[tuple[str, str, int, int]]:
     """[(type, value, start, end)] for every number that a word names."""
     if not text or not re.search(r"\d{3}", plain := _plain(text)):

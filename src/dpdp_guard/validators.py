@@ -305,12 +305,20 @@ def _indian_recognizers():
 
 
 def _phones(text: str):
+    """(start, end, entity). A mobile number speaks for itself. The library calls the rest a landline, also new series of
+    mobile numbers, and one in three order numbers has the same form: only a word for a phone beside it, or +91, tells."""
+    from .scanners.worded import says_landline
+
+    kind = phonenumbers.PhoneNumberType
     for m in phonenumbers.PhoneNumberMatcher(text, "IN"):
-        if phonenumbers.number_type(m.number) in (
-            phonenumbers.PhoneNumberType.MOBILE,
-            phonenumbers.PhoneNumberType.FIXED_LINE_OR_MOBILE,
+        if phonenumbers.number_type(m.number) in (kind.MOBILE, kind.FIXED_LINE_OR_MOBILE):
+            yield m.start, m.end, "PHONE"
+        elif (
+            m.number.country_code == 91
+            and phonenumbers.number_type(m.number) == kind.FIXED_LINE
+            and says_landline(text, m.start, m.end)
         ):
-            yield m.start, m.end, m.raw_string
+            yield m.start, m.end, LANDLINE
 
 
 _ACCOUNT = re.compile(
@@ -367,6 +375,8 @@ def _inside_a_number(cat: str, text: str, s: int, e: int) -> bool:
 
 def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
     """Whether a match is certain enough to make a check fail, beyond its format and checksum."""
+    if entity == LANDLINE:
+        return False  # often the number of an office: listed, never proof
     raw = text[s:e]
     near = ctx | set(re.findall(r"[a-z][a-z0-9]*", text[max(0, s - 40) : s].lower()))
     if entity == "IP_ADDRESS":
@@ -388,6 +398,7 @@ def _certain(entity: str, text: str, s: int, e: int, ctx: set[str]) -> bool:
     return True
 
 
+LANDLINE = "IN_LANDLINE"  # a phone number that is no mobile number for the library
 _SIGNS = re.compile(r"(?:(?!\s)[\W_]){64,}")
 
 
@@ -438,8 +449,8 @@ def detect_all(text: str, context: list[str] | None = None):
             continue  # "version 1.2.3.4" is not a device identifier
         if cat and r.score >= min_score.get(cat, 0.5):
             hits.append((r.score, cat, r.start, r.end, r.entity_type))
-    for s, e, _raw in _phones(text):
-        hits.append((0.9, "PHONE", s, e, "PHONE"))
+    for s, e, entity in _phones(text):
+        hits.append((0.9 if entity == "PHONE" else 0.4, "PHONE", s, e, entity))
     for s, e in _accounts(text, ctx):  # the words around it decide, so it wins over a checksum passed by luck
         hits.append((1.1, "BANK", s, e, "IN_BANK_ACCOUNT"))
     for _score, cat, s, e, entity in sorted(hits, key=lambda h: (-h[0], h[2], h[2] - h[3])):
@@ -475,6 +486,8 @@ def in_code_line(line: str, names) -> tuple[list[tuple[str, str]], list[str]]:
     ctx = [w for n in list(names)[:20] for w in context_words(n)]
     report, listed, seen = reported_categories(), [], []
     for cat, raw, _s, _e, entity, certain in detect_all(line, ctx):
+        if entity == LANDLINE:
+            continue  # the code scan has its own rule for these
         if cat in report:
             if (cat, raw) not in seen:
                 seen.append((cat, raw))

@@ -25,7 +25,7 @@ from decimal import Decimal
 
 from .. import categories, datatypes, gazetteer, protection, rulepack
 from ..points import digest
-from ..validators import CONTEXT, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
+from ..validators import CONTEXT, LANDLINE, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
     access,
     code_more,
@@ -372,6 +372,7 @@ def read_column(
     chance, proves = by_chance(column, vals), whole_column_is(vals)
     first: dict = {}  # compared in memory only; never returned
     called: set = set()  # the numbers that the text itself calls a phone number: counted, never returned
+    landlines: list = []  # compared in memory only: a question at most, see below
     different: dict = {}  # {type: {match: rows}}, to judge the matches of a type together: never returned
 
     def add(counts, key):
@@ -395,6 +396,9 @@ def read_column(
         by_word = {(k, s) for k, _, s, _ in named_}
         for cat, raw, start, end, entity, certain in detect_all(text, words):
             if proof.not_personal(cat, raw, text, start, end):
+                continue
+            if entity == LANDLINE:
+                landlines.append(re.sub(r"\D", "", raw)[-10:])
                 continue
             if entity in WORD_DECIDES and raw.strip() != text.strip() and (cat, start) not in by_word:
                 if cat != (named if name == column else clf.classify(name)):
@@ -499,6 +503,9 @@ def read_column(
         # a column named like a reference whose values are all identity numbers: too few to be sure, too many to ignore
         if protection.default_tier(cat) != "C" and (cat == "PAN" or n == len(vals)) and cat not in hits:
             possible[cat] = n
+    # A landline may belong to an office, so a person is asked. One and the same on many rows is the number of a helpline
+    if "PHONE" not in hits and named != "PHONE" and (len(landlines) == 1 or len(set(landlines)) > 1):
+        possible["PHONE"] = len(landlines)
     if _VIRTUAL_ID.fullmatch(column):
         out["virtual_ids"] = sum(bool(re.fullmatch(r"\d{4}(?:[ -]?\d{4}){3}", v.strip())) for v in vals)
     for cat, h in hits.items():
