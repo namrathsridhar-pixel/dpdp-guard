@@ -74,6 +74,7 @@
 {% endmacro %}
 
 {% block content %}
+{% with show = 'message' %}{% include "_demo_remove.html" %}{% endwith %}{% with show = 'dialog' %}{% include "_demo_remove.html" %}{% endwith %}
 {% set complete = rows|selectattr('complete')|list %}
 {% set incomplete = rows|rejectattr('complete')|list %}
 {% set todo_n = todo|length + svc_todo|length + incomplete|length %}
@@ -91,6 +92,7 @@
 </div></details>
 <button type="button" class="btn btn-sm" data-open="p-own">Teach the scanner a new type</button>
 {% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
+{% with show = 'button' %}{% include "_demo_remove.html" %}{% endwith %}
 <button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Record data we hold</button>
 </div>{% endif %}
 </div>

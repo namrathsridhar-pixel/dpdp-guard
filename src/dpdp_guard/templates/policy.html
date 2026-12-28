@@ -80,10 +80,11 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% macro answer(q, data) %}{% set v = data.get(q.id) %}{% if v is none or v is undefined or v == '' or v == [] %}<span class="a-none">Not answered</span>{% elif q.kind == 'multi' %}{% for x in v %}{{ (q.labels or {}).get(x, x) }}{{ ', ' if not loop.last }}{% endfor %}{% elif q.labels %}{{ q.labels.get(v, v) }}{% elif q.kind == 'date' %}{{ v|dmy }}{% elif q.kind == 'yn' and not q.info and v in ('Yes', 'No', 'Not sure') %}<span class="a-{{ v|replace(' sure', '') }}">{{ v }}</span>{% else %}{{ v }}{% endif %}{% endmacro %}
 
 {% block content %}
+{% with show = 'message' %}{% include "_demo_remove.html" %}{% endwith %}{% with show = 'dialog' %}{% include "_demo_remove.html" %}{% endwith %}
 <div class="card">
 <div class="pq-top"><div><h1>Policy profile</h1>
 <p class="muted">A guided questionnaire for your compliance officer: {{ steps|length }} short steps covering every DPDP duty a scan cannot see. Each answer is compared with the Act, the Rules and every scan of your organisation sources. It is what you say, not proof.</p></div>
-<div>{% with part = 'policy' %}{% include "_demo_data.html" %}{% endwith %}</div></div>
+<div class="pq-demo">{% with part = 'policy' %}{% include "_demo_data.html" %}{% endwith %}{% with show = 'button' %}{% include "_demo_remove.html" %}{% endwith %}</div></div>
 <div class="pq-prog"><span class="small"><b>{{ done }} of {{ steps|length }}</b> steps complete</span><div class="prog" aria-hidden="true"><span style="width:{{ (100 * done / steps|length)|round|int }}%"></span></div><span class="xs muted">About 20 minutes. Each step is saved on its own: you can stop and come back.</span></div>
 </div>
 

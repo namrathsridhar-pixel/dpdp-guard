@@ -40,6 +40,20 @@ PEOPLE = [  # fictional people, one per role
     ("demo-dev", "Dev Singh", "dev.singh@academy.example", ["contributor"]),
     ("demo-cxo", "Meera Iyer", "meera.iyer@academy.example", ["viewer"]),
 ]
+PRODUCTS = [
+    ("Learner portal", "Website and API where public servants register and learn"),
+    ("Training records", "Learner, consent, claims and notification databases"),
+]
+DOCUMENT = ("Breach response plan v2", "Owner: Head of Security. Reviewed yearly.")
+HOST_NOTE = "Academy PostgreSQL for the demo (portable server, port 55432)"
+SEEDED = [  # the sources of `demo seed`: name and target, to recognise them from before demo_data.py existed
+    ("Academy website (before fix)", r"http://127\.0\.0\.1:\d+/demo-site/before/"),
+    ("Academy website (after fix)", r"http://127\.0\.0\.1:\d+/demo-site/after/"),
+    ("Learner portal API", r"demo:academy-portal"),
+    ("Academy database (reporting copy)", r"sqlite:///academy-reporting\.db"),
+    ("Academy database (PostgreSQL)", r"postgresql://127\.0\.0\.1:55432/academy"),
+]
+RESET = "This deletes everything in this database, also your own data."
 REGISTER = [  # 12 categories; ISSUED_ID and DEVICE_ID are left out on purpose (undeclared: shown by REG-001)
     (
         "NAME",
@@ -240,30 +254,31 @@ def demo_register_rows() -> list[dict]:
 def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> dict:
     """Fill the data register ("register") or the policy profile ("policy") with the Academy demo values.
 
-    Entries that already exist are kept unless replace=True (the page asks first). Every save goes through the normal
-    storage functions, so the audit log and the policy version history record it as any other save."""
-    from . import storage
+    Entries that already exist are kept unless replace=True (the page asks first). The audit log and the histories record
+    it as any other save, and demo_data keeps what stood there before, all in one save."""
+    from . import demo_data, storage
 
-    added = kept = 0
-    if part == "register":
-        have = {r["category"]: r["id"] for r in storage.register_rows(org_id)}
-        for rec in demo_register_rows():
-            if rec["category"] in have and not replace:
-                kept += 1
-                continue
-            storage.register_save(rec, actor, org_id, have.get(rec["category"]))
-            added += 1
-    elif part == "policy":
-        have = storage.policy_get(org_id)
-        for section, value in POLICY.items():
-            if section in have and not replace:
-                kept += 1
-                continue
-            storage.policy_save(section, value, actor, org_id)
-            added += 1
-    else:
+    if part not in ("register", "policy"):
         raise ValueError(part)
-    storage.audit(actor, f"{part}.demo_data", org_id, f"{added} loaded, {kept} kept")
+    added = kept = 0
+    with storage.together() as conn:
+        if part == "register":
+            have = {r["category"]: r for r in storage.as_it_stands(conn, "data_register", org_id)}
+            for rec in demo_register_rows():
+                if rec["category"] in have and not replace:
+                    kept += 1
+                    continue
+                demo_data.put_entry(conn, rec, actor, org_id, have.get(rec["category"]))
+                added += 1
+        else:
+            said = {r["section"] for r in storage.as_it_stands(conn, "policy_profile", org_id)}
+            for section, value in POLICY.items():
+                if section in said and not replace:
+                    kept += 1
+                    continue
+                demo_data.put_answer(conn, section, value, actor, org_id)
+                added += 1
+        storage.audit_put(conn, actor, f"{part}.demo_data", org_id, f"{added} loaded, {kept} kept")
     return {"added": added, "kept": kept}
 
 
@@ -616,7 +631,7 @@ def _run(
     initiator="Ravi Kumar",
 ):
     """One real scan through the engine, stored as an organisation scan of the source and back-dated."""
-    from . import engine, points
+    from . import demo_data, engine, points
     from .report import run_scan, scan_summary
 
     scan_id = uuid.uuid4().hex[:10]
@@ -666,6 +681,7 @@ def _run(
         summary=__import__("json").dumps(scan_summary(report)),
     )
     storage._exec("UPDATE scans SET created_at=? WHERE id=?", (when, scan_id))
+    demo_data.add_scan(src["id"], scan_id)
     return scan_id
 
 
@@ -685,26 +701,19 @@ def _serve_demo_site(port: int):
     return server
 
 
-def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print, demo_data=False) -> dict:
-    """Create the demo organisation, sources and scans (demo mode only). The data register and policy profile start
-    empty (v3); demo_data=True fills them first, as the "Load demo data" buttons do, so the scans compare with them."""
-    os.environ.setdefault("DPDP_DEMO_SITE", "1")
-    if reset:
-        db_file = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
-        if db_file.exists():
-            db_file.unlink()
-    import importlib
+ACTOR = "Priya Menon"
 
-    from . import app as app_mod
-    from . import storage, vault
 
-    storage = importlib.reload(storage)
-    if storage.list_sources():
-        say("The demo organisation already exists. Use --reset to start again.")
-        return {"skipped": True}
-    d = data_dir()
-    now = time.time()
-    day = 86400
+def _port() -> int:
+    return int(os.environ.get("DPDP_DEMO_PORT", "8000"))
+
+
+def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PASSWORD") -> dict:
+    """The people, products, sources and the document of the demo organisation, without a scan."""
+    from . import demo_data as loads
+    from . import vault
+
+    d, now, day, actor = data_dir(), time.time(), 86400, ACTOR
     storage._exec("UPDATE orgs SET name=? WHERE id='default'", (ORG,))
     users = {}
     for sub, name, email, roles in PEOPLE:
@@ -712,85 +721,64 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         if u["roles"] != roles and sub != "demo-admin":
             storage.set_user_roles(u["id"], roles, users.get("demo-admin") or u)
         users[sub] = storage.get_user(u["id"])
-    actor = "Priya Menon"
     say(f"Organisation: {ORG} · {len(users)} people, one per role")
 
-    portal = storage.product_save(
-        "Learner portal", "Website and API where public servants register and learn", "Ravi Kumar (Engineering)", actor
-    )
-    records = storage.product_save(
-        "Training records", "Learner, consent, claims and notification databases", "Priya Menon (DPO)", actor
-    )
-    port = int(os.environ.get("DPDP_DEMO_PORT", "8000"))
-    site_before = storage.save_source(
-        None,
-        "website",
-        "Academy website (before fix)",
-        f"http://127.0.0.1:{port}/demo-site/before/",
-        {"accept_journey": True},
-        actor,
-    )
-    site_after = storage.save_source(
-        None,
-        "website",
-        "Academy website (after fix)",
-        f"http://127.0.0.1:{port}/demo-site/after/",
-        {"accept_journey": True},
-        actor,
-    )
+    portal = storage.product_save(*PRODUCTS[0], "Ravi Kumar (Engineering)", actor)
+    records = storage.product_save(*PRODUCTS[1], "Priya Menon (DPO)", actor)
+    port = _port()
     write_repo(d / "academy-portal", 3)
-    repo_src = storage.save_source(None, "repo", "Learner portal API", "demo:academy-portal", {}, actor)
     db_path = write_database(d / "academy-reporting.db")
-    sqlite_src = storage.save_source(
-        None,
-        "database",
-        "Academy database (reporting copy)",
-        f"sqlite:///{db_path.name}",
-        {
-            "db_kind": "sqlite",
-            "database": db_path.name,
-            "host": "",
-            "port": "",
-            "user": "",
-            "consent_links": [CONSENT_LINK],
-        },
-        actor,
-    )
-    storage.add_db_host("127.0.0.1", "Academy PostgreSQL for the demo (portable server, port 55432)", actor)
     secret = os.environ.get(pg_password_env) or None
-    pg_src = storage.save_source(
-        None,
-        "database",
-        "Academy database (PostgreSQL)",
-        "postgresql://127.0.0.1:55432/academy",
-        {
-            "db_kind": "postgresql",
-            "host": "127.0.0.1",
-            "port": "55432",
-            "database": "academy",
-            "user": "academy_reader",
-            "consent_links": [CONSENT_LINK],
-        },
-        actor,
-        vault.seal(secret) if secret else None,
-    )
-    for sid, prod, owner, team, every in (
-        (site_before, portal, "Ravi Kumar", "Web team", ""),
-        (site_after, portal, "Ravi Kumar", "Web team", "weekly"),
-        (repo_src, portal, "Dev Singh", "Platform engineering", ""),
-        (sqlite_src, records, "Ravi Kumar", "Data platform", ""),
-        (pg_src, records, "Ravi Kumar", "Data platform", "weekly"),
-    ):
-        storage.source_meta(
-            sid,
-            actor,
-            product_id=prod,
-            owner_name=owner,
-            owner_team=team,
-            every=every,
-            next_at=str(int(now + 7 * day)) if every else "",
-            schedule_uid=users["demo-eng"]["id"] if every else "",
-        )
+    site = {"accept_journey": True}
+    link: dict = {"consent_links": [CONSENT_LINK]}
+    file = {"db_kind": "sqlite", "database": db_path.name, "host": "", "port": "", "user": ""}
+    server = {"db_kind": "postgresql", "host": "127.0.0.1", "port": "55432", "database": "academy"}
+    address = f"http://127.0.0.1:{port}/demo-site/"
+    names = [name for name, _ in SEEDED]
+    sources = []
+    with storage.together() as conn:  # the sources and the host, and the list of what the demo made
+        for name, kind, target, settings, sealed, prod, owner, team, every in (
+            (names[0], "website", address + "before/", site, None, portal, "Ravi Kumar", "Web team", ""),
+            (names[1], "website", address + "after/", site, None, portal, "Ravi Kumar", "Web team", "weekly"),
+            (names[2], "repo", "demo:academy-portal", {}, None, portal, "Dev Singh", "Platform engineering", ""),
+            (
+                names[3],
+                "database",
+                f"sqlite:///{db_path.name}",
+                file | link,
+                None,
+                records,
+                "Ravi Kumar",
+                "Data platform",
+                "",
+            ),
+            (
+                names[4],
+                "database",
+                "postgresql://127.0.0.1:55432/academy",
+                server | {"user": "academy_reader"} | link,
+                vault.seal(secret) if secret else None,
+                records,
+                "Ravi Kumar",
+                "Data platform",
+                "weekly",
+            ),
+        ):
+            sid = storage.source_put(conn, None, kind, name, target, settings, actor, sealed)
+            storage.source_meta_put(
+                conn,
+                sid,
+                actor,
+                product_id=prod,
+                owner_name=owner,
+                owner_team=team,
+                every=every,
+                next_at=str(int(now + 7 * day)) if every else "",
+                schedule_uid=users["demo-eng"]["id"] if every else "",
+            )
+            loads.put_seeded(conn, sid, actor, "default")
+            sources.append(sid)
+        loads.put_host(conn, HOST_NOTE, actor, "default")
     say("Products: Learner portal, Training records · 5 sources")
 
     if demo_data:
@@ -809,8 +797,8 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
             "obligation_id": "B3",
             "kind": "document",
             "status": "pending",
-            "title": "Breach response plan v2",
-            "note": "Owner: Head of Security. Reviewed yearly.",
+            "title": DOCUMENT[0],
+            "note": DOCUMENT[1],
             "checklist": [],
             "filename": "breach-plan-v2.txt",
             "media_type": "text/plain",
@@ -826,6 +814,30 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         + ("Academy demo values" if demo_data else "empty (press Load demo data on each page)")
         + " · breach plan document"
     )
+    return {"sources": sources, "products": [portal, records], "secret": bool(secret), "db_path": db_path}
+
+
+def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print, demo_data=False) -> dict:
+    """Create the demo organisation, sources and scans (demo mode only). The data register and policy profile start
+    empty (v3); demo_data=True fills them first, as the "Load demo data" buttons do, so the scans compare with them."""
+    os.environ.setdefault("DPDP_DEMO_SITE", "1")
+    if reset:
+        say(RESET)
+        db_file = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
+        if db_file.exists():
+            db_file.unlink()
+    import importlib
+
+    from . import app as app_mod
+    from . import storage
+
+    storage = importlib.reload(storage)
+    if storage.list_sources():
+        say("The demo organisation already exists. Use --reset to start again.")
+        return {"skipped": True}
+    made = seed_records(storage, say, demo_data=demo_data, pg_password_env=pg_password_env)
+    site_before, site_after, repo_src, sqlite_src, pg_src = made["sources"]
+    d, port, now, day, actor, db_path = data_dir(), _port(), time.time(), 86400, ACTOR, made["db_path"]
 
     # history: three real scans per demo source, back-dated, improving over time
     repo_v = {v: write_repo(d / f"history-portal-v{v}", v) for v in (1, 2, 3)}
@@ -891,10 +903,10 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
         storage.audit(actor, "scan.shared", scan_id, "Shared with viewers (demo seed)")
     say(f"Shared with viewers: {len(shared)} reports (latest repository, database and website after the fix)")
     say("Done. Start the app with DPDP_DEMO_SITE=1 and open http://127.0.0.1:8000. See docs/user/demo-script.md.")
-    if not secret:
+    if not made["secret"]:
         say("Add the Academy PostgreSQL password on the source 'Academy database (PostgreSQL)' (Settings -> Password).")
     return {
-        "sources": [site_before, site_after, repo_src, sqlite_src, pg_src],
-        "products": [portal, records],
+        "sources": made["sources"],
+        "products": made["products"],
         "shared": shared,
     }

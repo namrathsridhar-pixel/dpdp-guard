@@ -883,6 +883,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         idem=uuid.uuid4().hex,
         dash=dash,
         profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
+        **_demo_here(request, u, ""),
     )
     resp.status_code = status
     return resp
@@ -3761,6 +3762,7 @@ def _register_page(
         draft=draft or {},
         own_problems=list(own_problems),
         demo=_demo_loaded(request),
+        **_demo_here(request, u, "register"),
         vendors=vendors,
     )
 
@@ -4011,6 +4013,7 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),
         demo=_demo_loaded(request),
+        **_demo_here(request, u, "policy"),
     )
 
 
@@ -4027,6 +4030,54 @@ def _load_demo(request: Request, part: str, replace: str):
     res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
     page_url = "/register" if part == "register" else "/policy"
     return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
+
+
+_DEMO_REMOVED: dict[str, tuple[str, dict]] = {}  # the last results, for the page that follows: (organisation, result)
+
+
+def _demo_here(request: Request, user, part: str) -> dict:
+    """What a page needs for "Remove demo data": the dialog (DR) while there is something to remove, and the result after
+    it. part: "register", "policy", or "" for the Database tab, which offers only all demo data."""
+    from . import demo_data
+
+    org = user.get("org_id", "default")
+    owner, result = _DEMO_REMOVED.get(request.query_params.get("removed", ""), ("", None))
+    out: dict = {"DR": None, "removed": result if owner == org else None}
+    if not auth.can(user, "register.edit") or (not part and (_lead.guided() or not _demo_on())):
+        return out
+    every = demo_data.plan(org) if auth.can(user, "source.manage") else None
+    here = demo_data.plan(org, part) if part else None
+    every, here = (p if p and p["any"] else None for p in (every, here))
+    if every or here:
+        out["DR"] = {"part": part, "all": every, "here": here, "back": f"/{part}"}
+    return out
+
+
+@app.post("/demo/remove")
+async def demo_remove(request: Request):
+    """Remove the demo data of one page, or all of it (demo_data.py). What the owner entered always stays."""
+    from . import demo_data
+
+    u = _need(request, "register.edit")
+    form = await request.form()
+    what, back = str(form.get("what") or ""), str(form.get("back") or "")
+    if what not in demo_data.PARTS:
+        raise HTTPException(400, "Choose which demo data to remove")
+    if what == "all":
+        _need(request, "source.manage")
+    ticked = lambda name: str(form.get(f"{name}_{'all' if what == 'all' else 'here'}") or "").split()
+    org = u.get("org_id", "default")
+    try:
+        result = demo_data.remove(u.get("name", "user"), org, what, ticked("changed"), ticked("looks"))
+    except demo_data.Refused as e:
+        raise HTTPException(409, str(e)) from None
+    key = uuid.uuid4().hex[:12]
+    _DEMO_REMOVED[key] = (org, result)
+    while len(_DEMO_REMOVED) > 20:
+        _DEMO_REMOVED.pop(next(iter(_DEMO_REMOVED)))
+    return RedirectResponse(
+        f"{back if back in ('/register', '/policy', '/') else '/register'}?removed={key}", status_code=303
+    )
 
 
 @app.post("/demo/scenario")

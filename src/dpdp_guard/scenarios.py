@@ -543,22 +543,15 @@ def ensure_database(scenario: str) -> Path:
 
 def load(scenario: str, actor: str, org_id: str = "default") -> dict:
     """Replace the data register and policy profile with the scenario's, and register its database as a saved source.
-    Every change goes through the normal storage functions, so the audit log and policy history record it."""
-    from . import storage
+    The audit log and the histories record it as any other change, and demo_data keeps what stood there before."""
+    from . import demo_data, storage
 
     if scenario not in SCENARIOS:
         raise ValueError(scenario)
     t0 = time.monotonic()
     path = ensure_database(scenario)
-    for r in storage.register_rows(org_id):
-        storage.register_delete(r["id"], actor, org_id)
-    for rec in register_rows(scenario):
-        storage.register_save(rec, actor, org_id, None)
-    for section, value in POLICY[scenario].items():
-        storage.policy_save(section, value, actor, org_id)
     name = SCENARIOS[scenario]["source"]
     target = f"sqlite:///{path.name}"  # matched by its database file, so a renamed source is updated, not duplicated
-    existing = next((s for s in storage.list_sources() if s.get("target") == target), None)
     settings = {
         "db_kind": "sqlite",
         "database": path.name,
@@ -567,15 +560,15 @@ def load(scenario: str, actor: str, org_id: str = "default") -> dict:
         "user": "",
         "consent_links": [CONSENT_LINK],
     }
-    sid = storage.save_source(existing["id"] if existing else None, "database", name, target, settings, actor)
-    storage.set_source_enabled(sid, True, actor, org_id)
-    for other in SCENARIOS:  # one scenario at a time: the other one's database is switched off
-        if other == scenario:
-            continue
-        for src in storage.list_sources(org_id):
-            if src.get("target") == f"sqlite:///{db_file(other).name}" and src.get("enabled"):
-                storage.set_source_enabled(src["id"], False, actor, org_id)
-    storage.audit(
-        actor, "demo.scenario", scenario, f"{len(REGISTER[scenario])} register entries, policy, source {name}"
-    )
+    others = {f"sqlite:///{db_file(s).name}" for s in SCENARIOS if s != scenario}
+    with storage.together() as conn:  # all of it, or nothing
+        demo_data.fill(conn, register_rows(scenario), POLICY[scenario], actor, org_id)
+        have = storage.as_it_stands(conn, "sources", org_id)
+        old = next((s for s in have if s["target"] == target), None)
+        sid = demo_data.put_source(conn, name, target, settings, actor, None, org_id, old)
+        for src in have:  # one scenario at a time: the other one's database is switched off
+            if src["target"] in others and src["enabled"]:
+                storage.source_switch(conn, src["id"], False, actor, org_id)
+        said = f"{len(REGISTER[scenario])} register entries, policy, source {name}"
+        storage.audit_put(conn, actor, "demo.scenario", scenario, said)
     return {"source_id": sid, "rows": rows_in(path), "seconds": round(time.monotonic() - t0, 1)}

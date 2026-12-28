@@ -48,6 +48,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </style>{% endblock %}
 {% block crumbs %}<div class="crumbs"><span>Scans</span></div>{% endblock %}
 {% block content %}
+{% with show = 'message' %}{% include "_demo_remove.html" %}{% endwith %}{% with show = 'dialog' %}{% include "_demo_remove.html" %}{% endwith %}
 {% from "_ico.html" import ico %}
 {% set D = dash %}
 {% set LC = {'Strong':'var(--pass)','Good':'var(--pass)','Needs improvement':'var(--warn)','High risk':'var(--fail)','Critical attention':'var(--fail)','Limited assessment':'var(--ink-2)'} %}
@@ -149,7 +150,8 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if demo_mode and org_scan %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>Showing the product to someone?</b><p>Load a fictional Academy database. We start the server and fill in about 340,000 made-up rows. You only press Start scan.</p>
 <div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo: with problems</button><button type="button" class="btn" data-demo="positive">Load demo: well protected</button></div></div>
 <div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
-<div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div></div>{% endif %}
+<div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div>
+{% if can('register.edit') and can('source.manage') and not guided() %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/?remove=1" aria-haspopup="dialog">Remove demo data</a></p>{% endif %}</div>{% endif %}
 <div id="db-own">
 {% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
 {% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
@@ -422,7 +424,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
       if (s.state === 'ready') { part('demo-ok'); fill(s);
         el('demo-name').textContent = '✓ ' + s.name + ' is ready and filled in below. Press Start scan.';
         el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and policy profile filled to match' : '');
-        el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note; return; }
+        el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note;
+        // the dialog of this page was written before this load, so the button now asks the server for a new one
+        const rm = el('demo-rm-open'); if (rm) { rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }
       part('demo-ask'); if (s.state === 'failed') alert(s.step); };
     const poll = () => fetch('/demo/database').then(r => r.json()).then(show).catch(() => setTimeout(poll, 1500));
     demo.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => { part('demo-run'); el('demo-step').textContent = 'Preparing…';
