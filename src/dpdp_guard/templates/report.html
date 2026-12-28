@@ -212,7 +212,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% for f in repo.flows|sort(attribute='sink')|sort(attribute='file') %}{% if loop.index <= 100 %}<tr><td class="mono small">{{ f.field }} → {{ f.call }}</td><td>{{ SINK.get(f.sink, (f.sink, ''))[0] }}</td>
 <td class="mono xs">{{ where(r.meta, {'file': f.file, 'line': f.line}, printable) }}</td><td class="xs">{{ SINK.get(f.sink, ('', ''))[1] }}</td></tr>{% endif %}{% endfor %}</tbody></table></div>
 {% if repo.flows|length > 100 %}<p class="xs muted">{{ repo.flows|length - 100 }} more in the findings CSV.</p>{% endif %}</div>{% endif %}
-{% if repo.sdks %}<div class="card"><h2 style="margin-bottom:12px">Third-party SDKs <span class="muted small" style="font-weight:400">— likely data processors</span></h2>
+{% if repo.sdks %}<div class="card"><h2 style="margin-bottom:12px">Third-party SDKs <span class="muted small" style="font-weight:400">— likely vendors (Data Processors)</span></h2>
 <div class="table-wrap"><table class="table"><thead><tr><th>SDK</th><th>Type</th><th>Tracking</th><th>Declared in</th></tr></thead><tbody>
 {% for s in repo.sdks %}<tr><td><b>{{ s.name }}</b></td><td>{{ s.kind }}</td><td>{% if s.tracking %}<span class="badge st-FAIL">Yes</span>{% else %}—{% endif %}</td><td class="mono small wrap">{{ s.manifest }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
 </div>{% endif %}

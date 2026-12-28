@@ -2518,7 +2518,7 @@ async def case_receipt(request: Request, cid: str):
         raise HTTPException(404, "Case not found")
     proc = form.get("processor")
     if proc not in cs["data"].get("processors", {}):
-        raise HTTPException(400, "Unknown processor")
+        raise HTTPException(400, "This vendor is not in the list")
     cs["data"]["processors"][proc] = {"by": user["name"], "at": time.time(), "note": (form.get("note") or "")[:300]}
     storage.update_case(cid, data=cs["data"])
     storage.case_event(cid, user["name"], "receipt", f"Stop receipt from {proc}")

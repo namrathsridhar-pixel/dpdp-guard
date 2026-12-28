@@ -745,8 +745,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Contracts require the security safeguards",
                 "text": "Do your vendor contracts require the security safeguards of Rule 6?",
-                "help": "Rule 6(1)(f). Let the contract also say that the vendor tells you of a breach and erases data on "
-                "your word: you answer for both (s.8(6), s.8(7)).",
+                "help": "Rule 6(1)(f). Let the contract also say that the vendor tells you of a breach and erases data "
+                "when you ask: you answer for both (s.8(6), s.8(7)).",
                 "ob": ["S6", "G2", "G1"],
                 "section": "vendor_terms",
             },
@@ -1073,13 +1073,13 @@ CHECKS = {
         "reason": "Verifiable consent of the parent is required before processing a child's personal data.",
     },
     "POL-005": {
-        "title": "Every processor has a signed contract",
+        "title": "Every vendor has a signed contract",
         "severity": "MAJOR",
         "criterion": "sharing",
-        "issue": "Processors without a signed or current contract",
+        "issue": "Vendors without a signed or current contract",
         "ref": ["s.8(2)", "Rule 6(1)(f)"],
-        "remediation": "Sign a contract with each processor that requires Rule 6 safeguards, breach notice and erasure.",
-        "reason": "A processor may process personal data only under a valid contract.",
+        "remediation": "Sign a contract with each vendor that requires Rule 6 safeguards, breach notice and erasure.",
+        "reason": "A vendor (Data Processor) may process personal data only under a valid contract.",
     },
     "POL-006": {
         "title": "Consent purposes are tied to a notice version",
@@ -1171,7 +1171,7 @@ CHECKS = {
         "ref": ["s.8(2)", "Rule 6(1)(f)", "s.16"],
         "remediation": "Put the Rule 6 safeguards in every vendor contract, best with breach notice and erasure, and check transfers "
         "abroad against any restriction the Central Government notifies.",
-        "reason": "A processor may act only under a valid contract with the safeguards; transfers can be restricted "
+        "reason": "A vendor may act only under a valid contract with the safeguards; transfers can be restricted "
         "by notification (s.16).",
     },
     "POL-015": {

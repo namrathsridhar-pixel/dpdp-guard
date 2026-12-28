@@ -66,7 +66,7 @@ CRITERIA = [
     (
         "sharing",
         "Sharing, vendors and transfers",
-        "Processors under contract; transfers abroad only as permitted",
+        "Vendors under contract; transfers abroad only as permitted",
         "s.8(2), s.16",
     ),
     (

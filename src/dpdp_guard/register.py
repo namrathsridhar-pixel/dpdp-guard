@@ -58,8 +58,8 @@ CHECKS = {
         "issue": "Third-party services not declared",
         "ref": ["s.8(2)", "s.6(1)"],
         "remediation": "Add each analytics, advertising or processing service to 'Shared with' for the data "
-        "it receives, with a processor contract, or remove the service.",
-        "reason": "A processor may work for you only under a valid contract (s.8(2)), and a person can ask you for the "
+        "it receives, with a vendor contract, or remove the service.",
+        "reason": "A vendor (Data Processor) may work for you only under a valid contract (s.8(2)), and a person can ask you for the "
         "names of everyone who received their data (s.11(1)(b)). This record helps you answer.",
     },
 }

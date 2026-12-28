@@ -161,7 +161,7 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
                 }
                 counts["Applicability unknown"] += 1
     if answers.get("processors") == "no" and any(f["rule_id"] == "CODE-TP-001" for f in report.get("findings", [])):
-        contradictions.append("The profile says you use no processors, but third-party SDKs were found in the code.")
+        contradictions.append("The profile says you use no vendors, but third-party SDKs were found in the code.")
     pct = round(100 * proved / due_applicable) if due_applicable else None
     return {
         "duties": duties,
