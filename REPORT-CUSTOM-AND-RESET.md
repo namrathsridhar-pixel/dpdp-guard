@@ -1,6 +1,6 @@
 # Report: remove demo data, "Other", own data types
 
-Branch `feat/custom-and-reset`, from `f013667`. Commits are only local: nothing is pushed or merged. All data in tests and pictures is made up.
+Branch `feat/custom-and-reset`, from `f013667`. Pushed on 28 December 2026 with the owner's OK. Not merged, no pull request. All data in tests and pictures is made up.
 
 ## What is built
 
@@ -66,5 +66,5 @@ instead of "not readable"), `test_policy_profile.py` (vendor), `test_menu_v3.py`
 
 ## Open questions
 
-1. When may the branch be pushed? `main` had not changed when I finished.
+1. When should the branch go into `main`? `main` had not changed when I finished.
 2. Should data types with a name only in Hindi script be possible? It needs a new kind of key for each type, so I did not do it here.
