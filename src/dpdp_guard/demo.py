@@ -11,7 +11,7 @@ What it creates:
   SQLite database (generated here: the "SQLite fallback"), and the saved PostgreSQL connection to the full Academy
   database on 127.0.0.1:55432 (its password is added by the owner in the app, or passed through an environment
   variable; it is never printed);
-- the breach plan document. The data register and policy profile start empty (v3): "Load demo data" on each page
+- the breach plan document. The data register and DPDP questionnaire start empty (v3): "Load demo data" on each page
   (or seed(demo_data=True)) fills 12 categories (some without retention, two undeclared on purpose), 6 processors,
   contacts, the breach plan, consent purposes with notice versions, children's data and SDF status;
 - three historical scans per demo source, run through the real engine and back-dated, showing improvement.
@@ -157,7 +157,7 @@ CONSENT_LINK = {
 }
 
 
-POLICY = {  # the Academy policy profile, section by section (loaded by "Load demo data")
+POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Load demo data")
     "processors": PROCESSORS,
     "contacts": {
         "dpo_name": "Priya Menon",
@@ -252,7 +252,7 @@ def demo_register_rows() -> list[dict]:
 
 
 def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> dict:
-    """Fill the data register ("register") or the policy profile ("policy") with the Academy demo values.
+    """Fill the data register ("register") or the DPDP questionnaire ("policy") with the Academy demo values.
 
     Entries that already exist are kept unless replace=True (the page asks first). The audit log and the histories record
     it as any other save, and demo_data keeps what stood there before, all in one save."""
@@ -818,7 +818,7 @@ def seed_records(storage, say, demo_data=False, pg_password_env="DPDP_DEMO_PG_PA
 
 
 def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", say=print, demo_data=False) -> dict:
-    """Create the demo organisation, sources and scans (demo mode only). The data register and policy profile start
+    """Create the demo organisation, sources and scans (demo mode only). The data register and DPDP questionnaire start
     empty (v3); demo_data=True fills them first, as the "Load demo data" buttons do, so the scans compare with them."""
     os.environ.setdefault("DPDP_DEMO_SITE", "1")
     if reset:

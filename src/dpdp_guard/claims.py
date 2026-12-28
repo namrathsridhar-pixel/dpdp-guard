@@ -103,7 +103,7 @@ ORDER = {"mismatch": 0, "check": 1, "supported": 2}
 
 
 def answers(profile: dict) -> dict:
-    """What a report needs of the policy profile: which claims were made, never a name, address or free text."""
+    """What a report needs of the DPDP questionnaire: which claims were made, never a name, address or free text."""
     from . import policy
 
     made = [f"{s}.{q}" for s, q, *_ in CLAIMS if (profile.get(s) or {}).get(q) == "Yes"]

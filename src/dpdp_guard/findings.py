@@ -353,7 +353,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     labels = {c["key"]: c["label"] for c in pts["criteria"]["criteria"]}
     items = []
     open_ = [x for x in pts["todo"] if x["state"] in ("fix", "review")]
-    # The policy profile is the organisation's own answers, the same in every report: listed apart and never counted as
+    # The DPDP questionnaire is the organisation's own answers, the same in every report: listed apart and never counted as
     # something this scan found. A question nobody has answered yet is only a number with a link.
     ours = lambda x: x["rule_id"].startswith("POL-")
     unanswered = [x for x in open_ if ours(x) and x["state"] == "review"]

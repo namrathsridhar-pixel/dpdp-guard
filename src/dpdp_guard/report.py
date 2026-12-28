@@ -1473,7 +1473,7 @@ ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's t
     "register.save": "Register entry saved",
     "register.delete": "Register entry removed",
     "register.import": "Register imported",
-    "policy.save": "Policy answer saved",
+    "policy.save": "Questionnaire answer saved",
     "profile.set": "Profile answer saved",
     "demo.scenario": "Demo scenario loaded",
     "demo.load": "Demo data loaded",

@@ -1,4 +1,4 @@
-"""Reading what people type in the data register and the policy profile.
+"""Reading what people type in the data register and the DPDP questionnaire.
 
 One rule for all of it: what cannot be read with certainty is not read at all. The caller then asks a person, and the words
 stay as they were typed."""

@@ -48,7 +48,7 @@ def rollup(entries, today: date | None = None) -> dict:
                     "rule_id": i["rule_id"],
                     "title": i.get("issue") or i.get("title"),
                     "severity": i["severity"],
-                    "source": "Your policy profile" if i["rule_id"].startswith("POL-") else e["source"]["name"],
+                    "source": "Your DPDP questionnaire" if i["rule_id"].startswith("POL-") else e["source"]["name"],
                     "scan_id": e["scan"]["id"],
                 }
             )

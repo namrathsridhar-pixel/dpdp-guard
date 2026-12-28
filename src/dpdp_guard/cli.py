@@ -133,7 +133,7 @@ def main():
     sd.add_argument(
         "--demo-data",
         action="store_true",
-        help="Fill the data register and policy profile with the demo values first (they start empty)",
+        help="Fill the data register and DPDP questionnaire with the demo values first (they start empty)",
     )
     cl = dms.add_parser("clear", help="Remove the demo data again. What you entered yourself always stays")
     cl.add_argument("--yes", action="store_true", help="Do not ask first. Demo entries that you changed stay")

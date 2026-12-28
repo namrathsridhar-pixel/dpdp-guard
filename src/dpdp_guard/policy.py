@@ -83,7 +83,7 @@ def _stricter(base: str, wanted: str) -> bool:
     return protection.TIERS.index(wanted) > protection.TIERS.index(base)
 
 
-# ---------------------------------------------------------------- the policy profile (brief §9)
+# ---------------------------------------------------------------- the DPDP questionnaire (brief §9)
 CONTRACT = ["Signed", "In negotiation", "No contract"]
 YESNO = ["Yes", "No", "Not sure"]
 YN = ("Yes", "No", "Not sure")
@@ -1040,7 +1040,7 @@ CHECKS = {
         "criterion": "rights",
         "issue": "Grievance response time is longer than 90 days or not set",
         "ref": ["s.13", "Rule 14(3)"],
-        "remediation": "Set a grievance response time of 90 days or less in the policy profile and publish it.",
+        "remediation": "Set a grievance response time of 90 days or less in the DPDP questionnaire and publish it.",
         "reason": "Rule 14(3) requires a grievance to be responded to within a period not exceeding 90 days.",
     },
     "POL-002": {
@@ -1899,7 +1899,7 @@ def _one_year_first(question: str, data: dict) -> str:
 
 
 def processor_names(profile: dict) -> list[str]:
-    """Names of the processors declared in the policy profile."""
+    """Names of the processors declared in the DPDP questionnaire."""
     return [p["name"] for p in profile.get("processors") or [] if p.get("name")]
 
 

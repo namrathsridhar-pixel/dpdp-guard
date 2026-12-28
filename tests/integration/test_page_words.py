@@ -88,3 +88,20 @@ def test_load_demo_data_says_what_is_replaced(env):
         c.post("/register", data={"category": key, **entry})
     page = c.post("/register/demo").text
     assert "Replace my 2 entries with demo data" in page and "demo values" not in page
+
+
+OLD_NAME = re.compile(r"policy[\s\u00a0]+profile", re.I)
+
+
+def test_the_page_is_called_dpdp_questionnaire(env):
+    """The address /policy stays; the old name is on no page, in no result and in no guide."""
+    assert [(f, t[:80]) for f, t in shown() if OLD_NAME.search(t)] == []
+    guides = [*ROOT.glob("docs/user/*.md"), ROOT / "README.md"]
+    assert [p.name for p in guides if OLD_NAME.search(p.read_text(encoding="utf-8"))] == []
+    _, _, storage = env
+    member(storage, "owner", [])
+    c = as_user(env, member(storage, "cm", ["compliance_manager"])["id"])
+    page = c.get("/policy").text
+    assert "<title>DPDP questionnaire · DPDP Guard</title>" in page and "<h1>DPDP questionnaire</h1>" in page
+    assert re.search(r'<a href="/policy"[^>]*>.*?DPDP questionnaire</a>', page)  # the menu
+    assert "answers from the DPDP questionnaire" in c.get("/readiness").text

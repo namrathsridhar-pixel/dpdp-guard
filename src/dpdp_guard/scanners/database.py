@@ -1018,7 +1018,7 @@ def scan_database(
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10).
 
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
-    register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched.
+    register, the DPDP questionnaire and the saved connection. Used for aggregate COUNT checks; no values are fetched.
 
     locate: optional callback that receives the primary keys of rows to fix. They are never part of the result. The app
     passes it only for an In-depth scan of an organisation source (storage.locators_wanted).

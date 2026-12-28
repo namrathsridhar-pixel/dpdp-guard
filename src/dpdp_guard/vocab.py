@@ -116,7 +116,7 @@ GLOSSARY = [
         [],
     ),
     (
-        "Policy profile",
+        "DPDP questionnaire",
         "What your organisation declares once: vendors, retention schedule, contacts, breach plan, "
         "children's data and Significant Data Fiduciary status. Checked against the law and against scans.",
         [],

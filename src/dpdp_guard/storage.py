@@ -1567,9 +1567,9 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
         audit_put(conn, actor, "datatype.delete", tid, row["name"])
 
 
-# ---------------------------------------------------------------- policy profile (brief §9)
+# ---------------------------------------------------------------- DPDP questionnaire (brief §9)
 def policy_get(org_id="default") -> dict:
-    """The current policy profile."""
+    """The current DPDP questionnaire."""
     rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
     for r in rows:
@@ -1648,7 +1648,7 @@ def policy_restore(conn, section: str, row: dict | None, org_id="default"):
 
 
 def policy_history(org_id="default", limit=50):
-    """Earlier versions of the policy profile, newest first."""
+    """Earlier versions of the DPDP questionnaire, newest first."""
     rows = _all(
         "SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? ORDER BY updated_at DESC LIMIT ?",
         (org_id, limit),

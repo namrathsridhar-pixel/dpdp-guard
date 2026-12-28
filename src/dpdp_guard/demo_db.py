@@ -124,7 +124,7 @@ def _size(file: Path) -> tuple[int, int]:
 
 
 def _records(conn, scenario, actor, org_id) -> bool:
-    """Fill the data register and the policy profile to match, only when they are empty or hold the other scenario's
+    """Fill the data register and the DPDP questionnaire to match, only when they are empty or hold the other scenario's
     demo entries. Anything a person entered is left alone. A policy edited during a demo keeps its answers, while the
     demo's own register rows still make way."""
     from . import demo_data, storage

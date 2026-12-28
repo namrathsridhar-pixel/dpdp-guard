@@ -162,7 +162,7 @@ def status(checks) -> str | None:
 
 
 def is_answer(check: dict) -> bool:
-    """A check of the policy profile: what the organisation says, not what a scan saw."""
+    """A check of the DPDP questionnaire: what the organisation says, not what a scan saw."""
     return str(check["rule_id"]).startswith("POL-")
 
 

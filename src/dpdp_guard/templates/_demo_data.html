@@ -1,8 +1,8 @@
-{# "Load demo data": a button for the top-right of the data register and the policy profile, opening a dialog.
+{# "Load demo data": a button for the top-right of the data register and the DPDP questionnaire, opening a dialog.
    part: "register" or "policy". Demo mode: a whole scenario (positive or negative: register, policy and a
    340,000-row database, scanned on request) fills both pages at once. Always: the one-page Academy fill. #}
 {% from "_ico.html" import ico %}
-{% set what = 'data register' if part == 'register' else 'policy profile' %}
+{% set what = 'data register' if part == 'register' else 'DPDP questionnaire' %}
 {% set unit = 'entries' if part == 'register' else 'sections' %}
 {% set kept = ({'entries': 'entry', 'sections': 'section'}[unit] if demo and demo.kept == 1 else unit) %}
 {% if can('register.edit') %}
@@ -12,13 +12,13 @@
 <button type="button" class="btn-link" data-close aria-label="Close">✕</button></div>
 <div class="panel-b">
 {% if demo_mode %}
-<form method="post" action="/demo/scenario" class="demo-form" data-confirm="This replaces your data register and policy profile with the scenario's answers. Continue?">
+<form method="post" action="/demo/scenario" class="demo-form" data-confirm="This replaces your data register and DPDP questionnaire with the scenario's answers. Continue?">
 <input type="hidden" name="back" value="/{{ part }}">
 <div class="demo-opts" role="radiogroup" aria-label="Scenario">
 <label class="demo-opt"><input type="radio" name="scenario" value="positive" checked><span><b>Positive: well-protected organisation</b><span class="xs muted">Every type declared, every questionnaire answer Yes, identifiers tokenised or hashed, nothing kept too long, vendors under contract. The checks should pass.</span></span></label>
 <label class="demo-opt"><input type="radio" name="scenario" value="negative"><span><b>Negative: organisation with gaps</b><span class="xs muted">Readable card, Aadhaar and phone numbers (also in logs), overdue rows, messages after withdrawal, undeclared data and honest No answers in the questionnaire. The checks should fail.</span></span></label>
 </div>
-<p class="xs muted" style="margin:10px 0 0">Fills the data register and every step of the policy profile, and adds the scenario's database as an organisation source.</p>
+<p class="xs muted" style="margin:10px 0 0">Fills the data register and every step of the DPDP questionnaire, and adds the scenario's database as an organisation source.</p>
 <div class="demo-run"><label class="small"><input type="checkbox" name="scan" value="1" checked> Scan the scenario's database now (about 340,000 rows)</label>
 <button class="btn btn-primary btn-sm">Load demo data</button></div>
 </form>
@@ -31,7 +31,7 @@
 </div>
 </dialog>
 {% set sc = request.query_params.get('scenario') if request else none %}
-{% if sc or demo %}<div class="toast demo-toast" role="status">{% if sc %}<b>{{ 'Positive' if sc == 'positive' else 'Negative' }} scenario loaded</b>{% if request.query_params.get('rows') %}: register, policy and a database of {{ "{:,}".format(request.query_params.get('rows')|int) }} rows{% endif %}. The change is in the audit log.{% else %}<b>{{ demo.added }} {{ {'entries': 'entry', 'sections': 'section'}[unit] if demo.added == 1 else unit }} loaded.</b>{% if demo.kept %} {{ demo.kept }} already existed and {{ 'were' if demo.kept != 1 else 'was' }} kept.{% endif %}{% endif %}</div>{% endif %}
+{% if sc or demo %}<div class="toast demo-toast" role="status">{% if sc %}<b>{{ 'Positive' if sc == 'positive' else 'Negative' }} scenario loaded</b>{% if request.query_params.get('rows') %}: register, questionnaire and a database of {{ "{:,}".format(request.query_params.get('rows')|int) }} rows{% endif %}. The change is in the audit log.{% else %}<b>{{ demo.added }} {{ {'entries': 'entry', 'sections': 'section'}[unit] if demo.added == 1 else unit }} loaded.</b>{% if demo.kept %} {{ demo.kept }} already existed and {{ 'were' if demo.kept != 1 else 'was' }} kept.{% endif %}{% endif %}</div>{% endif %}
 <style>
 .demo-btn{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
 .demo-dlg{width:min(720px,94vw)}

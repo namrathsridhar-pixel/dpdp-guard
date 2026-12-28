@@ -93,7 +93,7 @@ def test_policy_steps_save_and_continue_and_review(local):
     assert "No: Access control" in page and "Needs attention" in page and 'href="/controls#S2"' in page
     review = c.get("/policy?step=review").text
     assert "Check your answers" in review and 'href="/policy?step=security"' in review and "Not answered" in review
-    assert "Policy profile, step 7" in c.get("/controls").text  # every duty says where it is answered
+    assert "DPDP questionnaire, step 7" in c.get("/controls").text  # every duty says where it is answered
 
 
 def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch):

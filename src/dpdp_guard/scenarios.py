@@ -1,7 +1,7 @@
 """Demo scenarios: one organisation that handles personal data well (positive) and one that does not (negative).
 
 Each scenario is a complete, consistent set: a SQLite database of about 340,000 synthetic rows, a data register where
-every entry is complete, and a policy profile. Loading a scenario replaces the register and policy with the scenario's
+every entry is complete, and a DPDP questionnaire. Loading a scenario replaces the register and policy with the scenario's
 own, registers its database as a saved source and (optionally) starts a database scan, so the result can be seen live:
 
     positive  every type found is declared, identifiers are tokenised or hashed, nothing is kept past its retention
@@ -542,7 +542,7 @@ def ensure_database(scenario: str) -> Path:
 
 
 def load(scenario: str, actor: str, org_id: str = "default") -> dict:
-    """Replace the data register and policy profile with the scenario's, and register its database as a saved source.
+    """Replace the data register and DPDP questionnaire with the scenario's, and register its database as a saved source.
     The audit log and the histories record it as any other change, and demo_data keeps what stood there before."""
     from . import demo_data, storage
 

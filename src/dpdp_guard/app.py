@@ -915,7 +915,7 @@ def _start_panel(u, visible):
         ("Connect a website, repository, database or folder", bool(visible), "/sources"),
         ("Run a first scan", bool(entries), "/sources"),
         ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
-        ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
+        ("Complete the DPDP questionnaire", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
         ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
     ]
     if SHOW["products"]:
@@ -3577,7 +3577,7 @@ def controls(request: Request):
     from . import coverage, criteria, datatypes, findings, policy, rulepack
 
     rp = rulepack.load()
-    asked: dict[str, list[dict]] = {}  # duty id -> the policy profile steps whose questions evidence it
+    asked: dict[str, list[dict]] = {}  # duty id -> the DPDP questionnaire steps whose questions evidence it
     for i, st in enumerate(policy.STEPS, 1):
         for q in st["questions"]:
             for o in q.get("ob") or []:
@@ -4128,10 +4128,10 @@ def register_template(request: Request):
     )
 
 
-# ---------------------------------------------------------------- policy profile (brief §9)
+# ---------------------------------------------------------------- DPDP questionnaire (brief §9)
 @app.get("/policy", response_class=HTMLResponse)
 def policy_page(request: Request):
-    """The policy profile as a guided questionnaire: a task list of steps, one step at a time, and a check of every
+    """The DPDP questionnaire, guided: a task list of steps, one step at a time, and a check of every
     answer at the end. Each step's checks (POL-...) show its result as soon as it is saved."""
     return _policy_page(request)
 
@@ -4329,7 +4329,7 @@ def register_demo(request: Request, replace: str = Form("")):
 
 @app.post("/policy/demo")
 def policy_demo(request: Request, replace: str = Form("")):
-    """Fill the policy profile with the Academy demo values; saved sections are kept unless replace was confirmed."""
+    """Fill the DPDP questionnaire with the Academy demo values; saved sections are kept unless replace was confirmed."""
     return _load_demo(request, "policy", replace)
 
 

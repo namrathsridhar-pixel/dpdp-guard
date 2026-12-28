@@ -1,7 +1,7 @@
 """The guided view: Scan, Fix, Prove. It leads from one thing to do to the next, over all sources of the organisation.
 
 It judges nothing itself. Problems come from the same list as every result page (places.py), the law from the rule pack,
-the answers from the policy profile. The view is chosen by each person and the classic one stays complete beside it."""
+the answers from the DPDP questionnaire. The view is chosen by each person and the classic one stays complete beside it."""
 
 from __future__ import annotations
 

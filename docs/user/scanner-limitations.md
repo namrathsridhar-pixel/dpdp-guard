@@ -10,10 +10,10 @@ is shown as **Not checked**, never counted as a pass.
 - **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Clause references and
   quotes are verified against the Gazette; how the law is split into duties and checks still needs review by a DPDP
   lawyer.
-- **External checks** use DPDP rules only. They are never compared with your data register or policy profile and never
+- **External checks** use DPDP rules only. They are never compared with your data register or DPDP questionnaire and never
   count in DPDP readiness.
 - **Duties that are processes, not systems** (rights requests, breach handling, DPIA, audits) are evidenced by your
-  answers in the Policy profile questionnaire, not proven by a scan.
+  answers in the DPDP questionnaire, not proven by a scan.
 
 ## Website
 
@@ -117,7 +117,7 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 | Identifier you issue (employee code, enrolment ID) | No | Your own ID columns | Allowed with access controls | No |
 <!-- types:end -->
 
-- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in Policy profile, never looser.
+- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in DPDP questionnaire, never looser.
 - **Data types you added** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
 - **A type that is only recorded** ("Should scans search for it?" on No) is not searched by scans. The Data register and the Data map say so. It is never shown as "not found".
 - **Checksum luck:** about 1 in 10 random numbers passes a check digit. When a column of long numbers matches no more often than luck explains, it is not reported. A few real Aadhaar or card numbers mixed into thousands of order numbers can therefore be missed.

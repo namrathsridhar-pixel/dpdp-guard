@@ -848,8 +848,8 @@
   "never_a_value": "The scan keeps names and counts only, never a value from your files.",
   "once": "One-time check",
   "answers_once": "This was a one-time check: answers are kept only for your organisation's own data sources.",
-  "once_folder": "This was a one-time check. It is not compared with your data register or policy profile, and it does not count in DPDP readiness. To count it, scan the folder again and choose Owned by our organisation.",
-  "once_upload": "This was a one-time check. It is not compared with your data register or policy profile, and it does not count in DPDP readiness. We do not keep uploaded files.",
+  "once_folder": "This was a one-time check. It is not compared with your data register or DPDP questionnaire, and it does not count in DPDP readiness. To count it, scan the folder again and choose Owned by our organisation.",
+  "once_upload": "This was a one-time check. It is not compared with your data register or DPDP questionnaire, and it does not count in DPDP readiness. We do not keep uploaded files.",
   "rules": {
    "DB-SEC-001": {
     "title": "Readable personal identifiers in a file",

@@ -208,10 +208,10 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% set opened = form.scan_type == 'org' or errors.get('scan_type') or errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %}
 <details class="more" id="more"{% if opened %} open{% endif %}><summary>More options</summary><div class="more-b">
 {% if org_scan %}<div data-for="website repo database folder" class="ns-ours">
-{% if can('source.manage') %}<label class="ns-own small"><input type="checkbox" name="scan_type" value="org" id="ours" {% if form.scan_type == 'org' %}checked{% endif %}><span><b>Owned by our organisation: add to Data sources (in scope)</b><span class="xs muted">Saved as an organisation source, compared with your data register and policy profile, and counted in DPDP readiness. <span data-for="database">The password is sealed and never shown again.</span></span></span></label>
+{% if can('source.manage') %}<label class="ns-own small"><input type="checkbox" name="scan_type" value="org" id="ours" {% if form.scan_type == 'org' %}checked{% endif %}><span><b>Owned by our organisation: add to Data sources (in scope)</b><span class="xs muted">Saved as an organisation source, compared with your data register and DPDP questionnaire, and counted in DPDP readiness. <span data-for="database">The password is sealed and never shown again.</span></span></span></label>
 <div class="field" id="ours-name" style="margin-top:8px"{% if form.scan_type != 'org' %} hidden{% endif %}><label for="source_name">Name in Data sources <span class="faint">(optional)</span></label><input class="input" id="source_name" name="source_name" value="{{ form.source_name or '' }}" placeholder="For example: Customer website"></div>
 <div class="ferr" role="alert">{{ errors.get('scan_type', '') }}</div>
-<p class="xs muted" id="once-note" style="margin:6px 2px 0"{% if form.scan_type == 'org' %} hidden{% endif %}>Not ticked: <b><span data-for="website repo database">External check</span><span data-for="folder" hidden>One-time check</span> · DPDP rules only</b>. Visible to you, not compared with your register and policy, and not counted in DPDP readiness.</p>
+<p class="xs muted" id="once-note" style="margin:6px 2px 0"{% if form.scan_type == 'org' %} hidden{% endif %}>Not ticked: <b><span data-for="website repo database">External check</span><span data-for="folder" hidden>One-time check</span> · DPDP rules only</b>. Visible to you, not compared with your register and questionnaire, and not counted in DPDP readiness.</p>
 {% else %}<input type="hidden" name="scan_type" value="public"><p class="xs muted ns-what"><b>External check · DPDP rules only</b>, visible to you. To bring it in scope, ask an Admin or Engineer to add it in Data sources.</p>{% endif %}
 </div>{% endif %}
 <fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend class="small" style="font-weight:600;margin-bottom:6px">Scan mode</legend>
@@ -423,7 +423,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
       if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }
       if (s.state === 'ready') { part('demo-ok'); fill(s);
         el('demo-name').textContent = '✓ ' + s.name + ' is ready and filled in below. Press Start scan.';
-        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and policy profile filled to match' : '');
+        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and DPDP questionnaire filled to match' : '');
         el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note;
         // the dialog of this page was written before this load, so the button now asks the server for a new one
         const rm = el('demo-rm-open'); if (rm) { rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }

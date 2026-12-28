@@ -8,14 +8,14 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 |---|---|
 | **58** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
 | **76** | automated checks: 35 website, 27 code, 14 database |
-| **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (policy profile) |
+| **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (DPDP questionnaire) |
 | **10** | DPDP areas every result rolls up into |
 
 ## 1. The idea
 
 DPDP Guard looks at three places where personal data lives (your **website**, your **code** and your **databases**),
 compares what it observes with the duties the Act and Rules place on a Data Fiduciary, and compares your organisation's
-own records (data register and policy profile) with the law and with what the scans find.
+own records (data register and DPDP questionnaire) with the law and with what the scans find.
 
 1. **You start a scan:** a website address, code repository or database connection, and a mode.
 2. **Safety gate:** public addresses only for websites; database hosts must be allowed, and the session is proven
@@ -34,7 +34,7 @@ indicators mapped to the law, not legal advice and not a certification.
 |---|---|---|
 | Duties (58) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
 | Automated checks (58) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
-| Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the policy profile answers | Your records, the Act and Rules |
+| Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 
 Section references and quotes are verified against the Gazette texts. How the law is split into duties and checks is
@@ -124,7 +124,7 @@ else's site or code uses DPDP rules only.
 **Data register** (your record of processing): REG-001 data found but not declared; REG-002 declared without a purpose,
 legal basis or retention; REG-003 a service receives data but is not declared.
 
-**Policy profile**, a 13-step questionnaire for the duties a scan cannot see:
+**DPDP questionnaire**, 13 steps with questions about the duties a scan cannot see:
 
 | Step | Checks |
 |---|---|

@@ -130,7 +130,7 @@ def test_new_scan_explains_both_choices(local):
     assert "Owned by our organisation: add to Data sources (in scope)" in html
     assert 'data-for="website repo database"' in html  # one tick box for every kind
     assert "External check · DPDP rules only" in html
-    assert "Organisation source · in scope: compared with your data register and policy profile" in html
+    assert "Organisation source · in scope: compared with your data register and DPDP questionnaire" in html
     assert "External check · DPDP rules only: not compared" in html
 
 

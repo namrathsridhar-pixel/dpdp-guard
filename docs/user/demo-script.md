@@ -10,7 +10,7 @@ data on 23 Dec 2026.
 
 **The day before:** start with `-Reset` (it deletes the scans and entries in your local app), then walk through once. **Ten
 minutes before:** start the app, press Ctrl+F5, close other tabs, keep a printed copy of this page. Do not press **Load
-demo: well protected** before the closing step: it also fills the policy profile with perfect answers.
+demo: well protected** before the closing step: it also fills the DPDP questionnaire with perfect answers.
 
 | Step | Do | Say | Expect |
 |---|---|---|---|
@@ -23,7 +23,7 @@ demo: well protected** before the closing step: it also fills the policy profile
 | 4. Database, 4 min | **Scans**, **Database**, **Load demo: with problems**, **Test connection**, **Start scan** | "This is a database with 3.5 lakh made-up rows. We sign in read-only and never keep a value." | 4 to fix, 5 to check |
 | | Open the first gap | "40,000 Aadhaar numbers and 30,000 card numbers that anyone with access can read. We show the column and the count, never the number." | `learners.aadhaar_number`, `payments.card_number` |
 | 5. Data sources, 2 min | **Data sources** | "You add each website, repository and database once, with an owner. Passwords are sealed and never shown again. From then on it is one click to scan again." | Do not run **Academy database (PostgreSQL)**: it has no password |
-| 6. Policies, 3 min | **Policy profile**, step 2 | "Half of the law cannot be scanned. Nobody can see from outside how fast you answer a complaint, so we ask." | 3 of 13 steps complete |
+| 6. Policies, 3 min | **DPDP questionnaire**, step 2 | "Half of the law cannot be scanned. Nobody can see from outside how fast you answer a complaint, so we ask." | 3 of 13 steps complete |
 | | Change 120 days to 30 and **Contact named in every reply** to Yes, **Save and continue** | "The Rules allow 90 days at most. This company said 120. I correct it, and the step turns green." | Step 2 Complete, 4 of 13 |
 | | Open step 9, **Breach response** | "They planned 96 hours for the detailed report to the Board. The limit is 72. Better to learn that today than during a breach." | Limit 72 hours |
 | 7. DPDP controls, 2 min | **DPDP controls**, search `nominat`, open **Read the law** | "These are the 58 duties we track. 27 can be tested in part by a scan, the other 31 need your answers and documents." | 58 duties |
@@ -74,7 +74,7 @@ choose Settings and enter the `academy_reader` password (it is sealed and never 
 | Organisation | Academy Learning Platform |
 | People | Asha Rao (Admin), Priya Menon (Compliance manager / DPO), Ravi Kumar (Engineer), Dev Singh (Contributor), Meera Iyer (Viewer / director), used when sign-in is on |
 | Sources | Academy website (before fix), Academy website (after fix), Learner portal API (sample repository), Academy database (reporting copy), Academy database (PostgreSQL, 127.0.0.1:55432) |
-| Data register and Policy profile | **Empty after the seed.** Fill them with **Load demo data** (top-right on either page): a scenario fills both pages and adds its database, or "Fill only this page with the Academy example" loads the Academy values into one page |
+| Data register and DPDP questionnaire | **Empty after the seed.** Fill them with **Load demo data** (top-right on either page): a scenario fills both pages and adds its database, or "Fill only this page with the Academy example" loads the Academy values into one page |
 | History | 3 scans each of the repository, the SQLite database and both website versions, over the last two months |
 | Shared with viewers | The latest Learner portal API, database and after-fix website reports |
 
@@ -84,7 +84,7 @@ choose Settings and enter the `academy_reader` password (it is sealed and never 
 |---|---|---|
 | Database (about 340,000 rows) | Identifiers tokenised or hashed, nothing overdue, nothing after withdrawal | Readable card, Aadhaar, PAN, bank and UPI numbers, phone numbers in logs, scanned IDs, an OTP column, overdue rows, 4,656 messages after withdrawal, a child flag with no parental consent |
 | Data register | Every type declared | Aadhaar, card, PAN, bank, UPI and child data held but not declared |
-| Policy profile | Every answer Yes: 13 of 13 steps complete | Honest No answers: notice languages, withdrawal, nomination, encryption, erasure, vendor contracts |
+| DPDP questionnaire | Every answer Yes: 13 of 13 steps complete | Honest No answers: notice languages, withdrawal, nomination, encryption, erasure, vendor contracts |
 | Result | **Met in the areas checked**: 10 of 10 areas met, no issues, gate Pass | **Not met in 8 of the 10 areas this scan tests**: 15 issues (2 critical, 12 major, 1 minor), gate Fail |
 
 The Academy example (one page at a time): 12 register categories (date of birth and address without retention; issued
@@ -149,7 +149,7 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
 
 ### Compliance head / DPO (Priya Menon), 10 minutes
 0. **Load the demo data first.** On **Data register**, press **Load demo data** (top-right) and choose "Fill only this
-   page with the Academy example"; do the same on **Policy profile**. Both start empty, so without this step the steps
+   page with the Academy example"; do the same on **DPDP questionnaire**. Both start empty, so without this step the steps
    below have nothing to show. Rescan a source afterwards to see its register and questionnaire checks.
 1. Open the latest scan of **Academy database (reporting copy)**. Read the **Overview**, then open its first place:
    the column, how sure we are, how to fix it, and the law beside it. On **Fix list**, choose an owner and a date.
@@ -157,7 +157,7 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
    every column. Open the criteria cards: **Consent and lawful use** (DB-CON-001), **Retention and deletion**, **Security safeguards**.
 3. **Data register.** The issued identifiers and device identifiers were found but not declared: use **Declare**.
    Import `data-register.csv` (download the template) to see a bulk update.
-4. **Policy profile.** The task list shows which steps need attention. In **Vendors and transfers**, HelpDesk Cloud
+4. **DPDP questionnaire.** The task list shows which steps need attention. In **Vendors and transfers**, HelpDesk Cloud
    has no contract (POL-005 Failed); in **Consent purposes**, the diversity survey has no notice version (POL-006
    Failed); in **Security safeguards**, security logs are not kept a year (POL-011 Failed). Change the answers, press
    **Save and continue**, and see the checks turn Passed. **Check your answers** shows every answer and result; the
@@ -171,7 +171,7 @@ Sign in as **Viewer** (`DPDP_DEMO_ROLES=1`).
 1. **Learner portal API**, first scan: CODE-SEC-001 (Aadhaar in code) is Failed, a critical issue; CODE-SEC-003
    (committed secrets) is Failed when Gitleaks is installed, otherwise Not tested. The latest scan shows them fixed.
 2. Database: DB-SEC-001 and DB-SEC-003 in the first standard scan, Passed after remediation.
-3. **Policy profile → Security safeguards** (Rule 6) and **Breach response** (owner, the Board without delay and
+3. **DPDP questionnaire → Security safeguards** (Rule 6) and **Breach response** (owner, the Board without delay and
    within 72 hours, each person told; Rule 7).
 
 ### Engineering manager (Ravi Kumar), 10 minutes

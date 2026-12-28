@@ -69,7 +69,7 @@ To let other people test, see [Let other people test it](hosting.md).
 | **Database hosts** | The only database servers scans may connect to. Shown only when several people sign in |
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
 | **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
-| **Policy profile** | A 13-step questionnaire for the duties a scan cannot see |
+| **DPDP questionnaire** | 13 steps with questions about the duties a scan cannot see. No place for your own policies |
 | **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock. For the Compliance manager; an Admin can look |
 | **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
 | **Audit log** | Every scan, save, export and access change, newest first |
@@ -88,7 +88,7 @@ Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
-  data register and policy profile, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+  data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
 - **Not ticked: External check · DPDP rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A typed address that matches a saved source runs as that source.
@@ -140,7 +140,7 @@ many checks noticed it, so the numbers are the same on every screen.
 When a website, a repository or a database are scanned together, there is one Fix list for all of them and a Data map for
 each.
 
-**All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
+**All checks** is the same result in full, for a compliance team or an auditor. It also counts your DPDP questionnaire, which the
 Overview leaves to DPDP readiness:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
@@ -190,7 +190,7 @@ text**. In the questionnaire, under "Protection by data type", you can make an a
 Import or export the register as CSV or Excel. You see every change before it is saved. For each row whose type is not in the
 list the page asks whether to add it; without your answer it is left out.
 
-**Policy profile.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
+**DPDP questionnaire.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
 consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,
 vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
 DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
@@ -216,7 +216,7 @@ protected**, then **Start scan**. The app starts its own private PostgreSQL serv
 it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
 same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
 
-Press **Load demo data** (top-right on the Data register or Policy profile) and pick a scenario:
+Press **Load demo data** (top-right on the Data register or DPDP questionnaire) and pick a scenario:
 
 - **Positive:** a well-protected organisation. Every questionnaire answer is Yes; the database scan should meet every
   area.
@@ -241,7 +241,7 @@ What makes a check fail depends on the type and the place. Aadhaar and card numb
 passport, voter ID, driving licence, bank account, UPI and ABHA numbers must be encrypted, masked or tokenised. Phone
 numbers, emails and dates of birth may be readable in application tables, but not in logs, analytics or test copies.
 Names and addresses are listed or need review. The PDF shows what each column needs and what was seen;
-you can make a type stricter in the Policy profile, never looser. The full list is in
+you can make a type stricter in the DPDP questionnaire, never looser. The full list is in
 [Scanner limitations](scanner-limitations.md#what-is-detected-and-how).
 
 An **In-depth** scan of an organisation source also lists **rows to fix**: the primary keys of up to 100 rows per flagged

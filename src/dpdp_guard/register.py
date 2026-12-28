@@ -200,7 +200,7 @@ def is_declared(service: str, rows, processors=()) -> bool:
 def compare(report, rows, processors=(), custom=()):
     """Data-register checks for one organisation scan, in the shape of points.control items.
 
-    processors: names from the policy profile; a service named there counts as declared (REG-003)."""
+    processors: names from the DPDP questionnaire; a service named there counts as declared (REG-003)."""
     meta = report.get("meta") or {}
     if meta.get("scan_type") == "public" or rows is None:
         return []
