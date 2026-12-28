@@ -3794,7 +3794,7 @@ def _register_page(
             for t in own
         ],
         own_entry=own_entry,
-        names={k: " ".join(v) for k, v in register.other_names(own).items()},
+        names={k: "|".join(v) for k, v in register.other_names(own).items()},
         limits=datatypes,
         demo=_demo_loaded(request),
         **_demo_here(request, u, "register"),
