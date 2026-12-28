@@ -326,6 +326,59 @@ SYNONYMS = {
 }
 
 
+_ALSO = {  # usual other names in plain words, for the search in the list and for "Do you mean ...?"
+    "ISSUED_ID": "employee number, employee id, staff number, staff id, payroll number, enrolment number, enrollment id, "
+    "admission number, roll number, student id, student number, member id, membership number, customer id, customer number, "
+    "client number, patient id, user id, registration number",
+    "PHONE": "telephone, cell number, contact number, whatsapp number",
+    "ADDRESS": "home address, postal address, pin code, postcode",
+    "DOB": "birthday, birth date, age",
+    "NAME": "first name, last name, surname, customer name",
+    "CHILD": "parent, guardian, student age, minor",
+    "HEALTH": "medical record, blood group, prescription, disability",
+    "BIOMETRIC": "fingerprint, face scan, iris",
+    "GOV_ID": "job card, ration card, government id",
+    "DEVICE_ID": "cookie, advertising id, browser fingerprint",
+    "LOCATION": "gps, live location",
+    "INCOME": "salary, wages, pay slip",
+    "BANK": "account number, ifsc, bank details",
+    "CARD": "credit card, debit card",
+    "DRIVING_LICENSE": "driver licence, driving license",
+}
+_ENDS = {"no", "nr", "num", "number", "id", "code"}  # "employee code", "employee no" and "employee number" are one name
+
+
+def other_names(custom=()) -> dict[str, list[str]]:
+    """{type: its other names in plain words}: the words in brackets, the usual other names and the names that scans know."""
+    pack = rulepack.load()
+    out: dict[str, list[str]] = {}
+    for key, label, _ in options(custom):
+        own = next((t.get("words") or [] for t in custom or () if t["key"] == key), [])
+        inside = re.findall(r"\(([^)]*)\)", label)
+        names = [x for part in [*inside, _ALSO.get(key, "")] for x in part.split(",")]
+        names += [w for w, k in SYNONYMS.items() if k == key]
+        names += (pack["pii"]["categories"].get(key) or {}).get("terms") or []
+        names += [*(pack["columns"]["terms"].get(key) or []), *own]
+        out[key] = list(dict.fromkeys(" ".join(n.lower().replace("_", " ").split()) for n in names if n.strip()))
+    return out
+
+
+def near(name: str, custom=()) -> tuple[str, str] | None:
+    """(type, label) that a new name probably means, or None. Only a question for the person, never decided here."""
+
+    def bare(text):
+        words = re.findall(r"\w+", str(text or "").lower())
+        return " ".join(words[:-1] if len(words) > 1 and words[-1] in _ENDS else words)
+
+    said, labels = bare(name), {k: v for k, v, _ in options(custom)}
+    if not said:
+        return None
+    for key, names in other_names(custom).items():
+        if said in {bare(n) for n in [re.sub(r"\(.*?\)", "", labels[key]), labels[key], *names]}:
+            return key, labels[key]
+    return None
+
+
 MAX_ROWS = 1000  # of one imported file; a longer file is refused as a whole, never cut
 _BASIS_WORDS = {  # what a record may call each basis of the Act; anything else is asked about, never converted
     BASES[0]: ("consent", "explicit consent", "consent of the data principal", "s.6", "section 6", "s6"),

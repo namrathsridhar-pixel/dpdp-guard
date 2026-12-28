@@ -48,8 +48,9 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
 
 
 def own_types(org_id: str = "default") -> list[dict]:
-    """The organisation's own data types, as the scanners need them."""
-    return [{k: t[k] for k in ("key", "name", "sensitive", "pattern", "words")} for t in storage.custom_types(org_id)]
+    """The organisation's own data types, as the scanners need them. A type that is only recorded is left out."""
+    fields = ("key", "name", "sensitive", "pattern", "words")
+    return [{k: t[k] for k in fields} for t in storage.custom_types(org_id) if t["search"]]
 
 
 def stricter_tiers(profile: dict) -> dict[str, str]:

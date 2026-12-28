@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS register_history(
   org_id TEXT, entry_id TEXT, category TEXT, was TEXT, became TEXT, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS custom_types(
   id TEXT PRIMARY KEY, org_id TEXT, key TEXT, name TEXT, sensitive INTEGER, pattern TEXT, words TEXT, updated_by TEXT,
-  updated_at REAL);
+  updated_at REAL, search INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS policy_profile(
   org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL, PRIMARY KEY(org_id, section));
 CREATE TABLE IF NOT EXISTS policy_history(
@@ -189,6 +189,10 @@ def _open():
             c.execute(f"ALTER TABLE schedules ADD COLUMN {col} TEXT DEFAULT ''")
     if "basis_note" not in {r[1] for r in c.execute("PRAGMA table_info(data_register)")}:
         c.execute("ALTER TABLE data_register ADD COLUMN basis_note TEXT DEFAULT ''")  # own words about the legal basis
+    if "search" not in {r[1] for r in c.execute("PRAGMA table_info(custom_types)")}:
+        c.execute(
+            "ALTER TABLE custom_types ADD COLUMN search INTEGER DEFAULT 1"
+        )  # 0: recorded only, no scan looks for it
     # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
     for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
         if "org_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({t})")}:
@@ -1459,38 +1463,69 @@ def register_history(org_id="default", limit=50) -> list[dict]:
 
 
 def custom_types(org_id="default") -> list[dict]:
-    """The organisation's own data types: name, column names and pattern. Example values are never stored."""
+    """The organisation's own data types: name, column names, pattern, and whether scans search for them. Example values are
+    never stored."""
     rows = _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))
     return [
-        {**dict(r), "sensitive": bool(r["sensitive"]), "words": [w for w in (r["words"] or "").split(",") if w]}
+        {
+            **dict(r),
+            "sensitive": bool(r["sensitive"]),
+            "search": bool(r["search"]),
+            "words": [w for w in (r["words"] or "").split(",") if w],
+        }
         for r in rows
     ]
 
 
-def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = None) -> str:
-    """Add one own data type, or change the one with this ID (already validated by datatypes.check_own_type). A changed
-    type keeps its key, so its entry in the register and earlier reports still belong to it."""
-    import uuid
+def type_version(kind: dict) -> str:
+    """version() of one of custom_types()."""
+    return version({k: kind[k] for k in ("name", "sensitive", "search", "pattern", "words")})
 
-    fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], ",".join(rec["words"]), actor, time.time())
+
+def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = None, seen: str | None = None) -> str:
+    """Add one own data type, or change the one with this ID (already validated by datatypes.check_own_type). A changed
+    type keeps its key, so its entry in the register and earlier reports still belong to it.
+
+    seen: type_version() of what the person had on the page; Changed when it is something else by now."""
+    now = next((t for t in custom_types(org_id) if t["id"] == tid), None)
+    if tid and seen is not None and now and type_version(now) != seen:
+        raise Changed(tid)
+    with together() as conn:
+        return custom_type_put(conn, rec, actor, org_id, tid)
+
+
+def custom_type_put(conn, rec: dict, actor: str, org_id="default", tid: str | None = None) -> str:
+    """custom_type_save() inside together()."""
+    words, search = ",".join(rec["words"]), int(rec.get("search", True))
+    fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], words, search, actor, time.time())
     if tid:
-        if not _one("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)):
+        if not conn.execute("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone():
             raise NotYours(tid)
-        _exec(
-            "UPDATE custom_types SET name=?, sensitive=?, pattern=?, words=?, updated_by=?, updated_at=? "
+        conn.execute(
+            "UPDATE custom_types SET name=?, sensitive=?, pattern=?, words=?, search=?, updated_by=?, updated_at=? "
             "WHERE id=? AND org_id=?",
             (*fields, tid, org_id),
         )
-        audit(actor, "datatype.change", tid, rec["name"])
+        audit_put(conn, actor, "datatype.change", tid, rec["name"])
         return tid
+    if conn.execute("SELECT 1 FROM custom_types WHERE key=? AND org_id=?", (rec["key"], org_id)).fetchone():
+        raise Changed(rec["key"])  # somebody else added it a moment ago
     tid = uuid.uuid4().hex[:12]
-    _exec(
-        "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, updated_by, updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?)",
+    conn.execute(
+        "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, search, updated_by, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
         (tid, org_id, rec["key"], *fields),
     )
-    audit(actor, "datatype.add", tid, rec["name"])
+    audit_put(conn, actor, "datatype.add", tid, rec["name"])
     return tid
+
+
+def type_with_entry(kind: dict, entry: dict | None, actor: str, org_id="default"):
+    """Add a data type and its entry in the register in one save: both, or neither. entry None: only the type."""
+    with together() as conn:
+        custom_type_put(conn, kind, actor, org_id)
+        if entry is not None:
+            register_put(conn, {**entry, "category": kind["key"]}, actor, org_id)
 
 
 def custom_type_delete(tid: str, actor: str, org_id="default"):

@@ -28,6 +28,14 @@
 .wz .q-t{font-size:16px;font-weight:700;margin:0 0 4px}
 @media (max-width:860px){.guide{grid-template-columns:1fr}}
 .reg-first{margin-bottom:16px}.fld:has(option[value="other"]:checked)>.basis-help{display:none}
+dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;padding:0;margin-bottom:5px}.wz:not([hidden]){display:grid;gap:14px}.wz .q-t{margin:-8px 0 0}
+.tl{border:1px solid var(--line-strong,var(--line));border-radius:10px;overflow:hidden}.tl .input{border:0;border-radius:0;width:100%}.tl .input[type=search]{border-bottom:1px solid var(--line)}
+.fld .tl select.input{height:auto;min-height:40px;padding:4px 0}.tl option{padding:6px 14px}.tl .none{padding:12px 14px;font-size:13px;color:var(--muted)}
+.fld .tl label.nw{display:flex;gap:9px;align-items:center;margin:0;padding:11px 14px;border-top:1px solid var(--line);background:var(--surface-2);color:var(--brand-600);cursor:pointer}.tl label.nw:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:-2px}
+.tf{display:grid;gap:14px;margin-top:12px;padding:14px;border:1px solid var(--brand-100);background:var(--brand-50);border-radius:10px}.own-dlg .tf{margin:0;padding:0;border:0;background:none}.tf fieldset{border:0;margin:0;padding:0}
+.fld .tf label.ck,.tf label.ck{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:0}.tf .ck input{margin-top:3px}.tf .two{display:flex;gap:18px;margin-top:2px}.tf .scan-f{display:grid;gap:14px}
+.near{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:10px 12px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px;font-size:13.5px}.near span{flex:1 0 100%}
+@supports selector(:has(a)){.tf .scan-f{display:none}.tf:has(input[value="yes"]:checked) .scan-f{display:grid}.pick .nt{display:none}.pick:has([name="new_type"]:checked) .nt{display:block}.pick:has([name="new_type"]:checked) .tl>:not(.nw){display:none}.pick:has([name="new_type"]:checked) .tl label.nw{border-top:0}}
 {{ O.css() }}
 </style>{% endblock %}
 
@@ -39,29 +47,58 @@
 <div class="basis-help" data-basis-help>{{ BASIS_HELP.get(v.basis, '') }}</div>
 {{ O.box('basis_note', id ~ '-o', label, v.basis_note, 'e.g. contract with the customer', ask ~ ' This answer stays on Needs review.', bases, {}, '', e.wrong.basis_note[1] if e and e.wrong.get('basis_note') else '', False) }}{% endmacro %}
 
+{# The fields of a data type. p: "type_" in the dialog of an entry, "" at the old address; v: the values; e: what to correct #}
+{% macro type_fields(id, p, v, e=None) %}{% set yes = v[p ~ 'search'] in ('yes', true) %}<div class="tf">
+<div class="fld"><label for="{{ id }}-n">Name<span class="req">*</span></label><input class="input" id="{{ id }}-n" name="{{ p }}name" data-max="{{ limits.MAX_NAME }}" value="{{ v[p ~ 'name'] or '' }}" placeholder="e.g. Loan reference"{% if e and e.wrong.get(p ~ 'name') %} aria-invalid="true"{% endif %}>
+{% if e and e.near %}<div class="near" role="group"><span>Do you mean <b>{{ e.near[1] }}</b>? It is in the list already.</span><button class="btn btn-sm" name="take" value="type:{{ e.near[0] }}">Choose {{ e.near[1].split(' (')[0] }}</button><button class="btn btn-sm" name="{{ p }}sure" value="{{ v[p ~ 'name'] }}">No, add {{ v[p ~ 'name'] }}</button></div>{% else %}{{ wrong(e, p ~ 'name') }}{% endif %}{% if v[p ~ 'sure'] %}<input type="hidden" name="{{ p }}sure" value="{{ v[p ~ 'sure'] }}">{% endif %}</div>
+<label class="ck small"><input type="checkbox" name="{{ p }}sensitive"{% if v[p ~ 'sensitive'] %} checked{% endif %}><span>Sensitive: it must be encrypted, masked or tokenised</span></label>
+<fieldset><legend class="lbl">Should scans search for it?</legend><div class="two"><label class="ck"><input type="radio" name="{{ p }}search" value="no"{% if not yes %} checked{% endif %}>No</label><label class="ck"><input type="radio" name="{{ p }}search" value="yes"{% if yes %} checked{% endif %}>Yes</label></div>
+<div class="help">With “No” you only record it. The register then says “Not searched by scans”.</div></fieldset>
+<div class="scan-f">
+<div class="fld"><label for="{{ id }}-w">Usual column names</label><input class="input" id="{{ id }}-w" name="{{ p }}words" data-max="400" value="{{ v[p ~ 'words'] if v[p ~ 'words'] is string else (v[p ~ 'words'] or [])|join(', ') }}" placeholder="e.g. loan_ref, loan_number"{% if e and e.wrong.get(p ~ 'words') %} aria-invalid="true"{% endif %}>{{ wrong(e, p ~ 'words') }}
+<div class="help">Separate them with commas.</div></div>
+<div class="fld"><label for="{{ id }}-pt">Pattern</label><input class="input mono" id="{{ id }}-pt" name="{{ p }}pattern" data-max="{{ limits.MAX_PATTERN }}" value="{{ v[p ~ 'pattern'] or '' }}" placeholder="e.g. LN-\d{6}"{% if e and e.wrong.get(p ~ 'pattern') %} aria-invalid="true"{% endif %}>{{ wrong(e, p ~ 'pattern') }}
+<div class="help">Optional. LN-\d{6} means “LN-” and then 6 digits.</div></div>
+<div class="fld"><label for="{{ id }}-x">Made-up examples</label><textarea class="input mono" id="{{ id }}-x" name="{{ p }}examples" rows="2" placeholder="LN-123456&#10;LN-654321"{% if e and e.wrong.get(p ~ 'examples') %} aria-invalid="true"{% endif %}></textarea>{{ wrong(e, p ~ 'examples') }}
+<div class="help">Needed with a new pattern: two or more, one per line. They check the pattern and are not saved. Do not paste real data.</div></div>
+</div></div>{% endmacro %}
+
+{# a change of a data type that was added; new ones come only from the dialog of an entry #}
+{% macro own_panel(t, e=None) %}<dialog class="panel own-dlg" id="p-own-{{ t.id }}" aria-labelledby="p-own-{{ t.id }}-h"><form method="post" action="/register/types" style="display:contents" autocomplete="off"><button class="sr" tabindex="-1" aria-hidden="true">Save changes</button>
+<input type="hidden" name="tid" value="{{ t.id }}"><input type="hidden" name="seen" value="{{ e.seen if e and e.seen else t.seen }}">
+<div class="panel-h"><div><h2 id="p-own-{{ t.id }}-h">Edit {{ t.name }}</h2><p class="xs muted" style="margin:4px 0 0">Its entry in the register and earlier reports stay.</p></div><button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
+<div class="panel-b">{{ not_saved(e) }}{{ type_fields('own-' ~ t.id, '', e['values'] if e else t, e) }}</div>
+<div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Save changes</button></span></div></form></dialog>{% endmacro %}
+
+{% macro not_saved(e) %}{% if e %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for name, why in e.wrong.values() %}<li>{{ name|capitalize }}: {{ why }}</li>{% endfor %}</ul></div>{% endif %}{% endmacro %}
+
 {# e: what was sent and not saved, with what to correct; it takes the place of the stored values #}
 {% macro reg_panel(id, title, r=None, cat=None, choices=None, where=None, purpose=None, e=None) %}{% set v = e['values'] if e else (r or {'purpose': purpose or '', 'collected_at': where|join('; ') if where else ''}) %}
 <dialog class="panel" id="{{ id }}" aria-labelledby="{{ id }}-h">
 <form method="post" action="/register" style="display:contents">{% if r %}<button class="sr" tabindex="-1" aria-hidden="true">Save changes</button>{% endif %}
 <div class="panel-h"><div><h2 id="{{ id }}-h">{{ title }}</h2><p class="xs muted" style="margin:4px 0 0">Only types of data and purposes are stored here, never personal values.</p></div>
 <button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
-<div class="panel-b">{% set wz = not r %}{% if e %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for name, why in e.wrong.values() %}<li>{{ name|capitalize }}: {{ why }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="panel-b">{% set wz = not r %}{{ not_saved(e) }}
 {% if wz %}<div class="wz-steps" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>{% endif %}
 <div class="f-grid">
 {% if r %}<input type="hidden" name="rid" value="{{ r.id }}"><input type="hidden" name="seen" value="{{ e.seen if e and e.seen else r.seen }}">{% endif %}
 {% if wz %}<section class="wz full" data-wz="1"><div class="wz-l">Step 1 of 4 · What</div><p class="q-t">What personal data is it, and where do you collect it?</p>{% endif %}
-<div class="fld full"><span class="lbl">Type of personal data<span class="req">*</span></span>
+<div class="fld full pick"><span class="lbl">Type of personal data<span class="req">*</span></span>
 {% if r %}<input type="hidden" name="category" value="{{ r.category }}"><div class="fld-ro"><b>{{ r.label }}</b></div>
 {% elif choices and choices|length > 1 %}<select class="input" name="category" required aria-label="Type of personal data">{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
 {% elif cat %}<input type="hidden" name="category" value="{{ cat }}"><div class="fld-ro"><b>{% for k, label, s in options if k == cat %}{{ label }}{% endfor %}</b></div>
-{% else %}<select class="input" name="category" required aria-label="Type of personal data"><option value="">Choose…</option>{% for k, label, s in options %}<option value="{{ k }}"{% if v.category == k %} selected{% endif %}>{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>{% endif %}</div>
+{% else %}<div class="tl"><input class="input" type="search" data-find aria-label="Search the list" placeholder="Search, e.g. mobile or employee number" autocomplete="off">
+<select class="input" name="category" size="6" required aria-label="Type of personal data">{% for k, label, s in options %}<option value="{{ k }}"{% if v.category == k and not v.new_type %} selected{% endif %}>{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>
+<div class="none" data-none role="status" hidden>Nothing in the list fits.</div>
+<label class="nw"><input type="checkbox" name="new_type" value="1"{% if v.new_type %} checked{% endif %}>Not in the list? Add a data type</label></div>
+<div class="nt">{{ type_fields(id ~ '-t', 'type_', v, e) }}</div>{% endif %}</div>
 {% if wz %}<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
 <input class="input" id="{{ id }}-c" name="collected_at" data-max="300" value="{{ v.collected_at or '' }}" placeholder="e.g. Sign-up form, mobile app"{% if e and e.wrong.get('collected_at') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'collected_at') }}
 <div class="help">Optional. Forms, apps or systems where people give it to you.</div></div></section>
 <section class="wz full" data-wz="2" hidden><div class="wz-l">Step 2 of 4 · Why</div><p class="q-t">Why do you collect it, and on what legal basis?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-p">Why you collect it (purpose)<span class="req">*</span></label>
 <input class="input" id="{{ id }}-p" name="purpose" data-max="300" required value="{{ v.purpose or '' }}" placeholder="e.g. Account sign-in and order updates"{% if e and e.wrong.get('purpose') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'purpose') }}
-<div class="help">One clear purpose in plain words. DPDP s.5 and s.6(1).</div></div>
+<div class="help">One clear purpose in plain words. DPDP s.5 and s.6(1).{% if wz and not cat and not choices %}<span data-only hidden> You may leave it empty: then only the data type is added.</span>{% endif %}</div></div>
 <div class="fld full"><label for="{{ id }}-b">Legal basis<span class="req">*</span></label>
 {{ basis_pick(id, v, e) }}</div>
 {% if wz %}</section><section class="wz full" data-wz="3" hidden><div class="wz-l">Step 3 of 4 · How long</div><p class="q-t">How long do you keep it?</p>{% endif %}
@@ -109,7 +146,6 @@
 </form>
 <div class="divider"></div><a class="small" href="/register/export.csv">Export the register (CSV)</a>
 </div></details>
-<button type="button" class="btn btn-sm" data-open="p-own">Teach the scanner a new type</button>
 {% with part = 'register' %}{% include "_demo_data.html" %}{% endwith %}
 {% with show = 'button' %}{% include "_demo_remove.html" %}{% endwith %}
 <button type="button" class="btn btn-primary btn-sm" data-open="p-new">{{ ico('<path d="M12 5v14M5 12h14"/>') }}Record data we hold</button>
@@ -161,7 +197,7 @@
 {% if r.explained %}<td class="small"><span class="muted">{{ OWN.SAID }}:</span> “{{ r.explained }}”</td>{% else %}<td class="small nowrap">{{ (r.basis or '—').split(' (')[0] }}</td>{% endif %}
 <td class="small">{{ r.retention or '—' }}{% if r.retention %}<div class="xs {{ 'muted' if r.days else '' }}" {% if not r.days %}style="color:var(--warn)"{% endif %}>{{ ('checked as ' ~ r.days ~ ' days') if r.days else 'write one number and one unit, so that scans can check it' }}</div>{% endif %}</td>
 <td class="small">{{ r.shared_with or '—' }}</td>
-<td class="found">{% set fw = r.found|map('short_where')|unique|list %}{% if fw %}{% for w in fw[:2] %}<div>{{ w }}</div>{% endfor %}{% if fw|length > 2 %}<div>+{{ fw|length - 2 }} more</div>{% endif %}{% else %}Not seen in recent scans{% endif %}</td>
+<td class="found">{% set fw = r.found|map('short_where')|unique|list %}{% if fw %}{% for w in fw[:2] %}<div>{{ w }}</div>{% endfor %}{% if fw|length > 2 %}<div>+{{ fw|length - 2 }} more</div>{% endif %}{% elif not r.searched %}Not searched by scans{% else %}Not seen in recent scans{% endif %}</td>
 <td>{% if r.complete %}<span class="chip ok">Complete</span>{% else %}<span class="chip warn nowrap">{% if 'how long you keep it' in r.missing %}Retention missing{% elif 'legal basis' in r.missing %}Basis missing{% elif r.missing %}Purpose missing{% else %}Needs review{% endif %}</span>{% endif %}</td>
 </tr>{% endfor %}
 </tbody></table></div>
@@ -171,33 +207,17 @@
 {% if history %}<details class="card section" id="history"><summary class="small" style="cursor:pointer;font-weight:600">Earlier versions ({{ history|length }})</summary><ul class="small" style="margin-top:8px">{% for h in history %}<li><b>{{ h.label }}</b> {{ 'removed' if not h.became else 'changed' }} by {{ h.by }}, {{ h.at|day }}{% for name, was, now in h.changes %}<div class="xs muted">{{ name }}: {{ was or '(empty)' }}{% if h.became %} → {{ now or '(empty)' }}{% endif %}</div>{% endfor %}</li>{% endfor %}</ul></details>{% endif %}
 
 {% if own_types or can('register.edit') %}<div class="card section" id="own-types">
-<div class="card-h"><h2>Your own data types</h2></div>
-<p class="muted small" style="margin-top:2px">For data only you know about, such as a loan reference. Every scan looks for the column names and the pattern. A type of your own is listed or needs review; it never fails a check by itself.</p>
-{% if own_types %}<div class="table-wrap"><table class="table"><thead><tr><th>Type</th><th>Sensitive</th><th>Column names</th><th>Pattern</th><th></th></tr></thead><tbody>
-{% for t in own_types %}<tr><td><b>{{ t.name }}</b></td><td>{{ 'Yes' if t.sensitive else 'No' }}</td><td class="small">{{ t.words|join(', ') or '—' }}</td><td class="small mono">{{ t.pattern or '—' }}</td>
-<td>{% if can('register.edit') %}<button type="button" class="btn-link" data-own="{{ t|tojson|forceescape }}">Edit</button> <form method="post" action="/register/types/{{ t.id }}/delete" style="display:inline" data-confirm="Remove the type {{ t.name }}? Its line in the register is removed too."><button class="btn-link danger">Remove</button></form>{% endif %}</td></tr>{% endfor %}
-</tbody></table></div>{% else %}<p class="small muted" style="margin-top:8px">None yet.</p>{% endif %}
+<div class="card-h"><h2>Data types you added</h2></div>
+<p class="muted small" style="margin-top:2px">For data that is not in our list, such as a loan reference. A scan lists it or says Needs review; it never fails a check by itself.</p>
+{% if own_types %}<div class="table-wrap"><table class="table"><thead><tr><th>Data type</th><th>Sensitive</th><th>Scans</th><th>In the register</th><th></th></tr></thead><tbody>
+{% for t in own_types %}<tr><td><b>{{ t.name }}</b></td><td>{{ 'Yes' if t.sensitive else 'No' }}</td><td class="small">{% if t.search %}{% if t.words %}<div>Column names: {{ t.words|join(', ') }}</div>{% endif %}{% if t.pattern %}<div>Pattern: <span class="mono">{{ t.pattern }}</span></div>{% endif %}{% else %}Not searched by scans{% endif %}</td>
+<td class="small">{% if t.recorded %}Recorded{% else %}Not recorded yet{% if can('register.edit') %} <button type="button" class="btn-link" data-open="p-new" data-type="{{ t.key }}">Record it<span class="sr">: {{ t.name }}</span></button>{% endif %}{% endif %}</td>
+<td class="nowrap">{% if can('register.edit') %}<button type="button" class="btn-link" style="margin-right:12px" data-open="p-own-{{ t.id }}">Edit<span class="sr"> {{ t.name }}</span></button> <form method="post" action="/register/types/{{ t.id }}/delete" style="display:inline" data-confirm="Remove the data type {{ t.name }}?{{ ' Its entry in the register is removed too.' if t.recorded }}"><button class="btn-link danger">Remove<span class="sr"> {{ t.name }}</span></button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="small muted" style="margin-top:8px">None yet. Use <b>Record data we hold</b>, then <b>Not in the list? Add a data type</b>.</p>{% endif %}
 </div>{% endif %}
 
 {% if can('register.edit') %}
-<dialog class="panel" id="p-own" aria-labelledby="p-own-h">
-<form method="post" action="/register/types" style="display:contents" autocomplete="off">
-<input type="hidden" name="tid" id="own-tid" value="{{ draft.tid or '' }}">
-<div class="panel-h"><div><h2 id="p-own-h">{{ 'Change your own type' if draft.tid else 'Teach the scanner a new type' }}</h2><p class="xs muted" style="margin:4px 0 0">Tell the scans how to recognise it: by column name, by a pattern, or both.</p></div>
-<button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
-<div class="panel-b">{% if own_problems %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for p in own_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
-<div class="f-grid">
-<div class="fld full"><label for="own-name">Name<span class="req">*</span></label><input class="input" id="own-name" name="name" maxlength="60" required value="{{ draft.name or '' }}" placeholder="e.g. Loan reference"></div>
-<div class="fld full"><label class="small" style="display:flex;gap:8px"><input type="checkbox" id="own-sensitive" name="sensitive" {{ 'checked' if draft.sensitive }}> Sensitive: it should be encrypted, masked or tokenised</label></div>
-<div class="fld full"><label for="own-words">Column names</label><input class="input" id="own-words" name="words" maxlength="400" value="{{ draft.words or '' }}" placeholder="e.g. loan_ref, loan_number">
-<div class="help">Separate them with commas.</div></div>
-<div class="fld full"><label for="own-pattern">Pattern (regular expression)</label><input class="input mono" id="own-pattern" name="pattern" maxlength="200" value="{{ draft.pattern or '' }}" placeholder="e.g. LN-\d{6}">
-<div class="help">Optional. Leave it empty to use column names only.</div></div>
-<div class="fld full"><label for="own-examples">Made-up examples</label><textarea class="input mono" id="own-examples" name="examples" rows="3" maxlength="1500" placeholder="LN-123456&#10;LN-654321"></textarea>
-<div class="help">Needed with a new pattern: two or more, one per line. They check the pattern now and are not saved. Do not paste real data.</div></div>
-</div></div>
-<div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Check and save</button></span></div>
-</form></dialog>
+{% for t in own_types %}{{ own_panel(t, own_entry if own_entry and own_entry.tid == t.id) }}{% endfor %}
 <datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
 {{ reg_panel('p-new', 'Record data we hold', e=entry if entry and not entry.rid) }}
 {% for t in todo %}{{ reg_panel('p-t' ~ loop.index, 'Declare ' ~ t.label, cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}{% endfor %}
@@ -206,15 +226,25 @@
 (() => {
   const help = {{ BASIS_HELP|tojson }};
   const open = id => { const d = document.getElementById(id); if (d) { d.showModal(); const f = d.querySelector('input:not([type=hidden]),select'); if (f) f.focus(); } };
+  // the list of data types: a search over the names and the usual other names, and the way to add one
+  const names = {{ names|tojson }}, P = document.getElementById('p-new'), at = q => P.querySelector(q);
+  const list = at('select[name=category]'), all = [...list.options], find = at('[data-find]'), isNew = at('[name=new_type]'), typeName = at('[name=type_name]');
+  const pick = key => { isNew.checked = false; find.value = ''; filter(); list.value = key; sync(); };
+  const filter = () => { const t = find.value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), was = list.value;
+    const hit = o => { const w = (o.textContent + ' ' + (names[o.value] || '')).toLowerCase().split(/[^\p{L}\p{N}]+/u); return t.every(x => w.some(y => y.startsWith(x))); };
+    const some = all.filter(hit); list.replaceChildren(...some); list.hidden = !some.length; at('[data-none]').hidden = !!some.length;
+    list.value = some.some(o => o.value === was) ? was : some.length === 1 ? some[0].value : ''; };
+  // only the data type: a new one that scans search for, and nothing written about why it is collected
+  const only = () => isNew.checked && at('[name=type_search][value=yes]').checked && !['purpose', 'basis', 'retention', 'shared_with', 'collected_at'].some(n => at(`[name=${n}]`).value.trim());
+  const sync = () => { const n = isNew.checked, o = only(); list.disabled = find.disabled = n; typeName.required = n;
+    for (const f of ['purpose', 'basis', 'retention']) at(`[name=${f}]`).required = !o;
+    at('[data-only]').hidden = !(n && at('[name=type_search][value=yes]').checked); const nx = at('[data-wz-next]'); nx.textContent = o && at('[data-wz="2"]:not([hidden])') ? 'Add data type' : 'Next'; };
+  find.oninput = filter; P.addEventListener('input', sync); P.addEventListener('change', sync);
+  isNew.addEventListener('change', () => { if (isNew.checked) { if (!typeName.value) typeName.value = find.value.trim(); typeName.focus(); } });
   for (const el of document.querySelectorAll('[data-open]')) {
-    el.addEventListener('click', e => { if (e.target.closest('a')) return; open(el.dataset.open); });
+    el.addEventListener('click', e => { if (e.target.closest('a')) return; open(el.dataset.open); if (el.dataset.type) pick(el.dataset.type); });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && el.tagName === 'TR') open(el.dataset.open); });
   }
-  const own = t => { for (const k of ['name', 'pattern']) document.getElementById('own-' + k).value = t[k] || '';
-    document.getElementById('own-words').value = (t.words || []).join(', '); document.getElementById('own-sensitive').checked = !!t.sensitive;
-    document.getElementById('own-tid').value = t.id || ''; document.getElementById('p-own-h').textContent = t.id ? 'Change your own type' : 'Teach the scanner a new type'; };
-  for (const b of document.querySelectorAll('[data-own]')) b.onclick = () => { own(JSON.parse(b.dataset.own)); open('p-own'); };
-  for (const b of document.querySelectorAll('.reg-actions [data-open="p-own"]')) b.addEventListener('click', () => { if (document.getElementById('own-tid').value) own({}); }, true);
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
   // "Record data we hold" and "Declare": four short steps, each checked before the next
   for (const d of document.querySelectorAll('dialog')) {
@@ -223,20 +253,20 @@
     const nx = d.querySelector('[data-wz-next]'), dn = d.querySelector('[data-wz-done]'), bk = d.querySelector('[data-wz-back]');
     const show = () => { steps.forEach((s, k) => s.hidden = k !== i); bars.forEach((b, k) => b.classList.toggle('on', k <= i));
       nx.hidden = i === steps.length - 1; dn.hidden = !nx.hidden; bk.textContent = i ? 'Back' : 'Cancel';
-      const f = steps[i].querySelector('input:not([type=hidden]),select'); if (f) f.focus(); };
+      const f = steps[i].querySelector('input:not([type=hidden]):not(:disabled),select:not(:disabled)'); if (f) f.focus(); if (d === P) sync(); };
     d.first = () => { i = Math.max(0, steps.findIndex(s => s.querySelector('[aria-invalid="true"]'))); show(); };  // where something is to correct
     d.querySelector('form').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !nx.hidden) { e.preventDefault(); nx.click(); } });
-    nx.onclick = () => { const bad = [...steps[i].querySelectorAll('input,select')].find(x => !x.checkValidity()); if (bad) { bad.reportValidity(); return; } i++; show(); };
+    nx.onclick = () => { const bad = [...steps[i].querySelectorAll('input,select')].find(x => !x.checkValidity()); if (bad) { bad.reportValidity(); return; } if (d === P && i === 1 && only()) { d.querySelector('form').requestSubmit(dn); return; } i++; show(); };
     bk.onclick = e => { if (i) { e.stopImmediatePropagation(); i--; show(); } else d.close(); };
     d.addEventListener('close', () => { i = 0; show(); });
   }
   for (const s of document.querySelectorAll('[data-basis]')) s.onchange = () => { s.parentElement.querySelector('[data-basis-help]').textContent = help[s.value] || ''; };
-  const again = {{ (('p-r' ~ entry.rid if entry.rid else 'p-new') if entry else '')|tojson }};
+  const again = {{ (('p-r' ~ entry.rid if entry.rid else 'p-new') if entry else 'p-own-' ~ own_entry.tid if own_entry else '')|tojson }};
   if (again) { open(again); const d = document.getElementById(again); if (d && d.first) d.first(); const bad = d && d.querySelector('[aria-invalid="true"]'); if (bad) bad.focus(); }
   for (const f of document.querySelectorAll('form[data-confirm]')) f.onsubmit = () => confirm(f.dataset.confirm);
   const focus = {{ (focus or '')|tojson }};
   if (focus) { const t = document.getElementById('declare-' + focus.replace('|', '-')); const b = t && t.querySelector('[data-open]'); if (b) open(b.dataset.open); }
-  if ({{ (own_problems|length > 0)|tojson }} || (location.hash === '#new-type' && document.getElementById('p-own'))) open('p-own');
+  if (location.hash === '#new-type') { open('p-new'); isNew.checked = true; at('[name=type_search][value=yes]').checked = true; sync(); typeName.focus(); }
   if (location.hash === '#saved') { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = 'Saved ✓'; document.body.append(t); setTimeout(() => t.remove(), 2500); history.replaceState(null, '', location.pathname); }
 })();
 </script>

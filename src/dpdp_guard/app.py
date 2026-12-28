@@ -3692,19 +3692,19 @@ def register_page(request: Request, edit: str = ""):
 def _register_page(
     request: Request,
     edit: str = "",
-    draft: dict | None = None,
-    own_problems=(),
+    own_entry: dict | None = None,
     typed: dict | None = None,
     plan=None,
     entry: dict | None = None,
     message: str = "",
     status_code: int = 200,
 ):
-    """draft and own_problems: the "Teach the scanner a new type" form again, with what to correct. Examples are not repeated.
+    """own_entry: a change of a data type that was not saved: {"tid", "seen", "values", "wrong"}. Examples are not repeated.
     typed: a new entry for a type that is already declared, to be merged by the person.
     plan: what an import would change, to be confirmed: {"rows", "problems", "file"}.
-    entry: an entry that was not saved: {"rid", "values", "wrong": {field: what to correct}}; its dialog opens again."""
-    from . import ownwords, register
+    entry: an entry that was not saved: {"rid", "values", "wrong": {field: what to correct}}; its dialog opens again. With a
+    new data type its values are type_name and so on, and "near" is a type of the list that its name probably means."""
+    from . import datatypes, ownwords, register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
@@ -3743,6 +3743,7 @@ def _register_page(
         r["complete"] = not gone
         r["missing"] = [name for name in gone if not (r["explained"] and name == "legal basis")]
         r["seen"] = storage.entry_version(r)
+        r["searched"] = next((t["search"] for t in own if t["key"] == r["category"]), True)
         r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
     for t in todo:
@@ -3779,9 +3780,10 @@ def _register_page(
         ask=register.ASK,
         status_code=status_code,
         history=history,
-        own_types=own,
-        draft=draft or {},
-        own_problems=list(own_problems),
+        own_types=[{**t, "seen": storage.type_version(t), "recorded": t["key"] in declared} for t in own],
+        own_entry=own_entry,
+        names={k: " ".join(v) for k, v in register.other_names(own).items()},
+        limits=datatypes,
         demo=_demo_loaded(request),
         **_demo_here(request, u, "register"),
         vendors=vendors,
@@ -3852,7 +3854,7 @@ def _register_suggestions(user):
 @app.post("/register")
 def register_save(
     request: Request,
-    category: str = Form(...),
+    category: str = Form(""),
     purpose: str = Form(""),
     basis: str = Form(""),
     basis_note: str = Form(""),
@@ -3862,12 +3864,26 @@ def register_save(
     rid: str = Form(""),
     seen: str | None = Form(None),
     take: str = Form(""),
+    new_type: str = Form(""),
+    type_name: str = Form(""),
+    type_sensitive: str = Form(""),
+    type_search: str = Form("no"),
+    type_words: str = Form(""),
+    type_pattern: str = Form(""),
+    type_examples: str = Form(""),
+    type_sure: str = Form(""),
 ):
     from . import ownwords, register
 
     u = _need(request, "register.edit")
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    if category not in {k for k, _, _ in register.options(storage.custom_types(org))}:
+    if take.startswith("type:"):  # the button "Choose Identifier you issue"
+        category, new_type = take.removeprefix("type:"), ""
+    kind = None
+    if new_type and not rid:
+        kind = {"name": type_name, "sensitive": type_sensitive, "search": type_search}
+        kind |= {"words": type_words, "pattern": type_pattern, "examples": type_examples}
+    if not kind and category not in {k for k, _, _ in register.options(storage.custom_types(org))}:
         raise HTTPException(400, "Choose a type of personal data from the list")
     rec = {
         "category": category,
@@ -3880,10 +3896,13 @@ def register_save(
     }
     if not basis and basis_note.strip():
         rec["basis"] = ownwords.OTHER  # the text can always be seen in an older browser
-    if bad := register.faults(rec):
-        shown = {k: "" if k in bad and ownwords.holds_value(bad[k][1]) else v for k, v in rec.items()}
-        shown = {k: v if len(v) <= ownwords.LOOKED_AT else "" for k, v in shown.items()}
-        return _register_page(request, entry={"rid": rid, "values": shown, "wrong": bad, "seen": seen})
+    bad = register.faults(rec)
+    if take.startswith("type:") and not purpose.strip():
+        bad["purpose"] = ("purpose", "Scans search for it already. To record it, write why you collect it.")
+    if kind:
+        return _save_new_type(request, kind, type_sure, rec, bad, who, org)
+    if bad:
+        return _register_page(request, entry={"rid": rid, "values": _shown(rec, bad), "wrong": bad, "seen": seen})
     if rec["basis"] == ownwords.OTHER:
         rec["basis"] = ""
     if not rid and any(r["category"] == category for r in storage.register_rows(org)):
@@ -3894,6 +3913,56 @@ def register_save(
         return _register_page(request, typed={**rec, "changed": CHANGED}, status_code=409)
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
+    return RedirectResponse("/register#saved", status_code=303)
+
+
+def _shown(values: dict, bad: dict) -> dict:
+    """What a person typed, for the page that asks to correct it, without a value that must not be sent back."""
+    from . import ownwords
+
+    hide = lambda k, v: (k in bad and ownwords.holds_value(bad[k][1])) or len(v) > ownwords.LOOKED_AT
+    return {k: "" if hide(k, v) else v for k, v in values.items()}
+
+
+TYPE_WORDS = {"name": "name", "words": "column names", "pattern": "pattern", "examples": "made-up examples"}
+
+
+def _type_faults(problems, before="") -> dict:
+    """own_type_faults() as {field: (its name, what to correct)}, one line for each field."""
+    out: dict[str, tuple[str, str]] = {}
+    for field, why in problems:
+        said = out.get(before + field)
+        out[before + field] = (TYPE_WORDS[field], f"{said[1]} {why}" if said else why)
+    return out
+
+
+def _save_new_type(request, kind: dict, sure: str, rec: dict, bad: dict, who: str, org: str):
+    """ "Not in the list? Add a data type": the type and its entry in one save. An empty purpose adds only a type that scans
+    search for; everything else that was typed is then empty too, so that no text is lost silently."""
+    from . import datatypes, ownwords, register
+
+    own = storage.custom_types(org)
+    new, problems = datatypes.own_type_faults(kind, own)
+    bad = {**_type_faults(problems, "type_"), **bad}
+    sure = sure if sure.strip().lower() == new["name"].lower() else ""  # "No, add it" was said about this name only
+    if near := None if sure else register.near(new["name"], own):
+        bad["type_name"] = ("name", f"Do you mean {near[1]}?")
+    more = [k for k in ("basis", "retention", "shared_with", "collected_at") if rec[k].strip()]
+    only = not rec["purpose"].strip()
+    if only and not new["search"]:
+        bad["purpose"] = ("purpose", "Write why you collect it. No scan searches for this type, so it needs an entry.")
+    elif only and more:
+        bad["purpose"] = ("purpose", "Write why you collect it, or leave the other fields empty too.")
+    if bad:
+        typed = {**rec, **{f"type_{k}": str(v or "") for k, v in kind.items()}, "type_examples": "", "new_type": "1"}
+        shown = {**_shown(typed, bad), "type_sure": sure}
+        return _register_page(request, entry={"rid": "", "values": shown, "wrong": bad, "seen": None, "near": near})
+    if rec["basis"] == ownwords.OTHER:
+        rec["basis"] = ""
+    try:
+        storage.type_with_entry(new, None if only else rec, who, org)
+    except storage.Changed:
+        return _register_page(request, message=f"Nothing was saved. {CHANGED}", status_code=409)
     return RedirectResponse("/register#saved", status_code=303)
 
 
@@ -3968,11 +4037,23 @@ async def own_type_save(request: Request):
     now = next((t for t in own if t["id"] == tid), None)
     if tid and not now:
         raise HTTPException(404, "This type is not in your register")
-    rec, problems = datatypes.check_own_type(form, own, now)
+    form = {k: str(v) for k, v in form.items()}
+    rec, problems = datatypes.own_type_faults(form, own, now)
+    values = {k: form.get(k, "") for k in ("name", "sensitive", "search", "words", "pattern")}
+    if problems and not now:  # a new type by the old address: its dialog opens with what to correct
+        bad, given = _type_faults(problems, "type_"), {f"type_{k}": v for k, v in values.items()}
+        given |= {"type_search": "yes" if rec["search"] else "no", "new_type": "1"}
+        return _register_page(request, entry={"rid": "", "values": _shown(given, bad), "wrong": bad})
+    seen = form.get("seen")
+    again = {"tid": tid, "seen": seen, "values": {**values, "search": "yes" if rec["search"] else "no"}}
     if problems:
-        draft = {k: str(form.get(k) or "")[:400] for k in ("name", "words", "pattern", "sensitive", "tid")}
-        return _register_page(request, draft=draft, own_problems=problems)
-    storage.custom_type_save(rec, u.get("name", "user"), org, tid or None)
+        bad = _type_faults(problems)
+        return _register_page(request, own_entry={**again, "values": _shown(again["values"], bad), "wrong": bad})
+    try:
+        storage.custom_type_save(rec, u.get("name", "user"), org, tid or None, seen)
+    except storage.Changed:
+        wrong = {"name": ("data type", CHANGED)}
+        return _register_page(request, own_entry={**again, "wrong": wrong}, status_code=409)
     return RedirectResponse("/register#saved", status_code=303)
 
 

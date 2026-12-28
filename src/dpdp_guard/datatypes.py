@@ -1,8 +1,8 @@
 """One catalogue of personal-data types for every scanner, plus the organisation's own types.
 
 Built-in types come from the rule pack (dictionaries/pii_fields.yaml, columns.yaml). An organisation can add its own in
-Data register > Teach the scanner a new type: a name, usual column names and, optionally, a pattern. The pattern is checked against
-made-up examples when it is saved; the examples are never stored. An own type is listed or needs review: it never fails
+Data register > Record data we hold > Not in the list? Add a data type: a name and, when scans should search for it, usual
+column names and a pattern. The pattern is checked against made-up examples when it is saved; the examples are never stored. An own type is listed or needs review: it never fails
 a check, because nobody has measured its false alarms.
 """
 
@@ -25,6 +25,7 @@ WEB_CATEGORY = {  # the website checks' own groups -> the types they stand for
     "financial": ["BANK", "CARD", "UPI"],
 }
 MAX_TYPES, MAX_PATTERN, MAX_SCANNED = 30, 200, 512
+MAX_NAME, MAX_WORDS = 60, 20
 
 
 def categories(custom=()) -> dict:
@@ -238,53 +239,86 @@ def _slow(pattern: str) -> bool:
 
 
 def check_own_type(form: dict, existing=(), changing: dict | None = None) -> tuple[dict, list[str]]:
-    """Validate a type before it is saved: (record, problems). Problems name the example's position, never its text.
-    changing: the stored type that is being edited; it keeps its key, and an unchanged pattern needs no new examples."""
+    """own_type_faults() with the texts only: (record, problems)."""
+    rec, faults = own_type_faults(form, existing, changing)
+    return rec, [text for _, text in faults]
+
+
+def own_type_faults(form: dict, existing=(), changing: dict | None = None) -> tuple[dict, list[tuple[str, str]]]:
+    """Validate a type before it is saved: (record, [(field, what to correct)]). A text names the example's position,
+    never its value.
+    changing: the stored type that is being edited; it keeps its key, and an unchanged pattern needs no new examples.
+    form["search"] "no": no scan searches for it, so it needs no column name and no pattern; what was stored stays."""
+    from . import ownwords
+
     existing = [t for t in existing if not changing or t["key"] != changing["key"]]
-    problems: list[str] = []
-    name = re.sub(r"\s+", " ", str(form.get("name") or "")).strip()[:60]
+    problems: list[tuple[str, str]] = []
+    add = lambda field, text: problems.append((field, text))
+    name = re.sub(r"\s+", " ", str(form.get("name") or "")).strip()
     slug = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")[:40]
     key = CUSTOM + slug
-    if not slug:
-        problems.append("Give the type a name, for example Loan reference.")
+    if wrong := ownwords.text_fault(name, MAX_NAME):
+        add("name", wrong)
+    elif not slug:
+        add("name", "Give the type a name, for example Loan reference.")
     elif name.lower() in {v["label"].lower() for v in rulepack.load()["pii"]["categories"].values()}:
-        problems.append(f"{name} is already a built-in type.")
+        add("name", f"{name} is already a built-in type.")
     elif any(t["key"] == key or t["name"].lower() == name.lower() for t in existing):
-        problems.append(f"You already have a type called {name}. Use Edit to change it.")
+        add("name", f"You already have a type called {name}. Use Edit to change it.")
     elif len(list(existing)) >= MAX_TYPES:
-        problems.append(f"You can add up to {MAX_TYPES} types.")
+        add("name", f"You can add up to {MAX_TYPES} types.")
+    was = changing or {}
+    search = form["search"] == "yes" if form.get("search") else bool(was.get("search", True))
+    words, pattern = list(was.get("words") or []), str(was.get("pattern") or "")
+    if search:
+        words, pattern = _how_it_is_found(form, changing, add)
+    key = changing["key"] if changing else key
+    rec = {"key": key, "name": name, "sensitive": bool(form.get("sensitive")), "pattern": pattern, "words": words}
+    return {**rec, "search": search}, problems
+
+
+def _how_it_is_found(form: dict, changing: dict | None, add) -> tuple[list[str], str]:
+    """The column names and the pattern of a type that scans search for, checked."""
+    from . import ownwords
+
+    given = str(form.get("words") or "")
+    if kind := ownwords.personal(given):
+        add("words", ownwords.refused(kind))
     words = [
-        "_".join(split_ident(re.sub(r"[^A-Za-z0-9]+", "_", w.strip())))
-        for w in re.split(r"[,\n]", str(form.get("words") or ""))
-        if w.strip()
+        "_".join(split_ident(re.sub(r"[^A-Za-z0-9]+", "_", w.strip()))) for w in re.split(r"[,\n]", given) if w.strip()
     ]
-    words = list(dict.fromkeys(w for w in words if len(w) >= 3))[:20]
+    words = list(dict.fromkeys(w for w in words if len(w) >= 3))
+    if len(words) > MAX_WORDS:
+        add("words", f"At most {MAX_WORDS} column names.")
     pattern = str(form.get("pattern") or "").strip()
     examples = [x.strip() for x in str(form.get("examples") or "").splitlines() if x.strip()][:20]
     if not words and not pattern:
-        problems.append("Add at least one column name or a pattern, so that scans can recognise the type.")
-    if pattern:
+        add("words", "Add at least one column name or a pattern, so that scans can recognise the type.")
+    if kind := ownwords.personal(pattern):
+        add("pattern", ownwords.refused(kind))
+    elif pattern:
         rx = None
         try:
             if len(pattern) > MAX_PATTERN:
-                problems.append(f"Keep the pattern under {MAX_PATTERN} characters.")
+                add("pattern", f"Keep the pattern under {MAX_PATTERN} characters.")
             elif _slow(pattern):
-                problems.append("This pattern could run very slowly (a repeat inside a repeat). Use a simpler one.")
+                add("pattern", "This pattern could run very slowly (a repeat inside a repeat). Use a simpler one.")
             else:
                 rx = re.compile(pattern)
         except re.error as e:
-            problems.append(f"The pattern is not valid: {e.msg}.")
+            add("pattern", f"The pattern is not valid: {e.msg}.")
         if rx:
             if len(examples) < 2 and not (changing and changing.get("pattern") == pattern):
-                problems.append("Add at least two made-up examples, so that the pattern can be checked.")
+                add("examples", "Add at least two made-up examples, so that the pattern can be checked.")
             bad = [str(i) for i, x in enumerate(examples, 1) if not own_match(rx, x[:MAX_SCANNED])]
             if bad:
-                problems.append(f"The pattern does not match example {', '.join(bad)}.")
+                add("examples", f"The pattern does not match example {', '.join(bad)}.")
             if sum(1 for x in _ORDINARY if own_match(rx, x)) > 1:
-                problems.append("This pattern is too broad: it also matches ordinary words, dates or amounts.")
-    key = changing["key"] if changing else key
-    rec = {"key": key, "name": name, "sensitive": bool(form.get("sensitive")), "pattern": pattern, "words": words}
-    return rec, problems
+                add("pattern", "This pattern is too broad: it also matches ordinary words, dates or amounts.")
+    for i, x in enumerate(examples, 1):  # never stored, but a real number has no place in a form like this
+        if kind := ownwords.personal(x[:MAX_SCANNED], strict=False):
+            add("examples", f"Example {i} looks like a real {kind}. Please make one up.")
+    return words, pattern
 
 
 def own_match(rx: re.Pattern, value: str) -> bool:
