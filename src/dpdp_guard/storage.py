@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
+from .datatypes import TEXT
+
 DB_PATH = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
 
 
@@ -1328,11 +1330,16 @@ def register_rows(org_id="default"):
     return [dict(r) for r in rows]
 
 
-def register_import(given: list[tuple[str, dict]], actor: str, org_id="default", seen: dict | None = None) -> int:
+def register_import(
+    given: list[tuple[str, dict]], actor: str, org_id="default", seen: dict | None = None, types: list | tuple = ()
+) -> int:
     """Save what a file says about several types, all or nothing: (category, {field: text}) changes only the given fields.
 
-    seen: {category: entry_version() the person saw in the comparison, "" for a new type}; Changed when it differs now."""
+    seen: {category: entry_version() the person saw in the comparison, "" for a new type}; Changed when it differs now.
+    types: data types that the person chose to add with this file, saved first."""
     with together() as conn:
+        for kind in types:
+            custom_type_put(conn, kind, actor, org_id)
         rows = conn.execute("SELECT * FROM data_register WHERE org_id=?", (org_id,)).fetchall()
         have = {r["category"]: dict(r) for r in rows}
         for category, _ in given:
@@ -1465,16 +1472,12 @@ def register_history(org_id="default", limit=50) -> list[dict]:
 def custom_types(org_id="default") -> list[dict]:
     """The organisation's own data types: name, column names, pattern, and whether scans search for them. Example values are
     never stored."""
-    rows = _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))
-    return [
-        {
-            **dict(r),
-            "sensitive": bool(r["sensitive"]),
-            "search": bool(r["search"]),
-            "words": [w for w in (r["words"] or "").split(",") if w],
-        }
-        for r in rows
-    ]
+    return [_type(r) for r in _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))]
+
+
+def _type(row) -> dict:
+    words = [w for w in (row["words"] or "").split(",") if w]
+    return {**dict(row), "sensitive": bool(row["sensitive"]), "search": bool(row["search"]), "words": words}
 
 
 def type_version(kind: dict) -> str:
@@ -1487,10 +1490,10 @@ def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = 
     type keeps its key, so its entry in the register and earlier reports still belong to it.
 
     seen: type_version() of what the person had on the page; Changed when it is something else by now."""
-    now = next((t for t in custom_types(org_id) if t["id"] == tid), None)
-    if tid and seen is not None and now and type_version(now) != seen:
-        raise Changed(tid)
     with together() as conn:
+        now = conn.execute("SELECT * FROM custom_types WHERE id=? AND org_id=?", (tid or "", org_id)).fetchone()
+        if seen is not None and now and type_version(_type(now)) != seen:
+            raise Changed(tid)
         return custom_type_put(conn, rec, actor, org_id, tid)
 
 
@@ -1517,7 +1520,15 @@ def custom_type_put(conn, rec: dict, actor: str, org_id="default", tid: str | No
         (tid, org_id, rec["key"], *fields),
     )
     audit_put(conn, actor, "datatype.add", tid, rec["name"])
+    for r in _entries(conn, org_id, TEXT + rec["name"]):  # an entry that was kept as text belongs to the type again
+        register_put(conn, {**r, "category": rec["key"]}, actor, org_id, r["id"])
     return tid
+
+
+def _entries(conn, org_id: str, category: str) -> list[dict]:
+    """The register entries of one category; a name kept as text counts in capital and small letters."""
+    rows = conn.execute("SELECT * FROM data_register WHERE org_id=?", (org_id,)).fetchall()
+    return [dict(r) for r in rows if r["category"].lower() == category.lower()]
 
 
 def type_with_entry(kind: dict, entry: dict | None, actor: str, org_id="default"):
@@ -1525,19 +1536,35 @@ def type_with_entry(kind: dict, entry: dict | None, actor: str, org_id="default"
     with together() as conn:
         custom_type_put(conn, kind, actor, org_id)
         if entry is not None:
+            if _entries(conn, org_id, kind["key"]):
+                raise Changed(kind["key"])  # its entry was kept as text a moment ago: never written over
             register_put(conn, {**entry, "category": kind["key"]}, actor, org_id)
 
 
-def custom_type_delete(tid: str, actor: str, org_id="default"):
-    """Remove one own data type, and its line in the data register (kept in the register's history)."""
-    row = _one("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
-    if not row:
-        raise NotYours(tid)
-    _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
-    for r in register_rows(org_id):
-        if r["category"] == row["key"]:
-            register_delete(r["id"], actor, org_id)
-    audit(actor, "datatype.delete", tid, row["name"])
+def removal_version(kind: dict, entry: dict | None) -> str:
+    """version() of what the dialog "Remove" shows: the type and its entry in the register."""
+    return version([type_version(kind), entry_version(entry) if entry else ""])
+
+
+def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = False, seen: str | None = None):
+    """Remove one own data type and its entry in the data register, in one save. The history keeps the entry.
+
+    keep: the entry stays in the register as text, under the name of the type; no scan compares it any more.
+    seen: removal_version() of what the person had on the page; Changed when it is something else by now."""
+    with together() as conn:
+        row = conn.execute("SELECT * FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
+        if not row:
+            raise NotYours(tid)
+        entries = _entries(conn, org_id, row["key"])
+        if seen is not None and removal_version(_type(row), entries[0] if entries else None) != seen:
+            raise Changed(tid)
+        conn.execute("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
+        for r in entries:
+            if keep:
+                register_put(conn, {**r, "category": TEXT + row["name"]}, actor, org_id, r["id"])
+            else:
+                register_drop(conn, r["id"], actor, org_id)
+        audit_put(conn, actor, "datatype.delete", tid, row["name"])
 
 
 # ---------------------------------------------------------------- policy profile (brief §9)

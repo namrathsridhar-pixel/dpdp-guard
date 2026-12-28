@@ -376,7 +376,7 @@ def _named(w: dict, org_id: str) -> dict:
     """The same in names and numbers, for the dialog, the command line and the message afterwards."""
     labels = {k: v for k, v, _ in register.options(storage.custom_types(org_id))}
     titles = _titles()
-    entry = lambda r: labels.get(r["category"], r["category"])
+    entry = lambda r: register.name_of(r["category"], labels)
     steps = lambda sections: list(dict.fromkeys(titles.get(s, s) for s in sections))
 
     def name(x):

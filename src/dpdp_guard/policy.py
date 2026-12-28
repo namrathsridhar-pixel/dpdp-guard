@@ -10,6 +10,7 @@ import json
 import re
 
 from . import ownwords, storage
+from .datatypes import TEXT
 from .declared import in_india, is_nothing, period_days, read_date
 
 
@@ -34,12 +35,14 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     settings = (src or {}).get("settings") or {}
     links = [l for l in settings.get("consent_links") or [] if isinstance(l, dict)]
     rows, own = storage.register_rows(org_id), own_types(org_id)
+    stricter = stricter_tiers(storage.policy_get(org_id), own)
+    known = [r for r in rows if not r["category"].startswith(TEXT)]  # an entry kept as text: nothing a scan could find
     return {
-        "retention_days": declared_retention(rows),
+        "retention_days": declared_retention(known),
         "consent_links": links[:10],
-        "declared": sorted({r["category"] for r in rows}) if rows else None,
-        # a type of your own marked sensitive is protected like a PAN; it can need review but never fails a check
-        "protection": {**stricter_tiers(storage.policy_get(org_id)), **{t["key"]: "B" for t in own if t["sensitive"]}},
+        "declared": sorted({r["category"] for r in known}) if rows else None,
+        # an added type marked sensitive is protected like a PAN; it can need review but never fails a check
+        "protection": {**{t["key"]: _own_default(t) for t in own if t["sensitive"]}, **stricter},
         "custom_types": own,
         "non_production": bool(settings.get("non_production")),
         # what people already answered about tables and columns of this database: used again, never asked twice
@@ -53,16 +56,31 @@ def own_types(org_id: str = "default") -> list[dict]:
     return [{k: t[k] for k in fields} for t in storage.custom_types(org_id) if t["search"]]
 
 
-def stricter_tiers(profile: dict) -> dict[str, str]:
+def _own_default(kind: dict) -> str:
+    """The protection level an added type starts with: B when it was marked sensitive, else C."""
+    return "B" if kind["sensitive"] else "C"
+
+
+def stricter_tiers(profile: dict, custom=()) -> dict[str, str]:
     """The types this organisation protects more strictly than the default ({CATEGORY: tier}), from the answers of the
-    "Protection by data type" step; never looser."""
+    "Protection by data type" step; never looser. custom: the types that were added."""
     from . import protection
 
     given = profile.get("protection") or {}
     if given.get("stricter") != "Yes":
         return {}
     chosen = {k: given.get(TIER_Q + k) for k in protection.types()}
-    return {k: v for k, v in chosen.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
+    out = {k: v for k, v in chosen.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
+    for t in custom:
+        if (v := given.get(TIER_Q + t["key"])) in protection.TIERS and _stricter(_own_default(t), v):
+            out[t["key"]] = v
+    return out
+
+
+def _stricter(base: str, wanted: str) -> bool:
+    from . import protection
+
+    return protection.TIERS.index(wanted) > protection.TIERS.index(base)
 
 
 # ---------------------------------------------------------------- the policy profile (brief §9)
@@ -878,6 +896,37 @@ def _protection_step() -> dict:
 
 STEPS.insert([s["key"] for s in STEPS].index("security") + 1, _protection_step())
 
+
+def own_rows(custom) -> list[dict]:
+    """The data types that were added, as rows of "Protection by data type": they too can only be made stricter."""
+    from . import protection
+
+    out = []
+    for t in custom:
+        tiers = list(protection.TIERS[protection.TIERS.index(_own_default(t)) :])
+        out.append(
+            {
+                "id": TIER_Q + t["key"],
+                "kind": "select",
+                "row": True,
+                "text": t["name"],
+                "help": f"Default: {protection.required_text(t['key'], tiers[0])}"
+                + ("" if t.get("search", True) else ". Not searched by scans"),
+                "options": tiers,
+                "labels": {x: protection.tier_label(x) for x in tiers},
+                "default": tiers[0],
+                "show": ["stricter", "Yes"],
+            }
+        )
+    return out
+
+
+def steps(custom=()) -> list[dict]:
+    """STEPS as one organisation sees them: with the data types it added."""
+    more = own_rows(custom)
+    return [{**s, "questions": [*s["questions"], *more]} if s["key"] == "protection" else s for s in STEPS]
+
+
 # What "Other, please explain" may do (ownwords.py). Every question with fixed choices stands in one of these lists; a test
 # fails for a new question that does not. If in doubt it is a switch.
 DESCRIBED, JUDGED, SWITCH = "described", "judged", "switch"
@@ -1385,7 +1434,7 @@ def taken(form):
     return FormData([(k, v) for k, v in pairs if k != "take"])
 
 
-def typed(section: str, form, wrong: dict) -> object:
+def typed(section: str, form, wrong: dict, custom=()) -> object:
     """What a person wrote, for the page that asks to correct it (wrong: faults()). A personal value is left out: it is
     not sent back."""
     from starlette.datastructures import FormData
@@ -1397,15 +1446,19 @@ def typed(section: str, form, wrong: dict) -> object:
         i = count[k] = count.get(k, -1) + 1
         drop = k in hidden or f"{k}.{i}" in hidden or not isinstance(v, str) or len(v) > ownwords.LOOKED_AT
         pairs.append((k, "" if drop else v))
-    return normalise(section, FormData(pairs), True)
+    return normalise(section, FormData(pairs), True, custom)
 
 
-def normalise(section: str, form, draft: bool = False) -> object:
-    """Form fields to a stored section. Only labels and contacts: never personal data about customers."""
+def normalise(section: str, form, draft: bool = False, custom=()) -> object:
+    """Form fields to a stored section. Only labels and contacts: never personal data about customers. custom: the data
+    types that were added."""
     if section in ("organisation", "notice", "consent", "rights", "security", "retention", "vendor_terms"):
         return answers(section, form, draft)
     if section == "protection":  # only stricter choices are kept: the default can never be loosened
         given = answers(section, form)
+        for q in own_rows(custom):
+            v = _clean(form.get(q["id"]), 10)
+            given[q["id"]] = v if v in q["options"] and v != q["default"] else ""
         note = {k: v for k, v in given.items() if k in ("stricter_note", "stricter_link")}
         kept = {k: v for k, v in given.items() if v and given["stricter"] == "Yes"}
         return {**kept, "stricter": given["stricter"], **note}

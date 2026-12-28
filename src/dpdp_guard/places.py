@@ -458,7 +458,7 @@ def _about_a_person(places, tables, types, entries=()) -> list[dict]:
         for c in t.get("columns") or []:
             for k in _type_names(c):
                 kinds.setdefault(k, []).append(listed.get(f"{t['name']}.{c['name']}"))
-    groups = [*words()["groups"], ["Your own types", [k for k in kinds if k.startswith("OWN")]]]
+    groups = [*words()["groups"], ["Data types you added", [k for k in kinds if k.startswith("OWN")]]]
     for title, keys in groups:
         held = [k for k in keys if k in kinds]
         used.update(held)

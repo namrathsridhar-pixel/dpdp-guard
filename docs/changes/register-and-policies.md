@@ -14,7 +14,7 @@
 | How long | One number and one unit. Under one year asks a question (Rule 8(3)) |
 | Services | Matched by whole names and known other names |
 | "Government ID" on a form | Asks which ones, when only some ID types are declared |
-| Own types | Changed in place, with the same ID and entry |
+| Data types you added | Changed in place, with the same ID and entry |
 | Earlier versions | Every change and removal in the register is kept: old text, new text, person, time |
 | Another organisation's entry | 404 on save and delete |
 

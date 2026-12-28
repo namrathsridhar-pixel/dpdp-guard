@@ -177,7 +177,18 @@ dates, results and places, never a value. You see only the record of scans you m
 **Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
 basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Record data we hold** asks four short
 questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
-so scans can check it. Import or export the register as CSV or Excel.
+so scans can check it. If none of the legal bases fits, choose **Other, please explain** and say it in your own words: the entry
+then stays on Needs review.
+
+*Not in the list?* The search in the first step also finds usual other names ("mobile", "employee number"). If your data is
+really not there, choose **Not in the list? Add a data type**. One save makes the type and its entry. **Should scans search
+for it?** starts on No: the type is then only recorded, and the register and the Data map say "Not searched by scans". With Yes
+you give usual column names or a pattern with made-up examples; you may leave the purpose empty and record it later. **Data
+types you added** lists them, with Edit and Remove. Before a type is removed you see its entry and can **keep the entry as
+text**. In the questionnaire, under "Protection by data type", you can make an added type stricter.
+
+Import or export the register as CSV or Excel. You see every change before it is saved. For each row whose type is not in the
+list the page asks whether to add it; without your answer it is left out.
 
 **Policy profile.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
 consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,

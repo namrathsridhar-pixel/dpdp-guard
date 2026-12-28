@@ -71,6 +71,21 @@ def options(custom=()):
     return [(k, v["label"], bool(v.get("sensitive"))) for k, v in cats.items() if k not in NOT_REGISTERED]
 
 
+def name_of(category: str, labels: dict) -> str:
+    """The name of an entry's data type on the page. An entry kept as text has only its name; a removed type is still named
+    in the history."""
+    if category.startswith(datatypes.TEXT):
+        return category[len(datatypes.TEXT) :]
+    gone = category.removeprefix(datatypes.CUSTOM).replace("_", " ").capitalize()
+    return labels.get(category) or (gone if category.startswith(datatypes.CUSTOM) else category)
+
+
+def kept_as_text(rows, name: str = "") -> dict[str, str]:
+    """{name in small letters: category} of the entries whose type was removed; with name: only that one."""
+    out = {name_of(r["category"], {}).lower(): r["category"] for r in rows if r["category"].startswith(datatypes.TEXT)}
+    return {k: v for k, v in out.items() if not name or k == " ".join(name.lower().split())}
+
+
 def observed(report):
     """Categories and services the scan saw, with where. Never values."""
     cats: dict[str, Any] = {}
@@ -246,7 +261,7 @@ def compare(report, rows, processors=(), custom=()):
                 item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats])
             )
     if rows:
-        label = lambda r: labels.get(r["category"], r["category"])
+        label = lambda r: name_of(r["category"], labels)
         fields = (("purpose", "purpose"), ("legal basis", "basis"), ("retention", "retention"))
         empty = lambda r, k: is_nothing(r.get(k)) and not (k == "basis" and basis_explained(r))
         gaps = {r["id"] if "id" in r else i: [n for n, k in fields if empty(r, k)] for i, r in enumerate(rows)}
@@ -399,11 +414,13 @@ def _basis(text):
     return ""
 
 
-def parse_rows(table: list[list[str]], custom=()):
+def parse_rows(table: list[list[str]], custom=(), have=(), unknown: list | None = None):
     """A record of processing as rows of cells (CSV or the first sheet of an .xlsx). Returns (rows, problems).
 
     A row holds only what the file says: an empty cell and a missing column are left out, so they change nothing. Unknown
-    types, bases that the Act does not have and a second row for the same type are reported, never guessed."""
+    types, bases that the Act does not have and a second row for the same type are reported, never guessed.
+    have: the entries of the register; one that was kept as text is known by its name. unknown: a list that receives the
+    rows of types that are not in the list, {"name", ...fields}, so that the page can ask; without it they are problems."""
     if not table:
         return [], ["The file is empty"]
     if len(table) - 1 > MAX_ROWS:
@@ -421,6 +438,7 @@ def parse_rows(table: list[list[str]], custom=()):
         ]
     labels = {label.lower(): k for k, label, _ in options(custom)}
     keys = {k for k, _, _ in options(custom)}
+    texts = kept_as_text(have)
     rows: dict[str, dict] = {}
     problems = []
     for n, row in enumerate(table[1:], start=2):
@@ -428,20 +446,25 @@ def parse_rows(table: list[list[str]], custom=()):
         raw = cell("category")
         if not raw:
             if any(str(c or "").strip() for c in row):
-                problems.append(f"Row {n}: no type of personal data is given")
+                problems.append(f"Row {n}: no data type is given")
             continue
         kind = ownwords.personal(raw)
         if kind:  # somebody chose a file with data of people instead of a list of types
             problems.append(f"Row {n}: this looks like a real {kind}. A register holds types of data, never the data")
             continue
         cat = raw.upper() if raw.upper() in keys else labels.get(raw.lower()) or SYNONYMS.get(raw.lower())
+        cat, name = cat or texts.get(" ".join(raw.lower().split())), ""
         if not cat:
-            problems.append(f"Row {n}: '{raw[:40]}' is not a known type of personal data")
-            continue
+            added, faults_ = datatypes.own_type_faults({"name": raw, "search": "no"}, custom)
+            if unknown is None or faults_:
+                why = f". {faults_[0][1]}" if unknown is not None else ""
+                problems.append(f"Row {n}: '{raw[:40]}' is not a known data type{why}")
+                continue
+            cat, name = str(added["key"]), str(added["name"])
         if cat in rows:
             problems.append(f"Row {n}: '{raw[:40]}' is in the file twice. Only the first row was read")
             continue
-        rec = {"category": cat}
+        rec = {"category": cat, **({"name": name} if name else {})}
         for field, size in FIELD_SIZE.items():
             text = cell(field)
             if wrong := ownwords.text_fault(text, size if field != "basis" else 300, strict=False):
@@ -470,7 +493,9 @@ def parse_rows(table: list[list[str]], custom=()):
             if text:
                 rec[field] = text
         rows[cat] = rec
-    return list(rows.values()), problems
+    if unknown is not None:
+        unknown += [r for r in rows.values() if "name" in r]
+    return [r for r in rows.values() if "name" not in r], problems
 
 
 FIELD_SIZE = {"purpose": 300, "basis": 60, "basis_note": 300, "retention": 120, "shared_with": 300, "collected_at": 300}
@@ -517,12 +542,25 @@ def import_plan(found: list[dict], rows: list[dict], custom=()) -> list[dict]:
         out.append(
             {
                 "category": rec["category"],
-                "label": labels.get(rec["category"], rec["category"]),
+                "label": name_of(rec["category"], labels),
                 "state": state,
                 "changes": changes,
                 "given": given,
             }
         )
+    return out
+
+
+def import_questions(unknown: list[dict], found: list[dict], rows: list[dict], custom=()) -> list[dict]:
+    """The questions of an import, one for each type that is not in the list: {"name", "given", "near", "free"}. near: the
+    type of the list that the name probably means; free: it has no entry yet, so the row can become its entry."""
+    taken = {r["category"] for r in [*found, *rows]}
+    out = []
+    for r in unknown:
+        near_, given = near(r["name"], custom), {k: v for k, v in r.items() if k in FIELD_SIZE}
+        free = near_ is not None and near_[0] not in taken
+        taken |= {near_[0]} if near_ else set()
+        out.append({"name": r["name"], "given": given, "near": near_, "free": free})
     return out
 
 

@@ -36,6 +36,10 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 .fld .tf label.ck,.tf label.ck{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:0}.tf .ck input{margin-top:3px}.tf .two{display:flex;gap:18px;margin-top:2px}.tf .scan-f{display:grid;gap:14px}
 .near{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:10px 12px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px;font-size:13.5px}.near span{flex:1 0 100%}
 @supports selector(:has(a)){.tf .scan-f{display:none}.tf:has(input[value="yes"]:checked) .scan-f{display:grid}.pick .nt{display:none}.pick:has([name="new_type"]:checked) .nt{display:block}.pick:has([name="new_type"]:checked) .tl>:not(.nw){display:none}.pick:has([name="new_type"]:checked) .tl label.nw{border-top:0}}
+.gone{margin:10px 0 14px;border:1px solid var(--line);border-radius:10px;padding:4px 14px}.gone div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.gone div:first-child{border-top:0}.gone dt{color:var(--muted)}.gone dd{margin:0;overflow-wrap:anywhere}
+.keep{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--brand-100);background:var(--brand-50);border-radius:10px;cursor:pointer}.keep input{margin-top:4px}.keep .help{display:block;margin:2px 0 0}
+.btn-danger{background:var(--fail);border-color:var(--fail);color:#fff}
+.ask-n{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0 0}.ask-n legend{float:left;width:100%;font-weight:600;padding:0;margin-bottom:4px;overflow-wrap:anywhere}.ask-n legend+*{clear:both}.ask-n .help,.keep .help{color:var(--muted);font-size:13px;font-weight:400}#plan{scroll-margin-top:80px}.ask-n label{display:flex;gap:9px;align-items:flex-start;padding:5px 0;font-size:14px;cursor:pointer}.ask-n input{margin-top:4px}
 {{ O.css() }}
 </style>{% endblock %}
 
@@ -70,6 +74,15 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 <div class="panel-b">{{ not_saved(e) }}{{ type_fields('own-' ~ t.id, '', e['values'] if e else t, e) }}</div>
 <div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary">Save changes</button></span></div></form></dialog>{% endmacro %}
 
+{# removing a data type: what happens to its entry is said before, with the entry #}
+{% macro del_panel(t) %}<dialog class="panel own-dlg" id="p-del-{{ t.id }}" aria-labelledby="p-del-{{ t.id }}-h"><form method="post" action="/register/types/{{ t.id }}/delete" style="display:contents">
+<input type="hidden" name="seen" value="{{ t.gone }}">
+<div class="panel-h"><div><h2 id="p-del-{{ t.id }}-h">Remove {{ t.name }}?</h2><p class="xs muted" style="margin:4px 0 0">{{ 'Scans no longer search for it. ' if t.search }}Earlier reports stay.</p></div><button type="button" class="btn btn-sm" data-close aria-label="Close">✕</button></div>
+<div class="panel-b">{% if t.entry %}<p><b>Its entry in the register is removed too.</b> The history keeps it.</p>
+<dl class="gone">{% for name, text in (('Purpose', t.entry.purpose), ('Legal basis', t.entry.basis or t.entry.explained), ('Kept for', t.entry.retention), ('Shared with', t.entry.shared_with), ('Where collected', t.entry.collected_at)) if text %}<div><dt>{{ name }}</dt><dd>{{ text }}</dd></div>{% endfor %}</dl>
+<label class="ck keep"><input type="checkbox" name="keep" value="1"><span><b>Keep the entry as text</b><span class="help">It stays in the register under this name. Scans do not search for it.</span></span></label>{% else %}<p class="muted">Nothing is recorded for it.</p>{% endif %}</div>
+<div class="panel-f"><span></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-danger">Remove data type</button></span></div></form></dialog>{% endmacro %}
+
 {% macro not_saved(e) %}{% if e %}<div role="alert" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for name, why in e.wrong.values() %}<li>{{ name|capitalize }}: {{ why }}</li>{% endfor %}</ul></div>{% endif %}{% endmacro %}
 
 {# e: what was sent and not saved, with what to correct; it takes the place of the stored values #}
@@ -83,12 +96,12 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 <div class="f-grid">
 {% if r %}<input type="hidden" name="rid" value="{{ r.id }}"><input type="hidden" name="seen" value="{{ e.seen if e and e.seen else r.seen }}">{% endif %}
 {% if wz %}<section class="wz full" data-wz="1"><div class="wz-l">Step 1 of 4 · What</div><p class="q-t">What personal data is it, and where do you collect it?</p>{% endif %}
-<div class="fld full pick"><span class="lbl">Type of personal data<span class="req">*</span></span>
+<div class="fld full pick"><span class="lbl">Data type<span class="req">*</span></span>
 {% if r %}<input type="hidden" name="category" value="{{ r.category }}"><div class="fld-ro"><b>{{ r.label }}</b></div>
-{% elif choices and choices|length > 1 %}<select class="input" name="category" required aria-label="Type of personal data">{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+{% elif choices and choices|length > 1 %}<select class="input" name="category" required aria-label="Data type">{% for k, label, s in options if k in choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
 {% elif cat %}<input type="hidden" name="category" value="{{ cat }}"><div class="fld-ro"><b>{% for k, label, s in options if k == cat %}{{ label }}{% endfor %}</b></div>
 {% else %}<div class="tl"><input class="input" type="search" data-find aria-label="Search the list" placeholder="Search, e.g. mobile or employee number" autocomplete="off">
-<select class="input" name="category" size="6" required aria-label="Type of personal data">{% for k, label, s in options %}<option value="{{ k }}"{% if v.category == k and not v.new_type %} selected{% endif %}>{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>
+<select class="input" name="category" size="6" required aria-label="Data type">{% for k, label, s in options %}<option value="{{ k }}"{% if v.category == k and not v.new_type %} selected{% endif %}>{{ label }}{% if s %} (sensitive){% endif %}</option>{% endfor %}</select>
 <div class="none" data-none role="status" hidden>Nothing in the list fits.</div>
 <label class="nw"><input type="checkbox" name="new_type" value="1"{% if v.new_type %} checked{% endif %}>Not in the list? Add a data type</label></div>
 <div class="nt">{{ type_fields(id ~ '-t', 'type_', v, e) }}</div>{% endif %}</div>
@@ -163,12 +176,19 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 
 {% if plan %}{% set todo_rows = plan.rows|rejectattr('state', 'equalto', 'unchanged')|list %}<div class="card section" id="plan" role="status">
 <h2>Check the import</h2>
-<p class="muted small" style="margin-top:2px">{{ plan.file }}: {{ plan.rows|selectattr('state', 'equalto', 'new')|list|length }} new, {{ plan.rows|selectattr('state', 'equalto', 'changed')|list|length }} changed, {{ plan.rows|selectattr('state', 'equalto', 'unchanged')|list|length }} unchanged, {{ plan.problems|length }} not readable. <b>Nothing is saved yet.</b></p>
+<p class="muted small" style="margin-top:2px">{{ plan.file }}: {{ plan.rows|selectattr('state', 'equalto', 'new')|list|length }} new, {{ plan.rows|selectattr('state', 'equalto', 'changed')|list|length }} changed, {{ plan.rows|selectattr('state', 'equalto', 'unchanged')|list|length }} unchanged, {% if plan.new %}{{ plan.new|length }} not in the list, {% endif %}{{ plan.problems|length }} not readable. <b>Nothing is saved yet.</b></p>
 {% if plan.problems %}<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--warn-line,var(--line));border-radius:8px"><b class="small">Could not be read</b><ul class="small" style="margin:6px 0 0">{% for p in plan.problems[:50] %}<li>{{ p }}</li>{% endfor %}{% if plan.problems|length > 50 %}<li>and {{ plan.problems|length - 50 }} more</li>{% endif %}</ul></div>{% endif %}
 {% if todo_rows %}<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Data type</th><th></th><th>What changes</th></tr></thead><tbody>
 {% for r in todo_rows %}<tr><td><b>{{ r.label }}</b></td><td><span class="chip {{ 'ok' if r.state == 'new' else 'warn' }}">{{ r.state|capitalize }}</span></td><td class="small">{% for k, now, then in r.changes %}<div>{{ FIELD[k] }}: {% if now %}<s class="muted">{{ now }}</s> → {% endif %}{{ then or '(empty)' }}</div>{% endfor %}</td></tr>{% endfor %}
-</tbody></table></div>
-<form method="post" action="/register/import/save" style="margin-top:12px;display:flex;gap:8px"><input type="hidden" name="file" value="{{ plan.file }}"><input type="hidden" name="rows" value="{{ todo_rows|tojson|forceescape }}"><button class="btn btn-primary">Save these changes</button><a class="btn" href="/register">Cancel</a></form>
+</tbody></table></div>{% endif %}
+{% if todo_rows or plan.new %}<form method="post" action="/register/import/save" style="margin-top:12px"><input type="hidden" name="file" value="{{ plan.file }}"><input type="hidden" name="rows" value="{{ todo_rows|tojson|forceescape }}"><input type="hidden" name="new" value="{{ plan.new|tojson|forceescape }}">
+{% for q in plan.new %}<fieldset class="ask-n"><legend>“{{ q.name }}” is not in the list. Add it as a data type?</legend>
+<div class="small muted">{% for k, text in q.given.items() if text %}{{ FIELD[k] }}: {{ text }}{{ ' · ' if not loop.last }}{% endfor %}</div>
+<label><input type="radio" name="add_{{ loop.index0 }}" value="" checked>No, leave this row out</label>
+{% if q.near and q.free %}<label><input type="radio" name="add_{{ loop.index0 }}" value="near"><span>It is <b>{{ q.near[1] }}</b>. Save the row there</span></label>{% endif %}
+<label><input type="radio" name="add_{{ loop.index0 }}" value="yes"><span>Yes, add {{ q.name }}<span class="help" style="display:block;margin:0">Scans do not search for it. You can change that later with Edit.</span></span></label>
+{% if q.near and not q.free %}<div class="xs muted">Do you mean {{ q.near[1] }}? It has an entry already, which this file does not change.</div>{% endif %}</fieldset>{% endfor %}
+<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-primary">{{ 'Save these changes' if todo_rows else 'Save the rows you chose' }}</button><a class="btn" href="/register">Cancel</a></div></form>
 {% else %}<p class="small" style="margin-top:10px">There is nothing to save. <a href="/register">Back to the register</a></p>{% endif %}</div>{% endif %}
 
 
@@ -211,13 +231,13 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 <p class="muted small" style="margin-top:2px">For data that is not in our list, such as a loan reference. A scan lists it or says Needs review; it never fails a check by itself.</p>
 {% if own_types %}<div class="table-wrap"><table class="table"><thead><tr><th>Data type</th><th>Sensitive</th><th>Scans</th><th>In the register</th><th></th></tr></thead><tbody>
 {% for t in own_types %}<tr><td><b>{{ t.name }}</b></td><td>{{ 'Yes' if t.sensitive else 'No' }}</td><td class="small">{% if t.search %}{% if t.words %}<div>Column names: {{ t.words|join(', ') }}</div>{% endif %}{% if t.pattern %}<div>Pattern: <span class="mono">{{ t.pattern }}</span></div>{% endif %}{% else %}Not searched by scans{% endif %}</td>
-<td class="small">{% if t.recorded %}Recorded{% else %}Not recorded yet{% if can('register.edit') %} <button type="button" class="btn-link" data-open="p-new" data-type="{{ t.key }}">Record it<span class="sr">: {{ t.name }}</span></button>{% endif %}{% endif %}</td>
-<td class="nowrap">{% if can('register.edit') %}<button type="button" class="btn-link" style="margin-right:12px" data-open="p-own-{{ t.id }}">Edit<span class="sr"> {{ t.name }}</span></button> <form method="post" action="/register/types/{{ t.id }}/delete" style="display:inline" data-confirm="Remove the data type {{ t.name }}?{{ ' Its entry in the register is removed too.' if t.recorded }}"><button class="btn-link danger">Remove<span class="sr"> {{ t.name }}</span></button></form>{% endif %}</td></tr>{% endfor %}
+<td class="small">{% if t.entry %}Recorded{% else %}Not recorded yet{% if can('register.edit') %} <button type="button" class="btn-link" data-open="p-new" data-type="{{ t.key }}">Record it<span class="sr">: {{ t.name }}</span></button>{% endif %}{% endif %}</td>
+<td class="nowrap">{% if can('register.edit') %}<button type="button" class="btn-link" style="margin-right:12px" data-open="p-own-{{ t.id }}">Edit<span class="sr"> {{ t.name }}</span></button> <button type="button" class="btn-link danger" data-open="p-del-{{ t.id }}">Remove<span class="sr"> {{ t.name }}</span></button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="small muted" style="margin-top:8px">None yet. Use <b>Record data we hold</b>, then <b>Not in the list? Add a data type</b>.</p>{% endif %}
 </div>{% endif %}
 
 {% if can('register.edit') %}
-{% for t in own_types %}{{ own_panel(t, own_entry if own_entry and own_entry.tid == t.id) }}{% endfor %}
+{% for t in own_types %}{{ own_panel(t, own_entry if own_entry and own_entry.tid == t.id) }}{{ del_panel(t) }}{% endfor %}
 <datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
 {{ reg_panel('p-new', 'Record data we hold', e=entry if entry and not entry.rid) }}
 {% for t in todo %}{{ reg_panel('p-t' ~ loop.index, 'Declare ' ~ t.label, cat=t.key if t.choices|length == 1 else None, choices=t.choices, where=t.where[:3], purpose=t.suggestion) }}{% endfor %}
@@ -225,7 +245,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 <script>
 (() => {
   const help = {{ BASIS_HELP|tojson }};
-  const open = id => { const d = document.getElementById(id); if (d) { d.showModal(); const f = d.querySelector('input:not([type=hidden]),select'); if (f) f.focus(); } };
+  const open = id => { const d = document.getElementById(id); if (d) { d.showModal(); const f = d.querySelector('input:not([type=hidden]),select') || d.querySelector('[data-close]'); if (f) f.focus(); } };
   // the list of data types: a search over the names and the usual other names, and the way to add one
   const names = {{ names|tojson }}, P = document.getElementById('p-new'), at = q => P.querySelector(q);
   const list = at('select[name=category]'), all = [...list.options], find = at('[data-find]'), isNew = at('[name=new_type]'), typeName = at('[name=type_name]');

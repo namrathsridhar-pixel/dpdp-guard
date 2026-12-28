@@ -118,7 +118,8 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 <!-- types:end -->
 
 - **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in Policy profile, never looser.
-- **Your own types** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
+- **Data types you added** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
+- **A type that is only recorded** ("Should scans search for it?" on No) is not searched by scans. The Data register and the Data map say so. It is never shown as "not found".
 - **Checksum luck:** about 1 in 10 random numbers passes a check digit. When a column of long numbers matches no more often than luck explains, it is not reported. A few real Aadhaar or card numbers mixed into thousands of order numbers can therefore be missed.
 - **Names and addresses in text** are compared with a small offline list of Indian names and places. A name outside the list is not found. No AI model is used, local or cloud.
 

@@ -9,6 +9,7 @@ a check, because nobody has measured its false alarms.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime
 
 from . import rulepack
@@ -26,6 +27,7 @@ WEB_CATEGORY = {  # the website checks' own groups -> the types they stand for
 }
 MAX_TYPES, MAX_PATTERN, MAX_SCANNED = 30, 200, 512
 MAX_NAME, MAX_WORDS = 60, 20
+TEXT = "TEXT:"  # the category of a register entry whose type was removed: only the name is left ("TEXT:Loan reference")
 
 
 def categories(custom=()) -> dict:
@@ -238,6 +240,19 @@ def _slow(pattern: str) -> bool:
     return walk(_parser.parse(pattern), False) or opened > 3
 
 
+def own_slug(name: str) -> str:
+    """The name of an added type as it stands in its key: "Loan reference" -> LOAN_REFERENCE."""
+    return re.sub(r"[^A-Z0-9]+", "_", str(name).upper()).strip("_")[:40]
+
+
+def searched_by_both(before: dict, now: dict) -> tuple[Callable[[str], bool], list[str]]:
+    """(test for a type, names left out) for comparing two reports: an added type counts only when both scans searched for
+    it. A type that was switched off, or removed, must never read as "the data is gone"."""
+    a, b = ((r.get("meta") or {}).get("own_types") or {} for r in (before, now))
+    names = {**a, **b}
+    return lambda k: not str(k).startswith(CUSTOM) or (k in a and k in b), sorted(names[k] for k in set(a) ^ set(b))
+
+
 def check_own_type(form: dict, existing=(), changing: dict | None = None) -> tuple[dict, list[str]]:
     """own_type_faults() with the texts only: (record, problems)."""
     rec, faults = own_type_faults(form, existing, changing)
@@ -255,7 +270,7 @@ def own_type_faults(form: dict, existing=(), changing: dict | None = None) -> tu
     problems: list[tuple[str, str]] = []
     add = lambda field, text: problems.append((field, text))
     name = re.sub(r"\s+", " ", str(form.get("name") or "")).strip()
-    slug = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")[:40]
+    slug = own_slug(name)
     key = CUSTOM + slug
     if wrong := ownwords.text_fault(name, MAX_NAME):
         add("name", wrong)

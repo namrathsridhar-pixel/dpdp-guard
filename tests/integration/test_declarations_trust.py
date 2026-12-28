@@ -166,7 +166,8 @@ def test_10_an_empty_cell_or_missing_column_changes_nothing(owner):
     c.post("/register", data=ENTRY)
     csv = b"Category,Purpose,Retention\nEmail,Orders and receipts,\nPhone,Delivery,1 year\nColour,x,\n"
     page = c.post("/register/import", files={"file": ("r.csv", csv, "text/csv")})
-    assert "1 new, 1 changed, 0 unchanged, 1 not readable" in page.text and "Nothing is saved yet" in page.text
+    assert "1 new, 1 changed, 0 unchanged, 1 not in the list, 0 not readable" in page.text  # "Colour": the page asks
+    assert "Nothing is saved yet" in page.text and "“Colour” is not in the list. Add it as a data type?" in page.text
     assert storage.register_rows()[0]["purpose"] == "Orders"
     save_import(c, page)
     row = next(r for r in storage.register_rows() if r["category"] == "EMAIL")
