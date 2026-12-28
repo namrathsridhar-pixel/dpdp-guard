@@ -275,7 +275,8 @@ def own_type_faults(form: dict, existing=(), changing: dict | None = None) -> tu
     if wrong := ownwords.text_fault(name, MAX_NAME):
         add("name", wrong)
     elif not slug:
-        add("name", "Give the type a name, for example Loan reference.")
+        say = "Write the name with Latin letters" if name else "Give the type a name"
+        add("name", f"{say}, for example Loan reference.")
     elif name.lower() in {v["label"].lower() for v in rulepack.load()["pii"]["categories"].values()}:
         add("name", f"{name} is already a built-in type.")
     elif any(t["key"] == key or t["name"].lower() == name.lower() for t in existing):

@@ -276,6 +276,13 @@ def test_an_older_database_keeps_its_types_and_goes_on_searching_for_them(cm):
     )
 
 
+def test_a_name_in_another_script_gets_a_clear_answer(cm):
+    c, storage = cm
+    r = c.post("/register", data={**NEW, **ENTRY, "type_name": "ऋण संख्या"})
+    assert "Not saved yet" in r.text and "Write the name with Latin letters, for example Loan reference." in shown(r)
+    assert not storage.custom_types() and not storage.register_rows()
+
+
 def test_no_more_types_than_the_limit(cm):
     c, storage = cm
     for i in range(datatypes.MAX_TYPES):

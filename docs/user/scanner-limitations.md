@@ -14,6 +14,12 @@ is shown as **Not checked**, never counted as a pass.
   count in DPDP readiness.
 - **Duties that are processes, not systems** (rights requests, breach handling, DPIA, audits) are evidenced by your
   answers in the DPDP questionnaire, not proven by a scan.
+- **Texts in your own words** ("Other, please explain", notes, links to a proof) are kept and shown, not checked. We cannot check a
+  text against the law and never open a link, so such an answer stays on Needs review.
+- **Personal values in these texts** are recognised by their form: Aadhaar, PAN, card, passport, voter ID and similar numbers, email
+  addresses and phone numbers. A name, or a number in an unusual form, is not noticed.
+- **Remove demo data** knows exactly what this version loaded. Demo data from an earlier version is recognised only when it is
+  still word for word the same, and stays unless you tick it.
 
 ## Website
 
@@ -120,6 +126,9 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 - **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in DPDP questionnaire, never looser.
 - **Data types you added** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
 - **A type that is only recorded** ("Should scans search for it?" on No) is not searched by scans. The Data register and the Data map say so. It is never shown as "not found".
+- **Two scans that did not search for the same types** are not compared for those types: "What's new" and the comparison say so.
+- **The name of an added type** needs Latin letters or digits, and at most 60 characters. A name only in Hindi script is not possible
+  yet.
 - **Checksum luck:** about 1 in 10 random numbers passes a check digit. When a column of long numbers matches no more often than luck explains, it is not reported. A few real Aadhaar or card numbers mixed into thousands of order numbers can therefore be missed.
 - **Names and addresses in text** are compared with a small offline list of Indian names and places. A name outside the list is not found. No AI model is used, local or cloud.
 

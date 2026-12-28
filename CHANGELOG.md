@@ -23,8 +23,22 @@ so the dates below are the dates the work landed, not release dates.
   pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.
 - **What's new**: only the new places with personal data and the new companies since the scan before. Two scans that did not look
   equally deep are not compared.
+- **Remove demo data.** A window shows first what will be removed, what of yours will be restored and what will stay. Your own entries
+  always stay, changed demo entries stay unless you tick them, and a mistake in the middle changes nothing. `dpdp-guard demo clear`
+  does the same on the command line and also removes the sources and scans of `demo seed` when nobody changed them.
+- **"Other, please explain"** where no answer fits, for the legal basis, the vendor's role and contract, and the questions with a result.
+  Such an answer stays on Needs review: it never counts as met and never fails. Every yes-or-no question can have a note and a link
+  to a proof, which change no result. "Check your answers" lists all of them.
+- **One way to add a data type:** "Not in the list? Add a data type" in the window "Record data we hold". The type and its entry are one
+  save. "Should scans search for it?" starts on No; such a type says "Not searched by scans" and never "not found".
+- An import of the register asks for each type that is not in the list, and adds none by itself.
+- An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Fixed
+- Data register and questionnaire: when two people change the same thing, the second one is told. Before, the later save won silently.
+- Questionnaire: an answer to only the last questions about vendors was not saved, without a word.
+- Texts that are too long are refused with the limit. Before, they were cut without a word.
+- A demo database no longer writes over your own entry for 127.0.0.1.
 - Databases: a date of birth inside JSON, or in a field whose name is only a number, is noticed. The check for children's data
   (DB-CHD-001) asks a person then, and no longer says "not applicable".
 - Website: a page whose script never ends no longer holds up the scan for ever, and every scan after it. Each question to a page has a
@@ -37,6 +51,10 @@ so the dates below are the dates the work landed, not release dates.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 ### Changed
+- **"Policy profile" is now called "DPDP questionnaire"**, in the menu, on the pages, in the exports and the guides. The address
+  `/policy` stays.
+- A vendor is called "vendor" everywhere, not "processor" or "service" in one place and "vendor" in the next.
+- Removing a data type you added shows its entry first. You can keep the entry as text.
 - Every finding has four parts, always in this order, on its page, in the PDF and on the page of one column or line of code:
   1. As per the DPDP Act, 2. What we found, 3. What should be there instead, 4. How you see that it is done.
 - One situation, one text. Logs, weak hashes, message templates and readable, sensitive or logged columns say what to do for a
@@ -44,8 +62,8 @@ so the dates below are the dates the work landed, not release dates.
   anonymous. What the one-year minimum of Rule 8(3) means stands in its own sentence. 17 website reasons that had the advice
   of another situation have their own, and a service we do not know is no longer called a recorder of visits.
 - Every check that can need a person asks one question of its own, and says what a yes and a no mean.
-- Data register: "Add data type" is now "Record data we hold", and "Add your own type" is now "Teach the scanner a new type". The
-  start page says that there are 27 built-in types plus your own, with a link.
+- Data register: "Add data type" is now "Record data we hold". The start page says that there are 27 built-in types plus the ones
+  you added, with a link.
 
 ### Fixed
 - Website scan: an embedded YouTube video was called "Google Ads" and a Facebook page plugin "Meta Pixel", and the check for

@@ -196,6 +196,12 @@ vendors and transfers, and Significant Data Fiduciary duties. Each question cite
 DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
 Save each step on its own; **Check your answers** shows every answer and its result.
 
+*No answer fits?* Choose **Other, please explain** and write a few words. We cannot check a text against the law, so the answer
+stays on Needs review: it never counts as met and never fails. **Check your answers** lists these answers under "Explained by
+you: needs review", with who wrote them and when. A few questions have no "Other", because they decide which duties apply to
+you. **Add a note or proof** keeps a remark and a link beside an answer; it changes no result. Never write a personal value
+such as an Aadhaar number, an email address or a phone number into a text: it is refused and not stored.
+
 **What you said, and what we found** (Overview of your own source) compares your Yes answers with the scan. *Does not match*:
 the scan has clear evidence against the answer. *To check*: a warning sign. *Supported*: the checks for it passed, which
 is not proof. Everything else is your word only, so keep a document ready. An external check never shows this.
@@ -226,6 +232,12 @@ Press **Load demo data** (top-right on the Data register or DPDP questionnaire) 
 Each scenario fills the register and every questionnaire step and adds its database (about 340,000 synthetic rows) as
 an organisation source; keep "Scan the scenario's database now" ticked to scan it straight away. "Fill only this page
 with the Academy example" loads the fictional Academy organisation into one page and keeps what you already saved.
+
+**Remove demo data** stands beside it while there is demo data. The window first shows what will be removed, what of yours will
+be restored, and what will stay. What you entered yourself always stays. A demo entry that you changed stays unless you tick
+it. Demo data that an earlier version loaded is only named, and stays unless you tick it. While a scan of the demo database
+runs, nothing is removed. The audit log and the history of the register are never deleted. On the command line
+`dpdp-guard demo clear` does the same; it names the people, products and documents that stay.
 
 ## Databases
 
