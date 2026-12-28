@@ -10,6 +10,8 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- The two made-up databases (with and without problems) are always on the Database tab, not only in demo mode. With a company sign-in they are
+  off; `DPDP_DEMO_DATABASES` decides otherwise.
 - The Removal of Difficulties Order, 2026 (S.O. 5458(E), 6 October 2026): the two duties it touches show the new words of section 9(1)
   and section 10(2)(c)(ii) and open the Gazette text. No duty and no check changes.
 - `Start-DPDP-Guard.bat`: start the app on Windows with a double-click.

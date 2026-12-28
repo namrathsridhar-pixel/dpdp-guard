@@ -146,8 +146,8 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>{% endif %}
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
 <div data-for="database" class="field hero-panel" id="dbbox">
-{% if demo_mode and org_scan %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>Showing the product to someone?</b><p>Load a fictional Academy database. We start the server and fill in about 340,000 made-up rows. You only press Start scan.</p>
-<div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo: with problems</button><button type="button" class="btn" data-demo="positive">Load demo: well protected</button></div></div>
+{% if demo_databases is defined and demo_databases() and org_scan and can('source.manage') %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Start scan. It also fills your data register and policy profile, but only while they are empty.</p>
+<div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo database: with problems</button><button type="button" class="btn" data-demo="positive">Load demo database: without problems</button></div></div>
 <div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
 <div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div></div>{% endif %}
 <div id="db-own">

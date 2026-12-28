@@ -100,7 +100,7 @@ def test_a_server_that_will_not_start_falls_back_to_the_file(demo, monkeypatch, 
     assert s["state"] == "ready" and "could not be set up" in s["note"]
 
 
-def test_only_in_demo_mode_and_only_for_people_who_may_add_sources(env, monkeypatch):
+def test_with_a_company_sign_in_only_in_demo_mode_and_for_people_who_may_add_sources(env, monkeypatch):
     admin, viewer = member(env[2], "asha", []), member(env[2], "vera", ["viewer"])
     assert as_user(env, admin["id"]).post("/demo/database", data={"scenario": "negative"}).status_code == 404
     assert as_user(env, admin["id"]).get("/demo/database").status_code == 404
@@ -173,3 +173,64 @@ def test_hidden_values_are_named_by_their_column_and_readable_ones_by_what_they_
     assert seen["pan_encrypted"] == ("PAN", "readable")  # the name says encrypted, the values say otherwise
     assert seen["note_code"] == ("Aadhaar number", "readable")  # an innocent name does not hide it
     assert "ref1" not in seen  # hidden values under a vague name: nothing can say what they stand for
+
+
+@pytest.fixture
+def plain(tmp_path, monkeypatch):
+    """The app as people start it: no sign-in and no demo mode."""
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+    monkeypatch.setattr(scenarios, "ROWS", dict.fromkeys(scenarios.ROWS, 40))
+    monkeypatch.setattr(demo_db, "tools", lambda: None)
+    demo_db._state.clear()
+    demo_db._state["state"] = "idle"
+    yield TestClient(app_mod.app, base_url="http://127.0.0.1"), storage, app_mod
+    monkeypatch.undo()
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+
+
+@pytest.mark.parametrize("scenario", ["negative", "positive"])
+def test_both_databases_are_there_without_demo_mode_and_can_be_scanned(plain, scenario):
+    c, storage, _ = plain
+    page = c.get("/").text
+    assert "Load demo database: with problems" in page and "Load demo database: without problems" in page
+    ready = load(c, scenario)
+    sid = c.post("/scan", data={"mode": "database", "demo_source": ready["source_id"]}).url.path.rsplit("/", 1)[-1]
+    for _ in range(400):
+        row = storage.get_scan(sid)
+        if row["status"] in ("done", "error"):
+            break
+        time.sleep(0.05)
+    assert row["status"] == "done"
+    failed = [k for k, v in row["report"]["rule_status"].items() if v == "FAIL"]
+    assert bool(failed) == (scenario == "negative")
+
+
+def test_without_demo_mode_no_other_file_can_be_opened(plain):
+    """Also none that lies in the demo folder, and none outside it."""
+    from dpdp_guard.demo import data_dir
+
+    c, storage, app_mod = plain
+    load(c)
+    (data_dir() / "other.db").write_bytes(b"SQLite format 3")
+    for name in ("other.db", "../t.db", "/etc/passwd", "sqlite:///../t.db", ""):
+        assert app_mod._demo_path(name) is None
+    assert app_mod._demo_path(scenarios.db_file("negative").name)
+    assert c.get("/demo-site/before/").status_code == 404
+    assert c.post("/demo/scenario", data={"scenario": "negative"}).status_code == 404
+
+
+def test_they_can_be_switched_off(plain, monkeypatch):
+    c, *_ = plain
+    monkeypatch.setenv("DPDP_DEMO_DATABASES", "0")
+    assert "Load demo database" not in c.get("/").text and c.get("/demo/database").status_code == 404
+    assert c.post("/demo/database", data={"scenario": "negative"}).status_code == 404

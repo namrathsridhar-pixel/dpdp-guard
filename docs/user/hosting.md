@@ -9,7 +9,8 @@ a set-up for real customer data: for that, install it inside your own network an
 - **Real personal data must never go in.** Give testers [made-up-customers.csv](examples/made-up-customers.csv). Every person in it is
   invented.
 - **Testers may scan only websites and repositories that belong to them**, or that they have permission to scan.
-- Never set `DPDP_DEMO_SITE` or `DPDP_ALLOW_PRIVATE` on a copy that is on the internet. They open files and addresses of the server.
+- Never set `DPDP_ALLOW_PRIVATE` on a copy that is on the internet: scans could then reach addresses inside the server's network.
+  `DPDP_DEMO_SITE` is not needed either. The two demo databases are there without it.
 - Ask your company first if the code or the name belongs to it.
 
 ## Way 1: Render (no server to look after)
