@@ -35,6 +35,7 @@ def database(path, protected=False):
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("DPDP_SCHEDULER", "0")
+    monkeypatch.setenv("DPDP_VIEW", "choice")
     import dpdp_guard.app as app_mod
     import dpdp_guard.storage as storage
 
@@ -232,3 +233,18 @@ def test_prove_uses_the_words_of_readiness_for_an_area_that_only_answers_cover(a
     html = c.get("/prove").text
     row = next(x for x in html.split('<div class="gd-area">') if "Breach response" in x)
     assert "Answered, keep your documents" in row and "Not proven yet" not in row and "1 answered" in html
+
+
+def test_it_is_off_until_the_owner_switches_it_on(app, monkeypatch):
+    c, _, scan, *_ = app
+    scan()
+    c.get("/view/guided")  # an old choice, from the time when the view was on
+    monkeypatch.delenv("DPDP_VIEW")
+    html = c.get("/").text
+    assert NAV not in html and 'class="gd-switch"' not in html and "Is your website ready" in unescape(html)
+    for url in ("/fix", "/prove", "/ask", "/scan-new", "/view/guided"):
+        assert c.get(url).status_code == 404
+    assert c.post("/ask", data={"key": "consent.affirmative", "value": "Yes"}).status_code == 404
+    for url in ("/readiness", "/journey", "/whats-new", "/history", "/policy"):
+        page = c.get(url)
+        assert page.status_code == 200 and not re.search(r'href="/(fix|prove|ask|scan-new|view)\b', page.text)

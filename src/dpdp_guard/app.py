@@ -141,6 +141,7 @@ env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
 env.globals["guided"] = _lead.guided  # which view this person chose
+env.globals["guided_offered"] = _lead.offered
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
 from .report import personal_data_view as _pdv  # noqa: E402
@@ -196,7 +197,7 @@ async def authenticate(request: Request, call_next):
             "add it to DPDP_ALLOWED_HOSTS.",
             status_code=403,
         )
-    _lead.choose(request.cookies.get(_lead.COOKIE), os.environ.get("DPDP_VIEW", ""))
+    _lead.choose(request.cookies.get(_lead.COOKIE))
     response = await _authenticate(request, call_next)
     guard.protect(response)
     return response

@@ -30,7 +30,7 @@
 {% if can and can('audit.view') %}<a href="/audit" data-nav="/audit">{{ ico('<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>') }}Audit log</a>{% endif %}
 {% if guided is defined and guided() %}</details>{% endif %}
 </nav>
-{% if guided is defined %}<a class="gd-switch" href="/view/{{ 'classic' if guided() else 'guided' }}">{{ 'Back to the classic view' if guided() else 'Try the new view' }}</a>{% endif %}
+{% if guided_offered is defined and guided_offered() %}<a class="gd-switch" href="/view/{{ 'classic' if guided() else 'guided' }}">{{ 'Back to the classic view' if guided() else 'Try the new view' }}</a>{% endif %}
 {% set rname = (role_names or {}).get(user.roles[0], (user.roles[0] or '')|replace('_',' ')|title) if user.roles else 'No role' %}
 <div class="side-user">
 <span class="avatar" aria-hidden="true">{{ (user.name or '?')[:1]|upper }}</span>

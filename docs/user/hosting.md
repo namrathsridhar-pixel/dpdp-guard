@@ -49,7 +49,7 @@ read -rsp "Password: " DPDP_PASSWORD && export DPDP_PASSWORD
 Start it. It answers only on the server itself:
 
 ```bash
-docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.0.1:8000:8000 -v dpdp-data:/data -e DPDP_PASSWORD -e DPDP_VIEW=guided dpdp-guard
+docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.0.1:8000:8000 -v dpdp-data:/data -e DPDP_PASSWORD dpdp-guard
 ```
 
 Then ask your IT team to put it behind an address with **https**. Never give people a plain `http://` address: the password would travel
@@ -62,10 +62,9 @@ readable.
 > Please use only made-up data. Everybody who tests can see what you enter.
 >
 > 1. Choose **Files** and upload the file made-up-customers.csv. Do you understand the result?
-> 2. Open **Fix**, choose **Scan something of ours** and enter a website that belongs to you. (Or start a scan and tick **Owned by our
->    organisation** under **More options**.) Is something wrong in the result?
-> 3. Open **Fix** again. Do you understand the first problem and what to do?
-> 4. Open **Prove** and answer five questions.
+> 2. Open the first problem. Do you understand what is wrong and what should be there instead?
+> 3. Scan a website that belongs to you. Is something wrong in the result?
+> 4. Open **Policy profile** and answer a few questions.
 >
 > Then tell me: What did you not understand? What was wrong? What was missing? Would you use it at work, and for what?
 

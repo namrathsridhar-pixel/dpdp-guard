@@ -109,6 +109,7 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
+| `DPDP_VIEW` | empty | The simpler view Scan, Fix, Prove: empty = off, `choice` = each person chooses, `guided` = shown first |
 | `DPDP_DB_ALLOWED_HOSTS` | unset | Database hosts the web app may reach (comma-separated) |
 | `DPDP_DB_MAX_TABLES` / `DPDP_DB_TIME_BUDGET` / `DPDP_DB_SAMPLE_ROWS` | `500` / `1800` s / `100` | Database scan limits (installation caps; modes cannot exceed them) |
 | `DPDP_FILE_FOLDERS` | unset | Folders that the web app may scan: full paths, separated by `:` (on Windows by `;`). Unset: files can only be uploaded |

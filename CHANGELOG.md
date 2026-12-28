@@ -17,7 +17,7 @@ so the dates below are the dates the work landed, not release dates.
 - **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
   problem at a time (as per the DPDP Act, what we found, what should be there, done when), and "Prove" asks one question at a time.
   Everybody chooses with "Try the new view" and "Back to the classic view" in the menu; the classic view is unchanged.
-  `DPDP_VIEW=guided` makes it the first view for an installation.
+  It is off by default. `DPDP_VIEW=choice` lets everybody choose, `DPDP_VIEW=guided` makes it the first view.
 - **Journey of your data** (from DPDP readiness): choose a kind of data, such as phone numbers, and see where your scans saw it: in
   a form, in the code, in a log, sent to another company, in a database, in files. What must be fixed is the same as on the result
   pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.

@@ -43,7 +43,10 @@ docker run -p 8000:8000 dpdp-guard
 
 Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
 
-## Two views
+## A second, simpler view (off by default)
+
+Set `DPDP_VIEW=choice` before you start the app and each person can choose; `DPDP_VIEW=guided` shows this view first. Without the
+setting only the classic view exists.
 
 **Try the new view** in the menu leads you from one thing to do to the next. **Back to the classic view** returns to the full menu. The
 choice is yours alone and changes no result: both views read the same scans.
