@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import datatypes, places_files, points, rulepack
+from . import datatypes, ownwords, places_files, points, rulepack
 from .declared import is_nothing, period_days
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
@@ -22,6 +22,15 @@ BASES = [
     *("Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"),
     "Exempt purpose (s.17(1))",  # a legal claim, a court, an offence, a foreign contract, a merger, a loan default
 ]
+
+ASK = "The Act does not name this basis. Ask a lawyer which one fits."
+
+
+def basis_explained(row: dict) -> str:
+    """The person's own words about the legal basis, or "". They count only while no basis of the Act is chosen."""
+    text = str(row.get("basis_note") or "").strip()
+    return "" if is_nothing(text) or not is_nothing(row.get("basis")) else text
+
 
 CHECKS = {
     "REG-001": {
@@ -194,7 +203,7 @@ def compare(report, rows, processors=(), custom=()):
     declared = {r["category"] for r in rows}
     out = []
 
-    def item(rid, outcome, evidence):
+    def item(rid, outcome, evidence, own=0):
         c = CHECKS[rid]
         it = points.control(
             rid,
@@ -209,6 +218,8 @@ def compare(report, rows, processors=(), custom=()):
             evidence=evidence,
         )
         it["key"], it["count"], it["decision"] = f"register:{rid}", 0, None
+        if own:
+            it["explained"] = own  # legal bases in the person's own words: they neither pass nor fail
         return it
 
     if cats:
@@ -237,8 +248,14 @@ def compare(report, rows, processors=(), custom=()):
     if rows:
         label = lambda r: labels.get(r["category"], r["category"])
         fields = (("purpose", "purpose"), ("legal basis", "basis"), ("retention", "retention"))
-        gaps = {r["id"] if "id" in r else i: [n for n, k in fields if is_nothing(r.get(k))] for i, r in enumerate(rows)}
+        empty = lambda r, k: is_nothing(r.get(k)) and not (k == "basis" and basis_explained(r))
+        gaps = {r["id"] if "id" in r else i: [n for n, k in fields if empty(r, k)] for i, r in enumerate(rows)}
         incomplete = [(r, g) for r, g in zip(rows, gaps.values(), strict=True) if g]
+        own = [
+            f"{ownwords.SAID}: {label(r)}, legal basis: \u201c{text}\u201d. {ASK}"
+            for r in rows
+            if (text := basis_explained(r))
+        ]
         open_ = []
         for r in rows:
             days = period_days(r.get("retention"))
@@ -251,11 +268,10 @@ def compare(report, rows, processors=(), custom=()):
                     f"{label(r)}: kept {r['retention']}, but Rule 8(3) asks for at least one year. Is this right?"
                 )
         if incomplete:
-            out.append(
-                item("REG-002", "Failed", [f"{label(r)}: missing {', '.join(g)}" for r, g in incomplete] + open_)
-            )
-        elif open_:
-            out.append(item("REG-002", "Needs Review", open_))
+            gone = [f"{label(r)}: missing {', '.join(g)}" for r, g in incomplete]
+            out.append(item("REG-002", "Failed", gone + open_ + own, len(own)))
+        elif open_ or own:
+            out.append(item("REG-002", "Needs Review", open_ + own, len(own)))
         else:
             said = [f"{label(r)}: {r['purpose']} · {r['basis']} · kept {r['retention']}" for r in rows[:8]]
             out.append(item("REG-002", "Passed", said))
@@ -277,6 +293,7 @@ COLUMNS = {
     "category": ("category", "type of personal data", "data category", "personal data", "data"),
     "purpose": ("purpose", "purposes", "why"),
     "basis": ("legal basis", "basis", "lawful basis"),
+    "basis_note": ("legal basis: note", "legal basis note", "basis note"),
     "retention": ("retention", "retention period", "how long", "kept for"),
     "shared_with": ("shared with", "recipients", "processors", "third parties"),
     "collected_at": ("where collected", "collected at", "source", "collection point"),
@@ -360,6 +377,10 @@ def parse_rows(table: list[list[str]], custom=()):
             if any(str(c or "").strip() for c in row):
                 problems.append(f"Row {n}: no type of personal data is given")
             continue
+        kind = ownwords.personal(raw)
+        if kind:  # somebody chose a file with data of people instead of a list of types
+            problems.append(f"Row {n}: this looks like a real {kind}. A register holds types of data, never the data")
+            continue
         cat = raw.upper() if raw.upper() in keys else labels.get(raw.lower()) or SYNONYMS.get(raw.lower())
         if not cat:
             problems.append(f"Row {n}: '{raw[:40]}' is not a known type of personal data")
@@ -370,19 +391,60 @@ def parse_rows(table: list[list[str]], custom=()):
         rec = {"category": cat}
         for field, size in FIELD_SIZE.items():
             text = cell(field)
+            if wrong := ownwords.text_fault(text, size if field != "basis" else 300, strict=False):
+                problems.append(f"Row {n}, {FIELD_WORDS[field]}: {wrong} This cell was not read")
+                continue
             if field == "basis" and text:
                 if not _basis(text):
-                    problems.append(
-                        f"Row {n}: '{text[:40]}' is not a legal basis of the DPDP Act. Choose one: {', '.join(BASES)}"
+                    own = (
+                        "" if ownwords.fault(text) else " It is kept as your explanation, where no basis is chosen yet."
                     )
+                    problems.append(
+                        f"Row {n}: '{text[:40]}' is not a legal basis of the DPDP Act. Choose one: {', '.join(BASES)}.{own}"
+                    )
+                    if own:
+                        rec["basis_note"] = text
                 text = _basis(text)
+            if field == "basis_note" and text:
+                if rec.get("basis"):
+                    problems.append(f"Row {n}: a legal basis is given, so the note about it was not read")
+                    continue
+                if wrong := ownwords.fault(text):
+                    problems.append(f"Row {n}, {FIELD_WORDS[field]}: {wrong} This cell was not read")
+                    continue
+                if not cell("basis"):
+                    rec["basis"] = ""  # "Other, please explain": the file says that none of the five fits
             if text:
-                rec[field] = text[:size]
+                rec[field] = text
         rows[cat] = rec
     return list(rows.values()), problems
 
 
-FIELD_SIZE = {"purpose": 300, "basis": 60, "retention": 120, "shared_with": 300, "collected_at": 300}
+FIELD_SIZE = {"purpose": 300, "basis": 60, "basis_note": 300, "retention": 120, "shared_with": 300, "collected_at": 300}
+FIELD_WORDS = {
+    "purpose": "purpose",
+    "basis": "legal basis",
+    "basis_note": "legal basis: note",
+    "retention": "how long",
+    "shared_with": "shared with",
+    "collected_at": "where collected",
+}
+
+
+def faults(rec: dict) -> dict[str, tuple[str, str]]:
+    """{field: (its name, what to correct)} before an entry is saved. rec["basis"] may be "other", as the form sends it."""
+    out = {}
+    for field, size in FIELD_SIZE.items():
+        text = str(rec.get(field) or "").strip()
+        if field == "basis":
+            wrong = "" if text in ("", ownwords.OTHER, *BASES) else "Choose a legal basis from the list."
+        elif field == "basis_note":
+            wrong = ownwords.fault(text) if rec.get("basis") == ownwords.OTHER else ""
+        else:
+            wrong = ownwords.text_fault(text, size, strict=False)
+        if wrong:
+            out[field] = (FIELD_WORDS[field], wrong)
+    return out
 
 
 def import_plan(found: list[dict], rows: list[dict], custom=()) -> list[dict]:
@@ -393,6 +455,10 @@ def import_plan(found: list[dict], rows: list[dict], custom=()) -> list[dict]:
     for rec in found:
         old = have.get(rec["category"]) or {}
         given = {k: v for k, v in rec.items() if k in FIELD_SIZE}
+        if "basis" not in given and old.get("basis"):
+            given.pop("basis_note", None)  # an unknown word in the file never replaces a basis that was chosen
+        if given.get("basis") and old.get("basis_note"):
+            given["basis_note"] = ""  # a fixed basis takes the explanation away
         changes = [(k, old.get(k) or "", v) for k, v in given.items() if (old.get(k) or "") != v]
         state = "new" if not old else "changed" if changes else "unchanged"
         out.append(

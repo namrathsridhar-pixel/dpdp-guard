@@ -60,8 +60,8 @@ def test_register_page_to_do_panels_and_export(env):
     assert "Retention missing" in html and ">To do <" in html and "missing how long you keep it" in html
     assert 'id="p-r' in html and "Save changes" in html  # each row edits in its own side panel
     csv = c.get("/register/export.csv").content.decode("utf-8-sig")
-    assert csv.splitlines()[0] == "Category,Purpose,Legal basis,Retention,Shared with,Where collected"
-    assert "Email,Order updates,Consent (s.6),3 years" in csv
+    assert csv.splitlines()[0] == "Category,Purpose,Legal basis,Legal basis: note,Retention,Shared with,Where collected"
+    assert "Email,Order updates,Consent (s.6),,3 years" in csv
 
 
 def test_policy_page_sections_status_and_save_bar(env):

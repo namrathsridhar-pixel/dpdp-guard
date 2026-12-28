@@ -384,7 +384,7 @@ def _need(request: Request, perm: str) -> dict:
 
 
 def page(request: Request, name: str, **ctx) -> HTMLResponse:
-    u = _user(request)
+    u, status = _user(request), ctx.pop("status_code", 200)
     return HTMLResponse(
         env.get_template(name).render(
             user=u,
@@ -392,7 +392,8 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
             auth_mode=AUTH_MODE,
             role_names=auth.ROLES,
             **{"request": request, **ctx},
-        )
+        ),
+        status_code=status,
     )
 
 
@@ -3689,12 +3690,20 @@ def register_page(request: Request, edit: str = ""):
 
 
 def _register_page(
-    request: Request, edit: str = "", draft: dict | None = None, own_problems=(), typed: dict | None = None, plan=None
+    request: Request,
+    edit: str = "",
+    draft: dict | None = None,
+    own_problems=(),
+    typed: dict | None = None,
+    plan=None,
+    entry: dict | None = None,
+    status_code: int = 200,
 ):
     """draft and own_problems: the "Teach the scanner a new type" form again, with what to correct. Examples are not repeated.
     typed: a new entry for a type that is already declared, to be merged by the person.
-    plan: what an import would change, to be confirmed: {"rows", "problems", "file"}."""
-    from . import register
+    plan: what an import would change, to be confirmed: {"rows", "problems", "file"}.
+    entry: an entry that was not saved: {"rid", "values", "wrong": {field: what to correct}}; its dialog opens again."""
+    from . import ownwords, register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
@@ -3727,13 +3736,15 @@ def _register_page(
     for r in rows:
         r["label"] = labels.get(r["category"], r["category"])
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
+        r["explained"] = register.basis_explained(r)
         r["complete"] = not any(is_nothing(r.get(k)) for k in ("purpose", "basis", "retention"))
+        r["seen"] = storage.entry_version(r)
         r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
     for t in todo:
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
     imported = request.query_params.get("imported")
-    entry = next((r for r in rows if typed and r["category"] == typed["category"]), None)
+    there = next((r for r in rows if typed and r["category"] == typed["category"]), None)
     history = [
         {
             **h,
@@ -3756,7 +3767,12 @@ def _register_page(
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         plan=plan,
-        typed={**typed, "id": entry["id"], "label": entry["label"], "now": entry} if entry else None,
+        typed={**typed, "id": there["id"], "label": there["label"], "now": there} if there else None,
+        entry=entry,
+        OWN=ownwords,
+        meant=ownwords.meant,
+        ask=register.ASK,
+        status_code=status_code,
         history=history,
         own_types=own,
         draft=draft or {},
@@ -3767,17 +3783,13 @@ def _register_page(
     )
 
 
-_FIELD_NAMES = {
-    "purpose": "purpose",
-    "basis": "legal basis",
-    "retention": "how long",
-    "shared_with": "shared with",
-    "collected_at": "where collected",
-}
+CHANGED = "Somebody changed this meanwhile. Load the page again."
 
 
 def _changes(h: dict) -> list[tuple]:
     """(field, before, after) of one change in the register's history; an entry that was removed gives its last text."""
+    from .register import FIELD_WORDS as _FIELD_NAMES
+
     was, became = h["was"], h["became"]
     if not became:
         return [(name, was.get(k), None) for k, name in _FIELD_NAMES.items() if was.get(k)]
@@ -3797,13 +3809,16 @@ def register_export(request: Request):
     labels = {k: v for k, v, _ in register.options(storage.custom_types(u.get("org_id", "default")))}
     buf = io.StringIO()
     w = record.writer(buf)
-    w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
+    w.writerow(
+        ["Category", "Purpose", "Legal basis", "Legal basis: note", "Retention", "Shared with", "Where collected"]
+    )
     for r in storage.register_rows(u.get("org_id", "default")):
         w.writerow(
             [
                 labels.get(r["category"], r["category"]),
                 r.get("purpose") or "",
                 r.get("basis") or "",
+                r.get("basis_note") or "",
                 r.get("retention") or "",
                 r.get("shared_with") or "",
                 r.get("collected_at") or "",
@@ -3835,12 +3850,15 @@ def register_save(
     category: str = Form(...),
     purpose: str = Form(""),
     basis: str = Form(""),
+    basis_note: str = Form(""),
     retention: str = Form(""),
     shared_with: str = Form(""),
     collected_at: str = Form(""),
     rid: str = Form(""),
+    seen: str | None = Form(None),
+    take: str = Form(""),
 ):
-    from . import register
+    from . import ownwords, register
 
     u = _need(request, "register.edit")
     org, who = u.get("org_id", "default"), u.get("name", "user")
@@ -3849,15 +3867,26 @@ def register_save(
     rec = {
         "category": category,
         "purpose": purpose,
-        "basis": basis,
+        "basis": take if take in register.BASES else basis,  # the button "Choose Consent (s.6)"
+        "basis_note": basis_note,
         "retention": retention,
         "shared_with": shared_with,
         "collected_at": collected_at,
     }
+    if not basis and basis_note.strip():
+        rec["basis"] = ownwords.OTHER  # the text can always be seen in an older browser
+    if bad := register.faults(rec):
+        shown = {k: "" if k in bad and ownwords.holds_value(bad[k][1]) else v for k, v in rec.items()}
+        shown = {k: v if len(v) <= ownwords.LOOKED_AT else "" for k, v in shown.items()}
+        return _register_page(request, entry={"rid": rid, "values": shown, "wrong": bad, "seen": seen})
+    if rec["basis"] == ownwords.OTHER:
+        rec["basis"] = ""
     if not rid and any(r["category"] == category for r in storage.register_rows(org)):
         return _register_page(request, typed=rec)  # already declared: never overwritten without a clear choice
     try:
-        storage.register_save(rec, who, org, rid or None)
+        storage.register_save(rec, who, org, rid or None, seen)
+    except storage.Changed:  # shows both texts; nothing is saved until the person has compared them
+        return _register_page(request, typed={**rec, "changed": CHANGED}, status_code=409)
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
     return RedirectResponse("/register#saved", status_code=303)
@@ -3889,7 +3918,7 @@ async def register_import(request: Request):
 @app.post("/register/import/save")
 def register_import_save(request: Request, rows: str = Form(...), file: str = Form("")):
     """Save the import the person has just seen. Only the fields the file gave are changed."""
-    from . import register
+    from . import ownwords, register
 
     u = _need(request, "register.edit")
     org, who = u.get("org_id", "default"), u.get("name", "user")
@@ -3901,8 +3930,14 @@ def register_import_save(request: Request, rows: str = Form(...), file: str = Fo
         ]
     except (ValueError, KeyError, TypeError):
         raise HTTPException(400, "The import could not be read. Choose the file again") from None
-    if any(c not in known or v.get("basis", register.BASES[0]) not in register.BASES for c, v in given):
+    fits = lambda v: (
+        v.get("basis", register.BASES[0]) in register.BASES or (not v["basis"] and bool(v.get("basis_note")))
+    )
+    if any(c not in known or not fits(v) for c, v in given):
         raise HTTPException(400, "The import holds a type or a legal basis that is not in the list")
+    for _, v in given:  # the page that sends this read the file before; a text sent by hand is checked again
+        if register.faults({**v, "basis": v.get("basis") or (ownwords.OTHER if v.get("basis_note") else "")}):
+            raise HTTPException(400, "The import holds a text that cannot be saved. Choose the file again")
     have = {r["category"]: r for r in storage.register_rows(org)}
     for category, values in given[: register.MAX_ROWS]:
         old = have.get(category)
@@ -3945,8 +3980,8 @@ def own_type_delete(request: Request, tid: str):
 def register_template(request: Request):
     _need(request, "register.view")
     body = (
-        "Category,Purpose,Legal basis,Retention,Shared with,Where collected\n"
-        "Email,Account sign-in and order updates,Consent (s.6),3 years after the last order,AWS SES,Sign-up form\n"
+        "Category,Purpose,Legal basis,Legal basis: note,Retention,Shared with,Where collected\n"
+        "Email,Account sign-in and order updates,Consent (s.6),,3 years after the last order,AWS SES,Sign-up form\n"
     )
     return Response(
         body, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="data-register.csv"'}
@@ -3961,9 +3996,12 @@ def policy_page(request: Request):
     return _policy_page(request)
 
 
-def _policy_page(request: Request, typed: dict | None = None, problems=(), want: str = ""):
-    """typed and problems: a step that was not saved, with what the person wrote and what to correct."""
-    from . import policy, register
+def _policy_page(
+    request: Request, typed: dict | None = None, problems=(), want: str = "", bad=None, seen=None, status_code=200
+):
+    """typed and problems: a step that was not saved, with what the person wrote and what to correct. bad: the same for each
+    field; seen: what the person had on the page before, so that a later save still notices the change of somebody else."""
+    from . import ownwords, policy, register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
@@ -3983,6 +4021,10 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
     steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.STEPS]
     keys = [st["key"] for st in steps]
     want = want or request.query_params.get("step", "")
+    own = policy.own_answers(prof)
+    said = {s: storage.policy_versions(s, org) for s in {x["section"] for x in own}} if want == "review" else {}
+    own = [policy.written(x, said.get(x["section"], [])) for x in own]
+    marks = {s: (prof.get("_meta") or {}).get(s, {}).get("v", "") for s in policy.SECTIONS} | (seen or {})
     prof = {**prof, **(typed or {})}
     if want not in keys and want != "review":
         want = next((st["key"] for st in steps if st["state"] == "not_started"), "review")
@@ -4012,6 +4054,17 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
         OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),
+        own=own,
+        own_kind=policy.own_kind,
+        explained=policy.explained,
+        row_explained=policy.row_explained,
+        meant=ownwords.meant,
+        OWN=ownwords,
+        BASED=policy.OWN_HINT,
+        bad={k: why for k, (_, why) in (bad or {}).items()},
+        marks=marks,
+        changed=status_code == 409,
+        status_code=status_code,
         demo=_demo_loaded(request),
         **_demo_here(request, u, "policy"),
     )
@@ -4150,11 +4203,21 @@ async def policy_save(request: Request, section: str):
         raise HTTPException(404)  # saved with the vendors step
     form = await request.form()
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    if wrong := policy.problems(section, form):
-        return _policy_page(request, {section: policy.normalise(section, form)}, wrong, section)
-    storage.policy_save(section, policy.normalise(section, form), who, org)
+    parts = [section]
     if section == "processors" and any(k in form for k in ("uses_vendors", "contract_safeguards", "transfers_checked")):
-        storage.policy_save("vendor_terms", policy.normalise("vendor_terms", form), who, org)
+        parts.append("vendor_terms")
+    form = policy.taken(form)  # the button "Choose Signed" beside a text that says just that
+    now = policy.upgraded(storage.policy_get(org))
+    marks = {p: str(form[f"seen_{p}"]) for p in parts if f"seen_{p}" in form}
+    bad = {k: v for p in parts for k, v in policy.faults(p, form, now.get(p), now).items()}
+    typed = lambda: {p: policy.typed(p, form, bad) for p in parts}
+    if bad or (wrong := policy.problems(section, form, now.get(section), now)):
+        wrong = [w for p in parts for w in policy.problems(p, form, now.get(p), now)]
+        return _policy_page(request, typed(), wrong, section, bad, marks)
+    try:
+        storage.policy_save_all({p: policy.normalise(p, form) for p in parts}, who, org, marks)
+    except storage.Changed:
+        return _policy_page(request, typed(), [CHANGED], section, None, marks, 409)
     nxt = form.get("next") or section
     if nxt not in policy.STEP and nxt != "review":
         nxt = section

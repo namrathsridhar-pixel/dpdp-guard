@@ -1,5 +1,6 @@
 """SQLite persistence: scans, suppressions (FR-11.5–11.7, FR-14.1)."""
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -186,6 +187,8 @@ def _open():
     for col in ("source_id", "owner_uid"):
         if col not in hcols:
             c.execute(f"ALTER TABLE schedules ADD COLUMN {col} TEXT DEFAULT ''")
+    if "basis_note" not in {r[1] for r in c.execute("PRAGMA table_info(data_register)")}:
+        c.execute("ALTER TABLE data_register ADD COLUMN basis_note TEXT DEFAULT ''")  # own words about the legal basis
     # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
     for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
         if "org_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({t})")}:
@@ -1312,7 +1315,7 @@ def reviews(scan_id, org="default"):
 
 
 # ---------------------------------------------------------------- data register (specs/08-criteria.md §4)
-REGISTER_FIELDS = ("category", "purpose", "basis", "retention", "shared_with", "collected_at")
+REGISTER_FIELDS = ("category", "purpose", "basis", "basis_note", "retention", "shared_with", "collected_at")
 
 
 def register_rows(org_id="default"):
@@ -1325,17 +1328,39 @@ class NotYours(LookupError):
     """The entry does not exist in this organisation."""
 
 
-def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
+class Changed(RuntimeError):
+    """Somebody saved something else since this person opened the page. Nothing was saved."""
+
+
+def version(value) -> str:
+    """A short mark of stored content. A form sends it back, so that nobody saves over a change they have not seen."""
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def entry_version(row: dict) -> str:
+    """version() of a register entry."""
+    return version({k: row.get(k) or "" for k in REGISTER_FIELDS})
+
+
+def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None, seen: str | None = None) -> str:
     """Create or update a data-register row and return its ID. The earlier version is kept (register_history).
 
-    rid: an existing row of this organisation; NotYours otherwise, so nobody can take over another one's row."""
+    rid: an existing row of this organisation; NotYours otherwise, so nobody can take over another one's row.
+    seen: entry_version() of what the person had on the page; Changed when the entry is no longer that."""
     with together() as conn:
+        if rid and seen is not None and entry_version(_register_row(conn, rid, org_id)) != seen:
+            raise Changed(rid)
         return register_put(conn, rec, actor, org_id, rid)
 
 
 def register_put(conn, rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
     """register_save() inside together()."""
     new = {k: str(rec.get(k) or "").strip()[:300] for k in REGISTER_FIELDS}
+    if new["basis"]:
+        new["basis_note"] = (
+            ""  # a basis of the Act was chosen: the explanation is no longer needed (the history keeps it)
+        )
     old = _register_row(conn, rid, org_id) if rid else None
     if rid and old and all(old[k] == new[k] for k in REGISTER_FIELDS):
         return rid
@@ -1471,7 +1496,9 @@ def policy_get(org_id="default") -> dict:
             out[r["section"]] = json.loads(r["value"])
         except ValueError:
             continue
-    out["_meta"] = {r["section"]: {"by": r["updated_by"], "at": r["updated_at"]} for r in rows}
+    out["_meta"] = {
+        r["section"]: {"by": r["updated_by"], "at": r["updated_at"], "v": version(r["value"])} for r in rows
+    }
     return out
 
 
@@ -1479,6 +1506,29 @@ def policy_save(section: str, value, actor: str, org_id="default"):
     """Save one section; the previous value is kept in the history and the change is audited (no personal values)."""
     with together() as conn:
         return policy_put(conn, section, value, actor, org_id)
+
+
+def policy_save_all(sections: dict, actor: str, org_id="default", seen: dict | None = None):
+    """Save the sections of one step together. seen: {section: version() of what the person had on the page, "" for none};
+    Changed when one of them is something else by now, and then nothing is saved."""
+    with together() as conn:
+        for section, mark in (seen or {}).items():
+            row = conn.execute(
+                "SELECT value FROM policy_profile WHERE org_id=? AND section=?", (org_id, section)
+            ).fetchone()
+            if (version(row["value"]) if row else "") != mark:
+                raise Changed(section)
+        for section, value in sections.items():
+            policy_put(conn, section, value, actor, org_id)
+
+
+def policy_versions(section: str, org_id="default") -> list[dict]:
+    """Every version of one section, newest first: {value, by, at}."""
+    sql = (
+        "SELECT value, updated_by, updated_at FROM {} WHERE org_id=? AND section=? ORDER BY updated_at DESC, rowid DESC"
+    )
+    rows = [r for t in ("policy_profile", "policy_history") for r in _all(sql.format(t), (org_id, section))]
+    return [{"value": json.loads(r["value"]), "by": r["updated_by"], "at": r["updated_at"]} for r in rows]
 
 
 def policy_put(conn, section: str, value, actor: str, org_id="default") -> bool:

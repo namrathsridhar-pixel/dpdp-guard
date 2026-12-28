@@ -93,7 +93,7 @@ def questions(profile: dict) -> tuple[list[dict], int]:
             if section == "vendor_terms" and (profile.get("processors") is not None) == (q["id"] == "uses_vendors"):
                 continue
             n += 1
-            if data.get(q["id"]) not in policy.YN:
+            if data.get(q["id"]) not in policy.YN and not policy.explained(q, data):  # own words: "Explained by you"
                 open_.append({**q, "section": section, "step": step["title"], "key": f"{section}.{q['id']}"})
     return open_, n
 
@@ -122,4 +122,5 @@ def answered(profile: dict, key: str, value: str) -> tuple[str, dict] | None:
     if not q or value not in policy.YN:
         return None
     data = profile.get(q["section"])
-    return q["section"], {**(data if isinstance(data, dict) else {}), q["id"]: value}
+    said = {k: v for k, v in (data if isinstance(data, dict) else {}).items() if k != policy.own_field(q)}
+    return q["section"], {**said, q["id"]: value}

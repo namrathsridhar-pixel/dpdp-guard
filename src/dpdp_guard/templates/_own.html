@@ -1,0 +1,49 @@
+{# Own words beside fixed answers (ownwords.py): the text of "Other, please explain", and "Add a note or proof". The text
+   field shows when "Other" is chosen; a browser that cannot do that by itself (CSS :has) always shows it. No script needed.
+   field: the name in the form; at: the answer it belongs to, "contract.0" in a list; err: what to correct. #}
+{% macro css() %}
+.own{margin-top:8px;max-width:620px}.own textarea,.own .input,.pf textarea,.pf .input{width:100%;max-width:none}.own textarea,.pf textarea{height:auto;min-height:66px;padding-top:9px;padding-bottom:9px;line-height:1.45;resize:vertical}.fld>.own>.own-f{flex-direction:column;gap:2px}
+.own-f{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-top:4px}.own-n{white-space:nowrap}.own-n.over{color:var(--fail);font-weight:600}
+.own-e{color:var(--fail);font-size:13px;font-weight:600;margin-top:4px}.own-m{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px;margin-top:8px;padding:8px 10px;border:1px solid var(--brand-100);background:var(--brand-50);border-radius:8px}
+.own-more{margin-top:6px}.own .own-i+.own-i{margin-top:6px}
+.pf{margin-top:10px;max-width:620px}.pf summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand-600);width:fit-content}.pf label{display:block;font-size:12.5px;font-weight:600;margin:8px 0 3px;float:none}
+.said{font-weight:500}.said q{font-style:normal}
+@supports selector(:has(a)){.own{display:none}.q:has(input[value="other"]:checked)>.own,.fld:has(option[value="other"]:checked)>.own{display:block}}
+{% endmacro %}
+
+{% macro box(field, id, name, text, hint, say, choices, labels, at, err, ro) %}
+<div class="own"><label class="sr" for="{{ id }}">{{ OWN.LABEL }}: {{ name }}</label>
+<textarea class="input" id="{{ id }}" name="{{ field }}" rows="2" data-max="{{ OWN.MAX }}" placeholder="{{ hint }}" aria-describedby="{{ id }}-h"{% if err %} aria-invalid="true"{% endif %}{{ ' disabled' if ro }}>{{ text or '' }}</textarea>
+{% if err %}<div class="own-e">{{ err }}</div>{% endif %}
+{% set m = meant(text, choices, labels) %}{% if m and not ro %}<div class="own-m"><span>Did you mean <b>{{ (labels or {}).get(m, m) }}</b>?</span><button class="btn btn-sm" name="take" value="{{ at }}{{ ':' if at }}{{ m }}">Choose {{ (labels or {}).get(m, m) }}</button></div>{% endif %}
+<div class="own-f"><span id="{{ id }}-h">{{ say }}</span><span class="own-n" data-n>At most {{ OWN.MAX }} characters</span></div></div>
+{% endmacro %}
+
+{% macro entries(field, id, name, texts, hint, err, ro) %}
+<div class="own"><div data-own-list>{% for t in (texts or []) + ([''] if not ro and (texts or [])|length < OWN.MANY else []) %}<input class="input own-i" name="{{ field }}" aria-label="{{ OWN.LABEL }}: {{ name }}, entry {{ loop.index }}" data-max="{{ OWN.MAX }}" placeholder="{{ hint }}" value="{{ t }}"{{ ' disabled' if ro }}>{% endfor %}</div>
+{% if err %}<div class="own-e">{{ err }}</div>{% endif %}
+{% if not ro %}<button type="button" class="btn-link own-more" data-own-add hidden>Add another entry</button>{% endif %}
+<div class="own-f"><span>Your own words describe your organisation. They change no result.</span></div></div>
+{% endmacro %}
+
+{% macro note(field, id, name, note, link, note_err, link_err, ro) %}
+{% if not ro or note or link %}<details class="pf"{% if note or link or note_err or link_err %} open{% endif %}><summary>Add a note or proof<span class="sr">: {{ name }}</span></summary>
+<label for="{{ id }}-n">Note</label><textarea class="input" id="{{ id }}-n" name="{{ field }}_note" rows="2" data-max="{{ OWN.MAX }}"{% if note_err %} aria-invalid="true"{% endif %}{{ ' disabled' if ro }}>{{ note or '' }}</textarea>{% if note_err %}<div class="own-e">{{ note_err }}</div>{% endif %}
+<label for="{{ id }}-l">Link to a proof</label><input class="input" id="{{ id }}-l" name="{{ field }}_link" inputmode="url" data-max="{{ OWN.MAX }}" placeholder="https://…" value="{{ link or '' }}"{% if link_err %} aria-invalid="true"{% endif %}{{ ' disabled' if ro }}>{% if link_err %}<div class="own-e">{{ link_err }}</div>{% endif %}
+<div class="own-f"><span>A note changes no result. {% if link and not link_err and OWN.opens(link) %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer">Open the proof</a>{% endif %}</span></div></details>{% endif %}
+{% endmacro %}
+
+{# how long a text is, and one more field for an own entry #}
+{% macro js() %}<script>
+(() => {
+  const count = el => { const n = el.value.trim().length, max = +el.dataset.max, box = el.closest('.own, .pf, .fld, .q') || el.parentElement;
+    let c = el.classList.contains('own-i') ? null : box.querySelector(':scope > .own-f [data-n]');
+    if (!c) { c = el.nextElementSibling?.matches('[data-n]') ? el.nextElementSibling : null; if (!c) { if (n <= max) return; c = document.createElement('div'); c.className = 'own-n xs'; c.dataset.n = ''; el.after(c); } }
+    c.textContent = n + ' of ' + max + ' characters'; c.classList.toggle('over', n > max); };
+  document.addEventListener('input', e => { if (e.target.dataset?.max) count(e.target); });
+  document.querySelectorAll('.own textarea[data-max]').forEach(el => { if (el.value) count(el); });
+  for (const b of document.querySelectorAll('[data-own-add]')) { b.hidden = false;
+    b.onclick = () => { const l = b.closest('.own').querySelector('[data-own-list]'), all = l.querySelectorAll('.own-i'); if (all.length >= {{ OWN.MANY }}) { b.hidden = true; return; }
+      const n = all[0].cloneNode(); n.value = ''; n.setAttribute('aria-label', n.getAttribute('aria-label').replace(/\d+$/, all.length + 1)); l.append(n); n.focus(); if (all.length + 1 >= {{ OWN.MANY }}) b.hidden = true; }; }
+})();
+</script>{% endmacro %}

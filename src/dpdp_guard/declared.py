@@ -27,6 +27,19 @@ def is_nothing(text) -> bool:
     return not t or bool(_NOTHING.fullmatch(t))
 
 
+_SAME = re.compile(
+    r"(?:the )?same(?: (?:as (?:above|before)|here|thing))?|ditto|as (?:above|before)|other|ok(?:ay)?|n\.?a\.?", re.I
+)
+
+
+def says_nothing(text) -> bool:
+    """is_nothing() for a text that has to explain something: "same", "as above" and "test test" explain nothing either.
+    Answers that are stored already are still read with is_nothing(), so none of them changes its result."""
+    t = str(text or "").strip().rstrip(".!")
+    empty = lambda x: is_nothing(x) or bool(_SAME.fullmatch(x))
+    return empty(t) or all(empty(w.strip(".,;:!")) for w in t.split())
+
+
 def period_days(text) -> int | None:
     """'3 years after the account closes' -> 1095. A period is one number and one unit. None for anything else, such as
     "as long as needed", "1 year or 8 years" and "30 days after 3 years": nobody can say what those mean in days."""
