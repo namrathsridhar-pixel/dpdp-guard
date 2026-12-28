@@ -13,7 +13,7 @@
 <div class="ready-n"><b>{{ R.met }} of 10</b><span>areas met{% if R.answered %}, {{ R.answered }} answered{% endif %}</span></div></div>
 <div class="ready-list">{% for a in R.areas %}{% set st = a.status %}{% set k = {'Met':'ok','Not met':'bad','Needs review':'warn','Partly checked':'warn','Not checked':'na','Answered, keep your documents ready':'said'}.get(st, 'none') %}
 <div class="ready-row s-{{ k }}"><div class="rr-l"><b>{{ a.label }}</b><span class="rr-st">{{ {'Needs review': 'Not proven yet', 'Partly checked': 'Not proven yet', 'Not checked': 'Not proven yet'}.get(st, st) or 'Not tested yet' }}</span></div>
-<div class="rr-r small">{% for x in a.by_source %}<span class="rr-src">{{ x.source }}: <b>{{ {'Met': 'No problem found', 'Not met': 'Problem found', 'Needs review': 'Needs your decision', 'Partly checked': 'Not everything could be checked', 'Not checked': 'Could not check'}.get(x.status, x.status) if x.source != 'Your answers' else {'Not met': 'Show a gap', 'Needs review': 'Not complete'}.get(x.status, x.status) }}</b></span>{% else %}<span class="muted">No source tests this yet. Add a website, code or database source, or complete your documents. <a href="/controls">How each area is checked</a></span>{% endfor %}</div></div>{% endfor %}</div>
+<div class="rr-r small">{% for x in a.by_source %}<span class="rr-src">{{ x.source }}: <b>{{ {'Met': 'No problem found', 'Not met': 'Problem found', 'Needs review': 'Needs your decision', 'Partly checked': 'Not everything could be checked', 'Not checked': 'Could not check'}.get(x.status, x.status) if x.source != 'Your answers' else {'Not met': 'Show a gap', 'Needs review': 'Not complete'}.get(x.status, x.status) }}</b></span>{% else %}<span class="muted">No source tests this yet. Add a website, code or database source, or complete your documents. <a href="/controls">How each area is checked</a></span>{% endfor %}{% if a.explained %}<div class="rr-own"><a href="{{ a.explained_at }}">{{ a.explained }} answer{{ 's' if a.explained != 1 }} explained by you: needs review</a></div>{% endif %}</div></div>{% endfor %}</div>
 </div>
 {% if R.top %}<div class="card section"><h2>Most serious open issues</h2>
 <ol class="rr-top">{% for t in R.top %}<li><a href="/scan/{{ t.scan_id }}#f-{{ t.rule_id }}"><b>{{ t.title }}</b></a> <span class="sev sev-{{ t.severity }}">{{ t.severity|lower }}</span><div class="xs muted">{{ t.source }}</div></li>{% endfor %}</ol></div>{% endif %}
@@ -25,7 +25,7 @@
 .ready-list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
 .ready-row{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;align-items:center}
 .rr-l{display:flex;flex-direction:column}.rr-l b{font-size:13.5px}.rr-st{font-size:12px;color:var(--muted)}
-.rr-src{display:inline-block;margin:2px 12px 2px 0}
+.rr-own{margin-top:4px;font-weight:600}.rr-src{display:inline-block;margin:2px 12px 2px 0}
 .ready-row.s-ok{background:var(--pass-bg);border-color:var(--pass-line)}.ready-row.s-ok .rr-st{color:var(--pass)}
 .ready-row.s-bad{background:var(--fail-bg);border-color:var(--fail-line)}.ready-row.s-bad .rr-st{color:var(--fail)}
 .ready-row.s-warn{background:var(--warn-bg);border-color:var(--warn-line)}.ready-row.s-warn .rr-st{color:var(--warn)}

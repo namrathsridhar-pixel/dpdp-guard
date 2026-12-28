@@ -126,17 +126,17 @@ def link_fault(link) -> str:
         return ""
     if len(t) > LOOKED_AT:
         return TOO_LONG
+    if kind := personal(unquote(t)):  # first, whatever else is wrong: a value like this is never sent back to the page
+        return refused(kind)
     try:
         at = urlsplit(t)
         host, key = at.hostname, at.username or at.password
     except ValueError:
         return LINK
-    if at.scheme.lower() not in ("http", "https") or not host or re.search(r"[\s\x00-\x1f\x7f<>\"\\]", t):
-        return LINK
     if key is not None or any(_KEYS.fullmatch(k) for k, _ in parse_qsl(at.query, keep_blank_values=True)):
         return LINK_KEY
-    if kind := personal(unquote(t)):
-        return refused(kind)
+    if at.scheme.lower() not in ("http", "https") or not host or re.search(r"[\s\x00-\x1f\x7f<>\"\\]", t):
+        return LINK
     return TOO_LONG if len(t) > MAX else ""
 
 

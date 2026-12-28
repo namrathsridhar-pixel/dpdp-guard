@@ -443,7 +443,7 @@ def faults(rec: dict) -> dict[str, tuple[str, str]]:
         else:
             wrong = ownwords.text_fault(text, size, strict=False)
         if wrong:
-            out[field] = (FIELD_WORDS[field], wrong)
+            out[field] = (FIELD_WORDS["basis" if field == "basis_note" else field], wrong)  # one choice on the page
     return out
 
 

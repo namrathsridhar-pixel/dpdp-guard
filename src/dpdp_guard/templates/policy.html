@@ -180,7 +180,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 
 {% macro vendor(p, i=none) %}<div class="vrow"{% if i is not none %} id="q-v{{ i }}"{% endif %}>
 <div class="vrow-h"><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="small">{{ p.name or 'New vendor' }}</b>{% if p.contract %}<span class="chip {{ {'Signed':'ok','No contract':'bad'}.get(p.contract, 'warn') }}">{{ p.contract }}{% if p.expires %} · ends {{ p.expires|dmy }}{% endif %}</span>{% elif row_explained(p, 'contract') %}<span class="chip warn said-chip">{{ OWN.SAID }}</span>{% endif %}</span>
-{% if not ro %}<button type="button" class="btn-link danger" data-remove>Remove</button>{% endif %}</div>
+{% if not ro %}<button type="button" class="btn-link danger nowrap" data-remove>Remove</button>{% endif %}</div>
 <div class="f-grid">
 <div class="fld"><label>Name<span class="req">*</span></label><input class="input" name="name" data-max="120" value="{{ p.name or '' }}" required{{ ' disabled' if ro }}>{{ err('name', i) }}</div>
 <div class="fld"><label>What they do</label><input class="input" name="service" data-max="160" value="{{ p.service or '' }}" placeholder="e.g. Email delivery"{{ ' disabled' if ro }}>{{ err('service', i) }}</div>
@@ -196,7 +196,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 
 {% macro purpose(p, i=none) %}<div class="vrow"{% if i is not none %} id="q-p{{ i }}"{% endif %}>
 <div class="vrow-h"><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="small">{{ p.purpose or 'New purpose' }}</b>{% if p.purpose %}{% if p.notice_version %}<span class="chip ok">Notice {{ p.notice_version }}</span>{% else %}<span class="chip bad">No notice version</span>{% endif %}{% endif %}</span>
-{% if not ro %}<button type="button" class="btn-link danger" data-remove>Remove</button>{% endif %}</div>
+{% if not ro %}<button type="button" class="btn-link danger nowrap" data-remove>Remove</button>{% endif %}</div>
 <div class="f-grid">
 <div class="fld"><label>Purpose<span class="req">*</span></label><input class="input" name="purpose" data-max="160" value="{{ p.purpose or '' }}" required{{ ' disabled' if ro }}>{{ err('purpose', i) }}</div>
 <div class="fld"><label>Notice version it was collected under</label><input class="input" name="notice_version" data-max="40" value="{{ p.notice_version or '' }}" placeholder="e.g. v3 (Nov 2026)"{{ ' disabled' if ro }}>{{ err('notice_version', i) }}<div class="help">Required for every purpose. s.5, Rule 3.</div></div>

@@ -21,6 +21,7 @@ def rollup(entries, today: date | None = None) -> dict:
     status, areas = {}, {}
     found: dict[str, list[str]] = {}
     said: dict[str, list[dict]] = {}
+    own: dict[str, dict] = {}
     risks, scores = [], []
     listed: set[str] = set()
     for e in entries:
@@ -34,6 +35,10 @@ def rollup(entries, today: date | None = None) -> dict:
                 found.setdefault(c["key"], []).append(tested)
                 areas.setdefault(c["key"], []).append({"source": e["source"]["name"], "status": tested, "score": None})
             said.setdefault(c["key"], [x for x in scored if criteria.is_answer(x)])
+            # every scan sees the same questionnaire and the same register, so the answers are counted once
+            own.setdefault(c["key"], {}).update(
+                {x["rule_id"]: x["explained"] for x in c["checks"] if x.get("explained")}
+            )
         for i in P.get("fixes") or []:
             if i["rule_id"].startswith("POL-") and i["rule_id"] in listed:
                 continue  # one answer is one issue, however many systems were scanned
@@ -71,7 +76,16 @@ def rollup(entries, today: date | None = None) -> dict:
         "not_met": sum(status[k] == "Not met" for k in assessed),
         "review": sum(status[k] in ("Needs review", "Partly checked") for k in assessed),
         "areas": [
-            {"key": k, "label": labels[k], "status": status.get(k), "by_source": areas.get(k, [])}
+            {
+                "key": k,
+                "label": labels[k],
+                "status": status.get(k),
+                "by_source": areas.get(k, []),
+                "explained": sum(own.get(k, {}).values()),  # answers in the person's own words: they stay open
+                "explained_at": "/policy?step=review#explained"
+                if any(r.startswith("POL-") for r in own.get(k, {}))
+                else "/register#todo",
+            }
             for k, *_ in criteria.CRITERIA
         ],
         "risks": risks,

@@ -3697,6 +3697,7 @@ def _register_page(
     typed: dict | None = None,
     plan=None,
     entry: dict | None = None,
+    message: str = "",
     status_code: int = 200,
 ):
     """draft and own_problems: the "Teach the scanner a new type" form again, with what to correct. Examples are not repeated.
@@ -3737,7 +3738,10 @@ def _register_page(
         r["label"] = labels.get(r["category"], r["category"])
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
         r["explained"] = register.basis_explained(r)
-        r["complete"] = not any(is_nothing(r.get(k)) for k in ("purpose", "basis", "retention"))
+        must = (("purpose", "purpose"), ("basis", "legal basis"), ("retention", "how long you keep it"))
+        gone = [name for k, name in must if is_nothing(r.get(k))]
+        r["complete"] = not gone
+        r["missing"] = [name for name in gone if not (r["explained"] and name == "legal basis")]
         r["seen"] = storage.entry_version(r)
         r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
@@ -3769,6 +3773,7 @@ def _register_page(
         plan=plan,
         typed={**typed, "id": there["id"], "label": there["label"], "now": there} if there else None,
         entry=entry,
+        message=message,
         OWN=ownwords,
         meant=ownwords.meant,
         ask=register.ASK,
@@ -3911,7 +3916,9 @@ async def register_import(request: Request):
         rows, problems = register.parse_rows(register.read_table(f.filename, data), own)
     except Exception:
         raise HTTPException(400, "The file could not be read. Save it as CSV (UTF-8) or .xlsx and try again") from None
-    plan = register.import_plan(rows, storage.register_rows(org), own)
+    now = storage.register_rows(org)
+    marks = {r["category"]: storage.entry_version(r) for r in now}
+    plan = [{**r, "seen": marks.get(r["category"], "")} for r in register.import_plan(rows, now, own)]
     return _register_page(request, plan={"rows": plan, "problems": problems, "file": f.filename[:80]})
 
 
@@ -3924,10 +3931,11 @@ def register_import_save(request: Request, rows: str = Form(...), file: str = Fo
     org, who = u.get("org_id", "default"), u.get("name", "user")
     known = {k for k, _, _ in register.options(storage.custom_types(org))}
     try:
+        found = json.loads(rows)
         given = [
-            (str(r["category"]), {k: str(r["given"][k]) for k in register.FIELD_SIZE if k in r["given"]})
-            for r in json.loads(rows)
+            (str(r["category"]), {k: str(r["given"][k]) for k in register.FIELD_SIZE if k in r["given"]}) for r in found
         ]
+        seen = {str(r["category"]): str(r["seen"]) for r in found if "seen" in r}
     except (ValueError, KeyError, TypeError):
         raise HTTPException(400, "The import could not be read. Choose the file again") from None
     fits = lambda v: (
@@ -3938,10 +3946,12 @@ def register_import_save(request: Request, rows: str = Form(...), file: str = Fo
     for _, v in given:  # the page that sends this read the file before; a text sent by hand is checked again
         if register.faults({**v, "basis": v.get("basis") or (ownwords.OTHER if v.get("basis_note") else "")}):
             raise HTTPException(400, "The import holds a text that cannot be saved. Choose the file again")
-    have = {r["category"]: r for r in storage.register_rows(org)}
-    for category, values in given[: register.MAX_ROWS]:
-        old = have.get(category)
-        storage.register_save({**(old or {}), **values, "category": category}, who, org, old and old["id"])
+    try:
+        storage.register_import(given[: register.MAX_ROWS], who, org, seen)
+    except storage.Changed:
+        return _register_page(
+            request, message=f"Nothing was saved. {CHANGED} Then choose the file again.", status_code=409
+        )
     storage.audit(who, "register.import", file[:80], f"{len(given)} types")
     return RedirectResponse(f"/register?imported={len(given)}", status_code=303)
 
@@ -4204,7 +4214,8 @@ async def policy_save(request: Request, section: str):
     form = await request.form()
     org, who = u.get("org_id", "default"), u.get("name", "user")
     parts = [section]
-    if section == "processors" and any(k in form for k in ("uses_vendors", "contract_safeguards", "transfers_checked")):
+    terms = [q["id"] for q in policy.questions("vendor_terms")]  # asked on the same page as the vendors
+    if section == "processors" and any(k in form for k in ("seen_vendor_terms", *terms)):
         parts.append("vendor_terms")
     form = policy.taken(form)  # the button "Choose Signed" beside a text that says just that
     now = policy.upgraded(storage.policy_get(org))

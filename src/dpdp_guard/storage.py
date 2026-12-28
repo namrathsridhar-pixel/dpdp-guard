@@ -1324,6 +1324,25 @@ def register_rows(org_id="default"):
     return [dict(r) for r in rows]
 
 
+def register_import(given: list[tuple[str, dict]], actor: str, org_id="default", seen: dict | None = None) -> int:
+    """Save what a file says about several types, all or nothing: (category, {field: text}) changes only the given fields.
+
+    seen: {category: entry_version() the person saw in the comparison, "" for a new type}; Changed when it differs now."""
+    with together() as conn:
+        rows = conn.execute("SELECT * FROM data_register WHERE org_id=?", (org_id,)).fetchall()
+        have = {r["category"]: dict(r) for r in rows}
+        for category, _ in given:
+            now = have.get(category)
+            if category in (seen or {}) and (entry_version(now) if now else "") != (seen or {})[category]:
+                raise Changed(category)
+        for category, values in given:
+            old = have.get(category)
+            register_put(
+                conn, {**(old or {}), **values, "category": category}, actor, org_id, old["id"] if old else None
+            )
+    return len(given)
+
+
 class NotYours(LookupError):
     """The entry does not exist in this organisation."""
 
