@@ -450,7 +450,7 @@ def explain(P: dict) -> dict:
             ),
         }
         # Fewer than half the checks decided (owner rule, 20 Dec 2026): the headline is the range, never one big
-        # number or letter. "A 99" on 2 of 15 checks (python.org) read as a verdict it was not.
+        # number or letter. "A 99" on 2 of 15 checks (a real public website) read as a verdict it was not.
         if 2 * (P.get("conclusive") or 0) < (P.get("known") or 0):
             out["range_only"] = True
             out["headline"] = f"{low}–{high}" if low != high else f"{low}"

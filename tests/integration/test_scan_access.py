@@ -79,7 +79,7 @@ def test_only_source_managers_scan_as_the_organisation(env, people, monkeypatch)
 
 def test_a_public_check_is_seen_only_by_who_ran_it(env, people):
     _, _, storage = env
-    scan(storage, "p1", "https://tarento.example/", people["contributor"], "public")
+    scan(storage, "p1", "https://college.example/", people["contributor"], "public")
     for role, u in people.items():
         c = as_user(env, u["id"])
         visible = role in ("contributor", "admin")

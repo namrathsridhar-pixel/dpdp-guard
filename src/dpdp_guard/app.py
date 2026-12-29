@@ -1751,7 +1751,7 @@ def org_checks(row, report):
 def own_source(row) -> bool:
     """Register and policy checks compare a scan with this organisation's own records, so they run only on an
     organisation scan of one of its saved sources. A New scan of any other repository or website is a public check:
-    found on the laptop, frappe/hrms said "Not compliant" because of the Academy's register."""
+    found on the laptop, Service B said "Not compliant" because of the Academy's register."""
     if not row or (row.get("scan_type") or "org") != "org" or not row.get("source_id"):
         return False
     return storage.get_source(row["source_id"], row.get("org_id", "default")) is not None

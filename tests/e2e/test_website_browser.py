@@ -164,7 +164,7 @@ def test_page_limit_counts_start_page_and_reports_omitted(local, tmp_path):
 
 
 def test_file_downloads_are_not_failed_page_attempts(local, tmp_path):
-    """Found on the owner's laptop (python.org): links to .chm help files were opened as pages, each download
+    """Found on the owner's laptop (a public website): links to .chm help files were opened as pages, each download
     aborted the navigation and counted as a network failure, so the scan ended partial with no score."""
     links = "".join(f'<a href="/ftp/help{i}.chm">Help {i}</a> ' for i in range(6)) + '<a href="/export.dat">Export</a>'
     (tmp_path / "index.html").write_text(f"<!doctype html><html lang=en><title>Home</title><body>{links}</body></html>")

@@ -64,7 +64,7 @@ To link the full Academy PostgreSQL database, start it first, then open the sour
 choose Settings and enter the `academy_reader` password (it is sealed and never shown again):
 
 ```bash
-& "C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe" -D "C:\Users\Namrath HS\pgsql\data" -o "-p 55432" start
+& "$env:USERPROFILE\pgsql\bin\pg_ctl.exe" -D "$env:USERPROFILE\pgsql\data" -o "-p 55432" start
 ```
 
 **What the seed creates**

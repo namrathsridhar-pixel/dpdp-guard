@@ -56,6 +56,7 @@ so the dates below are the dates the work landed, not release dates.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 ### Changed
+- The documents no longer name the websites and repositories of our real-world scans. The results and lessons stay.
 - **"Policy profile" is now called "DPDP questionnaire"**, in the menu, on the pages, in the exports and the guides. The address
   `/policy` stays.
 - A vendor is called "vendor" everywhere, not "processor" or "service" in one place and "vendor" in the next.

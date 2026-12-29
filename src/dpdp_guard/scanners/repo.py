@@ -105,7 +105,7 @@ INTERP = re.compile(r"\$?\{([^{}]*)\}")
 
 # Test and sample data (owner rule, 20 Dec 2026): matches here are never Confirmed or Failed. They are listed as Needs
 # review in their own group and never count in the score: values in tests, mocks, fixtures, examples and docs are
-# almost always invented (razorpay-python: 38 "Confirmed" identifiers, all in tests/ and tests/mocks/).
+# almost always invented (Library A: 38 "Confirmed" identifiers, all in tests/ and tests/mocks/).
 SAMPLE_DIRS = {
     "test",
     "tests",

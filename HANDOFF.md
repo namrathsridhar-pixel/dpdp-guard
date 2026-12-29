@@ -157,8 +157,7 @@ detection rules and the rule pack are unchanged.
 ## Handover: 2026-12-20, owner's Windows laptop
 
 Branch `feat/product-v2`, pushed, then merged into `main` with a normal merge (owner approval, 20 Dec 2026; no PR).
-This session ran **on the owner's laptop**
-(`C:\Users\Namrath HS\Desktop\DPDP\dpdp-guard\dpdp-guard`), in a real headed Chromium. Phase 4 results are in
+This session ran **on the owner's laptop**, in a real headed Chromium. Phase 4 results are in
 `docs/dev/verification.md` §2; the real-world scans are in `docs/dev/real-world-validation.md`.
 
 ### Done this session
@@ -177,13 +176,13 @@ This session ran **on the owner's laptop**
 | Board PDF heading no longer repeats "Not compliant: Not compliant in …" | `_board.html` |
 | Benchmark: 12 cases from public-repository patterns (split `realworld`); the old scanner got 5 false Failed and 1 false pass on them, the new one 0 | `bench/corpus.py` `realworld()`, `accuracy.json` (blind kept) |
 | Share with viewers (owner decision): Compliance manager and Admin share a finished organisation report, off by default, audited; Viewers see only shared reports, read-only; the demo seed shares the latest repository, database and after-fix website reports | `auth.is_shared`/`can_view_scan`, `POST /scan/{id}/share`, `storage.set_shared`, `report.html`, `index.html`, `products.html`, `demo.py` |
-| Public check (owner decision): register and policy checks only on an organisation scan of one of the organisation's own saved sources; any other scan is DPDP rules only and says so in the header. frappe/hrms now reads "Needs decision: no failures found" | `app.own_source`, `app._reviewed`, `points.compute` (`meta.public_check`) |
+| Public check (owner decision): register and policy checks only on an organisation scan of one of the organisation's own saved sources; any other scan is DPDP rules only and says so in the header. Service B now reads "Needs decision: no failures found" | `app.own_source`, `app._reviewed`, `points.compute` (`meta.public_check`) |
 | "Not compliant" always comes from at least one visible failed check (test over own and public websites, clean and failing, and the sample repository) | `tests/integration/test_sharing.py` |
 | Score and verdict never contradict each other: on the organisation's own sources the REG and POL checks count in the Compliance score with their severity weights (also in the stored score); any failed check keeps the grade below A ("Shown as B: N checks failed"). Public checks unchanged | `points.compute`, `points.assess_controls`, `points.explain`, `app.org_checks`, `specs/08-criteria.md`, `tests/integration/test_score_match.py` |
 | A typed New scan address of a saved source (same repository URL, or same website host; longest path wins, a tie matches none) is linked to that source and runs as an organisation scan, if the person may run that source. "Matched to saved source: <name>" on the progress page and the report; audited | `app.match_source`, `start`, `progress.html`, `report.html`, `tests/integration/test_score_match.py` |
 
 ### Verified
-- Laptop, real Chromium: Phase 4 steps (see `docs/dev/verification.md` §2), rescans of razorpay-python, frappe/hrms and
+- Laptop, real Chromium: Phase 4 steps (see `docs/dev/verification.md` §2), rescans of Library A, Service B and
   six websites; every Failed result reviewed by hand (`docs/dev/real-world-validation.md`).
 - Tests on Windows: see `docs/dev/verification.md` §4. Three tests were Windows-unsafe and were fixed: a file read
   without `encoding="utf-8"`, a symlink test that now skips when the account cannot create symlinks, and a POSIX
@@ -193,7 +192,7 @@ This session ran **on the owner's laptop**
 
 ### Not done / next (priority order)
 1. **Run history labels** every run of a source "First run"; and the seed's Windows asyncio tracebacks. Small.
-2. **Bot-challenge pages**: swiggy.com served a 107-character HTTP 202 challenge that counted as a one-page scan.
+2. **Bot-challenge pages**: Website E served a 107-character HTTP 202 challenge that counted as a one-page scan.
    Treat it as a failed page attempt ("blocked by bot protection"). Small.
 3. **Container check** of the "Repository not found" fix (no Docker on the laptop). Small.
 4. Earlier list below (blind set for syntax-tree signals, SQL Server, MongoDB, BigQuery/Snowflake note, 768 px walk).
@@ -255,7 +254,7 @@ None.
 
 ### Laptop verification (Phase 4)
 Passed: none. Failed: none. **Not run: all.** Run in Windows PowerShell, in
-`C:\Users\Namrath HS\Desktop\DPDP\dpdp-guard\dpdp-guard`, one block at a time. Type passwords only into the app.
+the project folder, one block at a time. Type passwords only into the app.
 
 ```bash
 git fetch origin
@@ -276,7 +275,7 @@ python -m playwright install chromium
 $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; dpdp-guard demo seed --reset
 ```
 ```bash
-& "C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe" -D "C:\Users\Namrath HS\pgsql\data" -o "-p 55432" start
+& "$env:USERPROFILE\pgsql\bin\pg_ctl.exe" -D "$env:USERPROFILE\pgsql\data" -o "-p 55432" start
 ```
 ```bash
 $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app
@@ -289,7 +288,7 @@ In the browser at http://127.0.0.1:8000 (screenshot each):
    (Standard), then New scan in In-depth.
 5. In a second PowerShell window (it asks for the password; do not put it in the command):
 ```bash
-& "C:\Users\Namrath HS\pgsql\bin\psql.exe" -h 127.0.0.1 -p 55432 -U postgres -d academy -f remediation.sql
+& "$env:USERPROFILE\pgsql\bin\psql.exe" -h 127.0.0.1 -p 55432 -U postgres -d academy -f remediation.sql
 ```
    then Run again and read "What changed since the last scan" and the trend.
 6. Data register: Declare an item, import the template CSV, use Declare on a REG-001 finding.
@@ -375,7 +374,7 @@ $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="
 $env:DPDP_LOCAL_LOGIN="1"; $env:DPDP_DEMO_SITE="1"; $env:DPDP_DB_ALLOWED_HOSTS="127.0.0.1"; python -m uvicorn dpdp_guard.app:app
 ```
 ```bash
-& "C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe" -D "C:\Users\Namrath HS\pgsql\data" -o "-p 55432" start
+& "$env:USERPROFILE\pgsql\bin\pg_ctl.exe" -D "$env:USERPROFILE\pgsql\data" -o "-p 55432" start
 ```
 Then in the browser (http://127.0.0.1:8000): (1) home, Products, Policy profile and source history; (2) scan both demo websites and one public website; (3) scan the demo repository and one public GitHub repository, open a file:line link; (4) on "Academy database (PostgreSQL)" add the `academy_reader` password, Test connection, scan Standard then In-depth, run `remediation.sql` in psql, rescan, read "What changed" and the trend; (5) declare data, import the register template CSV, use Declare on a finding; (6) download and open the PDF, CSV and evidence pack; (7) restart with `$env:DPDP_DEMO_ROLES="1"` added and sign in as each role. Report each as pass or fail with a screenshot.
 

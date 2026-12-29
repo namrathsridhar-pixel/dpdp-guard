@@ -2,7 +2,7 @@
 
 Found on the laptop (docs/dev/verification.md step 16, docs/dev/real-world-validation.md):
 - a Viewer saw nothing at all, because no report could be shared with them;
-- a New scan of frappe/hrms said "Not compliant in 3 of 9 areas" only because the Academy's data register and
+- a New scan of Service B said "Not compliant in 3 of 9 areas" only because the Academy's data register and
   policy profile were compared with someone else's code.
 """
 
