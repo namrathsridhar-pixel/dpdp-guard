@@ -30,35 +30,8 @@
 <li><b>Test the connection</b> on the source page, then run a Standard scan.</li></ol>
 <p class="xs muted">Supported: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and MongoDB. SQLite files are scanned from the command line (<code>dpdp-guard scan --db sqlite:///file.db</code>){% if demo_mode %}, and the sample databases can be added here{% endif %}.</p>
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px">
-<div><b class="small">PostgreSQL</b><pre class="code xs">CREATE ROLE dpdp_reader LOGIN PASSWORD 'change-me';
-ALTER ROLE dpdp_reader SET default_transaction_read_only = on;
-ALTER ROLE dpdp_reader SET statement_timeout = '10s';
-GRANT CONNECT ON DATABASE app TO dpdp_reader;
-GRANT USAGE ON SCHEMA public TO dpdp_reader;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO dpdp_reader;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT ON TABLES TO dpdp_reader;</pre></div>
-<div><b class="small">MySQL / MariaDB</b><pre class="code xs">CREATE USER 'dpdp_reader'@'10.%' IDENTIFIED BY 'change-me';
-GRANT SELECT, SHOW VIEW ON app.* TO 'dpdp_reader'@'10.%';
-FLUSH PRIVILEGES;</pre></div>
-<div><b class="small">SQL Server</b><pre class="code xs">CREATE LOGIN dpdp_reader WITH PASSWORD = 'change-me';
-USE app;
-CREATE USER dpdp_reader FOR LOGIN dpdp_reader;
-ALTER ROLE db_datareader ADD MEMBER dpdp_reader;
--- optional: shows how many accounts can read a table
-GRANT VIEW DEFINITION TO dpdp_reader;</pre></div>
-<div><b class="small">Oracle</b><pre class="code xs">CREATE USER dpdp_reader IDENTIFIED BY "change-me";
-GRANT CREATE SESSION TO dpdp_reader;
--- one line for each table to be scanned
-GRANT READ ON app.customers TO dpdp_reader;
--- optional: shows how many accounts can read a table
-GRANT SELECT_CATALOG_ROLE TO dpdp_reader;</pre></div>
-<div><b class="small">MongoDB</b><pre class="code xs">use app
-db.createUser({
-  user: "dpdp_reader", pwd: "change-me",
-  roles: [{ role: "read", db: "app" }]
-})</pre></div>
-</div></details>
+{% for k, text in db_accounts.items() %}<div><b class="small">{{ db_choices[k] }}</b><pre class="code xs">{{ text }}</pre></div>
+{% endfor %}</div></details>
 <dialog id="new-source" aria-labelledby="new-title"><h2 id="new-title">Add source</h2>
 <form method="post" action="/sources" id="srcform" style="margin-top:10px" novalidate>
 <div class="grid" style="grid-template-columns:1fr 2fr;gap:10px">
@@ -69,7 +42,7 @@ db.createUser({
 <div class="actions"><button type="button" class="btn" id="dismiss">Cancel</button>
 <button type="submit" class="btn btn-primary">Save source</button></div></form></dialog>{% endif %}
 {% endblock %}
-{% block scripts %}<script>
+{% block scripts %}{% if can('source.manage') %}{% include "_connect_js.html" %}{% endif %}<script>
 const bulk = document.getElementById('bulk');
 if (bulk) bulk.form.onchange = () => {
   const count = bulk.form.querySelectorAll('input:checked').length;
@@ -83,14 +56,14 @@ if (modal) {
   function sync() {
     modal.querySelectorAll('[data-k]').forEach(group => {
       group.hidden = !group.dataset.k.split(' ').includes(kind.value);
-      group.querySelectorAll('input,select').forEach(input => input.disabled = group.hidden);
+      group.querySelectorAll('input,select,textarea').forEach(input => input.disabled = group.hidden);
     });
     const repo = kind.value === 'repo';
     modal.querySelector('[for="url"]').textContent = repo ? 'GitHub repository' : 'Website URL';
     document.getElementById('url').placeholder = repo ? 'https://github.com/owner/repo' : 'https://example.in';
     if (secret) {
       secret.value = '';
-      modal.querySelector('[for="secret"]').textContent = repo ? 'Access token (optional)' : 'Password';
+      modal.querySelector('[for="secret"]').textContent = 'Access token (optional)';
     }
   }
   kind.onchange = sync;

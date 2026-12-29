@@ -1,3 +1,4 @@
+{% from "_connect.html" import connect with context %}
 {% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') if errors else '' }}</div>{% endmacro %}
 {% macro test_copy(v) %}<label class="small" style="display:flex;gap:8px;grid-column:1/-1;align-items:flex-start"><input type="checkbox" name="non_production"{% if (v.settings or v).get('non_production') %} checked{% endif %}><span><b>This is a test or development copy</b><span class="faint" style="display:block">Readable names, phone numbers and emails then fail: test copies need masked data.</span></span></label>{% endmacro %}
 {% macro source_fields(kind, v, can_secret, db_hosts) %}
@@ -10,19 +11,15 @@
 <label class="small" style="display:flex;gap:8px"><input type="checkbox" name="accept_journey"{% if ws.get('accept_journey') %} checked{% endif %}> Approve the Accept journey (separate session)</label>
 <label class="small" style="display:flex;gap:8px"><input type="checkbox" name="skip_preferences"{% if ws.get('skip_preferences') or ws.get('preferences_journey') == false %} checked{% endif %}> Skip the preferences panel test</label>
 </div>{% endif %}
-{% if kind in ('database', None) %}<div data-k="database" class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
-<div><label for="db_kind">Type</label><select class="input" id="db_kind" name="db_kind">{% for k, l in db_choices.items() %}<option value="{{ k }}"{% if (v.settings or v).get('db_kind') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}{% if demo_mode %}<option value="sqlite"{% if (v.settings or v).get('db_kind') == 'sqlite' %} selected{% endif %}>SQLite (sample database)</option>{% endif %}</select>{{ fe('db_kind') }}</div>
-<div><label for="host">Host</label><input class="input" id="host" name="host" list="hostlist" value="{{ (v.settings or v).get('host', '') }}">{{ fe('host') }}<datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist></div>
-<div><label for="port">Port <span class="faint">(optional)</span></label><input class="input" id="port" name="port" inputmode="numeric" value="{{ (v.settings or v).get('port', '') }}">{{ fe('port') }}</div>
-<div><label for="database">Database name <span class="faint">(Oracle: service name{% if demo_mode %}; SQLite: file name{% endif %})</span></label><input class="input" id="database" name="database" value="{{ (v.settings or v).get('database', '') }}">{{ fe('database') }}</div>
-<div><label for="user">Read-only user</label><input class="input" id="user" name="user" value="{{ (v.settings or v).get('user', '') }}" autocomplete="off">{{ fe('user') }}</div>
-{{ test_copy(v) }}</div>{% endif %}
+{% if kind in ('database', None) %}{% set names = {'box': 'src_fields', 'kind': 'db_kind', 'host': 'host', 'port': 'port', 'db': 'database', 'user': 'user', 'pw': 'secret'} %}
+<div data-k="database">{{ connect(names if kind else dict(names, pw_id='db_secret'), v.settings or v, errors, db_hosts, can_secret, v.id if v.settings else '', v.has_secret) }}
+<div style="margin-top:12px">{{ test_copy(v) }}</div></div>{% endif %}
 {% if kind in ('files', None) %}{% set chosen = (v.settings or v).get('folder', '') %}<div data-k="files"><label for="folder">Folder</label>
 {% if folders %}<select class="input" id="folder" name="folder"><option value="">Choose a folder</option>{% for x in folders %}<option value="{{ x.id }}"{% if chosen == x.id %} selected{% endif %}>{{ x.name }}</option>{% endfor %}</select>
 <div class="hint">{% if chosen and chosen not in folders|map(attribute='id') %}The folder of this source is not on the list any more. {% endif %}The owner of this installation decides which folders are on this list.</div>
 {% else %}<div class="callout warn small" style="display:block">No folder is on the list yet. For safety, only the owner of this installation can add one, on the server: set <code>DPDP_FILE_FOLDERS</code> to the full path of the folder and start DPDP Guard again.</div>{% endif %}{{ fe('folder') }}
 <div style="margin-top:10px">{{ test_copy(v) }}</div></div>{% endif %}
-{% if kind not in ("website", "files") %}{% if can_secret %}<div data-k="database repo" style="margin-top:8px"><label for="secret">{% if kind == 'database' %}Password{% elif kind == 'repo' %}Access token for a private repository <span class="faint">(optional)</span>{% else %}Password or access token <span class="faint">(databases and private repositories)</span>{% endif %}</label>
+{% if kind not in ("website", "files", "database") %}{% if can_secret %}<div data-k="repo" style="margin-top:8px"><label for="secret">{% if kind == 'repo' %}Access token for a private repository <span class="faint">(optional)</span>{% else %}Access token <span class="faint">(private repositories)</span>{% endif %}</label>
 <input class="input" type="password" id="secret" name="secret" autocomplete="new-password" placeholder="{{ 'Saved — type to replace' if v.has_secret else '' }}">{{ fe('secret') }}
 <div class="hint">Saved credentials cannot be viewed.{% if v.has_secret %} Leave blank to keep the current value.{% endif %}</div></div>
 {% elif v.has_secret is defined %}<p class="hint">Credential: {{ 'saved (hidden)' if v.has_secret else 'none' }}. Only an Admin can set or change it.</p>{% endif %}{% endif %}

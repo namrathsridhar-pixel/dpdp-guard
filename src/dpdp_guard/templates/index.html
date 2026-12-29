@@ -1,4 +1,5 @@
 {% extends "_base.html" %}
+{% from "_connect.html" import connect with context %}
 {% block title %}Scans · DPDP Guard{% endblock %}
 {% block head %}<style>
 .home-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:6px 0 2px}
@@ -154,24 +155,9 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% if can('register.edit') and can('source.manage') and not guided() %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/?remove=1" aria-haspopup="dialog">Remove demo data</a></p>{% endif %}</div>{% endif %}
 <div id="db-own">
 {% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
-{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}<a href="/settings/databases">Allow a host</a> first.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
-{% else %}<div class="hint" style="margin-bottom:8px">Allowed hosts: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
-<input type="hidden" name="db_input" id="db_input" value="{{ form.db_input or 'fields' }}">
-<div id="db_fields" {% if form.db_input == 'url' %}hidden{% endif %}>
-<div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
-<div><label for="db_kind">Type</label><select class="input" id="db_kind" name="db_kind">
-{% for k, l in db_choices.items() %}<option value="{{ k }}"{% if form.db_kind == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{{ fe('db_kind') }}</div>
-<div><label for="db_host">Host</label><input class="input" id="db_host" name="db_host" list="hostlist" value="{{ form.db_host or '' }}" placeholder="{{ db_hosts[0] if db_hosts else 'db.internal' }}" autocomplete="off" data-db>
-<datalist id="hostlist">{% for h in db_hosts %}<option value="{{ h }}">{% endfor %}</datalist>{{ fe('db_host') }}{% if one_owner %}<div class="hint">On another server? <a href="/settings/databases">Allow it once</a></div>{% endif %}</div>
-<div><label for="db_port">Port <span class="faint">(optional)</span></label><input class="input" id="db_port" name="db_port" inputmode="numeric" value="{{ form.db_port or '' }}" placeholder="5432" autocomplete="off">{{ fe('db_port') }}</div>
-<div><label for="db_name">Database name <span class="faint">(Oracle: service name)</span></label><input class="input" id="db_name" name="db_name" value="{{ form.db_name or '' }}" placeholder="shop" autocomplete="off" data-db>{{ fe('db_name') }}</div>
-<div><label for="db_user">Read-only user</label><input class="input" id="db_user" name="db_user" value="{{ form.db_user or '' }}" placeholder="reader" autocomplete="off" data-db>{{ fe('db_user') }}</div>
-<div><label for="db_password">Password</label><input class="input" type="password" id="db_password" name="db_password" autocomplete="new-password">{% if errors %}<div class="hint">Enter the password again — it is never kept.</div>{% endif %}</div>
-</div></div>
-<div id="db_urlbox" {% if form.db_input != 'url' %}hidden{% endif %}><label for="db_url">Connection string</label>
-<input class="input" type="password" id="db_url" name="db_url" placeholder="postgresql://reader:password@db.internal:5432/shop" autocomplete="off">{{ fe('db_url') }}</div>
-<button type="button" class="btn-link small" id="db_toggle" style="margin-top:6px">{% if form.db_input == 'url' %}Use separate fields instead{% else %}Paste a connection string instead{% endif %}</button>
-<div style="margin-top:12px"><button class="btn btn-sm" type="button" id="db-test">Test connection</button> <span class="small" role="status" id="db-result"></span></div>
+{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
+{% else %}<div class="hint" style="margin-bottom:8px">Allowed servers: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
+{{ connect({'input': 'db_input', 'box': 'db_fields', 'kind': 'db_kind', 'host': 'db_host', 'port': 'db_port', 'db': 'db_name', 'user': 'db_user', 'pw': 'db_password'}, form, errors, db_hosts) }}
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
 </div>
 </div>{% endif %}
@@ -246,7 +232,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div><b class="xs lbl">Never does</b><ul class="small">{% for x in P.skip %}<li>{{ x }}</li>{% endfor %}</ul></div>
 <div><b class="xs lbl">Keeps and shows</b><ul class="small"><li>{{ P.compared }}</li><li>{{ P.kept }}</li><li>Visible to: {{ P.who }}</li><li>{{ P.credentials }}</li>{% if not P.gate %}<li>No rating or release decision in Quick mode</li>{% endif %}</ul></div>
 </div></div>{% endfor %}{% endfor %}</details>
-<div class="ns-run"><p><b id="sum-n">Everything</b><span id="sum-t">DPDP Act and Rules</span></p><button class="btn btn-primary btn-lg" type="submit">Start scan</button></div></form>
+<div class="ns-run"><p><b id="sum-n">Everything</b><span id="sum-t">DPDP Act and Rules</span></p><button class="btn btn-primary btn-lg" type="submit" id="go">Start scan</button></div></form>
 {% endmacro %}
 
 <div class="scan-card section" id="scan">{{ scanform() }}</div>
@@ -274,7 +260,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 {% else %}<div class="card section"><div class="empty"><div class="big">No reports shared with you yet</div>Your role can view reports. Ask your Admin for access to a data source.</div></div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script>
+{% block scripts %}{% if can('scan.database') %}{% include "_connect_js.html" %}{% endif %}<script>
 (() => {
   const f = document.getElementById('scanform');
   if (!f) return;
@@ -312,33 +298,15 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
     else { scopeOff(); f.querySelectorAll('button[type=submit]').forEach(b => { b.disabled = true; b.textContent = uploads() ? 'Sending the files…' : 'Starting…'; }); } });
   f.querySelectorAll('input[name=mode],input[name=files_from]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
-  const test = document.getElementById('db-test');
-  const result = document.getElementById('db-result');
-  let revision = 0;
-  const resetTest = () => { revision++; if (result) result.textContent = ''; };
-  f.addEventListener('input', resetTest);
-  test?.addEventListener('click', async () => {
-    const saved = document.getElementById('demo_source')?.value;
-    const version = ++revision;
-    const fields = new FormData();
-    for (const [key,value] of new FormData(f)) {
-      if (key === 'db_input' || (key.startsWith('db_') && (key === 'db_url') === (f.db_input.value === 'url'))) fields.append(key,value);
-    }
-    test.disabled = true; result.textContent = 'Connecting…';
-    try {
-      const response = await fetch(saved ? '/sources/' + saved + '/test' : '/database/test', {method:'POST',body:fields});
-      const data = await response.json();
-      if (version === revision) result.textContent = data.message || data.detail || 'Could not verify connection';
-    } catch { if (version === revision) result.textContent = 'Connection test unavailable'; }
-    finally { test.disabled = false; }
-  });
-  const tg = document.getElementById('db_toggle');
-  if (tg) tg.addEventListener('click', () => { resetTest(); const url = f.db_input.value !== 'url'; f.db_input.value = url ? 'url' : 'fields';
-    document.getElementById('db_fields').hidden = url; document.getElementById('db_urlbox').hidden = !url;
-    tg.textContent = url ? 'Use separate fields instead' : 'Paste a connection string instead'; });
-  const DB_PORTS = {{ db_ports|tojson }};
-  const k = document.getElementById('db_kind');
-  if (k) k.addEventListener('change', () => { f.db_port.placeholder = DB_PORTS[k.value] || ''; });
+  // "Start scan of 13 tables": what was ticked in step 4
+  let picked = null;
+  const goText = () => { const n = f.mode.value === 'database' && !f.demo_source?.value ? picked : null, go = document.getElementById('go');
+    go.textContent = n === null || n === undefined ? 'Start scan' : 'Start scan of ' + n.toLocaleString('en-IN') + (n === 1 ? ' table' : ' tables');
+    f.db_kind?.setCustomValidity(n === 0 ? 'Tick at least one table.' : ''); };
+  f.addEventListener('tables', e => { picked = e.detail.count; goText(); });
+  f.addEventListener('change', () => setTimeout(goText, 0));
+  const cx = f.querySelector('[data-connect]');
+  const resetTest = () => cx?.fresh?.();
   // v3: website and code offer Quick and In-depth only, with no page or file counts; a database keeps its own options.
   const LABELS = {
     website: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Usually 1 to 2 minutes, up to 5']},

@@ -1,0 +1,50 @@
+{# Connect a database, in four steps: choose, connect, test, choose what to scan. One template for Scans, for Data sources
+   and for the settings of a saved source.
+   n: the names of the old fields, which differ between the pages. v: what was entered or saved. sid: a saved source. #}
+{% macro step(no, text) %}<h3 class="cx-h"><span class="cx-n" aria-hidden="true">{{ no }}</span><span class="sr">Step {{ no }}: </span>{{ text }}</h3>{% endmacro %}
+{% macro tile(t, on) %}<label class="cx-tile"><input type="radio" name="db_service" value="{{ t.key }}"{% if on %} checked{% endif %}><span>{{ t.name }}</span></label>{% endmacro %}
+{% macro connect(n, v, errors, hosts, can_secret=True, sid='', has_secret=False) %}
+{% macro err(k) %}<div class="ferr" role="alert">{{ (errors or {}).get(k, '') }}</div>{% endmacro %}
+{% set at = tile_of(v.get('service') or v.get('db_service') or '', v.get('db_kind') or '') %}
+{% set line = v.get('line') or v.get('db_line') or 'auto' %}
+<div class="cx" data-connect data-sid="{{ sid }}" data-names='{{ n|tojson }}' data-may-allow="{{ 1 if can('settings.databases') }}">
+{{ step(1, 'Which database?') }}
+<fieldset class="cx-tiles"><legend class="sr">Which database?</legend>{% for t in db_tiles if not t.cloud %}{{ tile(t, t.key == at.key) }}{% endfor %}</fieldset>
+<p class="cx-sub" id="{{ n.kind }}_cloud">In the cloud?</p>
+<fieldset class="cx-tiles" aria-labelledby="{{ n.kind }}_cloud">{% for t in db_tiles if t.cloud %}{{ tile(t, t.key == at.key) }}{% endfor %}</fieldset>
+<p class="hint">Is yours not here? Export the tables as CSV and use Files.</p>
+{{ err('db_service') }}
+{{ step(2, 'Connect') }}
+<p class="cx-where hint" data-where></p>
+<div class="cx-two" data-engine><div><label for="{{ n.kind }}">Which kind of database is it there?</label><select class="input" id="{{ n.kind }}" name="{{ n.kind }}">
+{% for k, l in db_choices.items() %}<option value="{{ k }}"{% if v.get('db_kind') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}{% if demo_mode and n.input is not defined %}<option value="sqlite"{% if v.get('db_kind') == 'sqlite' %} selected{% endif %}>SQLite (sample database)</option>{% endif %}</select></div></div>{{ err(n.kind) }}
+{% if n.input is defined %}<input type="hidden" name="{{ n.input }}" id="{{ n.input }}" value="{{ v.get('db_input') or 'fields' }}">{% endif %}
+<div id="{{ n.box }}"{% if v.get('db_input') == 'url' %} hidden{% endif %}><div class="cx-two">
+<div class="cx-all"><label for="{{ n.host }}">Server</label><input class="input" id="{{ n.host }}" name="{{ n.host }}" list="{{ n.host }}_list" value="{{ v.get(n.host) or v.get('host') or '' }}" placeholder="{{ hosts[0] if hosts else 'db.internal' }}" autocomplete="off" spellcheck="false" data-db><datalist id="{{ n.host }}_list">{% for h in hosts or [] %}<option value="{{ h }}">{% endfor %}</datalist>{{ err(n.host) }}{% if n.input is defined and one_owner %}<div class="hint">On another server? <a href="/settings/databases">Allow it once</a>, or test the connection here.</div>{% endif %}</div>
+<div><label for="{{ n.port }}">Port</label><input class="input" id="{{ n.port }}" name="{{ n.port }}" inputmode="numeric" value="{{ v.get(n.port) or v.get('port') or '' }}" autocomplete="off">{{ err(n.port) }}</div>
+<div><label for="{{ n.db }}">Database <span class="faint" data-only="oracle" hidden>(service name)</span></label><input class="input" id="{{ n.db }}" name="{{ n.db }}" value="{{ v.get(n.db) or v.get('database') or '' }}" placeholder="shop" autocomplete="off" spellcheck="false" data-db>{{ err(n.db) }}</div>
+<div><label for="{{ n.user }}">Read-only user</label><input class="input" id="{{ n.user }}" name="{{ n.user }}" value="{{ v.get(n.user) or v.get('user') or '' }}" placeholder="dpdp_reader" autocomplete="off" spellcheck="false" data-db>{{ err(n.user) }}</div>
+<div>{% if can_secret %}<label for="{{ n.pw_id or n.pw }}">Password</label><input class="input" type="password" id="{{ n.pw_id or n.pw }}" name="{{ n.pw }}" autocomplete="new-password" placeholder="{{ 'Saved — type to replace' if has_secret else '' }}">{{ err(n.pw) }}<div class="hint">{% if n.input is not defined %}Saved credentials cannot be viewed.{% if has_secret %} Leave blank to keep the current value.{% endif %}{% elif errors %}Enter the password again — it is never kept.{% endif %}</div>{% elif sid %}<p class="hint">Credential: {{ 'saved (hidden)' if has_secret else 'none' }}. Only an Admin can set or change it.</p>{% else %}<p class="hint">Only an Admin can save a password. Ask them to add it after you saved.</p>{% endif %}</div>
+</div></div>
+{% if n.input is defined %}<div id="db_urlbox"{% if v.get('db_input') != 'url' %} hidden{% endif %}><label for="db_url">Connection string</label>
+<input class="input" type="password" id="db_url" name="db_url" placeholder="postgresql://reader:password@db.internal:5432/shop" autocomplete="off">{{ err('db_url') }}</div>
+<button type="button" class="btn-link small" id="db_toggle" style="margin-top:6px">{% if v.get('db_input') == 'url' %}Use separate fields instead{% else %}Paste a connection string instead{% endif %}</button>{% endif %}
+<div style="margin-top:12px"><label for="{{ n.kind }}_line">Encrypted line</label><select class="input" id="{{ n.kind }}_line" name="db_line">{% for k, l in db_lines.items() %}<option value="{{ k }}"{% if line == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{{ err('db_line') }}<p class="hint" data-linehint></p></div>
+<div data-cert hidden><label for="{{ n.kind }}_ca">Certificate of your company or cloud <span class="faint">(optional)</span></label><textarea class="input cx-ca" id="{{ n.kind }}_ca" name="db_ca" rows="3" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{ v.get('ca') or v.get('db_ca') or '' }}</textarea>{{ err('db_ca') }}<p class="hint">It is not a secret. Leave it empty when your server has a public certificate.</p></div>
+{% for k, text in db_accounts.items() %}<details class="cx-acc" data-account="{{ k }}" hidden><summary>How do I make a read-only account?</summary><p class="hint">Ask the person who looks after the database to run this. Change the password and the names first.</p><pre class="code xs">{{ text }}</pre></details>{% endfor %}
+{{ step(3, 'Test connection') }}
+<button class="btn" type="button" id="{{ 'db-test' if n.input is defined else n.kind ~ '_test' }}" data-test>Test connection</button> <span class="small" role="status" id="{{ 'db-result' if n.input is defined else n.kind ~ '_result' }}" data-result></span>
+<ul class="cx-said" data-said aria-live="polite"></ul>
+<div class="callout warn small" data-allow hidden><div><b data-allow-text></b> <button type="button" class="btn btn-sm" data-allow-go hidden></button></div></div>
+<input type="hidden" name="tables_out" value="{{ v.get('tables_out')|as_list }}"><input type="hidden" name="tables_known" value="{{ v.get('tables_known')|as_list }}">
+<div data-step4>{{ step(4, 'Choose what to scan') }}
+<p class="hint" data-before>All tables will be scanned. Test the connection if you want to choose.</p>
+<div data-choose hidden><label class="sr" for="{{ n.kind }}_find">Search tables</label><input class="input" type="search" id="{{ n.kind }}_find" placeholder="Search tables" autocomplete="off" data-find>
+<div class="cx-schemas" data-schemas></div>
+<ul class="cx-tables" data-tables></ul>
+<button type="button" class="btn btn-sm" data-more hidden></button>
+<p class="small"><span data-count role="status"></span> <button type="button" class="btn-link small" data-all>Tick all shown</button> <button type="button" class="btn-link small" data-none>Untick all shown</button></p>
+<p class="hint" data-most hidden></p></div>
+<label class="small cx-new"><input type="checkbox" name="tables_new" value="1"{% if not v.get('tables_known') %} checked{% endif %}> <span><b>Always include new tables</b><span class="xs muted" style="display:block">A table that appears later is scanned, and the result names it as new.</span></span></label>
+{{ err('tables') }}</div>
+</div>{% endmacro %}

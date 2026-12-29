@@ -167,7 +167,7 @@ def _sql(url: str, how: dict) -> dict:
         with eng.connect() as conn:
             if backend == "oracle":  # refuses the transaction itself, before the first statement
                 conn.execute(text("SELECT 1 FROM dual"))
-            elif backend != "mssql" and not _only_reads(conn, backend):
+            elif backend != "mssql" and not only_reads(conn, backend):
                 raise Stopped(RIGHTS, NO_READ_ONLY)
             insp = inspect(conn)
             tables = database.tables_in(insp, dialects.user_schemas(conn, backend, insp))
@@ -184,7 +184,7 @@ def _sql(url: str, how: dict) -> dict:
         eng.dispose()
 
 
-def _only_reads(conn, backend: str) -> bool:
+def only_reads(conn, backend: str) -> bool:
     from sqlalchemy import text
 
     ask = "SHOW transaction_read_only" if backend == "postgresql" else "SELECT @@session.tx_read_only"

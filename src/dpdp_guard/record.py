@@ -542,6 +542,18 @@ def not_there(before: list[dict], report: dict) -> dict | None:
     return lost(history, {"looked": looked_at(report)})
 
 
+def new_tables(before: list[dict], report: dict) -> list[str]:
+    """The tables that were read now and that the scan before did not list at all. Not for files: an upload has others
+    every time, and a folder names its files in the result."""
+    now = looked_at(report)
+    last = next((e["looked"] for e in reversed(before) if e.get("looked")), None)
+    if not now or not last or now.get("names") or last.get("names"):
+        return []
+    db = (report.get("inventory") or {}).get("database") or {}
+    known = {*last["tables"], *last.get("unread", ()), *last.get("empty", ()), *last.get("part", ())}
+    return sorted(set(now["tables"]) - known - {*now["unread"]}) if db.get("looked") else []
+
+
 def read_again(report: dict, place: str) -> str:
     """What a result can say about a place of an earlier one, as the result writes it (dealers.aadhaar_number): "read",
     "unread", "gone" or "missing". "read" when the result is from before this was kept."""

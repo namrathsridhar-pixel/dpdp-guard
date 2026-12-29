@@ -13,15 +13,17 @@ from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from html import escape as _escape
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
+from . import assurance, auth, connectors, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
 from . import lead as _lead
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
@@ -36,7 +38,8 @@ from .report import (
     steps_for,
     to_sarif,
 )
-from .scanners import dialects, mongo
+from .scanners import chosen, connect, dialects, line, mongo
+from .scanners.database import MAX_TABLES
 from .scanners.repo import read_alone
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
@@ -145,6 +148,14 @@ env.globals["one_owner"] = SINGLE_USER
 env.globals["guided"] = _lead.guided  # which view this person chose
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
+env.globals.update(
+    db_tiles=connectors.databases(),
+    tile_of=connectors.tile,
+    db_accounts={k: Markup(_escape(v, quote=False)) for k, v in connectors.accounts().items()},
+    db_lines=line.CHOICES,
+)
+env.globals["db_most"] = MAX_TABLES
+env.filters["as_list"] = lambda x: x if isinstance(x, str) else json.dumps(x) if x else ""
 from .report import personal_data_view as _pdv  # noqa: E402
 
 env.globals["pd_view"] = _pdv
@@ -431,19 +442,19 @@ def db_url_error(url: str) -> str | None:
     return None
 
 
-def _queue_ad_hoc(scan_id, repo, token, site, db_url, settings, mode):
+def _queue_ad_hoc(scan_id, repo, token, site, db_url, settings, mode, db_policy=None):
     if not token and not db_url:
         return POOL.submit(_work, scan_id, repo, None, site, None, settings, mode)
     handle = jobs.issue(scan_id, token, db_url)
     try:
-        return POOL.submit(_consume, scan_id, handle, repo, site, settings, mode)
+        return POOL.submit(_consume, scan_id, handle, repo, site, settings, mode, db_policy)
     except Exception:
         jobs.discard(handle)
         storage.update_scan(scan_id, status="error", error="Could not queue scan. Reconnect to retry.")
         raise
 
 
-def _consume(scan_id, handle, repo, site, settings, mode):
+def _consume(scan_id, handle, repo, site, settings, mode, db_policy=None):
     credentials = jobs.take(handle, scan_id)
     if credentials is None:
         storage.update_scan(scan_id, status="error", error="Connection expired. Reconnect to run a new scan.")
@@ -452,7 +463,7 @@ def _consume(scan_id, handle, repo, site, settings, mode):
     if db_url and db_url_error(db_url):
         storage.update_scan(scan_id, status="error", error="Database host no longer allowed.")
         return
-    _work(scan_id, repo, token, site, db_url, settings, mode)
+    _work(scan_id, repo, token, site, db_url, settings, mode, db_policy)
 
 
 def _queue_upload(scan_id, upload, label, mode):
@@ -535,6 +546,29 @@ def _test_database(url):
     return {"message": "Connected · Read-only session verified"}
 
 
+def _five_points(user, url: str, how: dict):
+    """The test that the pages show. A server that is not on the list is never contacted."""
+    if url.startswith("sqlite:///"):
+        return _test_database(url)
+    if err := db_url_error(url):
+        from sqlalchemy.engine import make_url
+
+        try:
+            host = (make_url(url).host or "").lower()
+        except Exception:
+            host = ""
+        may = auth.can(user, "settings.databases")
+        new = bool(HOST_RE.match(host)) and host not in allowed_db_hosts()
+        said = {
+            "detail": err
+            if not new
+            else f"{host} is not on the list of allowed servers yet. We have not contacted it."
+            + ("" if may else " Ask an Admin or Engineer to allow it.")
+        }
+        return JSONResponse(said | ({"host": host, "may_allow": may} if new else {}), 400)
+    return connect.test(url, how)
+
+
 @app.post("/database/test")
 def test_database(
     request: Request,
@@ -546,8 +580,10 @@ def test_database(
     db_name: str = Form(""),
     db_user: str = Form(""),
     db_password: str = Form(""),
+    db_line: str = Form("auto"),
+    db_ca: str = Form(""),
 ):
-    _need(request, "scan.database")
+    user = _need(request, "scan.database")
     _need(request, "source.manage")
     if db_input != "url":
         try:
@@ -556,7 +592,9 @@ def test_database(
             )
         except ValueError:
             raise HTTPException(400, "Check database type and port.") from None
-    return _test_database(db_url)
+    if why := line.fault(dialects.family(db_url.split(":")[0].split("+")[0]), db_line, db_ca):
+        raise HTTPException(400, why)
+    return _five_points(user, db_url, line.of({"line": db_line, "ca": db_ca}))
 
 
 @app.post("/sources/{sid}/test")
@@ -575,7 +613,7 @@ def test_source_connection(request: Request, sid: str):
     except Exception:
         raise HTTPException(400, "Reconnect this source.") from None
     storage.audit(user["name"], "source.test", sid)
-    return _test_database(url)
+    return _five_points(user, url, line.of(src["settings"]))
 
 
 def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None, files=None):
@@ -643,6 +681,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             before = [s for s in same if s["id"] != scan_id and (s["created_at"] or 0) < row["created_at"]]
             if away := record.not_there(record.entries(before), report):
                 report["lost_tables"] = away
+            if came := record.new_tables(record.entries(before), report):
+                report["new_tables"] = came
         org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
         if (report.get("inventory") or {}).get("database"):
@@ -1084,6 +1124,11 @@ def start(
     db_user: str = Form(""),
     db_password: str = Form(""),
     db_input: str = Form("fields"),
+    db_service: str = Form(""),
+    db_line: str = Form("auto"),
+    db_ca: str = Form(""),
+    tables_out: str = Form(""),
+    tables_known: str = Form(""),
     idem: str = Form(""),
     page_limit: str = Form(""),
     notice_url: str = Form(""),
@@ -1101,7 +1146,7 @@ def start(
     check: list[str] = Form([]),
     demo_source: str = Form(""),
 ):
-    from . import modes
+    from . import modes, policy
 
     if mode == "files":  # the page sends files to /scan/files, which counts their size while they arrive
         return _home(request, {"mode": "files"}, {"files": "The files did not arrive. Choose them again."}, 400)
@@ -1165,6 +1210,11 @@ def start(
             "db_user": db_user.strip(),
             "db_input": db_input,
             "left_out": off,
+            "db_service": db_service,
+            "db_line": db_line,
+            "db_ca": db_ca[: line.MOST],
+            "tables_out": tables_out,
+            "tables_known": tables_known,
         }
         errors = {}
         if db_input == "url":
@@ -1191,12 +1241,18 @@ def start(
             err = db_url_error(db_url)
             if err:
                 errors["db_host" if db_input != "url" else "db_url"] = err
+        engine_ = dialects.family(db_url.split(":")[0].split("+")[0]) if db_input == "url" else db_kind
+        chose, wrong = _chosen(keep, engine_)
+        errors |= wrong
         prior = storage.scan_by_idem(idem)
         if prior:  # the same submission again (double click or browser retry): one job only
             return RedirectResponse(f"/scan/{prior}", status_code=303)
         if not errors and scan_type == "org":
             src, errs = _save_typed_source(
-                request, user, "database", form=_db_source_form(db_input, db_url, keep, db_password, source_name)
+                request,
+                user,
+                "database",
+                form=_db_source_form(db_input, db_url, keep, db_password, source_name) | _choice_of(keep),
             )
             names = {
                 "host": "db_host",
@@ -1233,7 +1289,7 @@ def start(
             left_out=",".join(off),
         )
         storage.audit(user["name"], "scan.start", label, f"external check, mode {scan_mode}")
-        _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
+        _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode, policy.connection_policy(chose) or None)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
         repo_url, token = "", None
@@ -1466,6 +1522,39 @@ def _typed_name(kind: str, form) -> str:
     if kind == "files":
         return (file_source.folder(form.get("folder")) or {}).get("name") or "Files"
     return f"{form.get('database') or 'Database'} on {form.get('host') or 'host'}"
+
+
+CHOSEN_FIELDS = ("db_service", "db_line", "db_ca", "tables_out", "tables_known")
+
+
+def _choice_of(form) -> dict:
+    return {k: form.get(k) or "" for k in CHOSEN_FIELDS if k in form}
+
+
+def _chosen(form, engine: str) -> tuple[dict, dict]:
+    """(settings, errors): the tile, the line and the tables that a person chose. What is as before is not written down,
+    so an older source stays as it is."""
+    out: dict = {}
+    errors: dict = {}
+    tile, mode, ca = (form.get("db_service") or ""), form.get("db_line") or "auto", (form.get("db_ca") or "").strip()
+    if any(t["key"] == tile and engine in t["engines"] for t in connectors.databases()):
+        out["service"] = tile
+    if why := line.fault(engine, mode, ca):
+        errors["db_ca" if ca and mode == "checked" else "db_line"] = why
+    elif mode != "auto":
+        out |= {"line": mode} | ({"ca": ca} if ca and mode == "checked" else {})
+    try:
+        lists = [json.loads(form.get(k) or "null") for k in ("tables_out", "tables_known")]
+        if not all(x is None or isinstance(x, list) and all(isinstance(n, str) for n in x) for x in lists):
+            raise ValueError("The list of tables did not arrive. Test the connection again")
+        both = chosen.clean(lists[0] or [], lists[1], new=lists[1] is None)
+    except json.JSONDecodeError:
+        errors["tables"] = "The list of tables did not arrive. Test the connection again"
+    except ValueError as e:
+        errors["tables"] = str(e)
+    else:
+        out |= {f"tables_{k}": x for k, x in both.items() if x or (k == "known" and x is not None)}
+    return out, errors
 
 
 def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name: str) -> dict:
@@ -2850,6 +2939,9 @@ def _source_from_form(form, can_secret):
     elif kind == "database":
         settings = {k: (form.get(k) or "").strip() for k in ("db_kind", "host", "port", "database", "user")}
         settings["host"] = settings["host"].lower()
+        chose, wrong = _chosen(form, settings["db_kind"])
+        settings |= chose
+        errors |= wrong
         if form.get("non_production"):
             settings["non_production"] = True
         if not HOST_RE.match(settings["host"] or "-"):
@@ -2909,6 +3001,7 @@ async def source_create(request: Request):
                 "database",
                 "user",
                 "folder",
+                *CHOSEN_FIELDS,
                 "page_limit",
                 "notice_url",
                 "exclude_paths",
@@ -2987,6 +3080,8 @@ def _goes_elsewhere(src: dict, target: str, settings: dict) -> bool:
     if src["kind"] != "database":
         return (target or "").rstrip("/").lower() != (src["target"] or "").rstrip("/").lower()
     old = src["settings"]
+    if line.weaker(old, settings):  # the same server, but over a line that proves less than before
+        return True
     port = lambda x: str(x.get("port") or DB_PORTS.get(x.get("db_kind") or "", ""))  # noqa: E731
     return (old.get("db_kind"), (old.get("host") or "").lower(), port(old)) != (
         settings.get("db_kind"),
@@ -2995,13 +3090,23 @@ def _goes_elsewhere(src: dict, target: str, settings: dict) -> bool:
     )
 
 
+def _choice_before(src: dict, form) -> dict:
+    """The line and the tables as they were saved, for a request that does not speak about them."""
+    st = src["settings"]
+    was = {"db_service": st.get("service", ""), "db_line": st.get("line", ""), "db_ca": st.get("ca", "")}
+    was |= {k: json.dumps(st[k]) for k in ("tables_out", "tables_known") if k in st}
+    if "db_line" in form:
+        was.pop("db_ca")
+    return was
+
+
 @app.post("/sources/{sid}/edit")
 async def source_edit(request: Request, sid: str):
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
     kind, name, target, settings, secret, errors = _source_from_form(
-        {**dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
+        {**_choice_before(s, form), **dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
     )
     if errors:
         from urllib.parse import quote
@@ -3010,6 +3115,8 @@ async def source_edit(request: Request, sid: str):
     if s["has_secret"] and not secret and _goes_elsewhere(s, target, settings):
         # Else an Engineer, who may not see the password, could have it sent to a server of their own
         why = "Another server or repository needs its own password: enter it again"
+        if s["kind"] == "database" and line.weaker(s["settings"], settings):
+            why = "A less safe line, or another certificate, needs the password again: enter it"
         if not auth.can(user, "source.credentials"):
             why = "Only an Admin can change where a source with a saved password or token points to"
         from urllib.parse import quote

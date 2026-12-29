@@ -12,6 +12,7 @@ import re
 from . import ownwords, storage
 from .datatypes import TEXT
 from .declared import in_india, is_nothing, period_days, read_date
+from .scanners import chosen, line
 
 
 def retention_days(text: str | None) -> int | None:
@@ -52,6 +53,7 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     known = [r for r in rows if not r["category"].startswith(TEXT)]  # an entry kept as text: nothing a scan could find
     uses = uses_with_limits(known)
     return {
+        **connection_policy(settings),
         **({"retention_uses": uses} if uses else {}),
         "retention_days": declared_retention(known),
         "consent_links": links[:10],
@@ -63,6 +65,12 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
         # what people already answered about tables and columns of this database: used again, never asked twice
         "column_answers": storage.column_answers(src["id"], org_id) if (src or {}).get("id") else [],
     }
+
+
+def connection_policy(settings: dict) -> dict:
+    """The line and the tables that a person chose for a database, for the scanner. Empty when everything is as before."""
+    how, chose = line.of(settings), {"out": settings.get("tables_out") or [], "known": settings.get("tables_known")}
+    return ({"line": how} if how["mode"] != "auto" else {}) | ({} if chosen.empty(chose) else {"tables": chose})
 
 
 def own_types(org_id: str = "default") -> list[dict]:

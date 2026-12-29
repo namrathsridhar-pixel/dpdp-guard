@@ -462,7 +462,11 @@ def _run_scan(
             else:
                 status["database"] = {"state": "empty", "reason": "No tables were found"}
         except Exception as e:  # never echo the connection string: it may hold a password
-            msg = f"Check database access and read permissions ({type(e).__name__})"
+            from .scanners import connect
+
+            stopped = connect.why(e, db_url.split(":")[0].split("+")[0])
+            known = stopped.text != connect.OTHER
+            msg = stopped.text if known else f"Check database access and read permissions ({type(e).__name__})"
             errors.append(f"Database scan failed: {msg[:300]}")
             status["database"] = {"state": "failed", "reason": msg[:300]}
         for st in DB_STEPS:

@@ -113,6 +113,7 @@ def check_again(request: Request, scan_id: str, place: str = Form(...)):
     """Read one table or one file again after a fix. The scan is a record and stays as it was; the new look is kept
     beside it."""
     from . import app, engine, policy
+    from .scanners import chosen
 
     user, row, report = _open(request, scan_id)
     org = row.get("org_id", "default")
@@ -134,9 +135,16 @@ def check_again(request: Request, scan_id: str, place: str = Form(...)):
     status, says = "unknown", "the table could not be read just now. Try again, or scan the whole database."
     if of_files:
         says = words["try_again"]
+    rules = policy.database_policy(src, org)
+    left = not of_files and chosen.leaves_out(rules.get("tables"))(p["group"])
+    if left:
+        says = (
+            "you left this table out of the scans, so we did not read it. Tick it again in the settings of the source."
+        )
     try:
-        d = _read_again(of_files, at, p["group"], policy.database_policy(src, org), row.get("scan_mode"), src["name"])
-        status, says = judge(p, d, engine, {x["key"] for b in places.builds(report) for x in b["places"]})
+        if not left:
+            d = _read_again(of_files, at, p["group"], rules, row.get("scan_mode"), src["name"])
+            status, says = judge(p, d, engine, {x["key"] for b in places.builds(report) for x in b["places"]})
     except Exception:  # the message of a driver can hold an address or a user name, and of a reader a path: never shown
         pass
     storage.place_check_save(scan_id, place, status, says, user["name"], org)
