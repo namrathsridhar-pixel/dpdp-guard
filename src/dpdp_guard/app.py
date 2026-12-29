@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
 from . import lead as _lead
+from .declared import YEAR_HINT, under_a_year
 from .report import (
     SHOW_SCORE,
     env,
@@ -133,6 +134,7 @@ def hidden_page(path: str) -> bool:
     )
 
 
+env.globals.update(under_a_year=under_a_year, YEAR_HINT=YEAR_HINT)  # Rule 8(3)
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE, show=SHOW)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
@@ -3844,23 +3846,16 @@ def register_export(request: Request):
 
     u = _need(request, "register.view")
     labels = {k: v for k, v, _ in register.options(storage.custom_types(u.get("org_id", "default")))}
+    rows = storage.register_rows(u.get("org_id", "default"))
+    heads = ["Category", "Purpose", "Legal basis", "Legal basis: note", "Retention", "Shared with", "Where collected"]
+    fields = ("purpose", "basis", "basis_note", "retention", "shared_with", "collected_at")
+    noted = any(under_a_year(r.get("retention")) for r in rows)  # a column more only when there is something to say
     buf = io.StringIO()
     w = record.writer(buf)
-    w.writerow(
-        ["Category", "Purpose", "Legal basis", "Legal basis: note", "Retention", "Shared with", "Where collected"]
-    )
-    for r in storage.register_rows(u.get("org_id", "default")):
-        w.writerow(
-            [
-                register.name_of(r["category"], labels),
-                r.get("purpose") or "",
-                r.get("basis") or "",
-                r.get("basis_note") or "",
-                r.get("retention") or "",
-                r.get("shared_with") or "",
-                r.get("collected_at") or "",
-            ]
-        )
+    w.writerow(heads + ["Note"] * noted)
+    for r in rows:
+        note = [YEAR_HINT if under_a_year(r.get("retention")) else ""] * noted
+        w.writerow([register.name_of(r["category"], labels), *(r.get(f) or "" for f in fields), *note])
     return Response(
         "\ufeff" + buf.getvalue(),
         media_type="text/csv",
@@ -4169,6 +4164,7 @@ def _policy_page(
             "label": register.name_of(r["category"], labels),
             "retention": r.get("retention") or "",
             "days": policy.retention_days(r.get("retention")),
+            "short": under_a_year(r.get("retention")),
         }
         for r in rows
     ]

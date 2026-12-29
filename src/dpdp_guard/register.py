@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from . import datatypes, ownwords, places_files, points, rulepack
-from .declared import is_nothing, period_days
+from .declared import is_nothing, period_days, under_a_year
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
 WEB_CATEGORY = datatypes.WEB_CATEGORY
@@ -278,7 +278,7 @@ def compare(report, rows, processors=(), custom=()):
                 continue
             if not days:
                 open_.append(f"{label(r)}: '{r['retention']}' is not one number and one unit, so nobody can check it")
-            elif days < 365:
+            elif under_a_year(r["retention"]):
                 open_.append(
                     f"{label(r)}: kept {r['retention']}, but Rule 8(3) asks for at least one year. Is this right?"
                 )

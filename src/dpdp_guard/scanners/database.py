@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from .. import categories, datatypes, gazetteer, protection, rulepack
+from ..declared import a_year_ago
 from ..points import digest
 from ..validators import CONTEXT, LANDLINE, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
@@ -707,15 +708,20 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             continue
         keep = max(days[c] for c in cats)  # the longest declared period: never stricter than the register
         cut = date.today() - timedelta(days=keep)
-        sql = (
-            f"SELECT COUNT(CASE WHEN {age['sql']} < :cut THEN 1 END), COUNT(CASE WHEN {age['unreadable']} THEN 1 END) "
-            f"FROM {_fq(q, key)}"
-        )
+        dated = lambda name, at=age["sql"]: f"COUNT(CASE WHEN {at} < :{name} THEN 1 END)"
+        sql = f"SELECT {dated('cut')}, COUNT(CASE WHEN {age['unreadable']} THEN 1 END) FROM {_fq(q, key)}"
+        year, as_said = a_year_ago(), lambda d: d.isoformat() if backend == "sqlite" else d
         try:
             if source and source.is_part(key[1]):
                 n, unreadable = source.older(key[1], age["column"], cut) or (0, source.tables[key[1]].count)
             else:
-                n, unreadable = row(sql, {"cut": cut.isoformat() if backend == "sqlite" else cut})
+                n, unreadable = row(sql, {"cut": as_said(cut)})
+            young = False
+            if n and cut > year:  # Rule 8(3) may ask to keep rows that are not one year old yet
+                if source and source.is_part(key[1]):
+                    young = (source.older(key[1], age["column"], year) or (1, 0))[0] == 0
+                else:
+                    young = count(f"SELECT {dated('year')} FROM {_fq(q, key)}", {"year": as_said(year)}) == 0
         except Exception as e:
             out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
             out["open"]["DB-RET-002"] = f"The database could not count the old rows of {key[1]}"
@@ -728,7 +734,9 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has different periods; only the longest was checked"
         out["retention"].append(
             {"table": key, "column": age["column"], "categories": sorted(cats), "days": keep, "count": n}
+            | ({"under_a_year": True} if young else {})
         )
+    out["retention"].sort(key=lambda r: bool(r.get("under_a_year")))  # rows older than one year lead
     return out
 
 
@@ -1829,7 +1837,8 @@ def _scan(
                 )
         for r in aggregates["retention"]:
             if r["count"]:
-                tname = r["table"][1]
+                tname, young = r["table"][1], bool(r.get("under_a_year"))
+                about = f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})"
                 signals.append(
                     {
                         "rule_id": "DB-RET-002",
@@ -1838,9 +1847,12 @@ def _scan(
                             "table": tname,
                             "column": r["column"],
                             "count": r["count"],
-                            "snippet": f"{r['count']:,} rows in {tname} are older than the declared retention of "
-                            f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})",
+                            "snippet": f"{r['count']:,} rows in {tname}, {', '.join(r['categories'])} (by {r['column']}). "
+                            + UNDER_A_YEAR.format(r["days"])
+                            if young
+                            else f"{r['count']:,} rows in {tname} are older than the declared retention of {about}",
                             "weak": True,
+                            **({"under_a_year": True, "why": UNDER_A_YEAR.format(r["days"])} if young else {}),
                             "reason": "Check first whether the purpose has ended and whether Rule 8(3) or another law requires you to keep them.",
                             "categories": r["categories"],
                         },
@@ -2269,6 +2281,7 @@ def _scan(
     }
 
 
+UNDER_A_YEAR = "These rows are older than your own limit of {} days, but younger than one year. Rule 8(3) may ask you to keep them."
 WHY = {
     "DB-SEC-001": "Values that look like a valid {what} are stored readable, so anyone who can read the table can read them.",
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",

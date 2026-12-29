@@ -10,6 +10,7 @@
   'Employment (s.7(i))': 'Needed for employing the person, e.g. payroll or attendance.'
 } %}
 {% block head %}<style>
+.short-k{margin-top:4px;font-size:12px;color:var(--warn)}.short-k[hidden]{display:none}
 .reg-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.reg-head h1{margin:0}
 .reg-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .reg-tbl td{vertical-align:top}.reg-tbl th{white-space:nowrap}
@@ -117,7 +118,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if wz %}</section><section class="wz full" data-wz="3" hidden><div class="wz-l">Step 3 of 4 · How long</div><p class="q-t">How long do you keep it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-k">How long you keep it<span class="req">*</span></label>
 <input class="input" id="{{ id }}-k" name="retention" data-max="120" required value="{{ v.retention or '' }}" placeholder="e.g. 3 years after the last order"{% if e and e.wrong.get('retention') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'retention') }}
-<div class="help">Write a number and unit (days, months or years), e.g. "3 years" or "90 days", so scans can check it automatically. DPDP s.8(7).</div></div>
+<div class="help">Write a number and unit (days, months or years), e.g. "3 years" or "90 days", so scans can check it automatically. DPDP s.8(7).</div><div class="short-k" data-short{% if not under_a_year(v.retention) %} hidden{% endif %} role="status">{{ YEAR_HINT }}</div></div>
 {% if wz %}</section><section class="wz full" data-wz="4" hidden><div class="wz-l">Step 4 of 4 · Who receives it</div><p class="q-t">Which vendors or services receive it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-s">Shared with</label>
 <input class="input" id="{{ id }}-s" name="shared_with" data-max="300" value="{{ v.shared_with or '' }}" placeholder="e.g. AWS SES, Razorpay" list="vendor-list"{% if e and e.wrong.get('shared_with') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'shared_with') }}
@@ -215,7 +216,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 <td><b>{{ r.label }}</b></td>
 <td class="small">{{ r.purpose or '—' }}</td>
 {% if r.explained %}<td class="small"><span class="muted">{{ OWN.SAID }}:</span> “{{ r.explained }}”</td>{% else %}<td class="small nowrap">{{ (r.basis or '—').split(' (')[0] }}</td>{% endif %}
-<td class="small">{{ r.retention or '—' }}{% if r.retention %}<div class="xs {{ 'muted' if r.days else '' }}" {% if not r.days %}style="color:var(--warn)"{% endif %}>{{ ('checked as ' ~ r.days ~ ' days') if r.days else 'write one number and one unit, so that scans can check it' }}</div>{% endif %}</td>
+<td class="small">{{ r.retention or '—' }}{% if r.retention %}<div class="xs {{ 'muted' if r.days else '' }}" {% if not r.days %}style="color:var(--warn)"{% endif %}>{{ ('checked as ' ~ r.days ~ ' days') if r.days else 'write one number and one unit, so that scans can check it' }}</div>{% if under_a_year(r.retention) %}<div class="short-k">{{ YEAR_HINT }}</div>{% endif %}{% endif %}</td>
 <td class="small">{{ r.shared_with or '—' }}</td>
 <td class="found">{% set fw = r.found|map('short_where')|unique|list %}{% if fw %}{% for w in fw[:2] %}<div>{{ w }}</div>{% endfor %}{% if fw|length > 2 %}<div>+{{ fw|length - 2 }} more</div>{% endif %}{% elif not r.searched %}Not searched by scans{% else %}Not seen in recent scans{% endif %}</td>
 <td>{% if r.complete %}<span class="chip ok">Complete</span>{% else %}<span class="chip warn nowrap">{% if 'how long you keep it' in r.missing %}Retention missing{% elif 'legal basis' in r.missing %}Basis missing{% elif r.missing %}Purpose missing{% else %}Needs review{% endif %}</span>{% endif %}</td>
@@ -280,6 +281,12 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
     bk.onclick = e => { if (i) { e.stopImmediatePropagation(); i--; show(); } else d.close(); };
     d.addEventListener('close', () => { i = 0; show(); });
   }
+  // the one year of Rule 8(3): a hint while somebody types, as declared.under_a_year says it on the server
+  const DAYS = {day: 1, week: 7, month: 30, year: 365};
+  const short = t => { const m = [...t.matchAll(/(?<![\d.,])(\d{1,4})\s*[- ]?\s*(day|week|month|year)s?\b/gi)];
+    if (m.length !== 1 || (t.match(/\d+/g) || []).length !== 1 || /\b(or|unless|until|as long as)\b/i.test(t)) return false;
+    const n = +m[0][1], u = m[0][2].toLowerCase(); return n > 0 && n * DAYS[u] < 365 && !(u === 'month' && n === 12); };
+  for (const k of document.querySelectorAll('[name=retention]')) k.addEventListener('input', () => { k.closest('.fld').querySelector('[data-short]').hidden = !short(k.value); });
   for (const s of document.querySelectorAll('[data-basis]')) s.onchange = () => { s.parentElement.querySelector('[data-basis-help]').textContent = help[s.value] || ''; };
   const again = {{ (('p-r' ~ entry.rid if entry.rid else 'p-new') if entry else 'p-own-' ~ own_entry.tid if own_entry else '')|tojson }};
   if (again) { open(again); const d = document.getElementById(again); if (d && d.first) d.first(); const bad = d && d.querySelector('[aria-invalid="true"]'); if (bad) bad.focus(); }

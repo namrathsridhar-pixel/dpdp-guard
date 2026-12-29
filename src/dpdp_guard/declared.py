@@ -51,6 +51,24 @@ def period_days(text) -> int | None:
     return days or None
 
 
+YEAR_HINT = (
+    "Shorter than one year. Rule 8(3) asks you to keep personal data and logs for at least one year for the purposes in the "
+    "Seventh Schedule. Ask your lawyer before you delete earlier."
+)
+
+
+def under_a_year(text) -> bool:
+    """True for a period that is shorter than the one year of Rule 8(3). Twelve months are one year. False when nobody can
+    say how long the period is."""
+    days = period_days(text)
+    return bool(days) and days < 365 and not re.search(r"\b12\s*[- ]?\s*months?\b", str(text), re.I)
+
+
+def a_year_ago() -> date:
+    now = date.today()
+    return now.replace(year=now.year - 1, day=28 if (now.month, now.day) == (2, 29) else now.day)
+
+
 def read_date(text) -> date | None:
     """A date in one of the usual forms, day before month. None when it cannot be read."""
     t = re.sub(r"\s+", " ", str(text or "").strip())

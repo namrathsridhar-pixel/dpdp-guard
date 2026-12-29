@@ -892,6 +892,13 @@ rules:
     fix: "Delete these rows, or make them anonymous, also in copies and at your vendors. If another law asks for a longer time, write that law and the period in your data register."
     ask: [fine, "Does another law, or a purpose that still goes on, need these old rows?"]
     old: "Rule 8(3) asks you to keep personal data and the logs of its use for at least one year after the use, for the purposes in the Seventh Schedule. That is a minimum. It is no reason to keep rows whose last use is already longer ago."
+    under_a_year:
+      gap: Some rows are older than your own limit, but younger than one year
+      say: Some rows are older than your own limit, but younger than one year. Rule 8(3) may ask you to keep them.
+      why: "Rule 8(3) asks you to keep personal data and logs for at least one year for the purposes in the Seventh Schedule."
+      fix: "Do not delete them yet. Ask your lawyer whether Rule 8(3) applies to these rows. If it does, write one year or more as the limit in your data register."
+      ask: [fine, "Does Rule 8(3) ask you to keep these rows for one year?"]
+      old: ""
   DB-CON-001:
     pick: "Nobody's data is used after they withdraw consent"
     maybe:

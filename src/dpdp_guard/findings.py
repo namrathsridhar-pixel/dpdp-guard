@@ -92,7 +92,7 @@ def _website(report, rid):
     return [i for o in ("Failed", "Needs Review") for i in xs if i["outcome"] == o]
 
 
-def _copy(rid, reasons, state, said=None):
+def _copy(rid, reasons, state, said=None, young=False):
     """The words for this result. A result the scan could not settle never uses the words of a clear failure.
     said: words that fit a scan of files better."""
     w = {**(words()["rules"].get(rid) or {}), **(said or {})}
@@ -101,7 +101,7 @@ def _copy(rid, reasons, state, said=None):
     by = w.get("by") or {}
     reason = next((r for r in by if r in reasons), "")  # the order in plain.yaml says which reason leads
     unsure = (w.get("maybe") or {}) if state == "review" else {}
-    return {**w, **unsure, **(by.get(reason) or {})}, reason
+    return {**w, **unsure, **(by.get(reason) or {}), **((w.get("under_a_year") or {}) if young else {})}, reason
 
 
 NUMBERS = {
@@ -151,6 +151,11 @@ def _question(copy, found: bool) -> dict:
 def question(rule_id: str, found=()) -> dict:
     """The question for one place: {text, fine}."""
     return _question(words()["rules"].get(rule_id) or {}, any((e or {}).get("found") for e in found))
+
+
+def before_a_year(rule_id: str) -> str:
+    """What to do with rows that are older than the own limit but younger than the one year of Rule 8(3)."""
+    return ((words()["rules"].get(rule_id) or {}).get("under_a_year") or {}).get("fix") or ""
 
 
 def situations(rule_id: str, found) -> list[dict]:
@@ -364,7 +369,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         rid = i["rule_id"]
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
-        copy, reason = _copy(rid, reasons, i["state"], said.get(rid))
+        copy, reason = _copy(rid, reasons, i["state"], said.get(rid), bool(i.get("under_a_year")))
         if (
             i.get("weak") and i["section"] != "code"
         ):  # a sign of a problem: its own title fits, with the reason for doubt
