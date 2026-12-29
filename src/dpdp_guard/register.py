@@ -14,7 +14,7 @@ from typing import Any
 
 from . import datatypes, ownwords, places_files, points, rulepack
 from .declared import is_nothing, period_days, under_a_year
-from .scanners import access
+from .scanners import access, chosen
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
 WEB_CATEGORY = datatypes.WEB_CATEGORY
@@ -238,6 +238,7 @@ def compare(report, rows, processors=(), custom=()):
     )
     cats, services = observed(report)
     looked = ((report.get("inventory") or {}).get("database") or {}).get("looked") or {}
+    left = (((report.get("inventory") or {}).get("database") or {}).get("chosen") or {}).get("left") or []
     declared = {r["category"] for r in rows}
     out = []
 
@@ -282,9 +283,8 @@ def compare(report, rows, processors=(), custom=()):
         elif why := access.not_whole(looked.get("part"), looked.get("refused")):
             out.append(item("REG-001", "Not Tested", [f"{why}, so more types of data may be there"]))
         else:
-            out.append(
-                item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats])
-            )
+            said = [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats]
+            out.append(item("REG-001", "Passed", said + ([only_these] if (only_these := chosen.words(left)) else [])))
     if rows:
         named = {id(r): name for r, name in zip(rows, names_of_uses(rows, labels), strict=True)}
         label = lambda r: named[id(r)]

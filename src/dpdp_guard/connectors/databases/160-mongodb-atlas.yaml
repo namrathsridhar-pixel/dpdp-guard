@@ -1,0 +1,7 @@
+# https://www.mongodb.com/docs/atlas/driver-connection/
+name: MongoDB Atlas
+engines: [mongodb]
+cloud: true
+line: checked
+where: Press "Connect" in your Atlas project and copy the name after the @ sign. It ends with .mongodb.net. Leave the port empty.
+certificate: Atlas uses public certificates, so checking works without a file.

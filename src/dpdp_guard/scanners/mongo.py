@@ -73,12 +73,13 @@ def _is_secret(path: str) -> bool:
     return is_credential(path.rpartition(".")[2], None) or is_credential(path.replace(".", "_"), None)
 
 
-def client(url: str, seconds: float = 30):
-    """A connection that is encrypted when the server can. The certificate is checked in MongoDB's own cloud; elsewhere it is
-    usually one that the server made for itself. The account may live in this database or in "admin"."""
-    import certifi
-    from pymongo import MongoClient, ReadPreference
-    from pymongo.errors import ConfigurationError, OperationFailure, PyMongoError
+def client(url: str, seconds: float = 30, how: dict | None = None):
+    """A connection that is encrypted when the server can. The certificate is checked in MongoDB's own cloud, and when it is
+    asked for (how: line.py); elsewhere it is usually one that the server made for itself. The account may live in this
+    database or in "admin"."""
+    from pymongo import ReadPreference
+
+    from . import line
 
     given, cloud = urlsplit(url).query, url.startswith("mongodb+srv://")
     common = {
@@ -93,17 +94,28 @@ def client(url: str, seconds: float = 30):
     lines = (
         [{}] if cloud or "tls" in given or "ssl" in given else [{"tls": True, "tlsAllowInvalidCertificates": True}, {}]
     )
-    if cloud:
-        lines = [{"tlsCAFile": certifi.where()}]
+    mode = (how or {}).get("mode", "auto")
+    if mode == "required" and not cloud:
+        lines = lines[:1]
+    with line.as_file((how or {}).get("ca") or "") as trusted:
+        if cloud or mode == "checked":
+            lines = [{"tls": True, "tlsCAFile": trusted}]
+        return _first_that_opens(url, lines, common, given, cloud)
+
+
+def _first_that_opens(url, lines, common, given, cloud):
+    from pymongo import MongoClient
+    from pymongo.errors import ConfigurationError, OperationFailure, PyMongoError
+
     if not cloud and "," not in urlsplit(url).netloc and "directConnection" not in given:
         common["directConnection"] = True  # only the host that was allowed, not the others that it names
     homes = [{}] if "authSource" in given or "@" not in url else [{}, {"authSource": "admin"}]
     last: Exception = ConfigurationError("no address")
     refused = None
-    for n, line in enumerate(lines):
+    for n, one in enumerate(lines):
         for home in homes:
             wait = 3000 if n + 1 < len(lines) else 10_000
-            c = MongoClient(url, serverSelectionTimeoutMS=wait, **common, **line, **home)
+            c = MongoClient(url, serverSelectionTimeoutMS=wait, **common, **one, **home)
             try:
                 c[database_of(url)].command("listCollections", nameOnly=True)
                 return c
@@ -126,9 +138,9 @@ def database_of(url: str) -> str:
     return name
 
 
-def may_write(url: str) -> bool:
+def may_write(url: str, how: dict | None = None) -> bool:
     """Can this account change data? True as well when the server asks nobody to sign in."""
-    c = client(url)
+    c = client(url, how=how)
     try:
         auth = c[database_of(url)].command("connectionStatus", showPrivileges=True)["authInfo"]
         if not auth["authenticatedUsers"]:
@@ -206,10 +218,22 @@ class Source:
 
     name = "mongodb"
 
-    def __init__(self, url: str, progress, stop, seconds: float, values: bool = True, only: str = "", most: int = 200):
+    def __init__(
+        self,
+        url: str,
+        progress,
+        stop,
+        seconds: float,
+        values: bool = True,
+        only: str = "",
+        most: int = 200,
+        how: dict | None = None,
+        leaves_out=lambda name: False,
+    ):
         from sqlalchemy import create_engine, event
 
-        self.client = client(url)
+        self.client = client(url, how=how)
+        self.leaves_out, self.left_out = leaves_out, []
         self.db = self.client[database_of(url)]
         self.stop, self.end = stop, time.monotonic() + seconds
         self.tables: dict[str, Table] = {}
@@ -250,6 +274,8 @@ class Source:
             (self.views if c.get("type") == "view" else names).append(c["name"])
         if only:
             names, self.views = [n for n in names if n == only], []
+        self.left_out = sorted(n for n in names if self.leaves_out(n))
+        names = [n for n in names if not self.leaves_out(n)]
         names.sort(key=lambda n: (not _about_people(n), n))
         names, self.beyond = names[:most], names[most:]
         used: set = set()

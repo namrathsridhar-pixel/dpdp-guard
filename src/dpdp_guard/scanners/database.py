@@ -29,6 +29,7 @@ from ..points import digest
 from ..validators import CONTEXT, LANDLINE, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
     access,
+    chosen,
     code_more,
     db_children,
     db_consent,
@@ -36,6 +37,7 @@ from . import (
     dialects,
     every_row,
     jsonwalk,
+    line,
     linkage,
     mongo,
     proof,
@@ -94,16 +96,17 @@ def safe_label(url: str) -> str:
     return f"{drv}://{host}/{u.database or ''}"
 
 
-def _engine(url: str):
+def _engine(url: str, how: dict | None = None):
+    """how: the line that was asked for (line.py). Without it everything is as before."""
     try:
-        return _open(url)
+        return _open(url, how)
     except ModuleNotFoundError as e:
         raise ValueError(
             f"A part for this kind of database is not installed ({e.name}). Install DPDP Guard again."
         ) from None
 
 
-def _open(url: str):
+def _open(url: str, how: dict | None = None):
     from sqlalchemy import create_engine, event
     from sqlalchemy.engine import make_url
 
@@ -117,7 +120,10 @@ def _open(url: str):
     elif backend == "postgresql":
         if u.drivername == "postgresql":
             u = u.set(drivername="postgresql+pg8000")
-        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True)
+        # with a context of its own, the driver stops before the password when the server offers no encrypted line
+        given = {"ssl_context": ctx} if (ctx := line.context(how)) else {}
+        given |= {"timeout": wait} if (wait := (how or {}).get("seconds")) else {}
+        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True, connect_args=given)
 
         @event.listens_for(eng, "connect")
         def _pg(dbapi_conn, _):
@@ -131,7 +137,9 @@ def _open(url: str):
     elif backend in ("mysql", "mariadb"):
         if u.drivername in ("mysql", "mariadb"):
             u = u.set(drivername="mysql+pymysql")
-        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True)
+        given = {"ssl": ctx} if (ctx := line.context(how)) else {}
+        given |= {"read_timeout": wait} if (wait := (how or {}).get("seconds")) else {}
+        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True, connect_args=given)
 
         @event.listens_for(eng, "connect")
         def _my(dbapi_conn, _):
@@ -144,7 +152,7 @@ def _open(url: str):
             cur.execute(f"SET SESSION innodb_lock_wait_timeout = {max(1, LOCK_TIMEOUT_MS // 1000)}")
             cur.close()
     elif backend == "mssql":
-        eng = dialects.sql_server(dialects.address(u), STATEMENT_TIMEOUT_MS, LOCK_TIMEOUT_MS, CONCURRENCY)
+        eng = dialects.sql_server(dialects.address(u), STATEMENT_TIMEOUT_MS, LOCK_TIMEOUT_MS, CONCURRENCY, how)
     elif backend == "oracle":
         eng = dialects.oracle(dialects.address(u), STATEMENT_TIMEOUT_MS, CONCURRENCY)
     else:
@@ -1022,6 +1030,22 @@ def _left_open(
     return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}, by_table
 
 
+def _views_in(insp, kind: str, schema) -> list[tuple]:
+    try:
+        return [(schema, v) for v in getattr(insp, kind)(schema=schema)]
+    except Exception:  # this database has none of this kind
+        return []
+
+
+def tables_in(insp, schemas) -> list[tuple]:
+    """Every table that a scan reads. A materialised view keeps a copy of the data, so it is read like a table."""
+    out = []
+    for s in schemas:
+        found = [(s, t) for t in insp.get_table_names(schema=s)]
+        out += found + [k for k in _views_in(insp, "get_materialized_view_names", s) if k not in found]
+    return out
+
+
 def _view(insp, key, clf) -> dict | None:
     """The columns of a view, by name only. It shows data of the tables, so nothing in it is read or counted again."""
     try:
@@ -1078,7 +1102,18 @@ def scan_database(
     stop, began = stop or threading.Event(), time.monotonic()
     budget = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
     progress("Connecting to database")
-    source = mongo.Source(url, progress, stop, budget / 2, bool(max_values), only, MAX_TABLES)
+    pol = policy or {}
+    source = mongo.Source(
+        url,
+        progress,
+        stop,
+        budget / 2,
+        bool(max_values),
+        only,
+        MAX_TABLES,
+        pol.get("line"),
+        chosen.leaves_out(pol.get("tables")),
+    )
     try:
         left = max(1, int(budget - (time.monotonic() - began)))
         return _scan(url, progress, stop, max_values, max_cells, left, policy, locate, only, source)
@@ -1117,7 +1152,8 @@ def _scan(
     meta = datatypes.categories(custom)
     own_patterns = datatypes.own_patterns(custom)
     progress("Connecting to database")
-    eng, backend = (source.engine, "sqlite") if source else _engine(url)
+    how = policy.get("line")
+    eng, backend = (source.engine, "sqlite") if source else _engine(url, how) if how else _engine(url)
     errors += source.errors if source else []
     label = safe_label(url)
     try:
@@ -1129,22 +1165,18 @@ def _scan(
             listed: set = set()  # columns whose type is a list of allowed values
             notes: dict = {}  # what the database says about a column: read for its category, never kept or shown
             for s in schemas:
-                for t in insp.get_table_names(schema=s):
-                    tables.append((s, t))
-                for kind in ("get_view_names", "get_materialized_view_names"):
-                    try:
-                        found_ = [(s, v) for v in getattr(insp, kind)(schema=s)]
-                    except Exception:  # this database has none of this kind
-                        continue
-                    if kind == "get_materialized_view_names":  # it keeps a copy of the data: read like a table
-                        tables += [k for k in found_ if k not in tables]
-                        continue
-                    for k in found_ if not only else ():
-                        listed_ = _view(insp, k, clf) if len(view_lists) < MAX_LISTED else None
-                        view_lists.append(listed_) if listed_ else views.append(".".join(filter(None, k)))
+                tables += tables_in(insp, [s])
+                for k in _views_in(insp, "get_view_names", s) if not only else ():
+                    listed_ = _view(insp, k, clf) if len(view_lists) < MAX_LISTED else None
+                    view_lists.append(listed_) if listed_ else views.append(".".join(filter(None, k)))
             if only:
                 tables = [k for k in tables if only in (k[1], ".".join(filter(None, k)))]
                 views = []
+            leaves, name_of = chosen.leaves_out(policy.get("tables")), lambda k: ".".join(filter(None, k))
+            left_out = (
+                getattr(source, "left_out", []) if source else sorted(name_of(k) for k in tables if leaves(name_of(k)))
+            )
+            tables = [k for k in tables if not leaves(name_of(k))]
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             over_limit: dict = {}  # tables left out by the limit: their columns are listed as not checked
             if skipped_tables:  # over the limit: leave out the tables whose names say least about people
@@ -1469,12 +1501,16 @@ def _scan(
         cl = cols.get(key, [])
         place = protection.place(t)
         by_name = {c: clf.classify(c, t) for c, _ in cl}
-        child = db_children.judge(
-            t, cl, by_name, children.get(key), young.get(key), db_children.consent_table(key, cols)
-        )
+        parents = db_children.consent_table(key, cols)
+        child = db_children.judge(t, cl, by_name, children.get(key), young.get(key), parents)
         if child["state"] in ("none", "adults", "agreed") and key in person:
             hidden = [(c, d["births"]) for c, d in (found or {}).items() if d.get("births")]
             child = db_children.hidden(t, hidden) if hidden else child
+        own_yes = db_children.decisions(cl)
+        if left_out and child["state"] == "missing" and not (own_yes["yes"] or own_yes["dates"]) and not parents:
+            # nobody can say that a yes is missing while tables that may hold it were left out
+            text_ = f"{child['text'].split('. For ')[0]}. The parents' answers may be in a table that you left out"
+            child = {"state": "ask", "text": f"{text_}: {access.names(left_out)}", "count": 0}
         child_results[key] = child
         if child["state"] in ("missing", "ask"):
             signals.append(
@@ -2232,13 +2268,21 @@ def _scan(
                 skipped.discard(rid)
                 inapplicable.discard(rid)
                 inapplicable_reasons.pop(rid, None)
+    if left_out:  # a person chose what to read: no sentence may speak about the whole database
+        only_these = chosen.words(left_out)
+        for rid in inapplicable - {"DB-SEC-004"}:
+            unproven[rid] = inapplicable_reasons.pop(rid)
+            skipped.discard(rid)
+        inapplicable &= {"DB-SEC-004"}
+        executed = {rid: f"{said}. {only_these}" for rid, said in executed.items()}
+        unproven = {rid: f"{said.rstrip('.')}. {only_these}" for rid, said in unproven.items()}
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
     # what this scan can say about each table later: a gap closes only when its place was read again (record.py)
     not_read = [k for k in tables if k not in cols or k in cut_short]
     not_read += [k for k, (_, err) in sampled.items() if err not in (None, "metadata")] + list(over_limit) + unlisted
     looked = {
         "all": dialects.lists_every_table(source.name if source else backend),
-        "unread": sorted(set(full(not_read))),
+        "unread": sorted({*full(not_read), *left_out}),
         "empty": full(k for k, n in rows_read.items() if not n),
         "part": part,
         "refused": refused,
@@ -2246,7 +2290,7 @@ def _scan(
     if only_tables:
         # {check: the tables that it did not see completely}. A gap in the other tables can close (record.py)
         never = {*not_read, *ruled}
-        looked["held"] = {rid: full({*at, *never}) for rid, at in by_table.items()}
+        looked["held"] = {rid: sorted({*full({*at, *never}), *left_out}) for rid, at in by_table.items()}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
@@ -2290,6 +2334,7 @@ def _scan(
             "totals": accounted["totals"],
             "structure": structure.describe(known[2], declared_links, matched, keys, accounted["tables"]),
             "looked": looked,
+            **({"chosen": {"left": left_out, "new": chosen.new(policy["tables"], left_out)}} if left_out else {}),
             **({"row_rules_unseen": access.UNSURE} if rules_unseen else {}),
             **({"views": sorted(view_lists, key=lambda v: v["name"])} if view_lists else {}),
             **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),

@@ -1,0 +1,9 @@
+name: Oracle
+engines: [oracle]
+account: |
+  CREATE USER dpdp_reader IDENTIFIED BY "change-me";
+  GRANT CREATE SESSION TO dpdp_reader;
+  -- one line for each table to be scanned
+  GRANT READ ON app.customers TO dpdp_reader;
+  -- optional: shows how many accounts can read a table
+  GRANT SELECT_CATALOG_ROLE TO dpdp_reader;

@@ -1,0 +1,6 @@
+name: MySQL
+engines: [mysql]
+account: |
+  CREATE USER 'dpdp_reader'@'10.%' IDENTIFIED BY 'change-me';
+  GRANT SELECT, SHOW VIEW ON app.* TO 'dpdp_reader'@'10.%';
+  FLUSH PRIVILEGES;

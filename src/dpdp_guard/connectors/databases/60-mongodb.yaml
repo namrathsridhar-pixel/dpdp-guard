@@ -1,0 +1,8 @@
+name: MongoDB
+engines: [mongodb]
+account: |
+  use app
+  db.createUser({
+    user: "dpdp_reader", pwd: "change-me",
+    roles: [{ role: "read", db: "app" }]
+  })

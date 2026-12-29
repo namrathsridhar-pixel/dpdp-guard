@@ -1,0 +1,9 @@
+name: SQL Server
+engines: [mssql]
+account: |
+  CREATE LOGIN dpdp_reader WITH PASSWORD = 'change-me';
+  USE app;
+  CREATE USER dpdp_reader FOR LOGIN dpdp_reader;
+  ALTER ROLE db_datareader ADD MEMBER dpdp_reader;
+  -- optional: shows how many accounts can read a table
+  GRANT VIEW DEFINITION TO dpdp_reader;
