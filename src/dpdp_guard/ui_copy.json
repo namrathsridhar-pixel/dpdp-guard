@@ -658,6 +658,12 @@
    "when": "People give you data without a consent request, such as for a receipt.",
    "check": "Follow one objection from the message to the point where the use stops."
   },
+  "L3": {
+   "question": "Are the standards of the Second Schedule followed for benefits and services of the State?",
+   "suggested_evidence": "Written measures for the standards (a) to (h), and the notice that people get",
+   "when": "A government body, or somebody for it, gives a subsidy, benefit, service, certificate, licence or permit.",
+   "check": "Take one benefit and go through the eight standards: lawful, only for this use, only necessary data, accurate, not kept longer than needed, secure, people are told, and somebody is accountable."
+  },
   "R5": {
    "question": "Is data erased after the one-year minimum?",
    "suggested_evidence": "Erasure schedule and the last run",

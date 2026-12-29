@@ -124,6 +124,7 @@ OWN_DEVICES = {
 #   extra: beyond the letter of the DPDP Act or for some organisations only. It can stay empty: the step is still
 #          complete, and a profile from before the question existed keeps its results
 #   tag: what an extra question rests on ("Good practice", another law, "Healthcare"); it never fails a DPDP check
+#   also: duties that another question asks for and this one covers as well; first_for: the sector that sees it first
 #   soft: the words for the check when the answer is not Yes: a person looks again, never a failure
 #   advice: {answer: one sentence}; stale: what a date is about, for a reminder after twelve months
 STEPS = [
@@ -174,6 +175,17 @@ STEPS = [
                 "help": "Section 17 lifts some duties for these. A No to such a duty is then a question, not a failure.",
                 "extra": True,
                 "tag": "Section 17",
+            },
+            {
+                "id": "state_benefits",
+                "kind": "yn",
+                "short": "Benefits or services of the State",
+                "text": "Does a government body, or somebody for it, use this data to give a subsidy, benefit, service, certificate, licence or permit?",
+                "help": "If yes, the Consent step asks for the standards of the Second Schedule (Rule 5).",
+                "info": True,
+                "extra": True,
+                "tag": "Rule 5",
+                "first_for": "government",
             },
             {
                 "id": "consent_manager",
@@ -366,6 +378,66 @@ STEPS = [
                 "text": "When a person who gave data without a consent request says no, do you stop using it?",
                 "ob": ["L2"],
             },
+            {
+                "id": "benefit_lawful",
+                "kind": "yn",
+                "short": "Second Schedule: lawful manner",
+                "text": "Is the data processed in a lawful manner?",
+                "help": "These questions are about the benefits and services of the State. Standard (a). Accuracy, time limit and security are standards too: the steps Security safeguards and Retention and erasure ask for them.",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_only_use",
+                "kind": "yn",
+                "short": "Second Schedule: used only for the benefit",
+                "text": "Is it used only for this subsidy, benefit, service, certificate, licence or permit?",
+                "help": "Standard (b).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_only_needed",
+                "kind": "yn",
+                "short": "Second Schedule: only the necessary data",
+                "text": "Do you take only the data that is necessary for it?",
+                "help": "Standard (c).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_told",
+                "kind": "yn",
+                "short": "Second Schedule: people are told",
+                "text": "Do you tell people about it, with a contact person and the link where they can use their rights?",
+                "help": "Standard (g)(i) and (ii).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_policy",
+                "kind": "yn",
+                "short": "Second Schedule: other standards of the Government",
+                "text": "Do you follow the other standards that government policy or law sets for this data?",
+                "help": "Standard (g)(iii).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_accountable",
+                "kind": "yn",
+                "short": "Second Schedule: somebody is accountable",
+                "text": "Is the person or body that decides why and how the data is used accountable for these standards?",
+                "help": "Standard (h).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
         ],
     },
     {
@@ -465,6 +537,7 @@ STEPS = [
                 "short": "Policies, training and review",
                 "text": "Do you have written security measures that staff follow and that are reviewed?",
                 "ob": ["S7", "G4"],
+                "also": ["L3"],
             },
             {
                 "id": "government_requests",
@@ -482,6 +555,7 @@ STEPS = [
                 "text": "Where data is used for a decision about a person or shared, do you keep it complete and "
                 "accurate?",
                 "ob": ["G3"],
+                "also": ["L3"],
             },
             {
                 "id": "mfa",
@@ -608,6 +682,7 @@ STEPS = [
                 "help": "Rule 8(3) asks you to keep the data and the logs of its processing for one year first. "
                 "If you erase after that year, answer Yes.",
                 "ob": ["R1"],
+                "also": ["L3"],
             },
             {
                 "id": "processors_erase",
@@ -921,10 +996,16 @@ def own_rows(custom) -> list[dict]:
     return out
 
 
-def steps(custom=()) -> list[dict]:
-    """STEPS as one organisation sees them: with the data types it added."""
-    more = own_rows(custom)
-    return [{**s, "questions": [*s["questions"], *more]} if s["key"] == "protection" else s for s in STEPS]
+def steps(custom=(), profile: dict | None = None) -> list[dict]:
+    """STEPS as one organisation sees them: with the data types it added, and first what concerns its sector most."""
+    more, own = own_rows(custom), sectors_of(profile)
+    first = lambda qs: sorted(qs, key=lambda q: q.get("first_for") not in own if q.get("first_for") else True)
+    return [
+        {**s, "questions": [*s["questions"], *more]}
+        if s["key"] == "protection"
+        else {**s, "questions": first(s["questions"])}
+        for s in STEPS
+    ]
 
 
 # What "Other, please explain" may do (ownwords.py). Every question with fixed choices stands in one of these lists; a test
@@ -960,7 +1041,24 @@ WITH_OTHER = {  # a check or a person judges the answer: own words keep it at "N
     *("dpia", "audit_report", "algorithms", "localisation"),
 }
 WITHOUT_OTHER = {  # turns a duty on or off, or loosens protection: only a fixed answer counts
-    *("third_schedule", "special_class", "consent_manager", "stricter", "processes_children", "disability", "status"),
+    *(
+        "benefit_lawful",
+        "benefit_only_use",
+        "benefit_only_needed",
+        "benefit_told",
+        "benefit_policy",
+        "benefit_accountable",
+    ),
+    *(
+        "third_schedule",
+        "special_class",
+        "state_benefits",
+        "consent_manager",
+        "stricter",
+        "processes_children",
+        "disability",
+        "status",
+    ),
     *("care_exemption", "school_exemption", "clinic_exemption", "uses_vendors"),
     *(q["id"] for s in STEPS if s["key"] == "protection" for q in s["questions"] if q.get("row")),
 }

@@ -56,6 +56,7 @@ Licences are re-checked before each release. Versions are the minimums or ranges
 
 - The tracker list in `rulepack/dictionaries/` is curated by this project. No third-party tracker list is included.
 - `rulepack/legal/order.pdf` is the Removal of Difficulties Order, 2026 (S.O. 5458(E), Gazette of India No. 5248, 6 October 2026).
+- `rulepack/legal/corrigenda.pdf` is the correction of the DPDP Rules, 2025 (G.S.R. 892(E), Gazette of India No. 806, 11 December 2025).
 - `rulepack/legal/act.pdf` and `rulepack/legal/rules.pdf` are the Gazette of India publications of the DPDP Act,
   2023 and the DPDP Rules, 2025 (Government of India works, reproduced for reference).
 

@@ -50,7 +50,7 @@ cannot see, and your data register is compared with what the scans find. Everyth
   check** on DPDP rules only, visible to whoever ran it.
 - **DPDP questionnaire:** 13 guided steps for the compliance officer (notice, consent, rights, security,
   protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
-  answer is linked to the duty it evidences; with the scans, all 58 duties in the rule pack are asked or checked.
+  answer is linked to the duty it evidences; with the scans, all 59 duties in the rule pack are asked or checked.
 - **Data register:** your record of processing (what, why, legal basis, how long, who receives it), with what the scans
   found but nobody declared listed as a to-do.
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.

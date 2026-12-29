@@ -889,7 +889,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         runnable=runnable,
         idem=uuid.uuid4().hex,
         dash=dash,
-        profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
+        profile_done=assurance.assess({}, _facts())["coverage"]["profile_complete"],
         **_demo_here(request, u, ""),
     )
     resp.status_code = status
@@ -1062,7 +1062,7 @@ def repo_url_error(url: str) -> str | None:
 @app.get("/legal/{name}.pdf")
 def legal_pdf(name: str):
     """Official gazette PDFs that every obligation quotes (FR: two official references)."""
-    if name not in ("act", "rules", "order"):
+    if name not in ("act", "rules", "order", "corrigenda"):
         raise HTTPException(404, "Not found")
     return FileResponse(rulepack.ROOT / "legal" / f"{name}.pdf", media_type="application/pdf")
 
@@ -1607,8 +1607,17 @@ def _targets(row):
     }
 
 
+def _facts() -> dict:
+    """The answers that decide which duty applies. The question about benefits of the State stands in the organisation
+    profile and in the questionnaire: a "Yes" in one of them counts, so that no duty is lost."""
+    facts = storage.answers()
+    org = storage.policy_get().get("organisation") or {}
+    said = {facts.get("state_benefits"), {"Yes": "yes", "No": "no"}.get(org.get("state_benefits"))} & {"yes", "no"}
+    return {**facts, **({"state_benefits": "yes" if "yes" in said else "no"} if said else {})}
+
+
 def _assess(report):
-    return assurance.assess(report, storage.answers(), storage.list_evidence())
+    return assurance.assess(report, _facts(), storage.list_evidence())
 
 
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
@@ -3356,7 +3365,7 @@ def setup(request: Request):
     return page(
         request,
         "setup.html",
-        questions=assurance.questions(),
+        questions=assurance.questions(_facts()),
         profile=storage.get_profile(),
         saved=request.query_params.get("saved"),
     )
@@ -3586,7 +3595,7 @@ def controls(request: Request):
     asked: dict[str, list[dict]] = {}  # duty id -> the DPDP questionnaire steps whose questions evidence it
     for i, st in enumerate(policy.STEPS, 1):
         for q in st["questions"]:
-            for o in q.get("ob") or []:
+            for o in [*(q.get("ob") or []), *(q.get("also") or [])]:
                 if not any(x["key"] == st["key"] for x in asked.get(o, [])):
                     asked.setdefault(o, []).append({"key": st["key"], "title": st["title"], "n": i})
     return page(
@@ -4165,7 +4174,7 @@ def _policy_page(
     ]
     checks = policy.checks(prof)
     by_id = {c["rule_id"]: c for c in checks}
-    steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.steps(added)]
+    steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.steps(added, prof)]
     keys = [st["key"] for st in steps]
     want = want or request.query_params.get("step", "")
     own = policy.own_answers(prof)

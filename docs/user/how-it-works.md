@@ -6,7 +6,7 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
 |---|---|
-| **58** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
+| **59** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
 | **76** | automated checks: 35 website, 27 code, 14 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (DPDP questionnaire) |
 | **10** | DPDP areas every result rolls up into |
@@ -32,8 +32,8 @@ indicators mapped to the law, not legal advice and not a certification.
 
 | Layer | What it is | Source |
 |---|---|---|
-| Duties (58) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
-| Automated checks (58) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
+| Duties (59) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
+| Automated checks (76) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
 | Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 

@@ -10,6 +10,11 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- **Rule 5, benefits and services of the State** (rule pack 1.17.0, 59 duties): a new duty L3, one question that decides whether it
+  applies, and six questions about the standards of the Second Schedule. Accuracy, time limit and security are linked to the questions
+  that ask for them already.
+- The official correction of the Rules (G.S.R. 892(E), 10 December 2025) opens beside the Act, the Rules and the Order. Only words
+  change. No duty and no date changes.
 - The Removal of Difficulties Order, 2026 (S.O. 5458(E), 6 October 2026): the two duties it touches show the new words of section 9(1)
   and section 10(2)(c)(ii) and open the Gazette text. No duty and no check changes.
 - `Start-DPDP-Guard.bat`: start the app on Windows with a double-click.

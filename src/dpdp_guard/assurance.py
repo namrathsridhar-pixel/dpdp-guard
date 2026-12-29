@@ -35,9 +35,10 @@ STATUSES = [
 PROOF = {"Proved (system)", "Proved (document)"}
 
 
-def questions():
-    """Applicability questions from the rule pack, in display order."""
-    return rulepack.load()["applicability"]["questions"]
+def questions(answers: dict | None = None):
+    """Applicability questions from the rule pack, in display order. What concerns the own sector most comes first."""
+    qs = rulepack.load()["applicability"]["questions"]
+    return sorted(qs, key=lambda q: not (q.get("first_for") and _match(q["first_for"], answers or {})))
 
 
 def _match(cond: dict, answers: dict):
@@ -174,6 +175,11 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
             "upcoming": upcoming,
             "applicable": applicable,
             "proved_all": proved_all,
-            "profile_complete": all(answers.get(q["id"]) not in (None, "") for q in questions()),
+            "profile_complete": all(
+                answers.get(q["id"]) not in (None, "")
+                for q in questions()
+                if not q.get("first_for")
+                or _match(q["first_for"], answers)  # a question for one sector is open there only
+            ),
         },
     }
