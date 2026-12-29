@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import datetime
 from typing import Any
 
@@ -287,7 +288,13 @@ def target(row: dict) -> str:
     if file_source.is_upload(row.get("db_label")):  # two uploads with the same name can hold different files
         return "upload|" + str(row.get("id") or "")
     who = row.get("initiated_by") or row.get("initiator") or ""
-    return "|".join(["once", who, row.get("site_url") or "", row.get("repo_url") or "", row.get("db_label") or ""])
+    parts = ["once", who, row.get("site_url") or "", row.get("repo_url") or "", row.get("db_label") or ""]
+    try:  # another branch is other code: it has its own record
+        kept = json.loads(row.get("config_version") or "{}")
+        chose = kept.get("branch") or ("hidden " + str(row.get("id")) if kept.get("branch_hidden") else "")
+    except (ValueError, AttributeError):
+        chose = ""
+    return "|".join(parts + ([chose] if chose and row.get("repo_url") else []))
 
 
 # ---------------------------------------------------------------- the life of a gap

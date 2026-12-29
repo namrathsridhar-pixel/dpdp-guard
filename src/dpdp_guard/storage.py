@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS evidence(
 CREATE INDEX IF NOT EXISTS evidence_ob ON evidence(obligation_id);
 CREATE TABLE IF NOT EXISTS db_hosts(
   host TEXT PRIMARY KEY, note TEXT, added_by TEXT, added_at REAL);
+CREATE TABLE IF NOT EXISTS code_hosts(
+  host TEXT PRIMARY KEY, note TEXT, added_by TEXT, added_at REAL);
+CREATE TABLE IF NOT EXISTS connections(
+  id TEXT PRIMARY KEY, org_id TEXT, provider TEXT, server TEXT, account TEXT, way TEXT, secret TEXT, refresh_secret TEXT,
+  ends_at REAL, rights TEXT, created_by TEXT, created_at REAL, last_used_at REAL, state TEXT);
 CREATE TABLE IF NOT EXISTS schedules(
   id TEXT PRIMARY KEY, repo_url TEXT, site_url TEXT, label TEXT, every_days INTEGER, next_at REAL,
   last_scan_id TEXT, created_by TEXT, created_at REAL);
@@ -305,8 +310,8 @@ def list_scans(limit=25, offset=0):
             db()
             .execute(
                 "SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
-                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers "
-                "FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers, "
+                "config_version FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             )
             .fetchall()
@@ -774,6 +779,103 @@ def set_outbox(oid, **kw):
 
 
 # ---------------- Allowed database hosts (managed in the UI) ----------------
+# ---------------------------------------------------------------- accounts at GitHub and GitLab (connections.py)
+_SHOWN = "id, org_id, provider, server, account, way, ends_at, rights, created_by, created_at, last_used_at, state"
+
+
+def list_code_hosts():
+    """Servers with code that somebody allowed, besides github.com and gitlab.com."""
+    with _lock:
+        return [dict(r) for r in db().execute("SELECT * FROM code_hosts ORDER BY host").fetchall()]
+
+
+def add_code_host(host, note, actor):
+    _exec("INSERT OR REPLACE INTO code_hosts VALUES(?,?,?,?)", (host, note, actor, time.time()))
+    audit(actor, "code_host.allowed", host, note)
+
+
+def remove_code_host(host, actor):
+    _exec("DELETE FROM code_hosts WHERE host=?", (host,))
+    audit(actor, "code_host.removed", host)
+
+
+def list_connections(org_id="default"):
+    """Without the secrets."""
+    with _lock:
+        rows = (
+            db().execute(f"SELECT {_SHOWN} FROM connections WHERE org_id=? ORDER BY created_at", (org_id,)).fetchall()
+        )
+    return [dict(r) for r in rows]
+
+
+def connection(cid, org_id="default"):
+    """Without the secrets, or None. Another organisation's connection is not found."""
+    with _lock:
+        r = db().execute(f"SELECT {_SHOWN} FROM connections WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
+    return dict(r) if r else None
+
+
+def connection_secrets(cid, org_id="default"):
+    """With the sealed secrets: only for connections.py."""
+    with _lock:
+        r = db().execute("SELECT * FROM connections WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
+    return dict(r) if r else None
+
+
+def connection_save(org_id, provider, server, account, way, sealed, sealed_refresh, ends_at, rights, actor):
+    """A new connection, or new secrets for the same account at the same server: its sources work again then."""
+    now = time.time()
+    with together() as conn:
+        old = conn.execute(
+            "SELECT id FROM connections WHERE org_id=? AND provider=? AND server=? AND account=?",
+            (org_id, provider, server, account),
+        ).fetchone()
+        cid = old["id"] if old else uuid.uuid4().hex[:12]
+        if old:
+            conn.execute(
+                "UPDATE connections SET way=?, secret=?, refresh_secret=?, ends_at=?, rights=?, created_by=?, "
+                "created_at=?, state='ok' WHERE id=?",
+                (way, sealed, sealed_refresh, ends_at, rights, actor, now, cid),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL,'ok')",
+                (cid, org_id, provider, server, account, way, sealed, sealed_refresh, ends_at, rights, actor, now),
+            )
+        audit_put(conn, actor, "connection.renewed" if old else "connection.made", f"{account} at {server}", way)
+    return cid
+
+
+def connection_renewed(cid, sealed, sealed_refresh, ends_at):
+    _exec(
+        "UPDATE connections SET secret=?, refresh_secret=?, ends_at=?, state='ok', last_used_at=? WHERE id=?",
+        (sealed, sealed_refresh, ends_at, time.time(), cid),
+    )
+
+
+def connection_state(cid, state):
+    _exec("UPDATE connections SET state=? WHERE id=? AND state!='off'", (state, cid))
+
+
+def connection_used(cid):
+    _exec("UPDATE connections SET last_used_at=? WHERE id=?", (time.time(), cid))
+
+
+def connection_drop(cid, org_id, keep, actor):
+    """Delete both secrets. keep: sources still point to it, so the line stays, without secrets."""
+    with together() as conn:
+        r = conn.execute("SELECT account, server FROM connections WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
+        if not r:
+            return
+        if keep:
+            conn.execute(
+                "UPDATE connections SET secret='', refresh_secret='', ends_at=NULL, state='off' WHERE id=?", (cid,)
+            )
+        else:
+            conn.execute("DELETE FROM connections WHERE id=?", (cid,))
+        audit_put(conn, actor, "connection.removed", f"{r['account']} at {r['server']}")
+
+
 def list_db_hosts():
     """Database hosts an Admin has allowed."""
     with _lock:

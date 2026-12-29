@@ -14,7 +14,7 @@
    "id": "repo_download",
    "label": "Download repository",
    "heading": "Downloading {repo}",
-   "description": "We’re fetching a copy of the selected GitHub repository."
+   "description": "We’re fetching a copy of the selected repository."
   },
   "Reading code files": {
    "id": "repo_read",

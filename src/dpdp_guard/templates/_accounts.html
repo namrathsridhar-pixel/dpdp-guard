@@ -1,0 +1,37 @@
+{# Connect an account at GitHub or GitLab and choose repositories. None of the fields has a name: a token here never goes
+   along with the form around it. The script is in _accounts_js.html. #}
+{% macro accounts(services, accounts, may_connect) %}
+<div class="ac" data-accounts>
+<h2 class="ac-h" id="connect-account">Or connect an account</h2>
+{% if accounts %}<ul class="ac-have" data-have>{% for c in accounts %}<li data-id="{{ c.id }}" data-account="{{ c.account }}" data-service="{{ c.service }}"><span class="wrap"><b>{{ c.account }}</b> · {{ c.service }}{% if not c.public %} at {{ c.server }}{% endif %}</span>
+{% if c.state == 'ok' %}<button type="button" class="btn btn-sm" data-open>Choose repositories</button>{% else %}<span class="ac-bad">The access has ended. Connect again.</span>{% if may_connect %}<button type="button" class="btn-link" data-drop aria-label="Disconnect {{ c.account }}">Disconnect</button>{% endif %}{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if may_connect %}
+<fieldset class="ac-tiles"><legend class="sr">Where is your code?</legend>{% for s in services %}
+<label class="ac-tile"><input type="radio" name="" data-service="{{ s.key }}"{% if loop.first %} checked{% endif %}><span>{{ s.name }}</span></label>{% endfor %}</fieldset>
+<details class="ac-own"><summary>On your own server?</summary><label for="ac-server">Name of the server</label>
+<input class="input" id="ac-server" data-server placeholder="git.example.in" autocomplete="off" spellcheck="false" aria-describedby="ac-server-h">
+<div class="hint" id="ac-server-h">For {% for s in services %}<span data-for-service="{{ s.key }}">{{ s.own }}</span>{% endfor %}. It must be on the <a href="/settings/databases#code">list of allowed code servers</a>.</div></details>
+<div class="ac-allow" data-allow hidden><p class="small" data-allow-text></p><button type="button" class="btn btn-sm" data-allow-go></button></div>
+<div class="ac-two">
+<div data-sign-in><h3>Sign in with <span data-name></span></h3>
+<button type="button" class="btn" data-begin>Get a code</button>
+<div data-code-box hidden><p class="small">Open <a data-page target="_blank" rel="noopener noreferrer"></a> and type this code:</p><p class="ac-code" data-code></p></div>
+<p class="small" data-wait role="status"></p></div>
+<div><h3 data-token-h>Or use an access token</h3><p class="small" id="ac-token-h">It needs only the right to read code. {% for s in services %}<span data-for-service="{{ s.key }}">{{ s.token_help }}</span>{% endfor %}</p>
+<label class="sr" for="ac-token">Access token</label><input class="input" type="password" id="ac-token" data-token autocomplete="off" aria-describedby="ac-token-h">
+<button type="button" class="btn" data-connect-token style="margin-top:10px">Connect</button></div>
+</div>
+<p class="hint">The access is kept encrypted, is used for this server only, and is never shown again.</p>
+{% elif not accounts %}<p class="small">No account is connected yet. Ask an Admin to connect one.</p>{% endif %}
+<p class="small ac-msg" data-msg role="status"></p>
+<div class="ac-list" data-list hidden>
+<div class="ac-top"><h2 class="ac-h">Choose repositories · <span data-account-name></span></h2>{% if may_connect %}<button type="button" class="btn-link" data-disconnect>Disconnect</button>{% endif %}</div>
+<label class="sr" for="ac-find">Search repositories</label><input class="input" id="ac-find" data-find placeholder="Search repositories" autocomplete="off">
+<ul class="ac-repos" data-repos></ul>
+<button type="button" class="btn btn-sm" data-more hidden></button>
+<p class="small" data-count role="status"></p>
+<p class="small">You see every repository this account can read.<span data-cut hidden> There are more than fit on this page: use an access token for fewer repositories.</span> <a data-install target="_blank" rel="noopener noreferrer" hidden>Is one missing? Give access to it at GitHub</a></p>
+<p class="ferr" data-fault role="alert"></p>
+<button type="button" class="btn btn-primary" data-scan disabled>Scan repositories</button>
+</div></div>
+{% endmacro %}

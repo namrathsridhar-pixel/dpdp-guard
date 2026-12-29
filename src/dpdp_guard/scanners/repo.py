@@ -1018,10 +1018,13 @@ class ScanError(Exception):
 
     reasons = {
         "url": "Use an HTTPS repository URL.",
-        "host": "Private repository scans require a GitHub HTTPS URL.",
+        "host": "An access token goes only to the server it was made for: github.com, gitlab.com, or the server you connected.",
+        "branch": "This branch does not exist any more. Choose another one.",
+        "moved": "This repository has another address now. Use the new one.",
+        "connection": "The access to this repository was refused during the download. Connect again.",
         "git": "Git is unavailable. Install Git on the scanner and restart it.",
         "access": "Repository not found or access denied. Check the URL. For private repositories start a new scan with read access.",
-        "token": "GitHub refused the access token, and the repository is not public. Check that the token has not expired "
+        "token": "The server refused the access token, and the repository is not public. Check that the token has not expired "
         "and has read access to this repository, then start a new scan.",
         "size": f"The checkout exceeds the {MAX_REPO_MB} MB limit. Review DPDP_MAX_REPO_MB on the scanner.",
         "network": "Git could not connect. Check network and proxy access from the scanner.",
@@ -1043,6 +1046,11 @@ def _git_failure(stderr):
     for code, markers in (
         ("disk", ("no space left", "not enough space", "disk full")),
         ("tls", ("ssl certificate", "certificate verify", "schannel:", "ssl peer certificate")),
+        ("branch", ("remote branch",)),
+        (
+            "moved",
+            ("error: 301", "error: 302", "error: 307", "error: 308", "unable to update url base from redirection"),
+        ),
         ("access", ("repository not found", "authentication failed", "could not read username", "403", "401")),
         ("checkout", ("filename too long", "invalid path", "unable to create", "checkout failed", "permission denied")),
         ("network", ("could not resolve", "failed to connect", "could not connect")),
@@ -1077,24 +1085,64 @@ def deepen(dest: str, commits: int, env: dict, timeout_s: float) -> bool:
         return False
 
 
-def clone(url: str, token: str | None, dest: str, timeout_s: float = 180, history: int = 0) -> None:
+def _branch_of(dest: str) -> str:
+    """The branch that is checked out, or "" (a tag, or no answer)."""
+    try:
+        cmd = ["git", "-C", dest, "symbolic-ref", "--short", "-q", "HEAD"]
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _git_user(u, access: dict | None) -> str:
+    """The name that Git sends with a token, only when the token belongs to exactly this server and port."""
+    from ..connectors import repositories
+
+    where = (u.hostname or "").lower() + (f":{u.port}" if u.port not in (None, 443) else "")
+    service, server = repositories.by_address(f"https://{where}/")
+    user = access["user"] if access else service.git_user if service else ""
+    if u.username or u.password or not user or where != (access["server"] if access else server):
+        raise ScanError("host")
+    return user
+
+
+def clone(
+    url: str,
+    token: str | None,
+    dest: str,
+    timeout_s: float = 180,
+    history: int = 0,
+    access: dict | None = None,
+) -> None:
     """Shallow-clone a repository into dest within timeout_s; the token is used for this call only and never stored.
-    Files over 1 MB are left on the server until the checkout needs them (the scan never reads them)."""
-    u = urlparse(url.strip())
+    Files over 1 MB are left on the server until the checkout needs them (the scan never reads them).
+    access: {"server", "user", "branch"} of a connected account. Exactly this branch is downloaded, never another one."""
+    from ..connectors import repositories
+
+    url = url.strip()
+    u = urlparse(url)
     if u.scheme != "https" or not u.netloc:
         raise ScanError("url")
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     if token:
-        if u.hostname != "github.com" or u.username or u.password or u.port not in (None, 443):
-            raise ScanError("host")
         # Keep the token out of process arguments and the checkout's remote URL.
-        value = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        value = base64.b64encode(f"{_git_user(u, access)}:{token}".encode()).decode()
+        where = f"http.https://{u.netloc.lower().removesuffix(':443')}/"
+        # GitLab sends the short address on to this one, and with a token we follow nobody
+        url = url.rstrip("/").removesuffix(".git") + ".git"
         env.update(
-            GIT_CONFIG_COUNT="1",
-            GIT_CONFIG_KEY_0="http.https://github.com/.extraHeader",
+            GIT_CONFIG_COUNT="2",
+            GIT_CONFIG_KEY_0=where + ".extraHeader",
             GIT_CONFIG_VALUE_0="Authorization: Basic " + value,
+            GIT_CONFIG_KEY_1=where + ".followRedirects",  # the token must not travel to another server
+            GIT_CONFIG_VALUE_1="false",
         )
     env["GCM_INTERACTIVE"] = "never"
+    env["GIT_LFS_SKIP_SMUDGE"] = "1"  # large files kept elsewhere are not fetched
+    branch = (access or {}).get("branch") or ""
+    if branch and not repositories.branch_ok(branch):
+        raise ScanError("branch")
+    only = ["--branch", branch, "--single-branch"] if branch else []
     deadline = time.monotonic() + timeout_s
     for attempt in range(2):
         cmd = ["git", "-c", "core.longpaths=true"]
@@ -1105,7 +1153,18 @@ def clone(url: str, token: str | None, dest: str, timeout_s: float = 180, histor
             raise ScanError("timeout")
         try:
             p = subprocess.run(
-                cmd + ["clone", "--depth", "1", "--filter=blob:limit=1m", "--no-tags", "--quiet", url.strip(), dest],
+                [
+                    *cmd,
+                    "clone",
+                    "--depth",
+                    "1",
+                    *only,
+                    "--filter=blob:limit=1m",
+                    "--no-tags",
+                    "--quiet",
+                    url,
+                    dest,
+                ],
                 capture_output=True,
                 text=True,
                 errors="replace",
@@ -1117,6 +1176,8 @@ def clone(url: str, token: str | None, dest: str, timeout_s: float = 180, histor
         except subprocess.TimeoutExpired:
             raise ScanError("timeout") from None
         if not p.returncode:
+            if branch and _branch_of(dest) != branch:  # Git also takes a tag with this name: that is not the branch
+                raise ScanError("branch")
             # old versions, for passwords deleted from the files (1b): a share of what is left, never the whole scan
             deepen(dest, history, env, min(90.0, (deadline - time.monotonic()) / 2))
             return
@@ -1175,6 +1236,15 @@ class Classifier:
                         break
         self.cache[tok] = res
         return res
+
+
+def submodules(root: Path) -> int:
+    """How many other repositories this one points to. They are never downloaded, and the result says so."""
+    try:
+        with open(root / ".gitmodules", encoding="utf-8", errors="replace") as f:
+            return len(re.findall(r"(?m)^\s*\[submodule\b", f.read(200_000)))
+    except OSError:
+        return 0
 
 
 def check_size(root: Path):
@@ -3189,7 +3259,9 @@ def _inspect(
     sensitive = [c for c in inventory if meta[c].get("sensitive")]
     child = "CHILD" in inventory
 
-    truncated = bool(over_limit or timed_out or only is not None)  # PR mode cannot prove a control is absent
+    inside = submodules(root)  # other repositories that this one points to: not downloaded, so not read
+    # PR mode cannot prove a control is absent
+    truncated = bool(over_limit or timed_out or only is not None or inside)
     passes = {}  # rule -> evidence of a found control (code location), shown as the reason a check passed
     unread = set()  # absence cannot be concluded from part of the codebase: Not Tested, never Failed
 
@@ -3533,9 +3605,18 @@ def _inspect(
                 + history["said"]
                 + " Could not confirm."
             )
+    if inside:
+        said = f"{inside} other {'repositories' if inside != 1 else 'repository'} inside this one"
+        errors.append(f"Not read: {said} (Git submodules). To check that code too, scan it as its own repository.")
+        for rule in ("CODE-SEC-001", "CODE-SEC-003", *(r for r, _what in FLOW_CHECKS)):
+            if not signals.get(rule):
+                executed.pop(rule, None)
+                more = f"{said} {'were' if inside != 1 else 'was'} not read."
+                unproven[rule] = f"{unproven[rule]} {more}" if unproven.get(rule) else more
     return {
         "executed": executed,
-        "inapplicable": skipped - {"CODE-SEC-003"},
+        # what was not read may hold the code that a check is about
+        "inapplicable": set() if inside else skipped - {"CODE-SEC-003"},
         "inapplicable_reasons": na_reasons,
         "unproven": unproven,
         "nothing_to_ask": nothing_to_ask,
@@ -3657,8 +3738,9 @@ def scan_repo(
     time_budget_s: int | None = None,
     changed_since: str | None = None,
     own_types: list | None = None,
+    access: dict | None = None,
 ) -> dict:
-    """Clone and scan a repository, then delete the checkout."""
+    """Clone and scan a repository, then delete the checkout. access: see clone()."""
     only = None
     if changed_since:
         if not (allow_local and os.path.isdir(url)):
@@ -3675,12 +3757,15 @@ def scan_repo(
         else:
             token_refused = False
             try:
-                clone(url, token, dest, timeout_s=clone_s, history=history_for(max_files))
+                more = {"access": access} if access else {}
+                clone(url, token, dest, timeout_s=clone_s, history=history_for(max_files), **more)
             except ScanError as e:
                 # GitHub answers 401 to an expired, revoked or out-of-scope token even for a public repository,
                 # which the owner saw as "Repository not found". Retry once without it: a public repository opens.
                 if not token or e.reason != ScanError.reasons["access"]:
                     raise
+                if access:  # the account was asked a moment ago, and it could read this repository
+                    raise ScanError("connection") from None
                 wipe(dest)
                 try:
                     clone(
@@ -3718,7 +3803,7 @@ def scan_repo(
         if not (allow_local and os.path.isdir(url)):
             if token_refused:
                 result["errors"].append(
-                    "GitHub refused the access token (expired, revoked or without access to this "
+                    "The server refused the access token (expired, revoked or without access to this "
                     "repository); the public repository was read without it"
                 )
             sha = subprocess.check_output(["git", "-C", dest, "rev-parse", "HEAD"], text=True, timeout=10).strip()
@@ -3730,6 +3815,12 @@ def scan_repo(
                 # Do not copy arbitrary branch names (which may contain personal data) to reports.
                 if branch in {"main", "master", "develop", "development", "staging", "production"}:
                     result["stats"]["branch"] = branch
+                elif branch and branch == (access or {}).get(
+                    "branch"
+                ):  # chosen by a person: shown when it is only a name
+                    from ..connections import branch_to_keep
+
+                    result["stats"].update({"branch_hidden": True} if branch_to_keep(branch) else {"branch": branch})
                 result["stats"]["scope_hash"] = digest([result["stats"]["scope_hash"], branch])
         return result
     finally:

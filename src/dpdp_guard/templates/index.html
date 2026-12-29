@@ -1,4 +1,5 @@
 {% extends "_base.html" %}
+{% from "_accounts.html" import accounts with context %}
 {% from "_connect.html" import connect with context %}
 {% block title %}Scans · DPDP Guard{% endblock %}
 {% block head %}<style>
@@ -132,13 +133,14 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div data-for="website both" class="field"><label class="sr" for="site_url">Website address</label>
 <div class="hero-box"><input type="text" id="site_url" name="site_url" value="{{ form.site_url or '' }}" placeholder="www.example.in" autocomplete="url" inputmode="url" aria-describedby="site_err"><button class="btn btn-primary" type="submit">Check website</button></div>
 <div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div></div>
-<div data-for="repo both" class="field"><label class="sr" for="repo_url">GitHub repository</label>
-<div class="hero-box"><input type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repo" inputmode="url" aria-describedby="repo_err"><button class="btn btn-primary" type="submit">Check code</button></div>
-<style>.hero-priv{margin-top:12px;color:#fff}.hero-priv summary{cursor:pointer;font-weight:600;color:#fff!important}.hero-priv label,.hero-priv .hint{color:#e4e4fb}.hero-priv .field{margin-top:10px}.hero-priv input{margin:6px 0}</style>
-<details id="priv" class="hero-priv"><summary>Private repository? Add an access token</summary><div class="field"><label for="token">Read-only access token</label>
+<div data-for="repo both" class="field"><label class="hero-l" for="repo_url">Paste a link to a public repository</label>
+<div class="hero-box"><input type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" placeholder="https://github.com/owner/repository" inputmode="url" aria-describedby="repo_err"><button class="btn btn-primary" type="submit">Check code</button></div>
+<style>.hero label.hero-l{display:block;color:#fff;font-weight:600;font-size:15px;margin:0 0 8px}#accbox{margin-top:18px}.hero-priv{margin-top:12px;color:#fff}.hero-priv summary{cursor:pointer;font-weight:600;color:#fff!important}.hero-priv label,.hero-priv .hint{color:#e4e4fb}.hero-priv .field{margin-top:10px}.hero-priv input{margin:6px 0}</style>
+<details id="priv" class="hero-priv"><summary>Private repository, only once? Add an access token</summary><div class="field"><label for="token">Read-only access token</label>
 <input class="input" type="password" id="token" name="token" placeholder="github_pat_…" autocomplete="off">
 <div class="hint">Used once to download the code, then discarded. If you tick “Owned by our organisation”, it is kept encrypted so you can scan again.</div></div></details>
 <div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div></div>
+{% if org_scan %}<div data-for="repo" class="field hero-panel" id="accbox">{{ accounts(code_services(), connected, can('source.credentials')) }}</div>{% endif %}
 {% if runnable %}<div data-for="source" class="field hero-panel" id="srcbox">
 <label for="source_id">Saved source</label>
 <select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases'),('files','Folders')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target|shown_target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
@@ -265,7 +267,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   const f = document.getElementById('scanform');
   if (!f) return;
   const codeHost = /^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|gist\.github\.com|raw\.githubusercontent\.com)(\/|$)/i;
-  const repoOk = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
+  const repoOk = /^https:\/\/(github\.com\/[\w.-]+\/[\w.-]+|gitlab\.com\/[\w.-]+(\/[\w.-]+)+?)(\.git)?\/?$/;
   const uploads = () => f.mode.value === 'files' && f.files_from.value === 'upload';
   const sync = () => {
     const m = f.mode.value, now = m === 'files' ? [m, f.files_from.value] : [m];
@@ -282,12 +284,12 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   };
   const check = () => {
     const s = f.site_url, r = f.repo_url, sv = s.value.trim(), rv = r.value.trim();
-    s.setCustomValidity(s.required && !sv ? 'Enter the website address.' : (s.required && codeHost.test(sv) ? "This is a code repository link. Choose 'GitHub repo' and paste it there, or enter a website address." : ''));
+    s.setCustomValidity(s.required && !sv ? 'Enter the website address.' : (s.required && codeHost.test(sv) ? "This is a code repository link. Choose 'Code repository' and paste it there, or enter a website address." : ''));
     const up = f.elements.files, all = [...(up?.files || [])], size = all.reduce((n, x) => n + x.size, 0);
     up?.setCustomValidity(up.disabled ? '' : !all.length ? 'Choose at least one file.' : all.length > +up.dataset.most ? 'Up to ' + up.dataset.most + ' files at once.'
       : size > +up.dataset.limit ? 'These files are too large: up to ' + up.dataset.limit / 1e6 + ' MB together. Choose fewer or smaller files.' : '');
     const dir = f.elements.folder; dir?.setCustomValidity(dir.disabled || dir.value ? '' : 'Choose a folder from the list.');
-    r.setCustomValidity(r.required && !rv ? 'Enter the GitHub repository link.' : (r.required && !repoOk.test(rv) ? "Not a GitHub repository link. Use https://github.com/owner/repo, or choose 'Website'." : ''));
+    r.setCustomValidity(r.required && !rv ? 'Enter the link of the repository.' : (r.required && !repoOk.test(rv) ? "Not a link to a GitHub repository or a GitLab project. Use https://github.com/owner/repo, or choose 'Website'." : ''));
   };
   const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err'], [f.elements.files, 'files_err'], [f.elements.folder, 'folder_err']].filter(([i]) => i).forEach(([i, id]) => {
     const msg = i.required || ['files', 'folder'].includes(i.name) && !i.disabled ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
@@ -408,4 +410,4 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
   sync(); plan(); count();
 })();
 </script>
-{% endblock %}
+{% if can('source.manage') %}{% include "_accounts_js.html" %}{% endif %}{% endblock %}

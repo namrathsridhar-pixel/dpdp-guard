@@ -4,7 +4,7 @@
 {% block content %}
 <div class="card"><h1>Database hosts</h1>
 <p class="muted small">Scans can connect only to hosts on this list. This stops anyone from pointing the scanner at other machines on your network. No password is saved on this page. A password typed for an external check is discarded when the run ends; an organisation source's password is sealed in the vault and never shown again.</p>
-{% if error %}<div class="callout bad small" style="margin-top:10px">Enter a host name or IP address only, without http://, a port or a path.</div>{% endif %}
+{% if error and error != 'code' %}<div class="callout bad small" style="margin-top:10px">Enter a host name or IP address only, without http://, a port or a path.</div>{% endif %}
 <div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Host</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
 {% for h in env_hosts %}<tr><td class="mono">{{ h }}</td><td class="muted small">Set in the server configuration</td><td></td><td></td></tr>{% endfor %}
 {% for h in hosts %}<tr><td class="mono">{{ h.host }}</td><td class="small wrap">{{ h.note or '' }}</td><td class="small nowrap">{{ h.when }} · {{ h.added_by }}</td>
@@ -16,5 +16,18 @@
 <div><label for="note">Note <span class="faint">(optional)</span></label><input class="input" id="note" name="note" placeholder="Orders replica, owned by Platform team"></div>
 <button class="btn btn-primary">Allow host</button></form>
 {% else %}<p class="muted small" style="margin-top:12px">Only an Admin or Engineer can change this list.</p>{% endif %}
+</div>
+<div class="card section" id="code"><h1>Code servers</h1>
+<p class="muted small">Accounts can be connected only at servers on this list. An access token goes only to the server it was made for.</p>
+{% if error == 'code' %}<div class="callout bad small" style="margin-top:10px" role="alert">Enter the name of the server only, for example git.example.in</div>{% endif %}
+<div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Server</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
+{% for h in code_env %}<tr><td class="mono">{{ h }}</td><td class="muted small">{{ 'Always allowed' if h in ('github.com', 'gitlab.com') else 'Set in the server configuration' }}</td><td></td><td></td></tr>{% endfor %}
+{% for h in code_hosts %}<tr><td class="mono">{{ h.host }}</td><td class="small wrap">{{ h.note or '' }}</td><td class="small nowrap">{{ h.when }} · {{ h.added_by }}</td>
+<td>{% if can('settings.databases') %}<form method="post" action="/settings/code-servers/remove"><input type="hidden" name="host" value="{{ h.host }}"><button class="btn-link">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if can('settings.databases') %}<form method="post" action="/settings/code-servers" class="grid" style="grid-template-columns:1fr 2fr auto;gap:10px;margin-top:16px;align-items:end">
+<div><label for="code-host">Server</label><input class="input" id="code-host" name="host" placeholder="git.example.in" required></div>
+<div><label for="code-note">Note <span class="faint">(optional)</span></label><input class="input" id="code-note" name="note" placeholder="Our own GitLab"></div>
+<button class="btn btn-primary">Allow server</button></form>{% endif %}
 </div>
 {% endblock %}

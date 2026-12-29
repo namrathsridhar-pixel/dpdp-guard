@@ -63,7 +63,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 </div>
 <div class="rep-meta small"><b>{{ mode_label(r.meta.scan_mode, 'database' if (dbi or F) and not web and not repo else 'website') }}</b> mode · Scanned {{ r.meta.scanned_at }}
 {%- if r.stats.repo %} · {{ '{:,}'.format(r.stats.repo.files_scanned) }} of {{ '{:,}'.format(r.stats.repo.files_in_scope or r.stats.repo.files_scanned) }} files scanned{% endif %}{% if web %} · {{ web.pages|length }} pages{% endif %}{% if FO %} · {{ FO.read|length|num }} {{ F.file if FO.read|length == 1 else F.files }} read{% elif dbi %} · {{ r.stats.database.tables_scanned }} tables{% endif %}
-{% if r.meta.repo_commit %} · {{ r.meta.repo_branch or "Default branch" }} · Commit <code>{{ r.meta.repo_commit[:10] }}</code>{% endif %}
+{% if r.meta.repo_commit %} · {{ r.meta.repo_branch or ("Branch chosen by you, its name is hidden because it looks like personal data" if r.stats.repo.branch_hidden else "Default branch") }} · Commit <code>{{ r.meta.repo_commit[:10] }}</code>{% endif %}
 {% if dbi and r.stats.database.values_sampled is defined %} · {{ "{:,}".format(r.stats.database.values_sampled) }} values sampled{% endif %}
 </div>
 {% set WF = (((r.website or {}).get('observations') or {}).get('start') or {})|whyfailed %}

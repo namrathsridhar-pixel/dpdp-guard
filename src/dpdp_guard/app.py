@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 from html import escape as _escape
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -23,8 +24,23 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import assurance, auth, connectors, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
+from . import (
+    assurance,
+    auth,
+    connections,
+    connectors,
+    engine,
+    file_source,
+    guard,
+    jobs,
+    points,
+    record,
+    rulepack,
+    storage,
+    vault,
+)
 from . import lead as _lead
+from .connectors import repositories
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
     SHOW_SCORE,
@@ -155,6 +171,7 @@ env.globals.update(
     db_lines=line.CHOICES,
 )
 env.globals["db_most"] = MAX_TABLES
+env.globals.update(code_services=connections.services, code_most=20)
 env.filters["as_list"] = lambda x: x if isinstance(x, str) else json.dumps(x) if x else ""
 from .report import personal_data_view as _pdv  # noqa: E402
 
@@ -616,7 +633,18 @@ def test_source_connection(request: Request, sid: str):
     return _five_points(user, url, line.of(src["settings"]))
 
 
-def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None, files=None):
+def _work(
+    scan_id,
+    repo_url,
+    token,
+    site_url,
+    db_url=None,
+    site_settings=None,
+    mode=None,
+    db_policy=None,
+    files=None,
+    access=None,
+):
     stop = STOPS.setdefault(scan_id, threading.Event())
     from . import policy, record, scope
 
@@ -649,6 +677,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
                 left_out=off,
                 files=files,
                 mode=mode,
+                **({"repo_access": access} if access else {}),
                 detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
                 progress=lambda m: (
                     storage.update_scan(scan_id, step=m, detail="", activity=""),
@@ -675,6 +704,8 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
                 source_id=row.get("source_id"),
             )
         )
+        if prev and access and not row.get("source_id") and _branch_said(prev["report"]) != _branch_said(report):
+            prev = None  # another branch is other code: nothing in it was fixed
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
         if (report.get("inventory") or {}).get("database"):  # a table that is not there any more is never a repair
             same = [s for s in storage.list_scans(1_000_000) if record.target(s) == record.target(row)]
@@ -929,6 +960,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         form=form or {},
         errors=errors or {},
         runnable=runnable,
+        connected=connections.shown(u.get("org_id", "default")) if auth.can(u, "source.manage") else [],
         idem=uuid.uuid4().hex,
         dash=dash,
         profile_done=assurance.assess({}, _facts())["coverage"]["profile_complete"],
@@ -1024,7 +1056,10 @@ def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict
         hits = [
             s
             for s in storage.list_sources(org)
-            if s["kind"] == "repo" and s["enabled"] and _repo_key(s["target"]) == key
+            if s["kind"] == "repo"
+            and s["enabled"]
+            and _repo_key(s["target"]) == key
+            and not s["settings"].get("branch")  # an address says nothing about a branch
         ]
         return hits[0] if len(hits) == 1 else None
     if mode == "website" and site_url:
@@ -1050,7 +1085,7 @@ def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict
 def website_url_error(url: str) -> str | None:
     """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
     if _host(url) in CODE_HOSTS:
-        return "This looks like a code repository link. Choose 'GitHub repository' and paste it in the repository box, or enter the website address here."
+        return "This looks like a code repository link. Choose 'Code repository' and paste it in the repository box, or enter the website address here."
     from .scanners.website import prepare_url
 
     try:
@@ -1093,11 +1128,13 @@ def website_settings(form) -> tuple[dict, dict]:
 
 
 def repo_url_error(url: str) -> str | None:
-    """Only https://github.com/<owner>/<repo> links are accepted as repositories (US-1.3)."""
-    import re
-
-    if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(\.git)?/?", url):
-        return "This is not a GitHub repository link. Use the form https://github.com/owner/repo, or choose 'Website' to scan a website."
+    """Only links to a repository at github.com or gitlab.com are accepted here (US-1.3)."""
+    service, server = repositories.by_address(url)
+    if not service or not service.path.fullmatch(connections.repository_of(url, server)):
+        return (
+            "This is not a link to a GitHub repository or a GitLab project. Use the form https://github.com/owner/repo, "
+            "or choose 'Website' to scan a website."
+        )
     return None
 
 
@@ -1304,7 +1341,7 @@ def start(
             website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
         )
     if mode in ("repo", "both"):
-        errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the GitHub repository link"
+        errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the link of the repository"
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
@@ -1690,8 +1727,10 @@ def _steps(row) -> list[str]:
 
 
 def _targets(row):
+    from . import dashboard
+
     return {
-        "repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
+        "repo": dashboard.repository(row["repo_url"] or ""),
         "site": _host(row["site_url"]) if row["site_url"] else "",
         "db": file_source.said(row.get("db_label")),
         "targets": row["label"],
@@ -2824,6 +2863,11 @@ def _work_source(scan_id, source_id, uid):
     try:
         if uid:  # authority is checked again when the job actually starts (AC-14)
             _check_run(storage.get_user(uid), src)
+        if src["kind"] == "repo" and src["settings"].get("connection"):
+            st = src["settings"]
+            return _work_connected(
+                scan_id, st["connection"], src.get("org_id", "default"), src["target"], st.get("branch", "")
+            )
         if src["kind"] == "files":
             repo, token, site, db_url, files = None, None, None, None, _source_folder(src)
         else:
@@ -2843,6 +2887,22 @@ def _work_source(scan_id, source_id, uid):
         db_policy=policy.database_policy(src) if src["kind"] in ("database", "files") else None,
         files=files,
     )
+
+
+def _branch_said(report: dict | None) -> tuple:
+    meta = (report or {}).get("meta") or {}
+    hidden = ((report or {}).get("stats") or {}).get("repo", {}).get("branch_hidden")
+    return meta.get("repo_branch"), bool(hidden)
+
+
+def _work_connected(scan_id, cid, org, url, branch, mode=None):
+    """Scan one repository with the access of a connected account. "Not started" when the access, the repository or the
+    branch is gone: never another branch, and never without the access."""
+    try:
+        with connections.download(cid, org, url, branch) as (secret, access):
+            _work(scan_id, url, secret, None, mode=mode, access=access)
+    except (connections.Stopped, connections.NotAllowed, ValueError) as e:
+        storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
 
 
 def _refused(e: RunRefused):
@@ -3061,6 +3121,7 @@ def source_detail(request: Request, sid: str):
         request,
         "source.html",
         s=s,
+        access=storage.connection(s["settings"].get("connection", ""), u.get("org_id", "default")),
         runs=runs,
         grants=storage.source_grants(sid),
         members=members,
@@ -3105,6 +3166,13 @@ async def source_edit(request: Request, sid: str):
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
+    if s["settings"].get("connection"):  # its server, repository and branch come from the list of the account
+        name = (str(form.get("name") or "")).strip()[:80]
+        if form.get("secret") or (form.get("url") and form.get("url") != s["target"]) or not name:
+            why = "Give the source a name" if not name else "Choose another repository under Connect an account"
+            return RedirectResponse(f"/sources/{sid}?" + urlencode({"error": why}), status_code=303)
+        storage.save_source(sid, "repo", name, s["target"], s["settings"], user["name"])
+        return RedirectResponse(f"/sources/{sid}", status_code=303)
     kind, name, target, settings, secret, errors = _source_from_form(
         {**_choice_before(s, form), **dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
     )
@@ -3338,6 +3406,14 @@ def rerun(request: Request, scan_id: str, kind: str):
             "This external database check used a typed password, which is never kept. Scan it again from New scan "
             "with 'Owned by our organisation' ticked to save it as an organisation source.",
         )
+    if '"connection"' in (row.get("config_version") or ""):
+        from . import routes_connections
+
+        _need(request, "source.manage")
+        if _rate_limited(request.client.host if request.client else "?"):
+            raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+        new = routes_connections.again(sys.modules[__name__], user, row, kind)
+        return RedirectResponse(f"/scan/{new}", status_code=303)
     dup = storage.running_scan("", row["label"])
     active = storage.get_scan(dup) if dup else None
     if (
@@ -3439,13 +3515,15 @@ def admin_invitation(request: Request, iid: str, action: str):
 # ---------------- Allowed database hosts (UI) ----------------
 @app.get("/settings/databases", response_class=HTMLResponse)
 def db_settings(request: Request):
-    hosts = storage.list_db_hosts()
-    for h in hosts:
+    hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
+    for h in hosts + code:
         h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
     return page(
         request,
         "databases.html",
         hosts=hosts,
+        code_hosts=code,
+        code_env=sorted(connections.public_servers() | connections._from_settings()),
         env_hosts=sorted(DB_ALLOWED_HOSTS),
         error=request.query_params.get("error"),
     )
@@ -4560,6 +4638,10 @@ app.include_router(_places_router)
 from .routes_record import router as _record_router  # noqa: E402  (what a person says about a missing table)
 
 app.include_router(_record_router)
+
+from .routes_connections import router as _connections_router  # noqa: E402  (accounts at GitHub and GitLab)
+
+app.include_router(_connections_router)
 
 from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
 

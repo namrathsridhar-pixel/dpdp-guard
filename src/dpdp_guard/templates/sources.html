@@ -36,7 +36,7 @@
 <form method="post" action="/sources" id="srcform" style="margin-top:10px" novalidate>
 <div class="grid" style="grid-template-columns:1fr 2fr;gap:10px">
 <div><label for="kind">Type</label><select class="input" id="kind" name="kind">
-{% for k, l in [('website','Website'),('repo','GitHub repository'),('database','Database'),('files','Files in a folder')] %}<option value="{{ k }}"{% if form.get('kind') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{{ fe('kind') }}</div>
+{% for k, l in [('website','Website'),('repo','Code repository'),('database','Database'),('files','Files in a folder')] %}<option value="{{ k }}"{% if form.get('kind') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{{ fe('kind') }}</div>
 <div><label for="name">Name</label><input class="input" id="name" name="name" value="{{ form.get('name', '') }}" placeholder="Checkout website, Orders replica…">{{ fe('name') }}</div></div>
 <div style="margin-top:10px">{{ source_fields(None, form, can('source.credentials'), db_hosts) }}</div>
 <div class="actions"><button type="button" class="btn" id="dismiss">Cancel</button>
@@ -59,7 +59,7 @@ if (modal) {
       group.querySelectorAll('input,select,textarea').forEach(input => input.disabled = group.hidden);
     });
     const repo = kind.value === 'repo';
-    modal.querySelector('[for="url"]').textContent = repo ? 'GitHub repository' : 'Website URL';
+    modal.querySelector('[for="url"]').textContent = repo ? 'Repository link' : 'Website URL';
     document.getElementById('url').placeholder = repo ? 'https://github.com/owner/repo' : 'https://example.in';
     if (secret) {
       secret.value = '';
