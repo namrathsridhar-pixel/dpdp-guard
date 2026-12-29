@@ -454,8 +454,9 @@ def _run_scan(
                     "state": "partial",
                     "reason": "Stopped by user before every table was sampled"
                     if (stop and stop.is_set())
-                    else access.hidden_rows(ruled)
-                    if (ruled := d["inventory"].get("looked", {}).get("part")) and len(d["errors"]) == 1
+                    else said
+                    if "held" in (seen := d["inventory"].get("looked", {}))
+                    and (said := access.not_whole(seen["part"], seen["refused"]))
                     else "Budget reached before every table was sampled",
                 }
             else:

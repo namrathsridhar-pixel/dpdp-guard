@@ -201,6 +201,14 @@ def hidden_rows(tables) -> str:
     )
 
 
+def not_whole(part, refused) -> str:
+    """The tables that were read only in part or not at all, in one sentence."""
+    said = [hidden_rows(part)] if part else []
+    if refused:
+        said.append(f"{names(refused)} could not be read")
+    return ". ".join(said)
+
+
 HOW = (
     "Give the account the right to read all rows (PostgreSQL: BYPASSRLS, Oracle: EXEMPT ACCESS POLICY) and scan again."
 )

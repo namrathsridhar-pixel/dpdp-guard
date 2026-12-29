@@ -114,6 +114,14 @@ def looked_at(report: dict) -> dict | None:
     out = {"all": seen["all"], "tables": tables}
     for k in ("unread", "empty", "part"):
         out[k] = sorted(at.get(t, t) for t in seen[k])
+    status, off = (
+        (report.get("meta") or {}).get("target_status") or {},
+        (report.get("meta") or {}).get("left_out") or (),
+    )
+    if "held" in seen and all(v["state"] == "complete" for k, v in status.items() if k not in ("database", "files")):
+        held = {rid: tables for rid, tables in seen["held"].items() if rid not in off}
+        held["REG-001"] = [*seen["part"], *seen["unread"]]
+        out["held"] = {rid: sorted(at.get(t, t) for t in tables_) for rid, tables_ in held.items()}
     for t in {*out["unread"], *out["empty"], *out["part"]} - set(tables):
         tables[t] = None
     if at:
@@ -164,9 +172,7 @@ def _state(e: dict, place: tuple) -> str:
     """What this scan can say about a place: "read", "unread" (it is there, but its rows were not read or not all),
     "gone" (the database lists every table, and it is not there) or "missing" (it may be deleted, or hidden from us)."""
     looked = e["looked"]
-    if place[0] is None:  # an older entry kept the words only
-        place = _names(looked).get(place[1]) or _split(place[1])
-    table, column = place
+    table, column = _place(e, place)
     lost = "gone" if looked["all"] else "missing"
     if any(table in looked[k] for k in ("unread", "empty", "part")):
         return "unread"
@@ -176,6 +182,11 @@ def _state(e: dict, place: tuple) -> str:
     if cols is None:
         return "unread"
     return "read" if not column or column in cols else lost
+
+
+def _place(e: dict, place: tuple) -> tuple[str, str]:
+    """The table and column of a place. An older entry kept the words only."""
+    return place if place[0] is not None else _names(e["looked"]).get(place[1]) or _split(place[1])
 
 
 def _split(said: str) -> tuple[str, str]:
@@ -289,8 +300,24 @@ def _lost(report: dict) -> bool:
 
 
 def _closes(gap: dict, e: dict) -> bool:
-    """A pass closes a gap only when this scan would have seen it: complete, and as deep as the scans that did."""
-    return e["state"] == "complete" and not e["short"] and DEPTH.get(e["mode"], 1) >= gap["depth"]
+    """A pass closes a gap only when this scan would have seen it: complete, and as deep as the scans that did. When only
+    some tables were not read completely, each table is decided by itself (see _here)."""
+    whole = e["state"] == "complete" or _held(gap["rule_id"], e) is not None
+    return whole and not e["short"] and DEPTH.get(e["mode"], 1) >= gap["depth"]
+
+
+def _held(rid: str, e: dict) -> set | None:
+    """The tables that this check did not see completely, when nothing else is missing in this scan. None: not known, or
+    something else went wrong."""
+    held = (e.get("looked") or {}).get("held", {}).get(rid)
+    return None if held is None or rid not in e["results"] else set(held)
+
+
+def _here(gap: dict, e: dict, again: dict) -> bool:
+    """True when every place of this gap was read completely and the check found nothing there. The check itself is not
+    passed then, because of another table."""
+    held = _held(gap["rule_id"], e)
+    return held is not None and bool(again) and not any(_place(e, p)[0] in held for p in again)
 
 
 def _fewer(gap: dict, e: dict) -> bool:
@@ -390,7 +417,8 @@ def _open(gap: dict, e: dict, seen: dict, answers: dict) -> None:
     """A scan sees the gap. Places that it read and does not name are fine now; the others stay in the list."""
     if "looked" in e and _closes(gap, e) and not seen.get("more"):
         again = _again(gap, e, answers)
-        gap["need"] = {p for p, state in again.items() if state in ("missing", "unread")}
+        held = _held(gap["rule_id"], e) or ()
+        gap["need"] = {p for p, s in again.items() if s in ("missing", "unread") or _place(e, p)[0] in held}
         gap["gone"] |= {p for p, state in again.items() if state == "gone"}
     elif "looked" not in e:
         gap["need"] = set()  # as older versions did: only the last scan counts
@@ -405,8 +433,10 @@ def _ended(gap: dict, e: dict, s: str, again: dict) -> str:
     """How the gap ended with this scan: fixed, changed or gone. Empty while it may still be there."""
     if not _closes(gap, e) or _fewer(gap, e) or any(x in ("missing", "unread") for x in again.values()):
         return ""
-    if s not in ("pass", "na"):  # the check could not run: only when nothing of the gap is left
-        return "gone" if again and set(again.values()) == {"gone"} else ""
+    if e["state"] != "complete" or s not in ("pass", "na"):  # not passed for everything: what about these places?
+        if set(again.values()) != {"gone"} and (s not in ("pass", "untested") or not _here(gap, e, again)):
+            return ""
+        s = "pass"
     if s == "na" or gap["gone"] or "gone" in again.values():
         return "gone"
     return "changed" if e["pack"] != gap["last"]["pack"] else "fixed"

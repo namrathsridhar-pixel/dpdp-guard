@@ -88,7 +88,11 @@ def changes(current: dict, previous: dict | None) -> dict:
             continue
         title = rules.get(rid, {}).get("title", rid)
         msg = f"{rid} {title}: {vocab.result(ra[rid])} → {vocab.result(rb[rid])}"
-        if ra[rid] in ("Failed", "Needs Review") and (
+        if rb[rid] == "Not Tested" and record.bound(rid) and rid in (closed or ()):
+            better.append(
+                f"{title}: fixed where it was open. The check is not passed, because another table was not read"
+            )
+        elif ra[rid] in ("Failed", "Needs Review") and (
             rb[rid] in ("Not Tested", "Error")  # nobody looked: not better, and not worse
             or (closed is not None and record.bound(rid) and rb[rid] != "Needs Review" and rid not in closed)
             and rb[rid] != "Failed"

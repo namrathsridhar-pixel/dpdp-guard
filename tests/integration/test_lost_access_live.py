@@ -138,6 +138,28 @@ def test_postgresql_row_rules_hide_bad_rows(pg):
     assert pg.scan()["results"][RULE]["s"] == "fix" and pg.gap()["status"] == "open"
 
 
+@pytest.mark.parametrize("limit", ["row rules", "lost right"])
+def test_postgresql_each_table_is_decided_by_itself(pg, limit):
+    """Two tables, one with a limit. The gap of the other one is really repaired: fixed. The one here: not checked again."""
+    pg.run("CREATE TABLE agents(id INT PRIMARY KEY, full_name TEXT, mobile TEXT)", f"GRANT SELECT ON agents TO {USER}")
+    pg.run("INSERT INTO agents SELECT i, 'Asha Rao', '98' || lpad(i::text, 8, '0') FROM generate_series(1, 60) i")
+    first = pg.scan()["results"]
+    assert first[RULE]["s"] == "fix" and first["DB-RET-001"]["s"] in ("fix", "check")
+    pg.run("ALTER TABLE agents ADD COLUMN created_at DATE DEFAULT '2026-11-02'")
+    if limit == "row rules":
+        pg.run("ALTER TABLE dealers ENABLE ROW LEVEL SECURITY")
+        pg.run(f"CREATE POLICY ours ON dealers FOR SELECT TO {USER} USING (id < 0)")
+    else:
+        pg.run(f"REVOKE SELECT ON dealers FROM {USER}")
+    e = pg.scan()
+    status = {g["rule_id"]: g["status"] for g in record.gaps(pg.history)}
+    assert e["state"] == "partial" and status["DB-RET-001"] == "fixed" and status[RULE] == "unchecked"
+    for rule in (RULE, "DB-RET-001"):
+        c = e["rep"]["checks"][rule]
+        assert c["outcome"] == "Not Tested" and "public.dealers" in " ".join(c["evidence"])
+    assert "public.dealers" in e["rep"]["meta"]["target_status"]["database"]["reason"]
+
+
 @pytest.mark.parametrize("how", ["other table owner", "bypass", "switched off"])
 def test_postgresql_rules_that_do_not_apply_to_this_account_are_no_limit(pg, how):
     """Look-alikes: the owner of the table and an account with BYPASSRLS see every row, and a policy without the switch

@@ -14,6 +14,7 @@ from typing import Any
 
 from . import datatypes, ownwords, places_files, points, rulepack
 from .declared import is_nothing, period_days, under_a_year
+from .scanners import access
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
 WEB_CATEGORY = datatypes.WEB_CATEGORY
@@ -236,6 +237,7 @@ def compare(report, rows, processors=(), custom=()):
         }
     )
     cats, services = observed(report)
+    looked = ((report.get("inventory") or {}).get("database") or {}).get("looked") or {}
     declared = {r["category"] for r in rows}
     out = []
 
@@ -277,6 +279,8 @@ def compare(report, rows, processors=(), custom=()):
                 for k in which
             ]
             out.append(item("REG-001", "Needs Review", said))
+        elif why := access.not_whole(looked.get("part"), looked.get("refused")):
+            out.append(item("REG-001", "Not Tested", [f"{why}, so more types of data may be there"]))
         else:
             out.append(
                 item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats])

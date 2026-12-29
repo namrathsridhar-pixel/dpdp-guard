@@ -12,7 +12,7 @@ is shown as **Not checked**, never counted as a pass.
   may not read (tested on version 16), so there a missing table is gone. MariaDB hides them (tested on 10.11). SQL Server, Oracle
   and MongoDB were not tested and are treated as if they hide them.
 - **Row rules (row level security):** when a rule of the database hides rows from the account, the table counts as partly read and no
-  check about it passes. PostgreSQL was tested. SQL Server and Oracle are asked in the way their documentation describes, but this was
+  check that covers it passes. A gap in another table can still be fixed, when every place of that gap was read completely. PostgreSQL was tested. SQL Server and Oracle are asked in the way their documentation describes, but this was
   not tested with a real server. SQL Server shows its rules only to an account with the right VIEW DEFINITION; without it the result
   says so. A view that shows only some rows, and SQL Server's Dynamic Data Masking (the account sees masked values instead of the real
   ones), are not recognised.

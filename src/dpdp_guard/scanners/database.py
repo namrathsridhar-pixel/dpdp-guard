@@ -623,7 +623,7 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
 
     from .. import live
 
-    out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "open": {}}
+    out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "open": {}, "unsettled": set()}
 
     def row(sql, params):
         with eng.connect() as c:  # a fresh connection: one failed statement never poisons the next
@@ -744,6 +744,10 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has a use without a limit that a scan can check"
         elif len({days[c] for c in cats}) > 1:
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has different periods; only the longest was checked"
+        if unreadable or age["edited"] or len({days[c] for c in cats}) > 1:
+            out["unsettled"].add(key)
+        elif any(not u["days"] for c in several for u in several[c]):
+            out["unsettled"].add(key)
         checked = {
             "table": key,
             "column": age["column"],
@@ -927,9 +931,10 @@ def _why_not_sure(v: dict, col: dict) -> str:
 
 def _left_open(
     cols, clf, sampled, methods, rows_read, est, inv_tables, children, aggregates, policy, test_copy, fired
-) -> dict:
+) -> tuple[dict, dict]:
     """{check: one plain sentence} for every check that found nothing but did not see everything it needed. Such a check is
-    "could not confirm", never "passed". A check that already found a problem is left out."""
+    "could not confirm", never "passed". A check that already found a problem is left out.
+    And {check: the tables it did not see completely}: what it can say about each of the other tables stands."""
     values, text, types = [], [], []  # (table, sentence): what each group of checks could not see
     held = {tb["name"]: tb for tb in inv_tables}
     compared = {r["table"][1] for r in (aggregates or {}).get("retention", ())}
@@ -941,10 +946,10 @@ def _left_open(
         found = found or {}
         read, total = rows_read.get(key, 0), est.get(key)
         if err:
-            values.append((t, f"{name} could not be read"))
+            values.append((key, f"{name} could not be read"))
         elif key in methods and methods[key] != "all":
             values.append(
-                (t, f"{read:,} of {f'about {total:,}' if total else 'an unknown number of'} rows of {name} were read")
+                (key, f"{read:,} of {f'about {total:,}' if total else 'an unknown number of'} rows of {name} were read")
             )
         personal = _named(PEOPLE_WORDS, t) or any(
             c["category"] or c["values"] or c["observed"] for c in held.get(name, {}).get("columns", [])
@@ -955,33 +960,33 @@ def _left_open(
         for c, ty in cl:
             d, kind = found.get(c), clf.classify(c, t)
             if is_credential(c, kind):
-                values.append((t, f"{name}.{c} is named like a sign-in secret, and those are never read"))
+                values.append((key, f"{name}.{c} is named like a sign-in secret, and those are never read"))
                 continue
             if d is None:
                 if not err and not any(w in ty.upper() for w in SAFE_TYPES):
-                    values.append((t, f"{name}.{c} is stored in a form the scan does not read"))
+                    values.append((key, f"{name}.{c} is stored in a form the scan does not read"))
                 continue
             if d["cut"]:
-                values.append((t, f"Some texts in {name}.{c} are longer than the scan reads"))
+                values.append((key, f"Some texts in {name}.{c} are longer than the scan reads"))
             if d.get("secrets_inside"):
-                values.append((t, f"{name}.{c} holds a field named like a sign-in secret, and those are never read"))
+                values.append((key, f"{name}.{c} holds a field named like a sign-in secret, and those are never read"))
             if any(protection.default_tier(k) != "C" for k in d["possible"]):
-                values.append((t, f"{name}.{c} may hold data that needs protection"))
+                values.append((key, f"{name}.{c} may hold data that needs protection"))
             if d["sentences"]:
-                text.append((t, f"Names and facts in the free text of {name}.{c} have no format to look for"))
+                text.append((key, f"Names and facts in the free text of {name}.{c} have no format to look for"))
             unnamed = not (kind or d["hits"] or d["inventory"] or d["possible"])
             if unnamed and personal and not set(split_ident(c)) & ROW_WORDS:
                 if set(d["states"]) & {"hashed", "encrypted"}:
-                    types.append((t, f"{name}.{c} holds hashed or encrypted values, and nothing says of what"))
+                    types.append((key, f"{name}.{c} holds hashed or encrypted values, and nothing says of what"))
                 elif d["states"] and not d["dated"]:
-                    types.append((t, f"{name}.{c} belongs to people, but the scan does not know what it holds"))
+                    types.append((key, f"{name}.{c} belongs to people, but the scan does not know what it holds"))
 
     def first(groups, only=lambda t: True):
         found = [said for group in groups for t, said in group if only(t)]
         more = len(found) - 1
         return (found[0] + (f" (and {more} more)" if more > 0 else "")) if found else ""
 
-    log = lambda t: protection.place(t) != "app"
+    log = lambda key: protection.place(key[1]) != "app"
     hashes = [(t, said) for t, said in types if "hashed" in said]
     out = {
         "DB-SEC-001": first([values]),
@@ -1004,7 +1009,17 @@ def _left_open(
             opened = {"DB-RET-002": no_period[0]} | opened
     else:
         opened = {k: v for k, v in opened.items() if k != "DB-RET-002"}
-    return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}
+    where = lambda *groups: {key for group in groups for key, _ in group}
+    by_table = {"DB-SEC-001": where(values), "DB-SEC-003": where(values, text), "DB-UID-001": where(values)}
+    by_table |= {"DB-INV-003": where(values, text, types), "DB-RET-001": set()}
+    if "DB-SEC-001" not in fired:
+        by_table["DB-SEC-002"] = where(values, hashes)
+    if test_copy:
+        by_table["DB-SEC-004"] = where(values, text)
+    if policy.get("retention_days") and aggregates:
+        settled = {r["table"] for r in aggregates["retention"]} - aggregates["unsettled"]
+        by_table["DB-RET-002"] = set(cols) - settled
+    return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}, by_table
 
 
 def _view(insp, key, clf) -> dict | None:
@@ -1145,6 +1160,7 @@ def _scan(
                         unlisted.append((s_, t_))
                 tables = [k for k in tables if k in keep]
             cols, keys, declared_links = {}, {}, {}
+            of_a_table: list[str] = []  # errors that speak about one table: what was read of the others still counts
             for s, t in tables:
                 try:
                     built = insp.get_columns(t, schema=s)
@@ -1155,6 +1171,7 @@ def _scan(
                     listed |= {(".".join(filter(None, (s, t))), c["name"]) for c in built if _is_list(c["type"])}
                 except Exception as e:
                     errors.append(f"Could not read columns of {t}: {type(e).__name__}")
+                    of_a_table.append(errors[-1])
             # Foreign keys are schema evidence, never proof of identity or a violation.
             for schema, table in cols:
                 try:
@@ -1448,6 +1465,7 @@ def _scan(
             pass  # the mode's advertised scope: recorded in stats, not an error
         elif err:
             errors.append(f"Could not sample {name}: {err}")
+            of_a_table.append(errors[-1])
         cl = cols.get(key, [])
         place = protection.place(t)
         by_name = {c: clf.classify(c, t) for c, _ in cl}
@@ -2073,6 +2091,12 @@ def _scan(
     part = full(ruled)
     if part:
         errors.append(f"{access.hidden_rows(part)}. {access.HOW}")
+        of_a_table.append(errors[-1])
+    # tables that the database lists, and that this account could not read
+    unread_err = lambda k: sampled.get(k, ({}, None))[1] not in (None, "metadata", "cells", "budget")
+    refused = full(k for k in tables if k not in cols or unread_err(k))
+    # nothing else went wrong: then each table is decided by itself
+    only_tables = bool(max_values) and not stop.is_set() and not cells["capped"] and set(errors) <= set(of_a_table)
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
     if (
@@ -2153,7 +2177,7 @@ def _scan(
         inapplicable_reasons["DB-UID-001"] = (
             "No column is named like an Aadhaar Virtual ID. One kept under another name is not recognised."
         )
-    unproven = _left_open(
+    unproven, by_table = _left_open(
         cols,
         clf,
         sampled,
@@ -2169,6 +2193,10 @@ def _scan(
     )
     if not max_values:
         unproven = {}  # Quick mode reads no values: these checks are simply not part of it
+    if virtual:
+        by_table["DB-UID-001"] |= {k for k, cl in cols.items() if any(_VIRTUAL_ID.fullmatch(c) for c, _ in cl)}
+    if c1_open:
+        by_table.pop("DB-INV-003")  # what is open there is not told by table
     if virtual and "DB-UID-001" not in fired:
         unproven["DB-UID-001"] = (
             f"{virtual[0]} is named like a Virtual ID, but its values do not show whether it is one"
@@ -2176,7 +2204,8 @@ def _scan(
     if cells["capped"] or errors:
         for rid in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003", *(["DB-SEC-004"] if test_copy else [])):
             unproven.setdefault(
-                rid, "The scan stopped before every table was read"
+                rid,
+                access.not_whole(part, refused) if only_tables else "The scan stopped before every table was read",
             ) if rid not in fired and max_values else None
     if c1_open and max_values and "DB-INV-003" not in fired:
         unproven.setdefault("DB-INV-003", c1_open)
@@ -2194,12 +2223,12 @@ def _scan(
             else "Values are not read in this mode, so message templates were not looked at."
         )
         nothing_to_ask.append("DB-SEC-005")
-    if part:  # a hidden row can hold anything: nothing passes and nothing "does not apply". What failed stays failed
+    if part or refused:  # these rows can hold anything: nothing passes or "does not apply". What failed stays failed
         asked = {"DB-SEC-004": test_copy, "DB-RET-002": bool(policy.get("retention_days"))}
         asked["DB-CON-001"] = "DB-CON-001" not in skipped
         for rid in access.ABOUT_ROWS:
-            if rid not in fired and asked.get(rid, True):
-                unproven[rid] = access.hidden_rows(part)
+            if max_values and rid not in fired and asked.get(rid, True):
+                unproven[rid] = access.not_whole(part, refused)
                 skipped.discard(rid)
                 inapplicable.discard(rid)
                 inapplicable_reasons.pop(rid, None)
@@ -2212,7 +2241,12 @@ def _scan(
         "unread": sorted(set(full(not_read))),
         "empty": full(k for k, n in rows_read.items() if not n),
         "part": part,
+        "refused": refused,
     }
+    if only_tables:
+        # {check: the tables that it did not see completely}. A gap in the other tables can close (record.py)
+        never = {*not_read, *ruled}
+        looked["held"] = {rid: full({*at, *never}) for rid, at in by_table.items()}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")

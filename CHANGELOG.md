@@ -44,7 +44,8 @@ so the dates below are the dates the work landed, not release dates.
   again. A table that is not there any more stays "Not checked again" until a person says that it was deleted on purpose, and then it
   "No longer applies": never fixed, also not in totals, spreadsheets and reports. The result names the tables that were not there.
 - **Row rules (row level security).** A table where the database hides rows from the account is only partly read: the result names it
-  and no check about it passes. What failed stays failed.
+  and no check about it passes. What failed stays failed. Each table is decided by itself: a gap in another table that was read
+  completely can still be fixed. The same counts for a table that the account may not read any more.
 - Data register and questionnaire: when two people change the same thing, the second one is told. Before, the later save won silently.
 - Questionnaire: an answer to only the last questions about vendors was not saved, without a word.
 - Texts that are too long are refused with the limit. Before, they were cut without a word.

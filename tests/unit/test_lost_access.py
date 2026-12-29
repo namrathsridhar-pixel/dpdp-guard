@@ -11,8 +11,8 @@ import sqlite3
 import pytest
 from files_helpers import Made, put, text, xlsx
 
-from dpdp_guard import record, report, scenarios
-from dpdp_guard.scanners import access, database, dialects
+from dpdp_guard import diff, record, report, scenarios
+from dpdp_guard.scanners import access, database, dialects, sampling
 
 DAY = 86400
 RULE = "DB-SEC-001"
@@ -383,6 +383,159 @@ def test_row_rules_that_cannot_be_asked_for_are_said(shop, monkeypatch):
     monkeypatch.setattr(access, "row_rules", broken)
     e = shop.scan()
     assert e["state"] == "partial" and any("row rule" in x for x in e["rep"]["errors"])
+
+
+# ---------------------------------------------------------------- each table is decided by itself
+def refused(monkeypatch, *tables):
+    """This account lost the right to read these tables, but the database still lists them (as PostgreSQL does)."""
+    real = sampling.fetch
+
+    def fetch(conn, backend, name, *a, **k):
+        if any(t in name for t in tables):
+            raise PermissionError
+        return real(conn, backend, name, *a, **k)
+
+    monkeypatch.setattr(sampling, "fetch", fetch)
+
+
+NO_DATE = "DB-RET-001"
+
+
+def undated(shop, table):
+    """Another gap: a table about people without a date."""
+    shop.do(f"CREATE TABLE {table}(id INTEGER PRIMARY KEY, full_name TEXT, mobile TEXT)")
+    shop.do(f"INSERT INTO {table} VALUES(?,?,?)", [(i, "Asha Rao", f"98{i:08d}") for i in range(60)])
+
+
+@pytest.mark.parametrize("limit", [ruled, refused])
+def test_the_gap_of_another_table_can_be_fixed_and_the_one_here_is_not_checked_again(shop, monkeypatch, limit):
+    undated(shop, "agents")
+    first = shop.scan()["results"]
+    assert first[RULE]["s"] == "fix" and first[NO_DATE]["s"] in ("fix", "check")
+    shop.mask("dealers")  # as far as this account can see
+    shop.do("ALTER TABLE agents ADD COLUMN created_at TEXT")
+    shop.do("UPDATE agents SET created_at = '2026-11-02'")
+    limit(monkeypatch, "dealers")
+    e = shop.scan()
+    assert e["state"] == "partial"
+    assert shop.status(NO_DATE) == "fixed" and shop.status(RULE) == "unchecked"
+    checks = e["rep"]["checks"]
+    for rule in (RULE, NO_DATE):  # it covers the other table too: not passed for the whole database
+        assert checks[rule]["outcome"] == "Not Tested" and "dealers" in " ".join(checks[rule]["evidence"])
+    assert "dealers" in e["rep"]["meta"]["target_status"]["database"]["reason"]
+
+
+@pytest.mark.parametrize("limit", [ruled, refused])
+def test_the_same_check_in_the_other_table_is_fixed_and_still_not_passed(shop, monkeypatch, limit):
+    """dealers was clean; the gap was only in agents."""
+    shop.mask("dealers")
+    shop.bad("agents")
+    assert shop.scan()["results"][RULE]["p"] == [["agents", "aadhaar_number"]]
+    shop.mask("agents")
+    limit(monkeypatch, "dealers")
+    e = shop.scan()
+    assert shop.status() == "fixed" and e["results"][RULE]["s"] == "untested"
+    assert record.changes(shop.history)["s2"]["fixed"] == [RULE]
+    said = diff.changes(e["rep"], shop.history[0]["rep"])
+    assert any("fixed where it was open" in x for x in said["better"]) and not any(RULE in x for x in said["lines"])
+
+
+@pytest.mark.parametrize("limit", [ruled, refused])
+def test_a_gap_in_both_tables_stays_until_both_were_read(shop, monkeypatch, limit):
+    shop.bad("agents")
+    shop.scan()
+    shop.mask("agents")
+    shop.mask("dealers")
+    with monkeypatch.context() as m:
+        limit(m, "dealers")
+        shop.scan()
+        assert shop.status() == "unchecked"
+    shop.scan()
+    assert shop.status() == "fixed"
+
+
+@pytest.mark.parametrize("limit", [ruled, refused])
+def test_a_gap_that_is_not_repaired_stays_open(shop, monkeypatch, limit):
+    """Look-alike: the other table was read completely, and it is as bad as before."""
+    shop.bad("agents")
+    shop.mask("dealers")
+    shop.scan()
+    limit(monkeypatch, "dealers")
+    assert shop.scan()["results"][RULE]["s"] == "fix" and shop.status() == "open"
+
+
+def test_a_place_that_was_only_partly_read_is_not_forgotten_while_another_stays_open(shop, monkeypatch):
+    """The second scan still fails in agents. What it could not see in dealers must be read again too."""
+    shop.bad("agents")
+    shop.scan()
+    shop.mask("dealers")
+    with monkeypatch.context() as m:
+        ruled(m, "dealers")
+        assert shop.scan()["results"][RULE]["s"] == "fix"
+        shop.mask("agents")
+        shop.scan()
+        assert shop.status() == "unchecked"
+    shop.scan()
+    assert shop.status() == "fixed"
+
+
+def test_a_table_of_which_only_some_rows_were_read_is_not_fixed_by_this(shop, monkeypatch):
+    """The other table is so large that only a sample is read: not every place was read completely."""
+    shop.mask("dealers")
+    shop.bad("agents")
+    shop.scan()
+    shop.mask("agents")
+    monkeypatch.setenv("DPDP_DB_SAMPLE_ROWS", "20")
+    ruled(monkeypatch, "dealers")
+    shop.scan()
+    assert shop.status() == "unchecked"
+
+
+def test_no_time_left_closes_nothing_also_not_in_another_table(shop, monkeypatch):
+    shop.mask("dealers")
+    shop.bad("agents")
+    shop.scan()
+    shop.mask("agents")
+    ruled(monkeypatch, "dealers")
+    monkeypatch.setattr(database, "TIME_BUDGET_S", 0)
+    shop.scan()
+    assert shop.status() == "unchecked"
+
+
+def test_a_check_that_was_left_out_closes_nothing(shop, monkeypatch):
+    shop.mask("dealers")
+    shop.bad("agents")
+    shop.scan()
+    shop.mask("agents")
+    ruled(monkeypatch, "dealers")
+    e = shop.scan()
+    rep = {**e["rep"], "meta": {**e["rep"]["meta"], "left_out": [RULE]}}
+    shop.history[-1] |= json.loads(json.dumps(record.entry(rep)))
+    assert shop.status() == "unchecked"
+
+
+@pytest.mark.parametrize("limit", [ruled, refused])
+def test_the_register_is_not_passed_for_a_table_that_was_not_read_whole(shop, monkeypatch, limit):
+    from dpdp_guard import register
+
+    row = {"purpose": "Orders", "basis": "Consent", "retention": "2 years"}
+    of = lambda e, rows: next(i for i in register.compare(e["rep"], rows) if i["rule_id"] == "REG-001")
+    e = shop.scan()
+    rows = [row | {"category": k} for d in of(e, [])["declare"] for k in d["key"].split("|")]
+    assert of(e, rows)["outcome"] == "Passed"
+    limit(monkeypatch, "dealers")
+    item = of(shop.scan(), rows)
+    assert item["outcome"] == "Not Tested" and "dealers" in " ".join(item["evidence"])
+
+
+def test_the_top_of_the_result_names_every_table_also_when_there_are_many(shop, monkeypatch):
+    many = [f"branch_{n:02}" for n in range(12)]
+    for t in many:
+        shop.do(f"CREATE TABLE {t}(id INTEGER PRIMARY KEY, city TEXT, created_at TEXT)")
+    ruled(monkeypatch, *many)
+    page = report.render_html(shop.scan()["rep"])
+    top = page[page.index('id="partly"') : page.index("About this scan")]
+    assert all(t in top for t in many) and "row rules" in top
 
 
 # ---------------------------------------------------------------- files
