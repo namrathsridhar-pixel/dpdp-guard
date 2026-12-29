@@ -80,6 +80,27 @@ def name_of(category: str, labels: dict) -> str:
     return labels.get(category) or (gone if category.startswith(datatypes.CUSTOM) else category)
 
 
+def plain(purpose) -> str:
+    """A purpose as it is compared: capital letters and spaces make no second use."""
+    return " ".join(str(purpose or "").lower().split())
+
+
+def same_use(rows, category: str, purpose, but: str = "") -> dict | None:
+    """The entry of this type with this purpose, or None. but: the ID of an entry that does not count."""
+    said = plain(purpose)
+    same = lambda r: r["category"] == category and r.get("id") != but and plain(r.get("purpose")) == said
+    return next((r for r in rows if same(r)), None) if said else None
+
+
+def names_of_uses(rows, labels: dict) -> list[str]:
+    """The name of each entry: "Phone number", and "Phone number (Advertising)" when the type is recorded more than once."""
+    n: dict[str, int] = {}
+    for r in rows:
+        n[r["category"]] = n.get(r["category"], 0) + 1
+    why = lambda r: f" ({str(r.get('purpose') or 'no purpose written').strip()[:60]})" if n[r["category"]] > 1 else ""
+    return [name_of(r["category"], labels) + why(r) for r in rows]
+
+
 def kept_as_text(rows, name: str = "") -> dict[str, str]:
     """{name in small letters: category} of the entries whose type was removed; with name: only that one."""
     out = {name_of(r["category"], {}).lower(): r["category"] for r in rows if r["category"].startswith(datatypes.TEXT)}
@@ -261,7 +282,8 @@ def compare(report, rows, processors=(), custom=()):
                 item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats])
             )
     if rows:
-        label = lambda r: name_of(r["category"], labels)
+        named = {id(r): name for r, name in zip(rows, names_of_uses(rows, labels), strict=True)}
+        label = lambda r: named[id(r)]
         fields = (("purpose", "purpose"), ("legal basis", "basis"), ("retention", "retention"))
         empty = lambda r, k: is_nothing(r.get(k)) and not (k == "basis" and basis_explained(r))
         gaps = {r["id"] if "id" in r else i: [n for n, k in fields if empty(r, k)] for i, r in enumerate(rows)}
@@ -418,7 +440,7 @@ def parse_rows(table: list[list[str]], custom=(), have=(), unknown: list | None 
     """A record of processing as rows of cells (CSV or the first sheet of an .xlsx). Returns (rows, problems).
 
     A row holds only what the file says: an empty cell and a missing column are left out, so they change nothing. Unknown
-    types, bases that the Act does not have and a second row for the same type are reported, never guessed.
+    types, bases that the Act does not have and a second row for the same type and purpose are reported, never guessed.
     have: the entries of the register; one that was kept as text is known by its name. unknown: a list that receives the
     rows of types that are not in the list, {"name", ...fields}, so that the page can ask; without it they are problems."""
     if not table:
@@ -439,7 +461,7 @@ def parse_rows(table: list[list[str]], custom=(), have=(), unknown: list | None 
     labels = {label.lower(): k for k, label, _ in options(custom)}
     keys = {k for k, _, _ in options(custom)}
     texts = kept_as_text(have)
-    rows: dict[str, dict] = {}
+    rows: dict[tuple[str, str], dict] = {}
     problems = []
     for n, row in enumerate(table[1:], start=2):
         cell = lambda f: str(row[idx[f]] or "").strip() if f in idx and idx[f] < len(row) else ""
@@ -461,9 +483,6 @@ def parse_rows(table: list[list[str]], custom=(), have=(), unknown: list | None 
                 problems.append(f"Row {n}: '{raw[:40]}' is not a known data type{why}")
                 continue
             cat, name = str(added["key"]), str(added["name"])
-        if cat in rows:
-            problems.append(f"Row {n}: '{raw[:40]}' is in the file twice. Only the first row was read")
-            continue
         rec = {"category": cat, **({"name": name} if name else {})}
         for field, size in FIELD_SIZE.items():
             text = cell(field)
@@ -492,7 +511,13 @@ def parse_rows(table: list[list[str]], custom=(), have=(), unknown: list | None 
                     rec["basis"] = ""  # "Other, please explain": the file says that none of the five fits
             if text:
                 rec[field] = text
-        rows[cat] = rec
+        use = (cat, plain(rec.get("purpose")))
+        if use in rows:
+            problems.append(
+                f"Row {n}: '{raw[:40]}' with this purpose is in the file twice. Only the first row was read"
+            )
+            continue
+        rows[use] = rec
     if unknown is not None:
         unknown += [r for r in rows.values() if "name" in r]
     return [r for r in rows.values() if "name" not in r], problems
@@ -526,39 +551,85 @@ def faults(rec: dict) -> dict[str, tuple[str, str]]:
 
 
 def import_plan(found: list[dict], rows: list[dict], custom=()) -> list[dict]:
-    """What an import would do, one entry per type: {"category", "label", "state": new | changed | unchanged, "changes":
-    [(field, now, then)], "given": {...}}. Nothing is saved here."""
-    labels, have = {k: v for k, v, _ in options(custom)}, {r["category"]: r for r in rows}
-    out = []
-    for rec in found:
-        old = have.get(rec["category"]) or {}
-        given = {k: v for k, v in rec.items() if k in FIELD_SIZE}
-        if "basis" not in given and old.get("basis"):
-            given.pop("basis_note", None)  # an unknown word in the file never replaces a basis that was chosen
-        if given.get("basis") and old.get("basis_note"):
-            given["basis_note"] = ""  # a fixed basis takes the explanation away
-        changes = [(k, old.get(k) or "", v) for k, v in given.items() if (old.get(k) or "") != v]
-        state = "new" if not old else "changed" if changes else "unchanged"
-        out.append(
-            {
-                "category": rec["category"],
-                "label": name_of(rec["category"], labels),
-                "state": state,
-                "changes": changes,
-                "given": given,
-            }
-        )
+    """What an import would do, one item for each row of the file: {"category", "label", "state": new | changed |
+    unchanged, "changes": [(field, now, then)], "given", "id": the entry it changes, "ask"}. Nothing is saved here.
+
+    An entry is known by its type and its purpose. ask: the entries that the row may change, when only a person can say
+    whether it is a change or another use; "file" then holds the row as it was read, for another use."""
+    labels = {k: v for k, v, _ in options(custom)}
+    out: list[dict] = []
+    for category in dict.fromkeys(r["category"] for r in found):
+        file, have = ([r for r in xs if r["category"] == category] for xs in (found, rows))
+        known = [same_use(have, category, r.get("purpose")) for r in file]
+        free = [r for r in have if not any(r is k for k in known)]
+        for rec, entry in zip(file, known, strict=True):
+            given, ask = {k: v for k, v in rec.items() if k in FIELD_SIZE}, []
+            if entry is None and have:
+                purpose = plain(rec.get("purpose"))
+                if (
+                    not purpose
+                    and len(have) == 1
+                    or (len(free) == 1 == known.count(None) and not plain(free[0].get("purpose")))
+                ):
+                    entry = (
+                        have[0] if not purpose else free[0]
+                    )  # nothing to decide: there is one, or it has no purpose yet
+                elif free or not purpose:
+                    ask = free or have
+            old = entry or (ask[0] if len(ask) == 1 else {})
+            fits = _fit(given, old)
+            changes = [(k, old.get(k) or "", v) for k, v in fits.items() if (old.get(k) or "") != v]
+            state = "new" if not old and not ask else "changed" if changes or ask else "unchanged"
+            item = {"category": category, "label": name_of(category, labels), "state": state, "changes": changes}
+            item |= {"given": fits, "id": old.get("id") or "", "another": bool(have) and not entry and not ask}
+            if ask:
+                item |= {"ask": [{"id": r["id"], "purpose": r.get("purpose") or ""} for r in ask], "file": given}
+                item["other"] = bool(plain(rec.get("purpose")))  # another use needs its own purpose
+            out.append(item)
     return out
+
+
+def _fit(given: dict, old: dict) -> dict:
+    """The fields of a row as they would change this entry."""
+    given = dict(given)
+    if "basis" not in given and old.get("basis"):
+        given.pop("basis_note", None)  # an unknown word in the file never replaces a basis that was chosen
+    if given.get("basis") and old.get("basis_note"):
+        given["basis_note"] = ""  # a fixed basis takes the explanation away
+    return given
+
+
+def import_answer(item: dict, answer: str, rows: list[dict]) -> tuple[str, dict, str] | None:
+    """(type, fields, ID of the entry it changes or "") for one row of the plan and what the person said about it: the ID
+    of an entry, "another" or "leave". None: the row is left out. ValueError when the answer does not fit the row."""
+    category, given = str(item["category"]), {k: str(v) for k, v in item["given"].items() if k in FIELD_SIZE}
+    if not item.get("ask"):
+        return category, given, str(item.get("id") or "")
+    if answer == "leave":
+        return None
+    row = {k: str(v) for k, v in item["file"].items() if k in FIELD_SIZE}
+    if answer == "another":
+        if not plain(row.get("purpose")):
+            return None
+        return category, row, ""
+    answer = answer or str(item.get("id") or "")
+    entry = next((r for r in rows if r["id"] == answer and r["category"] == category), None)
+    if not entry:
+        raise ValueError("an entry that is not in the register")
+    return category, _fit(row, entry), answer
 
 
 def import_questions(unknown: list[dict], found: list[dict], rows: list[dict], custom=()) -> list[dict]:
     """The questions of an import, one for each type that is not in the list: {"name", "given", "near", "free"}. near: the
     type of the list that the name probably means; free: it has no entry yet, so the row can become its entry."""
     taken = {r["category"] for r in [*found, *rows]}
+    named: dict[str, set] = {}
     out = []
     for r in unknown:
         near_, given = near(r["name"], custom), {k: v for k, v in r.items() if k in FIELD_SIZE}
-        free = near_ is not None and near_[0] not in taken
+        free = near_ is not None and (near_[0] not in taken or near_[0] in named.get(r["name"].lower(), ()))
+        if near_ and free:
+            named.setdefault(r["name"].lower(), set()).add(near_[0])  # two rows of one name are two uses
         taken |= {near_[0]} if near_ else set()
         out.append({"name": r["name"], "given": given, "near": near_, "free": free})
     return out

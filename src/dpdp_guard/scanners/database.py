@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from .. import categories, datatypes, gazetteer, protection, rulepack
-from ..declared import a_year_ago
+from ..declared import CANNOT_KNOW, a_year_ago, longest_said, named_limit
 from ..points import digest
 from ..validators import CONTEXT, LANDLINE, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
@@ -694,6 +694,9 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
         for k, v in (policy.get("retention_days") or {}).items()
         if str(v).isdigit() and int(v) > 0
     }
+    uses = policy.get("retention_uses") or {}  # types that are recorded more than once, each use with its own limit
+    as_said = lambda d: d.isoformat() if backend == "sqlite" else d
+    ago = lambda n: date.today() - timedelta(days=n)
     for key, cl in cols.items() if days else ():
         if late():
             out["errors"].append("Time budget reached before every retention period was checked")
@@ -707,21 +710,28 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"{key[1]} has no date that tells how old each row is"
             continue
         keep = max(days[c] for c in cats)  # the longest declared period: never stricter than the register
-        cut = date.today() - timedelta(days=keep)
+        several = {c: uses[c] for c in cats if c in uses}
+        # what would count if each type had only its shortest use: adding a use never makes a result better
+        shortest = lambda c, several=several: min([u["days"] for u in several.get(c, ()) if u["days"]] or [days[c]])
+        lowest = max(shortest(c) for c in cats)
         dated = lambda name, at=age["sql"]: f"COUNT(CASE WHEN {at} < :{name} THEN 1 END)"
-        sql = f"SELECT {dated('cut')}, COUNT(CASE WHEN {age['unreadable']} THEN 1 END) FROM {_fq(q, key)}"
-        year, as_said = a_year_ago(), lambda d: d.isoformat() if backend == "sqlite" else d
+
+        def older(than, key=key, column=age["column"], dated=dated):
+            if source and source.is_part(key[1]):
+                return (source.older(key[1], column, than) or (0, 0))[0]
+            return count(f"SELECT {dated('cut')} FROM {_fq(q, key)}", {"cut": as_said(than)})
+
         try:
             if source and source.is_part(key[1]):
-                n, unreadable = source.older(key[1], age["column"], cut) or (0, source.tables[key[1]].count)
+                n, unreadable = source.older(key[1], age["column"], ago(keep)) or (0, source.tables[key[1]].count)
             else:
-                n, unreadable = row(sql, {"cut": as_said(cut)})
-            young = False
-            if n and cut > year:  # Rule 8(3) may ask to keep rows that are not one year old yet
-                if source and source.is_part(key[1]):
-                    young = (source.older(key[1], age["column"], year) or (1, 0))[0] == 0
-                else:
-                    young = count(f"SELECT {dated('year')} FROM {_fq(q, key)}", {"year": as_said(year)}) == 0
+                sql = f"SELECT {dated('cut')}, COUNT(CASE WHEN {age['unreadable']} THEN 1 END) FROM {_fq(q, key)}"
+                n, unreadable = row(sql, {"cut": as_said(ago(keep))})
+            # older than the limit of one use, but not of another: a scan cannot know which use a row belongs to
+            short = older(ago(lowest)) if not n and lowest < keep else 0
+            limit = lowest if short else keep
+            # Rule 8(3) may ask to keep rows that are not one year old yet
+            young = bool(n or short) and ago(limit) > a_year_ago() and older(a_year_ago()) == 0
         except Exception as e:
             out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
             out["open"]["DB-RET-002"] = f"The database could not count the old rows of {key[1]}"
@@ -730,14 +740,30 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"{unreadable:,} rows of {key[1]} have no readable date"
         elif age["edited"]:
             out["open"]["DB-RET-002"] = f"{key[1]} only has an edit date, which an automatic update can renew"
+        elif any(not u["days"] for c in several for u in several[c]):
+            out["open"]["DB-RET-002"] = f"The data in {key[1]} has a use without a limit that a scan can check"
         elif len({days[c] for c in cats}) > 1:
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has different periods; only the longest was checked"
-        out["retention"].append(
-            {"table": key, "column": age["column"], "categories": sorted(cats), "days": keep, "count": n}
-            | ({"under_a_year": True} if young else {})
-        )
-    out["retention"].sort(key=lambda r: bool(r.get("under_a_year")))  # rows older than one year lead
+        checked = {
+            "table": key,
+            "column": age["column"],
+            "categories": sorted(cats),
+            "days": limit,
+            "count": n or short,
+        }
+        checked |= {"uses": _uses_said(several, keep, limit)} if several else {}
+        checked |= {"under_a_year": True} if young else {"several_uses": True} if short else {}
+        out["retention"].append(checked)
+    # rows that are too old for every use, and older than one year, lead
+    out["retention"].sort(key=lambda r: bool(r.get("under_a_year") or r.get("several_uses")))
     return out
+
+
+def _uses_said(several: dict, keep: int, limit: int) -> str:
+    """Which limit was compared, for a type of data that is recorded more than once."""
+    said = next((longest_said(v) for v in several.values() if v[0]["days"] == keep), "")
+    short = next((u for v in several.values() for u in v if u["days"] == limit), None) if limit < keep else None
+    return " ".join(x for x in (said, short and f"The shorter limit is {named_limit(short)}.", CANNOT_KNOW) if x)
 
 
 PEOPLE_WORDS = {
@@ -1838,7 +1864,14 @@ def _scan(
         for r in aggregates["retention"]:
             if r["count"]:
                 tname, young = r["table"][1], bool(r.get("under_a_year"))
+                uses = f" {r['uses']}" if r.get("uses") else ""
+                several = bool(r.get("several_uses"))
                 about = f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})"
+                what = "the shorter limit" if several else "the declared retention"
+                said = f"{r['count']:,} rows in {tname} are older than {what} of {about}" + ("." if uses else "")
+                if young:
+                    said = f"{r['count']:,} rows in {tname}, {', '.join(r['categories'])} (by {r['column']}). "
+                    said += UNDER_A_YEAR.format(r["days"])
                 signals.append(
                     {
                         "rule_id": "DB-RET-002",
@@ -1847,12 +1880,10 @@ def _scan(
                             "table": tname,
                             "column": r["column"],
                             "count": r["count"],
-                            "snippet": f"{r['count']:,} rows in {tname}, {', '.join(r['categories'])} (by {r['column']}). "
-                            + UNDER_A_YEAR.format(r["days"])
-                            if young
-                            else f"{r['count']:,} rows in {tname} are older than the declared retention of {about}",
+                            "snippet": said + uses,
                             "weak": True,
                             **({"under_a_year": True, "why": UNDER_A_YEAR.format(r["days"])} if young else {}),
+                            **({"several_uses": True, "why": OF_ONE_USE} if several else {}),
                             "reason": "Check first whether the purpose has ended and whether Rule 8(3) or another law requires you to keep them.",
                             "categories": r["categories"],
                         },
@@ -2086,6 +2117,8 @@ def _scan(
             executed["DB-RET-002"] = (
                 f"No rows older than the declared retention in {len(aggregates['retention'])} tables"
             )
+            if uses := " ".join(dict.fromkeys(r["uses"] for r in aggregates["retention"] if r.get("uses"))):
+                executed["DB-RET-002"] += f". {uses}"
     # A table-level rule that ran on every table with personal data and raised nothing has passed; say so rather than
     # leave it "Not tested". Only when the whole catalogue was read (no budget stop, no table limit).
     fired = {s["rule_id"] for s in signals}
@@ -2282,6 +2315,7 @@ def _scan(
 
 
 UNDER_A_YEAR = "These rows are older than your own limit of {} days, but younger than one year. Rule 8(3) may ask you to keep them."
+OF_ONE_USE = "These rows are older than the limit of one use of this data, but not of another."
 WHY = {
     "DB-SEC-001": "Values that look like a valid {what} are stored readable, so anyone who can read the table can read them.",
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",

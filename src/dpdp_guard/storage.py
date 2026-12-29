@@ -1336,36 +1336,50 @@ REGISTER_FIELDS = ("category", "purpose", "basis", "basis_note", "retention", "s
 
 def register_rows(org_id="default"):
     """Rows of the data register."""
-    rows = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category", (org_id,))
+    rows = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category, purpose COLLATE NOCASE, id", (org_id,))
     return [dict(r) for r in rows]
 
 
 def register_import(
-    given: list[tuple[str, dict]], actor: str, org_id="default", seen: dict | None = None, types: list | tuple = ()
+    given: list[tuple[str, dict, str]],
+    actor: str,
+    org_id="default",
+    seen: dict | None = None,
+    types: list | tuple = (),
 ) -> int:
-    """Save what a file says about several types, all or nothing: (category, {field: text}) changes only the given fields.
+    """Save what a file says about several entries, all or nothing: (type, {field: text}, ID) changes only the given
+    fields of that entry; without an ID it is a new entry, and a use of its own when the type has one already.
 
-    seen: {category: entry_version() the person saw in the comparison, "" for a new type}; Changed when it differs now.
-    types: data types that the person chose to add with this file, saved first."""
+    seen: {ID: entry_version() the person saw in the comparison, and type: "" for a type that had no entry}; Changed when
+    it differs now, and when the purpose was recorded meanwhile. types: data types that the person chose to add with this
+    file, saved first."""
     with together() as conn:
         for kind in types:
             custom_type_put(conn, kind, actor, org_id)
         rows = conn.execute("SELECT * FROM data_register WHERE org_id=?", (org_id,)).fetchall()
-        have = {r["category"]: dict(r) for r in rows}
-        for category, _ in given:
-            now = have.get(category)
-            if category in (seen or {}) and (entry_version(now) if now else "") != (seen or {})[category]:
+        have = {r["id"]: dict(r) for r in rows}
+        held = {r["category"] for r in rows}
+        for category, _, rid in given:
+            gone = rid and (rid not in have or have[rid]["category"] != category)
+            other = rid in (seen or {}) and not gone and entry_version(have[rid]) != (seen or {})[rid]
+            if gone or other or (not rid and category in held and (seen or {}).get(category) == ""):
                 raise Changed(category)
-        for category, values in given:
-            old = have.get(category)
-            register_put(
-                conn, {**(old or {}), **values, "category": category}, actor, org_id, old["id"] if old else None
-            )
+        for category, values, rid in given:
+            rec = {**have.get(rid, {}), **values, "category": category}
+            try:
+                _another_purpose(conn, rec, org_id, rid or None)
+            except SameUse:
+                raise Changed(category) from None
+            register_put(conn, rec, actor, org_id, rid or None)
     return len(given)
 
 
 class NotYours(LookupError):
     """The entry does not exist in this organisation."""
+
+
+class SameUse(ValueError):
+    """This type is recorded with the same purpose already. Nothing was saved."""
 
 
 class Changed(RuntimeError):
@@ -1391,7 +1405,18 @@ def register_save(rec: dict, actor: str, org_id="default", rid: str | None = Non
     with together() as conn:
         if rid and seen is not None and entry_version(_register_row(conn, rid, org_id)) != seen:
             raise Changed(rid)
+        _another_purpose(conn, rec, org_id, rid)
         return register_put(conn, rec, actor, org_id, rid)
+
+
+def _another_purpose(conn, rec: dict, org_id: str, rid: str | None):
+    """SameUse when another entry of this type has the purpose that rec brings. A purpose that stays is not asked about."""
+    plain = lambda text: " ".join(str(text or "").lower().split())
+    said, rows = plain(rec.get("purpose")), _entries(conn, org_id, str(rec["category"]))
+    if said and any(r["id"] == rid and plain(r["purpose"]) == said for r in rows):
+        return
+    if said and any(r["id"] != rid and plain(r["purpose"]) == said for r in rows):
+        raise SameUse(rec["category"])
 
 
 def register_put(conn, rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
@@ -1470,6 +1495,7 @@ def register_history(org_id="default", limit=50) -> list[dict]:
     return [
         {
             "category": r["category"],
+            "entry": r["entry_id"],
             "was": load(r["was"]),
             "became": load(r["became"]),
             "by": r["changed_by"],
@@ -1551,9 +1577,9 @@ def type_with_entry(kind: dict, entry: dict | None, actor: str, org_id="default"
             register_put(conn, {**entry, "category": kind["key"]}, actor, org_id)
 
 
-def removal_version(kind: dict, entry: dict | None) -> str:
-    """version() of what the dialog "Remove" shows: the type and its entry in the register."""
-    return version([type_version(kind), entry_version(entry) if entry else ""])
+def removal_version(kind: dict, entries: list[dict]) -> str:
+    """version() of what the dialog "Remove" shows: the type and its entries in the register."""
+    return version([type_version(kind), *(sorted(map(entry_version, entries)) or [""])])
 
 
 def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = False, seen: str | None = None):
@@ -1566,7 +1592,7 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
         if not row:
             raise NotYours(tid)
         entries = _entries(conn, org_id, row["key"])
-        if seen is not None and removal_version(_type(row), entries[0] if entries else None) != seen:
+        if seen is not None and removal_version(_type(row), entries) != seen:
             raise Changed(tid)
         conn.execute("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
         for r in entries:

@@ -30,6 +30,19 @@ def declared_retention(rows) -> dict[str, int]:
     return out
 
 
+def uses_with_limits(rows) -> dict[str, list[dict]]:
+    """{type: its uses, the longest limit first} for each type that is recorded more than once: {"days", "said",
+    "purpose"}. days is None for a limit that nobody can check."""
+    by: dict[str, list[dict]] = {}
+    for r in rows or []:
+        said = str(r.get("retention") or "").strip()
+        by.setdefault(r["category"], []).append(
+            {"days": retention_days(said), "said": said, "purpose": str(r.get("purpose") or "").strip()[:60]}
+        )
+    longest = lambda u: (-(u["days"] or 0), u["purpose"].lower())
+    return {k: sorted(v, key=longest) for k, v in by.items() if len(v) > 1}
+
+
 def database_policy(src: dict, org_id: str = "default") -> dict:
     """Inputs for the database scan of one saved connection (organisation scans only)."""
     settings = (src or {}).get("settings") or {}
@@ -37,7 +50,9 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     rows, own = storage.register_rows(org_id), own_types(org_id)
     stricter = stricter_tiers(storage.policy_get(org_id), own)
     known = [r for r in rows if not r["category"].startswith(TEXT)]  # an entry kept as text: nothing a scan could find
+    uses = uses_with_limits(known)
     return {
+        **({"retention_uses": uses} if uses else {}),
         "retention_days": declared_retention(known),
         "consent_links": links[:10],
         "declared": sorted({r["category"] for r in known}) if rows else None,

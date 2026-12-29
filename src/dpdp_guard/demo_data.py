@@ -184,11 +184,16 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
     w: dict[str, Any] = {"close": [], "changed": [], "looks": [], "sources": [], "newer": 0, "hosts": []}
     wanted = lambda kind: what in ("all", kind)
 
-    def put_back(before):
-        if any(r["category"] == before["category"] for r in rows.values()):
+    ours, stays, back = {x["item"] for x in loads if x["kind"] == "register"}, set(), set()
+
+    def put_back(before, at=0.0):
+        """at: when the demo took its place. Another use of the same type that was there then does not stand in the way."""
+        own = lambda r: r["id"] in stays or r["id"] not in ours | back and (r["updated_at"] or 0) > at
+        if any(r["category"] == before["category"] and own(r) for r in rows.values()):
             w["newer"] += 1  # a new entry of the person's own: it stays, and nothing is written over it
         else:
             rows[before["id"]] = before
+            back.add(before["id"])
 
     for x in reversed(loads):
         kind, item = x["kind"], x["item"]
@@ -199,6 +204,7 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
             same = _as_loaded(conn, now, x["loaded"]) if kind == "source" else _same(kind, now, x["loaded"])
             if not same and _key(kind, item, now) not in changed:
                 w["changed"].append({"key": _key(kind, item, now), "kind": kind, "item": item, "now": now})
+                stays.add(item)
                 continue
         w["close"].append(x["id"])
         if kind == "source" and now:
@@ -206,7 +212,7 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
         elif kind == "register":
             rows.pop(item, None)
             if x["before"]:
-                put_back(x["before"])
+                put_back(x["before"], x["at"] or 0.0)
         elif kind == "policy" and x["before"]:
             answers[item] = x["before"]
         elif kind == "policy":

@@ -129,8 +129,10 @@ def _checks(results, rules, findings, muted):
         if outcome == "Needs Review" and rule["target"] != "website" and matches:
             if all(f["evidence"].get("weak") for f in matches):  # a name or a keyword: a sign, not the control itself
                 checks[rid]["weak"] = next((f["evidence"].get("reason") for f in matches), "") or True
-                if all(f["evidence"].get("under_a_year") for f in matches):
-                    checks[rid]["under_a_year"] = True
+                from .findings import told_apart
+
+                if why := told_apart([f["evidence"] for f in matches]):
+                    checks[rid][why] = True
                 if all(f["evidence"].get("found") for f in matches):  # it is there; whether it works is for a person
                     checks[rid]["found"] = True
     return checks
@@ -139,7 +141,7 @@ def _checks(results, rules, findings, muted):
 def evaluate(results, targets=None, suppressed=None, today=None):
     """Turn scanner results into findings, obligation states and the report body."""
     rp = rulepack.load()
-    from .findings import before_a_year
+    from .findings import instead_of_deleting
 
     rules = rp["rules"]
     targets, suppressed = targets or {}, suppressed or {}
@@ -166,8 +168,8 @@ def evaluate(results, targets=None, suppressed=None, today=None):
                 fingerprint=fp,
                 target_key=tkey,
             )
-            if ev.get("under_a_year"):  # Rule 8(3) may ask to keep these rows: never the advice to delete them
-                finding["remediation"] = before_a_year(rule["id"]) or finding["remediation"]
+            # rows that Rule 8(3) or another use may ask to keep: never the advice to delete them
+            finding["remediation"] = instead_of_deleting(rule["id"], [ev]) or finding["remediation"]
             finding["instance_id"] = signal.get("instance_id") or points.digest([target, rule["id"], ev, len(findings)])
             # Website decisions are made per observation, never through a site-wide suppression.
             hit = None if target == "website" else suppressed.get(fp) or suppressed.get(f"rule:{rule['id']}:{tkey}")

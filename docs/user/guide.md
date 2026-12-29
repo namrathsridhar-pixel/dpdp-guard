@@ -190,8 +190,19 @@ you give usual column names or a pattern with made-up examples; you may leave th
 types you added** lists them, with Edit and Remove. Before a type is removed you see its entry and can **keep the entry as
 text**. In the questionnaire, under "Protection by data type", you can make an added type stricter.
 
-Import or export the register as CSV or Excel. You see every change before it is saved. For each row whose type is not in the
-list the page asks whether to add it; without your answer it is left out.
+*One type, several uses.* You may hold phone numbers for invoices (8 years) and for advertising (90 days). Each use is an entry
+of its own, with its own purpose. When a type is in the register already, the page asks: **Change this entry** or **Add another
+use**. The same purpose twice is refused. A scan cannot know which use a row belongs to. So it compares with the longest of your
+limits and names it. Rows that are older than a shorter limit stay a question, and a use without a limit that can be checked is
+never a pass. Adding a use never makes a result better.
+
+*Shorter than one year?* Rule 8(3) asks you to keep personal data and logs for at least one year for the purposes in the Seventh
+Schedule. The register then shows a hint. You can still save. Rows that are older than your own limit but younger than one year
+are a question for you and your lawyer; the scanner does not advise to delete them.
+
+Import or export the register as CSV or Excel. An entry is known by its type and its purpose. You see every change before it is
+saved. When a row has another purpose than your entry, the page asks whether it is a change or another use. For each row whose
+type is not in the list the page asks whether to add it; without your answer it is left out.
 
 **DPDP questionnaire.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
 consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,

@@ -23,7 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
 from . import lead as _lead
-from .declared import YEAR_HINT, under_a_year
+from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
     SHOW_SCORE,
     env,
@@ -3754,8 +3754,12 @@ def _register_page(
         if not set(k.split("|")) & declared
     ]
     svc_todo = [{"name": n, "where": w} for n, w in services.items() if not register.is_declared(n, rows, vendors)]
-    for r in rows:
-        r["label"] = register.name_of(r["category"], labels)
+    several = policy.uses_with_limits(rows)
+    for r, title in zip(rows, register.names_of_uses(rows, labels), strict=True):
+        r["label"], r["title"] = register.name_of(r["category"], labels), title
+        r["uses"] = (
+            several.get(r["category"]) or []
+        )  # the longest limit first, when the type is recorded more than once
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
         r["explained"] = register.basis_explained(r)
         must = (("purpose", "purpose"), ("basis", "legal basis"), ("retention", "how long you keep it"))
@@ -3769,15 +3773,27 @@ def _register_page(
     sugg = _register_suggestions(u)
     for t in todo:
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
-    imported, entries = request.query_params.get("imported"), {r["category"]: r for r in rows}
-    there = next((r for r in rows if typed and r["category"] == typed["category"]), None)
+    imported = request.query_params.get("imported")
+    entries = {t["key"]: [r for r in rows if r["category"] == t["key"]] for t in own}
+    held = [r for r in rows if typed and r["category"] == typed["category"]]
+    twin = register.same_use(held, typed["category"], typed["purpose"]) if typed else None
+    # the entry that the person's text is compared with; None: there are several, and the page asks which one
+    there = next((r for r in held if r["id"] == (typed or {}).get("rid")), None) or twin
+    there = there or (held[0] if len(held) == 1 else None)
+    past = storage.register_history(org, 30)
+    split = {h["category"] for h in past for x in past if x["category"] == h["category"] and x["entry"] != h["entry"]}
     history = [
         {
             **h,
-            "label": register.name_of(h["category"], labels),
+            "label": register.name_of(h["category"], labels)
+            + (
+                f" ({h['was']['purpose'][:60]})"
+                if h["category"] in split | set(several) and h["was"]["purpose"]
+                else ""
+            ),
             "changes": _changes(h),
         }
-        for h in storage.register_history(org, 30)
+        for h in past
         if h["was"]
     ]
     return page(
@@ -3793,7 +3809,12 @@ def _register_page(
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         plan=plan,
-        typed={**typed, "id": there["id"], "label": there["label"], "now": there} if there else None,
+        typed={**typed, "label": held[0]["label"], "now": there, "held": held, "twin": twin} if held else None,
+        types_n=len({r["category"] for r in rows}),
+        types_done=len({r["category"] for r in rows} - {r["category"] for r in rows if not r["complete"]}),
+        held={k: [{"id": r["id"], "purpose": r["purpose"]} for r in rows if r["category"] == k] for k in declared},
+        CANNOT=CANNOT_KNOW,
+        limit_said=longest_said,
         entry=entry,
         message=message,
         OWN=ownwords,
@@ -3805,8 +3826,8 @@ def _register_page(
             {
                 **t,
                 "seen": storage.type_version(t),
-                "entry": (e := entries.get(t["key"])),
-                "gone": storage.removal_version(t, e),
+                "entries": entries[t["key"]],
+                "gone": storage.removal_version(t, entries[t["key"]]),
             }
             for t in own
         ],
@@ -3888,6 +3909,8 @@ def register_save(
     collected_at: str = Form(""),
     rid: str = Form(""),
     seen: str | None = Form(None),
+    use: str = Form(""),
+    change: str = Form(""),
     take: str = Form(""),
     new_type: str = Form(""),
     type_name: str = Form(""),
@@ -3928,19 +3951,39 @@ def register_save(
         bad["purpose"] = ("purpose", "Scans search for it already. To record it, write why you collect it.")
     if kind:
         return _save_new_type(request, kind, type_sure, rec, bad, who, org)
+    rows = storage.register_rows(org)
+    others, now = [r for r in rows if r["category"] == category and r["id"] != rid], rid and _by_id(rows, rid)
+    twin = register.same_use(others, category, purpose)
+    moved = not now or register.plain(now["purpose"]) != register.plain(purpose)
+    if "purpose" not in bad and others and (use == "another" or rid) and moved:
+        name = register.name_of(category, {k: v for k, v, _ in register.options(storage.custom_types(org))})
+        if twin:
+            bad["purpose"] = ("purpose", f"You already recorded this purpose for {name}. {SAME_USE}")
+        elif not rid and not purpose.strip():
+            bad["purpose"] = ("purpose", "Write the purpose of this other use.")
     if bad:
-        return _register_page(request, entry={"rid": rid, "values": _shown(rec, bad), "wrong": bad, "seen": seen})
+        values = {**_shown(rec, bad), "use": use}
+        return _register_page(request, entry={"rid": rid, "values": values, "wrong": bad, "seen": seen})
     if rec["basis"] == ownwords.OTHER:
         rec["basis"] = ""
-    if not rid and any(r["category"] == category for r in storage.register_rows(org)):
-        return _register_page(request, typed=rec)  # already declared: never overwritten without a clear choice
+    if not rid and others and use != "another":
+        return _register_page(request, typed={**rec, "rid": change})  # never overwritten without a clear choice
     try:
         storage.register_save(rec, who, org, rid or None, seen)
     except storage.Changed:  # shows both texts; nothing is saved until the person has compared them
-        return _register_page(request, typed={**rec, "changed": CHANGED}, status_code=409)
+        return _register_page(request, typed={**rec, "rid": rid, "changed": CHANGED}, status_code=409)
+    except storage.SameUse:  # somebody recorded the same purpose a moment ago
+        return _register_page(request, typed=rec, status_code=409)
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
     return RedirectResponse("/register#saved", status_code=303)
+
+
+SAME_USE = "Write another purpose, or change that entry."
+
+
+def _by_id(rows: list[dict], rid: str) -> dict | None:
+    return next((r for r in rows if r["id"] == rid), None)
 
 
 def _shown(values: dict, bad: dict) -> dict:
@@ -4020,8 +4063,12 @@ async def register_import(request: Request):
         rows, problems = register.parse_rows(register.read_table(f.filename, data), own, now, unknown)
     except Exception:
         raise HTTPException(400, "The file could not be read. Save it as CSV (UTF-8) or .xlsx and try again") from None
-    marks = {r["category"]: storage.entry_version(r) for r in now}
-    plan = [{**r, "seen": marks.get(r["category"], "")} for r in register.import_plan(rows, now, own)]
+    marks = {r["id"]: storage.entry_version(r) for r in now}
+    plan = register.import_plan(rows, now, own)
+    for r in plan:
+        # what the person sees: the text of each entry the row may change, or that the type has no entry yet
+        r["seen"] = {k: marks[k] for k in (r["id"], *(x["id"] for x in r.get("ask", ()))) if k}
+        r["seen"] |= {r["category"]: ""} if r["state"] == "new" and not r["another"] else {}
     asked = register.import_questions(unknown, rows, now, own)
     return _register_page(request, plan={"rows": plan, "problems": problems, "file": f.filename[:80], "new": asked})
 
@@ -4039,10 +4086,10 @@ async def register_import_save(request: Request, rows: str = Form(...), file: st
     types, wrong = [], []
     try:
         found = json.loads(rows)
-        given = [
-            (str(r["category"]), {k: str(r["given"][k]) for k in register.FIELD_SIZE if k in r["given"]}) for r in found
-        ]
-        seen = {str(r["category"]): str(r["seen"]) for r in found if "seen" in r}
+        said = [register.import_answer(r, str(form.get(f"use_{i}") or ""), now) for i, r in enumerate(found)]
+        given = [x for x in said if x]
+        seen = {str(k): str(v) for r in found for k, v in dict(r.get("seen") or {}).items()}
+        added: dict[str, str] = {}
         for i, r in enumerate(json.loads(new)[: register.MAX_ROWS]):
             answer, fields = (
                 form.get(f"add_{i}"),
@@ -4050,22 +4097,25 @@ async def register_import_save(request: Request, rows: str = Form(...), file: st
             )
             near = register.near(str(r["name"]), own) if answer == "near" else None
             if near:
-                given.append((near[0], fields))
+                given.append((near[0], fields, ""))
                 seen[near[0]] = ""  # only while that type has no entry
+            elif answer == "yes" and str(r["name"]).lower() in added:  # a second use of the type that this file adds
+                given.append((added[str(r["name"]).lower()], fields, ""))
             elif answer == "yes":
                 kind, faults = datatypes.own_type_faults({"name": str(r["name"]), "search": "no"}, [*own, *types])
                 wrong += [why for _, why in faults]
                 types.append(kind)
                 known.add(kind["key"])
-                given.append((kind["key"], fields))
+                added[str(r["name"]).lower()] = kind["key"]
+                given.append((kind["key"], fields, ""))
     except (ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(400, "The import could not be read. Choose the file again") from None
     fits = lambda v: (
         v.get("basis", register.BASES[0]) in register.BASES or (not v["basis"] and bool(v.get("basis_note")))
     )
-    if any(c not in known or not fits(v) for c, v in given):
+    if any(c not in known or not fits(v) for c, v, _ in given):
         raise HTTPException(400, "The import holds a type or a legal basis that is not in the list")
-    for _, v in given:  # the page that sends this read the file before; a text sent by hand is checked again
+    for _, v, _ in given:  # the page that sends this read the file before; a text sent by hand is checked again
         if register.faults({**v, "basis": v.get("basis") or (ownwords.OTHER if v.get("basis_note") else "")}):
             raise HTTPException(400, "The import holds a text that cannot be saved. Choose the file again")
     if wrong:
@@ -4077,7 +4127,7 @@ async def register_import_save(request: Request, rows: str = Form(...), file: st
         return _register_page(
             request, message=f"Nothing was saved. {CHANGED} Then choose the file again.", status_code=409
         )
-    storage.audit(who, "register.import", file[:80], f"{len(given)} types")
+    storage.audit(who, "register.import", file[:80], f"{len(given)} entries")
     return RedirectResponse(f"/register?imported={len(given)}", status_code=303)
 
 
@@ -4161,12 +4211,12 @@ def _policy_page(
     labels = {k: v for k, v, _ in register.options(added)}
     schedule = [
         {
-            "label": register.name_of(r["category"], labels),
+            "label": title,
             "retention": r.get("retention") or "",
             "days": policy.retention_days(r.get("retention")),
             "short": under_a_year(r.get("retention")),
         }
-        for r in rows
+        for r, title in zip(rows, register.names_of_uses(rows, labels), strict=True)
     ]
     checks = policy.checks(prof)
     by_id = {c["rule_id"]: c for c in checks}

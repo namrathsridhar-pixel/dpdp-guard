@@ -102,6 +102,8 @@ def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
     if rid == "DB-RET-002":
         if e.get("under_a_year"):
             return f"{_count(n, 'row is', 'rows are')} older than your own limit, but younger than one year"
+        if e.get("several_uses"):
+            return f"{_count(n, 'row is', 'rows are')} older than the limit of one use, but not of another"
         return f"{_count(n, 'row is', 'rows are')} older than the period you declared"
     if rid == "DB-RET-001":
         rows = table.get("rows_estimate") or 0
@@ -585,7 +587,7 @@ def fixes(place: dict) -> list[dict]:
     old = [plain["old"]] if plain.get("old") else []
     if lead not in known:
         found = [f["evidence"] for f in place["findings"] if f.get("rule_id", lead) == lead]
-        if found and all(e.get("under_a_year") for e in found) and (wait := findings.before_a_year(lead)):
+        if wait := findings.instead_of_deleting(lead, found):
             return [{"name": "What to do", "steps": [wait]}]
         ways = [{"name": c["label"], "steps": [c["fix"], *old]} for c in findings.situations(lead, found)]
         if ways:

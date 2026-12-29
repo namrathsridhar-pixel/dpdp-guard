@@ -263,7 +263,9 @@ def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> di
     added = kept = 0
     with storage.together() as conn:
         if part == "register":
-            have = {r["category"]: r for r in storage.as_it_stands(conn, "data_register", org_id)}
+            have: dict[str, dict] = {}  # of several uses of one type the first makes way, the others stay
+            for r in storage.as_it_stands(conn, "data_register", org_id):
+                have.setdefault(r["category"], r)
             for rec in demo_register_rows():
                 if rec["category"] in have and not replace:
                     kept += 1

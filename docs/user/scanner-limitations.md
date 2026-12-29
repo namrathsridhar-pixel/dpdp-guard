@@ -134,6 +134,8 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 
 - **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in DPDP questionnaire, never looser.
 - **Data types you added** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
+- **One type with several uses.** A scan cannot know which use a row belongs to. It compares with the longest limit and names it.
+  Rows that are older than a shorter limit need a person's look. The export of the register has a line for each use.
 - **A type that is only recorded** ("Should scans search for it?" on No) is not searched by scans. The Data register and the Data map say so. It is never shown as "not found".
 - **Two scans that did not search for the same types** are not compared for those types: "What's new" and the comparison say so.
 - **The name of an added type** needs Latin letters or digits, and at most 60 characters. A name only in Hindi script is not possible

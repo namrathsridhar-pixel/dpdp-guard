@@ -67,7 +67,7 @@ found through the syntax tree stay Needs review, because the value may be masked
 
 ## 6. Data register (`register.py`, `/register`)
 
-One row per category of personal data per organisation: purpose, legal basis, retention, shared with, where collected.
+One row for each use (category and purpose) of personal data per organisation; the same purpose twice is refused: purpose, legal basis, retention, shared with, where collected.
 Compliance managers and engineering managers edit it; admins can view it. Values are trimmed to 300 characters and every
 change is audited. Organisation scans compare it with what they found (categories and service names only, never values):
 

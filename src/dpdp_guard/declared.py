@@ -64,6 +64,23 @@ def under_a_year(text) -> bool:
     return bool(days) and days < 365 and not re.search(r"\b12\s*[- ]?\s*months?\b", str(text), re.I)
 
 
+CANNOT_KNOW = "A scan cannot know which use a row belongs to."
+
+
+def named_limit(use: dict) -> str:
+    """ "8 years, for invoices" """
+    why = use["purpose"]
+    why = why[:1].lower() + why[1:] if why[1:2].islower() else why
+    return use["said"] + (f", for {why}" if why else "")
+
+
+def longest_said(uses: list[dict]) -> str:
+    """Which limit of several uses a scan compares: "Checked against the longest of your 2 limits: 8 years, for
+    invoices." "" while fewer than two limits can be checked."""
+    own = [u for u in uses if u["days"]]
+    return f"Checked against the longest of your {len(own)} limits: {named_limit(own[0])}." if len(own) > 1 else ""
+
+
 def a_year_ago() -> date:
     now = date.today()
     return now.replace(year=now.year - 1, day=28 if (now.month, now.day) == (2, 29) else now.day)

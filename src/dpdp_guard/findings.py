@@ -92,7 +92,7 @@ def _website(report, rid):
     return [i for o in ("Failed", "Needs Review") for i in xs if i["outcome"] == o]
 
 
-def _copy(rid, reasons, state, said=None, young=False):
+def _copy(rid, reasons, state, said=None, told=""):
     """The words for this result. A result the scan could not settle never uses the words of a clear failure.
     said: words that fit a scan of files better."""
     w = {**(words()["rules"].get(rid) or {}), **(said or {})}
@@ -101,7 +101,7 @@ def _copy(rid, reasons, state, said=None, young=False):
     by = w.get("by") or {}
     reason = next((r for r in by if r in reasons), "")  # the order in plain.yaml says which reason leads
     unsure = (w.get("maybe") or {}) if state == "review" else {}
-    return {**w, **unsure, **(by.get(reason) or {}), **((w.get("under_a_year") or {}) if young else {})}, reason
+    return {**w, **unsure, **(by.get(reason) or {}), **(w.get(told) or {} if told else {})}, reason
 
 
 NUMBERS = {
@@ -153,9 +153,19 @@ def question(rule_id: str, found=()) -> dict:
     return _question(words()["rules"].get(rule_id) or {}, any((e or {}).get("found") for e in found))
 
 
-def before_a_year(rule_id: str) -> str:
-    """What to do with rows that are older than the own limit but younger than the one year of Rule 8(3)."""
-    return ((words()["rules"].get(rule_id) or {}).get("under_a_year") or {}).get("fix") or ""
+def told_apart(found) -> str:
+    """Why old rows are only a question: "under_a_year" (older than the own limit, younger than the one year of Rule
+    8(3)) or "several_uses" (older than the limit of one use, not of another). "" when that is not true of all of them."""
+    for why in ("under_a_year", "several_uses"):
+        if found and all((e or {}).get(why) for e in found):
+            return why
+    return ""
+
+
+def instead_of_deleting(rule_id: str, found) -> str:
+    """What to do with rows that nobody may be told to delete. "" when the usual advice fits."""
+    why = told_apart(found)
+    return ((words()["rules"].get(rule_id) or {}).get(why) or {}).get("fix") or "" if why else ""
 
 
 def situations(rule_id: str, found) -> list[dict]:
@@ -369,7 +379,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         rid = i["rule_id"]
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
-        copy, reason = _copy(rid, reasons, i["state"], said.get(rid), bool(i.get("under_a_year")))
+        copy, reason = _copy(rid, reasons, i["state"], said.get(rid), told_apart([i]))
         if (
             i.get("weak") and i["section"] != "code"
         ):  # a sign of a problem: its own title fits, with the reason for doubt

@@ -230,10 +230,10 @@ def _technical(report):
             default_severity=rule["severity"],
             gate_critical=bool(rule.get("gate_critical")),
         )
-        if check.get("under_a_year"):
-            from .findings import before_a_year
+        if check.get("under_a_year") or check.get("several_uses"):
+            from .findings import instead_of_deleting, told_apart
 
-            item |= {"under_a_year": True, "remediation": before_a_year(rid) or item["remediation"]}
+            item |= {told_apart([check]): True, "remediation": instead_of_deleting(rid, [check]) or item["remediation"]}
         if item["state"] == "done":
             item["how"] = "Passed on this scan"
         elif item["dismissed"]:

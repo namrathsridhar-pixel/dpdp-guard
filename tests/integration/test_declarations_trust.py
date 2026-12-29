@@ -176,9 +176,11 @@ def test_10_an_empty_cell_or_missing_column_changes_nothing(owner):
     }
 
 
-def test_10_a_second_row_for_a_type_is_reported_not_merged():
-    rows, problems = register.parse_rows([["Category", "Purpose"], ["Email", "Orders"], ["Email", "Ads"]])
-    assert [r["purpose"] for r in rows] == ["Orders"] and "twice" in problems[0]
+def test_10_a_second_row_for_a_type_is_another_use_and_the_same_purpose_is_reported_not_merged():
+    rows, problems = register.parse_rows(
+        [["Category", "Purpose"], ["Email", "Orders"], ["Email", "Ads"], ["Email", "orders"]]
+    )
+    assert [r["purpose"] for r in rows] == ["Orders", "Ads"] and len(problems) == 1 and "twice" in problems[0]
 
 
 def test_11_a_long_file_is_refused_as_a_whole():

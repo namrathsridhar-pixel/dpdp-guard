@@ -61,6 +61,9 @@ so the dates below are the dates the work landed, not release dates.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 ### Changed
+- **Several uses of one type of data.** "Phone number" for invoices and "Phone number" for advertising are two entries, each with its own
+  purpose and time limit. The page and the import ask whether something is a change or another use. A scan compares with the
+  longest limit and names it; adding a use never makes a result better.
 - **The one-year rule.** A time limit shorter than one year gets a hint in the data register, its export and the questionnaire: Rule 8(3)
   asks you to keep personal data and logs for at least one year. Rows that are older than your own limit but younger than one year
   are a question, and nothing advises to delete them. It never fails a check.
