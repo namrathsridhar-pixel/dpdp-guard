@@ -15,7 +15,7 @@ short_description: DPDP Act readiness scanner for websites, code and databases
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue.svg)](pyproject.toml)
 
-DPDP Guard scans **websites, GitHub repositories, databases and files** and checks what it finds against India's
+DPDP Guard scans **websites, code repositories (GitHub, GitLab), databases and files** and checks what it finds against India's
 **Digital Personal Data Protection Act, 2023** and the **DPDP Rules, 2025**. A real browser tests the consent banner,
 the code is read structurally (never run), and databases are sampled read-only. Every result carries masked evidence,
 the Act section and Rules clause with the Gazette text, and a fix. A guided questionnaire covers the duties a scan
@@ -112,6 +112,8 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
 | `DPDP_DB_ALLOWED_HOSTS` | unset | Database hosts the web app may reach (comma-separated) |
+| `DPDP_CODE_ALLOWED_HOSTS` | unset | Your own GitHub or GitLab servers (comma-separated). github.com and gitlab.com are always allowed |
+| `DPDP_GITHUB_CLIENT_ID`, `DPDP_GITHUB_APP_SLUG`, `DPDP_GITLAB_CLIENT_ID` | unset | Sign in with GitHub or GitLab, see the [guide](docs/user/hosting.md#sign-in-with-github-or-gitlab). Unset: access tokens only |
 | `DPDP_DB_MAX_TABLES` / `DPDP_DB_TIME_BUDGET` / `DPDP_DB_SAMPLE_ROWS` | `500` / `1800` s / `100` | Database scan limits (installation caps; modes cannot exceed them) |
 | `DPDP_FILE_FOLDERS` | unset | Folders that the web app may scan: full paths, separated by `:` (on Windows by `;`). Unset: files can only be uploaded |
 | `DPDP_MAX_UPLOAD_MB` | `100` | Largest upload of files for one scan, at most `400`. It stays in memory until the scan ends |

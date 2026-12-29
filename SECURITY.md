@@ -23,7 +23,12 @@ Only the latest release and the default branch receive security fixes.
 - Saved database passwords and tokens are sealed and write-only; they are never shown again.
 - The website scanner refuses private, local and metadata addresses (the narrow demo-mode exemption is documented in
   `src/dpdp_guard/scanners/website.py`). `DPDP_ALLOW_PRIVATE=1` exists for tests only.
-- Database scans use a read-only session with statement and lock timeouts.
+- Database scans use a read-only session with statement and lock timeouts. With "Required", no user name or password is sent before
+  the line is encrypted. A saved password never goes over a less safe line than the one it was saved for.
+- The access of a connected GitHub or GitLab account goes only to the exact server and port it was made for, in a header, over an
+  encrypted line with a checked certificate. No redirect is followed with it. It is in no address, command, log, page or export.
+- Only servers on a list are contacted, one list for databases and one for code. The lists compare names, not addresses: who controls
+  the name of an allowed server can point it elsewhere.
 - Uploaded files stay in memory, are never written to a disk, and are gone when the scan ends. A folder is read only when
   the owner of the installation put it on the list, and no page shows its path.
 - Scanned code is never executed.

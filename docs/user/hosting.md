@@ -55,6 +55,25 @@ docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.
 Then ask your IT team to put it behind an address with **https**. Never give people a plain `http://` address: the password would travel
 readable.
 
+## Sign in with GitHub or GitLab
+
+Without this, people connect an account with an access token, and that is enough to start. For the button "Sign in with …" the owner
+registers DPDP Guard once at the service and sets the number it gets. This number is not secret. No client secret is needed: do not
+make one.
+
+| Setting | What it is |
+|---|---|
+| `DPDP_GITHUB_CLIENT_ID` | The Client ID of a GitHub App with "Contents: Read-only", with "Enable Device Flow" on and the webhook off |
+| `DPDP_GITHUB_APP_SLUG` | The name in the address of that app. It gives people the link to choose more repositories |
+| `DPDP_GITLAB_CLIENT_ID` | The Application ID of a GitLab application that is not "Confidential", with `read_api` and `read_repository` |
+| `DPDP_CODE_ALLOWED_HOSTS` | Names of your own GitHub or GitLab servers, separated by commas. An Admin or Engineer can also allow one on the page |
+
+For a server of your own, write `name=number`, for example `DPDP_GITLAB_CLIENT_ID=git.example.in=abc123`. Several are separated by
+commas. DPDP Guard must reach these addresses with https: `github.com` and `api.github.com`, `gitlab.com`, or your own server.
+
+Keep the file `secret-key` beside the database, or set `DPDP_SECRET_KEY`. Without it, saved passwords and accounts must be entered
+again.
+
 ## What to send to testers
 
 > Please test DPDP Guard for 15 minutes. Address: … User name: your first name. Password: I send it separately.

@@ -10,6 +10,12 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- **Connect an account at GitHub or GitLab**, also on a company's own server: sign in with a code or an access token, see the list of
+  repositories, tick several, choose the branch, and scan them again later without typing. The access is kept encrypted and goes only to
+  the server it was made for. Links to gitlab.com can be pasted too. Tested against a stand-in, not against the real services.
+- **Connect a database in four steps**: choose (also Amazon, Azure, Google Cloud SQL, Supabase, Neon, MongoDB Atlas), connect, test, and
+  choose schemas and tables. The test says each point apart. An encrypted line can be required, and the certificate checked. Tables left
+  out are named in the result and never pass; new tables are scanned and named.
 - **Rule 5, benefits and services of the State** (rule pack 1.17.0, 59 duties): a new duty L3, one question that decides whether it
   applies, and six questions about the standards of the Second Schedule. Accuracy, time limit and security are linked to the questions
   that ask for them already.
@@ -62,6 +68,10 @@ so the dates below are the dates the work landed, not release dates.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 ### Changed
+- With an access token, a repository that moved to another address is no longer followed: the scan does not start and says so.
+- A repository with other repositories inside (Git submodules): the result says how many were not read, and the checks that read code no
+  longer pass.
+- The driver for MySQL and MariaDB must be version 1.2 or newer. Older ones went on without encryption and did not say so.
 - Accuracy is now said with all numbers: 731 different made-up cases, 0 false alarms, 155 of 164 planted problems found, 9 missed
   (Standard scan). Before, each case was counted once for each of the three scan modes, and the misses were not named.
 - "As per the DPDP Act and Rules" and "DPDP Act and Rules only" on every page.

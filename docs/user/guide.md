@@ -66,7 +66,7 @@ To let other people test, see [Let other people test it](hosting.md).
 | **Scans** | Start a scan; the latest scan of each source |
 | **History** | What every scan found at that time, and the life of every gap: first seen, fixed, came back |
 | **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
-| **Database hosts** | The only database servers scans may connect to. Shown only when several people sign in |
+| **Database hosts** | The only database servers scans may connect to, and below them the only code servers where an account can be connected. Shown only when several people sign in |
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
 | **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
 | **DPDP questionnaire** | 13 steps with questions about the duties a scan cannot see. No place for your own policies |
@@ -253,10 +253,47 @@ it. Demo data that an earlier version loaded is only named, and stays unless you
 runs, nothing is removed. The audit log and the history of the register are never deleted. On the command line
 `dpdp-guard demo clear` does the same; it names the people, products and documents that stay.
 
+## Code repositories
+
+On **Scans**, choose **Code repository**. There are two ways:
+
+- **Paste a link** to a public repository at GitHub or GitLab.
+- **Connect an account** once. Then you see its repositories, tick up to 20, choose the branch of each, and scan them. An Admin
+  connects the account; an Engineer can use it.
+
+To connect, choose GitHub or GitLab. For a server of your own company, open **On your own server?** and type its name.
+
+| Way | What you do |
+|---|---|
+| Sign in with the browser | Press **Get a code**, open the page that is shown, and type the code there. The button is there only when your installation is registered at the service |
+| Access token | Make one that can only read, and paste it. GitHub: a fine-grained token with "Contents: read" and "Metadata: read". GitLab: `read_api` and `read_repository` |
+
+With **Owned by our organisation** ticked, every repository becomes a source, and you can scan it again without typing anything.
+We read exactly the branch you chose. If it is gone, the scan does not start and says so; we never take another branch.
+
+**Disconnect** deletes the access here. The sources stay, but cannot be scanned until you connect the same account again. The right
+at GitHub or GitLab itself ends only when you take it away there; the page gives you the link.
+
+Not read: other repositories inside a repository (Git submodules) and large files kept elsewhere (Git LFS). The result says how many
+other repositories were not read, and the checks that read code do not pass then.
+
 ## Databases
 
-Use a **read-only** user, ideally on a replica. The **Data sources** page has the commands for PostgreSQL,
-MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer adds the host under **Database hosts** first. On a saved database source, **Consent links** say which
+On **Scans**, choose **Database**. Four steps: choose the database, connect, **Test connection**, and **Choose what to scan**.
+The tiles for Amazon, Azure, Google Cloud SQL, Supabase, Neon and MongoDB Atlas fill in the port and say where to find the name of
+the server. Is yours not there? Export the tables as CSV and use Files.
+
+| Encrypted line | What it means |
+|---|---|
+| Automatic | Encrypted when the server offers it. The test says whether it is |
+| Required | Without encryption we stop, before the user name and the password are sent |
+| Required, and check the certificate | Also proves that it is the right server. You can paste the certificate of your company |
+
+Every table is ticked at first. A table you leave out is not read, and the result names it as "Left out by you". New tables are
+scanned and named as new, unless you switch that off.
+
+Use a **read-only** user, ideally on a replica. The page has the commands for PostgreSQL,
+MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer allows the server first, with one press on the same page or under **Database hosts**. On a saved database source, **Consent links** say which
 table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
 reported as Failed. Retention periods come from the data register.
 
@@ -380,8 +417,10 @@ python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
 
 ## Security notes
 
-- Private-repository tokens are used once to download the code and never stored, unless an Admin saves one on a
-  source, where it is sealed like a password.
+- A token typed for one scan is used once to download the code and never stored. The access of a connected account, or a token that an
+  Admin saves on a source, is kept encrypted like a password and never shown again.
+- What is sent where: the access of an account goes only to the server it was made for. We ask that server for the name of the
+  account, its repositories and branches, and the code. We send nothing about your results.
 - Clones are deleted after each scan. Code is never run.
 - Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings or field
   values.
