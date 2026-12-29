@@ -85,7 +85,7 @@ def test_clean_website_unknown_profile(scan):
         t["score"] == 100 and p["known"] == p["conclusive"] == 21 and p["coverage"] == 100
     )  # WEB-SEC-002 is advisory and not counted
     assert t["earned"] == t["total"] == 111 and p["gate"]["status"] == "Pass" and p["rating"] == "Strong"
-    assert e["score"] is None and e["unknown"] == 34 and e["total"] == 0
+    assert e["score"] is None and e["unknown"] == 35 and e["total"] == 0
     assert all(i["ref"] and i["evidence"] and i["reason"] for i in p["checks"] if i["points"])
 
 
