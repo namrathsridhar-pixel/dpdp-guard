@@ -839,6 +839,8 @@
    "closed": "the file could not be opened: {why}.",
    "partly": "the file could not be read completely, so we cannot say that it is fixed.",
    "not_read": "the column was not read, so we cannot say that it is fixed.",
+   "column_gone": "the column is not in this file any more. That is not a repair: look for copies in other places too. The next scan of the folder confirms it.",
+   "no_rows": "the file has no rows now, so there was nothing to check. That is not a repair.",
    "moved": "the same kind of data is now in {column}.",
    "beside": "another part of this file"
   },

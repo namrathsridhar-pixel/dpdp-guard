@@ -636,6 +636,11 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
             )
         )
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+        if (report.get("inventory") or {}).get("database"):  # a table that is not there any more is never a repair
+            same = [s for s in storage.list_scans(1_000_000) if record.target(s) == record.target(row)]
+            before = [s for s in same if s["id"] != scan_id and (s["created_at"] or 0) < row["created_at"]]
+            if away := record.not_there(record.entries(before), report):
+                report["lost_tables"] = away
         org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
         if (report.get("inventory") or {}).get("database"):
@@ -721,7 +726,7 @@ def _history(request: Request, view, source, kind, status, since, until) -> dict
         for g in record.gaps(seen):
             if g["status"] == "open" and g["last"] is seen[-1] and g["rule_id"] in decided:
                 g["status"] = "decided"
-            g |= {"source": label[key], "strip": record.strip(seen, g["rule_id"])}
+            g |= {"source": label[key], "strip": record.strip(seen, g["rule_id"]), "asked": seen[-1]["id"]}
             g["age"] = record._days(g["first"]["at"], now)
             all_gaps.append(g)
     inside = lambda a, b: (not begin or b >= begin) and (not end or a < end)
@@ -800,6 +805,7 @@ def history(
     }
     words = {
         "gap_words": record.gap_words,
+        "answer_words": record.answer_words,
         "day": record.day,
         "STATUS": record.STATUS,
         "SAID": said | {"decided": "decided"},
@@ -4389,6 +4395,9 @@ from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each
 from .routes_places import router as _places_router  # noqa: E402
 
 app.include_router(_places_router)
+from .routes_record import router as _record_router  # noqa: E402  (what a person says about a missing table)
+
+app.include_router(_record_router)
 
 from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
 

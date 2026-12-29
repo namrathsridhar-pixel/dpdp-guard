@@ -424,6 +424,7 @@ def _run_scan(
         outcome(WEB_STEPS[1], consent)
     db_label = None
     if db_url:
+        from .scanners import access
         from .scanners.database import safe_label, scan_database
 
         try:
@@ -453,6 +454,8 @@ def _run_scan(
                     "state": "partial",
                     "reason": "Stopped by user before every table was sampled"
                     if (stop and stop.is_set())
+                    else access.hidden_rows(ruled)
+                    if (ruled := d["inventory"].get("looked", {}).get("part")) and len(d["errors"]) == 1
                     else "Budget reached before every table was sampled",
                 }
             else:

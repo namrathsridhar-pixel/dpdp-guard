@@ -352,4 +352,8 @@ def judge(place: dict, report: dict, scan: dict, known) -> tuple[str, str]:
     column = next((c for c in entries if (c["table"], c["column"]) == (place["group"], place["name"])), None)
     if place["name"] and column and column["state"] == "Not checked":
         return "unknown", w["not_read"]
+    if place["name"] and not column:
+        return "unknown", w["column_gone"]
+    if scan["inventory"].get("looked", {}).get("empty"):
+        return "unknown", w["no_rows"]
     return "fixed", ""

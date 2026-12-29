@@ -43,10 +43,10 @@ def _whole(report: dict) -> bool:
 
 
 def places(report: dict) -> list[dict]:
-    """Every place where a report saw a kind of personal data: [{type, step, at, state, key}], each place once.
+    """Every place where a report saw a kind of personal data: [{type, step, at, state, key, in}], each place once.
 
     What must be fixed or looked at comes from the same list as the result page (places.py), so that two pages never
-    disagree. key: the name of the place on that list, or "" when nothing is open there."""
+    disagree. key: the name of the place on that list, or "" when nothing is open there. in: its name in the inventory."""
     inv: dict = report.get("inventory") or {}
     found: dict[tuple, dict] = {}
     todo = {p["key"]: p for b in listed.builds(report) for p in b["places"]} if report.get("findings") else {}
@@ -59,7 +59,7 @@ def places(report: dict) -> list[dict]:
             state = p["status"]
         old = found.get((type_, step, at))
         if old is None or WORST.index(state) < WORST.index(old["state"]):
-            found[(type_, step, at)] = {"state": state, "key": key if state in ("fix", "check") else ""}
+            found[(type_, step, at)] = {"state": state, "key": key if state in ("fix", "check") else "", "in": key}
 
     for f in (inv.get("website") or {}).get("forms") or []:
         for t in f.get("types") or []:
@@ -162,14 +162,15 @@ def _columns(report: dict) -> set[str]:
 
 
 def news(before: dict | None, now: dict, custom=()) -> dict:
-    """What a scan saw that the scan before did not: {"first", "why_not", "new", "gone", "count"}. new and gone
+    """What a scan saw that the scan before did not: {"first", "why_not", "new", "gone", "unread", "count"}. unread: places
+    that this scan did not read again, which is not the same as gone. new, gone and unread
     hold {what, step, places, more}; left_out, for two scans that can be compared: added types that only one of the two scans searched for. A type found by its values in a column that was there before is marked "sample": a random
     sample can meet a rare value one day and miss it the next."""
     if not before:
-        return {"first": True, "why_not": "", "new": [], "gone": [], "count": 0}
+        return {"first": True, "why_not": "", "new": [], "gone": [], "unread": [], "count": 0}
     why = comparable(before, now)
     if why:
-        return {"first": False, "why_not": why, "new": [], "gone": [], "count": 0}
+        return {"first": False, "why_not": why, "new": [], "gone": [], "unread": [], "count": 0}
     labels = {k: v["label"] for k, v in datatypes.categories(custom).items()}
     both, left_out = datatypes.searched_by_both(before, now)
     a, b = ({(p["type"], p["step"], _place(p)) for p in places(r) if both(p["type"])} for r in (before, now))
@@ -186,7 +187,9 @@ def news(before: dict | None, now: dict, custom=()) -> dict:
             rows.append(row | {"places": at[:SHOWN], "more": max(0, len(at) - SHOWN), "sample": sample})
         return rows
 
-    new, gone = said(b - a, True), said(a - b, False)
+    kept = {(p["type"], p["step"], _place(p)): p["in"] for p in places(before) if p["step"] in ("database", "files")}
+    away = {x for x in a - b if x in kept and record.read_again(now, kept[x]) != "read"}
+    new, gone, unread = said(b - a, True), said(a - b - away, False), said(away, False)
     for names, into in ((services(now) - services(before), new), (services(before) - services(now), gone)):
         for n in sorted(names):
             into.append(
@@ -199,7 +202,8 @@ def news(before: dict | None, now: dict, custom=()) -> dict:
                     "sample": False,
                 }
             )
-    return {"first": False, "why_not": "", "new": new, "gone": gone, "count": len(new), "left_out": left_out}
+    seen = {"new": new, "gone": gone, "unread": unread}
+    return {"first": False, "why_not": "", **seen, "count": len(new), "left_out": left_out}
 
 
 def _place(p: dict) -> str:

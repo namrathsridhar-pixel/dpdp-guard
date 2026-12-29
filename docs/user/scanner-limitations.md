@@ -7,6 +7,15 @@ is shown as **Not checked**, never counted as a pass.
 
 - **Samples and time limits:** findings describe what was inspected within the mode's time limit. A clean sample does
   not prove absence ("no matches in N inspected values").
+- **A table that is not there any more:** most databases hide a table when the account loses the right to read it. A scan cannot tell
+  this from a deleted table, so the gap stays open until a person says what happened. PostgreSQL also lists tables that the account
+  may not read (tested on version 16), so there a missing table is gone. MariaDB hides them (tested on 10.11). SQL Server, Oracle
+  and MongoDB were not tested and are treated as if they hide them.
+- **Row rules (row level security):** when a rule of the database hides rows from the account, the table counts as partly read and no
+  check about it passes. PostgreSQL was tested. SQL Server and Oracle are asked in the way their documentation describes, but this was
+  not tested with a real server. SQL Server shows its rules only to an account with the right VIEW DEFINITION; without it the result
+  says so. A view that shows only some rows, and SQL Server's Dynamic Data Masking (the account sees masked values instead of the real
+  ones), are not recognised.
 - **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Clause references and
   quotes are verified against the Gazette; how the law is split into duties and checks still needs review by a DPDP
   lawyer.

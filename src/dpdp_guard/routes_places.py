@@ -174,6 +174,13 @@ def judge(p: dict, d: dict, engine, known=()) -> tuple[str, str]:
     )
     if p["name"] and column and column["state"] == "Not checked":
         return "unknown", "the column was not read, so we cannot say that it is fixed."
+    if p["name"] and not column:  # deleted, or hidden from this account: neither is a repair
+        return "unknown", (
+            "the column is not there any more, or this account may not see it. That is not a repair. Scan the whole "
+            "database again: History then asks what happened."
+        )
+    if d["inventory"].get("looked", {}).get("empty"):
+        return "unknown", "the table has no rows now, so there was nothing to check. That is not a repair."
     return "fixed", ""
 
 

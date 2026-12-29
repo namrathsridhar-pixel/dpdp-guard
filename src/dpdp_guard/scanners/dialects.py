@@ -40,6 +40,17 @@ SYSTEM_SCHEMAS = {
 }
 
 
+# These list every table, also one that the account may not read. PostgreSQL: tested on version 16 with our own list of
+# tables (tests/integration/test_lost_access_live.py). MariaDB and MySQL leave out what the account may not read. For SQL
+# Server, Oracle and MongoDB it was not tested, so the stricter answer counts: a table that is missing may only be hidden.
+LISTS_EVERYTHING = {"postgresql", "sqlite", "files"}
+
+
+def lists_every_table(kind: str) -> bool:
+    """False when a table or a column that is not listed may still be there."""
+    return kind in LISTS_EVERYTHING
+
+
 def family(backend: str) -> str:
     """mysql for both MySQL and MariaDB."""
     return "mysql" if backend in ("mysql", "mariadb") else backend

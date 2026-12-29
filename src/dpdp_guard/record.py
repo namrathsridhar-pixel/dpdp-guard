@@ -2,7 +2,7 @@
 
 One entry is written when a scan ends and is never changed afterwards. Reports are shown with today's register, policy
 answers and reviewer decisions; the record is not, so it can answer "what did you know, and when". Entries hold check
-names, results, counts and up to three places (a file and line, a page, a table and column), never a value.
+names, results, counts and places (a file and line, a page, a table and column), never a value.
 
 A gap is one check on one source. Its life is worked out from the entries, never stored:
 
@@ -10,7 +10,12 @@ A gap is one check on one source. Its life is worked out from the entries, never
     fixed      a later complete scan, at least as deep as any that saw it, checked it again and it passed
     came back  it was fixed before and a scan saw it again
 
-A quick scan, a scan that ran out of time or a check that was left out never closes a gap.
+A quick scan, a scan that ran out of time or a check that was left out never closes a gap. And in a database or in files
+it closes only when every place where it was open was read again (specs/17): a table that is not listed any more may be
+deleted, or this account may have lost the right to see it. So such a gap is
+
+    unchecked  a place was not read again: it may still be there
+    gone       a place is known to be deleted, by the list of the database or by a person. Never counted as fixed
 """
 
 from __future__ import annotations
@@ -20,9 +25,11 @@ import io
 from datetime import datetime
 from typing import Any
 
-from . import file_source, findings, points, rulepack, storage
+from . import file_source, findings, places_files, points, rulepack, storage
 
-VERSION = 1
+VERSION = 2  # 2: every place of an open check, and what was read of every table
+PLACES = 2_000  # places of one check that an entry keeps; with more, everything must be read again
+COLUMNS = 20_000  # columns of all tables together; a table over the limit is listed without its columns
 DEPTH = {"quick": 0, "standard": 1, "deep": 2}
 STATE = {
     "Failed": "fix",
@@ -36,7 +43,7 @@ STATE = {
 OPEN = ("fix", "check")
 STATUS = {
     "open": "Open",
-    "unchecked": "Open, not checked since",
+    "unchecked": "Not checked again",
     "decided": "Decided: not an issue",
     "fixed": "Fixed",
     "gone": "No longer applies",
@@ -50,6 +57,7 @@ def entry(report: dict) -> dict:
     """What a scan found, in a few kilobytes: {rule: state, severity, how many places, where}."""
     meta = report.get("meta") or {}
     results: dict[str, dict] = {}
+    looked = looked_at(report)
     own = [i for i in report.get("register_checks") or [] if not i["rule_id"].startswith("POL-")]
     for i in [*points._technical(report), *own]:
         state = STATE.get(i["outcome"], "untested")
@@ -59,6 +67,9 @@ def entry(report: dict) -> dict:
         if state in OPEN:
             where = _places(report, i["rule_id"])
             row |= {"v": i["severity"], "n": len(where), "w": where[:3]}
+            if looked and bound(i["rule_id"]):
+                pairs, all_known = _pairs(report, i, looked)
+                row |= {"p": pairs[:PLACES]} | ({} if all_known and len(pairs) <= PLACES else {"more": True})
         results[i["rule_id"]] = row
     stats, scope = report.get("stats") or {}, _scope(report)
     read = {
@@ -77,7 +88,134 @@ def entry(report: dict) -> dict:
         "tool": meta.get("tool_version") or "",
         "read": {k: v for k, v in read.items() if v},
         "results": results,
+        **({"looked": looked} if looked else {}),
     }
+
+
+# ---------------------------------------------------------------- what was read of a database or of files
+def looked_at(report: dict) -> dict | None:
+    """What a scan can say about every table: {"all": the list is known to be whole, "tables": {name: its columns, or
+    None when there were too many to keep}, "unread", "empty", "part": names}. Files stand under their own path, because
+    a table of files can get the name of another file. None when no database and no files were read."""
+    db = (report.get("inventory") or {}).get("database") or {}
+    seen = db.get("looked")
+    if seen is None:
+        return None
+    at = {t: x["at"] for t, x in places_files.by_table(report).items()}
+    tables: dict[str, list | None] = {}
+    room = COLUMNS
+    for c in db.get("columns") or []:
+        cols = tables.setdefault(at.get(c["table"], c["table"]), [])
+        room -= 1
+        if room < 0:
+            tables[at.get(c["table"], c["table"])] = None
+        elif cols is not None:
+            cols.append(c["column"])
+    out = {"all": seen["all"], "tables": tables}
+    for k in ("unread", "empty", "part"):
+        out[k] = sorted(at.get(t, t) for t in seen[k])
+    for t in {*out["unread"], *out["empty"], *out["part"]} - set(tables):
+        tables[t] = None
+    if at:
+        out["names"] = at  # the names that older entries hold
+    return out
+
+
+def bound(rid: str) -> bool:
+    """Checks that speak about places in a database or in files. The others speak about the register or a website."""
+    return rid.startswith("DB-") or rid == "REG-001"
+
+
+def _names(looked: dict) -> dict[str, tuple[str, str]]:
+    """{the way a result writes a place: (table, column)}"""
+    said = {at: t for t, at in (looked.get("names") or {}).items()}
+    out = {}
+    for t, cols in looked["tables"].items():
+        old = said.get(t, t)
+        out[old] = (t, "")
+        out |= {f"{old}.{c}": (t, c) for c in cols or ()}
+    return out
+
+
+def _pairs(report: dict, item: dict, looked: dict) -> tuple[list[list[str]], bool]:
+    """Every place of an open check as [table, column], and whether these are all of them."""
+    names, whole = _names(looked), True
+    if item["rule_id"] == "REG-001":
+        want = {k for d in item.get("declare") or [] for k in d["key"].split("|")}
+        said = [
+            f"{t['name']}.{c['name']}"
+            for t in report["inventory"]["database"].get("tables") or []
+            for c in t.get("columns") or []
+            if {c.get("category"), *(c.get("values") or {})} & want
+        ]
+    else:
+        said = []
+        for f in report.get("findings") or []:
+            if f.get("rule_id") == item["rule_id"]:
+                e = f.get("evidence") or {}
+                here = [*(e.get("where") or []), *(e.get("more_places") or [])]
+                said += here
+                whole = whole and bool(here)
+    pairs = [names.get(x) for x in dict.fromkeys(said)]
+    return [list(p) for p in pairs if p], whole and all(pairs) and bool(pairs)
+
+
+def _state(e: dict, place: tuple) -> str:
+    """What this scan can say about a place: "read", "unread" (it is there, but its rows were not read or not all),
+    "gone" (the database lists every table, and it is not there) or "missing" (it may be deleted, or hidden from us)."""
+    looked = e["looked"]
+    if place[0] is None:  # an older entry kept the words only
+        place = _names(looked).get(place[1]) or _split(place[1])
+    table, column = place
+    lost = "gone" if looked["all"] else "missing"
+    if any(table in looked[k] for k in ("unread", "empty", "part")):
+        return "unread"
+    if table not in looked["tables"]:
+        return lost
+    cols = looked["tables"][table]
+    if cols is None:
+        return "unread"
+    return "read" if not column or column in cols else lost
+
+
+def _split(said: str) -> tuple[str, str]:
+    table, dot, column = said.rpartition(".")
+    return (table, column) if dot else (said, "")
+
+
+def _needed(e: dict, rid: str) -> set[tuple]:
+    """The places that must be read again before the gap of this scan can close."""
+    seen = e["results"][rid]
+    if not bound(rid):
+        return set()
+    if "looked" not in e:
+        return {(None, x) for x in seen.get("w") or []}
+    here = {tuple(p) for p in seen.get("p") or []}
+    if seen.get("more"):  # not every place is known: then every column of every table counts
+        tables = e["looked"]["tables"]
+        if not here:
+            return {(t, "") for t in tables}
+        return here | {(t, c) for t, cols in tables.items() for c in (cols if cols else [""])}
+    return here
+
+
+def lost(before: list[dict], now: dict) -> dict | None:
+    """The tables of earlier scans that were not there this time: {"tables", "earlier": some were missing before}. A
+    check that passed says nothing about them. Once the database is known to list every table it is said once; a person's
+    answer ends it too."""
+    known = [e for e in before if e.get("looked")]
+    if not known or not now.get("looked"):
+        return None
+    here, last = set(now["looked"]["tables"]), set(known[-1]["looked"]["tables"])
+    away: set = set()
+    for e in known:
+        away = (away | set(e["looked"]["tables"])) - {
+            a["table"] for a in e.get("said") or [] if a["said"] == "deleted" and not a["column"]
+        }
+    if now["looked"]["all"]:
+        away &= last
+    tables = sorted(away - here)
+    return {"tables": tables, "earlier": not set(tables) <= last} if tables else None
 
 
 def _scope(report):
@@ -120,11 +258,14 @@ def entries(rows: list[dict]) -> list[dict]:
             if isinstance((full or {}).get("report"), dict):
                 save(r["id"], full["report"], late=True)
     have = storage.record_get([r["id"] for r in done])
+    said = storage.missing_said([r["id"] for r in done])
     out = []
     for r in sorted(done, key=lambda r: r.get("created_at") or 0):
         if r["id"] in have:
             who = r.get("initiator") or ""
-            out.append(have[r["id"]] | {"id": r["id"], "at": r.get("created_at") or 0, "by": who, "target": target(r)})
+            more = {"said": said[r["id"]]} if r["id"] in said else {}
+            e = have[r["id"]] | {"id": r["id"], "at": r.get("created_at") or 0, "by": who, "target": target(r)}
+            out.append(e | more)
     return out
 
 
@@ -152,39 +293,139 @@ def _closes(gap: dict, e: dict) -> bool:
     return e["state"] == "complete" and not e["short"] and DEPTH.get(e["mode"], 1) >= gap["depth"]
 
 
+def _fewer(gap: dict, e: dict) -> bool:
+    """True when one of the two entries kept no names of tables, and this scan read fewer tables than the last that saw
+    the gap: then the place may be one of those that are not there."""
+    before, now = gap["last"], e
+    if not bound(gap["rule_id"]) or ("looked" in before and "looked" in now):
+        return False
+    known = before["results"][gap["rule_id"]]
+    if "looked" in now and 0 < known.get("n", 0) <= len(known.get("w") or ()):
+        return False  # every place is known by its words, and those are looked up
+    return (now["read"].get("tables") or 0) < (before["read"].get("tables") or 0)
+
+
+def _again(gap: dict, e: dict, answers: dict) -> dict:
+    """{place: read, unread, gone or missing} for every place where the gap was open. A person's answer that a table was
+    deleted counts as gone."""
+    if "looked" not in e:
+        return {}
+    out = {}
+    for place in gap["need"]:
+        state = _state(e, place)
+        if state == "missing" and _answer(place, answers).get("said") == "deleted":
+            state = "gone"
+        out[place] = state
+    return out
+
+
+def _answer(place: tuple, answers: dict) -> dict:
+    table, column = _split(place[1]) if place[0] is None else place
+    return answers.get((table, "")) or answers.get((table, column)) or {}
+
+
+def _missing(e: dict, again: dict, answers: dict) -> list[dict]:
+    """What a person is asked about: a whole table once, and a column when its table is there."""
+    out = {}
+    for place, state in again.items():
+        if state == "missing":
+            table, column = _split(place[1]) if place[0] is None else place
+            if table not in e["looked"]["tables"]:
+                column = ""
+            out[(table, column)] = {"table": table, "column": column} | (
+                {"said": a["said"], "who": a["who"], "on": a["at"], "scan": a.get("scan")}
+                if (a := _answer(place, answers))
+                else {}
+            )
+    return [out[k] for k in sorted(out)]
+
+
 def gaps(history: list[dict]) -> list[dict]:
     """Every gap in the entries of one target (oldest first), newest first: when it was first and last seen, and how
     it ended. A gap that came back is a new line that says so."""
     out: list[dict] = []
+    said = _answers(history)
     for rid in dict.fromkeys(r for e in history for r in e["results"]):
-        now, before = None, 0
-        for e in history:
+        now, before, asleep = None, 0, None
+        for n, e in enumerate(history):
             seen = e["results"].get(rid) or {"s": "untested"}
+            if asleep and _is_back(asleep, e):  # what was gone is there again: the same gap goes on
+                now, asleep = asleep, None
+                now |= {"status": "unchecked", "need": now["need"] | now["gone"], "gone": set()}
+                for k in ("end", "days", "by"):
+                    now.pop(k, None)
             if seen["s"] in OPEN:
                 if now is None:
+                    asleep = None
                     now = {"rule_id": rid, "first": e, "status": "open", "times": before, "depth": 0, "scans": 0}
+                    now |= {"need": set(), "gone": set()}
                     out.append(now)
-                now |= {"last": e, "kind": seen["s"], "severity": seen.get("v") or "", "where": seen.get("w") or []}
-                now |= {
-                    "places": seen.get("n") or 0,
-                    "status": "open",
-                    "depth": max(now["depth"], DEPTH.get(e["mode"], 1)),
-                }
-                now["scans"] += 1
-            elif now is None:
+                _open(now, e, seen, said[n])
                 continue
-            elif seen["s"] == "decided":
+            if now is None:
+                continue
+            again = _again(now, e, said[n])
+            now["missing"] = _missing(e, again, said[n])
+            if seen["s"] == "decided":
                 now["status"] = "decided"
             elif seen["s"] == "found" and _closes(now, e):  # neither fixed nor open: a person confirms it
                 now |= {"status": "found", "end": e, "days": _days(now["first"]["at"], e["at"])}
                 now = None
-            elif seen["s"] in ("pass", "na") and _closes(now, e):
-                how = "gone" if seen["s"] == "na" else "changed" if e["pack"] != now["last"]["pack"] else "fixed"
+            elif how := _ended(now, e, seen["s"], again):
                 now |= {"status": how, "end": e, "days": _days(now["first"]["at"], e["at"])}
-                now, before = None, before + 1
+                now["gone"] |= {p for p, state in again.items() if state == "gone"}
+                if by := next((a for p in sorted(now["gone"], key=str) if (a := _answer(p, said[n]))), None):
+                    now["by"] = by
+                if now["gone"]:
+                    asleep = now
+                else:
+                    before += 1
+                now = None
             elif now["status"] == "open":
                 now["status"] = "unchecked"
     return sorted(out, key=lambda g: (g.get("end") or g["last"])["at"], reverse=True)
+
+
+def _open(gap: dict, e: dict, seen: dict, answers: dict) -> None:
+    """A scan sees the gap. Places that it read and does not name are fine now; the others stay in the list."""
+    if "looked" in e and _closes(gap, e) and not seen.get("more"):
+        again = _again(gap, e, answers)
+        gap["need"] = {p for p, state in again.items() if state in ("missing", "unread")}
+        gap["gone"] |= {p for p, state in again.items() if state == "gone"}
+    elif "looked" not in e:
+        gap["need"] = set()  # as older versions did: only the last scan counts
+    gap["need"] |= _needed(e, gap["rule_id"])
+    gap |= {"last": e, "kind": seen["s"], "severity": seen.get("v") or "", "where": seen.get("w") or []}
+    gap |= {"places": seen.get("n") or 0, "status": "open", "missing": []}
+    gap |= {"depth": max(gap["depth"], DEPTH.get(e["mode"], 1))}
+    gap["scans"] += 1
+
+
+def _ended(gap: dict, e: dict, s: str, again: dict) -> str:
+    """How the gap ended with this scan: fixed, changed or gone. Empty while it may still be there."""
+    if not _closes(gap, e) or _fewer(gap, e) or any(x in ("missing", "unread") for x in again.values()):
+        return ""
+    if s not in ("pass", "na"):  # the check could not run: only when nothing of the gap is left
+        return "gone" if again and set(again.values()) == {"gone"} else ""
+    if s == "na" or gap["gone"] or "gone" in again.values():
+        return "gone"
+    return "changed" if e["pack"] != gap["last"]["pack"] else "fixed"
+
+
+def _answers(history: list[dict]) -> list[dict]:
+    """For each scan, what people said about places that were not there. An answer counts for that absence only: when the
+    place is listed again it is void, and the next time it is asked again."""
+    out, now = [], {}
+    for e in history:
+        if "looked" in e:
+            now = {p: a for p, a in now.items() if _state(e, p) in ("missing", "gone")}
+        now = now | {(a["table"], a["column"]): a for a in e.get("said") or []}
+        out.append(now)
+    return out
+
+
+def _is_back(gap: dict, e: dict) -> bool:
+    return "looked" in e and any(_state(e, p) in ("read", "unread") for p in gap["gone"])
 
 
 def _days(a: float, b: float) -> int:
@@ -211,6 +452,7 @@ def changes(history: list[dict]) -> dict[str, dict]:
             "checks_changed": bool(n) and history[n - 1]["pack"] != e["pack"],
             "late": bool(e.get("late")),
             "read": e["read"],
+            "lost": (lost(history[:n], e) or {}).get("tables", []) if n and e.get("looked") else [],
         }
     return out
 
@@ -257,12 +499,48 @@ def totals(all_gaps: list[dict]) -> dict:
     }
 
 
+def not_there(before: list[dict], report: dict) -> dict | None:
+    """lost() for a result that has no entry yet. When the last scan is from before entries kept names, its stored report
+    gives them."""
+    history = list(before)
+    if history and not history[-1].get("looked"):
+        old = storage.get_scan(history[-1]["id"])
+        columns = (((old or {}).get("report") or {}).get("inventory") or {}).get("database", {}).get("columns") or []
+        if columns:
+            at = {t: x["at"] for t, x in places_files.by_table(old["report"]).items()}
+            history[-1] = history[-1] | {"looked": {"tables": {at.get(c["table"], c["table"]): [] for c in columns}}}
+    return lost(history, {"looked": looked_at(report)})
+
+
+def read_again(report: dict, place: str) -> str:
+    """What a result can say about a place of an earlier one, as the result writes it (dealers.aadhaar_number): "read",
+    "unread", "gone" or "missing". "read" when the result is from before this was kept."""
+    looked = looked_at(report)
+    return _state({"looked": looked}, (None, place)) if looked else "read"
+
+
 # ---------------------------------------------------------------- words and the file for an auditor
 def gap_words(rid: str, kind: str) -> str:
     """The plain name of a gap: a warning sign never gets the words of a clear failure."""
     w = findings.words()["rules"].get(rid) or {}
     unsure = (w.get("maybe") or {}).get("gap") if kind == "check" else None
     return unsure or w.get("gap") or (rulepack.load()["rules"].get(rid) or {}).get("title") or rid
+
+
+def place(m: dict) -> str:
+    return m["table"] + (f".{m['column']}" if m["column"] else "")
+
+
+def answer_words(gap: dict) -> str:
+    """What a person said about a table that was not there any more, in one sentence. Empty without an answer."""
+    if a := gap.get("by"):
+        what = f"the column {a['column']}" if a["column"] else "this table"
+        return f"{a['who']} said on {day(a['at'])} that {what} was deleted on purpose."
+    return " ".join(
+        f"{m['who']} said on {day(m['on'])} that we lost the right to read {place(m)}."
+        for m in gap.get("missing") or []
+        if m.get("said") == "lost"
+    )
 
 
 def day(at: float) -> str:
@@ -296,11 +574,12 @@ def gaps_csv(rows: list[dict]) -> str:
     w.writerow(
         ["Gap", "Kind", "Severity", "Source", "Status", "First seen", "Last seen", "Seen in scans", "Fixed on"]
         + ["Days to fix", "Came back", "Places when last seen", "Where", "Law", "Check", "First scan", "Last scan"]
-        + ["Scan that confirmed the fix"]
+        + ["Scan that confirmed the fix", "Not there any more", "Said by a person"]
     )
     for g in rows:
         law = findings.law(g["rule_id"], g.get("ref") or ())
-        end = g.get("end") if g["status"] != "found" else None  # found is not fixed: a person still confirms it
+        # found is not fixed: a person still confirms it. And what is gone was never repaired
+        end = g.get("end") if g["status"] in ("fixed", "changed") else None
         line = [
             gap_words(g["rule_id"], g["kind"]),
             "To fix" if g["kind"] == "fix" else "To check",
@@ -320,6 +599,8 @@ def gaps_csv(rows: list[dict]) -> str:
             g["first"]["id"],
             g["last"]["id"],
             end["id"] if end else "",
+            "; ".join(place(m) for m in g.get("missing") or []),
+            answer_words(g),
         ]
         w.writerow([cell(x) for x in line])
     return out.getvalue()
@@ -341,6 +622,7 @@ def scans_csv(rows: list[dict]) -> str:
             "Looked at",
             "Checks changed",
             "Scan",
+            "Tables that were not there",
         ]
     )
     names = lambda ids: "; ".join(gap_words(r, "fix") for r in ids)
@@ -363,6 +645,7 @@ def scans_csv(rows: list[dict]) -> str:
             ", ".join(f"{n} {k}" for k, n in (t.get("read") or {}).items()),
             "Yes" if t.get("checks_changed") else "",
             r["id"],
+            "; ".join(t.get("lost") or []),
         ]
         w.writerow([cell(x) for x in line])
     return out.getvalue()

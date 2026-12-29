@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS place_work(
   org_id TEXT, target TEXT, grp TEXT, owner TEXT, due TEXT, actor TEXT, at REAL, PRIMARY KEY(org_id, target, grp));
 CREATE TABLE IF NOT EXISTS place_checks(
   org_id TEXT, scan_id TEXT, place TEXT, status TEXT, says TEXT, actor TEXT, at REAL, PRIMARY KEY(org_id, scan_id, place));
+CREATE TABLE IF NOT EXISTS missing_places(
+  org_id TEXT, scan_id TEXT, tbl TEXT, col TEXT, said TEXT, actor TEXT, at REAL, PRIMARY KEY(scan_id, tbl, col));
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -1098,7 +1100,15 @@ def source_switch(conn, sid, enabled, actor, org_id="default"):
     audit_put(conn, actor, "source.enabled" if enabled else "source.disabled", sid)
 
 
-_OF_A_SCAN = ("row_locators", "scan_record", "page_pictures", "place_checks", "finding_reviews", "resolutions")
+_OF_A_SCAN = (
+    "row_locators",
+    "scan_record",
+    "page_pictures",
+    "place_checks",
+    "missing_places",
+    "finding_reviews",
+    "resolutions",
+)
 
 
 def source_drop(conn, sid: str, org_id="default") -> int:
@@ -1847,6 +1857,36 @@ def place_check_save(scan_id: str, place: str, status: str, says: str, actor: st
 def place_checks(scan_id: str, org_id="default") -> dict[str, dict]:
     rows = _all("SELECT place, status, says, at FROM place_checks WHERE org_id=? AND scan_id=?", (org_id, scan_id))
     return {r["place"]: dict(r) for r in rows}
+
+
+def missing_save(scan_id: str, table: str, column: str, said: str, actor: str, org_id="default"):
+    """What a person says about a table or a column that a scan did not find: "deleted" or "lost". Empty takes the answer
+    back. The scan itself is a record and stays as it was."""
+    if said:
+        _exec(
+            "INSERT OR REPLACE INTO missing_places(org_id, scan_id, tbl, col, said, actor, at) VALUES(?,?,?,?,?,?,?)",
+            (org_id, scan_id, table, column, said, actor, time.time()),
+        )
+    else:
+        _exec("DELETE FROM missing_places WHERE scan_id=? AND tbl=? AND col=?", (scan_id, table, column))
+    words = {"deleted": "deleted on purpose", "lost": "we lost the right to read it"}
+    audit(
+        actor,
+        "table.missing",
+        scan_id,
+        f"{table}{'.' + column if column else ''}: {words.get(said, 'answer withdrawn')}",
+    )
+
+
+def missing_said(scan_ids: list[str]) -> dict[str, list[dict]]:
+    """{scan id: what people said about places that this scan did not find}"""
+    out: dict[str, list[dict]] = {}
+    for i in range(0, len(scan_ids), 500):
+        part = scan_ids[i : i + 500]
+        for r in _all(f"SELECT * FROM missing_places WHERE scan_id IN ({','.join('?' * len(part))})", part):
+            said = {"table": r["tbl"], "column": r["col"], "said": r["said"], "who": r["actor"], "at": r["at"]}
+            out.setdefault(r["scan_id"], []).append(said | {"scan": r["scan_id"]})
+    return out
 
 
 def column_answers(source_id: str, org_id="default") -> list[dict]:

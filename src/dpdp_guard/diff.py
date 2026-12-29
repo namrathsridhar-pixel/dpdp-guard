@@ -6,7 +6,7 @@ counts. Never values. A change in scan mode or rule pack is stated, because it c
 
 from __future__ import annotations
 
-from . import datatypes, rulepack, vocab
+from . import datatypes, record, rulepack, vocab
 
 
 def _db_columns(report):
@@ -36,6 +36,15 @@ def _results(report):
     return {rid: c.get("outcome") for rid, c in (report.get("checks") or {}).items()}
 
 
+def _repaired(current: dict, previous: dict) -> set | None:
+    """The checks of a database or of files that this scan really closed, by the rule of History (record.gaps). None
+    when the result is from before scans kept what they read: then the results are compared as they stand."""
+    if record.looked_at(current) is None:
+        return None
+    two = [record.entry(r) | {"id": str(n), "at": n} for n, r in enumerate((previous, current))]
+    return {g["rule_id"] for g in record.gaps(two) if g["status"] in ("fixed", "changed")}
+
+
 def changes(current: dict, previous: dict | None) -> dict:
     """Plain-language lines on what got better or worse since the previous comparable scan."""
     if not previous:
@@ -54,9 +63,15 @@ def changes(current: dict, previous: dict | None) -> dict:
             worse.append(
                 f"{len(new)} new column{'s' if len(new) != 1 else ''} holding {name}: {', '.join(sorted(new)[:4])}"
             )
-        if gone:
+        clean = {c for c in gone if record.read_again(current, c) == "read"}
+        if clean:
             better.append(
-                f"{len(gone)} column{'s' if len(gone) != 1 else ''} no longer holding {name}: {', '.join(sorted(gone)[:4])}"
+                f"{len(clean)} column{'s' if len(clean) != 1 else ''} no longer holding {name}: {', '.join(sorted(clean)[:4])}"
+            )
+        if left := gone - clean:  # deleted, hidden from this account, or not read: no good news
+            lines.append(
+                f"{len(left)} column{'s' if len(left) != 1 else ''} with {name} {'were' if len(left) != 1 else 'was'} not "
+                f"read again: {', '.join(sorted(left)[:4])}. That is not a repair"
             )
     sa, sb = _services(previous), _services(current)
     if sb - sa:
@@ -67,13 +82,19 @@ def changes(current: dict, previous: dict | None) -> dict:
     if fb - fa:
         lines.append(f"{len(fb - fa)} new form{'s' if len(fb - fa) != 1 else ''} collecting personal data")
     ra, rb = _results(previous), _results(current)
-    rules = rulepack.load()["rules"]
+    rules, closed = rulepack.load()["rules"], _repaired(current, previous)
     for rid in sorted(set(ra) & set(rb)):
         if ra[rid] == rb[rid]:
             continue
         title = rules.get(rid, {}).get("title", rid)
         msg = f"{rid} {title}: {vocab.result(ra[rid])} → {vocab.result(rb[rid])}"
-        if rb[rid] == "Passed" or (ra[rid] == "Failed" and rb[rid] != "Failed"):
+        if ra[rid] in ("Failed", "Needs Review") and (
+            rb[rid] in ("Not Tested", "Error")  # nobody looked: not better, and not worse
+            or (closed is not None and record.bound(rid) and rb[rid] != "Needs Review" and rid not in closed)
+            and rb[rid] != "Failed"
+        ):
+            lines.append(f"{msg}. It was not checked again everywhere, so it is not counted as fixed")
+        elif rb[rid] == "Passed" or (ra[rid] == "Failed" and rb[rid] != "Failed"):
             (lines if left_out else better).append(msg)  # a type that nobody searches for any more is no good news
         elif rb[rid] == "Failed" or ra[rid] == "Passed":
             worse.append(msg)

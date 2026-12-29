@@ -1141,6 +1141,17 @@ def _scan(
                 unlisted += [(None, n) for n in source.beyond]
                 est = {(None, t): x.count for t, x in source.tables.items()} if max_values else {}
                 keys = {(None, t): ["_id"] for t in source.tables}
+            ruled: set = set()  # tables where the database hides rows from this account: only a part of them is read
+            rules_unseen = False
+            if max_values:
+                try:
+                    ruled = access.row_rules(conn, backend) & set(tables)
+                    rules_unseen = access.rules_unseen(conn, backend)
+                except access.CannotTell:
+                    errors.append(
+                        "The database did not say whether a row rule (row level security) hides rows from this account, "
+                        "so nothing is taken as proven"
+                    )
             readers = access.who_can_read(conn, backend, tables)
         q = eng.dialect.identifier_preparer.quote
 
@@ -1149,6 +1160,7 @@ def _scan(
         counts, methods, files, rows_read = {}, {}, {}, {}
         budget_s = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
         cells = {"used": 0, "capped": False}
+        cut_short: set = set()  # tables with columns that the limit left out
 
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
@@ -1202,6 +1214,8 @@ def _scan(
                     remaining = max_cells - cells["used"]
                     if remaining < nrows * len(text_cols):
                         cells["capped"] = True
+                        if len(text_cols) > remaining:
+                            cut_short.add(key)
                         text_cols = text_cols[:remaining]
                         if not text_cols:
                             return key, {}, "cells"
@@ -2008,9 +2022,14 @@ def _scan(
                     "reason": "; ".join(said).capitalize()
                     + ". A person must answer or name them; until then this cannot pass, and nothing here can fail.",
                     "categories": [],
+                    "more_places": sorted(x["table"] for x in own_q),
                 },
             }
         )
+    full = lambda keys: sorted(".".join(filter(None, k)) for k in keys)
+    part = full(ruled)
+    if part:
+        errors.append(f"{access.hidden_rows(part)}. {access.HOW}")
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
     if (
@@ -2130,7 +2149,25 @@ def _scan(
             else "Values are not read in this mode, so message templates were not looked at."
         )
         nothing_to_ask.append("DB-SEC-005")
+    if part:  # a hidden row can hold anything: nothing passes and nothing "does not apply". What failed stays failed
+        asked = {"DB-SEC-004": test_copy, "DB-RET-002": bool(policy.get("retention_days"))}
+        asked["DB-CON-001"] = "DB-CON-001" not in skipped
+        for rid in access.ABOUT_ROWS:
+            if rid not in fired and asked.get(rid, True):
+                unproven[rid] = access.hidden_rows(part)
+                skipped.discard(rid)
+                inapplicable.discard(rid)
+                inapplicable_reasons.pop(rid, None)
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
+    # what this scan can say about each table later: a gap closes only when its place was read again (record.py)
+    not_read = [k for k in tables if k not in cols or k in cut_short]
+    not_read += [k for k, (_, err) in sampled.items() if err not in (None, "metadata")] + list(over_limit) + unlisted
+    looked = {
+        "all": dialects.lists_every_table(source.name if source else backend),
+        "unread": sorted(set(full(not_read))),
+        "empty": full(k for k, n in rows_read.items() if not n),
+        "part": part,
+    }
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
@@ -2173,6 +2210,8 @@ def _scan(
             "questions": accounted["questions"],
             "totals": accounted["totals"],
             "structure": structure.describe(known[2], declared_links, matched, keys, accounted["tables"]),
+            "looked": looked,
+            **({"row_rules_unseen": access.UNSURE} if rules_unseen else {}),
             **({"views": sorted(view_lists, key=lambda v: v["name"])} if view_lists else {}),
             **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),
         },
@@ -2319,6 +2358,8 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             where = [f"{table}.{column}"]
         elif cols:
             where = [f"{table}.{c['name']}" for c in cols[:12]]
+            if cols[12:]:  # the page shows twelve; whether a gap is closed needs them all (record.py)
+                ev["more_places"] = [f"{table}.{c['name']}" for c in cols[12:]]
         else:
             where = [table] if table else []
         what = ", ".join(dict.fromkeys(plain(c) for c in cats if c not in ("IDENTIFIER", "FILE"))) or (

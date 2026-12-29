@@ -163,9 +163,12 @@ scan before. Entries are written once. Later changes to your register, policy an
 **Gaps** lists every gap with its life, and one square per scan (red to fix, amber to check, green passed, striped not
 checked).
 
-- **Fixed** means a complete scan, at least as deep as the one that found it, checked it again and it passed. The date is
-  when a scan confirmed it; the work may have been done earlier.
-- **Open, not checked since** means later scans were lighter, stopped early or left the check out. It is not a fix.
+- **Fixed** means a complete scan, at least as deep as the one that found it, read every place again and the check passed. The
+  date is when a scan confirmed it; the work may have been done earlier.
+- **Not checked again since** means later scans were lighter, stopped early, left the check out or did not find the place. It is not
+  a fix. When a table was not there, the page asks what happened: "It was deleted on purpose" or "We lost the right to read it".
+- **No longer applies** means that nothing of the gap is left: the table is gone, or a person said that it was deleted on purpose. It
+  is never counted as fixed. If the table comes back, the answer is void and the same gap goes on.
 - **Came back after a fix** means the same gap was seen again on the same source.
 - **Passed after the check changed** means our own check was updated in between, so nobody can call it a fix.
 

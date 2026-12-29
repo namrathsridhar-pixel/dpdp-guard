@@ -49,6 +49,18 @@ def problems(entries: list[dict]) -> list[dict]:
     return out
 
 
+def away(entries: list[dict], said: dict) -> list[dict]:
+    """The latest scans that did not find tables of the scan before: {source, tables, earlier}. Their problems left the
+    list without being repaired. said: {scan id: answers}; what a person said was deleted is left out."""
+    out = []
+    for e in entries:
+        gone = {a["table"] for a in said.get(e["scan"]["id"], []) if a["said"] == "deleted" and not a["column"]}
+        lost = (e["report"] or {}).get("lost_tables") or {}
+        if tables := [t for t in lost.get("tables", []) if t not in gone]:
+            out.append({"source": e["source"], "tables": tables, "earlier": lost["earlier"]})
+    return out
+
+
 def _seen(item: dict) -> str:
     """What a website scan saw, in the words of its own page: the sentence, then the first facts."""
     facts = [str(f).rstrip(".") for f in item["evidence"].get("facts") or []]
@@ -68,7 +80,9 @@ def explained(p: dict) -> dict:
         "best": ways[0] if ways else None,
         "others": ways[1:],
         "alone": alone,
-        "done": "We read this place again and the problem is gone." if alone else "A new scan no longer finds it.",
+        "done": "We read this place again and the problem is gone."
+        if alone
+        else "A new scan reads the same place again and no longer finds it.",
     }
 
 

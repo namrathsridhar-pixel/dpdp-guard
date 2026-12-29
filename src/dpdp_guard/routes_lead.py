@@ -61,6 +61,7 @@ def home(request: Request, user) -> HTMLResponse:
         "lead_home.html",
         todo=todo,
         fixed=fixed,
+        away=lead.away(entries, storage.missing_said([e["scan"]["id"] for e in entries])),
         sources=len(entries),
         running=running[:3],
         single=_single(user),
