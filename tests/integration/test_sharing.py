@@ -174,7 +174,7 @@ def test_public_checks_and_unfinished_scans_cannot_be_shared(app, website, monke
     assert c.get("/scan/pub").status_code == 404
 
 
-# ---------------------------------------------------------------- public check: DPDP rules only
+# ---------------------------------------------------------------- public check: DPDP Act and Rules only
 def test_a_new_scan_of_another_target_is_a_public_check_with_no_register_or_policy(app, website, monkeypatch):
     c, storage, app_mod = app
     storage.policy_save("contacts", {"dpo_name": "", "dpo_email": ""}, "Priya Menon")  # would fail policy checks
@@ -183,7 +183,7 @@ def test_a_new_scan_of_another_target_is_a_public_check_with_no_register_or_poli
     assert r["register_checks"] == [] and r["meta"]["public_check"]
     as_role(monkeypatch, app_mod, "compliance_manager")
     page = c.get("/scan/third").text
-    assert "External check · DPDP rules only" in page and 'id="public-check"' in page
+    assert "External check · DPDP Act and Rules only" in page and 'id="public-check"' in page
     assert not re.search(r'id="f-(REG|POL)-', page)
     assert "Needs your documents" not in page
     csv = c.get("/scan/third/findings.csv").text

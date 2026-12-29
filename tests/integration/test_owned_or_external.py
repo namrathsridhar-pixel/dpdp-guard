@@ -129,9 +129,9 @@ def test_new_scan_explains_both_choices(local):
     html = c.get("/").text
     assert "Owned by our organisation: add to Data sources (in scope)" in html
     assert 'data-for="website repo database"' in html  # one tick box for every kind
-    assert "External check · DPDP rules only" in html
+    assert "External check · DPDP Act and Rules only" in html
     assert "Organisation source · in scope: compared with your data register and DPDP questionnaire" in html
-    assert "External check · DPDP rules only: not compared" in html
+    assert "External check · DPDP Act and Rules only: not compared" in html
 
 
 def test_pages_say_what_they_do(local):

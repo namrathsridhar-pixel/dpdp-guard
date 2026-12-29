@@ -1,25 +1,27 @@
 # Scanner accuracy
 
-## Current results (22 December 2026, rule pack 1.13.0)
+## Current results (29 December 2026, rule pack 1.17.0)
+
+731 different made-up cases, not real clients. In the Standard scan: 0 false alarms, 155 of 164 planted problems found, 9 missed.
+Measured on 29 December 2026 with rule pack 1.17.0. No problem was called "Passed": each missed one was shown as "Needs review".
+
+| Standard scan | Cases | Problems planted | Found | Missed | False alarms | False passes |
+|---|---|---|---|---|---|---|
+| Website | 289 | 58 | 50 | 8 | 0 | 0 |
+| Repository | 214 | 45 | 44 | 1 | 0 | 0 |
+| Database | 228 | 61 | 61 | 0 | 0 | 0 |
+| **All** | **731** | **164** | **155** | **9** | **0** | **0** |
+
+In-depth gives the same numbers. Quick reads no values: it finds 94 of 164 and misses 70, also with 0 false alarms. Earlier versions
+of this page added up the three modes and so counted each case three times.
 
 `python -m bench.accuracy --split all --modes quick,standard,deep` (run with `PYTHONPATH=src`, so the checkout and not
-an installed copy is measured): every split (tuning, held-out, real-world, identifiers) in all three modes.
-
-| Source | Cases | Found (TP) | False failures (FP) | Missed (FN) | False passes | Precision | Recall |
-|---|---|---|---|---|---|---|---|
-| Website | 816 | 144 | 0 | 24 | 0 | 100% | 85.7% |
-| Repository | 516 | 123 | 0 | 3 | 0 | 100% | 97.6% |
-| Database | 606 | 114 | 0 | 57 | 0 | 100% | 66.7% |
-| **All** | **1,938** | **381** | **0** | **84** | **0** | **100%** | **81.9%** |
-
-Per mode: Standard and Deep find 146 of 155 (94.2%), Quick 89 of 155 (57.4%). Before 122 new cases were added
-(rule pack 1.11.0) it was 129 of 138 (93.5%) and 89 of 138: the older cases give the same results as before. The overall
-figure moved from 83.8% to 81.9% only because the 17 new problems need values, and Quick reads none.
+an installed copy is measured) gives these numbers. The app shows the Standard scan under "How we test".
 
 `python -m bench.entity_corpus` measures each identifier type against 50 or more look-alikes; a type may fail a check only
 after 0 false alarms there.
 
-Database recall is lower by design: Quick reads no values, so value-based checks are Not checked there. The blind set
+The blind set
 is measured once and never tuned against. The sections below describe how the corpus is built and scored (written
 for iteration 2; the method is unchanged, the corpus has grown).
 

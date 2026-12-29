@@ -3,7 +3,7 @@
 Compliance Score  = 100 * earned / points of the conclusive (Passed or Failed) controls in K, the known applicable
                     scored control instances. Withheld below 80% coverage ("Limited assessment"). On the
                     organisation's own saved sources K includes the data-register (REG) and policy (POL) checks;
-                    a public check has DPDP rules only. Any failed check keeps the grade below A.
+                    a public check has DPDP Act and Rules only. Any failed check keeps the grade below A.
 Assessment Coverage = share of K with a conclusive Passed or Failed outcome, reported independently.
 Evidence Readiness  = a separate ledger for applicable manual duties. It never changes a source score.
 Release Gate        = a decision for the tested technical scope, with its reason.
@@ -418,7 +418,7 @@ def explain(P: dict) -> dict:
         "Below 50% coverage only the range is shown: one number would claim more than the scan saw.",
         "A Critical or Blocker failure caps the grade at C (Needs improvement); any other failure keeps it below A.",
         "On your organisation's own sources, data-register (REG) and policy (POL) checks count too, with the "
-        "same weights. A public check uses DPDP rules only.",
+        "same weights. A public check uses DPDP Act and Rules only.",
         "The score is never 100 while anything is unresolved.",
     ]
     if score is None:
@@ -594,7 +594,7 @@ def compute(report, assessment=None, guide=None, public=None):
 
     meta = report.get("meta", {})
     legacy = report.get("model_version") != VERSION or report.get("rulepack_version") != rulepack.load()["version"]
-    # A public check (any scan that is not of the organisation's own saved source) reads DPDP rules only: it says
+    # A public check (any scan that is not of the organisation's own saved source) reads DPDP Act and Rules only: it says
     # nothing about this organisation's documents, register or policy.
     public = (meta.get("scan_type") == "public" or bool(meta.get("public_check"))) if public is None else public
     mode = mode_of(report)

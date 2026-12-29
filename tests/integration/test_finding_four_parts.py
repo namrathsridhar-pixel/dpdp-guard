@@ -13,7 +13,12 @@ from code_trust_helpers import scan  # noqa: E402
 
 from dpdp_guard import findings, places, places_files, report, rulepack  # noqa: E402
 
-PARTS = ["As per the DPDP Act", "What we found", "What should be there instead", "How you see that it is done"]
+PARTS = [
+    "As per the DPDP Act and Rules",
+    "What we found",
+    "What should be there instead",
+    "How you see that it is done",
+]
 LINES = {
     "secret": {"a.js": "console.log(req.body.password);\n"},
     "number": {"b.php": "<?php\nfile_put_contents('app.log', $_POST['aadhaar_number'], FILE_APPEND);\n"},

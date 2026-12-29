@@ -154,7 +154,7 @@ def plan(
             "Organisation source · in scope: compared with your data register and DPDP questionnaire"
             if saved
             else ("One-time check" if "files" in kinds else "External check")
-            + " · DPDP rules only: not compared with your data register or DPDP questionnaire"
+            + " · DPDP Act and Rules only: not compared with your data register or DPDP questionnaire"
         ),
         "credentials": (
             "A password or token you give is saved sealed for future runs and never shown again"

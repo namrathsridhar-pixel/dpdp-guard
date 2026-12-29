@@ -119,7 +119,7 @@ counted and named, and then no check passes that has not found something.
 
 **Organisation source or external check.** A scan of an organisation source (saved, or added with **Owned by our
 organisation** in New scan) is compared with your records and counts in DPDP readiness. An **External check** of anyone
-else's site or code uses DPDP rules only.
+else's site or code uses DPDP Act and Rules only.
 
 **Data register** (your record of processing): REG-001 data found but not declared; REG-002 declared without a purpose,
 legal basis or retention; REG-003 a service receives data but is not declared.
@@ -166,8 +166,15 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 
 ## 9. How accuracy is measured
 
-A benchmark of 1,938 synthetic cases (website, code, database; tuning, held-out and real-world sets) runs before every
-detection change: 100% precision, no false failures, no false passes. It finds 94.2% of the planted problems in
-Standard and In-depth; Quick reads no values, so it finds 57.4%. A separate blind set is measured
-once and never tuned against. New data types stay inventory-only until the benchmark proves them. See
+A benchmark runs before every detection change. It has 731 different made-up cases (website, code, database), not real clients.
+
+| Standard scan | |
+|---|---|
+| Wrongly reported as a problem | 0 false alarms |
+| Found | 155 of 164 planted problems found |
+| Missed | 9 missed. Each was shown as "Needs review", none as passed |
+
+Measured on 29 December 2026 with rule pack 1.17.0. In-depth gives the same numbers. Quick reads no values, so it finds 94 of 164.
+Real systems are more varied than made-up cases, so expect more misses there. A separate blind set is measured once and never
+tuned against. New data types stay inventory-only until the benchmark proves them. See
 [scanner accuracy](../dev/scanner-accuracy.md) and [scanner limitations](scanner-limitations.md).

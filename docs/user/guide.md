@@ -51,7 +51,7 @@ choice is yours alone and changes no result: both views read the same scans.
 | Page | What it is for |
 |---|---|
 | **Scan** | The next problem of your own sources, and the start of a new scan |
-| **Fix** | One problem at a time: as per the DPDP Act, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
+| **Fix** | One problem at a time: as per the DPDP Act and Rules, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
 | **Prove** | What you can show today: the 10 areas, and one open question at a time |
 
 The Journey of your data shows what each kind of data does: collected, stored, sent out, deleted. What's new compares the last two scans
@@ -89,7 +89,7 @@ Under **More options**:
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
   data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
-- **Not ticked: External check · DPDP rules only.** For anyone else's website or code. Only you (and Admins) see it;
+- **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A typed address that matches a saved source runs as that source.
 

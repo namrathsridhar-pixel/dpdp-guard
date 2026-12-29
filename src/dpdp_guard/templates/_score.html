@@ -74,7 +74,7 @@
 {% if show_score and i.points %}{% include "_legacy_check_points.html" %}{% endif %}</summary>
 <div class="act-b">
 {% if i.state == 'untested' %}<p class="small"><b>Why it was not checked:</b> {% if w and w.instances %}{{ w.instances[0].limitation or w.instances[0].observed }}{% elif OF and i.evidence %}{{ i.evidence[0] }}{{ '.' if not i.evidence[0].endswith('.') }}{% else %}This part of the scan did not run.{% endif %} It is not counted as passed.{% if not OF %} Rescan to check it.{% endif %}</p>{% endif %}
-{% if q %}<h3 class="fh">1. As per the DPDP Act</h3>{{ the_law(i, R) }}{% elif i.state == 'review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(i.rule_id, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
+{% if q %}<h3 class="fh">1. As per the DPDP Act and Rules</h3>{{ the_law(i, R) }}{% elif i.state == 'review' %}<p class="small why-review"><b>Why it needs review:</b> {{ ui_rule(i.rule_id, 'review_reason') or 'The scan saw something it cannot judge on its own: a person must check it.' }}</p>{% endif %}
 
 <h3 class="fh">{{ '2. ' if q }}What we found</h3>{% if q %}<p class="small">{{ q.say }} {{ q.why }}</p>{% endif %}
 {% if w and w.instances %}<div class="ev-list">{% for x in w.instances|sort(attribute='outcome', reverse=false) %}{% set o = OUT.get(x.outcome, (x.outcome, 'na')) %}

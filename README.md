@@ -47,7 +47,7 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **Organisation source or external check:** tick **Owned by our organisation** in New scan (website, code or
   database) to add the target to Data sources. Organisation sources are compared with your data register and DPDP
   questionnaire and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
-  check** on DPDP rules only, visible to whoever ran it.
+  check** on DPDP Act and Rules only, visible to whoever ran it.
 - **DPDP questionnaire:** 13 guided steps for the compliance officer (notice, consent, rights, security,
   protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
   answer is linked to the duty it evidences; with the scans, all 59 duties in the rule pack are asked or checked.
@@ -56,7 +56,9 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
-- **Accuracy you can check:** 1,938 benchmark cases, 100% precision, no false failures and no false passes.
+- **Accuracy you can check:** 731 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
+  155 of 164 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
+  29 December 2026 with rule pack 1.17.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
 
 ## Quick start
 

@@ -61,6 +61,9 @@ so the dates below are the dates the work landed, not release dates.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 ### Changed
+- Accuracy is now said with all numbers: 731 different made-up cases, 0 false alarms, 155 of 164 planted problems found, 9 missed
+  (Standard scan). Before, each case was counted once for each of the three scan modes, and the misses were not named.
+- "As per the DPDP Act and Rules" and "DPDP Act and Rules only" on every page.
 - **Several uses of one type of data.** "Phone number" for invoices and "Phone number" for advertising are two entries, each with its own
   purpose and time limit. The page and the import ask whether something is a change or another use. A scan compares with the
   longest limit and names it; adding a use never makes a result better.

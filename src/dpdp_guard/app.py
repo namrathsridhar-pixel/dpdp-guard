@@ -1134,7 +1134,7 @@ def start(
     form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
     # "Owned by our organisation" (v5, every kind): ticked saves the target as a data source and compares it with our register and
-    # policy; not ticked is a one-off check with DPDP rules only, visible to whoever ran it. A typed address of a
+    # policy; not ticked is a one-off check with DPDP Act and Rules only, visible to whoever ran it. A typed address of a
     # saved source still runs as that source (matched below).
     scan_type = "org" if scan_type == "org" else "public"
     form["scan_type"] = scan_type
@@ -1736,7 +1736,7 @@ def _reviewed(row):
 
 def org_checks(row, report):
     """Attach this organisation's data-register and policy checks to a report of one of its own saved sources; they
-    count in the Compliance score (points.compute). Anything else is a public check: DPDP rules only."""
+    count in the Compliance score (points.compute). Anything else is a public check: DPDP Act and Rules only."""
     meta = report.setdefault("meta", {})
     if own_source(row):
         from . import claims, policy, register

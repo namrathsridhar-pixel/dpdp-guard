@@ -19,7 +19,7 @@ is shown as **Not checked**, never counted as a pass.
 - **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Clause references and
   quotes are verified against the Gazette; how the law is split into duties and checks still needs review by a DPDP
   lawyer.
-- **External checks** use DPDP rules only. They are never compared with your data register or DPDP questionnaire and never
+- **External checks** use DPDP Act and Rules only. They are never compared with your data register or DPDP questionnaire and never
   count in DPDP readiness.
 - **Duties that are processes, not systems** (rights requests, breach handling, DPIA, audits) are evidenced by your
   answers in the DPDP questionnaire, not proven by a scan.
