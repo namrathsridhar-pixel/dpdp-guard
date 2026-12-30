@@ -7,7 +7,7 @@ import threading
 import time
 
 import pytest
-from code_host import CodeHost
+from code_host import CodeHost, trust_in_git
 
 from dpdp_guard import connections, storage
 from dpdp_guard.connectors import repositories
@@ -404,7 +404,7 @@ def test_git_does_not_follow_the_server_to_another_one(host, tmp_path, monkeypat
     second = CodeHost(tmp_path / "second", monkeypatch)
     both = (tmp_path / "host" / "trust.pem").read_text() + (tmp_path / "second" / "trust.pem").read_text()
     (tmp_path / "both.pem").write_text(both)
-    monkeypatch.setenv("GIT_SSL_CAINFO", str(tmp_path / "both.pem"))
+    trust_in_git(tmp_path / "both.pem", monkeypatch)
     try:
         host.fault = {
             "/example-company": (302, {"Location": f"https://{second.name}/example-company/shop.git/info/refs"}, {})

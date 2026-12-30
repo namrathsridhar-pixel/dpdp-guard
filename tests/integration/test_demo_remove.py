@@ -312,6 +312,30 @@ def test_the_demo_files_are_deleted_and_the_page_forgets_the_database(store):
     assert demo_db.state() == {"state": "idle"}
 
 
+def test_no_demo_file_stays_open_after_it_was_loaded(store, monkeypatch):
+    """Windows does not delete a file that is still open, so "Remove demo data" left it there. Found on Windows only."""
+    import gc
+    import sqlite3
+
+    opened, real = [], sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: opened.append((str(a[0]), real(*a, **k))) or opened[-1][1])
+    gc.disable()  # else luck decides when a forgotten connection is closed
+    try:
+        LOADS["database"]()
+        demo_data.plan()
+    finally:
+        gc.enable()
+
+    def is_open(c):
+        try:
+            c.execute("SELECT 1")
+            return True
+        except sqlite3.ProgrammingError:
+            return False
+
+    assert opened and not [name for name, c in opened if "scenario" in name and is_open(c)]
+
+
 def test_a_link_in_the_demo_folder_is_never_followed_out_of_it(store, tmp_path):
     outside = tmp_path / "ours"
     outside.mkdir()

@@ -23,6 +23,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 from . import scenarios
@@ -119,7 +120,8 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
 
 
 def _size(file: Path) -> tuple[int, int]:
-    with sqlite3.connect(f"file:{file}?mode=ro", uri=True) as c:
+    # "with connect(...)" alone does not close it, and Windows does not delete a file that is open
+    with closing(sqlite3.connect(f"file:{file}?mode=ro", uri=True)) as c:
         n = c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
     return n, scenarios.rows_in(file)
 

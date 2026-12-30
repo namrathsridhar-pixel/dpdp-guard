@@ -45,6 +45,15 @@ def repository(root, name, files, branches=()):
     return bare
 
 
+def trust_in_git(pem, monkeypatch) -> None:
+    """Git trusts this certificate for one test. Git for Windows asks Windows about certificates and does not read this file,
+    unless it is told to use OpenSSL as on other computers. The program itself is not changed by this."""
+    settings = pem.with_suffix(".gitconfig")
+    settings.write_text("[http]\n\tsslBackend = openssl\n" if os.name == "nt" else "", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    monkeypatch.setenv("GIT_SSL_CAINFO", str(pem))
+
+
 class CodeHost:
     """repos: {name: {"private", "branches", "branch"}}. secret: what a request must carry. answers: what the sign-in says
     next. log: (method, path, Authorization) of every request."""
@@ -57,7 +66,7 @@ class CodeHost:
         cert, pem = stand_ins.certificate(folder, names)
         (folder / "trust.pem").write_text(pem)
         monkeypatch.setenv("SSL_CERT_FILE", str(folder / "trust.pem"))
-        monkeypatch.setenv("GIT_SSL_CAINFO", str(folder / "trust.pem"))
+        trust_in_git(folder / "trust.pem", monkeypatch)
         host = self
 
         class Handler(BaseHTTPRequestHandler):
