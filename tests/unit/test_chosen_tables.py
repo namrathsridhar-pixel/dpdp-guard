@@ -192,3 +192,14 @@ def test_the_list_of_rows_to_fix_does_not_mix_up_the_two(shop):
     rep = report.run_scan(db_url=f"sqlite:///{shop.path}", mode="deep", db_policy=pol, locate=rows.extend)
     assert rep["inventory"]["database"]["chosen"]["left"] == ["agents"]
     assert rows and "agents" not in json.dumps(rows, default=str)
+
+
+def test_the_overview_names_a_table_that_was_left_out_once(shop):
+    """The top of the result names it. The list "What we did not see" does not repeat it in every line."""
+    from dpdp_guard import findings, points
+
+    shop.people("dealers")
+    rep = shop.scan(["dealers"])
+    unseen = findings.build(rep, points.compute(rep))["unseen"]
+    assert unseen and not any("Left out by you" in x or "dealers" in x for x in unseen)
+    assert any("Left out by you: dealers" in " ".join(c.get("evidence") or []) for c in rep["checks"].values())

@@ -61,7 +61,7 @@ function connectDb(root) {
   const draw = () => { const list = found(), box = q('[data-tables]'), schemas = [...new Set(tables.map(t => t[0]))].filter(Boolean);
     box.replaceChildren(...list.slice(0, shown).map(t => { const li = document.createElement('li'), l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'), e = document.createElement('em');
       i.type = 'checkbox'; i.checked = !off.has(name(t)); say(s, name(t));
-      const note = () => { e.className = i.checked ? '' : 'out'; say(e, !i.checked ? 'Left out by you' : !t[3] ? 'this account cannot read it' : t[2] ? 'about people' : ''); };
+      const note = () => { e.className = i.checked ? '' : 'out'; say(e, !i.checked ? 'Left out by you' : !t[3] ? 'this account cannot read it' : t[2] ? 'may hold personal data' : ''); };
       i.addEventListener('change', () => { i.checked ? off.delete(name(t)) : off.add(name(t)); note(); heads(); keep(); });
       note(); l.append(i, s); li.append(l, e); return li; }));
     const rest = list.length - shown, more = q('[data-more]'); more.hidden = rest <= 0; say(more, 'Show ' + Math.min(CX_PAGE, rest) + ' more of ' + rest);

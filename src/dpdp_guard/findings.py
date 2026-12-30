@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from . import claims, criteria, places_files, points, rulepack
+from .scanners import chosen
 
 KIND = {"website": "website", "code": "code", "database": "database"}
 # What each kind of scan can never see, for the "Not checked" list.
@@ -445,6 +446,9 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     reason = {i["rule_id"]: i["evidence"][0] for i in pts["untested"] if i.get("unproven") and i.get("evidence")}
     unread = bool((places_files.overview(report) or {}).get("missed"))  # files, or parts of them
     shared = places_files.shared_reason(list(reason.values())) if unread else ""
+    left = ((report["inventory"].get("database") or {}).get("chosen") or {}).get("left") or []
+    if left:  # the top of the result names these tables once
+        reason = {k: v.replace(chosen.words(left), "").strip().rstrip(".") for k, v in reason.items()}
     unseen = [
         text(i["rule_id"], "check", i["title"])
         + (

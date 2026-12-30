@@ -172,16 +172,52 @@ def _sql(url: str, how: dict) -> dict:
             insp = inspect(conn)
             tables = database.tables_in(insp, dialects.user_schemas(conn, backend, insp))
             locked = dialects.cannot_read(conn, backend)
+            personal = _personal_tables(conn, backend)
             azure = backend == "mssql" and (urlsplit(url).hostname or "").endswith(".database.windows.net")
             return {
                 "encrypted": backend == "mssql" or line.is_encrypted(conn.connection.driver_connection),
                 "mode": "checked" if azure else how["mode"],
                 "may_write": _rights(conn, backend),
-                "tables": [[s or "", t, database._about_people(t), (s, t) not in locked] for s, t in tables],
+                "tables": [
+                    [s or "", t, (s, t) in personal or database._about_people(t), (s, t) not in locked]
+                    for s, t in tables
+                ],
                 "word": "table",
             }
     finally:
         eng.dispose()
+
+
+def _column_names(conn, backend: str) -> list[tuple]:
+    """(schema, table, column) of the whole database with one question to it. Names only."""
+    from sqlalchemy import text
+
+    if backend == "oracle":
+        ask = "SELECT owner, table_name, column_name FROM all_tab_columns"
+        name = conn.dialect.normalize_name
+        return [tuple(map(name, r)) for r in conn.execute(text(ask))]
+    ask = "SELECT table_schema, table_name, column_name FROM information_schema.columns"
+    return [tuple(r) for r in conn.execute(text(ask))]
+
+
+def _personal_tables(conn, backend: str) -> set[tuple]:
+    """The tables with a column that is named like personal data. A hint for the page: when it cannot be found out, the name
+    of the table alone decides."""
+    from ..datatypes import ColumnClassifier
+
+    try:
+        known, seen = ColumnClassifier(), {}
+        out = set()
+        for schema, table, column in _column_names(conn, backend):
+            if (key := (column, table)) not in seen:
+                seen[key] = known.classify(column, table) not in (None, "ADDRESS")  # a list of cities is not personal
+            if seen[key]:
+                out.add((schema, table))
+        return out
+    except Exception:
+        with suppress(Exception):
+            conn.rollback()
+        return set()
 
 
 def only_reads(conn, backend: str) -> bool:

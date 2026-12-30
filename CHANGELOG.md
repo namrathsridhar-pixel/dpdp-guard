@@ -48,6 +48,10 @@ so the dates below are the dates the work landed, not release dates.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Fixed
+- An Aadhaar or card number without its last digit is not repaired: anyone can work that digit out again. History and "check again" no
+  longer call it fixed, also in a small table.
+- Connecting a database: the hint "may hold personal data" also looks at the names of the columns, so a table named "dealers" gets it too.
+- The result names a table that you left out once at the top, and no longer in every line of "What we did not see".
 - **A repair in a large table can be "fixed" now.** A scan reads only a sample of a large table, so a real repair stayed "not checked
   again" for ever. Now the database searches every row for the types that were found there. Nothing left: the gap is fixed, and History
   says how we know ("60,000 rows searched for Aadhaar number, 0 found"). One value left, no time, or no such search: not fixed, and the

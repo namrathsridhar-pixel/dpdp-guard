@@ -53,6 +53,11 @@ def _numbers(least: int) -> str:
     return f"{_EDGE}[A-Za-z]{{0,10}}{d}({_GAP}{{0,4}}{d}){{{least - 1},}}[A-Za-z]{{0,10}}{_STOP}"
 
 
+def _without_the_last(least: int) -> str:
+    """A whole cell with this many digits and no letter: a number of which somebody cut off the check digit."""
+    return f"^{_GAP}{{0,4}}{_digit()}({_GAP}{{0,4}}{_digit()}){{{least - 1}}}{_GAP}{{0,4}}$"
+
+
 def _lettered(letters: str, digits: int, after: str = "") -> str:
     return f"{_EDGE}{letters}({_GAP}{{0,2}}{_digit()}){{{digits}}}{after}{_STOP}"
 
@@ -62,7 +67,8 @@ def shapes() -> dict[str, str]:
     """{type: everything that could be a number of it}. The same text works in PostgreSQL, MySQL, MariaDB and Python."""
     any_case = lambda word: "".join(f"[{c}{c.upper()}]" if c.isalpha() else c for c in word)  # noqa: E731
     return {
-        **dict.fromkeys(("AADHAAR", "CARD"), _numbers(12)),
+        "AADHAAR": f"{_numbers(12)}|{_without_the_last(11)}",
+        "CARD": _numbers(12),
         "HEALTH": _numbers(14),
         "PHONE": _numbers(10),
         "BANK": f"{_numbers(9)}|{_EDGE}[A-Za-z]{{2}}{_GAP}?[0-9]{{2}}({_GAP}?[A-Za-z0-9]){{11,30}}{_STOP}",
@@ -83,7 +89,8 @@ _LONG = (
     "323334313233343132333436",
 )
 EXAMPLES = {
-    **dict.fromkeys(("AADHAAR", "CARD", "PHONE", "BANK"), _LONG),
+    **dict.fromkeys(("CARD", "PHONE", "BANK"), _LONG),
+    "AADHAAR": (*_LONG, "2341 2341 234"),
     "HEALTH": ("23-4123-4123-4123", _LONG[2]),
     "PAN": ("abcde 1234 f", "ABCDE1234F"),
     "PASSPORT": ("a 1234567",),
@@ -129,6 +136,16 @@ def types_for(tiers: dict, everywhere: bool) -> list[str]:
     return [c for c in shapes() if protection.tier(c, tiers) != "C" or (everywhere and c in CONTACTS)]
 
 
+def _cut(cat: str, text: str) -> bool:
+    """Only the check digit is missing, and nothing else is in the cell. Anyone can work that digit out again."""
+    if any(c.isalpha() for c in text) or re.search(r"[*•#]", text):
+        return False
+    digits = "".join(str(unicodedata.decimal(c)) for c in text if c.isdecimal())
+    if cat == "AADHAAR":
+        return len(digits) == 11 and digits[0] in "23456789"
+    return cat == "CARD" and bool(re.fullmatch(r"[4568]\d{14}|3[47]\d{12}", digits))
+
+
 def is_left(cat: str, value: str, column: str, context: list[str]) -> bool:
     """Does this cell still hold a number of this type? Every way in which the scan reads a cell is tried, and a number that
     fits only by luck counts too."""
@@ -140,6 +157,8 @@ def is_left(cat: str, value: str, column: str, context: list[str]) -> bool:
     inside = as_text(protection.readable_encoding(plain.strip()))
     if protection.shape(inside or plain, column, "") in ("hashed", "encrypted", "token"):
         return False
+    if _cut(cat, inside or plain):
+        return True
     doc = jsonwalk.parse(inside or plain)
     if doc is not None and jsonwalk.is_cut(doc):
         return True

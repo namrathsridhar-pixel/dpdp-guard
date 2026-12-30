@@ -293,8 +293,17 @@ def _state(e: dict, place: tuple) -> str:
     return "read" if not column or column in cols else lost
 
 
+def _still(e: dict, place: tuple, types: dict | None) -> bool:
+    """True when the search of every row says that a number of these types may still be there. It reads more ways of writing
+    than the check does (a number without its last digit, for example), so it has the last word, also in a small table."""
+    seen = ((e.get("looked") or {}).get("proof") or {}).get(_place(e, place)[0]) or {}
+    return any(set(kinds) & set((seen.get("left") or {}).get(c) or ()) for c, kinds in (types or {}).items())
+
+
 def _clear(rid: str, e: dict, place: tuple, types: dict | None) -> bool:
     """True when this check saw everything of a place that it read: the whole table, or every row of it for these types."""
+    if _still(e, place, types):
+        return False
     held = _held(rid, e)
     return held is not None and (_place(e, place)[0] not in held or bool(_proof(e, place, types)))
 
@@ -615,6 +624,8 @@ def _same_type(gap: dict, e: dict) -> list[str]:
 def _ended(gap: dict, e: dict, s: str, again: dict) -> str:
     """How the gap ended with this scan: fixed, changed or gone. Empty while it may still be there."""
     if not _closes(gap, e) or _fewer(gap, e) or any(x in ("missing", "unread") for x in again.values()):
+        return ""
+    if any(x == "read" and _still(e, p, gap["types"].get(p)) for p, x in again.items()):
         return ""
     if e["state"] != "complete" or s not in ("pass", "na"):  # not passed for everything: what about these places?
         if set(again.values()) != {"gone"} and (s not in ("pass", "untested") or not _here(gap, e, again)):

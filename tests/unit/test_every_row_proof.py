@@ -432,3 +432,42 @@ def test_every_type_has_an_example_that_its_pattern_finds():
     assert set(repaired.EXAMPLES) == set(repaired.shapes())
     for cat, examples in repaired.EXAMPLES.items():
         assert examples and all(repaired.matches(cat, x) for x in examples), cat
+
+
+# ---------------------------------------------------------------- a number that can be made whole again
+CUT = {  # the last digit only checks the others: anyone can work it out again
+    "last digit cut off": A[:11],
+    "with spaces": "2341 2341 234",
+    "with dashes": "2341-2341-234",
+    "Hindi digits": "".join(chr(0x966 + int(c)) for c in A[:11]),
+}
+
+
+@pytest.mark.parametrize("form", list(CUT))
+def test_an_aadhaar_number_without_its_last_digit_is_still_there(form):
+    assert repaired.matches("AADHAAR", CUT[form])
+    assert repaired.is_left("AADHAAR", CUT[form], "aadhaar_number", ["aadhaar", "number"])
+
+
+@pytest.mark.parametrize("value", ["0 98765 43210", "2341 2341", "REMOVED", "****2341234", "call 23412341234 now"])
+def test_other_short_numbers_are_not_taken_for_it(value):
+    """A phone number with a 0 in front, a shorter rest, or eleven digits inside a sentence."""
+    assert not (
+        repaired.matches("AADHAAR", value)
+        and repaired.is_left("AADHAAR", value, "aadhaar_number", ["aadhaar", "number"])
+    )
+
+
+@pytest.mark.parametrize("value, left", [("411111111111111", True), ("37828224631000", True), ("411111111111", False)])
+def test_a_card_number_without_its_last_digit_is_still_there(value, left):
+    found = repaired.matches("CARD", value) and repaired.is_left("CARD", value, "card_number", ["card", "number"])
+    assert found is left
+
+
+@pytest.mark.parametrize("n", [60, 3000])
+def test_cutting_off_the_last_digit_is_no_repair(shop, n):
+    shop.fill(n)
+    shop.scan()
+    shop.do("UPDATE dealers SET aadhaar_number = SUBSTR(REPLACE(aadhaar_number, ' ', ''), 1, 11)")
+    shop.scan()
+    assert not_fixed(shop.answers()), shop.answers()

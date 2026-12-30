@@ -272,3 +272,36 @@ def test_mongodb_never_goes_on_without_the_line_that_was_asked_for(monkeypatch, 
     assert asked and all(o["tls"] and o["tlsAllowInvalidCertificates"] for o in asked)
     ask({"mode": "checked", "ca": certs[0][1]})
     assert asked and all(o["tls"] and o["tlsCAFile"] and "tlsAllowInvalidCertificates" not in o for o in asked)
+
+
+def test_a_table_with_personal_columns_is_marked_whatever_its_name_is(tmp_path, monkeypatch):
+    """ "dealers" says nothing about people by its name, but a column named aadhaar_number does. A list of cities is not personal. Names only, no value."""
+    import sqlite3
+
+    from sqlalchemy import create_engine
+
+    from dpdp_guard.scanners import connect
+
+    path = tmp_path / "shop.db"
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE dealers(id INTEGER, full_name TEXT, aadhaar_number TEXT)")
+        c.execute("CREATE TABLE cities(id INTEGER, city TEXT)")
+    with create_engine(f"sqlite:///{path}").connect() as conn:
+        monkeypatch.setattr(
+            connect,
+            "_column_names",
+            lambda conn, backend: [
+                ("", "dealers", "id"),
+                ("", "dealers", "aadhaar_number"),
+                ("", "cities", "city"),
+                ("", "cities", "id"),
+            ],
+        )
+        assert connect._personal_tables(conn, "postgresql") == {("", "dealers")}
+
+    def broken(conn, backend):
+        raise RuntimeError("no right to see the columns")
+
+    with create_engine(f"sqlite:///{path}").connect() as conn:
+        monkeypatch.setattr(connect, "_column_names", broken)
+        assert connect._personal_tables(conn, "postgresql") == set()  # then the name of the table decides, as before
