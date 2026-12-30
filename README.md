@@ -111,6 +111,8 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
+| `DPDP_VIEW` | empty | The simpler view Scan, Fix, Prove: empty = off, `choice` = each person chooses, `guided` = shown first |
+| `DPDP_DEMO_DATABASES` | on, off with a company sign-in | The two made-up databases on the Database tab. `0` hides them, `1` shows them always |
 | `DPDP_DB_ALLOWED_HOSTS` | unset | Database hosts the web app may reach (comma-separated) |
 | `DPDP_CODE_ALLOWED_HOSTS` | unset | Your own GitHub or GitLab servers (comma-separated). github.com and gitlab.com are always allowed |
 | `DPDP_GITHUB_CLIENT_ID`, `DPDP_GITHUB_APP_SLUG`, `DPDP_GITLAB_CLIENT_ID` | unset | Sign in with GitHub or GitLab, see the [guide](docs/user/hosting.md#sign-in-with-github-or-gitlab). Unset: access tokens only |

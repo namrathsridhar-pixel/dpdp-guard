@@ -158,10 +158,12 @@ env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE, show=SHOW)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
 env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
+env.globals["demo_databases"] = lambda: _demo_databases_on()  # the two made-up databases on the Database tab
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
 env.globals["guided"] = _lead.guided  # which view this person chose
+env.globals["guided_offered"] = _lead.offered
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
 env.globals.update(
@@ -226,7 +228,7 @@ async def authenticate(request: Request, call_next):
             "add it to DPDP_ALLOWED_HOSTS.",
             status_code=403,
         )
-    _lead.choose(request.cookies.get(_lead.COOKIE), os.environ.get("DPDP_VIEW", ""))
+    _lead.choose(request.cookies.get(_lead.COOKIE))
     response = await _authenticate(request, call_next)
     guard.protect(response)
     return response
@@ -2737,12 +2739,16 @@ class RunRefused(Exception):
 
 
 def _demo_path(target_or_name: str):
-    """Demo mode only: the seeded demo repository folder or SQLite copy inside the app's data/demo folder."""
-    if not _demo_on():
-        return None
+    """The seeded demo repository folder or SQLite copy inside the app's data/demo folder, never any other file. Without
+    demo mode only the two demo databases of the Database tab."""
     from .demo import data_dir
 
     name = target_or_name.removeprefix("demo:").removeprefix("sqlite:///")
+    if not _demo_on():
+        from . import scenarios
+
+        if not _demo_databases_on() or name not in {scenarios.db_file(x).name for x in scenarios.SCENARIOS}:
+            return None
     root = data_dir().resolve()
     path = (root / name).resolve()
     return path if root in path.parents and path.exists() else None
@@ -3842,6 +3848,13 @@ def _demo_on():
     return os.environ.get("DPDP_DEMO_SITE") == "1"
 
 
+def _demo_databases_on() -> bool:
+    """The two made-up databases on the Database tab. They are there for everybody who may add a source. With a company
+    sign-in they are off, because real work happens there; DPDP_DEMO_DATABASES (1 or 0) decides otherwise."""
+    said = os.environ.get("DPDP_DEMO_DATABASES", "")
+    return _demo_on() or (said != "0" if said else AUTH_MODE != "oidc")
+
+
 @app.get("/demo-site/{version}/{path:path}")
 def demo_site(version: str, path: str = ""):
     """A fictional learning platform, before and after its privacy fixes. Static files; no form is processed."""
@@ -4547,10 +4560,10 @@ def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(
 
 @app.post("/demo/database")
 def demo_database(request: Request, scenario: str = Form(...)):
-    """Prepare the fictional Academy database: start a private server, fill it, save it as a source. Demo mode only."""
+    """Prepare the fictional Academy database: start a private server, fill it, save it as a source."""
     from . import demo_db, scenarios
 
-    if not _demo_on():
+    if not _demo_databases_on():
         raise HTTPException(404)
     _need(request, "scan.database")
     u = _need(request, "source.manage")
@@ -4564,7 +4577,7 @@ def demo_database_state(request: Request):
     """How far the demo database is."""
     from . import demo_db
 
-    if not _demo_on():
+    if not _demo_databases_on():
         raise HTTPException(404)
     _need(request, "source.manage")
     return demo_db.state()

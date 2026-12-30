@@ -1,10 +1,12 @@
 """The guided view: Scan, Fix, Prove. It leads from one thing to do to the next, over all sources of the organisation.
 
 It judges nothing itself. Problems come from the same list as every result page (places.py), the law from the rule pack,
-the answers from the DPDP questionnaire. The view is chosen by each person and the classic one stays complete beside it."""
+the answers from the DPDP questionnaire. It is off until DPDP_VIEW switches it on for the installation: "choice" lets each person
+choose, "guided" shows it first. The classic view is always complete."""
 
 from __future__ import annotations
 
+import os
 from contextvars import ContextVar
 
 from . import findings, places, policy, rulepack
@@ -13,9 +15,14 @@ COOKIE = "dpdp_view"
 _now: ContextVar[bool] = ContextVar("guided_view", default=False)
 
 
-def choose(cookie: str | None, default: str = "") -> bool:
-    """Keep for this request which view the person chose. default: DPDP_VIEW, for people who chose nothing."""
-    on = (cookie or default) == "guided"
+def offered() -> bool:
+    """Is the guided view switched on for this installation?"""
+    return os.environ.get("DPDP_VIEW", "") in ("choice", "guided")
+
+
+def choose(cookie: str | None) -> bool:
+    """Keep for this request which view the person chose. An old choice counts for nothing while the view is off."""
+    on = offered() and (cookie or os.environ["DPDP_VIEW"]) == "guided"
     _now.set(on)
     return on
 

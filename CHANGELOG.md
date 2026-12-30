@@ -21,6 +21,8 @@ so the dates below are the dates the work landed, not release dates.
   that ask for them already.
 - The official correction of the Rules (G.S.R. 892(E), 10 December 2025) opens beside the Act, the Rules and the Order. Only words
   change. No duty and no date changes.
+- The two made-up databases (with and without problems) are always on the Database tab, not only in demo mode. With a company sign-in they are
+  off; `DPDP_DEMO_DATABASES` decides otherwise.
 - The Removal of Difficulties Order, 2026 (S.O. 5458(E), 6 October 2026): the two duties it touches show the new words of section 9(1)
   and section 10(2)(c)(ii) and open the Gazette text. No duty and no check changes.
 - `Start-DPDP-Guard.bat`: start the app on Windows with a double-click.
@@ -28,7 +30,7 @@ so the dates below are the dates the work landed, not release dates.
 - **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
   problem at a time (as per the DPDP Act, what we found, what should be there, done when), and "Prove" asks one question at a time.
   Everybody chooses with "Try the new view" and "Back to the classic view" in the menu; the classic view is unchanged.
-  `DPDP_VIEW=guided` makes it the first view for an installation.
+  It is off by default. `DPDP_VIEW=choice` lets everybody choose, `DPDP_VIEW=guided` makes it the first view.
 - **Journey of your data** (from DPDP readiness): choose a kind of data, such as phone numbers, and see where your scans saw it: in
   a form, in the code, in a log, sent to another company, in a database, in files. What must be fixed is the same as on the result
   pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.

@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import lead, policy, storage
 
-router = APIRouter()
+
+def _switched_on():
+    if not lead.offered():
+        raise HTTPException(404)
+
+
+router = APIRouter(dependencies=[Depends(_switched_on)])
 
 
 @router.get("/view/{name}")

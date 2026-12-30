@@ -43,7 +43,10 @@ docker run -p 8000:8000 dpdp-guard
 
 Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
 
-## Two views
+## A second, simpler view (off by default)
+
+Set `DPDP_VIEW=choice` before you start the app and each person can choose; `DPDP_VIEW=guided` shows this view first. Without the
+setting only the classic view exists.
 
 **Try the new view** in the menu leads you from one thing to do to the next. **Back to the classic view** returns to the full menu. The
 choice is yours alone and changes no result: both views read the same scans.
@@ -231,7 +234,7 @@ questionnaire, area by area (each area takes the worst result). External checks 
 
 ## Demo data
 
-**To show a database scan:** on **Scans**, choose **Database** and press **Load demo: with problems** or **Load demo: well
+**To show a database scan:** on **Scans**, choose **Database** and press **Load demo database: with problems** or **Load demo: well
 protected**, then **Start scan**. The app starts its own private PostgreSQL server for this, on this computer only, fills
 it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
 same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
