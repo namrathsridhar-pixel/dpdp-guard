@@ -112,6 +112,7 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         "tables": tables,
         "rows": rows,
         "note": note,
+        "remove": "Remove demo data",  # the page writes its button only now: before, there was nothing to remove
         "records": filled,
         "seconds": round(time.monotonic() - t0, 1),
     }

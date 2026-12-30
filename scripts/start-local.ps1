@@ -2,7 +2,7 @@
 #
 #   .\scripts\start-local.ps1            update main, install, start the app with the demo data you already have
 #   .\scripts\start-local.ps1 -Reset     ...and load fresh demo sources and scans first (about 2-5 minutes).
-#                                        The Data register and Policy profile start empty: press Load demo data
+#                                        The Data register and DPDP questionnaire start empty: press Load demo data
 #                                        on each page to fill them.
 #   .\scripts\start-local.ps1 -Reset -SkipWebsite   ...the same in under a minute: skips the 6 browser scans of
 #                                        the demo website history (website scans still work from the app)

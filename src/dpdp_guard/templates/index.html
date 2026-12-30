@@ -150,11 +150,11 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 </div>{% endif %}
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
 <div data-for="database" class="field hero-panel" id="dbbox">
-{% if demo_databases is defined and demo_databases() and org_scan and can('source.manage') %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Start scan. It also fills your data register and policy profile, but only while they are empty.</p>
+{% if demo_databases is defined and demo_databases() and org_scan and can('source.manage') %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Start scan. It also fills your data register and DPDP questionnaire, but only while they are empty.</p>
 <div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo database: with problems</button><button type="button" class="btn" data-demo="positive">Load demo database: without problems</button></div></div>
 <div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
 <div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div>
-{% if can('register.edit') and can('source.manage') and not guided() %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/?remove=1" aria-haspopup="dialog">Remove demo data</a></p>{% endif %}</div>{% endif %}
+{% if can('register.edit') and can('source.manage') and not guided() %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/?remove=1" aria-haspopup="dialog">{% if DR %}Remove demo data{% endif %}</a></p>{% endif %}</div>{% endif %}
 <div id="db-own">
 {% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
 {% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
@@ -396,7 +396,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
         el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and DPDP questionnaire filled to match' : '');
         el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note;
         // the dialog of this page was written before this load, so the button now asks the server for a new one
-        const rm = el('demo-rm-open'); if (rm) { rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }
+        const rm = el('demo-rm-open'); if (rm) { rm.textContent = s.remove; rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }
       part('demo-ask'); if (s.state === 'failed') alert(s.step); };
     const poll = () => fetch('/demo/database').then(r => r.json()).then(show).catch(() => setTimeout(poll, 1500));
     demo.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => { part('demo-run'); el('demo-step').textContent = 'Preparing…';
