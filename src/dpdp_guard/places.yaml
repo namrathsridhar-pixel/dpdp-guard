@@ -73,7 +73,7 @@ fixes:
   DB-CHD-001:
     - name: Record the parent's consent
       best: ""
-      steps: [Ask a parent or guardian before you go on using the child's data., "Store who agreed, when, and how you checked that this is an adult (Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your policy profile."]
+      steps: [Ask a parent or guardian before you go on using the child's data., "Store who agreed, when, and how you checked that this is an adult (Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your DPDP questionnaire."]
   DB-CON-001:
     - name: Stop the work for these people
       best: ""
@@ -101,7 +101,7 @@ fixes:
   CODE-CHD-001:
     - name: Ask for the age, then a parent
       best: ""
-      steps: ["Before a child's data is saved, check the age and ask a parent (section 9, Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your policy profile."]
+      steps: ["Before a child's data is saved, check the age and ask a parent (section 9, Rule 10).", "If an exemption applies to you (Rule 12: clinics, schools and a few others), record that in your DPDP questionnaire."]
   CODE-CHD-002:
     - name: Take tracking out of what children use
       best: ""

@@ -1,6 +1,6 @@
 """Credibility fixes from real-world scans (owner rules, 20 Dec 2026).
 
-razorpay-python showed 38 "Confirmed" identifiers, all in tests/ and tests/mocks/, and 9 Gitleaks keys in Markdown
+Library A showed 38 "Confirmed" identifiers, all in tests/ and tests/mocks/, and 9 Gitleaks keys in Markdown
 docs; an SDK was failed for having no consent or deletion routes; a scan with 13% coverage showed one big number.
 """
 

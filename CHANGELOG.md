@@ -10,6 +10,19 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- **Connect an account at GitHub or GitLab**, also on a company's own server: sign in with a code or an access token, see the list of
+  repositories, tick several, choose the branch, and scan them again later without typing. The access is kept encrypted and goes only to
+  the server it was made for. Links to gitlab.com can be pasted too. Tested against a stand-in, not against the real services.
+- **Connect a database in four steps**: choose (also Amazon, Azure, Google Cloud SQL, Supabase, Neon, MongoDB Atlas), connect, test, and
+  choose schemas and tables. The test says each point apart. An encrypted line can be required, and the certificate checked. Tables left
+  out are named in the result and never pass; new tables are scanned and named.
+- **Rule 5, benefits and services of the State** (rule pack 1.17.0, 59 duties): a new duty L3, one question that decides whether it
+  applies, and six questions about the standards of the Second Schedule. Accuracy, time limit and security are linked to the questions
+  that ask for them already.
+- The official correction of the Rules (G.S.R. 892(E), 10 December 2025) opens beside the Act, the Rules and the Order. Only words
+  change. No duty and no date changes.
+- The two made-up databases (with and without problems) are always on the Database tab, not only in demo mode. With a company sign-in they are
+  off; `DPDP_DEMO_DATABASES` decides otherwise.
 - The Removal of Difficulties Order, 2026 (S.O. 5458(E), 6 October 2026): the two duties it touches show the new words of section 9(1)
   and section 10(2)(c)(ii) and open the Gazette text. No duty and no check changes.
 - `Start-DPDP-Guard.bat`: start the app on Windows with a double-click.
@@ -17,14 +30,43 @@ so the dates below are the dates the work landed, not release dates.
 - **A new view: Scan, Fix, Prove.** It leads from one thing to do to the next: the start page names the next problem, "Fix" shows one
   problem at a time (as per the DPDP Act, what we found, what should be there, done when), and "Prove" asks one question at a time.
   Everybody chooses with "Try the new view" and "Back to the classic view" in the menu; the classic view is unchanged.
-  `DPDP_VIEW=guided` makes it the first view for an installation.
+  It is off by default. `DPDP_VIEW=choice` lets everybody choose, `DPDP_VIEW=guided` makes it the first view.
 - **Journey of your data** (from DPDP readiness): choose a kind of data, such as phone numbers, and see where your scans saw it: in
   a form, in the code, in a log, sent to another company, in a database, in files. What must be fixed is the same as on the result
   pages. A step that nobody scanned says "Not looked at yet", and one that was read in part says so.
 - **What's new**: only the new places with personal data and the new companies since the scan before. Two scans that did not look
   equally deep are not compared.
+- **Remove demo data.** A window shows first what will be removed, what of yours will be restored and what will stay. Your own entries
+  always stay, changed demo entries stay unless you tick them, and a mistake in the middle changes nothing. `dpdp-guard demo clear`
+  does the same on the command line and also removes the sources and scans of `demo seed` when nobody changed them.
+- **"Other, please explain"** where no answer fits, for the legal basis, the vendor's role and contract, and the questions with a result.
+  Such an answer stays on Needs review: it never counts as met and never fails. Every yes-or-no question can have a note and a link
+  to a proof, which change no result. "Check your answers" lists all of them.
+- **One way to add a data type:** "Not in the list? Add a data type" in the window "Record data we hold". The type and its entry are one
+  save. "Should scans search for it?" starts on No; such a type says "Not searched by scans" and never "not found".
+- An import of the register asks for each type that is not in the list, and adds none by itself.
+- An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Fixed
+- An Aadhaar or card number without its last digit is not repaired: anyone can work that digit out again. History and "check again" no
+  longer call it fixed, also in a small table.
+- Connecting a database: the hint "may hold personal data" also looks at the names of the columns, so a table named "dealers" gets it too.
+- The result names a table that you left out once at the top, and no longer in every line of "What we did not see".
+- **A repair in a large table can be "fixed" now.** A scan reads only a sample of a large table, so a real repair stayed "not checked
+  again" for ever. Now the database searches every row for the types that were found there. Nothing left: the gap is fixed, and History
+  says how we know ("60,000 rows searched for Aadhaar number, 0 found"). One value left, no time, or no such search: not fixed, and the
+  page says what to do. Values that moved to another column are a new gap. "Check again" no longer calls a large table fixed from a
+  sample. For SQLite, PostgreSQL and MariaDB (specs/17).
+- **Lost access is never a repair.** A gap in a database or in files is "Fixed" only when every place where it was open was read
+  again. A table that is not there any more stays "Not checked again" until a person says that it was deleted on purpose, and then it
+  "No longer applies": never fixed, also not in totals, spreadsheets and reports. The result names the tables that were not there.
+- **Row rules (row level security).** A table where the database hides rows from the account is only partly read: the result names it
+  and no check about it passes. What failed stays failed. Each table is decided by itself: a gap in another table that was read
+  completely can still be fixed. The same counts for a table that the account may not read any more.
+- Data register and questionnaire: when two people change the same thing, the second one is told. Before, the later save won silently.
+- Questionnaire: an answer to only the last questions about vendors was not saved, without a word.
+- Texts that are too long are refused with the limit. Before, they were cut without a word.
+- A demo database no longer writes over your own entry for 127.0.0.1.
 - Databases: a date of birth inside JSON, or in a field whose name is only a number, is noticed. The check for children's data
   (DB-CHD-001) asks a person then, and no longer says "not applicable".
 - Website: a page whose script never ends no longer holds up the scan for ever, and every scan after it. Each question to a page has a
@@ -37,6 +79,24 @@ so the dates below are the dates the work landed, not release dates.
 - SQL Server: the check "does a parent's yes still count?" runs there now. The database refused the query, so the result was always
   "Not tested".
 ### Changed
+- With an access token, a repository that moved to another address is no longer followed: the scan does not start and says so.
+- A repository with other repositories inside (Git submodules): the result says how many were not read, and the checks that read code no
+  longer pass.
+- The driver for MySQL and MariaDB must be version 1.2 or newer. Older ones went on without encryption and did not say so.
+- Accuracy is now said with all numbers: 731 different made-up cases, 0 false alarms, 155 of 164 planted problems found, 9 missed
+  (Standard scan). Before, each case was counted once for each of the three scan modes, and the misses were not named.
+- "As per the DPDP Act and Rules" and "DPDP Act and Rules only" on every page.
+- **Several uses of one type of data.** "Phone number" for invoices and "Phone number" for advertising are two entries, each with its own
+  purpose and time limit. The page and the import ask whether something is a change or another use. A scan compares with the
+  longest limit and names it; adding a use never makes a result better.
+- **The one-year rule.** A time limit shorter than one year gets a hint in the data register, its export and the questionnaire: Rule 8(3)
+  asks you to keep personal data and logs for at least one year. Rows that are older than your own limit but younger than one year
+  are a question, and nothing advises to delete them. It never fails a check.
+- The documents no longer name the websites and repositories of our real-world scans. The results and lessons stay.
+- **"Policy profile" is now called "DPDP questionnaire"**, in the menu, on the pages, in the exports and the guides. The address
+  `/policy` stays.
+- A vendor is called "vendor" everywhere, not "processor" or "service" in one place and "vendor" in the next.
+- Removing a data type you added shows its entry first. You can keep the entry as text.
 - Every finding has four parts, always in this order, on its page, in the PDF and on the page of one column or line of code:
   1. As per the DPDP Act, 2. What we found, 3. What should be there instead, 4. How you see that it is done.
 - One situation, one text. Logs, weak hashes, message templates and readable, sensitive or logged columns say what to do for a
@@ -44,8 +104,8 @@ so the dates below are the dates the work landed, not release dates.
   anonymous. What the one-year minimum of Rule 8(3) means stands in its own sentence. 17 website reasons that had the advice
   of another situation have their own, and a service we do not know is no longer called a recorder of visits.
 - Every check that can need a person asks one question of its own, and says what a yes and a no mean.
-- Data register: "Add data type" is now "Record data we hold", and "Add your own type" is now "Teach the scanner a new type". The
-  start page says that there are 27 built-in types plus your own, with a link.
+- Data register: "Add data type" is now "Record data we hold". The start page says that there are 27 built-in types plus the ones
+  you added, with a link.
 
 ### Fixed
 - Website scan: an embedded YouTube video was called "Google Ads" and a Facebook page plugin "Meta Pixel", and the check for

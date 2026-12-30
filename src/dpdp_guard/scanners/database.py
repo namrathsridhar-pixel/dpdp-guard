@@ -24,10 +24,12 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from .. import categories, datatypes, gazetteer, protection, rulepack
+from ..declared import CANNOT_KNOW, a_year_ago, longest_said, named_limit
 from ..points import digest
 from ..validators import CONTEXT, LANDLINE, context_words, detect_all, luhn_ok, proven_entities, verhoeff_ok
 from . import (
     access,
+    chosen,
     code_more,
     db_children,
     db_consent,
@@ -35,9 +37,11 @@ from . import (
     dialects,
     every_row,
     jsonwalk,
+    line,
     linkage,
     mongo,
     proof,
+    repaired,
     rowlocators,
     sampling,
     structure,
@@ -93,16 +97,17 @@ def safe_label(url: str) -> str:
     return f"{drv}://{host}/{u.database or ''}"
 
 
-def _engine(url: str):
+def _engine(url: str, how: dict | None = None):
+    """how: the line that was asked for (line.py). Without it everything is as before."""
     try:
-        return _open(url)
+        return _open(url, how)
     except ModuleNotFoundError as e:
         raise ValueError(
             f"A part for this kind of database is not installed ({e.name}). Install DPDP Guard again."
         ) from None
 
 
-def _open(url: str):
+def _open(url: str, how: dict | None = None):
     from sqlalchemy import create_engine, event
     from sqlalchemy.engine import make_url
 
@@ -116,7 +121,10 @@ def _open(url: str):
     elif backend == "postgresql":
         if u.drivername == "postgresql":
             u = u.set(drivername="postgresql+pg8000")
-        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True)
+        # with a context of its own, the driver stops before the password when the server offers no encrypted line
+        given = {"ssl_context": ctx} if (ctx := line.context(how)) else {}
+        given |= {"timeout": wait} if (wait := (how or {}).get("seconds")) else {}
+        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True, connect_args=given)
 
         @event.listens_for(eng, "connect")
         def _pg(dbapi_conn, _):
@@ -130,7 +138,9 @@ def _open(url: str):
     elif backend in ("mysql", "mariadb"):
         if u.drivername in ("mysql", "mariadb"):
             u = u.set(drivername="mysql+pymysql")
-        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True)
+        given = {"ssl": ctx} if (ctx := line.context(how)) else {}
+        given |= {"read_timeout": wait} if (wait := (how or {}).get("seconds")) else {}
+        eng = create_engine(u, pool_size=CONCURRENCY, max_overflow=0, pool_pre_ping=True, connect_args=given)
 
         @event.listens_for(eng, "connect")
         def _my(dbapi_conn, _):
@@ -143,7 +153,7 @@ def _open(url: str):
             cur.execute(f"SET SESSION innodb_lock_wait_timeout = {max(1, LOCK_TIMEOUT_MS // 1000)}")
             cur.close()
     elif backend == "mssql":
-        eng = dialects.sql_server(dialects.address(u), STATEMENT_TIMEOUT_MS, LOCK_TIMEOUT_MS, CONCURRENCY)
+        eng = dialects.sql_server(dialects.address(u), STATEMENT_TIMEOUT_MS, LOCK_TIMEOUT_MS, CONCURRENCY, how)
     elif backend == "oracle":
         eng = dialects.oracle(dialects.address(u), STATEMENT_TIMEOUT_MS, CONCURRENCY)
     else:
@@ -622,7 +632,7 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
 
     from .. import live
 
-    out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "open": {}}
+    out = {"withdrawal": [], "retention": [], "errors": [], "links": 0, "open": {}, "unsettled": set()}
 
     def row(sql, params):
         with eng.connect() as c:  # a fresh connection: one failed statement never poisons the next
@@ -693,6 +703,9 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
         for k, v in (policy.get("retention_days") or {}).items()
         if str(v).isdigit() and int(v) > 0
     }
+    uses = policy.get("retention_uses") or {}  # types that are recorded more than once, each use with its own limit
+    as_said = lambda d: d.isoformat() if backend == "sqlite" else d
+    ago = lambda n: date.today() - timedelta(days=n)
     for key, cl in cols.items() if days else ():
         if late():
             out["errors"].append("Time budget reached before every retention period was checked")
@@ -706,16 +719,28 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"{key[1]} has no date that tells how old each row is"
             continue
         keep = max(days[c] for c in cats)  # the longest declared period: never stricter than the register
-        cut = date.today() - timedelta(days=keep)
-        sql = (
-            f"SELECT COUNT(CASE WHEN {age['sql']} < :cut THEN 1 END), COUNT(CASE WHEN {age['unreadable']} THEN 1 END) "
-            f"FROM {_fq(q, key)}"
-        )
+        several = {c: uses[c] for c in cats if c in uses}
+        # what would count if each type had only its shortest use: adding a use never makes a result better
+        shortest = lambda c, several=several: min([u["days"] for u in several.get(c, ()) if u["days"]] or [days[c]])
+        lowest = max(shortest(c) for c in cats)
+        dated = lambda name, at=age["sql"]: f"COUNT(CASE WHEN {at} < :{name} THEN 1 END)"
+
+        def older(than, key=key, column=age["column"], dated=dated):
+            if source and source.is_part(key[1]):
+                return (source.older(key[1], column, than) or (0, 0))[0]
+            return count(f"SELECT {dated('cut')} FROM {_fq(q, key)}", {"cut": as_said(than)})
+
         try:
             if source and source.is_part(key[1]):
-                n, unreadable = source.older(key[1], age["column"], cut) or (0, source.tables[key[1]].count)
+                n, unreadable = source.older(key[1], age["column"], ago(keep)) or (0, source.tables[key[1]].count)
             else:
-                n, unreadable = row(sql, {"cut": cut.isoformat() if backend == "sqlite" else cut})
+                sql = f"SELECT {dated('cut')}, COUNT(CASE WHEN {age['unreadable']} THEN 1 END) FROM {_fq(q, key)}"
+                n, unreadable = row(sql, {"cut": as_said(ago(keep))})
+            # older than the limit of one use, but not of another: a scan cannot know which use a row belongs to
+            short = older(ago(lowest)) if not n and lowest < keep else 0
+            limit = lowest if short else keep
+            # Rule 8(3) may ask to keep rows that are not one year old yet
+            young = bool(n or short) and ago(limit) > a_year_ago() and older(a_year_ago()) == 0
         except Exception as e:
             out["errors"].append(f"Could not check retention of {key[1]}: {type(e).__name__}")
             out["open"]["DB-RET-002"] = f"The database could not count the old rows of {key[1]}"
@@ -724,12 +749,34 @@ def _aggregates(eng, backend, cols, clf, policy, q, deadline, stop, source=None,
             out["open"]["DB-RET-002"] = f"{unreadable:,} rows of {key[1]} have no readable date"
         elif age["edited"]:
             out["open"]["DB-RET-002"] = f"{key[1]} only has an edit date, which an automatic update can renew"
+        elif any(not u["days"] for c in several for u in several[c]):
+            out["open"]["DB-RET-002"] = f"The data in {key[1]} has a use without a limit that a scan can check"
         elif len({days[c] for c in cats}) > 1:
             out["open"]["DB-RET-002"] = f"The data in {key[1]} has different periods; only the longest was checked"
-        out["retention"].append(
-            {"table": key, "column": age["column"], "categories": sorted(cats), "days": keep, "count": n}
-        )
+        if unreadable or age["edited"] or len({days[c] for c in cats}) > 1:
+            out["unsettled"].add(key)
+        elif any(not u["days"] for c in several for u in several[c]):
+            out["unsettled"].add(key)
+        checked = {
+            "table": key,
+            "column": age["column"],
+            "categories": sorted(cats),
+            "days": limit,
+            "count": n or short,
+        }
+        checked |= {"uses": _uses_said(several, keep, limit)} if several else {}
+        checked |= {"under_a_year": True} if young else {"several_uses": True} if short else {}
+        out["retention"].append(checked)
+    # rows that are too old for every use, and older than one year, lead
+    out["retention"].sort(key=lambda r: bool(r.get("under_a_year") or r.get("several_uses")))
     return out
+
+
+def _uses_said(several: dict, keep: int, limit: int) -> str:
+    """Which limit was compared, for a type of data that is recorded more than once."""
+    said = next((longest_said(v) for v in several.values() if v[0]["days"] == keep), "")
+    short = next((u for v in several.values() for u in v if u["days"] == limit), None) if limit < keep else None
+    return " ".join(x for x in (said, short and f"The shorter limit is {named_limit(short)}.", CANNOT_KNOW) if x)
 
 
 PEOPLE_WORDS = {
@@ -893,9 +940,10 @@ def _why_not_sure(v: dict, col: dict) -> str:
 
 def _left_open(
     cols, clf, sampled, methods, rows_read, est, inv_tables, children, aggregates, policy, test_copy, fired
-) -> dict:
+) -> tuple[dict, dict]:
     """{check: one plain sentence} for every check that found nothing but did not see everything it needed. Such a check is
-    "could not confirm", never "passed". A check that already found a problem is left out."""
+    "could not confirm", never "passed". A check that already found a problem is left out.
+    And {check: the tables it did not see completely}: what it can say about each of the other tables stands."""
     values, text, types = [], [], []  # (table, sentence): what each group of checks could not see
     held = {tb["name"]: tb for tb in inv_tables}
     compared = {r["table"][1] for r in (aggregates or {}).get("retention", ())}
@@ -907,10 +955,10 @@ def _left_open(
         found = found or {}
         read, total = rows_read.get(key, 0), est.get(key)
         if err:
-            values.append((t, f"{name} could not be read"))
+            values.append((key, f"{name} could not be read"))
         elif key in methods and methods[key] != "all":
             values.append(
-                (t, f"{read:,} of {f'about {total:,}' if total else 'an unknown number of'} rows of {name} were read")
+                (key, f"{read:,} of {f'about {total:,}' if total else 'an unknown number of'} rows of {name} were read")
             )
         personal = _named(PEOPLE_WORDS, t) or any(
             c["category"] or c["values"] or c["observed"] for c in held.get(name, {}).get("columns", [])
@@ -921,33 +969,33 @@ def _left_open(
         for c, ty in cl:
             d, kind = found.get(c), clf.classify(c, t)
             if is_credential(c, kind):
-                values.append((t, f"{name}.{c} is named like a sign-in secret, and those are never read"))
+                values.append((key, f"{name}.{c} is named like a sign-in secret, and those are never read"))
                 continue
             if d is None:
                 if not err and not any(w in ty.upper() for w in SAFE_TYPES):
-                    values.append((t, f"{name}.{c} is stored in a form the scan does not read"))
+                    values.append((key, f"{name}.{c} is stored in a form the scan does not read"))
                 continue
             if d["cut"]:
-                values.append((t, f"Some texts in {name}.{c} are longer than the scan reads"))
+                values.append((key, f"Some texts in {name}.{c} are longer than the scan reads"))
             if d.get("secrets_inside"):
-                values.append((t, f"{name}.{c} holds a field named like a sign-in secret, and those are never read"))
+                values.append((key, f"{name}.{c} holds a field named like a sign-in secret, and those are never read"))
             if any(protection.default_tier(k) != "C" for k in d["possible"]):
-                values.append((t, f"{name}.{c} may hold data that needs protection"))
+                values.append((key, f"{name}.{c} may hold data that needs protection"))
             if d["sentences"]:
-                text.append((t, f"Names and facts in the free text of {name}.{c} have no format to look for"))
+                text.append((key, f"Names and facts in the free text of {name}.{c} have no format to look for"))
             unnamed = not (kind or d["hits"] or d["inventory"] or d["possible"])
             if unnamed and personal and not set(split_ident(c)) & ROW_WORDS:
                 if set(d["states"]) & {"hashed", "encrypted"}:
-                    types.append((t, f"{name}.{c} holds hashed or encrypted values, and nothing says of what"))
+                    types.append((key, f"{name}.{c} holds hashed or encrypted values, and nothing says of what"))
                 elif d["states"] and not d["dated"]:
-                    types.append((t, f"{name}.{c} belongs to people, but the scan does not know what it holds"))
+                    types.append((key, f"{name}.{c} belongs to people, but the scan does not know what it holds"))
 
     def first(groups, only=lambda t: True):
         found = [said for group in groups for t, said in group if only(t)]
         more = len(found) - 1
         return (found[0] + (f" (and {more} more)" if more > 0 else "")) if found else ""
 
-    log = lambda t: protection.place(t) != "app"
+    log = lambda key: protection.place(key[1]) != "app"
     hashes = [(t, said) for t, said in types if "hashed" in said]
     out = {
         "DB-SEC-001": first([values]),
@@ -970,7 +1018,33 @@ def _left_open(
             opened = {"DB-RET-002": no_period[0]} | opened
     else:
         opened = {k: v for k, v in opened.items() if k != "DB-RET-002"}
-    return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}
+    where = lambda *groups: {key for group in groups for key, _ in group}
+    by_table = {"DB-SEC-001": where(values), "DB-SEC-003": where(values, text), "DB-UID-001": where(values)}
+    by_table |= {"DB-INV-003": where(values, text, types), "DB-RET-001": set()}
+    if "DB-SEC-001" not in fired:
+        by_table["DB-SEC-002"] = where(values, hashes)
+    if test_copy:
+        by_table["DB-SEC-004"] = where(values, text)
+    if policy.get("retention_days") and aggregates:
+        settled = {r["table"] for r in aggregates["retention"]} - aggregates["unsettled"]
+        by_table["DB-RET-002"] = set(cols) - settled
+    return {rid: said for rid, said in (out | opened).items() if said and rid not in fired}, by_table
+
+
+def _views_in(insp, kind: str, schema) -> list[tuple]:
+    try:
+        return [(schema, v) for v in getattr(insp, kind)(schema=schema)]
+    except Exception:  # this database has none of this kind
+        return []
+
+
+def tables_in(insp, schemas) -> list[tuple]:
+    """Every table that a scan reads. A materialised view keeps a copy of the data, so it is read like a table."""
+    out = []
+    for s in schemas:
+        found = [(s, t) for t in insp.get_table_names(schema=s)]
+        out += found + [k for k in _views_in(insp, "get_materialized_view_names", s) if k not in found]
+    return out
 
 
 def _view(insp, key, clf) -> dict | None:
@@ -1018,7 +1092,7 @@ def scan_database(
     """max_values 0 is Quick mode: schema and metadata only, no row value is read (spec DB-02, T10).
 
     policy (organisation scans only): {"retention_days": {CATEGORY: days}, "consent_links": [...]} from the data
-    register, the policy profile and the saved connection. Used for aggregate COUNT checks; no values are fetched.
+    register, the DPDP questionnaire and the saved connection. Used for aggregate COUNT checks; no values are fetched.
 
     locate: optional callback that receives the primary keys of rows to fix. They are never part of the result. The app
     passes it only for an In-depth scan of an organisation source (storage.locators_wanted).
@@ -1029,7 +1103,18 @@ def scan_database(
     stop, began = stop or threading.Event(), time.monotonic()
     budget = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
     progress("Connecting to database")
-    source = mongo.Source(url, progress, stop, budget / 2, bool(max_values), only, MAX_TABLES)
+    pol = policy or {}
+    source = mongo.Source(
+        url,
+        progress,
+        stop,
+        budget / 2,
+        bool(max_values),
+        only,
+        MAX_TABLES,
+        pol.get("line"),
+        chosen.leaves_out(pol.get("tables")),
+    )
     try:
         left = max(1, int(budget - (time.monotonic() - began)))
         return _scan(url, progress, stop, max_values, max_cells, left, policy, locate, only, source)
@@ -1068,7 +1153,8 @@ def _scan(
     meta = datatypes.categories(custom)
     own_patterns = datatypes.own_patterns(custom)
     progress("Connecting to database")
-    eng, backend = (source.engine, "sqlite") if source else _engine(url)
+    how = policy.get("line")
+    eng, backend = (source.engine, "sqlite") if source else _engine(url, how) if how else _engine(url)
     errors += source.errors if source else []
     label = safe_label(url)
     try:
@@ -1080,22 +1166,18 @@ def _scan(
             listed: set = set()  # columns whose type is a list of allowed values
             notes: dict = {}  # what the database says about a column: read for its category, never kept or shown
             for s in schemas:
-                for t in insp.get_table_names(schema=s):
-                    tables.append((s, t))
-                for kind in ("get_view_names", "get_materialized_view_names"):
-                    try:
-                        found_ = [(s, v) for v in getattr(insp, kind)(schema=s)]
-                    except Exception:  # this database has none of this kind
-                        continue
-                    if kind == "get_materialized_view_names":  # it keeps a copy of the data: read like a table
-                        tables += [k for k in found_ if k not in tables]
-                        continue
-                    for k in found_ if not only else ():
-                        listed_ = _view(insp, k, clf) if len(view_lists) < MAX_LISTED else None
-                        view_lists.append(listed_) if listed_ else views.append(".".join(filter(None, k)))
+                tables += tables_in(insp, [s])
+                for k in _views_in(insp, "get_view_names", s) if not only else ():
+                    listed_ = _view(insp, k, clf) if len(view_lists) < MAX_LISTED else None
+                    view_lists.append(listed_) if listed_ else views.append(".".join(filter(None, k)))
             if only:
                 tables = [k for k in tables if only in (k[1], ".".join(filter(None, k)))]
                 views = []
+            leaves, name_of = chosen.leaves_out(policy.get("tables")), lambda k: ".".join(filter(None, k))
+            left_out = (
+                getattr(source, "left_out", []) if source else sorted(name_of(k) for k in tables if leaves(name_of(k)))
+            )
+            tables = [k for k in tables if not leaves(name_of(k))]
             skipped_tables = max(0, len(tables) - MAX_TABLES)
             over_limit: dict = {}  # tables left out by the limit: their columns are listed as not checked
             if skipped_tables:  # over the limit: leave out the tables whose names say least about people
@@ -1111,6 +1193,7 @@ def _scan(
                         unlisted.append((s_, t_))
                 tables = [k for k in tables if k in keep]
             cols, keys, declared_links = {}, {}, {}
+            of_a_table: list[str] = []  # errors that speak about one table: what was read of the others still counts
             for s, t in tables:
                 try:
                     built = insp.get_columns(t, schema=s)
@@ -1121,6 +1204,7 @@ def _scan(
                     listed |= {(".".join(filter(None, (s, t))), c["name"]) for c in built if _is_list(c["type"])}
                 except Exception as e:
                     errors.append(f"Could not read columns of {t}: {type(e).__name__}")
+                    of_a_table.append(errors[-1])
             # Foreign keys are schema evidence, never proof of identity or a violation.
             for schema, table in cols:
                 try:
@@ -1141,6 +1225,17 @@ def _scan(
                 unlisted += [(None, n) for n in source.beyond]
                 est = {(None, t): x.count for t, x in source.tables.items()} if max_values else {}
                 keys = {(None, t): ["_id"] for t in source.tables}
+            ruled: set = set()  # tables where the database hides rows from this account: only a part of them is read
+            rules_unseen = False
+            if max_values:
+                try:
+                    ruled = access.row_rules(conn, backend) & set(tables)
+                    rules_unseen = access.rules_unseen(conn, backend)
+                except access.CannotTell:
+                    errors.append(
+                        "The database did not say whether a row rule (row level security) hides rows from this account, "
+                        "so nothing is taken as proven"
+                    )
             readers = access.who_can_read(conn, backend, tables)
         q = eng.dialect.identifier_preparer.quote
 
@@ -1149,6 +1244,7 @@ def _scan(
         counts, methods, files, rows_read = {}, {}, {}, {}
         budget_s = min(TIME_BUDGET_S, time_budget_s or DEFAULT_BUDGET_S)
         cells = {"used": 0, "capped": False}
+        cut_short: set = set()  # tables with columns that the limit left out
 
         reserve = threading.Lock()
         row_cap = max(1, int(os.getenv("DPDP_DB_SAMPLE_ROWS", str(max_values))))
@@ -1202,6 +1298,8 @@ def _scan(
                     remaining = max_cells - cells["used"]
                     if remaining < nrows * len(text_cols):
                         cells["capped"] = True
+                        if len(text_cols) > remaining:
+                            cut_short.add(key)
                         text_cols = text_cols[:remaining]
                         if not text_cols:
                             return key, {}, "cells"
@@ -1370,6 +1468,33 @@ def _scan(
                 except Exception:
                     continue  # the sample still speaks for this table
 
+        def prove_repairs() -> dict:
+            """{table: what repaired.search says}: of which types nothing is left in any row. Last of all, so that no other
+            step loses its time."""
+            out: dict = {}
+            if not repaired.can(backend) or (source and source.name != "files"):
+                return out
+            end = time.monotonic() + max(0.0, t0 + budget_s - time.monotonic()) / 2
+            for key in reading_order(list(sampled), cols, clf):
+                found, err = sampled[key]
+                left = min(repaired.SECONDS, end - time.monotonic())
+                if stop.is_set() or left <= 0:
+                    break
+                if err or not found or key in ruled or not rows_read.get(key):
+                    continue
+                if max_values < 1000 and est.get(key, 0) > SEARCH_ROWS:
+                    continue  # as large as the search for rare numbers allows in this mode
+                types_, wanted = dict(cols[key]), {}
+                here = repaired.types_for(tiers, protection.place(key[1]) != "app" or test_copy)
+                for c, d in found.items():
+                    cats = () if set(here) & set(d["hits"]) else tuple(here)  # what was found is not gone
+                    if cats and repaired.searchable(types_.get(c, ""), backend):
+                        wanted[c] = (q(c), cats)
+                with eng.connect() as c2:
+                    if got := repaired.search(c2, backend, _fq(q, key), wanted, left, context_words):
+                        out[key] = got
+            return out
+
         young: dict = {}
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
             sampled = {k: (f, err) for k, f, err in ex.map(sample, reading_order(tables, cols, clf))}
@@ -1379,11 +1504,13 @@ def _scan(
             progress("Counting matching rows")
             count_exactly()
             count_children()
-        aggregates = None
+        aggregates, proven = None, {}
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
             seen = {k: {kind for d in (f or {}).values() for kind in d["hits"]} for k, (f, _) in sampled.items()}
             aggregates = _aggregates(eng, backend, cols, clf, policy, q, t0 + budget_s, stop, source, seen)
+            progress("Checking what was repaired")
+            proven = prove_repairs()
     finally:
         eng.dispose()
 
@@ -1400,15 +1527,20 @@ def _scan(
             pass  # the mode's advertised scope: recorded in stats, not an error
         elif err:
             errors.append(f"Could not sample {name}: {err}")
+            of_a_table.append(errors[-1])
         cl = cols.get(key, [])
         place = protection.place(t)
         by_name = {c: clf.classify(c, t) for c, _ in cl}
-        child = db_children.judge(
-            t, cl, by_name, children.get(key), young.get(key), db_children.consent_table(key, cols)
-        )
+        parents = db_children.consent_table(key, cols)
+        child = db_children.judge(t, cl, by_name, children.get(key), young.get(key), parents)
         if child["state"] in ("none", "adults", "agreed") and key in person:
             hidden = [(c, d["births"]) for c, d in (found or {}).items() if d.get("births")]
             child = db_children.hidden(t, hidden) if hidden else child
+        own_yes = db_children.decisions(cl)
+        if left_out and child["state"] == "missing" and not (own_yes["yes"] or own_yes["dates"]) and not parents:
+            # nobody can say that a yes is missing while tables that may hold it were left out
+            text_ = f"{child['text'].split('. For ')[0]}. The parents' answers may be in a table that you left out"
+            child = {"state": "ask", "text": f"{text_}: {access.names(left_out)}", "count": 0}
         child_results[key] = child
         if child["state"] in ("missing", "ask"):
             signals.append(
@@ -1815,7 +1947,15 @@ def _scan(
                 )
         for r in aggregates["retention"]:
             if r["count"]:
-                tname = r["table"][1]
+                tname, young = r["table"][1], bool(r.get("under_a_year"))
+                uses = f" {r['uses']}" if r.get("uses") else ""
+                several = bool(r.get("several_uses"))
+                about = f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})"
+                what = "the shorter limit" if several else "the declared retention"
+                said = f"{r['count']:,} rows in {tname} are older than {what} of {about}" + ("." if uses else "")
+                if young:
+                    said = f"{r['count']:,} rows in {tname}, {', '.join(r['categories'])} (by {r['column']}). "
+                    said += UNDER_A_YEAR.format(r["days"])
                 signals.append(
                     {
                         "rule_id": "DB-RET-002",
@@ -1824,9 +1964,10 @@ def _scan(
                             "table": tname,
                             "column": r["column"],
                             "count": r["count"],
-                            "snippet": f"{r['count']:,} rows in {tname} are older than the declared retention of "
-                            f"{r['days']} days for {', '.join(r['categories'])} (by {r['column']})",
+                            "snippet": said + uses,
                             "weak": True,
+                            **({"under_a_year": True, "why": UNDER_A_YEAR.format(r["days"])} if young else {}),
+                            **({"several_uses": True, "why": OF_ONE_USE} if several else {}),
                             "reason": "Check first whether the purpose has ended and whether Rule 8(3) or another law requires you to keep them.",
                             "categories": r["categories"],
                         },
@@ -2008,9 +2149,20 @@ def _scan(
                     "reason": "; ".join(said).capitalize()
                     + ". A person must answer or name them; until then this cannot pass, and nothing here can fail.",
                     "categories": [],
+                    "more_places": sorted(x["table"] for x in own_q),
                 },
             }
         )
+    full = lambda keys: sorted(".".join(filter(None, k)) for k in keys)
+    part = full(ruled)
+    if part:
+        errors.append(f"{access.hidden_rows(part)}. {access.HOW}")
+        of_a_table.append(errors[-1])
+    # tables that the database lists, and that this account could not read
+    unread_err = lambda k: sampled.get(k, ({}, None))[1] not in (None, "metadata", "cells", "budget")
+    refused = full(k for k in tables if k not in cols or unread_err(k))
+    # nothing else went wrong: then each table is decided by itself
+    only_tables = bool(max_values) and not stop.is_set() and not cells["capped"] and set(errors) <= set(of_a_table)
     elapsed = round(time.monotonic() - t0, 2)
     executed = {}
     if (
@@ -2055,6 +2207,8 @@ def _scan(
             executed["DB-RET-002"] = (
                 f"No rows older than the declared retention in {len(aggregates['retention'])} tables"
             )
+            if uses := " ".join(dict.fromkeys(r["uses"] for r in aggregates["retention"] if r.get("uses"))):
+                executed["DB-RET-002"] += f". {uses}"
     # A table-level rule that ran on every table with personal data and raised nothing has passed; say so rather than
     # leave it "Not tested". Only when the whole catalogue was read (no budget stop, no table limit).
     fired = {s["rule_id"] for s in signals}
@@ -2089,7 +2243,7 @@ def _scan(
         inapplicable_reasons["DB-UID-001"] = (
             "No column is named like an Aadhaar Virtual ID. One kept under another name is not recognised."
         )
-    unproven = _left_open(
+    unproven, by_table = _left_open(
         cols,
         clf,
         sampled,
@@ -2105,6 +2259,10 @@ def _scan(
     )
     if not max_values:
         unproven = {}  # Quick mode reads no values: these checks are simply not part of it
+    if virtual:
+        by_table["DB-UID-001"] |= {k for k, cl in cols.items() if any(_VIRTUAL_ID.fullmatch(c) for c, _ in cl)}
+    if c1_open:
+        by_table.pop("DB-INV-003")  # what is open there is not told by table
     if virtual and "DB-UID-001" not in fired:
         unproven["DB-UID-001"] = (
             f"{virtual[0]} is named like a Virtual ID, but its values do not show whether it is one"
@@ -2112,7 +2270,8 @@ def _scan(
     if cells["capped"] or errors:
         for rid in ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003", *(["DB-SEC-004"] if test_copy else [])):
             unproven.setdefault(
-                rid, "The scan stopped before every table was read"
+                rid,
+                access.not_whole(part, refused) if only_tables else "The scan stopped before every table was read",
             ) if rid not in fired and max_values else None
     if c1_open and max_values and "DB-INV-003" not in fired:
         unproven.setdefault("DB-INV-003", c1_open)
@@ -2130,7 +2289,41 @@ def _scan(
             else "Values are not read in this mode, so message templates were not looked at."
         )
         nothing_to_ask.append("DB-SEC-005")
+    if part or refused:  # these rows can hold anything: nothing passes or "does not apply". What failed stays failed
+        asked = {"DB-SEC-004": test_copy, "DB-RET-002": bool(policy.get("retention_days"))}
+        asked["DB-CON-001"] = "DB-CON-001" not in skipped
+        for rid in access.ABOUT_ROWS:
+            if max_values and rid not in fired and asked.get(rid, True):
+                unproven[rid] = access.not_whole(part, refused)
+                skipped.discard(rid)
+                inapplicable.discard(rid)
+                inapplicable_reasons.pop(rid, None)
+    if left_out:  # a person chose what to read: no sentence may speak about the whole database
+        only_these = chosen.words(left_out)
+        for rid in inapplicable - {"DB-SEC-004"}:
+            unproven[rid] = inapplicable_reasons.pop(rid)
+            skipped.discard(rid)
+        inapplicable &= {"DB-SEC-004"}
+        executed = {rid: f"{said}. {only_these}" for rid, said in executed.items()}
+        unproven = {rid: f"{said.rstrip('.')}. {only_these}" for rid, said in unproven.items()}
     executed = {rid: said for rid, said in executed.items() if rid not in fired and rid not in unproven}
+    # what this scan can say about each table later: a gap closes only when its place was read again (record.py)
+    not_read = [k for k in tables if k not in cols or k in cut_short]
+    not_read += [k for k, (_, err) in sampled.items() if err not in (None, "metadata")] + list(over_limit) + unlisted
+    looked = {
+        "all": dialects.lists_every_table(source.name if source else backend),
+        "unread": sorted({*full(not_read), *left_out}),
+        "empty": full(k for k, n in rows_read.items() if not n),
+        "part": part,
+        "refused": refused,
+    }
+    if only_tables:
+        # {check: the tables that it did not see completely}. A gap in the other tables can close (record.py)
+        never = {*not_read, *ruled}
+        looked["held"] = {rid: sorted({*full({*at, *never}), *left_out}) for rid, at in by_table.items()}
+    looked["sampled"] = full(k for k, how in methods.items() if how != "all")
+    if proven:
+        looked["proof"] = {full([k])[0]: v for k, v in proven.items()}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")
@@ -2173,6 +2366,9 @@ def _scan(
             "questions": accounted["questions"],
             "totals": accounted["totals"],
             "structure": structure.describe(known[2], declared_links, matched, keys, accounted["tables"]),
+            "looked": looked,
+            **({"chosen": {"left": left_out, "new": chosen.new(policy["tables"], left_out)}} if left_out else {}),
+            **({"row_rules_unseen": access.UNSURE} if rules_unseen else {}),
             **({"views": sorted(view_lists, key=lambda v: v["name"])} if view_lists else {}),
             **({"not_listed": beyond} if (beyond := _not_listed(views, unlisted)) else {}),
         },
@@ -2230,6 +2426,8 @@ def _scan(
     }
 
 
+UNDER_A_YEAR = "These rows are older than your own limit of {} days, but younger than one year. Rule 8(3) may ask you to keep them."
+OF_ONE_USE = "These rows are older than the limit of one use of this data, but not of another."
 WHY = {
     "DB-SEC-001": "Values that look like a valid {what} are stored readable, so anyone who can read the table can read them.",
     "DB-SEC-002": "The column name suggests {what} and nothing shows it is encrypted or masked, so a person must confirm.",
@@ -2319,6 +2517,8 @@ def explain(signals: list, label: str, inv_tables: list, meta: dict) -> list:
             where = [f"{table}.{column}"]
         elif cols:
             where = [f"{table}.{c['name']}" for c in cols[:12]]
+            if cols[12:]:  # the page shows twelve; whether a gap is closed needs them all (record.py)
+                ev["more_places"] = [f"{table}.{c['name']}" for c in cols[12:]]
         else:
             where = [table] if table else []
         what = ", ".join(dict.fromkeys(plain(c) for c in cats if c not in ("IDENTIFIER", "FILE"))) or (

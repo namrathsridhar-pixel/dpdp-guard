@@ -3,21 +3,24 @@
 {% block title %}{{ s.name }} · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/sources">Data sources</a><span>›</span><span>{{ s.name }}</span></div>{% endblock %}
 {% block content %}
-<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database','files':'Files'}[s.kind] }} · {{ s.target|shown_target }} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
+<div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database','files':'Files'}[s.kind] }} · {{ s.target|shown_target }} {% if s.settings.connection %} · {{ 'Branch ' ~ s.settings.branch if s.settings.branch else 'Main branch' }}{% endif %} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
 {% if can_run and s.enabled %}<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-primary">{{ 'Rescan' if runs else 'Run scan' }}</button></form>{% endif %}</div>
 {% if error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ error }}</div>{% endif %}
+{% if s.settings.connection %}{% if access and access.state == 'ok' %}<p class="small muted" id="through">Read through the account <b>{{ access.account }}</b> at {{ access.server }}.</p>{% else %}<div class="callout warn small" id="through" style="margin-top:10px;display:block"><b>The access has ended. Connect again.</b> {% if can('source.credentials') %}<a href="/#connect-account">Connect the account{% if access %} {{ access.account }} at {{ access.server }}{% endif %}</a>, then this source works again.{% else %}Ask an Admin to do it.{% endif %}</div>{% endif %}{% endif %}
 {% if can_run and s.enabled and s.kind == 'database' %}
 <button id="probe" type="button" class="btn btn-sm">Test connection</button>
 <span id="probe-msg" class="small" role="status"></span>
+<ul id="probe-said" class="small" aria-live="polite" style="list-style:none;margin:8px 0 0;padding:0"></ul>
 <script>
 document.getElementById('probe').addEventListener('click', async function() {
-  const output = document.getElementById('probe-msg');
-  this.disabled = true;
+  const output = document.getElementById('probe-msg'), list = document.getElementById('probe-said');
+  this.disabled = true; list.replaceChildren();
   output.textContent = 'Connecting…';
   try {
     const res = await fetch('/sources/{{ s.id }}/test', {method:'POST'});
     const body = await res.json();
-    output.textContent = body.message || body.detail || 'Connection test failed';
+    output.textContent = body.points ? '' : body.message || body.detail || 'Connection test failed';
+    list.replaceChildren(...(body.points || []).map(p => { const li = document.createElement('li'); li.textContent = {good: '✓ ', look: '! ', bad: '✕ '}[p.state] + p.text; return li; }));
   } catch { output.textContent = 'Connection test unavailable'; }
   finally { this.disabled = false; }
 });
@@ -72,10 +75,14 @@ Your administrator can switch scheduling on in the server configuration (see the
 {% else %}<ul class="small">{% for l in links %}<li><code>{{ l.consent_table }}.{{ l.withdrawn_at }}</code> → <code>{{ l.processing_table }}.{{ l.processing_time }}</code></li>{% else %}<li class="muted">No confirmed links.</li>{% endfor %}</ul>{% endif %}
 </div>{% endif %}
 
+{% if s.kind == 'database' and s.settings.db_kind != 'sqlite' %}<div class="card section" id="what-is-read"><h2>What is scanned</h2>
+<p class="small">Encrypted line: <b>{{ db_lines[s.settings.line or 'auto'] }}</b>{% if s.settings.ca %}, with your own certificate{% endif %}.</p>
+{% set gone = s.settings.tables_out or [] %}<p class="small">{% if gone %}<b>Left out by you:</b> {{ gone[:20]|join(', ') }}{% if gone|length > 20 %} and {{ gone|length - 20 }} more{% endif %}.{% else %}No table is left out.{% endif %} {% if s.settings.tables_known is defined %}New tables are <b>not</b> scanned.{% else %}New tables are always included.{% endif %}</p></div>{% endif %}
+
 {% if can('source.manage') %}<details class="card section disclosure" {% if error %}open{% endif %}><summary>Settings</summary>
 <form method="post" action="/sources/{{ s.id }}/edit" style="margin-top:10px">
 <label for="name">Name</label><input class="input" id="name" name="name" value="{{ s.name }}">
-<div style="margin-top:10px">{{ source_fields(s.kind, s, can('source.credentials'), []) }}</div>
+<div style="margin-top:10px">{% if s.settings.connection %}<p class="small muted">The repository and the branch come from the connected account. To read another one, <a href="/#connect-account">choose it there</a>.</p>{% else %}{{ source_fields(s.kind, s, can('source.credentials'), []) }}{% endif %}</div>
 <button class="btn" style="margin-top:12px">Save as version {{ s.version + 1 }}</button></form>
 <form method="post" action="/sources/{{ s.id }}/enabled" style="margin-top:12px"><input type="hidden" name="enabled" value="{{ 0 if s.enabled else 1 }}"><button class="btn-link">{{ 'Disable this source' if s.enabled else 'Enable this source' }}</button></form></details>{% endif %}
 
@@ -91,3 +98,4 @@ Your administrator can switch scheduling on in the server configuration (see the
 <select class="input" name="role" style="width:auto" aria-label="Role"><option value="contributor">Contributor</option><option value="engineering_manager">Engineer</option></select>
 <button class="btn btn-sm">Give access</button></form>{% endif %}</details>{% endif %}
 {% endblock %}
+{% block scripts %}{% if s.kind == 'database' and can('source.manage') %}{% include "_connect_js.html" %}{% endif %}{% endblock %}

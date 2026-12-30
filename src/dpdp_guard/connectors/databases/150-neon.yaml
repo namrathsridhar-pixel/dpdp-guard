@@ -1,0 +1,7 @@
+# https://neon.com/docs/connect/connect-securely
+name: Neon
+engines: [postgresql]
+cloud: true
+line: checked
+where: Press "Connect" in your Neon project and copy the host name. It ends with .neon.tech.
+certificate: Neon uses public certificates, so checking works without a file.

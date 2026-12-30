@@ -9,8 +9,6 @@ services:
     envVars:
       - key: DPDP_PASSWORD   # protects the public link; set the value in the Render dashboard
         sync: false
-      - key: DPDP_VIEW       # testers start with Scan, Fix, Prove; "Back to the classic view" is in the menu
-        value: guided
       - key: DPDP_WORKERS
         value: "1"
       - key: DPDP_RATE_PER_HOUR

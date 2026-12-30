@@ -6,16 +6,16 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
 |---|---|
-| **58** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
+| **59** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
 | **76** | automated checks: 35 website, 27 code, 14 database |
-| **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (policy profile) |
+| **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (DPDP questionnaire) |
 | **10** | DPDP areas every result rolls up into |
 
 ## 1. The idea
 
 DPDP Guard looks at three places where personal data lives (your **website**, your **code** and your **databases**),
 compares what it observes with the duties the Act and Rules place on a Data Fiduciary, and compares your organisation's
-own records (data register and policy profile) with the law and with what the scans find.
+own records (data register and DPDP questionnaire) with the law and with what the scans find.
 
 1. **You start a scan:** a website address, code repository or database connection, and a mode.
 2. **Safety gate:** public addresses only for websites; database hosts must be allowed, and the session is proven
@@ -32,9 +32,9 @@ indicators mapped to the law, not legal advice and not a certification.
 
 | Layer | What it is | Source |
 |---|---|---|
-| Duties (58) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
-| Automated checks (58) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
-| Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the policy profile answers | Your records, the Act and Rules |
+| Duties (59) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
+| Automated checks (76) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
+| Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 
 Section references and quotes are verified against the Gazette texts. How the law is split into duties and checks is
@@ -96,7 +96,7 @@ service name), a **read-only** user and password, and optionally the **consent l
 |---|---|---|
 | Gate and connect | Host must be allowed; the session is proven read-only before anything is read | — |
 | Catalogue | Every table, column and type; primary and foreign keys | — |
-| Classify by name | About 290 column names (English, Hindi and short forms) across 22 data types, plus your own types; links between tables are followed to the person, up to 3 steps. Password, OTP and key columns are never read | DB-INV-001, DB-INV-002, DB-SEC-002 |
+| Classify by name | About 290 column names (English, Hindi and short forms) across 22 data types, plus the data types you added; links between tables are followed to the person, up to 3 steps. Password, OTP and key columns are never read | DB-INV-001, DB-INV-002, DB-SEC-002 |
 | Sample and validate | Up to 100 random values per column (1,000 in In-depth) are checked in memory with Microsoft Presidio and Google's phone-number library: checksums (Aadhaar, card), strict formats (PAN, passport, voter ID, UPI, IFSC, driving licence, ABHA, IMEI, IP, MAC, IBAN, GPS) and the column name as context. JSON is read field by field; names and addresses in text are compared with a small offline list. Masked, hashed and encrypted values do not count as readable | DB-SEC-001, DB-SEC-003, DB-SEC-004, DB-INV-003 |
 | Search every row | The database looks through all rows for Aadhaar, PAN, card, UPI and ABHA numbers, and for passport, voter ID, licence and bank numbers that a word names, when they are too rare for a sample. It returns only the matching rows. A find is a Fix only when luck is ruled out |
 | Count | How many rows of a flagged column match in the whole table; rows used after the person withdrew consent; rows older than your declared retention; child data without a parental-consent record. Only a number leaves the database | DB-CON-001, DB-RET-002, DB-CHD-001 |
@@ -119,12 +119,12 @@ counted and named, and then no check passes that has not found something.
 
 **Organisation source or external check.** A scan of an organisation source (saved, or added with **Owned by our
 organisation** in New scan) is compared with your records and counts in DPDP readiness. An **External check** of anyone
-else's site or code uses DPDP rules only.
+else's site or code uses DPDP Act and Rules only.
 
 **Data register** (your record of processing): REG-001 data found but not declared; REG-002 declared without a purpose,
 legal basis or retention; REG-003 a service receives data but is not declared.
 
-**Policy profile**, a 13-step questionnaire for the duties a scan cannot see:
+**DPDP questionnaire**, 13 steps with questions about the duties a scan cannot see:
 
 | Step | Checks |
 |---|---|
@@ -166,8 +166,15 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 
 ## 9. How accuracy is measured
 
-A benchmark of 1,938 synthetic cases (website, code, database; tuning, held-out and real-world sets) runs before every
-detection change: 100% precision, no false failures, no false passes. It finds 94.2% of the planted problems in
-Standard and In-depth; Quick reads no values, so it finds 57.4%. A separate blind set is measured
-once and never tuned against. New data types stay inventory-only until the benchmark proves them. See
+A benchmark runs before every detection change. It has 731 different made-up cases (website, code, database), not real clients.
+
+| Standard scan | |
+|---|---|
+| Wrongly reported as a problem | 0 false alarms |
+| Found | 155 of 164 planted problems found |
+| Missed | 9 missed. Each was shown as "Needs review", none as passed |
+
+Measured on 29 December 2026 with rule pack 1.17.0. In-depth gives the same numbers. Quick reads no values, so it finds 94 of 164.
+Real systems are more varied than made-up cases, so expect more misses there. A separate blind set is measured once and never
+tuned against. New data types stay inventory-only until the benchmark proves them. See
 [scanner accuracy](../dev/scanner-accuracy.md) and [scanner limitations](scanner-limitations.md).

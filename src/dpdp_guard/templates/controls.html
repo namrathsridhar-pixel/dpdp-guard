@@ -30,7 +30,7 @@
 <div class="ctl-hero">
 <div><h1>DPDP controls</h1>
 <p class="muted" style="margin-top:6px">The duties we track from the DPDP Act 2023 and Rules 2025, in plain words, with the law text, the start date and how each one can be tested. This page describes the law and our checks. It does not show your results.</p>
-<div class="ctl-std" style="margin-top:12px"><b>Standard followed:</b> Act No. 22 of 2023 and G.S.R. 846(E) of 13 November 2025. Rule pack {{ M.version }}. {{ review.note or '' }}</div></div>
+<div class="ctl-std" style="margin-top:12px"><b>Standard followed:</b> Act No. 22 of 2023 and G.S.R. 846(E) of 13 November 2025. <span class="xs">Official texts: <a href="/legal/act.pdf" target="_blank" rel="noopener">Act, 2023</a> · <a href="/legal/rules.pdf" target="_blank" rel="noopener">Rules, 2025</a> · <a href="/legal/order.pdf" target="_blank" rel="noopener">Order of 6 October 2026</a> · <a href="/legal/corrigenda.pdf" target="_blank" rel="noopener">Correction of 10 December 2025: only words change. No duty and no date changes.</a></span> Rule pack {{ M.version }}. {{ review.note or '' }}</div></div>
 <div class="ctl-k"><div style="grid-column:1/-1"><b>{{ M.count }} duties</b><span>{{ M.automated }} can be tested in part by a scan. The other {{ M.count - M.automated }} need your answers and documents. Each duty below shows how it is tested: some need several checks.</span></div>
 </div></div>
 <div class="ctl-bar"><label class="sr" for="ctl-q">Search controls</label><input class="input" id="ctl-q" placeholder="Search a section, rule or topic (e.g. s.6, consent, children)" autocomplete="off">
@@ -47,13 +47,13 @@
 {% if o.quote %}<details class="xs" style="margin-top:4px"><summary style="cursor:pointer;color:var(--brand-600)">Read the law</summary><blockquote>“{{ o.quote }}”</blockquote></details>{% endif %}{% include "_law_changed.html" %}
 {% if o.rules %}<div style="margin-top:6px">{% for x in o.rules %}{% set R = rules.get(x.id, {}) %}<div class="chk"><span class="sev sev-INFO">check</span><span>{{ (plain.get(x.id) or {}).get('check') or x.title }}</span><code>{{ x.id }} · {{ TGT.get(x.target, x.target) }}</code></div>{% endfor %}</div>
 {% elif not asked.get(o.id) %}<p class="xs muted" style="margin:6px 0 0">Not visible to a scan: shown with your documents.</p>{% endif %}
-{% for a in asked.get(o.id, []) %}<div class="chk"><span class="sev sev-INFO">answer</span><span>Policy profile, step {{ a.n }}: <a href="/policy?step={{ a.key }}">{{ a.title }}</a></span></div>{% endfor %}
+{% for a in asked.get(o.id, []) %}<div class="chk"><span class="sev sev-INFO">answer</span><span>DPDP questionnaire, step {{ a.n }}: <a href="/policy?step={{ a.key }}">{{ a.title }}</a></span></div>{% endfor %}
 </div></div>{% endfor %}
 </details>{% endif %}{% endfor %}
 <details class="area" id="data-types"><summary><div><h2>Personal data types the scans look for</h2><div class="xs muted">How each type is found and the protection it needs · <span class="law">DPDP s.2(t), s.8(5), Rule 6(1)(a)</span></div></div><span class="cnt">{{ types|length }} types</span></summary>
 <div class="table-wrap" style="padding:0 16px 14px"><table class="table"><thead><tr><th>Type</th><th>Found by value</th><th>Found by name</th><th>Protection expected</th><th>Can fail a check</th></tr></thead><tbody>
 {% for t in types %}<tr><td><b>{{ t.label }}</b></td><td class="small">{% if t.how %}<b>{{ how_label[t.how] }}</b><div class="xs muted">{{ t.value }}</div>{% elif not t.read %}Never read{% else %}No{% endif %}</td><td class="small">{% if t.names %}{{ t.names }} names{% else %}Your own ID columns{% endif %}</td><td class="small">{{ t.tier_label }}</td><td class="small">{{ t.when if t.fails else 'No: listed or needs review' }}</td></tr>{% endfor %}
-</tbody></table><p class="xs muted">The same list is used for databases, code and website forms. You can add your own types in Data register. The Act does not list a protection for each type: this is DPDP Guard's reading of “appropriate” in Rule 6(1)(a), and you can make it stricter in Policy profile.</p></div></details>
+</tbody></table><p class="xs muted">The same list is used for databases, code and website forms. You can add a data type in the Data register. The Act does not list a protection for each type: this is DPDP Guard's reading of “appropriate” in Rule 6(1)(a), and you can make it stricter in DPDP questionnaire.</p></div></details>
 <div class="empty" id="ctl-none" hidden><div class="big">No control matches</div>Try another word or clear the filter.</div>
 <p class="xs muted section">Clause references and quotes are verified against the official gazette texts. How the law is split into requirements and checks is DPDP Guard's own reading and is not legal advice. Results are technical indicators, not a certification of compliance.</p>
 <script>

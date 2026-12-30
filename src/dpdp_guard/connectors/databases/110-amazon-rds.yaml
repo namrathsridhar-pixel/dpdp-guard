@@ -1,0 +1,8 @@
+# https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_CommonTasks.Connect.EndpointAndPort.html
+# https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html
+# Oracle is not in this list: a line to a cloud must be encrypted, and we have not proven that for Oracle.
+name: Amazon RDS and Aurora
+engines: [postgresql, mysql, mssql]
+cloud: true
+where: In the Amazon RDS console open Databases, choose yours, and copy "Endpoint" from "Connectivity & security".
+certificate: To check the certificate, add Amazon's certificate file for your region (a PEM text). Amazon offers it for download.

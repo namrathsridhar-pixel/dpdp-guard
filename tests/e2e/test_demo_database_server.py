@@ -49,3 +49,28 @@ def test_both_demo_databases_are_served_read_only_and_the_server_stops(tmp_path,
     finally:
         demo_db.stop()
     assert demo_db._running_port(demo_db.folder()) is None
+
+
+def test_removing_the_demo_stops_the_server_and_deletes_its_folder(tmp_path, monkeypatch):
+    """Also when the server was started by an earlier run of the app, as `dpdp-guard demo clear` finds it."""
+    import importlib
+
+    monkeypatch.setenv("DPDP_DB", str(tmp_path / "t.db"))
+    monkeypatch.setattr(scenarios, "ROWS", dict.fromkeys(scenarios.ROWS, 60))
+    import dpdp_guard.storage as storage
+
+    importlib.reload(storage)
+    from dpdp_guard import demo_data
+
+    try:
+        load = lambda: demo_db._run("negative", "tester", "default", True) or demo_db.state()["where"]
+        assert load().startswith("PostgreSQL")
+        home = demo_db.folder()
+        assert demo_db._running_port(home) and storage.list_db_hosts()
+        demo_db._started.clear()
+        done = demo_data.remove("tester")
+        assert not done["files_left"] and not home.exists() and not scenarios.db_file("negative").exists()
+        assert not storage.list_sources() and not storage.list_db_hosts() and not storage.register_rows()
+        assert load().startswith("PostgreSQL")  # and it can be loaded again
+    finally:
+        demo_db.stop_for_good()  # also when this test failed half-way

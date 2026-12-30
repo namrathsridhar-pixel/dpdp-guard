@@ -1,7 +1,9 @@
 """Who can read a table (Rule 6(1)(b): control access to the systems that hold personal data).
 
 Counts only. The names of accounts are often the names of people, so they are counted in memory and never kept: the
-result page gives a query that shows them to whoever runs it."""
+result page gives a query that shows them to whoever runs it.
+
+And which tables this account can read only in part, because a rule of the database hides rows from it."""
 
 from __future__ import annotations
 
@@ -116,3 +118,97 @@ def _same(granted: str, schema: str) -> bool:
         for p in re.findall(r"\\.|.", granted or "", re.S)
     )
     return bool(re.fullmatch(rule, schema or "", re.S))
+
+
+# ---------------------------------------------------------------- rules that hide rows from the account of the scan
+_RULES = {
+    # what counts is this account: the owner of a table and an account with BYPASSRLS see every row
+    "postgresql": "SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE c.relkind IN ('r', 'p') AND c.relrowsecurity AND row_security_active(c.oid)",
+    # a security policy applies to every account, the owner of the database included
+    "mssql": "SELECT s.name, o.name FROM sys.security_policies p JOIN sys.security_predicates d ON d.object_id = p.object_id "
+    "JOIN sys.objects o ON o.object_id = d.target_object_id JOIN sys.schemas s ON s.schema_id = o.schema_id "
+    "WHERE p.is_enabled = 1 AND d.predicate_type_desc = 'FILTER'",
+    # an account with EXEMPT ACCESS POLICY sees every row
+    "oracle": "SELECT object_owner, object_name FROM all_policies WHERE enable = 'YES' AND sel = 'YES' AND NOT EXISTS "
+    "(SELECT 1 FROM session_privs WHERE privilege = 'EXEMPT ACCESS POLICY')",
+}
+_SINCE = {"postgresql": (9, 5), "mssql": (13,)}  # older versions do not know such rules
+# SQL Server shows its security policies only to an account that has one of these two rights
+_MAY_SEE = {
+    "mssql": "SELECT COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION'), 0) "
+    "+ COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER ANY SECURITY POLICY'), 0)"
+}
+# every check that a hidden row could change
+ABOUT_ROWS = ("DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-SEC-004", "DB-UID-001", "DB-INV-003", "DB-RET-001")
+ABOUT_ROWS += ("DB-RET-002", "DB-CON-001", "DB-CHD-001")
+UNSURE = (
+    "This account may not see whether SQL Server hides rows from it. Ask the person who looks after the database, or give "
+    "the account the right VIEW DEFINITION and scan again."
+)
+
+
+class CannotTell(Exception):
+    """The database did not answer whether rules hide rows from this account."""
+
+
+def _knows_rules(conn, backend: str) -> bool:
+    version = getattr(conn.dialect, "server_version_info", None) or ()
+    return backend in _RULES and (not version or tuple(version) >= _SINCE.get(backend, ()))
+
+
+def row_rules(conn, backend: str) -> set[tuple]:
+    """{(schema, table)} where this account may see only some of the rows. CannotTell when the question was refused.
+    MySQL, MariaDB, SQLite and MongoDB have no such rules for a table."""
+    from sqlalchemy import text
+
+    if not _knows_rules(conn, backend):
+        return set()
+    name = conn.dialect.normalize_name if backend == "oracle" else str
+    try:
+        with conn.begin_nested():  # a refusal must not end the reading that goes on after it
+            return {(name(s), name(t)) for s, t in conn.execute(text(_RULES[backend]))}
+    except Exception as e:
+        raise CannotTell from e
+
+
+def rules_unseen(conn, backend: str) -> bool:
+    """True when row rules may exist that this account cannot see: "no rule was found" is then no answer."""
+    from sqlalchemy import text
+
+    if backend not in _MAY_SEE or not _knows_rules(conn, backend):
+        return False
+    try:
+        with conn.begin_nested():
+            return not conn.execute(text(_MAY_SEE[backend])).scalar()
+    except Exception:
+        return True
+
+
+def names(tables, most: int = 10) -> str:
+    """a, b and 3 more"""
+    shown = sorted(tables)
+    more = len(shown) - most
+    return ", ".join(shown[:most]) + (f" and {more} more" if more > 0 else "")
+
+
+def hidden_rows(tables) -> str:
+    """Why nothing may pass that depends on the rows of these tables."""
+    one = len(tables) == 1
+    return (
+        f"Only a part of {names(tables)} was read: {'a row rule' if one else 'row rules'} (row level security) of the "
+        "database can hide rows from this account"
+    )
+
+
+def not_whole(part, refused) -> str:
+    """The tables that were read only in part or not at all, in one sentence."""
+    said = [hidden_rows(part)] if part else []
+    if refused:
+        said.append(f"{names(refused)} could not be read")
+    return ". ".join(said)
+
+
+HOW = (
+    "Give the account the right to read all rows (PostgreSQL: BYPASSRLS, Oracle: EXEMPT ACCESS POLICY) and scan again."
+)

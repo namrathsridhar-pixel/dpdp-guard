@@ -6,6 +6,7 @@ PostgreSQL, MySQL, MariaDB and SQLite get exactly the statements they always got
 from __future__ import annotations
 
 import re
+import threading
 
 NAMES = {
     "postgresql": "PostgreSQL",
@@ -38,6 +39,17 @@ SYSTEM_SCHEMAS = {
     *("db_owner", "db_accessadmin", "db_securityadmin", "db_ddladmin", "db_backupoperator", "db_datareader"),
     *("db_datawriter", "db_denydatareader", "db_denydatawriter"),
 }
+
+
+# These list every table, also one that the account may not read. PostgreSQL: tested on version 16 with our own list of
+# tables (tests/integration/test_lost_access_live.py). MariaDB and MySQL leave out what the account may not read. For SQL
+# Server, Oracle and MongoDB it was not tested, so the stricter answer counts: a table that is missing may only be hidden.
+LISTS_EVERYTHING = {"postgresql", "sqlite", "files"}
+
+
+def lists_every_table(kind: str) -> bool:
+    """False when a table or a column that is not listed may still be there."""
+    return kind in LISTS_EVERYTHING
 
 
 def family(backend: str) -> str:
@@ -280,6 +292,9 @@ def regexp_like(column: str, patterns: dict, words: tuple, params: dict) -> str:
 
 
 # ---------------------------------------------------------------- connections
+_FIRST = threading.local()  # the server that a connection to SQL Server was opened for
+
+
 def may_write(conn, backend: str) -> bool | None:
     """Can this account change data? For the two databases where a session cannot be asked, and None for the others."""
     from sqlalchemy import text
@@ -291,6 +306,65 @@ def may_write(conn, backend: str) -> bool | None:
         )
         return bool(conn.execute(text(f"SELECT {rights}")).scalar())
     return None
+
+
+_CHANGE = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "DROP", "ALTER", "CREATE", "SUPER", "ALL PRIVILEGES")
+_ORACLE_CHANGE = "('INSERT', 'UPDATE', 'DELETE', 'ALTER')"
+
+
+def can_change(conn, backend: str) -> bool | None:
+    """Has this account been given a right to change data? The session of a scan only reads anyway; this is about the
+    account. None when it cannot be told."""
+    from sqlalchemy import text
+
+    if (may := may_write(conn, backend)) is not None:
+        return may
+    if backend == "postgresql":
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT COALESCE((SELECT rolsuper FROM pg_roles WHERE rolname = current_user), false) OR EXISTS ("
+                    "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') "
+                    "AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND ("
+                    "has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') "
+                    "OR has_any_column_privilege(c.oid, 'INSERT, UPDATE')))"
+                )
+            ).scalar()
+        )
+    if family(backend) == "mysql":
+        lines = [str(r[0]) for r in conn.execute(text("SHOW GRANTS"))]
+        rights = [m[1].upper() for x in lines if (m := re.match(r"GRANT (.+?) ON ", x, re.I))]
+        if any(re.search(rf"\b{w}\b", r) for r in rights for w in _CHANGE):
+            return True
+        roles = [x for x in lines if not re.match(r"(GRANT .+? ON |SET DEFAULT ROLE )", x, re.I)]
+        return None if roles else False  # what a role may do is not in this list
+    if backend == "oracle":
+        return bool(
+            conn.execute(
+                text(
+                    "SELECT (SELECT COUNT(*) FROM user_tables) + (SELECT COUNT(*) FROM session_privs WHERE privilege IN "
+                    "('INSERT ANY TABLE', 'UPDATE ANY TABLE', 'DELETE ANY TABLE')) + (SELECT COUNT(*) FROM all_tab_privs "
+                    f"WHERE privilege IN {_ORACLE_CHANGE} AND table_schema NOT IN "
+                    "(SELECT username FROM all_users WHERE oracle_maintained = 'Y')) FROM dual"
+                )
+            ).scalar()
+        )
+    return None
+
+
+def cannot_read(conn, backend: str) -> set[tuple]:
+    """Tables that the database lists although this account may not read them: {(schema, table)}. MySQL, Oracle and
+    MongoDB list only what the account may see."""
+    from sqlalchemy import text
+
+    ask = {
+        "postgresql": "SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE "
+        "c.relkind IN ('r', 'p', 'm') AND NOT (has_schema_privilege(n.oid, 'USAGE') AND "
+        "(has_table_privilege(c.oid, 'SELECT') OR has_any_column_privilege(c.oid, 'SELECT')))",
+        "mssql": "SELECT s.name, t.name FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id WHERE "
+        "ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(t.name), 'OBJECT', 'SELECT'), 0) = 0",
+    }.get(backend)
+    return {tuple(r) for r in conn.execute(text(ask))} if ask else set()
 
 
 def wait(conn, backend: str, seconds: float) -> float | None:
@@ -319,25 +393,59 @@ def address(url):
     return url
 
 
-def sql_server(url, statement_ms: int, lock_ms: int, pool: int):
+def _same_server(host: str, other: str) -> bool:
+    """A cloud of Microsoft answers a sign-in with the name of another of its own servers. No other name is followed: the
+    password was entered for one server."""
+    own = ".database.windows.net"
+    host, other = host.lower().rstrip("."), other.lower().rstrip(".")
+    return host == other or (host.endswith(own) and other.endswith(own))
+
+
+def sql_server(url, statement_ms: int, lock_ms: int, pool: int, how: dict | None = None):
     """A pool for SQL Server. It has no read-only session: the scan sends SELECT only, never commits. It does not
-    ask for a read-only copy: the server would answer with another host, which nobody allowed. The line is always encrypted. In Azure the certificate must be the right one;
-    elsewhere it is usually one that the server made for itself, so it is not checked, as with PostgreSQL."""
+    ask for a read-only copy: the server would answer with another host, which nobody allowed. The line is always encrypted.
+    In Azure, and when it is asked for (how: line.py), the certificate must be the right one; elsewhere it is usually one
+    that the server made for itself, so it is not checked, as with PostgreSQL."""
     import certifi
     import pytds.tls
+    from cryptography import x509
     from OpenSSL import SSL
+    from OpenSSL.crypto import X509
     from sqlalchemy import create_engine, event
+
+    from . import line
 
     def context(cafile):
         ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
         ctx.set_min_proto_version(SSL.TLS1_2_VERSION)
         ctx.set_max_proto_version(SSL.TLS1_2_VERSION)  # this protocol has no later one inside it
-        ctx.load_verify_locations(cafile=certifi.where())
+        if cafile.startswith("own:"):
+            for one in x509.load_pem_x509_certificates(cafile[4:].encode()):
+                ctx.get_cert_store().add_cert(X509.from_cryptography(one))
+        else:
+            ctx.load_verify_locations(cafile=certifi.where())
         ctx.set_verify(SSL.VERIFY_NONE if cafile == "any" else SSL.VERIFY_PEER)
         return ctx
 
+    real = getattr(pytds._connect, "real", pytds._connect)
+
+    def connect(*a, **k):
+        first = getattr(_FIRST, "host", None)
+        if first and not _same_server(first, k["host"]):  # the server sent us on, with the password in our hands
+            raise pytds.Error("The server named another server, and we do not send a password there")
+        _FIRST.host = first or k["host"]
+        try:
+            return real(*a, **k)
+        finally:
+            _FIRST.host = first
+
+    connect.real = real
+    pytds._connect = connect
     pytds.tls.create_context = context
+    pytds.tls.validate_host = lambda cert, name: line.name_fits(cert, name.decode("ascii"))
     azure = (url.host or "").lower().endswith(".database.windows.net")
+    sure = azure or (how or {}).get("mode") == "checked"
+    own = (how or {}).get("ca") or ""
 
     eng = create_engine(
         url,
@@ -348,8 +456,8 @@ def sql_server(url, statement_ms: int, lock_ms: int, pool: int):
             "timeout": statement_ms / 1000,
             "login_timeout": 15,
             "appname": "dpdp-guard",
-            "cafile": "azure" if azure else "any",
-            "validate_host": azure,
+            "cafile": f"own:{own}" if own else "azure" if azure else "public" if sure else "any",
+            "validate_host": sure,
         },
     )
 

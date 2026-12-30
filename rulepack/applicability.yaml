@@ -2,7 +2,7 @@
 # The law decides what applies; the organisation only answers facts. There is no on/off switch:
 # a duty becomes "Not applicable" only through an answer below, and the clause is quoted with it.
 # See docs/strategy/applicability-and-configuration.md.
-version: 1.0.0
+version: 1.1.0
 questions:
   - id: in_scope
     text: Do you process digital personal data in India, or offer goods or services to people in India?
@@ -64,6 +64,14 @@ questions:
     detail: >-
       This answer alone changes no duty. A State body need not erase under s.8(7) and s.12(3) (s.17(4)). A notified
       start-up is free of s.5, 8(3), 8(7), 10 and 11 (s.17(3)). Record the notification in the note, and let a lawyer confirm.
+  - id: state_benefits
+    text: Does a government body, or somebody for it, use this data to give a subsidy, benefit, service, certificate, licence or permit?
+    ref: s.7(b), Rule 5, Second Schedule
+    type: yesno
+    first_for: {sector: government}
+    detail: >-
+      Processing for these purposes without consent must follow the eight standards of the Second Schedule. The DPDP
+      questionnaire asks for them. A "Yes" there counts here too.
 
 # Each trigger: the duties it governs, the condition under which they apply, and the clause quoted
 # when they do not. A condition reads answers by question id. Missing answers -> "Applicability unknown".
@@ -93,6 +101,11 @@ triggers:
     applies_if: {disability_guardian: yes}
     reason: Guardian consent applies only to persons with disability who have a lawful guardian.
     ref: s.9(1), Rule 11
+  - id: state_benefits
+    duties: [L3]
+    applies_if: {state_benefits: yes}
+    reason: The standards of the Second Schedule bind a State body that gives a subsidy, benefit, service, certificate, licence or permit.
+    ref: s.7(b), Rule 5
   - id: inactive_erasure
     duties: [R2, R3]
     applies_if_any:

@@ -13,16 +13,35 @@ from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from html import escape as _escape
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import assurance, auth, engine, file_source, guard, jobs, points, record, rulepack, storage, vault
+from . import (
+    assurance,
+    auth,
+    connections,
+    connectors,
+    engine,
+    file_source,
+    guard,
+    jobs,
+    points,
+    record,
+    rulepack,
+    storage,
+    vault,
+)
 from . import lead as _lead
+from .connectors import repositories
+from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
     SHOW_SCORE,
     env,
@@ -35,7 +54,8 @@ from .report import (
     steps_for,
     to_sarif,
 )
-from .scanners import dialects, mongo
+from .scanners import chosen, connect, dialects, line, mongo
+from .scanners.database import MAX_TABLES
 from .scanners.repo import read_alone
 from .scanners.website import limits as _web_limits
 from .scanners.website import safe_path
@@ -133,16 +153,28 @@ def hidden_page(path: str) -> bool:
     )
 
 
+env.globals.update(under_a_year=under_a_year, YEAR_HINT=YEAR_HINT)  # Rule 8(3)
 env.globals.update(role_names=auth.ROLES, auth_mode=AUTH_MODE, show=SHOW)
 env.globals["website_limit"] = min(_web_limits()["default_pages"], _web_limits()["page_cap"])
 env.globals["web_cap"] = _web_limits()["page_cap"]
 env.globals["demo_mode"] = os.environ.get("DPDP_DEMO_SITE") == "1"
+env.globals["demo_databases"] = lambda: _demo_databases_on()  # the two made-up databases on the Database tab
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
 env.globals["guided"] = _lead.guided  # which view this person chose
+env.globals["guided_offered"] = _lead.offered
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
+env.globals.update(
+    db_tiles=connectors.databases(),
+    tile_of=connectors.tile,
+    db_accounts={k: Markup(_escape(v, quote=False)) for k, v in connectors.accounts().items()},
+    db_lines=line.CHOICES,
+)
+env.globals["db_most"] = MAX_TABLES
+env.globals.update(code_services=connections.services, code_most=20)
+env.filters["as_list"] = lambda x: x if isinstance(x, str) else json.dumps(x) if x else ""
 from .report import personal_data_view as _pdv  # noqa: E402
 
 env.globals["pd_view"] = _pdv
@@ -196,7 +228,7 @@ async def authenticate(request: Request, call_next):
             "add it to DPDP_ALLOWED_HOSTS.",
             status_code=403,
         )
-    _lead.choose(request.cookies.get(_lead.COOKIE), os.environ.get("DPDP_VIEW", ""))
+    _lead.choose(request.cookies.get(_lead.COOKIE))
     response = await _authenticate(request, call_next)
     guard.protect(response)
     return response
@@ -384,7 +416,7 @@ def _need(request: Request, perm: str) -> dict:
 
 
 def page(request: Request, name: str, **ctx) -> HTMLResponse:
-    u = _user(request)
+    u, status = _user(request), ctx.pop("status_code", 200)
     return HTMLResponse(
         env.get_template(name).render(
             user=u,
@@ -392,7 +424,8 @@ def page(request: Request, name: str, **ctx) -> HTMLResponse:
             auth_mode=AUTH_MODE,
             role_names=auth.ROLES,
             **{"request": request, **ctx},
-        )
+        ),
+        status_code=status,
     )
 
 
@@ -428,19 +461,19 @@ def db_url_error(url: str) -> str | None:
     return None
 
 
-def _queue_ad_hoc(scan_id, repo, token, site, db_url, settings, mode):
+def _queue_ad_hoc(scan_id, repo, token, site, db_url, settings, mode, db_policy=None):
     if not token and not db_url:
         return POOL.submit(_work, scan_id, repo, None, site, None, settings, mode)
     handle = jobs.issue(scan_id, token, db_url)
     try:
-        return POOL.submit(_consume, scan_id, handle, repo, site, settings, mode)
+        return POOL.submit(_consume, scan_id, handle, repo, site, settings, mode, db_policy)
     except Exception:
         jobs.discard(handle)
         storage.update_scan(scan_id, status="error", error="Could not queue scan. Reconnect to retry.")
         raise
 
 
-def _consume(scan_id, handle, repo, site, settings, mode):
+def _consume(scan_id, handle, repo, site, settings, mode, db_policy=None):
     credentials = jobs.take(handle, scan_id)
     if credentials is None:
         storage.update_scan(scan_id, status="error", error="Connection expired. Reconnect to run a new scan.")
@@ -449,7 +482,7 @@ def _consume(scan_id, handle, repo, site, settings, mode):
     if db_url and db_url_error(db_url):
         storage.update_scan(scan_id, status="error", error="Database host no longer allowed.")
         return
-    _work(scan_id, repo, token, site, db_url, settings, mode)
+    _work(scan_id, repo, token, site, db_url, settings, mode, db_policy)
 
 
 def _queue_upload(scan_id, upload, label, mode):
@@ -532,6 +565,29 @@ def _test_database(url):
     return {"message": "Connected · Read-only session verified"}
 
 
+def _five_points(user, url: str, how: dict):
+    """The test that the pages show. A server that is not on the list is never contacted."""
+    if url.startswith("sqlite:///"):
+        return _test_database(url)
+    if err := db_url_error(url):
+        from sqlalchemy.engine import make_url
+
+        try:
+            host = (make_url(url).host or "").lower()
+        except Exception:
+            host = ""
+        may = auth.can(user, "settings.databases")
+        new = bool(HOST_RE.match(host)) and host not in allowed_db_hosts()
+        said = {
+            "detail": err
+            if not new
+            else f"{host} is not on the list of allowed servers yet. We have not contacted it."
+            + ("" if may else " Ask an Admin or Engineer to allow it.")
+        }
+        return JSONResponse(said | ({"host": host, "may_allow": may} if new else {}), 400)
+    return connect.test(url, how)
+
+
 @app.post("/database/test")
 def test_database(
     request: Request,
@@ -543,8 +599,10 @@ def test_database(
     db_name: str = Form(""),
     db_user: str = Form(""),
     db_password: str = Form(""),
+    db_line: str = Form("auto"),
+    db_ca: str = Form(""),
 ):
-    _need(request, "scan.database")
+    user = _need(request, "scan.database")
     _need(request, "source.manage")
     if db_input != "url":
         try:
@@ -553,7 +611,9 @@ def test_database(
             )
         except ValueError:
             raise HTTPException(400, "Check database type and port.") from None
-    return _test_database(db_url)
+    if why := line.fault(dialects.family(db_url.split(":")[0].split("+")[0]), db_line, db_ca):
+        raise HTTPException(400, why)
+    return _five_points(user, db_url, line.of({"line": db_line, "ca": db_ca}))
 
 
 @app.post("/sources/{sid}/test")
@@ -572,10 +632,21 @@ def test_source_connection(request: Request, sid: str):
     except Exception:
         raise HTTPException(400, "Reconnect this source.") from None
     storage.audit(user["name"], "source.test", sid)
-    return _test_database(url)
+    return _five_points(user, url, line.of(src["settings"]))
 
 
-def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, mode=None, db_policy=None, files=None):
+def _work(
+    scan_id,
+    repo_url,
+    token,
+    site_url,
+    db_url=None,
+    site_settings=None,
+    mode=None,
+    db_policy=None,
+    files=None,
+    access=None,
+):
     stop = STOPS.setdefault(scan_id, threading.Event())
     from . import policy, record, scope
 
@@ -608,6 +679,7 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
                 left_out=off,
                 files=files,
                 mode=mode,
+                **({"repo_access": access} if access else {}),
                 detail=lambda m: (storage.update_scan(scan_id, detail=m[:160]), _log_activity(scan_id, "detail", m)),
                 progress=lambda m: (
                     storage.update_scan(scan_id, step=m, detail="", activity=""),
@@ -634,7 +706,16 @@ def _work(scan_id, repo_url, token, site_url, db_url=None, site_settings=None, m
                 source_id=row.get("source_id"),
             )
         )
+        if prev and access and not row.get("source_id") and _branch_said(prev["report"]) != _branch_said(report):
+            prev = None  # another branch is other code: nothing in it was fixed
         report["comparison"] = engine.compare(report, prev["report"] if prev else None)
+        if (report.get("inventory") or {}).get("database"):  # a table that is not there any more is never a repair
+            same = [s for s in storage.list_scans(1_000_000) if record.target(s) == record.target(row)]
+            before = [s for s in same if s["id"] != scan_id and (s["created_at"] or 0) < row["created_at"]]
+            if away := record.not_there(record.entries(before), report):
+                report["lost_tables"] = away
+            if came := record.new_tables(record.entries(before), report):
+                report["new_tables"] = came
         org_checks(row, report)  # the stored score includes our register and policy checks, as the report does
         points.snapshot(report, _assess(report))
         if (report.get("inventory") or {}).get("database"):
@@ -720,7 +801,7 @@ def _history(request: Request, view, source, kind, status, since, until) -> dict
         for g in record.gaps(seen):
             if g["status"] == "open" and g["last"] is seen[-1] and g["rule_id"] in decided:
                 g["status"] = "decided"
-            g |= {"source": label[key], "strip": record.strip(seen, g["rule_id"])}
+            g |= {"source": label[key], "strip": record.strip(seen, g["rule_id"]), "asked": seen[-1]["id"]}
             g["age"] = record._days(g["first"]["at"], now)
             all_gaps.append(g)
     inside = lambda a, b: (not begin or b >= begin) and (not end or a < end)
@@ -799,6 +880,10 @@ def history(
     }
     words = {
         "gap_words": record.gap_words,
+        "answer_words": record.answer_words,
+        "proof_words": record.proof_words,
+        "moved_words": record.moved_words,
+        "what_to_do": record.what_to_do,
         "day": record.day,
         "STATUS": record.STATUS,
         "SAID": said | {"decided": "decided"},
@@ -880,9 +965,11 @@ def _home(request: Request, form=None, errors=None, status=200):
         form=form or {},
         errors=errors or {},
         runnable=runnable,
+        connected=connections.shown(u.get("org_id", "default")) if auth.can(u, "source.manage") else [],
         idem=uuid.uuid4().hex,
         dash=dash,
-        profile_done=assurance.assess({}, storage.answers())["coverage"]["profile_complete"],
+        profile_done=assurance.assess({}, _facts())["coverage"]["profile_complete"],
+        **_demo_here(request, u, ""),
     )
     resp.status_code = status
     return resp
@@ -913,7 +1000,7 @@ def _start_panel(u, visible):
         ("Connect a website, repository, database or folder", bool(visible), "/sources"),
         ("Run a first scan", bool(entries), "/sources"),
         ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
-        ("Complete the policy profile", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
+        ("Complete the DPDP questionnaire", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
         ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
     ]
     if SHOW["products"]:
@@ -974,7 +1061,10 @@ def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict
         hits = [
             s
             for s in storage.list_sources(org)
-            if s["kind"] == "repo" and s["enabled"] and _repo_key(s["target"]) == key
+            if s["kind"] == "repo"
+            and s["enabled"]
+            and _repo_key(s["target"]) == key
+            and not s["settings"].get("branch")  # an address says nothing about a branch
         ]
         return hits[0] if len(hits) == 1 else None
     if mode == "website" and site_url:
@@ -1000,7 +1090,7 @@ def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict
 def website_url_error(url: str) -> str | None:
     """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
     if _host(url) in CODE_HOSTS:
-        return "This looks like a code repository link. Choose 'GitHub repository' and paste it in the repository box, or enter the website address here."
+        return "This looks like a code repository link. Choose 'Code repository' and paste it in the repository box, or enter the website address here."
     from .scanners.website import prepare_url
 
     try:
@@ -1043,18 +1133,20 @@ def website_settings(form) -> tuple[dict, dict]:
 
 
 def repo_url_error(url: str) -> str | None:
-    """Only https://github.com/<owner>/<repo> links are accepted as repositories (US-1.3)."""
-    import re
-
-    if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(\.git)?/?", url):
-        return "This is not a GitHub repository link. Use the form https://github.com/owner/repo, or choose 'Website' to scan a website."
+    """Only links to a repository at github.com or gitlab.com are accepted here (US-1.3)."""
+    service, server = repositories.by_address(url)
+    if not service or not service.path.fullmatch(connections.repository_of(url, server)):
+        return (
+            "This is not a link to a GitHub repository or a GitLab project. Use the form https://github.com/owner/repo, "
+            "or choose 'Website' to scan a website."
+        )
     return None
 
 
 @app.get("/legal/{name}.pdf")
 def legal_pdf(name: str):
     """Official gazette PDFs that every obligation quotes (FR: two official references)."""
-    if name not in ("act", "rules", "order"):
+    if name not in ("act", "rules", "order", "corrigenda"):
         raise HTTPException(404, "Not found")
     return FileResponse(rulepack.ROOT / "legal" / f"{name}.pdf", media_type="application/pdf")
 
@@ -1074,6 +1166,11 @@ def start(
     db_user: str = Form(""),
     db_password: str = Form(""),
     db_input: str = Form("fields"),
+    db_service: str = Form(""),
+    db_line: str = Form("auto"),
+    db_ca: str = Form(""),
+    tables_out: str = Form(""),
+    tables_known: str = Form(""),
     idem: str = Form(""),
     page_limit: str = Form(""),
     notice_url: str = Form(""),
@@ -1091,7 +1188,7 @@ def start(
     check: list[str] = Form([]),
     demo_source: str = Form(""),
 ):
-    from . import modes
+    from . import modes, policy
 
     if mode == "files":  # the page sends files to /scan/files, which counts their size while they arrive
         return _home(request, {"mode": "files"}, {"files": "The files did not arrive. Choose them again."}, 400)
@@ -1124,7 +1221,7 @@ def start(
     form["scan_mode"] = scan_mode
     idem = (idem or "")[:64]
     # "Owned by our organisation" (v5, every kind): ticked saves the target as a data source and compares it with our register and
-    # policy; not ticked is a one-off check with DPDP rules only, visible to whoever ran it. A typed address of a
+    # policy; not ticked is a one-off check with DPDP Act and Rules only, visible to whoever ran it. A typed address of a
     # saved source still runs as that source (matched below).
     scan_type = "org" if scan_type == "org" else "public"
     form["scan_type"] = scan_type
@@ -1155,6 +1252,11 @@ def start(
             "db_user": db_user.strip(),
             "db_input": db_input,
             "left_out": off,
+            "db_service": db_service,
+            "db_line": db_line,
+            "db_ca": db_ca[: line.MOST],
+            "tables_out": tables_out,
+            "tables_known": tables_known,
         }
         errors = {}
         if db_input == "url":
@@ -1181,12 +1283,18 @@ def start(
             err = db_url_error(db_url)
             if err:
                 errors["db_host" if db_input != "url" else "db_url"] = err
+        engine_ = dialects.family(db_url.split(":")[0].split("+")[0]) if db_input == "url" else db_kind
+        chose, wrong = _chosen(keep, engine_)
+        errors |= wrong
         prior = storage.scan_by_idem(idem)
         if prior:  # the same submission again (double click or browser retry): one job only
             return RedirectResponse(f"/scan/{prior}", status_code=303)
         if not errors and scan_type == "org":
             src, errs = _save_typed_source(
-                request, user, "database", form=_db_source_form(db_input, db_url, keep, db_password, source_name)
+                request,
+                user,
+                "database",
+                form=_db_source_form(db_input, db_url, keep, db_password, source_name) | _choice_of(keep),
             )
             names = {
                 "host": "db_host",
@@ -1223,7 +1331,7 @@ def start(
             left_out=",".join(off),
         )
         storage.audit(user["name"], "scan.start", label, f"external check, mode {scan_mode}")
-        _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode)
+        _queue_ad_hoc(scan_id, None, None, None, db_url, None, scan_mode, policy.connection_policy(chose) or None)
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
     if mode == "website":
         repo_url, token = "", None
@@ -1238,7 +1346,7 @@ def start(
             website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
         )
     if mode in ("repo", "both"):
-        errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the GitHub repository link"
+        errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the link of the repository"
     web_settings, werr = website_settings(form) if mode in ("website", "both") else ({}, {})
     errors = {k: v for k, v in {**errors, **werr}.items() if v}
     if errors:
@@ -1458,6 +1566,39 @@ def _typed_name(kind: str, form) -> str:
     return f"{form.get('database') or 'Database'} on {form.get('host') or 'host'}"
 
 
+CHOSEN_FIELDS = ("db_service", "db_line", "db_ca", "tables_out", "tables_known")
+
+
+def _choice_of(form) -> dict:
+    return {k: form.get(k) or "" for k in CHOSEN_FIELDS if k in form}
+
+
+def _chosen(form, engine: str) -> tuple[dict, dict]:
+    """(settings, errors): the tile, the line and the tables that a person chose. What is as before is not written down,
+    so an older source stays as it is."""
+    out: dict = {}
+    errors: dict = {}
+    tile, mode, ca = (form.get("db_service") or ""), form.get("db_line") or "auto", (form.get("db_ca") or "").strip()
+    if any(t["key"] == tile and engine in t["engines"] for t in connectors.databases()):
+        out["service"] = tile
+    if why := line.fault(engine, mode, ca):
+        errors["db_ca" if ca and mode == "checked" else "db_line"] = why
+    elif mode != "auto":
+        out |= {"line": mode} | ({"ca": ca} if ca and mode == "checked" else {})
+    try:
+        lists = [json.loads(form.get(k) or "null") for k in ("tables_out", "tables_known")]
+        if not all(x is None or isinstance(x, list) and all(isinstance(n, str) for n in x) for x in lists):
+            raise ValueError("The list of tables did not arrive. Test the connection again")
+        both = chosen.clean(lists[0] or [], lists[1], new=lists[1] is None)
+    except json.JSONDecodeError:
+        errors["tables"] = "The list of tables did not arrive. Test the connection again"
+    except ValueError as e:
+        errors["tables"] = str(e)
+    else:
+        out |= {f"tables_{k}": x for k, x in both.items() if x or (k == "known" and x is not None)}
+    return out, errors
+
+
 def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name: str) -> dict:
     """The saved-source fields of a typed database, from the separate fields or a pasted connection string."""
     if db_input == "url":
@@ -1591,16 +1732,27 @@ def _steps(row) -> list[str]:
 
 
 def _targets(row):
+    from . import dashboard
+
     return {
-        "repo": (row["repo_url"] or "").removeprefix("https://github.com/").rstrip("/"),
+        "repo": dashboard.repository(row["repo_url"] or ""),
         "site": _host(row["site_url"]) if row["site_url"] else "",
         "db": file_source.said(row.get("db_label")),
         "targets": row["label"],
     }
 
 
+def _facts() -> dict:
+    """The answers that decide which duty applies. The question about benefits of the State stands in the organisation
+    profile and in the questionnaire: a "Yes" in one of them counts, so that no duty is lost."""
+    facts = storage.answers()
+    org = storage.policy_get().get("organisation") or {}
+    said = {facts.get("state_benefits"), {"Yes": "yes", "No": "no"}.get(org.get("state_benefits"))} & {"yes", "no"}
+    return {**facts, **({"state_benefits": "yes" if "yes" in said else "no"} if said else {})}
+
+
 def _assess(report):
-    return assurance.assess(report, storage.answers(), storage.list_evidence())
+    return assurance.assess(report, _facts(), storage.list_evidence())
 
 
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
@@ -1717,22 +1869,25 @@ def _reviewed(row):
 
 def org_checks(row, report):
     """Attach this organisation's data-register and policy checks to a report of one of its own saved sources; they
-    count in the Compliance score (points.compute). Anything else is a public check: DPDP rules only."""
+    count in the Compliance score (points.compute). Anything else is a public check: DPDP Act and Rules only."""
     meta = report.setdefault("meta", {})
     if own_source(row):
         from . import claims, policy, register
 
         org = row.get("org_id", "default")
-        profile = storage.policy_get(org)
+        profile, own = storage.policy_get(org), storage.custom_types(org)
         report["answers"] = claims.answers(profile)
         report["register_checks"] = register.compare(
-            report, storage.register_rows(org), policy.processor_names(profile), storage.custom_types(org)
+            report, storage.register_rows(org), policy.processor_names(profile), own
         )
+        had = meta.get("own_types") or {}  # what this scan did search for
+        meta["not_searched"] = [t["name"] for t in own if not t["search"] and t["key"] not in had]
         report["register_checks"] += policy.checks(profile)
         meta.pop("public_check", None)
     else:  # third-party code or a site we do not own: never this organisation's register or policy
         report["register_checks"] = []
         report.pop("answers", None)
+        meta.pop("not_searched", None)
         meta["public_check"] = True
     return report
 
@@ -1740,7 +1895,7 @@ def org_checks(row, report):
 def own_source(row) -> bool:
     """Register and policy checks compare a scan with this organisation's own records, so they run only on an
     organisation scan of one of its saved sources. A New scan of any other repository or website is a public check:
-    found on the laptop, frappe/hrms said "Not compliant" because of the Academy's register."""
+    found on the laptop, Service B said "Not compliant" because of the Academy's register."""
     if not row or (row.get("scan_type") or "org") != "org" or not row.get("source_id"):
         return False
     return storage.get_source(row["source_id"], row.get("org_id", "default")) is not None
@@ -2513,7 +2668,7 @@ async def case_receipt(request: Request, cid: str):
         raise HTTPException(404, "Case not found")
     proc = form.get("processor")
     if proc not in cs["data"].get("processors", {}):
-        raise HTTPException(400, "Unknown processor")
+        raise HTTPException(400, "This vendor is not in the list")
     cs["data"]["processors"][proc] = {"by": user["name"], "at": time.time(), "note": (form.get("note") or "")[:300]}
     storage.update_case(cid, data=cs["data"])
     storage.case_event(cid, user["name"], "receipt", f"Stop receipt from {proc}")
@@ -2584,12 +2739,16 @@ class RunRefused(Exception):
 
 
 def _demo_path(target_or_name: str):
-    """Demo mode only: the seeded demo repository folder or SQLite copy inside the app's data/demo folder."""
-    if not _demo_on():
-        return None
+    """The seeded demo repository folder or SQLite copy inside the app's data/demo folder, never any other file. Without
+    demo mode only the two demo databases of the Database tab."""
     from .demo import data_dir
 
     name = target_or_name.removeprefix("demo:").removeprefix("sqlite:///")
+    if not _demo_on():
+        from . import scenarios
+
+        if not _demo_databases_on() or name not in {scenarios.db_file(x).name for x in scenarios.SCENARIOS}:
+            return None
     root = data_dir().resolve()
     path = (root / name).resolve()
     return path if root in path.parents and path.exists() else None
@@ -2713,6 +2872,11 @@ def _work_source(scan_id, source_id, uid):
     try:
         if uid:  # authority is checked again when the job actually starts (AC-14)
             _check_run(storage.get_user(uid), src)
+        if src["kind"] == "repo" and src["settings"].get("connection"):
+            st = src["settings"]
+            return _work_connected(
+                scan_id, st["connection"], src.get("org_id", "default"), src["target"], st.get("branch", "")
+            )
         if src["kind"] == "files":
             repo, token, site, db_url, files = None, None, None, None, _source_folder(src)
         else:
@@ -2732,6 +2896,22 @@ def _work_source(scan_id, source_id, uid):
         db_policy=policy.database_policy(src) if src["kind"] in ("database", "files") else None,
         files=files,
     )
+
+
+def _branch_said(report: dict | None) -> tuple:
+    meta = (report or {}).get("meta") or {}
+    hidden = ((report or {}).get("stats") or {}).get("repo", {}).get("branch_hidden")
+    return meta.get("repo_branch"), bool(hidden)
+
+
+def _work_connected(scan_id, cid, org, url, branch, mode=None):
+    """Scan one repository with the access of a connected account. "Not started" when the access, the repository or the
+    branch is gone: never another branch, and never without the access."""
+    try:
+        with connections.download(cid, org, url, branch) as (secret, access):
+            _work(scan_id, url, secret, None, mode=mode, access=access)
+    except (connections.Stopped, connections.NotAllowed, ValueError) as e:
+        storage.update_scan(scan_id, status="error", error=f"Not started: {e}")
 
 
 def _refused(e: RunRefused):
@@ -2828,6 +3008,9 @@ def _source_from_form(form, can_secret):
     elif kind == "database":
         settings = {k: (form.get(k) or "").strip() for k in ("db_kind", "host", "port", "database", "user")}
         settings["host"] = settings["host"].lower()
+        chose, wrong = _chosen(form, settings["db_kind"])
+        settings |= chose
+        errors |= wrong
         if form.get("non_production"):
             settings["non_production"] = True
         if not HOST_RE.match(settings["host"] or "-"):
@@ -2887,6 +3070,7 @@ async def source_create(request: Request):
                 "database",
                 "user",
                 "folder",
+                *CHOSEN_FIELDS,
                 "page_limit",
                 "notice_url",
                 "exclude_paths",
@@ -2946,6 +3130,7 @@ def source_detail(request: Request, sid: str):
         request,
         "source.html",
         s=s,
+        access=storage.connection(s["settings"].get("connection", ""), u.get("org_id", "default")),
         runs=runs,
         grants=storage.source_grants(sid),
         members=members,
@@ -2965,6 +3150,8 @@ def _goes_elsewhere(src: dict, target: str, settings: dict) -> bool:
     if src["kind"] != "database":
         return (target or "").rstrip("/").lower() != (src["target"] or "").rstrip("/").lower()
     old = src["settings"]
+    if line.weaker(old, settings):  # the same server, but over a line that proves less than before
+        return True
     port = lambda x: str(x.get("port") or DB_PORTS.get(x.get("db_kind") or "", ""))  # noqa: E731
     return (old.get("db_kind"), (old.get("host") or "").lower(), port(old)) != (
         settings.get("db_kind"),
@@ -2973,13 +3160,30 @@ def _goes_elsewhere(src: dict, target: str, settings: dict) -> bool:
     )
 
 
+def _choice_before(src: dict, form) -> dict:
+    """The line and the tables as they were saved, for a request that does not speak about them."""
+    st = src["settings"]
+    was = {"db_service": st.get("service", ""), "db_line": st.get("line", ""), "db_ca": st.get("ca", "")}
+    was |= {k: json.dumps(st[k]) for k in ("tables_out", "tables_known") if k in st}
+    if "db_line" in form:
+        was.pop("db_ca")
+    return was
+
+
 @app.post("/sources/{sid}/edit")
 async def source_edit(request: Request, sid: str):
     user = _need(request, "source.manage")
     s = _src_or_404(sid)
     form = await request.form()
+    if s["settings"].get("connection"):  # its server, repository and branch come from the list of the account
+        name = (str(form.get("name") or "")).strip()[:80]
+        if form.get("secret") or (form.get("url") and form.get("url") != s["target"]) or not name:
+            why = "Give the source a name" if not name else "Choose another repository under Connect an account"
+            return RedirectResponse(f"/sources/{sid}?" + urlencode({"error": why}), status_code=303)
+        storage.save_source(sid, "repo", name, s["target"], s["settings"], user["name"])
+        return RedirectResponse(f"/sources/{sid}", status_code=303)
     kind, name, target, settings, secret, errors = _source_from_form(
-        {**dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
+        {**_choice_before(s, form), **dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
     )
     if errors:
         from urllib.parse import quote
@@ -2988,6 +3192,8 @@ async def source_edit(request: Request, sid: str):
     if s["has_secret"] and not secret and _goes_elsewhere(s, target, settings):
         # Else an Engineer, who may not see the password, could have it sent to a server of their own
         why = "Another server or repository needs its own password: enter it again"
+        if s["kind"] == "database" and line.weaker(s["settings"], settings):
+            why = "A less safe line, or another certificate, needs the password again: enter it"
         if not auth.can(user, "source.credentials"):
             why = "Only an Admin can change where a source with a saved password or token points to"
         from urllib.parse import quote
@@ -3209,6 +3415,14 @@ def rerun(request: Request, scan_id: str, kind: str):
             "This external database check used a typed password, which is never kept. Scan it again from New scan "
             "with 'Owned by our organisation' ticked to save it as an organisation source.",
         )
+    if '"connection"' in (row.get("config_version") or ""):
+        from . import routes_connections
+
+        _need(request, "source.manage")
+        if _rate_limited(request.client.host if request.client else "?"):
+            raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+        new = routes_connections.again(sys.modules[__name__], user, row, kind)
+        return RedirectResponse(f"/scan/{new}", status_code=303)
     dup = storage.running_scan("", row["label"])
     active = storage.get_scan(dup) if dup else None
     if (
@@ -3310,13 +3524,15 @@ def admin_invitation(request: Request, iid: str, action: str):
 # ---------------- Allowed database hosts (UI) ----------------
 @app.get("/settings/databases", response_class=HTMLResponse)
 def db_settings(request: Request):
-    hosts = storage.list_db_hosts()
-    for h in hosts:
+    hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
+    for h in hosts + code:
         h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
     return page(
         request,
         "databases.html",
         hosts=hosts,
+        code_hosts=code,
+        code_env=sorted(connections.public_servers() | connections._from_settings()),
         env_hosts=sorted(DB_ALLOWED_HOSTS),
         error=request.query_params.get("error"),
     )
@@ -3345,7 +3561,7 @@ def setup(request: Request):
     return page(
         request,
         "setup.html",
-        questions=assurance.questions(),
+        questions=assurance.questions(_facts()),
         profile=storage.get_profile(),
         saved=request.query_params.get("saved"),
     )
@@ -3572,10 +3788,10 @@ def controls(request: Request):
     from . import coverage, criteria, datatypes, findings, policy, rulepack
 
     rp = rulepack.load()
-    asked: dict[str, list[dict]] = {}  # duty id -> the policy profile steps whose questions evidence it
+    asked: dict[str, list[dict]] = {}  # duty id -> the DPDP questionnaire steps whose questions evidence it
     for i, st in enumerate(policy.STEPS, 1):
         for q in st["questions"]:
-            for o in q.get("ob") or []:
+            for o in [*(q.get("ob") or []), *(q.get("also") or [])]:
                 if not any(x["key"] == st["key"] for x in asked.get(o, [])):
                     asked.setdefault(o, []).append({"key": st["key"], "title": st["title"], "n": i})
     return page(
@@ -3630,6 +3846,13 @@ DEMO_SITE = Path(__file__).parent / "demo_site"
 
 def _demo_on():
     return os.environ.get("DPDP_DEMO_SITE") == "1"
+
+
+def _demo_databases_on() -> bool:
+    """The two made-up databases on the Database tab. They are there for everybody who may add a source. With a company
+    sign-in they are off, because real work happens there; DPDP_DEMO_DATABASES (1 or 0) decides otherwise."""
+    said = os.environ.get("DPDP_DEMO_DATABASES", "")
+    return _demo_on() or (said != "0" if said else AUTH_MODE != "oidc")
 
 
 @app.get("/demo-site/{version}/{path:path}")
@@ -3688,12 +3911,21 @@ def register_page(request: Request, edit: str = ""):
 
 
 def _register_page(
-    request: Request, edit: str = "", draft: dict | None = None, own_problems=(), typed: dict | None = None, plan=None
+    request: Request,
+    edit: str = "",
+    own_entry: dict | None = None,
+    typed: dict | None = None,
+    plan=None,
+    entry: dict | None = None,
+    message: str = "",
+    status_code: int = 200,
 ):
-    """draft and own_problems: the "Teach the scanner a new type" form again, with what to correct. Examples are not repeated.
+    """own_entry: a change of a data type that was not saved: {"tid", "seen", "values", "wrong"}. Examples are not repeated.
     typed: a new entry for a type that is already declared, to be merged by the person.
-    plan: what an import would change, to be confirmed: {"rows", "problems", "file"}."""
-    from . import register
+    plan: what an import would change, to be confirmed: {"rows", "problems", "file"}.
+    entry: an entry that was not saved: {"rid", "values", "wrong": {field: what to correct}}; its dialog opens again. With a
+    new data type its values are type_name and so on, and "near" is a type of the list that its name probably means."""
+    from . import datatypes, ownwords, register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
@@ -3723,23 +3955,46 @@ def _register_page(
         if not set(k.split("|")) & declared
     ]
     svc_todo = [{"name": n, "where": w} for n, w in services.items() if not register.is_declared(n, rows, vendors)]
-    for r in rows:
-        r["label"] = labels.get(r["category"], r["category"])
+    several = policy.uses_with_limits(rows)
+    for r, title in zip(rows, register.names_of_uses(rows, labels), strict=True):
+        r["label"], r["title"] = register.name_of(r["category"], labels), title
+        r["uses"] = (
+            several.get(r["category"]) or []
+        )  # the longest limit first, when the type is recorded more than once
         r["found"] = cats.get(r["category"]) or next((w for k, w in cats.items() if r["category"] in k.split("|")), [])
-        r["complete"] = not any(is_nothing(r.get(k)) for k in ("purpose", "basis", "retention"))
+        r["explained"] = register.basis_explained(r)
+        must = (("purpose", "purpose"), ("basis", "legal basis"), ("retention", "how long you keep it"))
+        gone = [name for k, name in must if is_nothing(r.get(k))]
+        r["complete"] = not gone
+        r["missing"] = [name for name in gone if not (r["explained"] and name == "legal basis")]
+        r["seen"] = storage.entry_version(r)
+        text = r["category"].startswith(datatypes.TEXT)  # kept when its type was removed
+        r["searched"] = next((t["search"] for t in own if t["key"] == r["category"]), not text)
         r["days"] = policy.retention_days(r.get("retention"))  # how scans check it (DB-RET-002); None: not a period
     sugg = _register_suggestions(u)
     for t in todo:
         t["suggestion"] = next((sugg[c] for c in t["choices"] if c in sugg), None)
     imported = request.query_params.get("imported")
-    entry = next((r for r in rows if typed and r["category"] == typed["category"]), None)
+    entries = {t["key"]: [r for r in rows if r["category"] == t["key"]] for t in own}
+    held = [r for r in rows if typed and r["category"] == typed["category"]]
+    twin = register.same_use(held, typed["category"], typed["purpose"]) if typed else None
+    # the entry that the person's text is compared with; None: there are several, and the page asks which one
+    there = next((r for r in held if r["id"] == (typed or {}).get("rid")), None) or twin
+    there = there or (held[0] if len(held) == 1 else None)
+    past = storage.register_history(org, 30)
+    split = {h["category"] for h in past for x in past if x["category"] == h["category"] and x["entry"] != h["entry"]}
     history = [
         {
             **h,
-            "label": labels.get(h["category"], h["category"]),
+            "label": register.name_of(h["category"], labels)
+            + (
+                f" ({h['was']['purpose'][:60]})"
+                if h["category"] in split | set(several) and h["was"]["purpose"]
+                else ""
+            ),
             "changes": _changes(h),
         }
-        for h in storage.register_history(org, 30)
+        for h in past
         if h["was"]
     ]
     return page(
@@ -3755,30 +4010,50 @@ def _register_page(
         focus=request.query_params.get("focus", ""),
         imported=int(imported) if (imported or "").isdigit() else None,
         plan=plan,
-        typed={**typed, "id": entry["id"], "label": entry["label"], "now": entry} if entry else None,
+        typed={**typed, "label": held[0]["label"], "now": there, "held": held, "twin": twin} if held else None,
+        types_n=len({r["category"] for r in rows}),
+        types_done=len({r["category"] for r in rows} - {r["category"] for r in rows if not r["complete"]}),
+        held={k: [{"id": r["id"], "purpose": r["purpose"]} for r in rows if r["category"] == k] for k in declared},
+        CANNOT=CANNOT_KNOW,
+        limit_said=longest_said,
+        entry=entry,
+        message=message,
+        OWN=ownwords,
+        meant=ownwords.meant,
+        ask=register.ASK,
+        status_code=status_code,
         history=history,
-        own_types=own,
-        draft=draft or {},
-        own_problems=list(own_problems),
+        own_types=[
+            {
+                **t,
+                "seen": storage.type_version(t),
+                "entries": entries[t["key"]],
+                "gone": storage.removal_version(t, entries[t["key"]]),
+            }
+            for t in own
+        ],
+        own_entry=own_entry,
+        names={k: "|".join(v) for k, v in register.other_names(own).items()},
+        limits=datatypes,
         demo=_demo_loaded(request),
+        **_demo_here(request, u, "register"),
         vendors=vendors,
     )
 
 
-_FIELD_NAMES = {
-    "purpose": "purpose",
-    "basis": "legal basis",
-    "retention": "how long",
-    "shared_with": "shared with",
-    "collected_at": "where collected",
-}
+CHANGED = "Somebody changed this meanwhile. Load the page again."
 
 
 def _changes(h: dict) -> list[tuple]:
     """(field, before, after) of one change in the register's history; an entry that was removed gives its last text."""
+    from .register import FIELD_WORDS as _FIELD_NAMES
+
     was, became = h["was"], h["became"]
     if not became:
         return [(name, was.get(k), None) for k, name in _FIELD_NAMES.items() if was.get(k)]
+    if became["category"] != was["category"]:  # its type was removed, or came back
+        text = became["category"].startswith("TEXT:")
+        return [("data type", *(("in the list", "only a text") if text else ("only a text", "in the list")))]
     return [
         (n, was.get(k), became.get(k)) for k, n in _FIELD_NAMES.items() if (was.get(k) or "") != (became.get(k) or "")
     ]
@@ -3793,20 +4068,16 @@ def register_export(request: Request):
 
     u = _need(request, "register.view")
     labels = {k: v for k, v, _ in register.options(storage.custom_types(u.get("org_id", "default")))}
+    rows = storage.register_rows(u.get("org_id", "default"))
+    heads = ["Category", "Purpose", "Legal basis", "Legal basis: note", "Retention", "Shared with", "Where collected"]
+    fields = ("purpose", "basis", "basis_note", "retention", "shared_with", "collected_at")
+    noted = any(under_a_year(r.get("retention")) for r in rows)  # a column more only when there is something to say
     buf = io.StringIO()
     w = record.writer(buf)
-    w.writerow(["Category", "Purpose", "Legal basis", "Retention", "Shared with", "Where collected"])
-    for r in storage.register_rows(u.get("org_id", "default")):
-        w.writerow(
-            [
-                labels.get(r["category"], r["category"]),
-                r.get("purpose") or "",
-                r.get("basis") or "",
-                r.get("retention") or "",
-                r.get("shared_with") or "",
-                r.get("collected_at") or "",
-            ]
-        )
+    w.writerow(heads + ["Note"] * noted)
+    for r in rows:
+        note = [YEAR_HINT if under_a_year(r.get("retention")) else ""] * noted
+        w.writerow([register.name_of(r["category"], labels), *(r.get(f) or "" for f in fields), *note])
     return Response(
         "\ufeff" + buf.getvalue(),
         media_type="text/csv",
@@ -3830,34 +4101,147 @@ def _register_suggestions(user):
 @app.post("/register")
 def register_save(
     request: Request,
-    category: str = Form(...),
+    category: str = Form(""),
     purpose: str = Form(""),
     basis: str = Form(""),
+    basis_note: str = Form(""),
     retention: str = Form(""),
     shared_with: str = Form(""),
     collected_at: str = Form(""),
     rid: str = Form(""),
+    seen: str | None = Form(None),
+    use: str = Form(""),
+    change: str = Form(""),
+    take: str = Form(""),
+    new_type: str = Form(""),
+    type_name: str = Form(""),
+    type_sensitive: str = Form(""),
+    type_search: str = Form("no"),
+    type_words: str = Form(""),
+    type_pattern: str = Form(""),
+    type_examples: str = Form(""),
+    type_sure: str = Form(""),
 ):
-    from . import register
+    from . import ownwords, register
 
     u = _need(request, "register.edit")
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    if category not in {k for k, _, _ in register.options(storage.custom_types(org))}:
-        raise HTTPException(400, "Choose a type of personal data from the list")
+    if take.startswith("type:"):  # the button "Choose Identifier you issue"
+        category, new_type = take.removeprefix("type:"), ""
+    kind = None
+    if new_type and not rid:
+        kind = {"name": type_name, "sensitive": type_sensitive, "search": type_search}
+        kind |= {"words": type_words, "pattern": type_pattern, "examples": type_examples}
+    known = {k for k, _, _ in register.options(storage.custom_types(org))}
+    known |= {r["category"] for r in storage.register_rows(org) if r["id"] == rid}  # also one that was kept as text
+    if not kind and category not in known:
+        raise HTTPException(400, "Choose a data type from the list")
     rec = {
         "category": category,
         "purpose": purpose,
-        "basis": basis,
+        "basis": take if take in register.BASES else basis,  # the button "Choose Consent (s.6)"
+        "basis_note": basis_note,
         "retention": retention,
         "shared_with": shared_with,
         "collected_at": collected_at,
     }
-    if not rid and any(r["category"] == category for r in storage.register_rows(org)):
-        return _register_page(request, typed=rec)  # already declared: never overwritten without a clear choice
+    if not basis and basis_note.strip():
+        rec["basis"] = ownwords.OTHER  # the text can always be seen in an older browser
+    bad = register.faults(rec)
+    if take.startswith("type:") and not purpose.strip():
+        bad["purpose"] = ("purpose", "Scans search for it already. To record it, write why you collect it.")
+    if kind:
+        return _save_new_type(request, kind, type_sure, rec, bad, who, org)
+    rows = storage.register_rows(org)
+    others, now = [r for r in rows if r["category"] == category and r["id"] != rid], rid and _by_id(rows, rid)
+    twin = register.same_use(others, category, purpose)
+    moved = not now or register.plain(now["purpose"]) != register.plain(purpose)
+    if "purpose" not in bad and others and (use == "another" or rid) and moved:
+        name = register.name_of(category, {k: v for k, v, _ in register.options(storage.custom_types(org))})
+        if twin:
+            bad["purpose"] = ("purpose", f"You already recorded this purpose for {name}. {SAME_USE}")
+        elif not rid and not purpose.strip():
+            bad["purpose"] = ("purpose", "Write the purpose of this other use.")
+    if bad:
+        values = {**_shown(rec, bad), "use": use}
+        return _register_page(request, entry={"rid": rid, "values": values, "wrong": bad, "seen": seen})
+    if rec["basis"] == ownwords.OTHER:
+        rec["basis"] = ""
+    if not rid and others and use != "another":
+        return _register_page(request, typed={**rec, "rid": change})  # never overwritten without a clear choice
     try:
-        storage.register_save(rec, who, org, rid or None)
+        storage.register_save(rec, who, org, rid or None, seen)
+    except storage.Changed:  # shows both texts; nothing is saved until the person has compared them
+        return _register_page(request, typed={**rec, "rid": rid, "changed": CHANGED}, status_code=409)
+    except storage.SameUse:  # somebody recorded the same purpose a moment ago
+        return _register_page(request, typed=rec, status_code=409)
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
+    return RedirectResponse("/register#saved", status_code=303)
+
+
+SAME_USE = "Write another purpose, or change that entry."
+
+
+def _by_id(rows: list[dict], rid: str) -> dict | None:
+    return next((r for r in rows if r["id"] == rid), None)
+
+
+def _shown(values: dict, bad: dict) -> dict:
+    """What a person typed, for the page that asks to correct it, without a value that must not be sent back."""
+    from . import ownwords
+
+    hide = lambda k, v: (k in bad and ownwords.holds_value(bad[k][1])) or len(v) > ownwords.LOOKED_AT
+    return {k: "" if hide(k, v) else v for k, v in values.items()}
+
+
+TYPE_WORDS = {"name": "name", "words": "column names", "pattern": "pattern", "examples": "made-up examples"}
+
+
+def _type_faults(problems, before="") -> dict:
+    """own_type_faults() as {field: (its name, what to correct)}, one line for each field."""
+    out: dict[str, tuple[str, str]] = {}
+    for field, why in problems:
+        said = out.get(before + field)
+        out[before + field] = (TYPE_WORDS[field], f"{said[1]} {why}" if said else why)
+    return out
+
+
+def _save_new_type(request, kind: dict, sure: str, rec: dict, bad: dict, who: str, org: str):
+    """ "Not in the list? Add a data type": the type and its entry in one save. An empty purpose adds only a type that scans
+    search for; everything else that was typed is then empty too, so that no text is lost silently."""
+    from . import datatypes, ownwords, register
+
+    own = storage.custom_types(org)
+    new, problems = datatypes.own_type_faults(kind, own)
+    bad = {**_type_faults(problems, "type_"), **bad}
+    sure = sure if sure.strip().lower() == new["name"].lower() else ""  # "No, add it" was said about this name only
+    if near := None if sure else register.near(new["name"], own):
+        bad["type_name"] = ("name", f"Do you mean {near[1]}?")
+    if not near and "type_name" not in bad and register.kept_as_text(storage.register_rows(org), new["name"]):
+        only_type = new["search"] and not any(rec[k].strip() for k in register.FIELD_SIZE)
+        if not only_type:  # its entry is never written over
+            bad["type_name"] = (
+                "name",
+                f"{new['name']} is in your register already, as text. Edit that entry. To let scans search for it, choose "
+                "Yes and leave the other fields empty: the entry then belongs to the new type.",
+            )
+    more = [k for k in ("basis", "retention", "shared_with", "collected_at") if rec[k].strip()]
+    only = not rec["purpose"].strip()
+    if only and not new["search"]:
+        bad["purpose"] = ("purpose", "Write why you collect it. No scan searches for this type, so it needs an entry.")
+    elif only and more:
+        bad["purpose"] = ("purpose", "Write why you collect it, or leave the other fields empty too.")
+    if bad:
+        typed = {**rec, **{f"type_{k}": str(v or "") for k, v in kind.items()}, "type_examples": "", "new_type": "1"}
+        shown = {**_shown(typed, bad), "type_sure": sure}
+        return _register_page(request, entry={"rid": "", "values": shown, "wrong": bad, "seen": None, "near": near})
+    if rec["basis"] == ownwords.OTHER:
+        rec["basis"] = ""
+    try:
+        storage.type_with_entry(new, None if only else rec, who, org)
+    except storage.Changed:
+        return _register_page(request, message=f"Nothing was saved. {CHANGED}", status_code=409)
     return RedirectResponse("/register#saved", status_code=303)
 
 
@@ -3875,37 +4259,76 @@ async def register_import(request: Request):
     data = await f.read()
     if len(data) > 2_000_000:
         raise HTTPException(413, "The file is larger than 2 MB")
-    own = storage.custom_types(org)
+    own, now, unknown = storage.custom_types(org), storage.register_rows(org), []
     try:
-        rows, problems = register.parse_rows(register.read_table(f.filename, data), own)
+        rows, problems = register.parse_rows(register.read_table(f.filename, data), own, now, unknown)
     except Exception:
         raise HTTPException(400, "The file could not be read. Save it as CSV (UTF-8) or .xlsx and try again") from None
-    plan = register.import_plan(rows, storage.register_rows(org), own)
-    return _register_page(request, plan={"rows": plan, "problems": problems, "file": f.filename[:80]})
+    marks = {r["id"]: storage.entry_version(r) for r in now}
+    plan = register.import_plan(rows, now, own)
+    for r in plan:
+        # what the person sees: the text of each entry the row may change, or that the type has no entry yet
+        r["seen"] = {k: marks[k] for k in (r["id"], *(x["id"] for x in r.get("ask", ()))) if k}
+        r["seen"] |= {r["category"]: ""} if r["state"] == "new" and not r["another"] else {}
+    asked = register.import_questions(unknown, rows, now, own)
+    return _register_page(request, plan={"rows": plan, "problems": problems, "file": f.filename[:80], "new": asked})
 
 
 @app.post("/register/import/save")
-def register_import_save(request: Request, rows: str = Form(...), file: str = Form("")):
-    """Save the import the person has just seen. Only the fields the file gave are changed."""
-    from . import register
+async def register_import_save(request: Request, rows: str = Form(...), file: str = Form(""), new: str = Form("[]")):
+    """Save the import the person has just seen. Only the fields the file gave are changed. new: the types that are not in
+    the list; add_0, add_1 ... hold the answer for each: "yes" adds it, "near" takes the type it probably means."""
+    from . import datatypes, ownwords, register
 
     u = _need(request, "register.edit")
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    known = {k for k, _, _ in register.options(storage.custom_types(org))}
+    own, now, form = storage.custom_types(org), storage.register_rows(org), await request.form()
+    known = {k for k, _, _ in register.options(own)} | set(register.kept_as_text(now).values())
+    types, wrong = [], []
     try:
-        given = [
-            (str(r["category"]), {k: str(r["given"][k]) for k in register.FIELD_SIZE if k in r["given"]})
-            for r in json.loads(rows)
-        ]
-    except (ValueError, KeyError, TypeError):
+        found = json.loads(rows)
+        said = [register.import_answer(r, str(form.get(f"use_{i}") or ""), now) for i, r in enumerate(found)]
+        given = [x for x in said if x]
+        seen = {str(k): str(v) for r in found for k, v in dict(r.get("seen") or {}).items()}
+        added: dict[str, str] = {}
+        for i, r in enumerate(json.loads(new)[: register.MAX_ROWS]):
+            answer, fields = (
+                form.get(f"add_{i}"),
+                {k: str(r["given"][k]) for k in register.FIELD_SIZE if k in r["given"]},
+            )
+            near = register.near(str(r["name"]), own) if answer == "near" else None
+            if near:
+                given.append((near[0], fields, ""))
+                seen[near[0]] = ""  # only while that type has no entry
+            elif answer == "yes" and str(r["name"]).lower() in added:  # a second use of the type that this file adds
+                given.append((added[str(r["name"]).lower()], fields, ""))
+            elif answer == "yes":
+                kind, faults = datatypes.own_type_faults({"name": str(r["name"]), "search": "no"}, [*own, *types])
+                wrong += [why for _, why in faults]
+                types.append(kind)
+                known.add(kind["key"])
+                added[str(r["name"]).lower()] = kind["key"]
+                given.append((kind["key"], fields, ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(400, "The import could not be read. Choose the file again") from None
-    if any(c not in known or v.get("basis", register.BASES[0]) not in register.BASES for c, v in given):
+    fits = lambda v: (
+        v.get("basis", register.BASES[0]) in register.BASES or (not v["basis"] and bool(v.get("basis_note")))
+    )
+    if any(c not in known or not fits(v) for c, v, _ in given):
         raise HTTPException(400, "The import holds a type or a legal basis that is not in the list")
-    have = {r["category"]: r for r in storage.register_rows(org)}
-    for category, values in given[: register.MAX_ROWS]:
-        old = have.get(category)
-        storage.register_save({**(old or {}), **values, "category": category}, who, org, old and old["id"])
-    storage.audit(who, "register.import", file[:80], f"{len(given)} types")
+    for _, v, _ in given:  # the page that sends this read the file before; a text sent by hand is checked again
+        if register.faults({**v, "basis": v.get("basis") or (ownwords.OTHER if v.get("basis_note") else "")}):
+            raise HTTPException(400, "The import holds a text that cannot be saved. Choose the file again")
+    if wrong:
+        said = f"Nothing was saved. {' '.join(dict.fromkeys(wrong))} Then choose the file again."
+        return _register_page(request, message=said, status_code=400)
+    try:
+        storage.register_import(given[: register.MAX_ROWS], who, org, seen, types)
+    except storage.Changed:
+        return _register_page(
+            request, message=f"Nothing was saved. {CHANGED} Then choose the file again.", status_code=409
+        )
+    storage.audit(who, "register.import", file[:80], f"{len(given)} entries")
     return RedirectResponse(f"/register?imported={len(given)}", status_code=303)
 
 
@@ -3921,21 +4344,36 @@ async def own_type_save(request: Request):
     now = next((t for t in own if t["id"] == tid), None)
     if tid and not now:
         raise HTTPException(404, "This type is not in your register")
-    rec, problems = datatypes.check_own_type(form, own, now)
+    form = {k: str(v) for k, v in form.items()}
+    rec, problems = datatypes.own_type_faults(form, own, now)
+    values = {k: form.get(k, "") for k in ("name", "sensitive", "search", "words", "pattern")}
+    if problems and not now:  # a new type by the old address: its dialog opens with what to correct
+        bad, given = _type_faults(problems, "type_"), {f"type_{k}": v for k, v in values.items()}
+        given |= {"type_search": "yes" if rec["search"] else "no", "new_type": "1"}
+        return _register_page(request, entry={"rid": "", "values": _shown(given, bad), "wrong": bad})
+    seen = form.get("seen")
+    again = {"tid": tid, "seen": seen, "values": {**values, "search": "yes" if rec["search"] else "no"}}
     if problems:
-        draft = {k: str(form.get(k) or "")[:400] for k in ("name", "words", "pattern", "sensitive", "tid")}
-        return _register_page(request, draft=draft, own_problems=problems)
-    storage.custom_type_save(rec, u.get("name", "user"), org, tid or None)
+        bad = _type_faults(problems)
+        return _register_page(request, own_entry={**again, "values": _shown(again["values"], bad), "wrong": bad})
+    try:
+        storage.custom_type_save(rec, u.get("name", "user"), org, tid or None, seen)
+    except storage.Changed:
+        wrong = {"name": ("data type", CHANGED)}
+        return _register_page(request, own_entry={**again, "wrong": wrong}, status_code=409)
     return RedirectResponse("/register#saved", status_code=303)
 
 
 @app.post("/register/types/{tid}/delete")
-def own_type_delete(request: Request, tid: str):
+def own_type_delete(request: Request, tid: str, keep: str = Form(""), seen: str | None = Form(None)):
+    """Remove a data type that was added. Its entry in the register goes too, or stays as text (keep)."""
     u = _need(request, "register.edit")
     try:
-        storage.custom_type_delete(tid, u.get("name", "user"), u.get("org_id", "default"))
+        storage.custom_type_delete(tid, u.get("name", "user"), u.get("org_id", "default"), bool(keep), seen)
     except storage.NotYours:
         raise HTTPException(404, "This type is not in your register") from None
+    except storage.Changed:
+        return _register_page(request, message=f"Nothing was removed. {CHANGED}", status_code=409)
     return RedirectResponse("/register#saved", status_code=303)
 
 
@@ -3943,44 +4381,53 @@ def own_type_delete(request: Request, tid: str):
 def register_template(request: Request):
     _need(request, "register.view")
     body = (
-        "Category,Purpose,Legal basis,Retention,Shared with,Where collected\n"
-        "Email,Account sign-in and order updates,Consent (s.6),3 years after the last order,AWS SES,Sign-up form\n"
+        "Category,Purpose,Legal basis,Legal basis: note,Retention,Shared with,Where collected\n"
+        "Email,Account sign-in and order updates,Consent (s.6),,3 years after the last order,AWS SES,Sign-up form\n"
     )
     return Response(
         body, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="data-register.csv"'}
     )
 
 
-# ---------------------------------------------------------------- policy profile (brief §9)
+# ---------------------------------------------------------------- DPDP questionnaire (brief §9)
 @app.get("/policy", response_class=HTMLResponse)
 def policy_page(request: Request):
-    """The policy profile as a guided questionnaire: a task list of steps, one step at a time, and a check of every
+    """The DPDP questionnaire, guided: a task list of steps, one step at a time, and a check of every
     answer at the end. Each step's checks (POL-...) show its result as soon as it is saved."""
     return _policy_page(request)
 
 
-def _policy_page(request: Request, typed: dict | None = None, problems=(), want: str = ""):
-    """typed and problems: a step that was not saved, with what the person wrote and what to correct."""
-    from . import policy, register
+def _policy_page(
+    request: Request, typed: dict | None = None, problems=(), want: str = "", bad=None, seen=None, status_code=200
+):
+    """typed and problems: a step that was not saved, with what the person wrote and what to correct. bad: the same for each
+    field; seen: what the person had on the page before, so that a later save still notices the change of somebody else."""
+    from . import ownwords, policy, register
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
     prof = policy.upgraded(storage.policy_get(org))
     rows = storage.register_rows(org)
-    labels = {k: v for k, v, _ in register.options(storage.custom_types(org))}
+    added = storage.custom_types(org)
+    labels = {k: v for k, v, _ in register.options(added)}
     schedule = [
         {
-            "label": labels.get(r["category"], r["category"]),
+            "label": title,
             "retention": r.get("retention") or "",
             "days": policy.retention_days(r.get("retention")),
+            "short": under_a_year(r.get("retention")),
         }
-        for r in rows
+        for r, title in zip(rows, register.names_of_uses(rows, labels), strict=True)
     ]
     checks = policy.checks(prof)
     by_id = {c["rule_id"]: c for c in checks}
-    steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.STEPS]
+    steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.steps(added, prof)]
     keys = [st["key"] for st in steps]
     want = want or request.query_params.get("step", "")
+    own = policy.own_answers(prof)
+    said = {s: storage.policy_versions(s, org) for s in {x["section"] for x in own}} if want == "review" else {}
+    own = [policy.written(x, said.get(x["section"], [])) for x in own]
+    marks = {s: (prof.get("_meta") or {}).get(s, {}).get("v", "") for s in policy.SECTIONS} | (seen or {})
     prof = {**prof, **(typed or {})}
     if want not in keys and want != "review":
         want = next((st["key"] for st in steps if st["state"] == "not_started"), "review")
@@ -4010,7 +4457,19 @@ def _policy_page(request: Request, typed: dict | None = None, problems=(), want:
         OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
         transfers=policy.transfers(prof),
         saved=request.query_params.get("saved", ""),
+        own=own,
+        own_kind=policy.own_kind,
+        explained=policy.explained,
+        row_explained=policy.row_explained,
+        meant=ownwords.meant,
+        OWN=ownwords,
+        BASED=policy.OWN_HINT,
+        bad={k: why for k, (_, why) in (bad or {}).items()},
+        marks=marks,
+        changed=status_code == 409,
+        status_code=status_code,
         demo=_demo_loaded(request),
+        **_demo_here(request, u, "policy"),
     )
 
 
@@ -4027,6 +4486,54 @@ def _load_demo(request: Request, part: str, replace: str):
     res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
     page_url = "/register" if part == "register" else "/policy"
     return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
+
+
+_DEMO_REMOVED: dict[str, tuple[str, dict]] = {}  # the last results, for the page that follows: (organisation, result)
+
+
+def _demo_here(request: Request, user, part: str) -> dict:
+    """What a page needs for "Remove demo data": the dialog (DR) while there is something to remove, and the result after
+    it. part: "register", "policy", or "" for the Database tab, which offers only all demo data."""
+    from . import demo_data
+
+    org = user.get("org_id", "default")
+    owner, result = _DEMO_REMOVED.get(request.query_params.get("removed", ""), ("", None))
+    out: dict = {"DR": None, "removed": result if owner == org else None}
+    if not auth.can(user, "register.edit") or (not part and (_lead.guided() or not _demo_on())):
+        return out
+    every = demo_data.plan(org) if auth.can(user, "source.manage") else None
+    here = demo_data.plan(org, part) if part else None
+    every, here = (p if p and p["any"] else None for p in (every, here))
+    if every or here:
+        out["DR"] = {"part": part, "all": every, "here": here, "back": f"/{part}"}
+    return out
+
+
+@app.post("/demo/remove")
+async def demo_remove(request: Request):
+    """Remove the demo data of one page, or all of it (demo_data.py). What the owner entered always stays."""
+    from . import demo_data
+
+    u = _need(request, "register.edit")
+    form = await request.form()
+    what, back = str(form.get("what") or ""), str(form.get("back") or "")
+    if what not in demo_data.PARTS:
+        raise HTTPException(400, "Choose which demo data to remove")
+    if what == "all":
+        _need(request, "source.manage")
+    ticked = lambda name: str(form.get(f"{name}_{'all' if what == 'all' else 'here'}") or "").split()
+    org = u.get("org_id", "default")
+    try:
+        result = demo_data.remove(u.get("name", "user"), org, what, ticked("changed"), ticked("looks"))
+    except demo_data.Refused as e:
+        raise HTTPException(409, str(e)) from None
+    key = uuid.uuid4().hex[:12]
+    _DEMO_REMOVED[key] = (org, result)
+    while len(_DEMO_REMOVED) > 20:
+        _DEMO_REMOVED.pop(next(iter(_DEMO_REMOVED)))
+    return RedirectResponse(
+        f"{back if back in ('/register', '/policy', '/') else '/register'}?removed={key}", status_code=303
+    )
 
 
 @app.post("/demo/scenario")
@@ -4053,10 +4560,10 @@ def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(
 
 @app.post("/demo/database")
 def demo_database(request: Request, scenario: str = Form(...)):
-    """Prepare the fictional Academy database: start a private server, fill it, save it as a source. Demo mode only."""
+    """Prepare the fictional Academy database: start a private server, fill it, save it as a source."""
     from . import demo_db, scenarios
 
-    if not _demo_on():
+    if not _demo_databases_on():
         raise HTTPException(404)
     _need(request, "scan.database")
     u = _need(request, "source.manage")
@@ -4070,7 +4577,7 @@ def demo_database_state(request: Request):
     """How far the demo database is."""
     from . import demo_db
 
-    if not _demo_on():
+    if not _demo_databases_on():
         raise HTTPException(404)
     _need(request, "source.manage")
     return demo_db.state()
@@ -4084,7 +4591,7 @@ def register_demo(request: Request, replace: str = Form("")):
 
 @app.post("/policy/demo")
 def policy_demo(request: Request, replace: str = Form("")):
-    """Fill the policy profile with the Academy demo values; saved sections are kept unless replace was confirmed."""
+    """Fill the DPDP questionnaire with the Academy demo values; saved sections are kept unless replace was confirmed."""
     return _load_demo(request, "policy", replace)
 
 
@@ -4099,11 +4606,23 @@ async def policy_save(request: Request, section: str):
         raise HTTPException(404)  # saved with the vendors step
     form = await request.form()
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    if wrong := policy.problems(section, form):
-        return _policy_page(request, {section: policy.normalise(section, form)}, wrong, section)
-    storage.policy_save(section, policy.normalise(section, form), who, org)
-    if section == "processors" and any(k in form for k in ("uses_vendors", "contract_safeguards", "transfers_checked")):
-        storage.policy_save("vendor_terms", policy.normalise("vendor_terms", form), who, org)
+    parts = [section]
+    terms = [q["id"] for q in policy.questions("vendor_terms")]  # asked on the same page as the vendors
+    if section == "processors" and any(k in form for k in ("seen_vendor_terms", *terms)):
+        parts.append("vendor_terms")
+    form = policy.taken(form)  # the button "Choose Signed" beside a text that says just that
+    now = policy.upgraded(storage.policy_get(org))
+    marks = {p: str(form[f"seen_{p}"]) for p in parts if f"seen_{p}" in form}
+    bad = {k: v for p in parts for k, v in policy.faults(p, form, now.get(p), now).items()}
+    added = storage.custom_types(org)
+    typed = lambda: {p: policy.typed(p, form, bad, added) for p in parts}
+    if bad or (wrong := policy.problems(section, form, now.get(section), now)):
+        wrong = [w for p in parts for w in policy.problems(p, form, now.get(p), now)]
+        return _policy_page(request, typed(), wrong, section, bad, marks)
+    try:
+        storage.policy_save_all({p: policy.normalise(p, form, custom=added) for p in parts}, who, org, marks)
+    except storage.Changed:
+        return _policy_page(request, typed(), [CHANGED], section, None, marks, 409)
     nxt = form.get("next") or section
     if nxt not in policy.STEP and nxt != "review":
         nxt = section
@@ -4132,6 +4651,13 @@ from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each
 from .routes_places import router as _places_router  # noqa: E402
 
 app.include_router(_places_router)
+from .routes_record import router as _record_router  # noqa: E402  (what a person says about a missing table)
+
+app.include_router(_record_router)
+
+from .routes_connections import router as _connections_router  # noqa: E402  (accounts at GitHub and GitLab)
+
+app.include_router(_connections_router)
 
 from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
 

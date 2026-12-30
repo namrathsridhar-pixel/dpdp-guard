@@ -100,7 +100,7 @@ def test_rel_never_returns_an_absolute_path(tmp_path):
 
 def test_refused_token_falls_back_to_a_public_clone(checkout, monkeypatch):
     """Reproduced on the owner's laptop: with an expired or out-of-scope token, GitHub answers 401 even for a
-    public repository (razorpay/razorpay-python, frappe/hrms), shown as "Repository not found"."""
+    public repository (Library A, Service B), shown as "Repository not found"."""
     calls = []
 
     def fake_clone(url, token, dest, **_):

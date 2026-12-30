@@ -6,6 +6,8 @@ should answer these questions. Nothing here is legal advice.
 | Question | Law | What the product does today |
 |---|---|---|
 | Must data be erased at once when consent is withdrawn, or kept for one year first? | s.8(7), Rule 8(3) | "We keep it one year, then erase" is a question, never a failure |
+| How far does the one-year minimum reach? It names personal data, traffic data and logs "for the purposes in the Seventh Schedule". May a company delete other personal data after 90 days, when its purpose is over? | Rule 8(3), s.8(7), Seventh Schedule | A limit shorter than one year gets a hint. Rows that are older than the limit but younger than one year are a question, and the product never advises to delete them |
+| Did newer RBI Directions of 28 November 2025 replace the Digital Lending Directions of 8 May 2025 for banks? We could not confirm it. | RBI Digital Lending Directions, 8 May 2025, paras 12 to 14 | The question about loan apps names the Directions of 8 May 2025 |
 | Does a website need a notice when people only write to it on their own, without a consent request? | s.5(1), s.7(a) | A form for personal data without a notice is Failed |
 | Must the proof of a notice be a version number? | s.6(10) | A consent purpose without a notice version is Failed |
 | May goods that were already ordered be delivered after consent is withdrawn? | s.6(5), s.6(6) | A question |

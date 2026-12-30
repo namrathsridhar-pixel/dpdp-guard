@@ -30,7 +30,7 @@
 {% if seen %}<p class="sm-note" id="seen" style="margin-top:12px">{% if seen.back %}<b style="color:#991b1b">Came back after a fix.</b> Seen again on {{ seen.at|day }}{% elif seen.new %}<b style="color:#991b1b">New since the scan before</b>{% else %}First seen {{ seen.at|day }}{% if seen.scans > 1 %}, found in {{ seen.scans }} scans since{% endif %}{% endif %}</p>{% endif %}
 
 {# Four parts, always in this order: the law, what we found, what should be there instead, how to see that it is done. #}
-<section class="part" id="law"><span class="no" aria-hidden="true">1</span><div><h2>As per the DPDP Act</h2>
+<section class="part" id="law"><span class="no" aria-hidden="true">1</span><div><h2>As per the DPDP Act and Rules</h2>
 {% if i.law %}<div class="box act-law"><h3>{{ i.law.name }} · {{ i.law.doc }}</h3>
 {% if i.law.quote %}<blockquote>“{{ i.law.quote }}”</blockquote>{% endif %}
 <p class="sm-note">{% if i.law.page %}Gazette of India, page {{ i.law.page }} of the PDF.{% endif %}{% if i.law.applies %} Applies from {{ i.law.applies }}.{% endif %}{% if i.law.also %} Part of the duty in {{ cite(i.law.also)|map(attribute='label')|join(', ') }}.{% endif %}</p>
@@ -46,7 +46,7 @@
 {% for c in E.columns %}<tr><td>{{ c.place }}</td><td data-l="Holds">{{ c.label or '—' }}{% if c.count %}<br><span class="sm-note">{{ c.count }}</span>{% endif %}</td><td data-l="Found">{{ c.observed or '—' }}</td><td data-l="Needs">{{ c.required or '—' }}{% if c.rows %}<br><span class="sm-note">{% if c.rows['keys'] %}{% if F %}{{ F.row_numbers }}{% else %}Rows to fix ({{ c.rows.pk|join(', ') }}){% endif %}: <span class="mono">{{ c.rows['keys'][:10]|map('join', ' / ')|join(', ') }}</span>{% endif %}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
 {% if E.facts %}<ul class="facts"{% if E.columns %} style="margin-top:14px"{% endif %}>{% for f in E.facts %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
 <p class="sm-note" style="margin-top:14px">{% if E.more %}And {{ E.more }} more columns. {% endif %}{{ F.never_a_value if F else 'The scan keeps names and counts only, never a value from your database.' }}{% if can('rows.view') and rows_ready %} <a href="/scan/{{ scan_id }}/fix-list.csv">Download the rows to fix</a>{% endif %}</p></div>
-{% else %}<div class="box">{% if E.facts %}<ul class="facts">{% for f in E.facts %}<li>{{ f }}</li>{% endfor %}</ul>{% else %}<p>Your data register and policy profile, against what the law asks for.</p>{% endif %}</div>{% endif %}
+{% else %}<div class="box">{% if E.facts %}<ul class="facts">{% for f in E.facts %}<li>{{ f }}</li>{% endfor %}</ul>{% else %}<p>Your data register and DPDP questionnaire, against what the law asks for.</p>{% endif %}</div>{% endif %}
 <p style="margin-top:14px;max-width:40em">{{ i.why }}</p>
 {% if i.state == 'review' %}<div class="box ask" id="decide"><b>{{ i.ask.text }}</b><p>{% if i.found %}The scan found it in the code. Reading code cannot show that it works, so someone who knows this system confirms it once.{% else %}The scan saw a warning sign but cannot be certain. Someone who knows this system decides.{% endif %}</p>
 <p>{% if i.ask.fine %}<b class="in">Yes:</b> it is fine. Record that as your answer. <b class="in">No:</b> change it as part 3 says.{% else %}<b class="in">Yes:</b> change it as part 3 says. <b class="in">No:</b> it is fine. Record that as your answer.{% endif %}</p>
@@ -58,7 +58,7 @@
 {% if i.advice %}<p class="sm-note" style="margin-top:12px">{{ i.advice }}</p>{% endif %}
 {% if i.wording %}<p class="words" id="words">{{ i.wording }}</p><button type="button" class="btn" id="copy">Copy wording</button> <span class="sm-note" role="status" id="copied">Fill in the brackets, and let your lawyer read it once.</span>{% endif %}
 {% for lang, code in (snippets or {}).items() %}<p class="sm-note" style="margin-top:14px">Example in {{ {'javascript': 'JavaScript'}.get(lang, lang|title) }}</p><pre class="mono">{{ code }}</pre>{% endfor %}
-{% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/policy' if i.rule_id.startswith('POL-') else '/register' }}">Open the {{ 'policy profile' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</div></div></section>
+{% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/policy' if i.rule_id.startswith('POL-') else '/register' }}">Open the {{ 'DPDP questionnaire' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</div></div></section>
 
 <section class="part" id="done"><span class="no" aria-hidden="true">4</span><div><h2>How you see that it is done</h2>
 <p class="say">Scan again. This check must be <b>Passed</b>{% if i.state == 'review' %}, or your answer to the question above is recorded{% endif %}.</p>

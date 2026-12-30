@@ -12,8 +12,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import datatypes, places_files, points, rulepack
-from .declared import is_nothing, period_days
+from . import datatypes, ownwords, places_files, points, rulepack
+from .declared import is_nothing, period_days, under_a_year
+from .scanners import access, chosen
 
 # Website form categories (website_v1.yaml) -> register categories (pii_fields.yaml).
 WEB_CATEGORY = datatypes.WEB_CATEGORY
@@ -22,6 +23,15 @@ BASES = [
     *("Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"),
     "Exempt purpose (s.17(1))",  # a legal claim, a court, an offence, a foreign contract, a merger, a loan default
 ]
+
+ASK = "The Act does not name this basis. Ask a lawyer which one fits."
+
+
+def basis_explained(row: dict) -> str:
+    """The person's own words about the legal basis, or "". They count only while no basis of the Act is chosen."""
+    text = str(row.get("basis_note") or "").strip()
+    return "" if is_nothing(text) or not is_nothing(row.get("basis")) else text
+
 
 CHECKS = {
     "REG-001": {
@@ -49,8 +59,8 @@ CHECKS = {
         "issue": "Third-party services not declared",
         "ref": ["s.8(2)", "s.6(1)"],
         "remediation": "Add each analytics, advertising or processing service to 'Shared with' for the data "
-        "it receives, with a processor contract, or remove the service.",
-        "reason": "A processor may work for you only under a valid contract (s.8(2)), and a person can ask you for the "
+        "it receives, with a vendor contract, or remove the service.",
+        "reason": "A vendor (Data Processor) may work for you only under a valid contract (s.8(2)), and a person can ask you for the "
         "names of everyone who received their data (s.11(1)(b)). This record helps you answer.",
     },
 }
@@ -60,6 +70,42 @@ def options(custom=()):
     """Register categories, in a stable order, with labels. custom: the organisation's own types."""
     cats = datatypes.categories(custom)
     return [(k, v["label"], bool(v.get("sensitive"))) for k, v in cats.items() if k not in NOT_REGISTERED]
+
+
+def name_of(category: str, labels: dict) -> str:
+    """The name of an entry's data type on the page. An entry kept as text has only its name; a removed type is still named
+    in the history."""
+    if category.startswith(datatypes.TEXT):
+        return category[len(datatypes.TEXT) :]
+    gone = category.removeprefix(datatypes.CUSTOM).replace("_", " ").capitalize()
+    return labels.get(category) or (gone if category.startswith(datatypes.CUSTOM) else category)
+
+
+def plain(purpose) -> str:
+    """A purpose as it is compared: capital letters and spaces make no second use."""
+    return " ".join(str(purpose or "").lower().split())
+
+
+def same_use(rows, category: str, purpose, but: str = "") -> dict | None:
+    """The entry of this type with this purpose, or None. but: the ID of an entry that does not count."""
+    said = plain(purpose)
+    same = lambda r: r["category"] == category and r.get("id") != but and plain(r.get("purpose")) == said
+    return next((r for r in rows if same(r)), None) if said else None
+
+
+def names_of_uses(rows, labels: dict) -> list[str]:
+    """The name of each entry: "Phone number", and "Phone number (Advertising)" when the type is recorded more than once."""
+    n: dict[str, int] = {}
+    for r in rows:
+        n[r["category"]] = n.get(r["category"], 0) + 1
+    why = lambda r: f" ({str(r.get('purpose') or 'no purpose written').strip()[:60]})" if n[r["category"]] > 1 else ""
+    return [name_of(r["category"], labels) + why(r) for r in rows]
+
+
+def kept_as_text(rows, name: str = "") -> dict[str, str]:
+    """{name in small letters: category} of the entries whose type was removed; with name: only that one."""
+    out = {name_of(r["category"], {}).lower(): r["category"] for r in rows if r["category"].startswith(datatypes.TEXT)}
+    return {k: v for k, v in out.items() if not name or k == " ".join(name.lower().split())}
 
 
 def observed(report):
@@ -176,7 +222,7 @@ def is_declared(service: str, rows, processors=()) -> bool:
 def compare(report, rows, processors=(), custom=()):
     """Data-register checks for one organisation scan, in the shape of points.control items.
 
-    processors: names from the policy profile; a service named there counts as declared (REG-003)."""
+    processors: names from the DPDP questionnaire; a service named there counts as declared (REG-003)."""
     meta = report.get("meta") or {}
     if meta.get("scan_type") == "public" or rows is None:
         return []
@@ -191,10 +237,12 @@ def compare(report, rows, processors=(), custom=()):
         }
     )
     cats, services = observed(report)
+    looked = ((report.get("inventory") or {}).get("database") or {}).get("looked") or {}
+    left = (((report.get("inventory") or {}).get("database") or {}).get("chosen") or {}).get("left") or []
     declared = {r["category"] for r in rows}
     out = []
 
-    def item(rid, outcome, evidence):
+    def item(rid, outcome, evidence, own=0):
         c = CHECKS[rid]
         it = points.control(
             rid,
@@ -209,6 +257,8 @@ def compare(report, rows, processors=(), custom=()):
             evidence=evidence,
         )
         it["key"], it["count"], it["decision"] = f"register:{rid}", 0, None
+        if own:
+            it["explained"] = own  # legal bases in the person's own words: they neither pass nor fail
         return it
 
     if cats:
@@ -230,15 +280,23 @@ def compare(report, rows, processors=(), custom=()):
                 for k in which
             ]
             out.append(item("REG-001", "Needs Review", said))
+        elif why := access.not_whole(looked.get("part"), looked.get("refused")):
+            out.append(item("REG-001", "Not Tested", [f"{why}, so more types of data may be there"]))
         else:
-            out.append(
-                item("REG-001", "Passed", [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats])
-            )
+            said = [f"{labels.get(k, k)} declared · found at {cats[k][0]}" for k in cats]
+            out.append(item("REG-001", "Passed", said + ([only_these] if (only_these := chosen.words(left)) else [])))
     if rows:
-        label = lambda r: labels.get(r["category"], r["category"])
+        named = {id(r): name for r, name in zip(rows, names_of_uses(rows, labels), strict=True)}
+        label = lambda r: named[id(r)]
         fields = (("purpose", "purpose"), ("legal basis", "basis"), ("retention", "retention"))
-        gaps = {r["id"] if "id" in r else i: [n for n, k in fields if is_nothing(r.get(k))] for i, r in enumerate(rows)}
+        empty = lambda r, k: is_nothing(r.get(k)) and not (k == "basis" and basis_explained(r))
+        gaps = {r["id"] if "id" in r else i: [n for n, k in fields if empty(r, k)] for i, r in enumerate(rows)}
         incomplete = [(r, g) for r, g in zip(rows, gaps.values(), strict=True) if g]
+        own = [
+            f"{ownwords.SAID}: {label(r)}, legal basis: \u201c{text}\u201d. {ASK}"
+            for r in rows
+            if (text := basis_explained(r))
+        ]
         open_ = []
         for r in rows:
             days = period_days(r.get("retention"))
@@ -246,16 +304,15 @@ def compare(report, rows, processors=(), custom=()):
                 continue
             if not days:
                 open_.append(f"{label(r)}: '{r['retention']}' is not one number and one unit, so nobody can check it")
-            elif days < 365:
+            elif under_a_year(r["retention"]):
                 open_.append(
                     f"{label(r)}: kept {r['retention']}, but Rule 8(3) asks for at least one year. Is this right?"
                 )
         if incomplete:
-            out.append(
-                item("REG-002", "Failed", [f"{label(r)}: missing {', '.join(g)}" for r, g in incomplete] + open_)
-            )
-        elif open_:
-            out.append(item("REG-002", "Needs Review", open_))
+            gone = [f"{label(r)}: missing {', '.join(g)}" for r, g in incomplete]
+            out.append(item("REG-002", "Failed", gone + open_ + own, len(own)))
+        elif open_ or own:
+            out.append(item("REG-002", "Needs Review", open_ + own, len(own)))
         else:
             said = [f"{label(r)}: {r['purpose']} · {r['basis']} · kept {r['retention']}" for r in rows[:8]]
             out.append(item("REG-002", "Passed", said))
@@ -277,6 +334,7 @@ COLUMNS = {
     "category": ("category", "type of personal data", "data category", "personal data", "data"),
     "purpose": ("purpose", "purposes", "why"),
     "basis": ("legal basis", "basis", "lawful basis"),
+    "basis_note": ("legal basis: note", "legal basis note", "basis note"),
     "retention": ("retention", "retention period", "how long", "kept for"),
     "shared_with": ("shared with", "recipients", "processors", "third parties"),
     "collected_at": ("where collected", "collected at", "source", "collection point"),
@@ -309,6 +367,59 @@ SYNONYMS = {
 }
 
 
+_ALSO = {  # usual other names in plain words, for the search in the list and for "Do you mean ...?"
+    "ISSUED_ID": "employee number, employee id, staff number, staff id, payroll number, enrolment number, enrollment id, "
+    "admission number, roll number, student id, student number, member id, membership number, customer id, customer number, "
+    "client number, patient id, user id, registration number",
+    "PHONE": "telephone, cell number, contact number, whatsapp number",
+    "ADDRESS": "home address, postal address, pin code, postcode",
+    "DOB": "birthday, birth date, age",
+    "NAME": "first name, last name, surname, customer name",
+    "CHILD": "parent, guardian, student age, minor",
+    "HEALTH": "medical record, blood group, prescription, disability",
+    "BIOMETRIC": "fingerprint, face scan, iris",
+    "GOV_ID": "job card, ration card, government id",
+    "DEVICE_ID": "cookie, advertising id, browser fingerprint",
+    "LOCATION": "gps, live location",
+    "INCOME": "salary, wages, pay slip",
+    "BANK": "account number, ifsc, bank details",
+    "CARD": "credit card, debit card",
+    "DRIVING_LICENSE": "driver licence, driving license",
+}
+_ENDS = {"no", "nr", "num", "number", "id", "code"}  # "employee code", "employee no" and "employee number" are one name
+
+
+def other_names(custom=()) -> dict[str, list[str]]:
+    """{type: its other names in plain words}: the words in brackets, the usual other names and the names that scans know."""
+    pack = rulepack.load()
+    out: dict[str, list[str]] = {}
+    for key, label, _ in options(custom):
+        own = next((t.get("words") or [] for t in custom or () if t["key"] == key), [])
+        inside = re.findall(r"\(([^)]*)\)", label)
+        names = [x for part in [*inside, _ALSO.get(key, "")] for x in part.split(",")]
+        names += [w for w, k in SYNONYMS.items() if k == key]
+        names += (pack["pii"]["categories"].get(key) or {}).get("terms") or []
+        names += [*(pack["columns"]["terms"].get(key) or []), *own]
+        out[key] = list(dict.fromkeys(" ".join(n.lower().replace("_", " ").split()) for n in names if n.strip()))
+    return out
+
+
+def near(name: str, custom=()) -> tuple[str, str] | None:
+    """(type, label) that a new name probably means, or None. Only a question for the person, never decided here."""
+
+    def bare(text):
+        words = re.findall(r"\w+", str(text or "").lower())
+        return " ".join(words[:-1] if len(words) > 1 and words[-1] in _ENDS else words)
+
+    said, labels = bare(name), {k: v for k, v, _ in options(custom)}
+    if not said:
+        return None
+    for key, names in other_names(custom).items():
+        if said in {bare(n) for n in [re.sub(r"\(.*?\)", "", labels[key]), labels[key], *names]}:
+            return key, labels[key]
+    return None
+
+
 MAX_ROWS = 1000  # of one imported file; a longer file is refused as a whole, never cut
 _BASIS_WORDS = {  # what a record may call each basis of the Act; anything else is asked about, never converted
     BASES[0]: ("consent", "explicit consent", "consent of the data principal", "s.6", "section 6", "s6"),
@@ -329,11 +440,13 @@ def _basis(text):
     return ""
 
 
-def parse_rows(table: list[list[str]], custom=()):
+def parse_rows(table: list[list[str]], custom=(), have=(), unknown: list | None = None):
     """A record of processing as rows of cells (CSV or the first sheet of an .xlsx). Returns (rows, problems).
 
     A row holds only what the file says: an empty cell and a missing column are left out, so they change nothing. Unknown
-    types, bases that the Act does not have and a second row for the same type are reported, never guessed."""
+    types, bases that the Act does not have and a second row for the same type and purpose are reported, never guessed.
+    have: the entries of the register; one that was kept as text is known by its name. unknown: a list that receives the
+    rows of types that are not in the list, {"name", ...fields}, so that the page can ask; without it they are problems."""
     if not table:
         return [], ["The file is empty"]
     if len(table) - 1 > MAX_ROWS:
@@ -351,59 +464,178 @@ def parse_rows(table: list[list[str]], custom=()):
         ]
     labels = {label.lower(): k for k, label, _ in options(custom)}
     keys = {k for k, _, _ in options(custom)}
-    rows: dict[str, dict] = {}
+    texts = kept_as_text(have)
+    rows: dict[tuple[str, str], dict] = {}
     problems = []
     for n, row in enumerate(table[1:], start=2):
         cell = lambda f: str(row[idx[f]] or "").strip() if f in idx and idx[f] < len(row) else ""
         raw = cell("category")
         if not raw:
             if any(str(c or "").strip() for c in row):
-                problems.append(f"Row {n}: no type of personal data is given")
+                problems.append(f"Row {n}: no data type is given")
+            continue
+        kind = ownwords.personal(raw)
+        if kind:  # somebody chose a file with data of people instead of a list of types
+            problems.append(f"Row {n}: this looks like a real {kind}. A register holds types of data, never the data")
             continue
         cat = raw.upper() if raw.upper() in keys else labels.get(raw.lower()) or SYNONYMS.get(raw.lower())
+        cat, name = cat or texts.get(" ".join(raw.lower().split())), ""
         if not cat:
-            problems.append(f"Row {n}: '{raw[:40]}' is not a known type of personal data")
-            continue
-        if cat in rows:
-            problems.append(f"Row {n}: '{raw[:40]}' is in the file twice. Only the first row was read")
-            continue
-        rec = {"category": cat}
+            added, faults_ = datatypes.own_type_faults({"name": raw, "search": "no"}, custom)
+            if unknown is None or faults_:
+                why = f". {faults_[0][1]}" if unknown is not None else ""
+                problems.append(f"Row {n}: '{raw[:40]}' is not a known data type{why}")
+                continue
+            cat, name = str(added["key"]), str(added["name"])
+        rec = {"category": cat, **({"name": name} if name else {})}
         for field, size in FIELD_SIZE.items():
             text = cell(field)
+            if wrong := ownwords.text_fault(text, size if field != "basis" else 300, strict=False):
+                problems.append(f"Row {n}, {FIELD_WORDS[field]}: {wrong} This cell was not read")
+                continue
             if field == "basis" and text:
                 if not _basis(text):
-                    problems.append(
-                        f"Row {n}: '{text[:40]}' is not a legal basis of the DPDP Act. Choose one: {', '.join(BASES)}"
+                    own = (
+                        "" if ownwords.fault(text) else " It is kept as your explanation, where no basis is chosen yet."
                     )
+                    problems.append(
+                        f"Row {n}: '{text[:40]}' is not a legal basis of the DPDP Act. Choose one: {', '.join(BASES)}.{own}"
+                    )
+                    if own:
+                        rec["basis_note"] = text
                 text = _basis(text)
+            if field == "basis_note" and text:
+                if rec.get("basis"):
+                    problems.append(f"Row {n}: a legal basis is given, so the note about it was not read")
+                    continue
+                if wrong := ownwords.fault(text):
+                    problems.append(f"Row {n}, {FIELD_WORDS[field]}: {wrong} This cell was not read")
+                    continue
+                if not cell("basis"):
+                    rec["basis"] = ""  # "Other, please explain": the file says that none of the five fits
             if text:
-                rec[field] = text[:size]
-        rows[cat] = rec
-    return list(rows.values()), problems
+                rec[field] = text
+        use = (cat, plain(rec.get("purpose")))
+        if use in rows:
+            problems.append(
+                f"Row {n}: '{raw[:40]}' with this purpose is in the file twice. Only the first row was read"
+            )
+            continue
+        rows[use] = rec
+    if unknown is not None:
+        unknown += [r for r in rows.values() if "name" in r]
+    return [r for r in rows.values() if "name" not in r], problems
 
 
-FIELD_SIZE = {"purpose": 300, "basis": 60, "retention": 120, "shared_with": 300, "collected_at": 300}
+FIELD_SIZE = {"purpose": 300, "basis": 60, "basis_note": 300, "retention": 120, "shared_with": 300, "collected_at": 300}
+FIELD_WORDS = {
+    "purpose": "purpose",
+    "basis": "legal basis",
+    "basis_note": "legal basis: note",
+    "retention": "how long",
+    "shared_with": "shared with",
+    "collected_at": "where collected",
+}
+
+
+def faults(rec: dict) -> dict[str, tuple[str, str]]:
+    """{field: (its name, what to correct)} before an entry is saved. rec["basis"] may be "other", as the form sends it."""
+    out = {}
+    for field, size in FIELD_SIZE.items():
+        text = str(rec.get(field) or "").strip()
+        if field == "basis":
+            wrong = "" if text in ("", ownwords.OTHER, *BASES) else "Choose a legal basis from the list."
+        elif field == "basis_note":
+            wrong = ownwords.fault(text) if rec.get("basis") == ownwords.OTHER else ""
+        else:
+            wrong = ownwords.text_fault(text, size, strict=False)
+        if wrong:
+            out[field] = (FIELD_WORDS["basis" if field == "basis_note" else field], wrong)  # one choice on the page
+    return out
 
 
 def import_plan(found: list[dict], rows: list[dict], custom=()) -> list[dict]:
-    """What an import would do, one entry per type: {"category", "label", "state": new | changed | unchanged, "changes":
-    [(field, now, then)], "given": {...}}. Nothing is saved here."""
-    labels, have = {k: v for k, v, _ in options(custom)}, {r["category"]: r for r in rows}
+    """What an import would do, one item for each row of the file: {"category", "label", "state": new | changed |
+    unchanged, "changes": [(field, now, then)], "given", "id": the entry it changes, "ask"}. Nothing is saved here.
+
+    An entry is known by its type and its purpose. ask: the entries that the row may change, when only a person can say
+    whether it is a change or another use; "file" then holds the row as it was read, for another use."""
+    labels = {k: v for k, v, _ in options(custom)}
+    out: list[dict] = []
+    for category in dict.fromkeys(r["category"] for r in found):
+        file, have = ([r for r in xs if r["category"] == category] for xs in (found, rows))
+        known = [same_use(have, category, r.get("purpose")) for r in file]
+        free = [r for r in have if not any(r is k for k in known)]
+        for rec, entry in zip(file, known, strict=True):
+            given, ask = {k: v for k, v in rec.items() if k in FIELD_SIZE}, []
+            if entry is None and have:
+                purpose = plain(rec.get("purpose"))
+                if (
+                    not purpose
+                    and len(have) == 1
+                    or (len(free) == 1 == known.count(None) and not plain(free[0].get("purpose")))
+                ):
+                    entry = (
+                        have[0] if not purpose else free[0]
+                    )  # nothing to decide: there is one, or it has no purpose yet
+                elif free or not purpose:
+                    ask = free or have
+            old = entry or (ask[0] if len(ask) == 1 else {})
+            fits = _fit(given, old)
+            changes = [(k, old.get(k) or "", v) for k, v in fits.items() if (old.get(k) or "") != v]
+            state = "new" if not old and not ask else "changed" if changes or ask else "unchanged"
+            item = {"category": category, "label": name_of(category, labels), "state": state, "changes": changes}
+            item |= {"given": fits, "id": old.get("id") or "", "another": bool(have) and not entry and not ask}
+            if ask:
+                item |= {"ask": [{"id": r["id"], "purpose": r.get("purpose") or ""} for r in ask], "file": given}
+                item["other"] = bool(plain(rec.get("purpose")))  # another use needs its own purpose
+            out.append(item)
+    return out
+
+
+def _fit(given: dict, old: dict) -> dict:
+    """The fields of a row as they would change this entry."""
+    given = dict(given)
+    if "basis" not in given and old.get("basis"):
+        given.pop("basis_note", None)  # an unknown word in the file never replaces a basis that was chosen
+    if given.get("basis") and old.get("basis_note"):
+        given["basis_note"] = ""  # a fixed basis takes the explanation away
+    return given
+
+
+def import_answer(item: dict, answer: str, rows: list[dict]) -> tuple[str, dict, str] | None:
+    """(type, fields, ID of the entry it changes or "") for one row of the plan and what the person said about it: the ID
+    of an entry, "another" or "leave". None: the row is left out. ValueError when the answer does not fit the row."""
+    category, given = str(item["category"]), {k: str(v) for k, v in item["given"].items() if k in FIELD_SIZE}
+    if not item.get("ask"):
+        return category, given, str(item.get("id") or "")
+    if answer == "leave":
+        return None
+    row = {k: str(v) for k, v in item["file"].items() if k in FIELD_SIZE}
+    if answer == "another":
+        if not plain(row.get("purpose")):
+            return None
+        return category, row, ""
+    answer = answer or str(item.get("id") or "")
+    entry = next((r for r in rows if r["id"] == answer and r["category"] == category), None)
+    if not entry:
+        raise ValueError("an entry that is not in the register")
+    return category, _fit(row, entry), answer
+
+
+def import_questions(unknown: list[dict], found: list[dict], rows: list[dict], custom=()) -> list[dict]:
+    """The questions of an import, one for each type that is not in the list: {"name", "given", "near", "free"}. near: the
+    type of the list that the name probably means; free: it has no entry yet, so the row can become its entry."""
+    taken = {r["category"] for r in [*found, *rows]}
+    named: dict[str, set] = {}
     out = []
-    for rec in found:
-        old = have.get(rec["category"]) or {}
-        given = {k: v for k, v in rec.items() if k in FIELD_SIZE}
-        changes = [(k, old.get(k) or "", v) for k, v in given.items() if (old.get(k) or "") != v]
-        state = "new" if not old else "changed" if changes else "unchanged"
-        out.append(
-            {
-                "category": rec["category"],
-                "label": labels.get(rec["category"], rec["category"]),
-                "state": state,
-                "changes": changes,
-                "given": given,
-            }
-        )
+    for r in unknown:
+        near_, given = near(r["name"], custom), {k: v for k, v in r.items() if k in FIELD_SIZE}
+        free = near_ is not None and (near_[0] not in taken or near_[0] in named.get(r["name"].lower(), ()))
+        if near_ and free:
+            named.setdefault(r["name"].lower(), set()).add(near_[0])  # two rows of one name are two uses
+        taken |= {near_[0]} if near_ else set()
+        out.append({"name": r["name"], "given": given, "near": near_, "free": free})
     return out
 
 

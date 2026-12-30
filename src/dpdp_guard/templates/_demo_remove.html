@@ -1,0 +1,65 @@
+{# "Remove demo data": a button beside "Load demo data" and one dialog, the same on every page (demo_data.py). The link
+   works without JavaScript too: the page then opens with the dialog in it. DR: {part, here, all, back}, or None when there
+   is nothing to remove. show: "button", "dialog" or "message". #}
+{% macro n(k, one, many) %}{{ k }} {{ one if k == 1 else many }}{% endmacro %}
+{% macro both(parts) %}{{ parts[:-1]|join(', ') }}{{ ' and ' if parts|length > 1 }}{{ parts[-1] if parts }}{% endmacro %}
+{% macro list(items) %}{% for x in items %}{{ x }}{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
+{% macro body(p, which) %}
+<div class="rm-plan" data-what="{{ which }}">
+{% if p.running %}<div class="callout warn" role="alert"><div>A scan of the demo database is running. Stop it first.</div></div>{% endif %}
+<h3>Will be removed</h3>
+<p>{% if p.gone %}{{ both(p.gone) }}.{% else %}Nothing.{% endif %}</p>
+{% if p.gone %}<details class="xs"><summary>Show the names</summary><p>{% if p.register %}<b>Register:</b> {{ list(p.register) }}. {% endif %}{% if p.policy %}<b>Answers:</b> {{ list(p.policy) }}. {% endif %}{% if p.sources %}<b>Sources:</b> {{ list(p.sources|map(attribute='name')) }}.{% endif %}</p></details>{% endif %}
+{% if p.back %}<h3>Will be restored</h3>
+<p>{{ both(p.back) }}, which the demo had replaced.</p>
+<details class="xs"><summary>Show the names</summary><p>{{ list(p.back_register + p.back_policy) }}.</p></details>{% endif %}
+<h3>Will stay</h3>
+<p>Everything you entered yourself, the audit log and the history.</p>
+{% if p.own_newer %}<p>{{ n(p.own_newer, 'earlier entry is', 'earlier entries are') }} not put back, because you wrote a new one for the same type.</p>{% endif %}
+{% if p.host_kept %}<p>The allowed address 127.0.0.1, because a source of yours uses it.</p>{% endif %}
+{% if p.changed %}<div class="rm-ask"><b>{{ n(p.changed|length, 'demo entry', 'demo entries') }} that you changed:</b> {{ list(p.changed|map(attribute='name')) }}.
+<label><input type="checkbox" name="changed_{{ which }}" value="{{ p.changed|map(attribute='key')|join(' ') }}"> Remove {{ 'it' if p.changed|length == 1 else 'them' }} too</label></div>{% endif %}
+{% if p.looks %}<div class="rm-ask"><b>This looks like demo data:</b> {{ n(p.looks|length, 'entry', 'entries') }} from an earlier version. {{ list(p.looks|map(attribute='name')) }}.
+{% set hist = p.looks|selectattr('earlier', 'equalto', 'history')|map(attribute='name')|list %}{% if hist %}<br>Your earlier {{ 'entry is' if hist|length == 1 else 'entries are' }} in the history: {{ list(hist) }}.{% endif %}
+<label><input type="checkbox" name="looks_{{ which }}" value="{{ p.looks|map(attribute='key')|join(' ') }}"> Remove {{ 'it' if p.looks|length == 1 else 'them' }} too</label></div>{% endif %}
+{% if p.also %}<details class="xs"><summary>Also from the demo organisation, and always kept</summary><p>{% for x in p.also %}{{ x }}{{ '<br>'|safe if not loop.last }}{% endfor %}</p></details>{% endif %}
+</div>
+{% endmacro %}
+{% if show == 'button' and DR %}<a class="btn btn-sm" id="demo-rm-open" href="{{ DR.back }}?remove=1" aria-haspopup="dialog">Remove demo data</a>{% endif %}
+{% if show == 'dialog' and DR %}
+<dialog class="rm-dlg" id="demo-rm" aria-labelledby="demo-rm-h"{% if request.query_params.get('remove') %} open{% endif %}>
+<form method="post" action="/demo/remove"><input type="hidden" name="back" value="{{ DR.back }}">
+<h2 id="demo-rm-h">Remove demo data</h2>
+{% if DR.all and DR.here %}<fieldset class="rm-what"><legend class="sr">Which demo data?</legend>
+<label><input type="radio" name="what" value="all" checked> All demo data</label>
+<label><input type="radio" name="what" value="{{ DR.part }}"> Demo data on this page</label></fieldset>
+{% else %}<input type="hidden" name="what" value="{{ 'all' if DR.all else DR.part }}"><p class="muted small">{{ 'All demo data' if DR.all else 'Demo data on this page' }}</p>{% endif %}
+{% if DR.all %}{{ body(DR.all, 'all') }}{% endif %}{% if DR.here %}{{ body(DR.here, 'here') }}{% endif %}
+<div class="rm-end"><a class="btn" href="{{ DR.back }}" data-close>Cancel</a><button class="btn rm-go">Remove demo data</button></div>
+</form></dialog>
+<style>
+dialog.rm-dlg{width:min(560px,94vw);max-height:92vh;overflow:auto}
+dialog.rm-dlg[open]:not(:modal){position:absolute;top:80px;z-index:60;margin:0 auto;left:0;right:0}
+.rm-dlg h2{margin:0 0 12px}.rm-dlg h3{font-size:14px;margin:16px 0 2px}.rm-dlg p{margin:0 0 4px}.rm-dlg details{margin:2px 0 0}.rm-dlg summary{cursor:pointer;color:var(--brand-600)}
+.rm-what{border:0;padding:0;margin:0 0 4px;display:flex;flex-wrap:wrap;gap:8px}.rm-what label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer}
+.rm-what label:has(input:checked){border-color:var(--brand);background:var(--brand-50)}
+.rm-dlg:has(.rm-what input[value=all]:checked) [data-what=here],.rm-dlg:has(.rm-what input:not([value=all]):checked) [data-what=all]{display:none}
+.rm-ask{border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:10px;padding:10px 12px;margin-top:10px;overflow-wrap:anywhere}.rm-ask label{display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600;cursor:pointer}
+.rm-end{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:20px}.rm-go{background:var(--fail);border-color:var(--fail);color:#fff}.rm-go:hover{filter:brightness(.93);color:#fff}
+</style>
+<script>
+(() => {
+  const d = document.getElementById('demo-rm'); if (!d || !d.showModal) return;
+  const open = e => { if (e) e.preventDefault(); if (d.open) d.removeAttribute('open'); d.showModal(); };
+  document.addEventListener('click', e => { if (d.isConnected && e.target.closest('#demo-rm-open')) open(e); });  // else the link asks the server for a new dialog
+  d.querySelector('[data-close]').addEventListener('click', e => { e.preventDefault(); d.close(); });
+  if (d.open) open();
+})();
+</script>{% endif %}
+{% if show == 'message' and removed %}<div class="callout info" role="status" id="demo-removed" style="margin-bottom:14px"><div><b>{{ 'Demo data removed' if removed.gone else 'Nothing was removed' }}{{ ': ' if removed.gone else '.' }}</b>{% if removed.gone %}{{ both(removed.gone) }}.{% endif %}
+{% if removed.back %}<br><b>Restored:</b> {{ both(removed.back) }}.{% endif %}
+{% if removed.changed %}<br><b>Stayed:</b> {{ n(removed.changed|length, 'demo entry', 'demo entries') }} that you changed: {{ list(removed.changed|map(attribute='name')) }}.{% endif %}
+{% if removed.looks %}<br><b>Stayed:</b> {{ n(removed.looks|length, 'entry', 'entries') }} that {{ 'looks' if removed.looks|length == 1 else 'look' }} like demo data: {{ list(removed.looks|map(attribute='name')) }}.{% endif %}
+{% if removed.own_newer %}<br>{{ n(removed.own_newer, 'earlier entry was', 'earlier entries were') }} not put back, because you wrote a new one for the same type. You find {{ 'it' if removed.own_newer == 1 else 'them' }} in the history.{% endif %}
+{% if removed.host_kept %}<br>The address 127.0.0.1 stays allowed, because a source of yours uses it.{% endif %}
+{% if removed.files_left %}<br>These demo files could not be deleted: {{ list(removed.files_left) }}.{% endif %}</div></div>{% endif %}

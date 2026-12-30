@@ -15,7 +15,7 @@ short_description: DPDP Act readiness scanner for websites, code and databases
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue.svg)](pyproject.toml)
 
-DPDP Guard scans **websites, GitHub repositories, databases and files** and checks what it finds against India's
+DPDP Guard scans **websites, code repositories (GitHub, GitLab), databases and files** and checks what it finds against India's
 **Digital Personal Data Protection Act, 2023** and the **DPDP Rules, 2025**. A real browser tests the consent banner,
 the code is read structurally (never run), and databases are sampled read-only. Every result carries masked evidence,
 the Act section and Rules clause with the Gazette text, and a fix. A guided questionnaire covers the duties a scan
@@ -45,18 +45,20 @@ cannot see, and your data register is compared with what the scans find. Everyth
   can test ("2 of the 4 areas this scan tests"); the issues to fix by severity; board PDF, findings CSV, JSON, SARIF and
   a signed evidence pack; a CI release gate. No score is shown.
 - **Organisation source or external check:** tick **Owned by our organisation** in New scan (website, code or
-  database) to add the target to Data sources. Organisation sources are compared with your data register and policy
-  profile and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
-  check** on DPDP rules only, visible to whoever ran it.
-- **Policy profile:** a 13-step guided questionnaire for the compliance officer (notice, consent, rights, security,
+  database) to add the target to Data sources. Organisation sources are compared with your data register and DPDP
+  questionnaire and count in **DPDP readiness**, the organisation-wide view of all 10 areas. Anything else is an **External
+  check** on DPDP Act and Rules only, visible to whoever ran it.
+- **DPDP questionnaire:** 13 guided steps for the compliance officer (notice, consent, rights, security,
   protection by data type, breach, retention, children, vendors and transfers, Significant Data Fiduciary duties). Each
-  answer is linked to the duty it evidences; with the scans, all 58 duties in the rule pack are asked or checked.
+  answer is linked to the duty it evidences; with the scans, all 59 duties in the rule pack are asked or checked.
 - **Data register:** your record of processing (what, why, legal basis, how long, who receives it), with what the scans
   found but nobody declared listed as a to-do.
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
-  from **Load demo data** on the Data register or Policy profile, and can be scanned straight away.
-- **Accuracy you can check:** 1,938 benchmark cases, 100% precision, no false failures and no false passes.
+  from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
+- **Accuracy you can check:** 731 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
+  155 of 164 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
+  29 December 2026 with rule pack 1.17.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
 
 ## Quick start
 
@@ -82,7 +84,7 @@ scripts/demo.sh --reset
 ```
 
 Then open http://127.0.0.1:8000. The demo seeds a fictional organisation with sources and scan history. To fill the
-Data register and Policy profile, press **Load demo data** (top-right on either page) and pick the positive or negative
+Data register and DPDP questionnaire, press **Load demo data** (top-right on either page) and pick the positive or negative
 scenario. The walk-through is in [docs/user/demo-script.md](docs/user/demo-script.md). Command-line scans:
 
 ```bash
@@ -109,7 +111,11 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
+| `DPDP_VIEW` | empty | The simpler view Scan, Fix, Prove: empty = off, `choice` = each person chooses, `guided` = shown first |
+| `DPDP_DEMO_DATABASES` | on, off with a company sign-in | The two made-up databases on the Database tab. `0` hides them, `1` shows them always |
 | `DPDP_DB_ALLOWED_HOSTS` | unset | Database hosts the web app may reach (comma-separated) |
+| `DPDP_CODE_ALLOWED_HOSTS` | unset | Your own GitHub or GitLab servers (comma-separated). github.com and gitlab.com are always allowed |
+| `DPDP_GITHUB_CLIENT_ID`, `DPDP_GITHUB_APP_SLUG`, `DPDP_GITLAB_CLIENT_ID` | unset | Sign in with GitHub or GitLab, see the [guide](docs/user/hosting.md#sign-in-with-github-or-gitlab). Unset: access tokens only |
 | `DPDP_DB_MAX_TABLES` / `DPDP_DB_TIME_BUDGET` / `DPDP_DB_SAMPLE_ROWS` | `500` / `1800` s / `100` | Database scan limits (installation caps; modes cannot exceed them) |
 | `DPDP_FILE_FOLDERS` | unset | Folders that the web app may scan: full paths, separated by `:` (on Windows by `;`). Unset: files can only be uploaded |
 | `DPDP_MAX_UPLOAD_MB` | `100` | Largest upload of files for one scan, at most `400`. It stays in memory until the scan ends |
@@ -144,7 +150,7 @@ flowchart LR
   WS --> E[Rule engine<br/>rule pack: rules, obligations, citations]
   RS --> E
   DS --> E
-  P[(Data register<br/>policy questionnaire)] --> E
+  P[(Data register<br/>DPDP questionnaire)] --> E
   E --> S[10 areas, issues, release gate]
   S --> RD[DPDP readiness<br/>all organisation sources]
   S --> R[Reports: web, PDF, CSV, JSON, SARIF, evidence pack]

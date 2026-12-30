@@ -22,7 +22,7 @@ observed. Screenshots are kept outside the repository (owner's rule); this page 
 
 **Run on the owner's Windows 11 laptop, 20 Dec 2026**, in a real headed Chromium driven step by step, Python 3.13,
 PostgreSQL on port 55432, branch at `4073d41` and later. Screenshots:
-`C:\Users\Namrath HS\Desktop\DPDP\phase4-screenshots` (outside the repository). Passwords were typed into the app
+a folder outside the repository. Passwords were typed into the app
 only; the `academy_reader` password was given by the owner for this session and was never written to a file.
 
 | Step | What was done | Result |
@@ -33,7 +33,7 @@ only; the `academy_reader` password was given by the owner for this session and 
 | 4 | PostgreSQL started with `pg_ctl … -o "-p 55432"`; app started with the HANDOFF variables | **Pass** |
 | 5 | Overview, Products, Policy profile, a source's history | **Pass** |
 | 6 | Websites: before-fix and after-fix demo sources | **Pass**: 49 Provisional and 89 (capped at C by plain HTTP), as the demo script says. (The before-fix source now shows "Provisional 21–78": see §2.1) |
-| 7 | Website: a public site (python.org) | **Failed, fixed, Pass.** First run was "partly complete": 20 `.chm` download links counted as failed page loads. Fixed (download links are skipped; "Download is starting" is not a failure). Rescan complete: 47 pages |
+| 7 | Website: a public site of an open-source project | **Failed, fixed, Pass.** First run was "partly complete": 20 `.chm` download links counted as failed page loads. Fixed (download links are skipped; "Download is starting" is not a failure). Rescan complete: 47 pages |
 | 8 | Repository: demo "Learner portal API" | **Pass**: 100 Strong (the demo script said 99; 99 applies only without Gitleaks; script corrected) |
 | 9 | Repository: a public GitHub repository (miguelgrinberg/microblog) and a file:line link | **Failed, fixed, Pass.** On Windows the link opened `app%5Cmodels.py` (a backslash path) and Gitleaks paths kept the local folder. Fixed (forward slashes relative to the repository). The link now opens GitHub at `app/models.py#L141` |
 | 10 | Database: password on the saved PostgreSQL source, Test connection | **Pass**: "Connected · Read-only session verified" |
@@ -52,9 +52,9 @@ Every step now passes. The owner's decisions on the Viewer and on third-party co
 
 | Change | Checked by |
 |---|---|
-| Test and sample data never Confirmed or Failed; separate "Test and sample data" group, not scored; Gitleaks there = "example key" | `tests/integration/test_credibility.py`; razorpay-python and frappe/hrms rescans |
-| Library or SDK: consent, rights and deletion checks Not applicable with the reason | `tests/integration/test_credibility.py`; razorpay-python rescan ("Does not apply here") |
-| Fewer than half of the checks decided: "Provisional" and the range in the report, board PDF and home table | `tests/integration/test_credibility.py`; tarento.com, zerodha.com, razorpay.com, swiggy.com reports |
+| Test and sample data never Confirmed or Failed; separate "Test and sample data" group, not scored; Gitleaks there = "example key" | `tests/integration/test_credibility.py`; Library A and Service B rescans |
+| Library or SDK: consent, rights and deletion checks Not applicable with the reason | `tests/integration/test_credibility.py`; Library A rescan ("Does not apply here") |
+| Fewer than half of the checks decided: "Provisional" and the range in the report, board PDF and home table | `tests/integration/test_credibility.py`; Website A, Website B, Website C, Website E reports |
 | "Why it needs review" on every Needs review (56 rules) | `tests/integration/test_credibility.py`; every stored website, database and repository report re-rendered: none missing |
 | 12 benchmark cases from public-repository patterns (split `realworld`) | `python -m bench.accuracy`: 12 of 12; tuning and held-out unchanged; blind kept as measured |
 
@@ -65,7 +65,7 @@ Every step now passes. The owner's decisions on the Viewer and on third-party co
 | "Share with viewers" on each finished organisation report: Compliance manager and Admin only (`scan.share`), off by default, audited (`scan.shared` / `scan.unshared`). A public check is never shared | `tests/integration/test_sharing.py` (each role; off by default; stop sharing; public and unfinished scans refused) |
 | Viewers see only shared reports, read-only: no Rescan, Export, Share, review or resolution controls; every such request answers 403; unshared reports 404. Overview shows "Shared with you" and no setup steps; Products explains why readiness is not shown | `tests/integration/test_sharing.py`; browser, step 16 |
 | The demo seed shares the latest repository, database and (when Chromium is available) after-fix website reports: 2 or 3 | `tests/e2e/test_demo_seed.py` |
-| Register and policy checks run only on an organisation scan of one of the organisation's own saved sources. Any other repository or website scan is a "Public check": DPDP rules only, no register, policy or documents comparison, labelled in the report header | `tests/integration/test_sharing.py`, `tests/integration/test_policy_profile.py`; frappe/hrms rescan |
+| Register and policy checks run only on an organisation scan of one of the organisation's own saved sources. Any other repository or website scan is a "Public check": DPDP rules only, no register, policy or documents comparison, labelled in the report header | `tests/integration/test_sharing.py`, `tests/integration/test_policy_profile.py`; Service B rescan |
 | "Not compliant" always comes from at least one visible failed check: every Not met area renders a failed check card, and the verdict count equals the number of such areas | `tests/integration/test_sharing.py` (own and public websites, clean and failing, and the sample repository) |
 
 ### 2.3 Score and verdict agree; typed addresses of saved sources (owner rules, 20 Dec 2026)

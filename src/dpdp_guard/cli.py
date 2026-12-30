@@ -19,6 +19,50 @@ def _printable_stdout():
         pass
 
 
+def _demo_clear(yes: bool) -> int:
+    """`dpdp-guard demo clear`: what "All demo data" does on the pages, with the same questions."""
+    from . import demo_data
+
+    p = demo_data.plan()
+    names = lambda items: ", ".join(x["name"] for x in items)
+    ask = lambda text: not yes and input(f"{text} [y/N] ").strip().lower() in ("y", "yes")
+    if not p["any"]:
+        print("There is no demo data to remove.")
+    if p["gone"]:
+        print("Will be removed: " + ", ".join(p["gone"]) + ".")
+    if p["back"]:
+        print("Will be restored: " + ", ".join(p["back"]) + ".")
+    keys = {}
+    for group, words in (("changed", "Demo entries that you changed"), ("looks", "This looks like demo data")):
+        if p[group]:
+            print(f"{words}: {names(p[group])}.")
+            keys[group] = [x["key"] for x in p[group]] if ask("Remove them too?") else []
+    for line in p["also"]:
+        print(f"Will stay. {line}")
+    if not p["any"]:
+        return 0
+    if not (p["gone"] or any(keys.values())):
+        print("Nothing was removed.")
+        return 0
+    if not yes and not ask("Remove demo data?"):
+        print("Nothing was removed.")
+        return 1
+    try:
+        done = demo_data.remove("command line", **keys)
+    except demo_data.Refused as e:
+        print(e)
+        return 1
+    print("Demo data removed: " + (", ".join(done["gone"]) or "nothing") + ".")
+    for words, items in (("Stayed, because you changed it", done["changed"]), ("Stayed", done["looks"])):
+        if items:
+            print(f"{words}: {names(items)}.")
+    if done["host_kept"]:
+        print("The address 127.0.0.1 stays allowed, because a source of yours uses it.")
+    if done["files_left"]:
+        print("These demo files could not be deleted: " + ", ".join(done["files_left"]) + ".")
+    return 0
+
+
 def main():
     """Command-line entry point: `dpdp-guard scan ...`."""
     ap = argparse.ArgumentParser(prog="dpdp-guard")
@@ -79,7 +123,9 @@ def main():
         "seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history"
     )
     sd.add_argument(
-        "--reset", action="store_true", help="Delete this app's own database first (never a scanned database)"
+        "--reset",
+        action="store_true",
+        help="First delete everything in this app's own database, also your own data (never a scanned database)",
     )
     sd.add_argument(
         "--no-website", action="store_true", help="Skip the website history (needs Playwright and Chromium)"
@@ -87,13 +133,17 @@ def main():
     sd.add_argument(
         "--demo-data",
         action="store_true",
-        help="Fill the data register and policy profile with the demo values first (they start empty)",
+        help="Fill the data register and DPDP questionnaire with the demo values first (they start empty)",
     )
+    cl = dms.add_parser("clear", help="Remove the demo data again. What you entered yourself always stays")
+    cl.add_argument("--yes", action="store_true", help="Do not ask first. Demo entries that you changed stay")
     a = ap.parse_args()
     if a.cmd == "demo":
         from .demo import seed
 
         _printable_stdout()
+        if a.demo_cmd == "clear":
+            sys.exit(_demo_clear(a.yes))
 
         res = seed(reset=a.reset, website=not a.no_website, demo_data=a.demo_data)
         sys.exit(0 if res else 1)

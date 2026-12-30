@@ -1,0 +1,11 @@
+name: PostgreSQL
+engines: [postgresql]
+account: |
+  CREATE ROLE dpdp_reader LOGIN PASSWORD 'change-me';
+  ALTER ROLE dpdp_reader SET default_transaction_read_only = on;
+  ALTER ROLE dpdp_reader SET statement_timeout = '10s';
+  GRANT CONNECT ON DATABASE app TO dpdp_reader;
+  GRANT USAGE ON SCHEMA public TO dpdp_reader;
+  GRANT SELECT ON ALL TABLES IN SCHEMA public TO dpdp_reader;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT ON TABLES TO dpdp_reader;

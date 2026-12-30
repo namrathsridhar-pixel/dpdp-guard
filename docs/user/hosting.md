@@ -9,7 +9,8 @@ a set-up for real customer data: for that, install it inside your own network an
 - **Real personal data must never go in.** Give testers [made-up-customers.csv](examples/made-up-customers.csv). Every person in it is
   invented.
 - **Testers may scan only websites and repositories that belong to them**, or that they have permission to scan.
-- Never set `DPDP_DEMO_SITE` or `DPDP_ALLOW_PRIVATE` on a copy that is on the internet. They open files and addresses of the server.
+- Never set `DPDP_ALLOW_PRIVATE` on a copy that is on the internet: scans could then reach addresses inside the server's network.
+  `DPDP_DEMO_SITE` is not needed either. The two demo databases are there without it.
 - Ask your company first if the code or the name belongs to it.
 
 ## Way 1: Render (no server to look after)
@@ -49,11 +50,30 @@ read -rsp "Password: " DPDP_PASSWORD && export DPDP_PASSWORD
 Start it. It answers only on the server itself:
 
 ```bash
-docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.0.1:8000:8000 -v dpdp-data:/data -e DPDP_PASSWORD -e DPDP_VIEW=guided dpdp-guard
+docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.0.1:8000:8000 -v dpdp-data:/data -e DPDP_PASSWORD dpdp-guard
 ```
 
 Then ask your IT team to put it behind an address with **https**. Never give people a plain `http://` address: the password would travel
 readable.
+
+## Sign in with GitHub or GitLab
+
+Without this, people connect an account with an access token, and that is enough to start. For the button "Sign in with …" the owner
+registers DPDP Guard once at the service and sets the number it gets. This number is not secret. No client secret is needed: do not
+make one.
+
+| Setting | What it is |
+|---|---|
+| `DPDP_GITHUB_CLIENT_ID` | The Client ID of a GitHub App with "Contents: Read-only", with "Enable Device Flow" on and the webhook off |
+| `DPDP_GITHUB_APP_SLUG` | The name in the address of that app. It gives people the link to choose more repositories |
+| `DPDP_GITLAB_CLIENT_ID` | The Application ID of a GitLab application that is not "Confidential", with `read_api` and `read_repository` |
+| `DPDP_CODE_ALLOWED_HOSTS` | Names of your own GitHub or GitLab servers, separated by commas. An Admin or Engineer can also allow one on the page |
+
+For a server of your own, write `name=number`, for example `DPDP_GITLAB_CLIENT_ID=git.example.in=abc123`. Several are separated by
+commas. DPDP Guard must reach these addresses with https: `github.com` and `api.github.com`, `gitlab.com`, or your own server.
+
+Keep the file `secret-key` beside the database, or set `DPDP_SECRET_KEY`. Without it, saved passwords and accounts must be entered
+again.
 
 ## What to send to testers
 
@@ -62,10 +82,9 @@ readable.
 > Please use only made-up data. Everybody who tests can see what you enter.
 >
 > 1. Choose **Files** and upload the file made-up-customers.csv. Do you understand the result?
-> 2. Open **Fix**, choose **Scan something of ours** and enter a website that belongs to you. (Or start a scan and tick **Owned by our
->    organisation** under **More options**.) Is something wrong in the result?
-> 3. Open **Fix** again. Do you understand the first problem and what to do?
-> 4. Open **Prove** and answer five questions.
+> 2. Open the first problem. Do you understand what is wrong and what should be there instead?
+> 3. Scan a website that belongs to you. Is something wrong in the result?
+> 4. Open **DPDP questionnaire** and answer a few questions.
 >
 > Then tell me: What did you not understand? What was wrong? What was missing? Would you use it at work, and for what?
 

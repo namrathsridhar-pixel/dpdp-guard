@@ -7,6 +7,7 @@ only organisation scans the person may see; public checks ("just check it") are 
 
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter
 from datetime import date, datetime
@@ -86,6 +87,11 @@ def kind(s: dict) -> str:
     return "website" if site else ("repo" if repo else ("database" if db else "mixed"))
 
 
+def repository(url: str) -> str:
+    """owner/repo for the two public services; with the server for a company's own one."""
+    return re.sub(r"^https://((github|gitlab)\.com/)?", "", url).rstrip("/").removesuffix(".git").rstrip("/")
+
+
 def name(s: dict) -> str:
     """Short, readable target name: host (and path) for websites, owner/repo for code, the label for databases."""
     parts = []
@@ -94,7 +100,7 @@ def name(s: dict) -> str:
         path = (u.path or "").rstrip("/")
         parts.append((u.netloc or u.path).lower().removeprefix("www.") + (path if path and u.netloc else ""))
     if s.get("repo_url"):
-        parts.append(s["repo_url"].removeprefix("https://github.com/").removesuffix(".git").rstrip("/"))
+        parts.append(repository(s["repo_url"]))
     if s.get("db_label"):
         parts.append(file_source.said(s["db_label"]))
     return " + ".join(parts) or s.get("label") or "Scan"

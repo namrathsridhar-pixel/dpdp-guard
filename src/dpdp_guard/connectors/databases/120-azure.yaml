@@ -1,0 +1,7 @@
+# https://learn.microsoft.com/en-us/azure/postgresql/security/security-tls-how-to-connect
+# https://learn.microsoft.com/en-us/azure/azure-sql/database/connectivity-architecture
+name: Azure
+engines: [postgresql, mysql, mssql]
+cloud: true
+where: In the Azure portal open your database and copy "Server name" from "Overview". It ends with .azure.com or .windows.net.
+certificate: Azure uses public certificates, so checking works without a file.

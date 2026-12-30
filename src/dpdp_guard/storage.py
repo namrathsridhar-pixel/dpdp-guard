@@ -1,16 +1,40 @@
 """SQLite persistence: scans, suppressions (FR-11.5–11.7, FR-14.1)."""
 
+import hashlib
 import json
 import os
 import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
+from .datatypes import TEXT
+
 DB_PATH = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
-_lock = threading.Lock()  # every use of the shared connection
+
+
+class _Lock:
+    """One user of the shared connection at a time. Whoever asks again while holding it would wait for ever, so this
+    says so at once: inside together() only the functions that take the connection ("conn") may be used."""
+
+    def __init__(self):
+        self._lock, self._holder = threading.Lock(), 0
+
+    def __enter__(self):
+        if self._holder == threading.get_ident():
+            raise RuntimeError("storage: this thread holds the lock already. Use the functions that take conn")
+        self._lock.acquire()
+        self._holder = threading.get_ident()
+
+    def __exit__(self, *_):
+        self._holder = 0
+        self._lock.release()
+
+
+_lock = _Lock()  # every use of the shared connection
 _opening = threading.Lock()  # the first start
 
 SCHEMA = """
@@ -34,6 +58,11 @@ CREATE TABLE IF NOT EXISTS evidence(
 CREATE INDEX IF NOT EXISTS evidence_ob ON evidence(obligation_id);
 CREATE TABLE IF NOT EXISTS db_hosts(
   host TEXT PRIMARY KEY, note TEXT, added_by TEXT, added_at REAL);
+CREATE TABLE IF NOT EXISTS code_hosts(
+  host TEXT PRIMARY KEY, note TEXT, added_by TEXT, added_at REAL);
+CREATE TABLE IF NOT EXISTS connections(
+  id TEXT PRIMARY KEY, org_id TEXT, provider TEXT, server TEXT, account TEXT, way TEXT, secret TEXT, refresh_secret TEXT,
+  ends_at REAL, rights TEXT, created_by TEXT, created_at REAL, last_used_at REAL, state TEXT);
 CREATE TABLE IF NOT EXISTS schedules(
   id TEXT PRIMARY KEY, repo_url TEXT, site_url TEXT, label TEXT, every_days INTEGER, next_at REAL,
   last_scan_id TEXT, created_by TEXT, created_at REAL);
@@ -74,11 +103,14 @@ CREATE TABLE IF NOT EXISTS register_history(
   org_id TEXT, entry_id TEXT, category TEXT, was TEXT, became TEXT, changed_by TEXT, changed_at REAL);
 CREATE TABLE IF NOT EXISTS custom_types(
   id TEXT PRIMARY KEY, org_id TEXT, key TEXT, name TEXT, sensitive INTEGER, pattern TEXT, words TEXT, updated_by TEXT,
-  updated_at REAL);
+  updated_at REAL, search INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS policy_profile(
   org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL, PRIMARY KEY(org_id, section));
 CREATE TABLE IF NOT EXISTS policy_history(
   org_id TEXT, section TEXT, value TEXT, updated_by TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS demo_loads(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT, kind TEXT, item TEXT, loaded TEXT, before TEXT, at REAL, by TEXT,
+  removed_at REAL);
 CREATE TABLE IF NOT EXISTS products(
   id TEXT PRIMARY KEY, org_id TEXT, name TEXT, description TEXT, owner TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS column_answers(
@@ -89,6 +121,8 @@ CREATE TABLE IF NOT EXISTS place_work(
   org_id TEXT, target TEXT, grp TEXT, owner TEXT, due TEXT, actor TEXT, at REAL, PRIMARY KEY(org_id, target, grp));
 CREATE TABLE IF NOT EXISTS place_checks(
   org_id TEXT, scan_id TEXT, place TEXT, status TEXT, says TEXT, actor TEXT, at REAL, PRIMARY KEY(org_id, scan_id, place));
+CREATE TABLE IF NOT EXISTS missing_places(
+  org_id TEXT, scan_id TEXT, tbl TEXT, col TEXT, said TEXT, actor TEXT, at REAL, PRIMARY KEY(scan_id, tbl, col));
 CREATE TABLE IF NOT EXISTS finding_reviews(
   org_id TEXT, scan_id TEXT, instance_id TEXT, rule_id TEXT, decision TEXT, reason TEXT, actor TEXT, at REAL,
   PRIMARY KEY(org_id, scan_id, instance_id));
@@ -162,6 +196,12 @@ def _open():
     for col in ("source_id", "owner_uid"):
         if col not in hcols:
             c.execute(f"ALTER TABLE schedules ADD COLUMN {col} TEXT DEFAULT ''")
+    if "basis_note" not in {r[1] for r in c.execute("PRAGMA table_info(data_register)")}:
+        c.execute("ALTER TABLE data_register ADD COLUMN basis_note TEXT DEFAULT ''")  # own words about the legal basis
+    if "search" not in {r[1] for r in c.execute("PRAGMA table_info(custom_types)")}:
+        c.execute(
+            "ALTER TABLE custom_types ADD COLUMN search INTEGER DEFAULT 1"
+        )  # 0: recorded only, no scan looks for it
     # Every record belongs to an organisation (RBAC BR-06). One organisation per install until phase 5.
     for t in ("scans", "evidence", "profile", "schedules", "cases", "audit", "suppressions", "db_hosts", "outbox"):
         if "org_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({t})")}:
@@ -189,6 +229,20 @@ def _exec(sql, args=()):
         cur = db().execute(sql, args)
         db().commit()
         return cur
+
+
+@contextmanager
+def together():
+    """Several saves as one: all of them are kept, or none. Yields the connection for the functions below that take it as
+    their first argument (conn). They never take the lock and never commit, because this holds the lock once for all."""
+    with _lock:
+        conn = db()
+        try:
+            yield conn
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
 
 
 def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
@@ -256,8 +310,8 @@ def list_scans(limit=25, offset=0):
             db()
             .execute(
                 "SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
-                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers "
-                "FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers, "
+                "config_version FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             )
             .fetchall()
@@ -462,6 +516,12 @@ def audit(actor, action, target, detail=""):
         "INSERT INTO audit VALUES(?,?,?,?,?,'default')",
         (time.time(), actor or "anonymous", action, target, detail[:500]),
     )
+
+
+def audit_put(conn, actor, action, target, detail=""):
+    """audit() inside together()."""
+    row = (time.time(), actor or "anonymous", action, target, detail[:500])
+    conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,'default')", row)
 
 
 def audit_log(limit=200):
@@ -719,6 +779,103 @@ def set_outbox(oid, **kw):
 
 
 # ---------------- Allowed database hosts (managed in the UI) ----------------
+# ---------------------------------------------------------------- accounts at GitHub and GitLab (connections.py)
+_SHOWN = "id, org_id, provider, server, account, way, ends_at, rights, created_by, created_at, last_used_at, state"
+
+
+def list_code_hosts():
+    """Servers with code that somebody allowed, besides github.com and gitlab.com."""
+    with _lock:
+        return [dict(r) for r in db().execute("SELECT * FROM code_hosts ORDER BY host").fetchall()]
+
+
+def add_code_host(host, note, actor):
+    _exec("INSERT OR REPLACE INTO code_hosts VALUES(?,?,?,?)", (host, note, actor, time.time()))
+    audit(actor, "code_host.allowed", host, note)
+
+
+def remove_code_host(host, actor):
+    _exec("DELETE FROM code_hosts WHERE host=?", (host,))
+    audit(actor, "code_host.removed", host)
+
+
+def list_connections(org_id="default"):
+    """Without the secrets."""
+    with _lock:
+        rows = (
+            db().execute(f"SELECT {_SHOWN} FROM connections WHERE org_id=? ORDER BY created_at", (org_id,)).fetchall()
+        )
+    return [dict(r) for r in rows]
+
+
+def connection(cid, org_id="default"):
+    """Without the secrets, or None. Another organisation's connection is not found."""
+    with _lock:
+        r = db().execute(f"SELECT {_SHOWN} FROM connections WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
+    return dict(r) if r else None
+
+
+def connection_secrets(cid, org_id="default"):
+    """With the sealed secrets: only for connections.py."""
+    with _lock:
+        r = db().execute("SELECT * FROM connections WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
+    return dict(r) if r else None
+
+
+def connection_save(org_id, provider, server, account, way, sealed, sealed_refresh, ends_at, rights, actor):
+    """A new connection, or new secrets for the same account at the same server: its sources work again then."""
+    now = time.time()
+    with together() as conn:
+        old = conn.execute(
+            "SELECT id FROM connections WHERE org_id=? AND provider=? AND server=? AND account=?",
+            (org_id, provider, server, account),
+        ).fetchone()
+        cid = old["id"] if old else uuid.uuid4().hex[:12]
+        if old:
+            conn.execute(
+                "UPDATE connections SET way=?, secret=?, refresh_secret=?, ends_at=?, rights=?, created_by=?, "
+                "created_at=?, state='ok' WHERE id=?",
+                (way, sealed, sealed_refresh, ends_at, rights, actor, now, cid),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL,'ok')",
+                (cid, org_id, provider, server, account, way, sealed, sealed_refresh, ends_at, rights, actor, now),
+            )
+        audit_put(conn, actor, "connection.renewed" if old else "connection.made", f"{account} at {server}", way)
+    return cid
+
+
+def connection_renewed(cid, sealed, sealed_refresh, ends_at):
+    _exec(
+        "UPDATE connections SET secret=?, refresh_secret=?, ends_at=?, state='ok', last_used_at=? WHERE id=?",
+        (sealed, sealed_refresh, ends_at, time.time(), cid),
+    )
+
+
+def connection_state(cid, state):
+    _exec("UPDATE connections SET state=? WHERE id=? AND state!='off'", (state, cid))
+
+
+def connection_used(cid):
+    _exec("UPDATE connections SET last_used_at=? WHERE id=?", (time.time(), cid))
+
+
+def connection_drop(cid, org_id, keep, actor):
+    """Delete both secrets. keep: sources still point to it, so the line stays, without secrets."""
+    with together() as conn:
+        r = conn.execute("SELECT account, server FROM connections WHERE id=? AND org_id=?", (cid, org_id)).fetchone()
+        if not r:
+            return
+        if keep:
+            conn.execute(
+                "UPDATE connections SET secret='', refresh_secret='', ends_at=NULL, state='off' WHERE id=?", (cid,)
+            )
+        else:
+            conn.execute("DELETE FROM connections WHERE id=?", (cid,))
+        audit_put(conn, actor, "connection.removed", f"{r['account']} at {r['server']}")
+
+
 def list_db_hosts():
     """Database hosts an Admin has allowed."""
     with _lock:
@@ -729,6 +886,15 @@ def add_db_host(host, note, actor):
     """Allow a database host."""
     _exec("INSERT OR REPLACE INTO db_hosts VALUES(?,?,?,?,'default')", (host, note, actor, time.time()))
     audit(actor, "dbhost.allow", host, note or "")
+
+
+def db_host_put(conn, host, note, actor) -> bool:
+    """Allow a database host inside together(), unless it is allowed already: an entry that exists is never changed."""
+    if conn.execute("SELECT 1 FROM db_hosts WHERE host=?", (host,)).fetchone():
+        return False
+    conn.execute("INSERT INTO db_hosts VALUES(?,?,?,?,'default')", (host, note, actor, time.time()))
+    audit_put(conn, actor, "dbhost.allow", host, note or "")
+    return True
 
 
 def remove_db_host(host, actor):
@@ -991,46 +1157,79 @@ def source_secret(sid):
 
 def save_source(sid, kind, name, target, settings, actor, sealed_secret=None, org_id="default"):
     """Create (sid=None) or update a source; every change of settings or secret is a new version."""
+    with together() as conn:
+        return source_put(conn, sid, kind, name, target, settings, actor, sealed_secret, org_id)
+
+
+def source_put(conn, sid, kind, name, target, settings, actor, sealed_secret=None, org_id="default"):
+    """save_source() inside together()."""
     now = time.time()
-    with _lock:
-        if sid is None:
-            sid = uuid.uuid4().hex[:10]
-            db().execute(
-                "INSERT INTO sources(id, org_id, kind, name, target, settings, secret, enabled, version, "
-                "created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
-                (sid, org_id, kind, name, target, json.dumps(settings), sealed_secret or "", actor, now, now),
-            )
-            ver = 1
-        else:
-            cur = db().execute("SELECT * FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone()
-            if not cur:
-                raise AccessError("No such data source.")
-            ver = cur["version"] + 1
-            db().execute(
-                "UPDATE sources SET name=?, target=?, settings=?, secret=?, version=?, updated_at=? WHERE id=?",
-                (
-                    name,
-                    target,
-                    json.dumps(settings),
-                    cur["secret"] if sealed_secret is None else sealed_secret,
-                    ver,
-                    now,
-                    sid,
-                ),
-            )
-        db().execute(
-            "INSERT INTO source_versions VALUES(?,?,?,?,?,?)",
-            (sid, ver, json.dumps(settings), int(sealed_secret is not None), actor, now),
+    if sid is None:
+        sid, ver = uuid.uuid4().hex[:10], 1
+        conn.execute(
+            "INSERT INTO sources(id, org_id, kind, name, target, settings, secret, enabled, version, "
+            "created_by, created_at, updated_at) VALUES(?,?,?,?,?,?,?,1,1,?,?,?)",
+            (sid, org_id, kind, name, target, json.dumps(settings), sealed_secret or "", actor, now, now),
         )
-        db().commit()
-    audit(actor, "source.saved", name, f"version {ver}" + (", credential changed" if sealed_secret is not None else ""))
+    else:
+        cur = conn.execute("SELECT * FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone()
+        if not cur:
+            raise AccessError("No such data source.")
+        ver = cur["version"] + 1
+        secret = cur["secret"] if sealed_secret is None else sealed_secret
+        conn.execute(
+            "UPDATE sources SET name=?, target=?, settings=?, secret=?, version=?, updated_at=? WHERE id=?",
+            (name, target, json.dumps(settings), secret, ver, now, sid),
+        )
+    conn.execute(
+        "INSERT INTO source_versions VALUES(?,?,?,?,?,?)",
+        (sid, ver, json.dumps(settings), int(sealed_secret is not None), actor, now),
+    )
+    changed = ", credential changed" if sealed_secret is not None else ""
+    audit_put(conn, actor, "source.saved", name, f"version {ver}{changed}")
     return sid
 
 
 def set_source_enabled(sid, enabled, actor, org_id="default"):
     """Enable or disable a data source."""
-    _exec("UPDATE sources SET enabled=? WHERE id=? AND org_id=?", (int(enabled), sid, org_id))
-    audit(actor, "source.enabled" if enabled else "source.disabled", sid)
+    with together() as conn:
+        source_switch(conn, sid, enabled, actor, org_id)
+
+
+def source_switch(conn, sid, enabled, actor, org_id="default"):
+    """set_source_enabled() inside together()."""
+    conn.execute("UPDATE sources SET enabled=? WHERE id=? AND org_id=?", (int(enabled), sid, org_id))
+    audit_put(conn, actor, "source.enabled" if enabled else "source.disabled", sid)
+
+
+_OF_A_SCAN = (
+    "row_locators",
+    "scan_record",
+    "page_pictures",
+    "place_checks",
+    "missing_places",
+    "finding_reviews",
+    "resolutions",
+)
+
+
+def source_drop(conn, sid: str, org_id="default") -> int:
+    """Delete one source with its scans and all that hangs on them, inside together(). Returns how many scans it had. Only
+    for the demo's own sources (demo_data.py). The audit log stays."""
+    if not conn.execute("SELECT 1 FROM sources WHERE id=? AND org_id=?", (sid, org_id)).fetchone():
+        return 0
+    scans = [r[0] for r in conn.execute("SELECT id FROM scans WHERE source_id=?", (sid,)).fetchall()]
+    for scan in scans:
+        for table in _OF_A_SCAN:
+            conn.execute(f"DELETE FROM {table} WHERE scan_id=?", (scan,))
+        conn.execute("DELETE FROM scans WHERE id=?", (scan,))
+    conn.execute("DELETE FROM row_locators WHERE target=?", (sid,))
+    conn.execute("DELETE FROM place_work WHERE org_id=? AND target=?", (org_id, "source:" + sid))  # record.target
+    for table in ("column_answers", "schedules", "source_versions"):
+        conn.execute(f"DELETE FROM {table} WHERE source_id=?", (sid,))
+    conn.execute("DELETE FROM grants WHERE scope_type='source' AND scope_id=?", (sid,))
+    conn.execute("DELETE FROM sources WHERE id=? AND org_id=?", (sid, org_id))
+    return len(scans)
 
 
 def grant_on_source(user_id, role, source_id, actor, org_id="default"):
@@ -1234,42 +1433,132 @@ def reviews(scan_id, org="default"):
 
 
 # ---------------------------------------------------------------- data register (specs/08-criteria.md §4)
-REGISTER_FIELDS = ("category", "purpose", "basis", "retention", "shared_with", "collected_at")
+REGISTER_FIELDS = ("category", "purpose", "basis", "basis_note", "retention", "shared_with", "collected_at")
 
 
 def register_rows(org_id="default"):
     """Rows of the data register."""
-    rows = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category", (org_id,))
+    rows = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category, purpose COLLATE NOCASE, id", (org_id,))
     return [dict(r) for r in rows]
+
+
+def register_import(
+    given: list[tuple[str, dict, str]],
+    actor: str,
+    org_id="default",
+    seen: dict | None = None,
+    types: list | tuple = (),
+) -> int:
+    """Save what a file says about several entries, all or nothing: (type, {field: text}, ID) changes only the given
+    fields of that entry; without an ID it is a new entry, and a use of its own when the type has one already.
+
+    seen: {ID: entry_version() the person saw in the comparison, and type: "" for a type that had no entry}; Changed when
+    it differs now, and when the purpose was recorded meanwhile. types: data types that the person chose to add with this
+    file, saved first."""
+    with together() as conn:
+        for kind in types:
+            custom_type_put(conn, kind, actor, org_id)
+        rows = conn.execute("SELECT * FROM data_register WHERE org_id=?", (org_id,)).fetchall()
+        have = {r["id"]: dict(r) for r in rows}
+        held = {r["category"] for r in rows}
+        for category, _, rid in given:
+            gone = rid and (rid not in have or have[rid]["category"] != category)
+            other = rid in (seen or {}) and not gone and entry_version(have[rid]) != (seen or {})[rid]
+            if gone or other or (not rid and category in held and (seen or {}).get(category) == ""):
+                raise Changed(category)
+        for category, values, rid in given:
+            rec = {**have.get(rid, {}), **values, "category": category}
+            try:
+                _another_purpose(conn, rec, org_id, rid or None)
+            except SameUse:
+                raise Changed(category) from None
+            register_put(conn, rec, actor, org_id, rid or None)
+    return len(given)
 
 
 class NotYours(LookupError):
     """The entry does not exist in this organisation."""
 
 
-def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
+class SameUse(ValueError):
+    """This type is recorded with the same purpose already. Nothing was saved."""
+
+
+class Changed(RuntimeError):
+    """Somebody saved something else since this person opened the page. Nothing was saved."""
+
+
+def version(value) -> str:
+    """A short mark of stored content. A form sends it back, so that nobody saves over a change they have not seen."""
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def entry_version(row: dict) -> str:
+    """version() of a register entry."""
+    return version({k: row.get(k) or "" for k in REGISTER_FIELDS})
+
+
+def register_save(rec: dict, actor: str, org_id="default", rid: str | None = None, seen: str | None = None) -> str:
     """Create or update a data-register row and return its ID. The earlier version is kept (register_history).
 
-    rid: an existing row of this organisation; NotYours otherwise, so nobody can take over another one's row."""
-    import uuid
+    rid: an existing row of this organisation; NotYours otherwise, so nobody can take over another one's row.
+    seen: entry_version() of what the person had on the page; Changed when the entry is no longer that."""
+    with together() as conn:
+        if rid and seen is not None and entry_version(_register_row(conn, rid, org_id)) != seen:
+            raise Changed(rid)
+        _another_purpose(conn, rec, org_id, rid)
+        return register_put(conn, rec, actor, org_id, rid)
 
+
+def _another_purpose(conn, rec: dict, org_id: str, rid: str | None):
+    """SameUse when another entry of this type has the purpose that rec brings. A purpose that stays is not asked about."""
+    plain = lambda text: " ".join(str(text or "").lower().split())
+    said, rows = plain(rec.get("purpose")), _entries(conn, org_id, str(rec["category"]))
+    if said and any(r["id"] == rid and plain(r["purpose"]) == said for r in rows):
+        return
+    if said and any(r["id"] != rid and plain(r["purpose"]) == said for r in rows):
+        raise SameUse(rec["category"])
+
+
+def register_put(conn, rec: dict, actor: str, org_id="default", rid: str | None = None) -> str:
+    """register_save() inside together()."""
     new = {k: str(rec.get(k) or "").strip()[:300] for k in REGISTER_FIELDS}
-    with _lock:
-        conn = db()
-        old = _register_row(conn, rid, org_id) if rid else None
-        if rid and old and all(old[k] == new[k] for k in REGISTER_FIELDS):
-            return rid
-        rid = rid or uuid.uuid4().hex[:12]
-        now = time.time()
-        conn.execute(
-            f"INSERT OR REPLACE INTO data_register(id, org_id, {', '.join(REGISTER_FIELDS)}, updated_by, updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (rid, org_id, *new.values(), actor, now),
+    if new["basis"]:
+        new["basis_note"] = (
+            ""  # a basis of the Act was chosen: the explanation is no longer needed (the history keeps it)
         )
-        _register_changed(conn, org_id, rid, new["category"], old, new, actor, now)
-        conn.commit()
-    audit(actor, "register.save", rid, new["category"])
+    old = _register_row(conn, rid, org_id) if rid else None
+    if rid and old and all(old[k] == new[k] for k in REGISTER_FIELDS):
+        return rid
+    rid = rid or uuid.uuid4().hex[:12]
+    now = time.time()
+    _register_write(conn, {"id": rid, "org_id": org_id, **new, "updated_by": actor, "updated_at": now})
+    _register_changed(conn, org_id, rid, new["category"], old, new, actor, now)
+    audit_put(conn, actor, "register.save", rid, new["category"])
     return rid
+
+
+def _register_write(conn, row: dict):
+    cols = ("id", "org_id", *REGISTER_FIELDS, "updated_by", "updated_at")
+    marks = ",".join("?" * len(cols))
+    conn.execute(
+        f"INSERT OR REPLACE INTO data_register({', '.join(cols)}) VALUES({marks})", [row.get(c) or "" for c in cols]
+    )
+
+
+def register_restore(conn, rid: str, row: dict | None, actor: str, org_id="default"):
+    """Put a row back exactly as it stood there, with its old author and time, or take it away (row None), inside
+    together(). The history gets the change like any other; it is never rewritten."""
+    now = conn.execute("SELECT * FROM data_register WHERE id=? AND org_id=?", (rid, org_id)).fetchone()
+    fields = lambda r: {k: r[k] or "" for k in REGISTER_FIELDS} if r else None
+    if row:
+        _register_write(conn, {**row, "id": rid, "org_id": org_id})
+    else:
+        conn.execute("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
+    new = {k: row.get(k) or "" for k in REGISTER_FIELDS} if row else None
+    category = (row or dict(now or {})).get("category") or ""
+    _register_changed(conn, org_id, rid, category, fields(now), new, actor, time.time())
 
 
 def _register_row(conn, rid: str, org_id: str) -> dict:
@@ -1288,13 +1577,16 @@ def _register_changed(conn, org_id, rid, category, old, new, actor, now):
 
 def register_delete(rid: str, actor: str, org_id="default"):
     """Delete a data-register row; its last version stays in the history. NotYours when it is not this organisation's."""
-    with _lock:
-        conn = db()
-        old = _register_row(conn, rid, org_id)
-        conn.execute("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
-        _register_changed(conn, org_id, rid, old["category"], old, None, actor, time.time())
-        conn.commit()
-    audit(actor, "register.delete", rid, "")
+    with together() as conn:
+        register_drop(conn, rid, actor, org_id)
+
+
+def register_drop(conn, rid: str, actor: str, org_id="default"):
+    """register_delete() inside together()."""
+    old = _register_row(conn, rid, org_id)
+    conn.execute("DELETE FROM data_register WHERE id=? AND org_id=?", (rid, org_id))
+    _register_changed(conn, org_id, rid, old["category"], old, None, actor, time.time())
+    audit_put(conn, actor, "register.delete", rid, "")
 
 
 def register_history(org_id="default", limit=50) -> list[dict]:
@@ -1305,6 +1597,7 @@ def register_history(org_id="default", limit=50) -> list[dict]:
     return [
         {
             "category": r["category"],
+            "entry": r["entry_id"],
             "was": load(r["was"]),
             "became": load(r["became"]),
             "by": r["changed_by"],
@@ -1315,55 +1608,106 @@ def register_history(org_id="default", limit=50) -> list[dict]:
 
 
 def custom_types(org_id="default") -> list[dict]:
-    """The organisation's own data types: name, column names and pattern. Example values are never stored."""
-    rows = _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))
-    return [
-        {**dict(r), "sensitive": bool(r["sensitive"]), "words": [w for w in (r["words"] or "").split(",") if w]}
-        for r in rows
-    ]
+    """The organisation's own data types: name, column names, pattern, and whether scans search for them. Example values are
+    never stored."""
+    return [_type(r) for r in _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))]
 
 
-def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = None) -> str:
+def _type(row) -> dict:
+    words = [w for w in (row["words"] or "").split(",") if w]
+    return {**dict(row), "sensitive": bool(row["sensitive"]), "search": bool(row["search"]), "words": words}
+
+
+def type_version(kind: dict) -> str:
+    """version() of one of custom_types()."""
+    return version({k: kind[k] for k in ("name", "sensitive", "search", "pattern", "words")})
+
+
+def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = None, seen: str | None = None) -> str:
     """Add one own data type, or change the one with this ID (already validated by datatypes.check_own_type). A changed
-    type keeps its key, so its entry in the register and earlier reports still belong to it."""
-    import uuid
+    type keeps its key, so its entry in the register and earlier reports still belong to it.
 
-    fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], ",".join(rec["words"]), actor, time.time())
+    seen: type_version() of what the person had on the page; Changed when it is something else by now."""
+    with together() as conn:
+        now = conn.execute("SELECT * FROM custom_types WHERE id=? AND org_id=?", (tid or "", org_id)).fetchone()
+        if seen is not None and now and type_version(_type(now)) != seen:
+            raise Changed(tid)
+        return custom_type_put(conn, rec, actor, org_id, tid)
+
+
+def custom_type_put(conn, rec: dict, actor: str, org_id="default", tid: str | None = None) -> str:
+    """custom_type_save() inside together()."""
+    words, search = ",".join(rec["words"]), int(rec.get("search", True))
+    fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], words, search, actor, time.time())
     if tid:
-        if not _one("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)):
+        if not conn.execute("SELECT 1 FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone():
             raise NotYours(tid)
-        _exec(
-            "UPDATE custom_types SET name=?, sensitive=?, pattern=?, words=?, updated_by=?, updated_at=? "
+        conn.execute(
+            "UPDATE custom_types SET name=?, sensitive=?, pattern=?, words=?, search=?, updated_by=?, updated_at=? "
             "WHERE id=? AND org_id=?",
             (*fields, tid, org_id),
         )
-        audit(actor, "datatype.change", tid, rec["name"])
+        audit_put(conn, actor, "datatype.change", tid, rec["name"])
         return tid
+    if conn.execute("SELECT 1 FROM custom_types WHERE key=? AND org_id=?", (rec["key"], org_id)).fetchone():
+        raise Changed(rec["key"])  # somebody else added it a moment ago
     tid = uuid.uuid4().hex[:12]
-    _exec(
-        "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, updated_by, updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?)",
+    conn.execute(
+        "INSERT INTO custom_types(id, org_id, key, name, sensitive, pattern, words, search, updated_by, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
         (tid, org_id, rec["key"], *fields),
     )
-    audit(actor, "datatype.add", tid, rec["name"])
+    audit_put(conn, actor, "datatype.add", tid, rec["name"])
+    for r in _entries(conn, org_id, TEXT + rec["name"]):  # an entry that was kept as text belongs to the type again
+        register_put(conn, {**r, "category": rec["key"]}, actor, org_id, r["id"])
     return tid
 
 
-def custom_type_delete(tid: str, actor: str, org_id="default"):
-    """Remove one own data type, and its line in the data register (kept in the register's history)."""
-    row = _one("SELECT key, name FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
-    if not row:
-        raise NotYours(tid)
-    _exec("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
-    for r in register_rows(org_id):
-        if r["category"] == row["key"]:
-            register_delete(r["id"], actor, org_id)
-    audit(actor, "datatype.delete", tid, row["name"])
+def _entries(conn, org_id: str, category: str) -> list[dict]:
+    """The register entries of one category; a name kept as text counts in capital and small letters."""
+    rows = conn.execute("SELECT * FROM data_register WHERE org_id=?", (org_id,)).fetchall()
+    return [dict(r) for r in rows if r["category"].lower() == category.lower()]
 
 
-# ---------------------------------------------------------------- policy profile (brief §9)
+def type_with_entry(kind: dict, entry: dict | None, actor: str, org_id="default"):
+    """Add a data type and its entry in the register in one save: both, or neither. entry None: only the type."""
+    with together() as conn:
+        custom_type_put(conn, kind, actor, org_id)
+        if entry is not None:
+            if _entries(conn, org_id, kind["key"]):
+                raise Changed(kind["key"])  # its entry was kept as text a moment ago: never written over
+            register_put(conn, {**entry, "category": kind["key"]}, actor, org_id)
+
+
+def removal_version(kind: dict, entries: list[dict]) -> str:
+    """version() of what the dialog "Remove" shows: the type and its entries in the register."""
+    return version([type_version(kind), *(sorted(map(entry_version, entries)) or [""])])
+
+
+def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = False, seen: str | None = None):
+    """Remove one own data type and its entry in the data register, in one save. The history keeps the entry.
+
+    keep: the entry stays in the register as text, under the name of the type; no scan compares it any more.
+    seen: removal_version() of what the person had on the page; Changed when it is something else by now."""
+    with together() as conn:
+        row = conn.execute("SELECT * FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
+        if not row:
+            raise NotYours(tid)
+        entries = _entries(conn, org_id, row["key"])
+        if seen is not None and removal_version(_type(row), entries) != seen:
+            raise Changed(tid)
+        conn.execute("DELETE FROM custom_types WHERE id=? AND org_id=?", (tid, org_id))
+        for r in entries:
+            if keep:
+                register_put(conn, {**r, "category": TEXT + row["name"]}, actor, org_id, r["id"])
+            else:
+                register_drop(conn, r["id"], actor, org_id)
+        audit_put(conn, actor, "datatype.delete", tid, row["name"])
+
+
+# ---------------------------------------------------------------- DPDP questionnaire (brief §9)
 def policy_get(org_id="default") -> dict:
-    """The current policy profile."""
+    """The current DPDP questionnaire."""
     rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
     for r in rows:
@@ -1371,39 +1715,121 @@ def policy_get(org_id="default") -> dict:
             out[r["section"]] = json.loads(r["value"])
         except ValueError:
             continue
-    out["_meta"] = {r["section"]: {"by": r["updated_by"], "at": r["updated_at"]} for r in rows}
+    out["_meta"] = {
+        r["section"]: {"by": r["updated_by"], "at": r["updated_at"], "v": version(r["value"])} for r in rows
+    }
     return out
 
 
 def policy_save(section: str, value, actor: str, org_id="default"):
     """Save one section; the previous value is kept in the history and the change is audited (no personal values)."""
-    now = time.time()
-    raw = json.dumps(value, sort_keys=True)
-    with _lock:
-        conn = db()
-        old = conn.execute(
-            "SELECT value, updated_by, updated_at FROM policy_profile WHERE org_id=? AND section=?", (org_id, section)
-        ).fetchone()
-        if old and old["value"] == raw:
-            return False
-        if old:
-            conn.execute(
-                "INSERT INTO policy_history VALUES(?,?,?,?,?)",
-                (org_id, section, old["value"], old["updated_by"], old["updated_at"]),
-            )
-        conn.execute("INSERT OR REPLACE INTO policy_profile VALUES(?,?,?,?,?)", (org_id, section, raw, actor, now))
-        conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)", (now, actor, "policy.save", section, "", org_id))
-        conn.commit()
+    with together() as conn:
+        return policy_put(conn, section, value, actor, org_id)
+
+
+def policy_save_all(sections: dict, actor: str, org_id="default", seen: dict | None = None):
+    """Save the sections of one step together. seen: {section: version() of what the person had on the page, "" for none};
+    Changed when one of them is something else by now, and then nothing is saved."""
+    with together() as conn:
+        for section, mark in (seen or {}).items():
+            row = conn.execute(
+                "SELECT value FROM policy_profile WHERE org_id=? AND section=?", (org_id, section)
+            ).fetchone()
+            if (version(row["value"]) if row else "") != mark:
+                raise Changed(section)
+        for section, value in sections.items():
+            policy_put(conn, section, value, actor, org_id)
+
+
+def policy_versions(section: str, org_id="default") -> list[dict]:
+    """Every version of one section, newest first: {value, by, at}."""
+    sql = (
+        "SELECT value, updated_by, updated_at FROM {} WHERE org_id=? AND section=? ORDER BY updated_at DESC, rowid DESC"
+    )
+    rows = [r for t in ("policy_profile", "policy_history") for r in _all(sql.format(t), (org_id, section))]
+    return [{"value": json.loads(r["value"]), "by": r["updated_by"], "at": r["updated_at"]} for r in rows]
+
+
+def policy_put(conn, section: str, value, actor: str, org_id="default") -> bool:
+    """policy_save() inside together(). False when nothing changed."""
+    now, raw = time.time(), json.dumps(value, sort_keys=True)
+    old = conn.execute(
+        "SELECT value, updated_by, updated_at FROM policy_profile WHERE org_id=? AND section=?", (org_id, section)
+    ).fetchone()
+    if old and old["value"] == raw:
+        return False
+    _policy_write(conn, org_id, section, old, raw, actor, now)
+    conn.execute("INSERT INTO audit VALUES(?,?,?,?,?,?)", (now, actor, "policy.save", section, "", org_id))
     return True
 
 
+def _policy_write(conn, org_id, section, old, raw, by, at):
+    if old:
+        conn.execute(
+            "INSERT INTO policy_history VALUES(?,?,?,?,?)",
+            (org_id, section, old["value"], old["updated_by"], old["updated_at"]),
+        )
+    if raw is None:
+        conn.execute("DELETE FROM policy_profile WHERE org_id=? AND section=?", (org_id, section))
+    else:
+        conn.execute("INSERT OR REPLACE INTO policy_profile VALUES(?,?,?,?,?)", (org_id, section, raw, by, at))
+
+
+def policy_restore(conn, section: str, row: dict | None, org_id="default"):
+    """Put a section back exactly as it stood there ({value, updated_by, updated_at}), or take it away (None), inside
+    together(). What stood there until now goes to the history."""
+    old = conn.execute(
+        "SELECT value, updated_by, updated_at FROM policy_profile WHERE org_id=? AND section=?", (org_id, section)
+    ).fetchone()
+    raw = row["value"] if row else None
+    _policy_write(conn, org_id, section, old, raw, row and row["updated_by"], row and row["updated_at"])
+
+
 def policy_history(org_id="default", limit=50):
-    """Earlier versions of the policy profile, newest first."""
+    """Earlier versions of the DPDP questionnaire, newest first."""
     rows = _all(
         "SELECT section, updated_by, updated_at FROM policy_history WHERE org_id=? ORDER BY updated_at DESC LIMIT ?",
         (org_id, limit),
     )
     return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- what the demo loaded (demo_data.py)
+def demo_loads(conn, org_id="default") -> list[dict]:
+    """What the demo loaded and nobody has removed yet, oldest first, inside together(). The allowed host is one for the
+    whole installation, whoever loaded the demo."""
+    rows = conn.execute(
+        "SELECT * FROM demo_loads WHERE (org_id=? OR kind='host') AND removed_at IS NULL ORDER BY id", (org_id,)
+    )
+    load = lambda v: json.loads(v) if v else None
+    return [{**dict(r), "loaded": load(r["loaded"]), "before": load(r["before"])} for r in rows.fetchall()]
+
+
+def demo_load_add(conn, kind: str, item: str, loaded: dict | None, before: dict | None, actor: str, org_id="default"):
+    """Remember one thing the demo loaded and what stood there before, inside together()."""
+    keep = lambda v: json.dumps(v, ensure_ascii=False, sort_keys=True) if v is not None else None
+    conn.execute(
+        "INSERT INTO demo_loads(org_id, kind, item, loaded, before, at, by) VALUES(?,?,?,?,?,?,?)",
+        (org_id, kind, item, keep(loaded), keep(before), time.time(), actor),
+    )
+
+
+def demo_load_close(conn, load_id: int):
+    """This load is no longer there: it was removed, or another demo took its place."""
+    conn.execute("UPDATE demo_loads SET removed_at=? WHERE id=?", (time.time(), load_id))
+
+
+def demo_load_change(conn, load_id: int, loaded: dict):
+    """The demo itself added something to what it loaded, such as a scan of `demo seed`."""
+    text = json.dumps(loaded, ensure_ascii=False, sort_keys=True)
+    conn.execute("UPDATE demo_loads SET loaded=? WHERE id=?", (text, load_id))
+
+
+def as_it_stands(conn, table: str, org_id="default") -> list[dict]:
+    """Every row of one table of this organisation, inside together()."""
+    if table not in ("data_register", "policy_profile", "sources", "scans", "register_history", "policy_history"):
+        raise ValueError(table)
+    return [dict(r) for r in conn.execute(f"SELECT * FROM {table} WHERE org_id=? ORDER BY rowid", (org_id,))]
 
 
 # ---------------------------------------------------------------- products (brief §6.5)
@@ -1425,6 +1851,12 @@ def product_save(name: str, description: str, owner: str, actor: str, org_id="de
 
 def source_meta(sid: str, actor: str, org_id="default", **kw):
     """Owner, team, product and schedule of a saved source (brief §8)."""
+    with together() as conn:
+        source_meta_put(conn, sid, actor, org_id, **kw)
+
+
+def source_meta_put(conn, sid: str, actor: str, org_id="default", **kw):
+    """source_meta() inside together()."""
     allowed = {
         k: str(v or "")[: 300 if k == "schedule_note" else 120]
         for k, v in kw.items()
@@ -1433,8 +1865,9 @@ def source_meta(sid: str, actor: str, org_id="default", **kw):
     if not allowed:
         return
     sets = ", ".join(f"{k}=?" for k in allowed)
-    _exec(f"UPDATE sources SET {sets} WHERE id=? AND org_id=?", (*allowed.values(), sid, org_id))
-    audit(
+    conn.execute(f"UPDATE sources SET {sets} WHERE id=? AND org_id=?", (*allowed.values(), sid, org_id))
+    audit_put(
+        conn,
         actor,
         "source.meta",
         sid,
@@ -1552,6 +1985,36 @@ def place_check_save(scan_id: str, place: str, status: str, says: str, actor: st
 def place_checks(scan_id: str, org_id="default") -> dict[str, dict]:
     rows = _all("SELECT place, status, says, at FROM place_checks WHERE org_id=? AND scan_id=?", (org_id, scan_id))
     return {r["place"]: dict(r) for r in rows}
+
+
+def missing_save(scan_id: str, table: str, column: str, said: str, actor: str, org_id="default"):
+    """What a person says about a table or a column that a scan did not find: "deleted" or "lost". Empty takes the answer
+    back. The scan itself is a record and stays as it was."""
+    if said:
+        _exec(
+            "INSERT OR REPLACE INTO missing_places(org_id, scan_id, tbl, col, said, actor, at) VALUES(?,?,?,?,?,?,?)",
+            (org_id, scan_id, table, column, said, actor, time.time()),
+        )
+    else:
+        _exec("DELETE FROM missing_places WHERE scan_id=? AND tbl=? AND col=?", (scan_id, table, column))
+    words = {"deleted": "deleted on purpose", "lost": "we lost the right to read it"}
+    audit(
+        actor,
+        "table.missing",
+        scan_id,
+        f"{table}{'.' + column if column else ''}: {words.get(said, 'answer withdrawn')}",
+    )
+
+
+def missing_said(scan_ids: list[str]) -> dict[str, list[dict]]:
+    """{scan id: what people said about places that this scan did not find}"""
+    out: dict[str, list[dict]] = {}
+    for i in range(0, len(scan_ids), 500):
+        part = scan_ids[i : i + 500]
+        for r in _all(f"SELECT * FROM missing_places WHERE scan_id IN ({','.join('?' * len(part))})", part):
+            said = {"table": r["tbl"], "column": r["col"], "said": r["said"], "who": r["actor"], "at": r["at"]}
+            out.setdefault(r["scan_id"], []).append(said | {"scan": r["scan_id"]})
+    return out
 
 
 def column_answers(source_id: str, org_id="default") -> list[dict]:

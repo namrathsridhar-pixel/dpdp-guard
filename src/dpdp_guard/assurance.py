@@ -35,9 +35,10 @@ STATUSES = [
 PROOF = {"Proved (system)", "Proved (document)"}
 
 
-def questions():
-    """Applicability questions from the rule pack, in display order."""
-    return rulepack.load()["applicability"]["questions"]
+def questions(answers: dict | None = None):
+    """Applicability questions from the rule pack, in display order. What concerns the own sector most comes first."""
+    qs = rulepack.load()["applicability"]["questions"]
+    return sorted(qs, key=lambda q: not (q.get("first_for") and _match(q["first_for"], answers or {})))
 
 
 def _match(cond: dict, answers: dict):
@@ -161,7 +162,7 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
                 }
                 counts["Applicability unknown"] += 1
     if answers.get("processors") == "no" and any(f["rule_id"] == "CODE-TP-001" for f in report.get("findings", [])):
-        contradictions.append("The profile says you use no processors, but third-party SDKs were found in the code.")
+        contradictions.append("The profile says you use no vendors, but third-party SDKs were found in the code.")
     pct = round(100 * proved / due_applicable) if due_applicable else None
     return {
         "duties": duties,
@@ -174,6 +175,11 @@ def assess(report: dict, answers: dict | None = None, evidence: list | None = No
             "upcoming": upcoming,
             "applicable": applicable,
             "proved_all": proved_all,
-            "profile_complete": all(answers.get(q["id"]) not in (None, "") for q in questions()),
+            "profile_complete": all(
+                answers.get(q["id"]) not in (None, "")
+                for q in questions()
+                if not q.get("first_for")
+                or _match(q["first_for"], answers)  # a question for one sector is open there only
+            ),
         },
     }

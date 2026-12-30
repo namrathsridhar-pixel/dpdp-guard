@@ -14,7 +14,7 @@
    "id": "repo_download",
    "label": "Download repository",
    "heading": "Downloading {repo}",
-   "description": "We’re fetching a copy of the selected GitHub repository."
+   "description": "We’re fetching a copy of the selected repository."
   },
   "Reading code files": {
    "id": "repo_read",
@@ -372,8 +372,8 @@
   },
   "CODE-TP-002": {
    "title": "Personal data sent to a third-party SDK or API",
-   "review_hint": "Is the receiver a processor under contract, and does it need this field?",
-   "review_reason": "A personal-data field reaches a third-party call; whether the receiver is a contracted processor is not in the code."
+   "review_hint": "Is the receiver a vendor under contract, and does it need this field?",
+   "review_reason": "A personal-data field reaches a third-party call; whether the receiver is a contracted vendor is not in the code."
   },
   "CODE-INV-001": {
    "title": "Where code stores personal data",
@@ -473,8 +473,8 @@
  },
  "manual_review": {
   "G2": {
-   "question": "Does each processor have a current contract?",
-   "suggested_evidence": "Processor list and signed contracts",
+   "question": "Does each vendor have a current contract?",
+   "suggested_evidence": "Vendor list and signed contracts",
    "when": "A provider processes personal data on your behalf.",
    "check": "Match each provider and service to a signed agreement. Flag any gap for review."
   },
@@ -482,7 +482,7 @@
    "question": "What happens when someone withdraws consent?",
    "suggested_evidence": "A withdrawal request and follow-up logs",
    "when": "A user can withdraw consent for a particular purpose.",
-   "check": "Trace one request through your systems and processors. Record anything that continued and why."
+   "check": "Trace one request through your systems and vendors. Record anything that continued and why."
   },
   "G3": {
    "question": "How do you check data used for decisions or sharing?",
@@ -539,9 +539,9 @@
    "check": "Review the last restore test, failed steps and follow-up actions."
   },
   "S6": {
-   "question": "Which safeguards are covered in processor contracts?",
+   "question": "Which safeguards are covered in vendor contracts?",
    "suggested_evidence": "Security clauses and contract versions",
-   "when": "You share personal data with a processor.",
+   "when": "You share personal data with a vendor.",
    "check": "Check the signed agreement and verify which safeguards cover the actual service."
   },
   "S7": {
@@ -658,6 +658,12 @@
    "when": "People give you data without a consent request, such as for a receipt.",
    "check": "Follow one objection from the message to the point where the use stops."
   },
+  "L3": {
+   "question": "Are the standards of the Second Schedule followed for benefits and services of the State?",
+   "suggested_evidence": "Written measures for the standards (a) to (h), and the notice that people get",
+   "when": "A government body, or somebody for it, gives a subsidy, benefit, service, certificate, licence or permit.",
+   "check": "Take one benefit and go through the eight standards: lawful, only for this use, only necessary data, accurate, not kept longer than needed, secure, people are told, and somebody is accountable."
+  },
   "R5": {
    "question": "Is data erased after the one-year minimum?",
    "suggested_evidence": "Erasure schedule and the last run",
@@ -699,7 +705,7 @@
   "S2": "Access controls",
   "S3": "Monitoring for unauthorised access",
   "S5": "Retention for security investigations",
-  "R1": "Erasure by the organisation and its processors",
+  "R1": "Erasure by the organisation and its vendors",
   "R4": "Retention of processing records",
   "D1": "Privacy contact details",
   "D2": "Grievance handling",
@@ -839,6 +845,8 @@
    "closed": "the file could not be opened: {why}.",
    "partly": "the file could not be read completely, so we cannot say that it is fixed.",
    "not_read": "the column was not read, so we cannot say that it is fixed.",
+   "column_gone": "the column is not in this file any more. That is not a repair: look for copies in other places too. The next scan of the folder confirms it.",
+   "no_rows": "the file has no rows now, so there was nothing to check. That is not a repair.",
    "moved": "the same kind of data is now in {column}.",
    "beside": "another part of this file"
   },
@@ -848,8 +856,8 @@
   "never_a_value": "The scan keeps names and counts only, never a value from your files.",
   "once": "One-time check",
   "answers_once": "This was a one-time check: answers are kept only for your organisation's own data sources.",
-  "once_folder": "This was a one-time check. It is not compared with your data register or policy profile, and it does not count in DPDP readiness. To count it, scan the folder again and choose Owned by our organisation.",
-  "once_upload": "This was a one-time check. It is not compared with your data register or policy profile, and it does not count in DPDP readiness. We do not keep uploaded files.",
+  "once_folder": "This was a one-time check. It is not compared with your data register or DPDP questionnaire, and it does not count in DPDP readiness. To count it, scan the folder again and choose Owned by our organisation.",
+  "once_upload": "This was a one-time check. It is not compared with your data register or DPDP questionnaire, and it does not count in DPDP readiness. We do not keep uploaded files.",
   "rules": {
    "DB-SEC-001": {
     "title": "Readable personal identifiers in a file",

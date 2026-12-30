@@ -7,13 +7,28 @@ is shown as **Not checked**, never counted as a pass.
 
 - **Samples and time limits:** findings describe what was inspected within the mode's time limit. A clean sample does
   not prove absence ("no matches in N inspected values").
+- **A table that is not there any more:** most databases hide a table when the account loses the right to read it. A scan cannot tell
+  this from a deleted table, so the gap stays open until a person says what happened. PostgreSQL also lists tables that the account
+  may not read (tested on version 16), so there a missing table is gone. MariaDB hides them (tested on 10.11). SQL Server, Oracle
+  and MongoDB were not tested and are treated as if they hide them.
+- **Row rules (row level security):** when a rule of the database hides rows from the account, the table counts as partly read and no
+  check that covers it passes. A gap in another table can still be fixed, when every place of that gap was read completely. PostgreSQL was tested. SQL Server and Oracle are asked in the way their documentation describes, but this was
+  not tested with a real server. SQL Server shows its rules only to an account with the right VIEW DEFINITION; without it the result
+  says so. A view that shows only some rows, and SQL Server's Dynamic Data Masking (the account sees masked values instead of the real
+  ones), are not recognised.
 - **No legal conclusions:** results are technical indicators mapped to the bundled Act and Rules. Clause references and
   quotes are verified against the Gazette; how the law is split into duties and checks still needs review by a DPDP
   lawyer.
-- **External checks** use DPDP rules only. They are never compared with your data register or policy profile and never
+- **External checks** use DPDP Act and Rules only. They are never compared with your data register or DPDP questionnaire and never
   count in DPDP readiness.
 - **Duties that are processes, not systems** (rights requests, breach handling, DPIA, audits) are evidenced by your
-  answers in the Policy profile questionnaire, not proven by a scan.
+  answers in the DPDP questionnaire, not proven by a scan.
+- **Texts in your own words** ("Other, please explain", notes, links to a proof) are kept and shown, not checked. We cannot check a
+  text against the law and never open a link, so such an answer stays on Needs review.
+- **Personal values in these texts** are recognised by their form: Aadhaar, PAN, card, passport, voter ID and similar numbers, email
+  addresses and phone numbers. A name, or a number in an unusual form, is not noticed.
+- **Remove demo data** knows exactly what this version loaded. Demo data from an earlier version is recognised only when it is
+  still word for word the same, and stays unless you tick it.
 
 ## Website
 
@@ -117,8 +132,14 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 | Identifier you issue (employee code, enrolment ID) | No | Your own ID columns | Allowed with access controls | No |
 <!-- types:end -->
 
-- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in Policy profile, never looser.
-- **Your own types** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
+- **Protection expected** is this product's reading of "appropriate" security in Rule 6(1)(a). The Act does not list a protection for each type. An organisation can make it stricter in DPDP questionnaire, never looser.
+- **Data types you added** (Data register) are listed or need review. They never fail a check, because nobody has measured their false alarms.
+- **One type with several uses.** A scan cannot know which use a row belongs to. It compares with the longest limit and names it.
+  Rows that are older than a shorter limit need a person's look. The export of the register has a line for each use.
+- **A type that is only recorded** ("Should scans search for it?" on No) is not searched by scans. The Data register and the Data map say so. It is never shown as "not found".
+- **Two scans that did not search for the same types** are not compared for those types: "What's new" and the comparison say so.
+- **The name of an added type** needs Latin letters or digits, and at most 60 characters. A name only in Hindi script is not possible
+  yet.
 - **Checksum luck:** about 1 in 10 random numbers passes a check digit. When a column of long numbers matches no more often than luck explains, it is not reported. A few real Aadhaar or card numbers mixed into thousands of order numbers can therefore be missed.
 - **Names and addresses in text** are compared with a small offline list of Indian names and places. A name outside the list is not found. No AI model is used, local or cloud.
 

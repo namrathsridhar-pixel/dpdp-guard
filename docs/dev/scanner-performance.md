@@ -2,7 +2,7 @@
 
 ## v3: two-minute scans
 
-**Targets:** a Quick website or code scan finishes within 45 seconds and an In-depth scan within 2 minutes, wall time from start to saved report. Since 22 Dec 2026 an In-depth website scan of a large or slow site goes on until its 50 pages are read, at most 5 minutes: www.tarento.com took 73 seconds for 50 pages from a cloud machine, where 33 fitted before. `tests/e2e/test_scan_budgets.py` (marked slow, local fixtures only) fails if either budget is broken.
+**Targets:** a Quick website or code scan finishes within 45 seconds and an In-depth scan within 2 minutes, wall time from start to saved report. Since 22 Dec 2026 an In-depth website scan of a large or slow site goes on until its 50 pages are read, at most 5 minutes: Website A took 73 seconds for 50 pages from a cloud machine, where 33 fitted before. `tests/e2e/test_scan_budgets.py` (marked slow, local fixtures only) fails if either budget is broken.
 
 **Hardware:** a Windows 11 laptop, Python 3.13, the pinned Chromium build, with antivirus scanning on. Each figure is one run. Public repositories were measured by hand, never in tests.
 
@@ -15,8 +15,8 @@
 | Demo learner-portal repository (local) | Quick / In-depth | 3.1 s / 1.1 s | 3.2 s / 1.1 s | identical |
 | Synthetic repository, 3,000 dense Python files (local) | Quick (500 files read) | 56.5 s | 41.9 s, then 22 s with the threaded copy | identical |
 | Synthetic repository, 3,000 files (local) | In-depth | 102.6 s | 45.5 s, then 26 s with the threaded copy | identical |
-| razorpay/razorpay-python (182 files read) | Quick / In-depth | 5.0 s / 3.6 s | 7.0 s / 5.0 s | identical |
-| pallets/flask (96 files read) | Quick / In-depth | 9.5 s / 7.8 s | 8.7 s / 7.1 s | identical |
+| Library A (182 files read) | Quick / In-depth | 5.0 s / 3.6 s | 7.0 s / 5.0 s | identical |
+| Library C (96 files read) | Quick / In-depth | 9.5 s / 7.8 s | 8.7 s / 7.1 s | identical |
 
 "Identical" means the same status for each of the 56 rules. Small differences on the public repositories are network time.
 

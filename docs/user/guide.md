@@ -43,7 +43,10 @@ docker run -p 8000:8000 dpdp-guard
 
 Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
 
-## Two views
+## A second, simpler view (off by default)
+
+Set `DPDP_VIEW=choice` before you start the app and each person can choose; `DPDP_VIEW=guided` shows this view first. Without the
+setting only the classic view exists.
 
 **Try the new view** in the menu leads you from one thing to do to the next. **Back to the classic view** returns to the full menu. The
 choice is yours alone and changes no result: both views read the same scans.
@@ -51,7 +54,7 @@ choice is yours alone and changes no result: both views read the same scans.
 | Page | What it is for |
 |---|---|
 | **Scan** | The next problem of your own sources, and the start of a new scan |
-| **Fix** | One problem at a time: as per the DPDP Act, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
+| **Fix** | One problem at a time: as per the DPDP Act and Rules, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
 | **Prove** | What you can show today: the 10 areas, and one open question at a time |
 
 The Journey of your data shows what each kind of data does: collected, stored, sent out, deleted. What's new compares the last two scans
@@ -66,10 +69,10 @@ To let other people test, see [Let other people test it](hosting.md).
 | **Scans** | Start a scan; the latest scan of each source |
 | **History** | What every scan found at that time, and the life of every gap: first seen, fixed, came back |
 | **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
-| **Database hosts** | The only database servers scans may connect to. Shown only when several people sign in |
+| **Database hosts** | The only database servers scans may connect to, and below them the only code servers where an account can be connected. Shown only when several people sign in |
 | **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
 | **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
-| **Policy profile** | A 13-step questionnaire for the duties a scan cannot see |
+| **DPDP questionnaire** | 13 steps with questions about the duties a scan cannot see. No place for your own policies |
 | **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock. For the Compliance manager; an Admin can look |
 | **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
 | **Audit log** | Every scan, save, export and access change, newest first |
@@ -88,8 +91,8 @@ Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
-  data register and policy profile, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
-- **Not ticked: External check · DPDP rules only.** For anyone else's website or code. Only you (and Admins) see it;
+  data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+- **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A typed address that matches a saved source runs as that source.
 
@@ -140,7 +143,7 @@ many checks noticed it, so the numbers are the same on every screen.
 When a website, a repository or a database are scanned together, there is one Fix list for all of them and a Data map for
 each.
 
-**All checks** is the same result in full, for a compliance team or an auditor. It also counts your policy profile, which the
+**All checks** is the same result in full, for a compliance team or an auditor. It also counts your DPDP questionnaire, which the
 Overview leaves to DPDP readiness:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
@@ -163,9 +166,12 @@ scan before. Entries are written once. Later changes to your register, policy an
 **Gaps** lists every gap with its life, and one square per scan (red to fix, amber to check, green passed, striped not
 checked).
 
-- **Fixed** means a complete scan, at least as deep as the one that found it, checked it again and it passed. The date is
-  when a scan confirmed it; the work may have been done earlier.
-- **Open, not checked since** means later scans were lighter, stopped early or left the check out. It is not a fix.
+- **Fixed** means a complete scan, at least as deep as the one that found it, read every place again and the check passed. The
+  date is when a scan confirmed it; the work may have been done earlier.
+- **Not checked again since** means later scans were lighter, stopped early, left the check out or did not find the place. It is not
+  a fix. When a table was not there, the page asks what happened: "It was deleted on purpose" or "We lost the right to read it".
+- **No longer applies** means that nothing of the gap is left: the table is gone, or a person said that it was deleted on purpose. It
+  is never counted as fixed. If the table comes back, the answer is void and the same gap goes on.
 - **Came back after a fix** means the same gap was seen again on the same source.
 - **Passed after the check changed** means our own check was updated in between, so nobody can call it a fix.
 
@@ -177,13 +183,41 @@ dates, results and places, never a value. You see only the record of scans you m
 **Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
 basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Record data we hold** asks four short
 questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
-so scans can check it. Import or export the register as CSV or Excel.
+so scans can check it. If none of the legal bases fits, choose **Other, please explain** and say it in your own words: the entry
+then stays on Needs review.
 
-**Policy profile.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
+*Not in the list?* The search in the first step also finds usual other names ("mobile", "employee number"). If your data is
+really not there, choose **Not in the list? Add a data type**. One save makes the type and its entry. **Should scans search
+for it?** starts on No: the type is then only recorded, and the register and the Data map say "Not searched by scans". With Yes
+you give usual column names or a pattern with made-up examples; you may leave the purpose empty and record it later. **Data
+types you added** lists them, with Edit and Remove. Before a type is removed you see its entry and can **keep the entry as
+text**. In the questionnaire, under "Protection by data type", you can make an added type stricter.
+
+*One type, several uses.* You may hold phone numbers for invoices (8 years) and for advertising (90 days). Each use is an entry
+of its own, with its own purpose. When a type is in the register already, the page asks: **Change this entry** or **Add another
+use**. The same purpose twice is refused. A scan cannot know which use a row belongs to. So it compares with the longest of your
+limits and names it. Rows that are older than a shorter limit stay a question, and a use without a limit that can be checked is
+never a pass. Adding a use never makes a result better.
+
+*Shorter than one year?* Rule 8(3) asks you to keep personal data and logs for at least one year for the purposes in the Seventh
+Schedule. The register then shows a hint. You can still save. Rows that are older than your own limit but younger than one year
+are a question for you and your lawyer; the scanner does not advise to delete them.
+
+Import or export the register as CSV or Excel. An entry is known by its type and its purpose. You see every change before it is
+saved. When a row has another purpose than your entry, the page asks whether it is a change or another use. For each row whose
+type is not in the list the page asks whether to add it; without your answer it is left out.
+
+**DPDP questionnaire.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
 consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,
 vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
 DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
 Save each step on its own; **Check your answers** shows every answer and its result.
+
+*No answer fits?* Choose **Other, please explain** and write a few words. We cannot check a text against the law, so the answer
+stays on Needs review: it never counts as met and never fails. **Check your answers** lists these answers under "Explained by
+you: needs review", with who wrote them and when. A few questions have no "Other", because they decide which duties apply to
+you. **Add a note or proof** keeps a remark and a link beside an answer; it changes no result. Never write a personal value
+such as an Aadhaar number, an email address or a phone number into a text: it is refused and not stored.
 
 **What you said, and what we found** (Overview of your own source) compares your Yes answers with the scan. *Does not match*:
 the scan has clear evidence against the answer. *To check*: a warning sign. *Supported*: the checks for it passed, which
@@ -200,12 +234,12 @@ questionnaire, area by area (each area takes the worst result). External checks 
 
 ## Demo data
 
-**To show a database scan:** on **Scans**, choose **Database** and press **Load demo: with problems** or **Load demo: well
-protected**, then **Start scan**. The app starts its own private PostgreSQL server for this, on this computer only, fills
+**To show a database scan:** on **Scans**, choose **Database** and press **Load demo database: with problems** or
+**Load demo database: without problems**, then **Start scan**. The app starts its own private PostgreSQL server for this, on this computer only, fills
 it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
 same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
 
-Press **Load demo data** (top-right on the Data register or Policy profile) and pick a scenario:
+Press **Load demo data** (top-right on the Data register or DPDP questionnaire) and pick a scenario:
 
 - **Positive:** a well-protected organisation. Every questionnaire answer is Yes; the database scan should meet every
   area.
@@ -216,10 +250,53 @@ Each scenario fills the register and every questionnaire step and adds its datab
 an organisation source; keep "Scan the scenario's database now" ticked to scan it straight away. "Fill only this page
 with the Academy example" loads the fictional Academy organisation into one page and keeps what you already saved.
 
+**Remove demo data** stands beside it while there is demo data. The window first shows what will be removed, what of yours will
+be restored, and what will stay. What you entered yourself always stays. A demo entry that you changed stays unless you tick
+it. Demo data that an earlier version loaded is only named, and stays unless you tick it. While a scan of the demo database
+runs, nothing is removed. The audit log and the history of the register are never deleted. On the command line
+`dpdp-guard demo clear` does the same; it names the people, products and documents that stay.
+
+## Code repositories
+
+On **Scans**, choose **Code repository**. There are two ways:
+
+- **Paste a link** to a public repository at GitHub or GitLab.
+- **Connect an account** once. Then you see its repositories, tick up to 20, choose the branch of each, and scan them. An Admin
+  connects the account; an Engineer can use it.
+
+To connect, choose GitHub or GitLab. For a server of your own company, open **On your own server?** and type its name.
+
+| Way | What you do |
+|---|---|
+| Sign in with the browser | Press **Get a code**, open the page that is shown, and type the code there. The button is there only when your installation is registered at the service |
+| Access token | Make one that can only read, and paste it. GitHub: a fine-grained token with "Contents: read" and "Metadata: read". GitLab: `read_api` and `read_repository` |
+
+With **Owned by our organisation** ticked, every repository becomes a source, and you can scan it again without typing anything.
+We read exactly the branch you chose. If it is gone, the scan does not start and says so; we never take another branch.
+
+**Disconnect** deletes the access here. The sources stay, but cannot be scanned until you connect the same account again. The right
+at GitHub or GitLab itself ends only when you take it away there; the page gives you the link.
+
+Not read: other repositories inside a repository (Git submodules) and large files kept elsewhere (Git LFS). The result says how many
+other repositories were not read, and the checks that read code do not pass then.
+
 ## Databases
 
-Use a **read-only** user, ideally on a replica. The **Data sources** page has the commands for PostgreSQL,
-MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer adds the host under **Database hosts** first. On a saved database source, **Consent links** say which
+On **Scans**, choose **Database**. Four steps: choose the database, connect, **Test connection**, and **Choose what to scan**.
+The tiles for Amazon, Azure, Google Cloud SQL, Supabase, Neon and MongoDB Atlas fill in the port and say where to find the name of
+the server. Is yours not there? Export the tables as CSV and use Files.
+
+| Encrypted line | What it means |
+|---|---|
+| Automatic | Encrypted when the server offers it. The test says whether it is |
+| Required | Without encryption we stop, before the user name and the password are sent |
+| Required, and check the certificate | Also proves that it is the right server. You can paste the certificate of your company |
+
+Every table is ticked at first. A table you leave out is not read, and the result names it as "Left out by you". New tables are
+scanned and named as new, unless you switch that off.
+
+Use a **read-only** user, ideally on a replica. The page has the commands for PostgreSQL,
+MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer allows the server first, with one press on the same page or under **Database hosts**. On a saved database source, **Consent links** say which
 table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
 reported as Failed. Retention periods come from the data register.
 
@@ -230,7 +307,7 @@ What makes a check fail depends on the type and the place. Aadhaar and card numb
 passport, voter ID, driving licence, bank account, UPI and ABHA numbers must be encrypted, masked or tokenised. Phone
 numbers, emails and dates of birth may be readable in application tables, but not in logs, analytics or test copies.
 Names and addresses are listed or need review. The PDF shows what each column needs and what was seen;
-you can make a type stricter in the Policy profile, never looser. The full list is in
+you can make a type stricter in the DPDP questionnaire, never looser. The full list is in
 [Scanner limitations](scanner-limitations.md#what-is-detected-and-how).
 
 An **In-depth** scan of an organisation source also lists **rows to fix**: the primary keys of up to 100 rows per flagged
@@ -343,8 +420,10 @@ python -m bench.perf db --rows 100000,1000000 --modes quick,standard,deep
 
 ## Security notes
 
-- Private-repository tokens are used once to download the code and never stored, unless an Admin saves one on a
-  source, where it is sealed like a password.
+- A token typed for one scan is used once to download the code and never stored. The access of a connected account, or a token that an
+  Admin saves on a source, is kept encrypted like a password and never shown again.
+- What is sent where: the access of an account goes only to the server it was made for. We ask that server for the name of the
+  account, its repositories and branches, and the code. We send nothing about your results.
 - Clones are deleted after each scan. Code is never run.
 - Website scans refuse private and internal addresses, and keep no page HTML, cookie values, query strings or field
   values.

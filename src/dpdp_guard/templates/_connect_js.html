@@ -1,0 +1,120 @@
+<style>
+.cx-h{font-size:16px;margin:22px 0 10px;display:flex;gap:10px;align-items:center}.cx>.cx-h:first-child{margin-top:4px}
+.cx-n{width:26px;height:26px;border-radius:50%;background:var(--brand-50);color:var(--brand);display:inline-grid;place-items:center;font-size:13.5px;font-weight:700;flex:none}
+.cx-tiles{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}.cx-sub{margin:12px 0 6px;font-size:13.5px;color:var(--muted)}
+.cx .cx-tile{position:relative;display:grid;margin:0;cursor:pointer}.cx-tile input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.cx-tile span{display:grid;place-items:center;text-align:center;min-height:48px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:600;font-size:14px;color:var(--ink)}
+.cx-tile input:checked+span{border:2px solid var(--brand);background:var(--brand-50)}.cx-tile input:focus-visible+span{outline:3px solid var(--brand);outline-offset:2px}
+.cx-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cx-all{grid-column:1/-1}.cx-ca{height:auto;font-family:ui-monospace,monospace;font-size:12.5px;padding:8px 10px}
+.cx-acc{margin-top:12px}.cx-acc summary{color:var(--brand-600);font-weight:600;font-size:14px;cursor:pointer}.cx-acc pre{overflow:auto}
+.cx-said,.cx-tables{list-style:none;margin:10px 0 0;padding:0}.cx-said li,.cx-tables li{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line-2);padding:9px 0;font-size:14px}
+.cx-said li b{white-space:nowrap;font-size:13px}.cx-said .good b{color:var(--pass)}.cx-said .look b{color:#92400e}.cx-said .bad b{color:var(--fail)}
+.cx .cx-tables label{display:flex;gap:9px;align-items:center;font-weight:500;margin:0;min-width:0;overflow-wrap:anywhere;cursor:pointer}.cx-tables input,.cx-schemas input,.cx-new input{width:17px;height:17px;accent-color:var(--brand);flex:none}
+.cx-tables em{font-style:normal;font-size:12.5px;color:var(--muted);text-align:right}.cx-tables em.out{color:#92400e;font-weight:700}
+.cx-schemas{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px}.cx .cx-schemas label{display:flex;gap:7px;align-items:center;font-size:13.5px;margin:0}
+.cx .cx-new{display:flex;gap:9px;align-items:flex-start;margin:12px 0 0}.cx [hidden]{display:none!important}.demo-db.ready~#db-own [data-step4]{display:none}
+@media(max-width:640px){.cx-two{grid-template-columns:minmax(0,1fr)}.cx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.cx-tables li{align-items:flex-start}}
+</style>
+<script>
+// The four steps of _connect.html. Table names are written as text, never as HTML.
+const CX_TILES = {{ db_tiles|tojson }}, CX_PORTS = {{ db_ports|tojson }}, CX_MOST = {{ db_most }}, CX_PAGE = 200;
+const CX_LINE = {oracle: 'For Oracle we can only open a line without encryption. Use it inside a private network only.',
+  mssql: 'SQL Server is always encrypted. The certificate is checked for Azure, or when you ask for it here.',
+  mongodb: 'Automatic goes on without encryption when the server offers none.', '': 'Automatic goes on without encryption when the server offers none.'};
+function connectDb(root) {
+  const f = root.closest('form'), n = JSON.parse(root.dataset.names), q = s => root.querySelector(s), all = s => [...root.querySelectorAll(s)];
+  const kind = f.elements[n.kind], port = f.elements[n.port], line = q('[name=db_line]'), pw = q('input[type=password][name="' + n.pw + '"]');
+  const out = q('[name=tables_out]'), known = q('[name=tables_known]'), fresh = q('[name=tables_new]');
+  const saved = {out: out.value, known: known.value};
+  let tables = null, off = new Set(), shown = CX_PAGE, turn = 0, changed = false;
+  const say = (el, text) => { el.textContent = text; };
+  const name = t => t[0] ? t[0] + '.' + t[1] : t[1];
+  const tile = () => CX_TILES.find(t => t.key === q('[name=db_service]:checked')?.value) || CX_TILES[0];
+  const oneKind = () => { const k = kind.value, t = tile();
+    all('[data-account]').forEach(d => d.hidden = d.dataset.account !== k);
+    all('[data-only]').forEach(d => d.hidden = d.dataset.only !== k);
+    [...line.options].forEach(o => o.disabled = o.hidden = k === 'oracle' && o.value !== 'auto');
+    if (k === 'oracle' || k === 'sqlite') line.value = 'auto';
+    say(q('[data-linehint]'), (line.value === 'auto' || k === 'mssql' ? CX_LINE[k] ?? CX_LINE[''] : 'Without encryption we stop before the user name and password are sent.') + (line.value === 'checked' && t.certificate ? ' ' + t.certificate : ''));
+    q('[data-cert]').hidden = line.value !== 'checked'; };
+  const fillPort = () => { if (!port.value || Object.values(CX_PORTS).includes(+port.value)) port.value = tile().key === 'mongodb-atlas' ? '' : CX_PORTS[kind.value] || ''; };
+  const oneTile = first => { const t = tile(), engines = Object.keys(t.engines), demo = kind.value === 'sqlite';
+    say(q('[data-where]'), t.where); q('[data-where]').hidden = !t.where;
+    [...kind.options].forEach(o => o.hidden = o.disabled = !(o.value in t.engines) && o.value !== 'sqlite');
+    if (!(kind.value in t.engines) && !demo) kind.value = engines[0];
+    q('[data-engine]').hidden = engines.length < 2 && !demo && !kind.querySelector('[value=sqlite]');
+    if (!first) line.value = t.line;
+    if (!first || !port.value) fillPort();
+    oneKind(); };
+  const total = () => tables ? tables.length - tables.filter(t => off.has(name(t))).length : null;
+  const tell = () => f.dispatchEvent(new CustomEvent('tables', {detail: {count: total(), all: tables?.length}}));
+  const keep = () => { if (tables) { out.value = off.size ? JSON.stringify([...off]) : '';
+      known.value = fresh.checked ? '' : JSON.stringify(tables.map(name)); } else if (fresh.checked) known.value = '';
+    tell(); };
+  const before = () => { const gone = out.value ? JSON.parse(out.value).length : 0;
+    say(q('[data-before]'), gone ? gone + (gone === 1 ? ' table is' : ' tables are') + ' left out by you. Test the connection to change it.' : 'All tables will be scanned. Test the connection if you want to choose.'); };
+  // another server, database or account can hold other tables: the old choice does not fit any more
+  const forget = () => { turn++; say(q('[data-result]'), ''); q('[data-said]').replaceChildren(); q('[data-allow]').hidden = true;
+    tables = null; off = new Set(); q('[data-choose]').hidden = true; q('[data-before]').hidden = false; };
+  const other = () => { changed = true; forget(); out.value = known.value = ''; fresh.checked = true; before(); tell(); };
+  const found = () => { const w = q('[data-find]').value.trim().toLowerCase(); return tables.filter(t => !w || name(t).toLowerCase().includes(w)); };
+  const draw = () => { const list = found(), box = q('[data-tables]'), schemas = [...new Set(tables.map(t => t[0]))].filter(Boolean);
+    box.replaceChildren(...list.slice(0, shown).map(t => { const li = document.createElement('li'), l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'), e = document.createElement('em');
+      i.type = 'checkbox'; i.checked = !off.has(name(t)); say(s, name(t));
+      const note = () => { e.className = i.checked ? '' : 'out'; say(e, !i.checked ? 'Left out by you' : !t[3] ? 'this account cannot read it' : t[2] ? 'may hold personal data' : ''); };
+      i.addEventListener('change', () => { i.checked ? off.delete(name(t)) : off.add(name(t)); note(); heads(); keep(); });
+      note(); l.append(i, s); li.append(l, e); return li; }));
+    const rest = list.length - shown, more = q('[data-more]'); more.hidden = rest <= 0; say(more, 'Show ' + Math.min(CX_PAGE, rest) + ' more of ' + rest);
+    const heads = () => { q('[data-schemas]').replaceChildren(...(schemas.length < 2 ? [] : schemas.map(x => { const mine = tables.filter(t => t[0] === x), on = mine.filter(t => !off.has(name(t))).length;
+        const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'checkbox'; i.checked = on > 0; i.indeterminate = on > 0 && on < mine.length; i.dataset.schema = x;
+        say(s, x + ' (' + on + ' of ' + mine.length + ')'); l.append(i, s);
+        i.addEventListener('change', () => { const want = i.checked; mine.forEach(t => want ? off.delete(name(t)) : off.add(name(t))); draw(); keep(); [...all('[data-schema]')].find(b => b.dataset.schema === x)?.focus(); }); return l; })));
+      say(q('[data-count]'), total().toLocaleString('en-IN') + ' of ' + tables.length.toLocaleString('en-IN') + ' tables ticked.' + (off.size ? ' ' + off.size.toLocaleString('en-IN') + ' left out by you.' : '')); };
+    heads(); say(q('[data-most]'), 'One scan reads up to ' + CX_MOST.toLocaleString('en-IN') + ' tables, those about people first. It names the ones it did not read.'); q('[data-most]').hidden = total() <= CX_MOST; };
+  const choose = list => { const had = JSON.parse(out.value || '[]'), then = JSON.parse(known.value || 'null');
+    tables = list; off = new Set(list.map(name).filter(x => had.includes(x) || (then && !then.includes(x)))); shown = CX_PAGE; q('[data-find]').value = '';
+    q('[data-choose]').hidden = false; q('[data-before]').hidden = true; draw(); keep(); };
+  const point = (state, text) => { const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('b'); li.className = state; say(s, text);
+    say(b, {good: '✓ Good', look: '! Please check', bad: '✕ Stopped'}[state]); li.append(s, b); return li; };
+  const test = q('[data-test]'), result = q('[data-result]');
+  test.addEventListener('click', async () => {
+    const demo = f.elements.demo_source?.value, now = ++turn, body = new FormData(), url = n.input && f.elements[n.input].value === 'url';
+    const useSaved = demo || (!changed && !pw?.value && line.value === line.dataset.was) && root.dataset.sid;
+    if (root.dataset.sid && !useSaved && !pw?.value) return say(result, 'Save the new settings first, or enter the password to test them.');
+    if (!useSaved) { body.append('db_input', url ? 'url' : 'fields'); body.append('db_line', line.value); body.append('db_ca', q('[name=db_ca]').value);
+      if (url) body.append('db_url', f.elements.db_url.value);
+      else for (const [k, x] of [['db_kind', n.kind], ['db_host', n.host], ['db_port', n.port], ['db_name', n.db], ['db_user', n.user], ['db_password', n.pw]]) body.append(k, k === 'db_password' ? pw?.value || '' : f.elements[x].value); }
+    test.disabled = true; q('[data-said]').replaceChildren(); q('[data-allow]').hidden = true; say(result, 'Connecting…');
+    try { const r = await fetch(useSaved ? '/sources/' + useSaved + '/test' : '/database/test', {method: 'POST', body}), d = await r.json();
+      if (now !== turn) return;
+      if (d.points) { q('[data-said]').replaceChildren(...d.points.map(p => point(p.state, p.text))); say(result, d.ok ? '' : 'The connection does not work yet.'); if (d.ok && !demo) choose(d.tables); }
+      else if (d.host) { say(result, ''); q('[data-allow]').hidden = false; const go = q('[data-allow-go]'); go.hidden = !d.may_allow; say(go, 'Allow ' + d.host); go.dataset.host = d.host;
+        say(q('[data-allow-text]'), d.detail); if (d.may_allow) go.focus(); }
+      else say(result, d.message || d.detail || 'Could not verify connection');
+    } catch { if (now === turn) say(result, 'Connection test unavailable'); }
+    finally { test.disabled = false; } });
+  q('[data-allow-go]').addEventListener('click', async e => { const b = new FormData(); b.append('host', e.target.dataset.host); b.append('note', 'Allowed while connecting');
+    const r = await fetch('/settings/databases', {method: 'POST', body: b}); if (r.ok) { q('[data-allow]').hidden = true; test.click(); test.focus(); } else say(q('[data-allow-text]'), 'It could not be allowed. Ask an Admin.'); });
+  q('[data-find]').addEventListener('input', e => { e.stopPropagation(); shown = CX_PAGE; draw(); });
+  q('[data-find]').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+  q('[data-more]').addEventListener('click', () => { const at = shown; shown += CX_PAGE; draw(); q('[data-tables]').children[at]?.querySelector('input').focus(); });
+  q('[data-all]').addEventListener('click', () => { found().forEach(t => off.delete(name(t))); draw(); keep(); });
+  q('[data-none]').addEventListener('click', () => { found().forEach(t => off.add(name(t))); draw(); keep(); });
+  fresh.addEventListener('change', () => { if (!tables && !fresh.checked) { fresh.checked = true; say(result, 'Test the connection first: then we know which tables are there today.'); return; } keep(); });
+  all('[name=db_service]').forEach(r => r.addEventListener('change', () => { oneTile(false); other(); }));
+  kind.addEventListener('change', () => { fillPort(); oneKind(); other(); });
+  line.addEventListener('change', () => { oneKind(); forget(); before(); });
+  [n.host, n.port, n.db, n.user, 'db_url'].forEach(x => f.elements[x]?.addEventListener('input', other));
+  q('[name=db_ca]').addEventListener('input', () => { changed = true; forget(); before(); });
+  pw?.addEventListener('input', () => { forget(); before(); });
+  const tg = n.input && document.getElementById('db_toggle');
+  if (tg) tg.addEventListener('click', () => { const url = f.elements[n.input].value !== 'url'; f.elements[n.input].value = url ? 'url' : 'fields'; other();
+    document.getElementById(n.box).hidden = url; document.getElementById('db_urlbox').hidden = !url;
+    tg.textContent = url ? 'Use separate fields instead' : 'Paste a connection string instead'; });
+  f.addEventListener('reset', () => setTimeout(() => { forget(); out.value = saved.out; known.value = saved.known; oneTile(true); before(); }, 0));
+  root.fresh = () => { changed = false; forget(); before(); };
+  if (kind.value !== 'sqlite' && !port.value) fillPort();
+  line.dataset.was = line.value; oneTile(true); before();
+}
+document.querySelectorAll('[data-connect]').forEach(connectDb);
+</script>

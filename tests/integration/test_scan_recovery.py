@@ -90,3 +90,12 @@ def test_real_git_clone_with_local_transport(monkeypatch, tmp_path, mode):
     result = report.run_scan(repo_url=url, mode=mode)
     assert result["meta"]["scan_mode"] == mode
     assert result["meta"]["target_status"]["repo"] == {"state": "complete", "files_scanned": 1}
+
+
+def test_a_download_never_gets_more_time_than_it_was_given(monkeypatch, tmp_path):
+    """(clock + 180) - clock can be 180.00000000000023. The slow clock of Windows made this visible."""
+    run = Mock(return_value=Mock(returncode=0))
+    monkeypatch.setattr(repo.subprocess, "run", run)
+    monkeypatch.setattr(repo.time, "monotonic", lambda: 3964.744)
+    repo.clone("https://github.com/acme/demo", None, str(tmp_path / "repo"))
+    assert run.call_args_list[0].kwargs["timeout"] == 180

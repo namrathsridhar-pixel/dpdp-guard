@@ -5,7 +5,7 @@
 > Parts were hidden in v3 (the score, grades, the Products page and the Learn pages); what the product shows today is in 12-v5.md.
 
 Audience: the AI engineer taking over this repository. Read this whole file before writing code.
-Owner: the repository owner (Tarento). The owner works on Windows PowerShell.
+Owner: the repository owner. The owner works on Windows PowerShell.
 
 ---
 
@@ -362,7 +362,7 @@ must run. Never claim a step passed that you did not see pass.
 6. **Repository:** scan the demo repo **and** one real public GitHub repository with personal-data handling. Check
    that file and line links open the correct line on GitHub.
 7. **Database:**
-   - start PostgreSQL (`C:\Users\Namrath HS\pgsql\bin\pg_ctl.exe -D ..\data -o "-p 55432" start`);
+   - start PostgreSQL (`$env:USERPROFILE\pgsql\bin\pg_ctl.exe -D ..\data -o "-p 55432" start`);
    - add a **saved connection** to `127.0.0.1:55432/academy` as `academy_reader`;
    - test the connection, scan in standard and deep mode;
    - apply `remediation.sql` and rescan; check that the diff and the trend appear.

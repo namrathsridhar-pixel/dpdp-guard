@@ -23,6 +23,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 from . import scenarios
@@ -31,6 +32,7 @@ log = logging.getLogger("dpdp_guard")
 READER = "academy_reader"
 FIRST_PORT = 55433  # 55432 is where people run their own server
 NAMES = {"negative": "Academy demo database (with problems)", "positive": "Academy demo database (well protected)"}
+HOST_NOTE = "Demo database on this computer"
 DATABASES = {"negative": "academy_with_problems", "positive": "academy_protected"}
 _lock = threading.Lock()
 _state: dict = {"state": "idle"}
@@ -72,7 +74,7 @@ def _run(scenario, actor, org_id, records):
 
 def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = True) -> dict:
     """Build the data, start the server, fill it and save it as a source. Returns what the page shows."""
-    from . import storage, vault
+    from . import demo_data, storage, vault
 
     t0 = time.monotonic()
     file = scenarios.ensure_database(scenario)
@@ -84,7 +86,6 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         db = DATABASES[scenario]
         settings = {"db_kind": "postgresql", "host": "127.0.0.1", "port": str(port), "database": db, "user": READER}
         target, secret = f"postgresql://127.0.0.1:{port}/{db}", vault.seal(password)
-        storage.add_db_host("127.0.0.1", "Demo database on this computer", actor)
     except Exception as e:
         log.warning("demo database: PostgreSQL not used (%s)", e if isinstance(e, _NoServer) else type(e).__name__)
         reason = str(e) if isinstance(e, _NoServer) else "PostgreSQL could not start on this computer"
@@ -92,14 +93,14 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         where = "Built-in database file"
         settings = {"db_kind": "sqlite", "host": "", "port": "", "database": file.name, "user": ""}
         target, secret = f"sqlite:///{file.name}", None
-    known = [s for s in storage.list_sources(org_id) if s["kind"] == "database"]
-    old = next((s for s in known if (s.get("settings") or {}).get("demo_db") == scenario), None)
-    sid = storage.save_source(
-        old["id"] if old else None, "database", NAMES[scenario], target, settings | link, actor, secret, org_id
-    )
-    storage.set_source_enabled(sid, True, actor, org_id)
-    filled = _records(scenario, actor, org_id) if records else False
-    storage.audit(actor, "demo.database", NAMES[scenario], where)
+    with storage.together() as conn:  # the source, the host and the entries: all of it, or nothing
+        if secret:
+            demo_data.put_host(conn, HOST_NOTE, actor, org_id)
+        known = [s for s in storage.as_it_stands(conn, "sources", org_id) if s["kind"] == "database"]
+        old = next((s for s in known if json.loads(s["settings"] or "{}").get("demo_db") == scenario), None)
+        sid = demo_data.put_source(conn, NAMES[scenario], target, settings | link, actor, secret, org_id, old)
+        filled = _records(conn, scenario, actor, org_id) if records else False
+        storage.audit_put(conn, actor, "demo.database", NAMES[scenario], where)
     tables, rows = _size(file)
     shown = {k: settings[k] for k in ("db_kind", "host", "port", "database", "user")}
     if not secret:  # a file has no server or user: say what stands in for them
@@ -112,38 +113,36 @@ def prepare(scenario: str, actor: str, org_id: str = "default", records: bool = 
         "tables": tables,
         "rows": rows,
         "note": note,
+        "remove": "Remove demo data",  # the page writes its button only now: before, there was nothing to remove
         "records": filled,
         "seconds": round(time.monotonic() - t0, 1),
     }
 
 
 def _size(file: Path) -> tuple[int, int]:
-    with sqlite3.connect(f"file:{file}?mode=ro", uri=True) as c:
+    # "with connect(...)" alone does not close it, and Windows does not delete a file that is open
+    with closing(sqlite3.connect(f"file:{file}?mode=ro", uri=True)) as c:
         n = c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
     return n, scenarios.rows_in(file)
 
 
-def _records(scenario, actor, org_id) -> bool:
-    """Fill the data register and the policy profile to match, only when they are empty or hold the other scenario's
+def _records(conn, scenario, actor, org_id) -> bool:
+    """Fill the data register and the DPDP questionnaire to match, only when they are empty or hold the other scenario's
     demo entries. Anything a person entered is left alone. A policy edited during a demo keeps its answers, while the
     demo's own register rows still make way."""
-    from . import storage
+    from . import demo_data, storage
 
     plain = lambda rows: sorted(tuple(str(r.get(k) or "") for k in scenarios._KEYS) for r in rows)
     same = lambda a, b: json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
-    mine = storage.register_rows(org_id)
-    policy = {k: v for k, v in storage.policy_get(org_id).items() if k != "_meta"}
+    mine = storage.as_it_stands(conn, "data_register", org_id)
+    policy = {r["section"]: json.loads(r["value"]) for r in storage.as_it_stands(conn, "policy_profile", org_id)}
     if mine and plain(mine) not in [plain(scenarios.register_rows(s)) for s in scenarios.SCENARIOS]:
         return False
     edited = policy and not any(all(same(v, p.get(k)) for k, v in policy.items()) for p in scenarios.POLICY.values())
     if edited and not mine:
         return False
-    for r in mine:
-        storage.register_delete(r["id"], actor, org_id)
-    for rec in scenarios.register_rows(scenario):
-        storage.register_save(rec, actor, org_id, None)
-    for section, value in () if edited else scenarios.POLICY[scenario].items():
-        storage.policy_save(section, value, actor, org_id)
+    answers = {} if edited else scenarios.POLICY[scenario]
+    demo_data.fill(conn, scenarios.register_rows(scenario), answers, actor, org_id)
     return True
 
 
@@ -273,6 +272,26 @@ def stop():
 
 
 atexit.register(stop)
+
+
+def stop_for_good() -> bool:
+    """Stop the demo server before its folder is deleted, also one that another run of the app left behind. False when
+    nobody can say that it has stopped; then its files must stay."""
+    home = folder()
+    if not (home / "data" / "postmaster.pid").exists():  # the server deletes this file when it stops
+        return True
+    if not tools():
+        return False
+    if _running_port(home):
+        _started[:] = {*_started, home}
+        stop()
+    return _running_port(home) is None
+
+
+def forget():
+    """The demo database was removed: the page offers to load it again."""
+    _state.clear()
+    _state["state"] = "idle"
 
 
 def _connect(port: int, database: str):

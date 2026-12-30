@@ -6,10 +6,13 @@ value-free inputs the scanners need (retention periods in days per category, con
 
 from __future__ import annotations
 
+import json
 import re
 
-from . import storage
+from . import ownwords, storage
+from .datatypes import TEXT
 from .declared import in_india, is_nothing, period_days, read_date
+from .scanners import chosen, line
 
 
 def retention_days(text: str | None) -> int | None:
@@ -28,17 +31,35 @@ def declared_retention(rows) -> dict[str, int]:
     return out
 
 
+def uses_with_limits(rows) -> dict[str, list[dict]]:
+    """{type: its uses, the longest limit first} for each type that is recorded more than once: {"days", "said",
+    "purpose"}. days is None for a limit that nobody can check."""
+    by: dict[str, list[dict]] = {}
+    for r in rows or []:
+        said = str(r.get("retention") or "").strip()
+        by.setdefault(r["category"], []).append(
+            {"days": retention_days(said), "said": said, "purpose": str(r.get("purpose") or "").strip()[:60]}
+        )
+    longest = lambda u: (-(u["days"] or 0), u["purpose"].lower())
+    return {k: sorted(v, key=longest) for k, v in by.items() if len(v) > 1}
+
+
 def database_policy(src: dict, org_id: str = "default") -> dict:
     """Inputs for the database scan of one saved connection (organisation scans only)."""
     settings = (src or {}).get("settings") or {}
     links = [l for l in settings.get("consent_links") or [] if isinstance(l, dict)]
     rows, own = storage.register_rows(org_id), own_types(org_id)
+    stricter = stricter_tiers(storage.policy_get(org_id), own)
+    known = [r for r in rows if not r["category"].startswith(TEXT)]  # an entry kept as text: nothing a scan could find
+    uses = uses_with_limits(known)
     return {
-        "retention_days": declared_retention(rows),
+        **connection_policy(settings),
+        **({"retention_uses": uses} if uses else {}),
+        "retention_days": declared_retention(known),
         "consent_links": links[:10],
-        "declared": sorted({r["category"] for r in rows}) if rows else None,
-        # a type of your own marked sensitive is protected like a PAN; it can need review but never fails a check
-        "protection": {**stricter_tiers(storage.policy_get(org_id)), **{t["key"]: "B" for t in own if t["sensitive"]}},
+        "declared": sorted({r["category"] for r in known}) if rows else None,
+        # an added type marked sensitive is protected like a PAN; it can need review but never fails a check
+        "protection": {**{t["key"]: _own_default(t) for t in own if t["sensitive"]}, **stricter},
         "custom_types": own,
         "non_production": bool(settings.get("non_production")),
         # what people already answered about tables and columns of this database: used again, never asked twice
@@ -46,24 +67,46 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     }
 
 
+def connection_policy(settings: dict) -> dict:
+    """The line and the tables that a person chose for a database, for the scanner. Empty when everything is as before."""
+    how, chose = line.of(settings), {"out": settings.get("tables_out") or [], "known": settings.get("tables_known")}
+    return ({"line": how} if how["mode"] != "auto" else {}) | ({} if chosen.empty(chose) else {"tables": chose})
+
+
 def own_types(org_id: str = "default") -> list[dict]:
-    """The organisation's own data types, as the scanners need them."""
-    return [{k: t[k] for k in ("key", "name", "sensitive", "pattern", "words")} for t in storage.custom_types(org_id)]
+    """The organisation's own data types, as the scanners need them. A type that is only recorded is left out."""
+    fields = ("key", "name", "sensitive", "pattern", "words")
+    return [{k: t[k] for k in fields} for t in storage.custom_types(org_id) if t["search"]]
 
 
-def stricter_tiers(profile: dict) -> dict[str, str]:
+def _own_default(kind: dict) -> str:
+    """The protection level an added type starts with: B when it was marked sensitive, else C."""
+    return "B" if kind["sensitive"] else "C"
+
+
+def stricter_tiers(profile: dict, custom=()) -> dict[str, str]:
     """The types this organisation protects more strictly than the default ({CATEGORY: tier}), from the answers of the
-    "Protection by data type" step; never looser."""
+    "Protection by data type" step; never looser. custom: the types that were added."""
     from . import protection
 
     given = profile.get("protection") or {}
     if given.get("stricter") != "Yes":
         return {}
     chosen = {k: given.get(TIER_Q + k) for k in protection.types()}
-    return {k: v for k, v in chosen.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
+    out = {k: v for k, v in chosen.items() if v and protection.tighten(k, v) != protection.default_tier(k)}
+    for t in custom:
+        if (v := given.get(TIER_Q + t["key"])) in protection.TIERS and _stricter(_own_default(t), v):
+            out[t["key"]] = v
+    return out
 
 
-# ---------------------------------------------------------------- the policy profile (brief §9)
+def _stricter(base: str, wanted: str) -> bool:
+    from . import protection
+
+    return protection.TIERS.index(wanted) > protection.TIERS.index(base)
+
+
+# ---------------------------------------------------------------- the DPDP questionnaire (brief §9)
 CONTRACT = ["Signed", "In negotiation", "No contract"]
 YESNO = ["Yes", "No", "Not sure"]
 YN = ("Yes", "No", "Not sure")
@@ -104,6 +147,7 @@ OWN_DEVICES = {
 #   extra: beyond the letter of the DPDP Act or for some organisations only. It can stay empty: the step is still
 #          complete, and a profile from before the question existed keeps its results
 #   tag: what an extra question rests on ("Good practice", another law, "Healthcare"); it never fails a DPDP check
+#   also: duties that another question asks for and this one covers as well; first_for: the sector that sees it first
 #   soft: the words for the check when the answer is not Yes: a person looks again, never a failure
 #   advice: {answer: one sentence}; stale: what a date is about, for a reminder after twelve months
 STEPS = [
@@ -154,6 +198,17 @@ STEPS = [
                 "help": "Section 17 lifts some duties for these. A No to such a duty is then a question, not a failure.",
                 "extra": True,
                 "tag": "Section 17",
+            },
+            {
+                "id": "state_benefits",
+                "kind": "yn",
+                "short": "Benefits or services of the State",
+                "text": "Does a government body, or somebody for it, use this data to give a subsidy, benefit, service, certificate, licence or permit?",
+                "help": "If yes, the Consent step asks for the standards of the Second Schedule (Rule 5).",
+                "info": True,
+                "extra": True,
+                "tag": "Rule 5",
+                "first_for": "government",
             },
             {
                 "id": "consent_manager",
@@ -346,6 +401,66 @@ STEPS = [
                 "text": "When a person who gave data without a consent request says no, do you stop using it?",
                 "ob": ["L2"],
             },
+            {
+                "id": "benefit_lawful",
+                "kind": "yn",
+                "short": "Second Schedule: lawful manner",
+                "text": "Is the data processed in a lawful manner?",
+                "help": "These questions are about the benefits and services of the State. Standard (a). Accuracy, time limit and security are standards too: the steps Security safeguards and Retention and erasure ask for them.",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_only_use",
+                "kind": "yn",
+                "short": "Second Schedule: used only for the benefit",
+                "text": "Is it used only for this subsidy, benefit, service, certificate, licence or permit?",
+                "help": "Standard (b).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_only_needed",
+                "kind": "yn",
+                "short": "Second Schedule: only the necessary data",
+                "text": "Do you take only the data that is necessary for it?",
+                "help": "Standard (c).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_told",
+                "kind": "yn",
+                "short": "Second Schedule: people are told",
+                "text": "Do you tell people about it, with a contact person and the link where they can use their rights?",
+                "help": "Standard (g)(i) and (ii).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_policy",
+                "kind": "yn",
+                "short": "Second Schedule: other standards of the Government",
+                "text": "Do you follow the other standards that government policy or law sets for this data?",
+                "help": "Standard (g)(iii).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
+            {
+                "id": "benefit_accountable",
+                "kind": "yn",
+                "short": "Second Schedule: somebody is accountable",
+                "text": "Is the person or body that decides why and how the data is used accountable for these standards?",
+                "help": "Standard (h).",
+                "ob": ["L3"],
+                "show": ["state_benefits", "Yes"],
+                "extra": True,
+            },
         ],
     },
     {
@@ -445,6 +560,7 @@ STEPS = [
                 "short": "Policies, training and review",
                 "text": "Do you have written security measures that staff follow and that are reviewed?",
                 "ob": ["S7", "G4"],
+                "also": ["L3"],
             },
             {
                 "id": "government_requests",
@@ -462,6 +578,7 @@ STEPS = [
                 "text": "Where data is used for a decision about a person or shared, do you keep it complete and "
                 "accurate?",
                 "ob": ["G3"],
+                "also": ["L3"],
             },
             {
                 "id": "mfa",
@@ -588,6 +705,7 @@ STEPS = [
                 "help": "Rule 8(3) asks you to keep the data and the logs of its processing for one year first. "
                 "If you erase after that year, answer Yes.",
                 "ob": ["R1"],
+                "also": ["L3"],
             },
             {
                 "id": "processors_erase",
@@ -660,13 +778,15 @@ STEPS = [
                 "labels": PARENT_CHECK,
                 "text": "How do you check that the parent is an identifiable adult?",
                 "help": "Rule 10(1) names these three ways.",
+                "own_in": "method_note",
                 "ob": ["K1"],
                 "show": ["processes_children", "Yes"],
             },
             {
                 "id": "method_note",
                 "kind": "text",
-                "text": "How it works in your product (optional)",
+                "text": "How it works in your product",
+                "help": f"Optional. Needed when you chose \u201c{ownwords.LABEL}\u201d.",
                 "placeholder": "e.g. DigiLocker age token at sign-up",
                 "max": 300,
                 "show": ["processes_children", "Yes"],
@@ -723,8 +843,8 @@ STEPS = [
                 "kind": "yn",
                 "short": "Contracts require the security safeguards",
                 "text": "Do your vendor contracts require the security safeguards of Rule 6?",
-                "help": "Rule 6(1)(f). Let the contract also say that the vendor tells you of a breach and erases data on "
-                "your word: you answer for both (s.8(6), s.8(7)).",
+                "help": "Rule 6(1)(f). Let the contract also say that the vendor tells you of a breach and erases data "
+                "when you ask: you answer for both (s.8(6), s.8(7)).",
                 "ob": ["S6", "G2", "G1"],
                 "section": "vendor_terms",
             },
@@ -875,6 +995,130 @@ def _protection_step() -> dict:
 STEPS.insert([s["key"] for s in STEPS].index("security") + 1, _protection_step())
 
 
+def own_rows(custom) -> list[dict]:
+    """The data types that were added, as rows of "Protection by data type": they too can only be made stricter."""
+    from . import protection
+
+    out = []
+    for t in custom:
+        tiers = list(protection.TIERS[protection.TIERS.index(_own_default(t)) :])
+        out.append(
+            {
+                "id": TIER_Q + t["key"],
+                "kind": "select",
+                "row": True,
+                "text": t["name"],
+                "help": f"Default: {protection.required_text(t['key'], tiers[0])}"
+                + ("" if t.get("search", True) else ". Not searched by scans"),
+                "options": tiers,
+                "labels": {x: protection.tier_label(x) for x in tiers},
+                "default": tiers[0],
+                "show": ["stricter", "Yes"],
+            }
+        )
+    return out
+
+
+def steps(custom=(), profile: dict | None = None) -> list[dict]:
+    """STEPS as one organisation sees them: with the data types it added, and first what concerns its sector most."""
+    more, own = own_rows(custom), sectors_of(profile)
+    first = lambda qs: sorted(qs, key=lambda q: q.get("first_for") not in own if q.get("first_for") else True)
+    return [
+        {**s, "questions": [*s["questions"], *more]}
+        if s["key"] == "protection"
+        else {**s, "questions": first(s["questions"])}
+        for s in STEPS
+    ]
+
+
+# What "Other, please explain" may do (ownwords.py). Every question with fixed choices stands in one of these lists; a test
+# fails for a new question that does not. If in doubt it is a switch.
+DESCRIBED, JUDGED, SWITCH = "described", "judged", "switch"
+DESCRIBED_ONLY = {"principals", "sectors"}  # describe the organisation: own entries, no result
+WITH_OTHER = {  # a check or a person judges the answer: own words keep it at "Needs review"
+    *("published", "in_responses", "before_consent", "standalone", "itemised", "withdraw_link", "rights_link", "board"),
+    *("languages", "earlier_consent", "affirmative", "necessary_only", "clear_request", "easy_withdrawal"),
+    *("stop_on_withdrawal", "legitimate_use", "loan_app", "emergency_use", "records", "no_waiver", "stop_on_objection"),
+    *("means_published", "access", "correction_erasure", "nomination", "encryption", "access_control", "monitoring"),
+    *(
+        "continuity",
+        "logs_one_year",
+        "measures",
+        "government_requests",
+        "accuracy",
+        "card_full",
+        "mfa",
+        "session_limit",
+    ),
+    *("own_devices", "board_without_delay", "notify_principals", "cert_in", "erase_when_done", "processors_erase"),
+    *("notice_48h", "erase_inactive", "keep_logs", "erase_after_minimum", "backups_erased", "method", "care_rest"),
+    *("school_rest", "exemption_rest", "no_tracking", "no_detriment", "guardian_check", "contract_safeguards"),
+    *(
+        "transfers_checked",
+        "foreign_state_orders",
+        "sector_transfer_rules",
+        "payment_data_india",
+        "dpo_india",
+        "auditor",
+    ),
+    *("dpia", "audit_report", "algorithms", "localisation"),
+}
+WITHOUT_OTHER = {  # turns a duty on or off, or loosens protection: only a fixed answer counts
+    *(
+        "benefit_lawful",
+        "benefit_only_use",
+        "benefit_only_needed",
+        "benefit_told",
+        "benefit_policy",
+        "benefit_accountable",
+    ),
+    *(
+        "third_schedule",
+        "special_class",
+        "state_benefits",
+        "consent_manager",
+        "stricter",
+        "processes_children",
+        "disability",
+        "status",
+    ),
+    *("care_exemption", "school_exemption", "clinic_exemption", "uses_vendors"),
+    *(q["id"] for s in STEPS if s["key"] == "protection" for q in s["questions"] if q.get("row")),
+}
+ROW_KINDS = {"contract": JUDGED, "role": JUDGED, **dict.fromkeys(VENDOR_TERMS, JUDGED), "optional": SWITCH}
+
+
+def own_kind(q: dict) -> str:
+    """What "Other" may do with a question: DESCRIBED, JUDGED or SWITCH (no "Other" at all)."""
+    return DESCRIBED if q["id"] in DESCRIBED_ONLY else JUDGED if q["id"] in WITH_OTHER else SWITCH
+
+
+def own_field(q: dict) -> str:
+    """Where the text of "Other" is kept. The way a parent is checked had a field for that before."""
+    return q.get("own_in") or q["id"] + "_other"
+
+
+def explained(q: dict, data: dict) -> str:
+    """The person's own words in place of a fixed answer, or "". They never count as an answer."""
+    if own_kind(q) != JUDGED or data.get(q["id"]) in (q.get("options") or YN):
+        return ""
+    text = str(data.get(own_field(q)) or "").strip()
+    return "" if is_nothing(text) else text
+
+
+OWN_HINT = {  # an example in the empty field, where "only in one department" does not fit
+    "contract": "e.g. covered by the contract of our parent company",
+    "role": "e.g. both, for different data",
+    "own_devices": "e.g. only email, in a separate app",
+    "principals": "e.g. Job applicants",
+    "sectors": "e.g. Travel agency",
+}
+
+
+def _own_words(name: str, text: str) -> str:
+    return f"{ownwords.SAID}: {name}: \u201c{text}\u201d"
+
+
 def _sectors() -> dict:
     from . import rulepack
 
@@ -917,7 +1161,7 @@ CHECKS = {
         "criterion": "rights",
         "issue": "Grievance response time is longer than 90 days or not set",
         "ref": ["s.13", "Rule 14(3)"],
-        "remediation": "Set a grievance response time of 90 days or less in the policy profile and publish it.",
+        "remediation": "Set a grievance response time of 90 days or less in the DPDP questionnaire and publish it.",
         "reason": "Rule 14(3) requires a grievance to be responded to within a period not exceeding 90 days.",
     },
     "POL-002": {
@@ -950,13 +1194,13 @@ CHECKS = {
         "reason": "Verifiable consent of the parent is required before processing a child's personal data.",
     },
     "POL-005": {
-        "title": "Every processor has a signed contract",
+        "title": "Every vendor has a signed contract",
         "severity": "MAJOR",
         "criterion": "sharing",
-        "issue": "Processors without a signed or current contract",
+        "issue": "Vendors without a signed or current contract",
         "ref": ["s.8(2)", "Rule 6(1)(f)"],
-        "remediation": "Sign a contract with each processor that requires Rule 6 safeguards, breach notice and erasure.",
-        "reason": "A processor may process personal data only under a valid contract.",
+        "remediation": "Sign a contract with each vendor that requires Rule 6 safeguards, breach notice and erasure.",
+        "reason": "A vendor (Data Processor) may process personal data only under a valid contract.",
     },
     "POL-006": {
         "title": "Consent purposes are tied to a notice version",
@@ -1048,7 +1292,7 @@ CHECKS = {
         "ref": ["s.8(2)", "Rule 6(1)(f)", "s.16"],
         "remediation": "Put the Rule 6 safeguards in every vendor contract, best with breach notice and erasure, and check transfers "
         "abroad against any restriction the Central Government notifies.",
-        "reason": "A processor may act only under a valid contract with the safeguards; transfers can be restricted "
+        "reason": "A vendor may act only under a valid contract with the safeguards; transfers can be restricted "
         "by notification (s.16).",
     },
     "POL-015": {
@@ -1107,8 +1351,9 @@ def applies(q: dict, answers: dict, profile: dict | None = None) -> bool:
     return (answers.get(key) if key in answers else org.get(key)) == value
 
 
-def answers(section: str, form) -> dict:
-    """Yes / No / Not sure, text, number, date and multi-choice answers of one section, cleaned."""
+def answers(section: str, form, draft: bool = False) -> dict:
+    """Yes / No / Not sure, text, number, date and multi-choice answers of one section, cleaned. draft: for a page that
+    shows a form again, so an "Other" without a text is kept as well."""
     get = form.get
     out: dict = {}
     for q in questions(section):
@@ -1120,9 +1365,17 @@ def answers(section: str, form) -> dict:
             out[qid] = v if v in (q.get("options") or YN) else ""
             if v and v == q.get("default"):
                 out[qid] = ""  # not stored, so a later change of the default applies
+            if own_kind(q) == JUDGED and not q.get("own_in"):
+                _add_own(out, qid, v, get(qid + "_other"), draft)
+            elif draft and v == ownwords.OTHER and q.get("own_in"):
+                out[qid + "_other"] = ""  # only for the page: "Other" was chosen
+            _add_note(out, q, get)
         elif k == "multi":
-            vals = form.getlist(qid) if hasattr(form, "getlist") else (get(qid) or [])
+            vals = _all_of(form, qid)
             out[qid] = [v for v in vals if v in q["options"]]
+            texts = [t for x in _all_of(form, qid + "_other") if (t := str(x or "").strip())]
+            if ownwords.OTHER in vals and (texts or draft):
+                out[qid + "_other"] = texts
         elif k == "number":
             v = _clean(get(qid), 4)
             out[qid] = int(v) if v.isdigit() else None
@@ -1132,6 +1385,26 @@ def answers(section: str, form) -> dict:
         else:
             out[qid] = _clean(get(qid), q.get("max", 200))
     return out
+
+
+def _all_of(form, name: str) -> list:
+    return form.getlist(name) if hasattr(form, "getlist") else (form.get(name) or [])
+
+
+def _add_own(out: dict, qid: str, chosen: str, text, draft: bool = False):
+    """Keep the text of "Other": only when it was chosen, or when nothing was chosen and there is a text."""
+    text = str(text or "").strip()
+    if chosen == ownwords.OTHER or (text and not chosen):
+        if text or draft:
+            out[qid] = ""
+            out[qid + "_other"] = text
+
+
+def _add_note(out: dict, q: dict, get):
+    """A note and a link to a proof, beside any answer. They change no result. A table row (q["row"]) has none."""
+    for end in () if q.get("row") else ("_link",) if q.get("own_in") else ("_note", "_link"):
+        if text := str(get(q["id"] + end) or "").strip():
+            out[q["id"] + end] = text
 
 
 def step_state(key: str, profile: dict, by_id: dict) -> str:
@@ -1163,9 +1436,78 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
     return "done"
 
 
-def problems(section: str, form) -> list[str]:
+def faults(section: str, form, now=None, profile: dict | None = None) -> dict[str, tuple[str, str]]:
+    """{field: (name of the question, what to correct)} for every text of a step. Fields of a list end with ".0", ".1", ...
+    now: what is saved today; profile: all answers, to leave out a question that is not asked."""
+    out: dict[str, tuple[str, str]] = {}
+
+    def look(field, name, wrong):
+        if wrong and field not in out:
+            out[field] = (name, wrong)
+
+    given = answers(section, form, True)
+    for q in questions(section):
+        if q["kind"] == "list":
+            continue
+        qid, name, sent = q["id"], q.get("short") or q["text"], lambda x: str(form.get(x) or "").strip()
+        if q["kind"] == "multi":
+            texts, before = given.get(qid + "_other"), (now or {}).get(qid) or []
+            old = ownwords.OTHER in before and not (now or {}).get(
+                qid + "_other"
+            )  # chosen before a text could be given
+            if texts is not None and (texts or not old):
+                look(qid + "_other", name, ownwords.entries_fault(texts))
+        elif q["kind"] in ("yn", "select"):
+            if own_kind(q) == JUDGED:
+                chosen = sent(qid) == ownwords.OTHER or (qid + "_other" in given)
+                if chosen and applies(q, given, profile if profile is not None else {"organisation": {}}):
+                    look(own_field(q), name, ownwords.fault(sent(own_field(q))))
+                elif sent(qid) not in (q.get("options") or YN):
+                    look(own_field(q), name, ownwords.text_fault(sent(own_field(q))))
+            if not q.get("own_in"):
+                look(qid + "_note", name, ownwords.text_fault(sent(qid + "_note")))
+            look(qid + "_link", name, ownwords.link_fault(sent(qid + "_link")))
+        elif q["kind"] in ("text", "email", "url"):
+            look(qid, name, ownwords.text_fault(sent(qid), q.get("max", 200), strict=False))
+    if section in ROWS:
+        _row_faults(section, form, look)
+    return out
+
+
+ROWS = {  # the lists: each column with its words and its longest text
+    "processors": {"name": ("Name", 120), "service": ("What they do", 160), "country": ("Country", 60), "categories": ("Data they receive", 200)},
+    "purposes": {"purpose": ("Purpose", 160), "notice_version": ("Notice version", 40)},
+}  # fmt: skip
+ROW_NAMES = {
+    "contract": "Contract",
+    "role": "Role",
+    **{k: t[0] for k, t in VENDOR_TERMS.items()},
+    "optional": "Optional",
+}
+
+
+def _row_faults(section: str, form, look):
+    texts = ROWS[section]
+    first = next(iter(texts))
+    cell = lambda k, i: str(x[i] or "").strip() if i < len(x := _all_of(form, k)) else ""
+    for i in range(len(_all_of(form, first))):
+        if not cell(first, i):
+            continue
+        title = f"{'Vendor' if section == 'processors' else 'Purpose'} {i + 1}"
+        for k, (words, size) in texts.items():
+            look(f"{k}.{i}", f"{title}, {words}", ownwords.text_fault(cell(k, i), size, strict=False))
+        for k in [k for k, kind in ROW_KINDS.items() if (section == "processors") == (k != "optional")]:
+            name = f"{title}, {ROW_NAMES[k]}"
+            if ROW_KINDS[k] == JUDGED and (cell(k, i) == ownwords.OTHER or (cell(k + "_other", i) and not cell(k, i))):
+                look(f"{k}_other.{i}", name, ownwords.fault(cell(k + "_other", i)))
+        for k in ("contract",) if section == "processors" else ("optional",):
+            look(f"{k}_note.{i}", f"{title}, note", ownwords.text_fault(cell(k + "_note", i)))
+            look(f"{k}_link.{i}", f"{title}, link", ownwords.link_fault(cell(k + "_link", i)))
+
+
+def problems(section: str, form, now=None, profile: dict | None = None) -> list[str]:
     """What must be corrected before a step is saved, in plain words. Empty when it can be saved."""
-    out = []
+    out = [f"{name}: {wrong}" for name, wrong in faults(section, form, now, profile).values()]
     if section == "contacts":
         given = _clean(form.get("response_days"), 10)
         if given and not (given.isdigit() and 1 <= int(given) <= MAX_REPLY_DAYS):
@@ -1195,21 +1537,59 @@ def _clean(v, n=200):
     return str(v or "").strip()[:n]
 
 
-def normalise(section: str, form) -> object:
-    """Form fields to a stored section. Only labels and contacts: never personal data about customers."""
+def taken(form):
+    """The form after the button "Choose Signed" (take="contract.0:Signed"): this one answer is now the fixed one."""
+    from starlette.datastructures import FormData
+
+    field, _, value = str(form.get("take") or "").partition(":")
+    name, _, row = field.partition(".")
+    if not value or not (name in ROW_KINDS or any(q["id"] == name for s in STEPS for q in s["questions"])):
+        return form
+    pairs, i = [], 0
+    for k, v in form.multi_items():
+        if k == name:
+            v, i = (value if not row or str(i) == row else v), i + 1
+        pairs.append((k, v))
+    if not i:
+        pairs.append((name, value))
+    return FormData([(k, v) for k, v in pairs if k != "take"])
+
+
+def typed(section: str, form, wrong: dict, custom=()) -> object:
+    """What a person wrote, for the page that asks to correct it (wrong: faults()). A personal value is left out: it is
+    not sent back."""
+    from starlette.datastructures import FormData
+
+    hidden = {field for field, (_, why) in wrong.items() if ownwords.holds_value(why)}
+    count: dict[str, int] = {}
+    pairs = []
+    for k, v in form.multi_items() if hasattr(form, "multi_items") else form.items():
+        i = count[k] = count.get(k, -1) + 1
+        drop = k in hidden or f"{k}.{i}" in hidden or not isinstance(v, str) or len(v) > ownwords.LOOKED_AT
+        pairs.append((k, "" if drop else v))
+    return normalise(section, FormData(pairs), True, custom)
+
+
+def normalise(section: str, form, draft: bool = False, custom=()) -> object:
+    """Form fields to a stored section. Only labels and contacts: never personal data about customers. custom: the data
+    types that were added."""
     if section in ("organisation", "notice", "consent", "rights", "security", "retention", "vendor_terms"):
-        return answers(section, form)
+        return answers(section, form, draft)
     if section == "protection":  # only stricter choices are kept: the default can never be loosened
         given = answers(section, form)
+        for q in own_rows(custom):
+            v = _clean(form.get(q["id"]), 10)
+            given[q["id"]] = v if v in q["options"] and v != q["default"] else ""
+        note = {k: v for k, v in given.items() if k in ("stricter_note", "stricter_link")}
         kept = {k: v for k, v in given.items() if v and given["stricter"] == "Yes"}
-        return {**kept, "stricter": given["stricter"]}
-    core = _normalise_core(section, form)
+        return {**kept, "stricter": given["stricter"], **note}
+    core = _normalise_core(section, form, draft)
     if isinstance(core, dict):  # the earlier fields keep their own parsing; the questionnaire adds its answers
-        return {**answers(section, form), **core}
+        return {**answers(section, form, draft), **core}
     return core
 
 
-def _normalise_core(section: str, form) -> object:
+def _normalise_core(section: str, form, draft: bool = False) -> object:
     get = form.get
     if section == "processors":
         names = form.getlist("name") if hasattr(form, "getlist") else form.get("name", [])
@@ -1223,18 +1603,20 @@ def _normalise_core(section: str, form) -> object:
                 else d
             )
             contract = _clean(pick("contract"), 40)
-            rows.append(
-                {
-                    "name": _clean(name, 120),
-                    "service": _clean(pick("service"), 160),
-                    "country": _clean(pick("country"), 60),
-                    "contract": contract if contract in CONTRACT else "No contract",
-                    "expires": _clean(pick("expires"), 10),
-                    "categories": _clean(pick("categories"), 200),
-                    "role": role if (role := _clean(pick("role"), 10)) in VENDOR_ROLES else "",
-                    **{t: v if (v := _clean(pick(t), 10)) in ("Yes", "No") else "" for t in VENDOR_TERMS},
-                }
-            )
+            row = {
+                "name": _clean(name, 120),
+                "service": _clean(pick("service"), 160),
+                "country": _clean(pick("country"), 60),
+                "contract": contract if contract in CONTRACT else "No contract",
+                "expires": _clean(pick("expires"), 10),
+                "categories": _clean(pick("categories"), 200),
+                "role": role if (role := _clean(pick("role"), 10)) in VENDOR_ROLES else "",
+                **{t: v if (v := _clean(pick(t), 10)) in ("Yes", "No") else "" for t in VENDOR_TERMS},
+            }
+            for k in ("contract", "role", *VENDOR_TERMS):
+                _add_own(row, k, _clean(pick(k), 40), pick(k + "_other"), draft)
+            _add_note(row, {"id": "contract"}, pick)
+            rows.append(row)
         return rows[:100]
     if section == "purposes":
         names = form.getlist("purpose") if hasattr(form, "getlist") else form.get("purpose", [])
@@ -1244,13 +1626,13 @@ def _normalise_core(section: str, form) -> object:
                 continue
             nv = form.getlist("notice_version") if hasattr(form, "getlist") else form.get("notice_version", [])
             opt = form.getlist("optional") if hasattr(form, "getlist") else form.get("optional", [])
-            out.append(
-                {
-                    "purpose": _clean(p, 160),
-                    "notice_version": _clean(nv[i] if i < len(nv) else "", 40),
-                    "optional": (opt[i] if i < len(opt) else "") in ("Yes", "yes", "on", "1"),
-                }
-            )
+            row = {
+                "purpose": _clean(p, 160),
+                "notice_version": _clean(nv[i] if i < len(nv) else "", 40),
+                "optional": (opt[i] if i < len(opt) else "") in ("Yes", "yes", "on", "1"),
+            }
+            _add_note(row, {"id": "optional"}, lambda k, i=i: x[i] if i < len(x := _all_of(form, k)) else "")
+            out.append(row)
         return out[:50]
     if section == "contacts":
         days = _clean(get("response_days"), 4)
@@ -1291,7 +1673,7 @@ def checks(profile: dict, today=None) -> list[dict]:
     today, profile = today or date.today(), upgraded(profile)
     out = []
 
-    def item(rid, outcome, evidence, stated=False):
+    def item(rid, outcome, evidence, stated=False, own=()):
         c = CHECKS[rid]
         it = points.control(
             rid,
@@ -1303,25 +1685,32 @@ def checks(profile: dict, today=None) -> list[dict]:
             ref=c["ref"],
             remediation=c["remediation"],
             reason=c["reason"],
-            evidence=evidence,
+            evidence=[*evidence, *own],
         )
         it["key"], it["count"], it["decision"], it["policy"] = f"policy:{rid}", 0, None, True
         if stated:
             it["stated"] = True
+        if own:
+            it["explained"] = len(own)
         return it
 
-    def judge(rid, wrong=(), open_=(), good=()):
-        """Failed with what is wrong, else Needs Review with what is open, else stated."""
+    def judge(rid, wrong=(), open_=(), good=(), own=()):
+        """Failed with what is wrong, else Needs Review with what is open, else stated. own: answers in the person's own
+        words. They are open, whatever they say: they neither pass nor fail a check."""
         if wrong:
-            out.append(item(rid, "Failed", [*wrong, *open_]))
-        elif open_:
-            out.append(item(rid, "Needs Review", list(open_)))
+            out.append(item(rid, "Failed", [*wrong, *open_], own=own))
+        elif open_ or own:
+            out.append(item(rid, "Needs Review", list(open_), own=own))
         else:
             out.append(item(rid, "Needs Review", [STATED, *good], stated=True))
 
     def unsure(section, data):
         qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
-        return [q["short"] for q in qs if data.get(q["id"]) not in ("Yes", "No")]
+        return [q["short"] for q in qs if data.get(q["id"]) not in ("Yes", "No") and not explained(q, data)]
+
+    def in_own_words(section, data):
+        qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
+        return [_own_words(q["short"], text) for q in qs if (text := explained(q, data))]
 
     def refused(section, data):
         qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
@@ -1352,6 +1741,7 @@ def checks(profile: dict, today=None) -> list[dict]:
             wrong=missing + refused("contacts", contacts),
             open_=left(unsure("contacts", contacts)),
             good=["Privacy contact: declared · grievance route: declared"],
+            own=in_own_words("contacts", contacts),
         )
 
     breach = profile.get("breach") or {}
@@ -1370,18 +1760,20 @@ def checks(profile: dict, today=None) -> list[dict]:
             wrong=wrong + refused("breach", breach),
             open_=open_ + left(unsure("breach", breach)),
             good=[f"Owner: named · detailed Board report within {hours} hours (limit 72)"],
+            own=in_own_words("breach", breach),
         )
 
     kids = profile.get("children") or {}
     if kids.get("processes_children") == "Yes":
+        how = next(q for q in questions("children") if q["id"] == "method")
+        own = [_own_words("How the parent is checked", text)] if (text := explained(how, kids)) else []
         if exemption(profile) and kids.get("method") not in PARENT_CHECK:
-            judge("POL-004", open_=[exemption(profile)["text"]])
+            judge("POL-004", open_=[exemption(profile)["text"]], own=own)
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
         else:
             choose = "Choose how the parent is checked: Rule 10(1) names three ways"
-            described = not is_nothing(kids.get("method_note"))  # in the person's own words, before the choice existed
-            judge("POL-004", wrong=[] if described else ["No verification method declared"], open_=[choose])
+            judge("POL-004", wrong=[] if own else ["No verification method declared"], open_=[choose], own=own)
     elif kids.get("processes_children") == "No":
         out.append(item("POL-004", "Not Applicable", ["You declared that you do not process children's data"]))
     else:
@@ -1395,23 +1787,25 @@ def checks(profile: dict, today=None) -> list[dict]:
             "POL-005", open_=["Vendors: none listed" if uses == "Yes" else "Vendors: not declared whether you use any"]
         )
     else:
-        wrong, open_ = [], []
+        wrong, open_, own = [], [], []
         for p in procs:
             ends = read_date(p.get("expires"))
+            own += _vendor_words(p, "role", *(() if p.get("role") == "own" else ("contract",)))
             if p.get("role") == "own":  # another Data Fiduciary, not a processor: s.8(2) is not about it
                 open_.append(
                     f"{p['name']} decides about the data itself: name the purpose and the consent or other basis for sharing it, "
                     "and list it when a person asks who received their data (s.11(1)(b))"
                 )
+            elif row_explained(p, "contract"):
+                continue
             elif p.get("contract") != "Signed":
                 wrong.append(f"{p['name']}: {p.get('contract') or 'No contract'}")
             elif ends and ends < today:
                 wrong.append(f"{p['name']}: contract expired {p['expires']}")
             elif not ends and not is_nothing(p.get("expires")):
                 open_.append(f"{p['name']}: the end date '{p['expires']}' could not be read")
-        judge(
-            "POL-005", wrong, open_, [f"{len(procs)} vendor{'s' if len(procs) != 1 else ''}, all with signed contracts"]
-        )
+        good = [f"{len(procs)} vendor{'s' if len(procs) != 1 else ''}, all with signed contracts"]
+        judge("POL-005", wrong, open_, good, own)
 
     purposes = profile.get("purposes") or []
     if not purposes:
@@ -1439,6 +1833,16 @@ def checks(profile: dict, today=None) -> list[dict]:
             continue
         judge(rid, *_answers_of(rid, section, profile))
     return out
+
+
+def row_explained(row: dict, field: str) -> str:
+    """The person's own words in a list of vendors, in place of a fixed answer, or ""."""
+    text = str(row.get(field + "_other") or "").strip()
+    return "" if row.get(field) or ROW_KINDS[field] != JUDGED or is_nothing(text) else text
+
+
+def _vendor_words(p: dict, *fields) -> list[str]:
+    return [_own_words(f"{p['name']}, {ROW_NAMES[f]}", text) for f in fields if (text := row_explained(p, f))]
 
 
 def exemption(profile: dict) -> dict:
@@ -1488,17 +1892,21 @@ def _not_applicable(rid: str, profile: dict) -> str:
     return ""
 
 
-def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list]:
-    """(wrong, open, good) from the yes/no answers of one step. A question whose own condition is still unanswered is
-    open too: "Not sure" about the Third Schedule leaves the 48-hour warning open."""
+def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list, list]:
+    """(wrong, open, good, in own words) from the yes/no answers of one step. A question whose own condition is still
+    unanswered is open too: "Not sure" about the Third Schedule leaves the 48-hour warning open."""
     data, org = profile.get(section) or {}, profile.get("organisation") or {}
     procs = profile.get("processors") or []
-    wrong, open_, good, look = [], [], [], []
+    wrong, open_, good, look, own = [], [], [], [], []
     for q in questions(section):
         if q["kind"] != "yn" or q.get("info") or (q.get("tag") and q.get("extra")):
             continue
-        if q.get("extra") and (not applies(q, data, profile) or (q.get("soft") and not data.get(q["id"]))):
+        text = explained(q, data)
+        if q.get("extra") and (not applies(q, data, profile) or (q.get("soft") and not data.get(q["id"]) and not text)):
             continue  # asked only of some, or added later: silence says nothing here
+        if q.get("extra") and text:
+            own.append(_own_words(q["short"], text))
+            continue
         if q.get("soft") and data.get(q["id"]) != "Yes":
             look.append(q["soft"])
             continue
@@ -1521,6 +1929,9 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
             if first not in ("Yes", "No"):
                 open_.append(q["short"])
             continue
+        if text:
+            own.append(_own_words(q["short"], text))
+            continue
         given = data.get(q["id"])
         if given == "No" and (why := _lifted(q["id"], profile) or q.get("no_is") or _one_year_first(q["id"], data)):
             look.append(why)
@@ -1530,6 +1941,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
     for p in procs if rid == "POL-014" else ():
         if p.get("role") == "own":
             continue
+        own += _vendor_words(p, *VENDOR_TERMS)
         if p.get("t_safeguards") == "No":
             named.append(f"{p['name']}: {VENDOR_TERMS['t_safeguards'][1]}")
         # the Act binds you to tell of a breach and to have data erased; it does not say the contract must repeat it
@@ -1539,7 +1951,45 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         ([f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [])
         + [f"Please look: {x}" for x in look],
         [f"All {len(good)} answered Yes"],
+        own,
     )
+
+
+def own_answers(profile: dict) -> list[dict]:
+    """Every answer that somebody explained in their own words, for "Explained by you: needs review". It leaves this list
+    only when a fixed answer is chosen."""
+    out = []
+    for step in STEPS:
+        for q in step["questions"]:
+            section = q.get("section") or step["key"]
+            data = profile.get(section)
+            if q["kind"] == "list":
+                for i, p in enumerate((profile.get("processors") or []) if q["id"] == "processors" else []):
+                    for k in ("contract", "role", *VENDOR_TERMS):
+                        if text := row_explained(p, k):
+                            title = f"{p['name']}, {ROW_NAMES[k]}"
+                            out.append(
+                                {
+                                    "step": step["key"],
+                                    "section": "processors",
+                                    "title": title,
+                                    "text": text,
+                                    "at": f"v{i}",
+                                }
+                            )
+            elif isinstance(data, dict) and applies(q, data, profile) and (text := explained(q, data)):
+                out.append({"step": step["key"], "section": section, "title": q["text"], "text": text, "at": q["id"]})
+    return out
+
+
+def written(own: dict, versions: list[dict]) -> dict:
+    """Who wrote an own answer, and when: the oldest version in a row that holds the text. versions: newest first."""
+    said, found = own["text"], {}
+    for v in versions:
+        if json.dumps(said, ensure_ascii=False)[1:-1] not in json.dumps(v["value"], ensure_ascii=False):
+            break
+        found = {"by": v["by"], "when": v["at"]}
+    return {**own, **found}
 
 
 # Section 17 lifts single duties for some organisations. Their "No" is then a question for a lawyer, never a failure.
@@ -1570,7 +2020,7 @@ def _one_year_first(question: str, data: dict) -> str:
 
 
 def processor_names(profile: dict) -> list[str]:
-    """Names of the processors declared in the policy profile."""
+    """Names of the processors declared in the DPDP questionnaire."""
     return [p["name"] for p in profile.get("processors") or [] if p.get("name")]
 
 

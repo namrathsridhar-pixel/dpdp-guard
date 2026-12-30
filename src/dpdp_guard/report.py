@@ -7,7 +7,7 @@ import re
 from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup, escape
@@ -28,6 +28,7 @@ from . import (
     rulepack,
     whyfailed,
 )
+from .connectors import repositories
 from .scanners import linkage
 from .scanners.database import matched_rows
 from .scanners.repo import ScanError, scan_repo
@@ -138,12 +139,13 @@ def src_link(meta: dict, e: dict):
     repo = (meta or {}).get("repo_url") or ""
     if e.get("file", "").startswith("("):
         return None
-    if e.get("file") and repo.startswith("https://github.com/"):
+    service = repositories.service(meta.get("repo_provider") or "") or repositories.by_address(repo)[0]
+    if e.get("file") and service and repo.startswith("https://"):
         base = repo.rstrip("/").removesuffix(".git")
         sha = meta.get("repo_commit") or "HEAD"
         if not re.fullmatch(r"[a-f0-9]{40}|HEAD", sha) or ".." in e["file"].split("/"):
             return None
-        return f"{base}/blob/{sha}/{quote(e['file'])}" + (f"#L{e['line']}" if e.get("line") else "")
+        return service.line(base, sha, e["file"], e.get("line"))
     if e.get("url", "").startswith("http"):
         return e["url"]
     return None
@@ -248,6 +250,7 @@ def run_scan(
     picture=None,
     left_out=None,
     files=None,
+    repo_access=None,
 ) -> dict:
     """found: optional callback receiving masked previews as scanners find them (live progress).
     locate: optional callback receiving the primary keys of rows to fix (In-depth database scans). They are never part
@@ -280,6 +283,7 @@ def run_scan(
             picture,
             left_out,
             files,
+            repo_access,
         )
 
 
@@ -304,6 +308,7 @@ def _run_scan(
     picture=None,
     left_out=None,
     files=None,
+    repo_access=None,
 ) -> dict:
     """Run the requested scans. A target that fails or finds nothing to scan makes the run INCOMPLETE:
     no score is given, because missing evidence must never look like a pass."""
@@ -343,6 +348,7 @@ def _run_scan(
                 time_budget_s=M["repo_seconds"],
                 changed_since=changed_since,
                 own_types=(db_policy or {}).get("custom_types"),
+                **({"access": repo_access} if repo_access else {}),
             )
             n = r["stats"].get("files_scanned", 0)
             inventory["repo"], stats["repo"] = r["inventory"], r["stats"]
@@ -424,6 +430,7 @@ def _run_scan(
         outcome(WEB_STEPS[1], consent)
     db_label = None
     if db_url:
+        from .scanners import access
         from .scanners.database import safe_label, scan_database
 
         try:
@@ -453,12 +460,19 @@ def _run_scan(
                     "state": "partial",
                     "reason": "Stopped by user before every table was sampled"
                     if (stop and stop.is_set())
+                    else said
+                    if "held" in (seen := d["inventory"].get("looked", {}))
+                    and (said := access.not_whole(seen["part"], seen["refused"]))
                     else "Budget reached before every table was sampled",
                 }
             else:
                 status["database"] = {"state": "empty", "reason": "No tables were found"}
         except Exception as e:  # never echo the connection string: it may hold a password
-            msg = f"Check database access and read permissions ({type(e).__name__})"
+            from .scanners import connect
+
+            stopped = connect.why(e, db_url.split(":")[0].split("+")[0])
+            known = stopped.text != connect.OTHER
+            msg = stopped.text if known else f"Check database access and read permissions ({type(e).__name__})"
             errors.append(f"Database scan failed: {msg[:300]}")
             status["database"] = {"state": "failed", "reason": msg[:300]}
         for st in DB_STEPS:
@@ -498,6 +512,7 @@ def _run_scan(
             "scan_id": scan_id,
             "repo_commit": stats.get("repo", {}).get("commit"),
             "repo_branch": stats.get("repo", {}).get("branch"),
+            **({"repo_provider": repo_access["provider"]} if repo_access else {}),
             "repo_url": repo_url,
             "site_url": site_url,
             "db_label": db_label,
@@ -1473,10 +1488,14 @@ ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's t
     "register.save": "Register entry saved",
     "register.delete": "Register entry removed",
     "register.import": "Register imported",
-    "policy.save": "Policy answer saved",
+    "policy.save": "Questionnaire answer saved",
     "profile.set": "Profile answer saved",
     "demo.scenario": "Demo scenario loaded",
     "demo.load": "Demo data loaded",
+    "demo.database": "Demo database loaded",
+    "register.demo_data": "Demo data loaded",
+    "policy.demo_data": "Demo data loaded",
+    "demo.removed": "Demo data removed",
     "pack.export": "Evidence pack exported",
     "evidence.download": "Evidence downloaded",
     "finding.exclude": "Finding excluded",

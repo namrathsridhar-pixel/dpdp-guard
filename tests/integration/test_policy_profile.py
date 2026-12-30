@@ -187,7 +187,7 @@ def test_import_csv_and_excel_and_policy_page(env):
     html = c.get("/policy").text
     # v4: each check sits inside its own section with what to do; the retention schedule lives on the register page
     html = c.get("/policy?step=processors").text  # v5: one step at a time
-    assert "Every processor has a signed contract" in html and "Mailer: No contract" in html and "Outside India" in html
+    assert "Every vendor has a signed contract" in html and "Mailer: No contract" in html and "Outside India" in html
     reg = c.get("/register").text
     assert "2 years" in reg and "checked as 730 days" in reg
 

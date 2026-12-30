@@ -1,0 +1,105 @@
+<style>
+.ac-h{font-size:16px;margin:0 0 12px}.ac h3{font-size:14.5px;margin:0 0 8px}.ac [hidden]{display:none!important}.ac .btn-link{font-family:inherit;font-weight:600;font-size:14px}
+.ac-tiles{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.ac .ac-tile{position:relative;display:grid;margin:0;cursor:pointer}.ac-tile input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.ac-tile span{display:grid;place-items:center;min-height:48px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:600;font-size:14px;color:var(--ink)}
+.ac-tile input:checked+span{border:2px solid var(--brand);background:var(--brand-50)}.ac-tile input:focus-visible+span{outline:3px solid var(--brand);outline-offset:2px}
+.ac-own{margin:14px 0 0}.ac-own summary{color:var(--brand-600);font-weight:600;font-size:14px;cursor:pointer}.ac-own label{margin-top:8px}
+.ac-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:20px}
+.ac-code{display:inline-block;margin:4px 0 8px;padding:8px 18px;border-radius:10px;background:var(--brand-50);font:700 26px/1.3 ui-monospace,monospace;letter-spacing:.12em;color:var(--ink)}
+.ac-have,.ac-repos{list-style:none;margin:0 0 14px;padding:0}.ac-have li,.ac-repos li{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line-2);padding:9px 0;font-size:14px}
+.ac-repos{margin:10px 0}.ac .ac-repos label{display:flex;gap:9px;align-items:center;font-weight:500;margin:0;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.ac-repos input{width:17px;height:17px;accent-color:var(--brand);flex:none}.ac-repos small{color:var(--muted);font-size:12.5px}.ac-repos select{max-width:190px;height:34px}
+.ac-list{border-top:1px solid var(--line);margin-top:20px;padding-top:20px}.ac-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.ac-bad{color:var(--fail);font-weight:600;font-size:13px}
+.ac-allow{margin-top:12px;padding:12px;border-radius:10px;background:#fffbeb}.ac-branch{white-space:nowrap}
+@media(max-width:640px){.ac-two{grid-template-columns:minmax(0,1fr)}.ac-code{font-size:22px}.ac-repos li{align-items:flex-start}.ac-repos select{max-width:130px}.ac-have li{flex-wrap:wrap}}
+</style>
+<script>
+// Accounts at GitHub and GitLab (_accounts.html). Names from the service are written as text, never as HTML.
+(() => {
+  const root = document.querySelector('[data-accounts]'); if (!root) return;
+  const SERVICES = {{ code_services()|tojson }}, PAGE = 100, MOST = {{ code_most }};
+  const f = root.closest('form'), q = s => root.querySelector(s), all = s => [...root.querySelectorAll(s)], say = (el, t) => { if (el) el.textContent = t; };
+  const post = async (url, data) => { const b = new FormData(); Object.entries(data || {}).forEach(([k, v]) => b.append(k, v)); const r = await fetch(url, {method: 'POST', body: b}); return [r.ok, await r.json().catch(() => ({})), r]; };
+  const DOWN = 'DPDP Guard did not answer. Try again.', msg = t => say(q('[data-msg]'), t);
+  let turn = 0, again = null;
+  const service = () => SERVICES.find(s => s.key === q('.ac-tile input:checked')?.dataset.service) || SERVICES[0];
+  const server = () => q('[data-server]').value.trim();
+  const stop = () => { turn++; q('[data-code-box]').hidden = true; q('[data-begin]').hidden = false; say(q('[data-wait]'), ''); };
+  const tile = () => { const s = service(), own = server().toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, '');
+    all('[data-name]').forEach(e => say(e, s.name)); all('[data-for-service]').forEach(e => e.hidden = e.dataset.forService !== s.key);
+    const can = s.sign_in.includes(own || s.public); q('[data-sign-in]').hidden = !can; say(q('[data-token-h]'), can ? 'Or use an access token' : 'Use an access token');
+    q('[data-token]').placeholder = s.token_example; };
+  const refused = (d, retry) => { if (d.host) { again = retry; q('[data-allow]').hidden = false; say(q('[data-allow-text]'), d.detail); const go = q('[data-allow-go]');
+      go.hidden = !d.may_allow; say(go, 'Allow ' + d.host); go.dataset.host = d.host; if (d.may_allow) go.focus(); } else msg(d.detail || DOWN); };
+  // ---- the list
+  const day = d => { const x = new Date(d + 'T00:00:00Z'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC'}); };
+  let id = '', rows = [], picked = new Map(), shown = PAGE;
+  const found = () => { const w = q('[data-find]').value.trim().toLowerCase(); return rows.filter(r => !w || r.name.toLowerCase().includes(w)); };
+  const count = () => { const n = picked.size, b = q('[data-scan]'); b.disabled = !n || n > MOST; say(b, n ? 'Scan ' + n + (n === 1 ? ' repository' : ' repositories') : 'Scan repositories');
+    say(q('[data-count]'), n > MOST ? 'Choose at most ' + MOST + ' at a time.' : n + ' of ' + rows.length.toLocaleString('en-IN') + ' chosen.'); };
+  const branch = r => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-link ac-branch';
+    const name = r.chosen || r.branch || 'main branch'; say(b, name + ' ▾'); b.setAttribute('aria-label', 'Branch of ' + r.name + ': ' + name + '. Change');
+    b.addEventListener('click', async () => { b.disabled = true; const mine = id;
+      try { const a = await fetch('/connections/' + mine + '/branches?repository=' + encodeURIComponent(r.name)), d = await a.json(); if (mine !== id) return;
+        if (!a.ok) { b.disabled = false; return say(q('[data-fault]'), d.detail || DOWN); }
+        const s = document.createElement('select'); s.className = 'input'; s.setAttribute('aria-label', 'Branch of ' + r.name);
+        [...new Set([r.branch, ...d.branches])].filter(Boolean).forEach(x => { const o = document.createElement('option'); o.value = x; say(o, x); s.append(o); });
+        s.value = r.chosen || r.branch; s.addEventListener('change', () => { r.chosen = s.value === r.branch ? '' : s.value; if (picked.has(r.name)) picked.set(r.name, r.chosen); });
+        b.replaceWith(s); s.focus(); if (d.more) say(q('[data-fault]'), 'This repository has very many branches: only the first 1,000 are shown.');
+      } catch { b.disabled = false; say(q('[data-fault]'), DOWN); } }); return b; };
+  const draw = () => { const list = found(); q('[data-repos]').replaceChildren(...list.slice(0, shown).map(r => {
+      const li = document.createElement('li'), l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'), m = document.createElement('small');
+      i.type = 'checkbox'; i.checked = picked.has(r.name); say(s, r.name + ' '); say(m, '· ' + (r.private ? 'private' : 'public') + (r.changed ? ' · changed ' + day(r.changed) : '')); s.append(m);
+      i.addEventListener('change', () => { i.checked ? picked.set(r.name, r.chosen || '') : picked.delete(r.name); count(); }); l.append(i, s); li.append(l, branch(r)); return li; }));
+    const rest = list.length - shown, more = q('[data-more]'); more.hidden = rest <= 0; say(more, 'Show ' + Math.min(PAGE, rest) + ' more of ' + rest); count(); };
+  const open = async (cid, account, note) => { stopQuiet(); id = cid; q('[data-list]').hidden = true; msg('Reading the list of repositories…');
+    try { const r = await fetch('/connections/' + cid + '/repositories'), d = await r.json(); if (cid !== id) return;
+      if (!r.ok) return msg(d.detail || DOWN);
+      rows = d.repositories; picked = new Map(); shown = PAGE; q('[data-find]').value = ''; say(q('[data-account-name]'), account); say(q('[data-fault]'), '');
+      q('[data-cut]').hidden = !d.more; const a = q('[data-install]'); a.hidden = !d.install; if (d.install) a.href = d.install;
+      msg((note ? note + ' ' : '') + (rows.length ? '' : 'This account cannot read any repository yet.')); q('[data-list]').hidden = false; draw(); q('[data-find]').focus();
+    } catch { if (cid === id) msg(DOWN); } };
+  const stopQuiet = () => { if (q('[data-begin]')) stop(); };
+  const connected = d => { q('[data-token]').value = ''; open(d.id, d.account, d.note); };
+  const drop = async (cid, li) => { const [ok, d] = await post('/connections/' + cid + '/disconnect'); if (!ok) return msg(d.detail || DOWN);
+    li?.remove(); if (cid === id) { id = ''; q('[data-list]').hidden = true; } msg('Disconnected. ' + d.text + ' '); const a = document.createElement('a'); a.href = d.page; a.target = '_blank'; a.rel = 'noopener noreferrer'; say(a, 'Open the settings'); q('[data-msg]').append(a); };
+  all('[data-have] li').forEach(li => { li.querySelector('[data-open]')?.addEventListener('click', () => open(li.dataset.id, li.dataset.account));
+    li.querySelector('[data-drop]')?.addEventListener('click', () => drop(li.dataset.id, li)); });
+  q('[data-disconnect]')?.addEventListener('click', () => { const cid = id; if (confirm('Disconnect this account? Its sources cannot be scanned again until you connect.')) drop(cid, all('[data-have] li').find(x => x.dataset.id === cid)); });
+  q('[data-find]').addEventListener('input', e => { e.stopPropagation(); shown = PAGE; draw(); });
+  q('[data-more]').addEventListener('click', () => { const at = shown; shown += PAGE; draw(); q('[data-repos]').children[at]?.querySelector('input').focus(); });
+  q('[data-scan]').addEventListener('click', async e => { const b = new FormData(), from = new FormData(f); e.target.disabled = true; say(q('[data-fault]'), '');
+    ['scan_type', 'scan_mode', 'scoped'].forEach(k => { if (from.has(k)) b.append(k, from.get(k)); }); f.querySelectorAll('.asks[data-scope=repo] input[name=check]:checked').forEach(x => b.append('check', x.value));
+    b.append('repositories', JSON.stringify([...picked].map(([name, branch]) => ({name, branch}))));
+    try { const r = await fetch('/connections/' + id + '/scan', {method: 'POST', body: b, headers: {Accept: 'application/json'}}); if (r.ok && r.redirected) return location.assign(r.url);
+      say(q('[data-fault]'), (await r.json().catch(() => ({}))).detail || DOWN); } catch { say(q('[data-fault]'), DOWN); } count(); });
+  // "Start scan" at the bottom means the ticked repositories when no link is typed
+  document.addEventListener('submit', e => { if (e.target !== f || e.submitter?.id !== 'go' || f.elements.mode.value !== 'repo' || !picked.size || f.elements.repo_url.value.trim()) return;
+    e.preventDefault(); e.stopPropagation(); q('[data-scan]').click(); }, true);
+  // Enter in one of these fields must not start the scan of the link above
+  root.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); if (e.target.matches('[data-token]')) q('[data-connect-token]').click(); });
+  if (!q('[data-begin]')) return;
+  // ---- connect
+  all('.ac-tile input').forEach(i => { i.addEventListener('change', () => { all('.ac-tile input').forEach(x => x.checked = x === i); stop(); msg(''); q('[data-allow]').hidden = true; q('[data-token]').value = ''; tile(); });
+    i.addEventListener('keydown', e => { const n = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key]; if (!n) return; e.preventDefault(); const t = all('.ac-tile input'), x = t[(t.indexOf(i) + n + t.length) % t.length]; x.focus(); x.click(); }); });
+  q('[data-server]').addEventListener('input', e => { e.stopPropagation(); stop(); q('[data-allow]').hidden = true; q('[data-token]').value = ''; tile(); });
+  q('[data-connect-token]').addEventListener('click', async e => { const b = e.currentTarget, t = q('[data-token]'); if (!t.value.trim()) { msg('Enter the access token.'); return t.focus(); }
+    b.disabled = true; stop(); q('[data-allow]').hidden = true; msg('Connecting…');
+    try { const [ok, d] = await post('/connections/token', {provider: service().key, server: server(), token: t.value}); msg(''); ok ? connected(d) : refused(d, () => b.click()); } catch { msg(DOWN); } b.disabled = false; });
+  const wait = (key, every, mine, name, minutes) => setTimeout(async () => { if (mine !== turn) return;
+    try { const [ok, d] = await post('/connections/sign-in/check', {key}); if (mine !== turn) return;
+      if (!ok) { if (d.state) { stop(); } say(q('[data-wait]'), d.detail || DOWN); if (!d.state) wait(key, every, mine, name, minutes); return; }
+      if (d.state === 'ok') return connected(d); wait(key, d.every, mine, name, minutes); } catch { if (mine === turn) wait(key, every, mine, name, minutes); } }, every * 1000);
+  q('[data-begin]').addEventListener('click', async e => { stop(); const b = e.currentTarget, mine = turn, s = service(); b.disabled = true; msg(''); q('[data-allow]').hidden = true;
+    try { const [ok, d] = await post('/connections/sign-in', {provider: s.key, server: server()}); if (mine !== turn) return; if (!ok) return refused(d, () => b.click());
+      b.hidden = true; q('[data-code-box]').hidden = false; const a = q('[data-page]'); a.href = d.page; say(a, d.page.replace('https://', '')); say(q('[data-code]'), d.code); a.focus();
+      say(q('[data-wait]'), 'Waiting for your OK at ' + s.name + ' … The code is valid for ' + d.minutes + (d.minutes === 1 ? ' minute.' : ' minutes.')); wait(d.key, d.every, mine, s.name, d.minutes);
+    } catch { if (mine === turn) msg(DOWN); } finally { b.disabled = false; } });
+  q('[data-allow-go]').addEventListener('click', async e => { const b = new FormData(); b.append('host', e.target.dataset.host); b.append('note', 'Allowed while connecting');
+    const r = await fetch('/settings/code-servers', {method: 'POST', body: b}); if (r.ok) { q('[data-allow]').hidden = true; again?.(); } else say(q('[data-allow-text]'), 'It could not be allowed. Ask an Admin.'); });
+  all('.ac-tile input').forEach((i, n) => i.tabIndex = n ? -1 : 0); all('.ac-tile input').forEach(i => i.addEventListener('focus', () => all('.ac-tile input').forEach(x => x.tabIndex = x === i ? 0 : -1)));
+  tile();
+})();
+if (location.hash === '#connect-account') document.querySelector('input[name=mode][value=repo]')?.click();
+</script>

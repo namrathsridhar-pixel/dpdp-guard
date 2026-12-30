@@ -1,0 +1,7 @@
+# https://supabase.com/docs/guides/database/connecting-to-postgres
+# https://supabase.com/docs/guides/platform/ssl-enforcement
+name: Supabase
+engines: [postgresql]
+cloud: true
+where: Press "Connect" in your Supabase project and copy host, port and user. With the pooler, the user ends with the name of your project.
+certificate: To check the certificate, download it in Supabase under Database Settings, "SSL Configuration", and add it here.

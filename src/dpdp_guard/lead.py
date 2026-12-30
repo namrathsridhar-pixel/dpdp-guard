@@ -1,10 +1,12 @@
 """The guided view: Scan, Fix, Prove. It leads from one thing to do to the next, over all sources of the organisation.
 
 It judges nothing itself. Problems come from the same list as every result page (places.py), the law from the rule pack,
-the answers from the policy profile. The view is chosen by each person and the classic one stays complete beside it."""
+the answers from the DPDP questionnaire. It is off until DPDP_VIEW switches it on for the installation: "choice" lets each person
+choose, "guided" shows it first. The classic view is always complete."""
 
 from __future__ import annotations
 
+import os
 from contextvars import ContextVar
 
 from . import findings, places, policy, rulepack
@@ -13,9 +15,14 @@ COOKIE = "dpdp_view"
 _now: ContextVar[bool] = ContextVar("guided_view", default=False)
 
 
-def choose(cookie: str | None, default: str = "") -> bool:
-    """Keep for this request which view the person chose. default: DPDP_VIEW, for people who chose nothing."""
-    on = (cookie or default) == "guided"
+def offered() -> bool:
+    """Is the guided view switched on for this installation?"""
+    return os.environ.get("DPDP_VIEW", "") in ("choice", "guided")
+
+
+def choose(cookie: str | None) -> bool:
+    """Keep for this request which view the person chose. An old choice counts for nothing while the view is off."""
+    on = offered() and (cookie or os.environ["DPDP_VIEW"]) == "guided"
     _now.set(on)
     return on
 
@@ -49,6 +56,18 @@ def problems(entries: list[dict]) -> list[dict]:
     return out
 
 
+def away(entries: list[dict], said: dict) -> list[dict]:
+    """The latest scans that did not find tables of the scan before: {source, tables, earlier}. Their problems left the
+    list without being repaired. said: {scan id: answers}; what a person said was deleted is left out."""
+    out = []
+    for e in entries:
+        gone = {a["table"] for a in said.get(e["scan"]["id"], []) if a["said"] == "deleted" and not a["column"]}
+        lost = (e["report"] or {}).get("lost_tables") or {}
+        if tables := [t for t in lost.get("tables", []) if t not in gone]:
+            out.append({"source": e["source"], "tables": tables, "earlier": lost["earlier"]})
+    return out
+
+
 def _seen(item: dict) -> str:
     """What a website scan saw, in the words of its own page: the sentence, then the first facts."""
     facts = [str(f).rstrip(".") for f in item["evidence"].get("facts") or []]
@@ -68,7 +87,9 @@ def explained(p: dict) -> dict:
         "best": ways[0] if ways else None,
         "others": ways[1:],
         "alone": alone,
-        "done": "We read this place again and the problem is gone." if alone else "A new scan no longer finds it.",
+        "done": "We read this place again and the problem is gone."
+        if alone
+        else "A new scan reads the same place again and no longer finds it.",
     }
 
 
@@ -93,7 +114,7 @@ def questions(profile: dict) -> tuple[list[dict], int]:
             if section == "vendor_terms" and (profile.get("processors") is not None) == (q["id"] == "uses_vendors"):
                 continue
             n += 1
-            if data.get(q["id"]) not in policy.YN:
+            if data.get(q["id"]) not in policy.YN and not policy.explained(q, data):  # own words: "Explained by you"
                 open_.append({**q, "section": section, "step": step["title"], "key": f"{section}.{q['id']}"})
     return open_, n
 
@@ -122,4 +143,5 @@ def answered(profile: dict, key: str, value: str) -> tuple[str, dict] | None:
     if not q or value not in policy.YN:
         return None
     data = profile.get(q["section"])
-    return q["section"], {**(data if isinstance(data, dict) else {}), q["id"]: value}
+    said = {k: v for k, v in (data if isinstance(data, dict) else {}).items() if k != policy.own_field(q)}
+    return q["section"], {**said, q["id"]: value}

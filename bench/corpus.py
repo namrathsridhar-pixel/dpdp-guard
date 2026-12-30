@@ -22,7 +22,7 @@ SECTORS = {
     "heldout": ["education", "government", "recruitment", "children"],
     # bench/blind.py: written before it was run; never used for tuning
     "blind": ["insurance", "travel", "telecom", "logistics", "media", "agritech"],
-    # patterns seen in public repositories (razorpay-python, frappe/hrms), added with the fix: not blind
+    # patterns seen in public repositories (Library A, Service B), added with the fix: not blind
     "realworld": ["opensource"],
     # each identifier type recognised by value, with its look-alikes (bench/entity_corpus.py)
     "entities": ["identifiers"],
@@ -797,8 +797,8 @@ def lifecycle():
 
 
 def realworld():
-    """Patterns seen scanning public repositories (20 Dec 2026): razorpay-python (an SDK; 38 identifiers in tests/
-    and tests/mocks/; Gitleaks keys in Markdown docs) and frappe/hrms (a Frappe service). Synthetic values only."""
+    """Patterns seen scanning public repositories (20 Dec 2026): Library A (an SDK; 38 identifiers in tests/
+    and tests/mocks/; Gitleaks keys in Markdown docs) and Service B (a web application). Synthetic values only."""
     rng = random.Random(7000)
     sdk = {
         "setup.py": "from setuptools import setup\nsetup(name='acme', packages=['acme'])\n",
@@ -865,8 +865,8 @@ def realworld():
         ("sdk-consent", "CODE-CON-001", "Not Applicable", sdk, ()),
         ("sdk-retention", "CODE-RET-001", "Not Applicable", sdk, ()),
         ("sdk-access", "CODE-DPR-001", "Not Applicable", sdk, ()),
-        ("frappe-consent", "CODE-CON-001", "Needs Review", frappe, ()),
-        ("frappe-access", "CODE-DPR-001", "Needs Review", frappe, ()),
+        ("service-consent", "CODE-CON-001", "Needs Review", frappe, ()),
+        ("service-access", "CODE-DPR-001", "Needs Review", frappe, ()),
     ]
     return [
         Scenario(

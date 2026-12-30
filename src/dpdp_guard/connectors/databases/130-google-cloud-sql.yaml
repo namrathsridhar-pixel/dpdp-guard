@@ -1,0 +1,6 @@
+# https://docs.cloud.google.com/sql/docs/postgres/configure-ssl-instance
+name: Google Cloud SQL
+engines: [postgresql, mysql, mssql]
+cloud: true
+where: In the Google Cloud console open Cloud SQL, choose your instance, and copy the IP address or DNS name from "Overview".
+certificate: To check the certificate, enter the DNS name of the instance and add its server certificate (a PEM text). It does not work with an IP address.

@@ -2,7 +2,7 @@
 {% block title %}Journey of your data · DPDP Guard{% endblock %}
 {% block crumbs %}<div class="crumbs"><a href="/readiness">DPDP readiness</a><span class="sep">›</span><span>Journey of your data</span></div>{% endblock %}
 {% block head %}{% include "_plain_css.html" %}{% include "_journey_css.html" %}{% endblock %}
-{% block content %}{% set SAY = {'fix': 'Must be fixed', 'check': 'Please look', 'ok': 'No problem found here', 'seen': 'Seen here', 'none': 'Not found here', 'part': 'Not seen in the part that was read', 'unseen': 'Not looked at yet'} %}{% set DOT = {'fix': '!', 'check': '?', 'ok': '✓', 'seen': '•', 'none': '–', 'part': '–', 'unseen': ''} %}
+{% block content %}{% set SAY = {'fix': 'Must be fixed', 'check': 'Please look', 'ok': 'No problem found here', 'seen': 'Seen here', 'none': 'Not found here', 'part': 'Not seen in the part that was read', 'unseen': 'Not looked at yet', 'off': 'Not searched by scans'} %}{% set DOT = {'fix': '!', 'check': '?', 'ok': '✓', 'seen': '•', 'none': '–', 'part': '–', 'unseen': '', 'off': ''} %}
 <div class="jr"><h1>{% if t %}Where does “{{ t.label }}” go?{% else %}Where does your data go?{% endif %}</h1>
 <p class="lead">Choose a kind of personal data and follow it through your website, your code, your databases and your files.</p>
 <div class="jr-tabs"><a href="/journey" aria-current="page">Journey</a><a href="/whats-new">What’s new</a></div>

@@ -1394,6 +1394,7 @@ def _with_files(out: dict, source: Source, policy: dict) -> dict:
                 s["confidence"] = "Likely"
                 ev |= {"weak": True, "reason": NO_LOG}
     if reasons := source.reasons():
+        inventory.get("looked", {}).pop("proof", None)  # something was not read: nothing is proven to be repaired
         fired, said = {s["rule_id"] for s in out["signals"]}, ". ".join(reasons)
         rules = ["DB-SEC-001", "DB-SEC-002", "DB-SEC-003", "DB-INV-003", "DB-RET-001", "DB-CHD-001", "DB-UID-001"]
         rules += ["DB-SEC-004"] if policy.get("non_production") else []

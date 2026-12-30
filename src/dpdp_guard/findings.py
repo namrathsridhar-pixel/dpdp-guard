@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from . import claims, criteria, places_files, points, rulepack
+from .scanners import chosen
 
 KIND = {"website": "website", "code": "code", "database": "database"}
 # What each kind of scan can never see, for the "Not checked" list.
@@ -92,7 +93,7 @@ def _website(report, rid):
     return [i for o in ("Failed", "Needs Review") for i in xs if i["outcome"] == o]
 
 
-def _copy(rid, reasons, state, said=None):
+def _copy(rid, reasons, state, said=None, told=""):
     """The words for this result. A result the scan could not settle never uses the words of a clear failure.
     said: words that fit a scan of files better."""
     w = {**(words()["rules"].get(rid) or {}), **(said or {})}
@@ -101,7 +102,7 @@ def _copy(rid, reasons, state, said=None):
     by = w.get("by") or {}
     reason = next((r for r in by if r in reasons), "")  # the order in plain.yaml says which reason leads
     unsure = (w.get("maybe") or {}) if state == "review" else {}
-    return {**w, **unsure, **(by.get(reason) or {})}, reason
+    return {**w, **unsure, **(by.get(reason) or {}), **(w.get(told) or {} if told else {})}, reason
 
 
 NUMBERS = {
@@ -151,6 +152,21 @@ def _question(copy, found: bool) -> dict:
 def question(rule_id: str, found=()) -> dict:
     """The question for one place: {text, fine}."""
     return _question(words()["rules"].get(rule_id) or {}, any((e or {}).get("found") for e in found))
+
+
+def told_apart(found) -> str:
+    """Why old rows are only a question: "under_a_year" (older than the own limit, younger than the one year of Rule
+    8(3)) or "several_uses" (older than the limit of one use, not of another). "" when that is not true of all of them."""
+    for why in ("under_a_year", "several_uses"):
+        if found and all((e or {}).get(why) for e in found):
+            return why
+    return ""
+
+
+def instead_of_deleting(rule_id: str, found) -> str:
+    """What to do with rows that nobody may be told to delete. "" when the usual advice fits."""
+    why = told_apart(found)
+    return ((words()["rules"].get(rule_id) or {}).get(why) or {}).get("fix") or "" if why else ""
 
 
 def situations(rule_id: str, found) -> list[dict]:
@@ -353,7 +369,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     labels = {c["key"]: c["label"] for c in pts["criteria"]["criteria"]}
     items = []
     open_ = [x for x in pts["todo"] if x["state"] in ("fix", "review")]
-    # The policy profile is the organisation's own answers, the same in every report: listed apart and never counted as
+    # The DPDP questionnaire is the organisation's own answers, the same in every report: listed apart and never counted as
     # something this scan found. A question nobody has answered yet is only a number with a link.
     ours = lambda x: x["rule_id"].startswith("POL-")
     unanswered = [x for x in open_ if ours(x) and x["state"] == "review"]
@@ -364,7 +380,7 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
         rid = i["rule_id"]
         instances = _website(report, rid) if i["section"] == "website" else []
         reasons = [x["reason"] for x in instances]
-        copy, reason = _copy(rid, reasons, i["state"], said.get(rid))
+        copy, reason = _copy(rid, reasons, i["state"], said.get(rid), told_apart([i]))
         if (
             i.get("weak") and i["section"] != "code"
         ):  # a sign of a problem: its own title fits, with the reason for doubt
@@ -430,6 +446,9 @@ def build(report: dict, pts: dict, pictures: dict | None = None, rows: dict | No
     reason = {i["rule_id"]: i["evidence"][0] for i in pts["untested"] if i.get("unproven") and i.get("evidence")}
     unread = bool((places_files.overview(report) or {}).get("missed"))  # files, or parts of them
     shared = places_files.shared_reason(list(reason.values())) if unread else ""
+    left = ((report["inventory"].get("database") or {}).get("chosen") or {}).get("left") or []
+    if left:  # the top of the result names these tables once
+        reason = {k: v.replace(chosen.words(left), "").strip().rstrip(".") for k, v in reason.items()}
     unseen = [
         text(i["rule_id"], "check", i["title"])
         + (
