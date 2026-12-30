@@ -1148,7 +1148,7 @@ def clone(
         cmd = ["git", "-c", "core.longpaths=true"]
         if attempt:
             cmd += ["-c", "http.version=HTTP/1.1"]
-        remaining = deadline - time.monotonic()
+        remaining = min(timeout_s, deadline - time.monotonic())
         if remaining <= 0:
             raise ScanError("timeout")
         try:
