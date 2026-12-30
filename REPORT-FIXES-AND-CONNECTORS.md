@@ -1,7 +1,7 @@
 # Report: fixes and connectors
 
-29 December 2026. Two branches: `fix/after-research` (SPEC 1, pushed) and `feat/connectors` (SPEC 2, starts at the end of the first,
-**not pushed**). Nothing is merged and there is no pull request.
+29 December 2026, with a correction of 30 December. Two branches: `fix/after-research` (SPEC 1) and `feat/connectors` (SPEC 2, starts at
+the end of the first). Both are pushed as a backup. Nothing is merged and there is no pull request.
 
 ## In short
 
@@ -37,6 +37,39 @@ one button); the scanner did not change after it. The part "blind" of the accura
 
 More limits of fix 1: checks that compare two tables wait until every table was read. When the time ran out, a limit was reached or a
 person stopped the scan, nothing closes. A gap with more than 2,000 places closes only when everything was read again.
+
+## Correction of 30 December: a repair in a large table
+
+**What was wrong:** a scan reads only a sample of a large table. So a real repair in 60,000 rows (and from 120 rows in Standard, 3,000 in
+In-depth) was never "fixed".
+
+**What it does now:** the database searches every row for exactly the types that were found there. Nothing left and the search finished:
+the gap is fixed, and the record keeps the type, the rows searched and 0 found. The rule and its limits are in `specs/17-lost-access.md`.
+
+| Database check | Can it prove a repair in a large table? |
+|---|---|
+| DB-SEC-001, DB-SEC-003, DB-SEC-004 | Yes, now, with the search of every row (not for names and addresses) |
+| DB-CON-001, DB-RET-002, DB-CHD-001 | Yes, as before: the database counts every row |
+| DB-RET-001 | Yes, as before: it looks at the columns |
+| DB-SEC-002, DB-UID-001, DB-INV-003, DB-SEC-005 | No. History says what a person should do |
+| DB-INV-004 | No. It ends when the column is deleted, as "No longer applies" |
+| DB-INV-001, DB-INV-002 | They are for information and have no gap |
+
+**Also corrected:** "Check again" and "What's new" called something gone after reading a sample. They follow the same rule now.
+
+**Faults I found in my own first version, each with a test now:** a very long text could take 25 seconds and the time limit did not stop
+it; a number stored as bytes was missed, so columns with binary data give no proof.
+
+**Tested on** SQLite, PostgreSQL 16 and MariaDB 10.11, with 60, 120, 3,000 and 60,000 rows: all repaired, 1 left, 20 left. **Not tested on
+MySQL.** There the database must first find made-up examples, or there is no proof. SQL Server, Oracle and MongoDB have no such search.
+
+| Check after the correction | Result |
+|---|---|
+| All tests | 5,619 passed, 0 failed. Five browser tests stopped in the first run because I had not given them the path to their browser; they passed in the second |
+| Benchmark, three modes | The same as before: 0 false Failed, 0 false Passed |
+
+**One old test changed:** `test_a_table_of_which_only_some_rows_were_read_is_not_fixed_by_this` expected "not checked" for a repaired
+table that was only sampled. That is what this correction changes. It now checks both: without the search "not checked", with it "fixed".
 
 ## SPEC 2: what was tested against what
 
@@ -103,7 +136,7 @@ Where the site itself could not be reached from here, I read the same text in th
 
 SPEC 1 changed the expected values in nine old test files, each because the rule itself changed: test_other_answers (58 to 59 duties),
 test_sample_app_scan, test_scenarios_and_detection, test_declarations_trust, test_owned_or_external, test_sharing,
-test_finding_four_parts, test_classification, test_points. **SPEC 2 changed no old test.** No test was skipped or deleted.
+test_finding_four_parts, test_classification, test_points. **SPEC 2 changed no old test.** The correction of 30 December changed one, see there. No test was skipped or deleted.
 
 PyMySQL must be 1.2 or newer now. Older versions went on without encryption and did not say so.
 

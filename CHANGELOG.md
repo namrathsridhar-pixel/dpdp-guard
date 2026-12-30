@@ -46,6 +46,11 @@ so the dates below are the dates the work landed, not release dates.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Fixed
+- **A repair in a large table can be "fixed" now.** A scan reads only a sample of a large table, so a real repair stayed "not checked
+  again" for ever. Now the database searches every row for the types that were found there. Nothing left: the gap is fixed, and History
+  says how we know ("60,000 rows searched for Aadhaar number, 0 found"). One value left, no time, or no such search: not fixed, and the
+  page says what to do. Values that moved to another column are a new gap. "Check again" no longer calls a large table fixed from a
+  sample. For SQLite, PostgreSQL and MariaDB (specs/17).
 - **Lost access is never a repair.** A gap in a database or in files is "Fixed" only when every place where it was open was read
   again. A table that is not there any more stays "Not checked again" until a person says that it was deleted on purpose, and then it
   "No longer applies": never fixed, also not in totals, spreadsheets and reports. The result names the tables that were not there.

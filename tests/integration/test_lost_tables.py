@@ -226,3 +226,85 @@ def test_an_answer_goes_when_its_scan_is_deleted(lost):
     with lost.storage.together() as conn:
         lost.storage.source_drop(conn, lost.sid)
     assert not lost.storage._all("SELECT * FROM missing_places", ())
+
+
+# ---------------------------------------------------------------- a large table: every row was searched (specs/17)
+def large(shop, left=""):
+    """3,000 rows: a scan reads 100 of them, and the database searches the others."""
+    shop.do("DROP TABLE dealers")
+    shop.do("CREATE TABLE dealers(id INTEGER PRIMARY KEY, aadhaar_number TEXT, note TEXT, created_at TEXT)")
+    r = random.Random(4)
+    rows = [(i, scenarios.aadhaar_like(r), "ok", "2026-11-02") for i in range(3000)]
+    shop.do("INSERT INTO dealers VALUES(?,?,?,?)", rows)
+    shop.scan()
+    shop.do("UPDATE dealers SET aadhaar_number = 'XXXXXXXX' || substr(aadhaar_number, 9)")
+    if left:
+        shop.do(f"UPDATE dealers SET aadhaar_number = '{left}' WHERE id = 1700")
+
+
+def check_again(shop, monkeypatch):
+    from dpdp_guard import app
+
+    monkeypatch.setattr(app, "_demo_path", lambda _name: shop.path)  # SQLite is open only for the sample databases
+    page = shop.admin.post("/scan/s1/place/check", data={"place": "dealers.aadhaar_number"})
+    said = re.search(r'id="pl-again">(.*?)</div>', page.text, re.S)
+    assert page.status_code == 200 and said, page.text[:300]
+    return words(said[1])
+
+
+def test_every_page_says_fixed_and_how_we_know(shop, monkeypatch):
+    large(shop)
+    shop.scan()
+    (status, text), _page = shop.gaps()[0][RULE], shop.gaps()[1]
+    assert status == "fixed"
+    assert "How we know: dealers.aadhaar_number: 3,000 rows searched for Aadhaar number, 0 found." in text
+    assert "What to do" not in text
+    said = shop.officer.get(f"/history.csv?view=gaps&source={shop.sid}").content.decode("utf-8-sig")
+    row = next(r for r in csv.DictReader(io.StringIO(said)) if r["Check"] == RULE)
+    assert row["Status"] == "Fixed" and "3,000 rows searched" in row["How we know that it is fixed"]
+    d = diff.changes(shop.report("s2"), shop.report("s1"))
+    assert any("fixed where it was open" in x for x in d["better"])
+    assert not journey.news(shop.report("s1"), shop.report("s2"))["unread"]
+    assert "this problem was not found any more" in check_again(shop, monkeypatch)
+
+
+def test_every_page_says_that_one_hidden_value_is_no_repair(shop, monkeypatch):
+    large(shop, left="2341.2341.2346")  # written with dots: the sample and the search for rare numbers can miss it
+    shop.scan()
+    status, text = shop.gaps()[0][RULE]
+    assert status in ("unchecked", "open") and "How we know" not in text
+    if status == "unchecked":
+        assert "What to do: Every row was searched, and some values may still be of this type" in text
+    d = diff.changes(shop.report("s2"), shop.report("s1"))
+    assert not any("fixed" in x or "no longer holding" in x for x in d["better"]), d["better"]
+    assert not journey.news(shop.report("s1"), shop.report("s2"))["gone"]
+    assert "this problem was not found any more" not in check_again(shop, monkeypatch)
+
+
+def test_history_says_where_the_values_went(shop, monkeypatch):
+    large(shop)
+    shop.do("UPDATE dealers SET note = '2341 2341 2346' WHERE id < 900")
+    shop.scan()
+    page = shop.gaps()[1]
+    assert "The same type of data is now in dealers.note. That is a new gap." in page
+    assert "Until this scan the same type of data was in dealers.aadhaar_number." in page
+    assert "the same type of data is in the column note now. That is a new problem." in check_again(shop, monkeypatch)
+
+
+def test_a_type_found_by_its_values_is_gone_only_with_proof(shop, monkeypatch):
+    """The name of the column says nothing here. "What changed" and "What is new" follow the same rule as History."""
+    from dpdp_guard.scanners import repaired
+
+    large(shop)
+    shop.do("ALTER TABLE dealers RENAME COLUMN aadhaar_number TO ref")
+    r = random.Random(5)
+    shop.do("UPDATE dealers SET ref = ? WHERE id = ?", [(scenarios.aadhaar_like(r), i) for i in range(3000)])
+    shop.scan()  # s2: the numbers are in the column ref
+    shop.do("UPDATE dealers SET ref = 'done'")
+    monkeypatch.setattr(repaired, "SECONDS", 0)
+    shop.scan()  # s3: only a sample
+    d, new = diff.changes(shop.report("s3"), shop.report("s2")), journey.news(shop.report("s2"), shop.report("s3"))
+    assert not any("no longer holding aadhaar" in x for x in d["better"])
+    assert any("That does not prove a repair" in x for x in d["lines"])
+    assert not [x for x in new["gone"] if "dealers.ref" in x["places"]]
+    assert [x for x in new["partly"] if "dealers.ref" in x["places"]] and not new["unread"]

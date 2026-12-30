@@ -879,6 +879,9 @@ def history(
     words = {
         "gap_words": record.gap_words,
         "answer_words": record.answer_words,
+        "proof_words": record.proof_words,
+        "moved_words": record.moved_words,
+        "what_to_do": record.what_to_do,
         "day": record.day,
         "STATUS": record.STATUS,
         "SAID": said | {"decided": "decided"},

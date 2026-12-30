@@ -12,7 +12,7 @@ import pytest
 from files_helpers import Made, put, text, xlsx
 
 from dpdp_guard import diff, record, report, scenarios
-from dpdp_guard.scanners import access, database, dialects, sampling
+from dpdp_guard.scanners import access, database, dialects, repaired, sampling
 
 DAY = 86400
 RULE = "DB-SEC-001"
@@ -487,8 +487,13 @@ def test_a_table_of_which_only_some_rows_were_read_is_not_fixed_by_this(shop, mo
     shop.mask("agents")
     monkeypatch.setenv("DPDP_DB_SAMPLE_ROWS", "20")
     ruled(monkeypatch, "dealers")
+    searched = repaired.SECONDS
+    monkeypatch.setattr(repaired, "SECONDS", 0)  # and nobody searched every row either (test_every_row_proof.py)
     shop.scan()
     assert shop.status() == "unchecked"
+    monkeypatch.setattr(repaired, "SECONDS", searched)
+    shop.scan()  # now every row was searched: that is the proof
+    assert shop.status() == "fixed"
 
 
 def test_no_time_left_closes_nothing_also_not_in_another_table(shop, monkeypatch):

@@ -63,12 +63,18 @@ def changes(current: dict, previous: dict | None) -> dict:
             worse.append(
                 f"{len(new)} new column{'s' if len(new) != 1 else ''} holding {name}: {', '.join(sorted(new)[:4])}"
             )
-        clean = {c for c in gone if record.read_again(current, c) == "read"}
+        state = {c: record.read_again(current, c, cat) for c in gone}
+        clean, some = ({c for c in gone if state[c] == x} for x in ("read", "sampled"))
         if clean:
             better.append(
                 f"{len(clean)} column{'s' if len(clean) != 1 else ''} no longer holding {name}: {', '.join(sorted(clean)[:4])}"
             )
-        if left := gone - clean:  # deleted, hidden from this account, or not read: no good news
+        if some:
+            lines.append(
+                f"{len(some)} column{'s' if len(some) != 1 else ''}: no {name} in the rows that we read, but not every row "
+                f"was searched for it: {', '.join(sorted(some)[:4])}. That does not prove a repair"
+            )
+        if left := gone - clean - some:  # deleted, hidden from this account, or not read: no good news
             lines.append(
                 f"{len(left)} column{'s' if len(left) != 1 else ''} with {name} {'were' if len(left) != 1 else 'was'} not "
                 f"read again: {', '.join(sorted(left)[:4])}. That is not a repair"
@@ -90,7 +96,7 @@ def changes(current: dict, previous: dict | None) -> dict:
         msg = f"{rid} {title}: {vocab.result(ra[rid])} → {vocab.result(rb[rid])}"
         if rb[rid] == "Not Tested" and record.bound(rid) and rid in (closed or ()):
             better.append(
-                f"{title}: fixed where it was open. The check is not passed, because another table was not read"
+                f"{title}: fixed where it was open. The check is not passed, because something else was not read completely"
             )
         elif ra[rid] in ("Failed", "Needs Review") and (
             rb[rid] in ("Not Tested", "Error")  # nobody looked: not better, and not worse

@@ -144,7 +144,7 @@ def check_again(request: Request, scan_id: str, place: str = Form(...)):
     try:
         if not left:
             d = _read_again(of_files, at, p["group"], rules, row.get("scan_mode"), src["name"])
-            status, says = judge(p, d, engine, {x["key"] for b in places.builds(report) for x in b["places"]})
+            status, says = judge(p, d, engine, {x["key"] for b in places.builds(report) for x in b["places"]}, report)
     except Exception:  # the message of a driver can hold an address or a user name, and of a reader a path: never shown
         pass
     storage.place_check_save(scan_id, place, status, says, user["name"], org)
@@ -164,13 +164,16 @@ def _read_again(of_files: bool, at: str, table: str, rules: dict, mode: str | No
     return files.scan_files(at, **{**limits, "time_budget_s": AGAIN_SECONDS}, policy=rules, only=table, name=name)
 
 
-def judge(p: dict, d: dict, engine, known=()) -> tuple[str, str]:
+def judge(p: dict, d: dict, engine, known=(), first: dict | None = None) -> tuple[str, str]:
     """(fixed / fix / check / unknown, words) from a scan of one table. "Fixed" only when the table was really read.
-    known: the places of the first scan, to see that the same data did not only move."""
+    known: the places of the first scan, to see that the same data did not only move. first: the first result, which says
+    what was found: of a large table every row must have been searched for it, as for History (record.seen_whole)."""
     r = engine.evaluate({"database": d}, {"database": "again"})
     r["inventory"], r["meta"] = {"database": d["inventory"]}, {}
+    enough = lambda: not first or all(record.seen_whole(first, r, rid, p["key"]) for rid in p["rules"])  # noqa: E731
     if p.get("file"):
-        return places_files.judge(p, r, d, known)
+        status, says = places_files.judge(p, r, d, known)
+        return (status, says) if status != "fixed" or enough() else ("unknown", places_files.words()["again"]["partly"])
     now = places.one(r, p["key"])
     if now:
         same = now["title"] == p["title"]
@@ -189,6 +192,14 @@ def judge(p: dict, d: dict, engine, known=()) -> tuple[str, str]:
         )
     if d["inventory"].get("looked", {}).get("empty"):
         return "unknown", "the table has no rows now, so there was nothing to check. That is not a repair."
+    if not enough():
+        return "unknown", (
+            "nothing was found in the rows that we read, but we could not prove it for every row of this large table. "
+            "History says what to do."
+        )
+    mine = [x for b in places.builds(r) for x in b["places"] if x["key"] not in known and x["group"] == p["group"]]
+    if known and (moved := [x["name"] for x in mine if x["name"] and set(x["types"]) & set(p["types"])]):
+        return "fixed", f"But the same type of data is in the column {moved[0]} now. That is a new problem."
     return "fixed", ""
 
 

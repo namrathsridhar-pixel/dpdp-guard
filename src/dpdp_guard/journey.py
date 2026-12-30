@@ -163,7 +163,7 @@ def _columns(report: dict) -> set[str]:
 
 def news(before: dict | None, now: dict, custom=()) -> dict:
     """What a scan saw that the scan before did not: {"first", "why_not", "new", "gone", "count"}, and, for two
-    scans that can be compared, "unread": places that this scan did not read again, which is not the same as gone. new, gone and unread hold
+    scans that can be compared, "unread": places that this scan did not read again, and "partly": places of which it read only some rows. Neither is gone. new, gone and unread hold
     {what, step, places, more}; left_out, for two scans that can be compared: added types that only one of the two scans searched for. A type found by its values in a column that was there before is marked "sample": a random
     sample can meet a rare value one day and miss it the next."""
     if not before:
@@ -188,8 +188,9 @@ def news(before: dict | None, now: dict, custom=()) -> dict:
         return rows
 
     kept = {(p["type"], p["step"], _place(p)): p["in"] for p in places(before) if p["step"] in ("database", "files")}
-    away = {x for x in a - b if x in kept and record.read_again(now, kept[x]) in ("unread", "missing")}
-    new, gone, unread = said(b - a, True), said(a - b - away, False), said(away, False)
+    state = {x: record.read_again(now, kept[x], x[0]) for x in a - b if x in kept}
+    away, some = {x for x in state if state[x] in ("unread", "missing")}, {x for x in state if state[x] == "sampled"}
+    new, gone, unread = said(b - a, True), said(a - b - away - some, False), said(away, False)
     for names, into in ((services(now) - services(before), new), (services(before) - services(now), gone)):
         for n in sorted(names):
             into.append(
@@ -202,7 +203,7 @@ def news(before: dict | None, now: dict, custom=()) -> dict:
                     "sample": False,
                 }
             )
-    seen = {"new": new, "gone": gone, "unread": unread}
+    seen = {"new": new, "gone": gone, "unread": unread, "partly": said(some, False)}
     return {"first": False, "why_not": "", **seen, "count": len(new), "left_out": left_out}
 
 

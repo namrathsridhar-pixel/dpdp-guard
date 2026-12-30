@@ -41,6 +41,7 @@ from . import (
     linkage,
     mongo,
     proof,
+    repaired,
     rowlocators,
     sampling,
     structure,
@@ -1467,6 +1468,33 @@ def _scan(
                 except Exception:
                     continue  # the sample still speaks for this table
 
+        def prove_repairs() -> dict:
+            """{table: what repaired.search says}: of which types nothing is left in any row. Last of all, so that no other
+            step loses its time."""
+            out: dict = {}
+            if not repaired.can(backend) or (source and source.name != "files"):
+                return out
+            end = time.monotonic() + max(0.0, t0 + budget_s - time.monotonic()) / 2
+            for key in reading_order(list(sampled), cols, clf):
+                found, err = sampled[key]
+                left = min(repaired.SECONDS, end - time.monotonic())
+                if stop.is_set() or left <= 0:
+                    break
+                if err or not found or key in ruled or not rows_read.get(key):
+                    continue
+                if max_values < 1000 and est.get(key, 0) > SEARCH_ROWS:
+                    continue  # as large as the search for rare numbers allows in this mode
+                types_, wanted = dict(cols[key]), {}
+                here = repaired.types_for(tiers, protection.place(key[1]) != "app" or test_copy)
+                for c, d in found.items():
+                    cats = () if set(here) & set(d["hits"]) else tuple(here)  # what was found is not gone
+                    if cats and repaired.searchable(types_.get(c, ""), backend):
+                        wanted[c] = (q(c), cats)
+                with eng.connect() as c2:
+                    if got := repaired.search(c2, backend, _fq(q, key), wanted, left, context_words):
+                        out[key] = got
+            return out
+
         young: dict = {}
         with ThreadPoolExecutor(max_workers=1 if backend == "sqlite" else CONCURRENCY) as ex:
             sampled = {k: (f, err) for k, f, err in ex.map(sample, reading_order(tables, cols, clf))}
@@ -1476,11 +1504,13 @@ def _scan(
             progress("Counting matching rows")
             count_exactly()
             count_children()
-        aggregates = None
+        aggregates, proven = None, {}
         if max_values and not stop.is_set():  # Quick mode reads metadata only: no aggregate either
             progress("Comparing consent withdrawals and retention periods")
             seen = {k: {kind for d in (f or {}).values() for kind in d["hits"]} for k, (f, _) in sampled.items()}
             aggregates = _aggregates(eng, backend, cols, clf, policy, q, t0 + budget_s, stop, source, seen)
+            progress("Checking what was repaired")
+            proven = prove_repairs()
     finally:
         eng.dispose()
 
@@ -2291,6 +2321,9 @@ def _scan(
         # {check: the tables that it did not see completely}. A gap in the other tables can close (record.py)
         never = {*not_read, *ruled}
         looked["held"] = {rid: sorted({*full({*at, *never}), *left_out}) for rid, at in by_table.items()}
+    looked["sampled"] = full(k for k, how in methods.items() if how != "all")
+    if proven:
+        looked["proof"] = {full([k])[0]: v for k, v in proven.items()}
     signals = explain(signals, label, inv_tables, meta)
     if locate and max_values and not stop.is_set():  # the caller decides which scans: see locate above
         progress("Listing rows to fix")

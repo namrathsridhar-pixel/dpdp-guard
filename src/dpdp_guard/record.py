@@ -16,6 +16,9 @@ deleted, or this account may have lost the right to see it. So such a gap is
 
     unchecked  a place was not read again: it may still be there
     gone       a place is known to be deleted, by the list of the database or by a person. Never counted as fixed
+
+A scan reads only a sample of a large table. A gap about numbers with a known form closes there all the same when the
+database searched every row for exactly the types that were found, and nothing was left (scanners/repaired.py).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from . import file_source, findings, places_files, points, rulepack, storage
 VERSION = 2  # 2: every place of an open check, and what was read of every table
 PLACES = 2_000  # places of one check that an entry keeps; with more, everything must be read again
 COLUMNS = 20_000  # columns of all tables together; a table over the limit is listed without its columns
+BY_FORM = ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004")  # numbers with a form: the database can search every row for them
 DEPTH = {"quick": 0, "standard": 1, "deep": 2}
 STATE = {
     "Failed": "fix",
@@ -52,6 +56,33 @@ STATUS = {
     "found": "Control found, please confirm",
 }
 
+FORMS = {
+    *("AADHAAR", "PAN", "CARD", "HEALTH", "UPI", "BANK", "PASSPORT", "VOTER_ID", "DRIVING_LICENSE", "PHONE", "EMAIL")
+}  # types whose numbers have a form (repaired.shapes)
+# What a person should do about a gap that no scan can prove to be repaired in a large table
+CANNOT_PROVE = {
+    "DB-SEC-002": "The name of the column says that it needs protection, and a scan reads only some rows of a large table. "
+    "Ask the person who looks after this database to confirm that every row is encrypted, masked or a token, and keep the "
+    "answer with your records.",
+    "DB-UID-001": "The column still has the name of an Aadhaar Virtual ID, and its values do not show whether they are one. "
+    "Ask the person who looks after this database to confirm that they were deleted. Then remove or rename the column.",
+    "DB-INV-003": "Names and facts in a text have no form that a search could look for. Someone who knows this table should "
+    "look at the column and say in the Data map what it holds.",
+    "DB-SEC-005": "A scan reads only some of the texts, and a private detail can be written in many ways. Someone who knows "
+    "the messages should read the templates again.",
+    "": "What was found there has no form that a search of every row could look for. Someone who knows this table should look "
+    "at it.",
+}
+STILL_LEFT = (
+    "Every row was searched, and some values may still be of this type, or look like it. Repair the rest and scan again. If "
+    "they are only reference numbers, someone who knows this table should confirm it."
+)
+NOT_SEARCHED = (
+    "Only some rows of this table were read, and the search through every row was not possible or did not finish. Scan again "
+    "when the database is less busy, or choose In-depth. For SQL Server, Oracle, MongoDB and columns with binary data we have no such search: ask "
+    "the person who looks after the database to count what is left."
+)
+
 
 # ---------------------------------------------------------------- one entry per scan
 def entry(report: dict) -> dict:
@@ -71,6 +102,8 @@ def entry(report: dict) -> dict:
             if looked and bound(i["rule_id"]):
                 pairs, all_known = _pairs(report, i, looked)
                 row |= {"p": pairs[:PLACES]} | ({} if all_known and len(pairs) <= PLACES else {"more": True})
+                if i["rule_id"] in BY_FORM:
+                    row["t"] = types_of(report, i["rule_id"], looked, pairs[:PLACES])
         results[i["rule_id"]] = row
     stats, scope = report.get("stats") or {}, _scope(report)
     read = {
@@ -125,9 +158,84 @@ def looked_at(report: dict) -> dict | None:
         out["held"] = {rid: sorted(at.get(t, t) for t in tables_) for rid, tables_ in held.items()}
     for t in {*out["unread"], *out["empty"], *out["part"]} - set(tables):
         tables[t] = None
+    if seen.get("sampled"):
+        out["sampled"] = sorted(at.get(t, t) for t in seen["sampled"])
+    if proof := {at.get(t, t): v for t, v in (seen.get("proof") or {}).items() if tables.get(at.get(t, t)) is not None}:
+        out["proof"] = {t: _short(v) for t, v in proof.items()}
     if at:
         out["names"] = at  # the names that older entries hold
     return out
+
+
+def _short(proof: dict) -> dict:
+    """The proof of one table for an entry: {"rows": searched, "none": [[types, columns]], "left": {column: types}}. Most
+    columns were searched for the same types, so these are written once."""
+    same: dict[tuple, list] = {}
+    for column, types in proof["none"].items():
+        same.setdefault(tuple(types), []).append(column)
+    out = {"rows": proof["rows"], "none": [[list(t), c] for t, c in same.items()]}
+    return out | ({"left": proof["left"]} if proof["left"] else {})
+
+
+def types_of(report: dict, rid: str, looked: dict, pairs: list) -> list[dict]:
+    """For each place of an open check: {column: the types that were found there by their values}. Empty when something else
+    was the reason, such as a name in a text: then no search can show that it is repaired."""
+    found: dict[str, dict] = {}
+    names = _names(looked)
+    columns = {
+        names.get(f"{t['name']}.{c['name']}", (t["name"], c["name"])): c
+        for t in report["inventory"]["database"].get("tables") or []
+        for c in t.get("columns") or []
+    }
+    wanted: dict[tuple, set] = {}
+    for f in report.get("findings") or []:
+        if f.get("rule_id") == rid:
+            e = f.get("evidence") or {}
+            for x in [*(e.get("where") or []), *(e.get("more_places") or [])]:
+                if x in names:
+                    wanted.setdefault(names[x], set()).update(e.get("categories") or ["?"])
+    out = []
+    for table, column in map(tuple, pairs):
+        kinds = wanted.get((table, column)) or {"?"}
+        found = {
+            c: sorted(kinds & {k for k, v in (x.get("values") or {}).items() if v})
+            for (t, c), x in columns.items()
+            if t == table and column in ("", c)
+        }
+        found = {c: k for c, k in found.items() if k}
+        out.append(found if {k for ks in found.values() for k in ks} == kinds else {})
+    return out
+
+
+def _proof(e: dict, place: tuple, types: dict | None) -> list[dict] | None:
+    """What shows that nothing is left at a place although only a sample was read: one line for each column and type, with
+    the rows searched. None without a search of every row for each of these types."""
+    table, _column = _place(e, place)
+    seen = (e["looked"].get("proof") or {}).get(table)
+    if not seen or not types:
+        return None
+    gone = {c: kinds for kinds, columns in seen["none"] for c in columns}
+    if any(not kinds or set(kinds) - set(gone.get(c, ())) for c, kinds in types.items()):
+        return None
+    return [
+        {"table": table, "column": c, "type": k, "rows": seen["rows"], "found": 0}
+        for c in sorted(types)
+        for k in types[c]
+    ]
+
+
+def with_types(history: list[dict]) -> None:
+    """Entries of older versions do not say which types were at a place. Their kept reports do. Asked only when a later scan
+    has a proof to compare with."""
+    last = next((n for n in range(len(history) - 1, 0, -1) if (history[n].get("looked") or {}).get("proof")), 0)
+    for e in history[:last]:
+        rows = {r: x for r, x in e["results"].items() if r in BY_FORM and x.get("p") and "t" not in x}
+        if not rows or not e.get("looked"):
+            continue
+        report = (storage.get_scan(e["id"]) or {}).get("report")
+        if isinstance(report, dict) and ((report.get("inventory") or {}).get("database") or {}).get("tables"):
+            for rid, x in rows.items():
+                x["t"] = types_of(report, rid, e["looked"], x["p"])
 
 
 def bound(rid: str) -> bool:
@@ -183,6 +291,12 @@ def _state(e: dict, place: tuple) -> str:
     if cols is None:
         return "unread"
     return "read" if not column or column in cols else lost
+
+
+def _clear(rid: str, e: dict, place: tuple, types: dict | None) -> bool:
+    """True when this check saw everything of a place that it read: the whole table, or every row of it for these types."""
+    held = _held(rid, e)
+    return held is not None and (_place(e, place)[0] not in held or bool(_proof(e, place, types)))
 
 
 def _place(e: dict, place: tuple) -> tuple[str, str]:
@@ -278,6 +392,11 @@ def entries(rows: list[dict]) -> list[dict]:
             more = {"said": said[r["id"]]} if r["id"] in said else {}
             e = have[r["id"]] | {"id": r["id"], "at": r.get("created_at") or 0, "by": who, "target": target(r)}
             out.append(e | more)
+    lives: dict[str, list] = {}
+    for e in out:
+        lives.setdefault(e["target"], []).append(e)
+    for seen in lives.values():
+        with_types(seen)
     return out
 
 
@@ -323,8 +442,7 @@ def _held(rid: str, e: dict) -> set | None:
 def _here(gap: dict, e: dict, again: dict) -> bool:
     """True when every place of this gap was read completely and the check found nothing there. The check itself is not
     passed then, because of another table."""
-    held = _held(gap["rule_id"], e)
-    return held is not None and bool(again) and not any(_place(e, p)[0] in held for p in again)
+    return bool(again) and all(_clear(gap["rule_id"], e, p, gap["types"].get(p)) for p in again)
 
 
 def _fewer(gap: dict, e: dict) -> bool:
@@ -389,10 +507,20 @@ def gaps(history: list[dict]) -> list[dict]:
                 for k in ("end", "days", "by"):
                     now.pop(k, None)
             if seen["s"] in OPEN:
+                old = None
+                if now is not None and _moved_on(now, e, seen, said[n]):
+                    old, to = now, _same_type(now, e)
+                    old |= {"status": _how(old, e), "end": e, "days": _days(old["first"]["at"], e["at"]), "missing": []}
+                    old |= {"proof": _proofs(old, e, old["need"])} | ({"moved": to} if to else {})
+                    now = None
                 if now is None:
                     asleep = None
                     now = {"rule_id": rid, "first": e, "status": "open", "times": before, "depth": 0, "scans": 0}
-                    now |= {"need": set(), "gone": set()}
+                    now |= {"need": set(), "gone": set(), "types": {}, "proof": []}
+                    if old:
+                        before += 1  # from now on: if the old place is bad again, that came back
+                        if old.get("moved"):
+                            now["from"] = [".".join(filter(None, _place(e, p))) for p in sorted(old["need"], key=str)]
                     out.append(now)
                 _open(now, e, seen, said[n])
                 continue
@@ -408,6 +536,7 @@ def gaps(history: list[dict]) -> list[dict]:
             elif how := _ended(now, e, seen["s"], again):
                 now |= {"status": how, "end": e, "days": _days(now["first"]["at"], e["at"])}
                 now["gone"] |= {p for p, state in again.items() if state == "gone"}
+                now["proof"] = _proofs(now, e, now["need"]) if how in ("fixed", "changed") else []
                 if by := next((a for p in sorted(now["gone"], key=str) if (a := _answer(p, said[n]))), None):
                     now["by"] = by
                 if now["gone"]:
@@ -417,6 +546,8 @@ def gaps(history: list[dict]) -> list[dict]:
                 now = None
             elif now["status"] == "open":
                 now["status"] = "unchecked"
+            if now is not None and now["status"] == "unchecked":
+                now["why"] = _why(now, e, again)
     return sorted(out, key=lambda g: (g.get("end") or g["last"])["at"], reverse=True)
 
 
@@ -425,15 +556,60 @@ def _open(gap: dict, e: dict, seen: dict, answers: dict) -> None:
     if "looked" in e and _closes(gap, e) and not seen.get("more"):
         again = _again(gap, e, answers)
         held = _held(gap["rule_id"], e) or ()
-        gap["need"] = {p for p, s in again.items() if s in ("missing", "unread") or _place(e, p)[0] in held}
+        fine = {p for p, s in again.items() if s == "read" and _clear(gap["rule_id"], e, p, gap["types"].get(p))}
+        gap["proof"] = _proofs(gap, e, fine)
+        gap["need"] = {
+            p for p, s in again.items() if s in ("missing", "unread") or (_place(e, p)[0] in held and p not in fine)
+        }
         gap["gone"] |= {p for p, state in again.items() if state == "gone"}
     elif "looked" not in e:
         gap["need"] = set()  # as older versions did: only the last scan counts
     gap["need"] |= _needed(e, gap["rule_id"])
+    for place, types in _types(e, gap["rule_id"]).items():
+        gap["types"][place] = _both(gap["types"].get(place), types)
     gap |= {"last": e, "kind": seen["s"], "severity": seen.get("v") or "", "where": seen.get("w") or []}
     gap |= {"places": seen.get("n") or 0, "status": "open", "missing": []}
     gap |= {"depth": max(gap["depth"], DEPTH.get(e["mode"], 1))}
     gap["scans"] += 1
+
+
+def _types(e: dict, rid: str) -> dict:
+    seen = e["results"][rid]
+    return {tuple(p): t for p, t in zip(seen.get("p") or [], seen.get("t") or [], strict=False)}
+
+
+def _both(a: dict | None, b: dict) -> dict:
+    """The types of two scans at one place. Not known in one of them is not known at all."""
+    if a is None or not (a and b):
+        return b if a is None else {}
+    return {c: sorted({*a.get(c, ()), *b.get(c, ())}) for c in {*a, *b}}
+
+
+def _proofs(gap: dict, e: dict, places) -> list[dict]:
+    """The proof of all these places, with that of places that an earlier scan of this gap found repaired."""
+    if "looked" not in e:
+        return []
+    now = [line for p in sorted(places, key=str) for line in _proof(e, p, gap["types"].get(p)) or []]
+    same = {(x["table"], x["column"], x["type"]) for x in now}
+    return [x for x in gap.get("proof") or [] if (x["table"], x["column"], x["type"]) not in same] + now
+
+
+def _moved_on(gap: dict, e: dict, seen: dict, answers: dict) -> bool:
+    """True when every place of the gap was read again and is fine now, and the check found something at other places only:
+    the old gap is fixed, and a new one begins."""
+    if "looked" not in e or not gap["need"] or gap["gone"] or seen.get("more") or not seen.get("p"):
+        return False
+    if not _closes(gap, e) or _fewer(gap, e) or {tuple(p) for p in seen["p"]} & {_place(e, p) for p in gap["need"]}:
+        return False
+    again = _again(gap, e, answers)
+    return set(again.values()) == {"read"} and _here(gap, e, again)
+
+
+def _same_type(gap: dict, e: dict) -> list[str]:
+    """The new places that hold a type of the old gap."""
+    kinds = lambda types: {k for ks in types.values() for k in ks}  # noqa: E731
+    old = {k for types in gap["types"].values() for k in kinds(types)}
+    return [".".join(filter(None, p)) for p, types in _types(e, gap["rule_id"]).items() if kinds(types) & old]
 
 
 def _ended(gap: dict, e: dict, s: str, again: dict) -> str:
@@ -446,7 +622,30 @@ def _ended(gap: dict, e: dict, s: str, again: dict) -> str:
         s = "pass"
     if s == "na" or gap["gone"] or "gone" in again.values():
         return "gone"
+    return _how(gap, e)
+
+
+def _how(gap: dict, e: dict) -> str:
     return "changed" if e["pack"] != gap["last"]["pack"] else "fixed"
+
+
+def _why(gap: dict, e: dict, again: dict) -> str:
+    """Why a gap whose places were all read stays open: "left" (a number of its type may still be there), "search" (every
+    row must be searched, and that was not done) or "person" (no search can show it). Empty for every other reason."""
+    if set(again.values()) != {"read"}:
+        return ""
+    if gap["rule_id"] in CANNOT_PROVE:
+        return "person"
+    if gap["rule_id"] not in BY_FORM or _held(gap["rule_id"], e) is None or DEPTH.get(e["mode"], 1) < gap["depth"]:
+        return ""
+    open_ = [p for p in again if not _clear(gap["rule_id"], e, p, gap["types"].get(p))]
+    if not open_ or not {_place(e, p)[0] for p in open_} & set(e["looked"].get("sampled") or ()):
+        return ""
+    if any(not (types := gap["types"].get(p)) or {k for ks in types.values() for k in ks} - FORMS for p in open_):
+        return "person"
+    seen = e["looked"].get("proof") or {}
+    left = [c for p in open_ for c in gap["types"][p] if c in (seen.get(_place(e, p)[0]) or {}).get("left", {})]
+    return "left" if left else "search"
 
 
 def _answers(history: list[dict]) -> list[dict]:
@@ -561,11 +760,39 @@ def new_tables(before: list[dict], report: dict) -> list[str]:
     return sorted(set(now["tables"]) - known - {*now["unread"]}) if db.get("looked") else []
 
 
-def read_again(report: dict, place: str) -> str:
+def seen_whole(first: dict, second: dict, rid: str, place: str) -> bool:
+    """For one place that a second look found nothing at: did it see enough to call it fixed? The same rule as in History:
+    the whole table was read, or every row was searched for the types that the first result found."""
+    looked = looked_at(second)
+    if not looked:
+        return True
+    e = {"looked": looked, "results": {rid: {}}, "mode": "standard"}
+    where = _place(e, (None, place))
+    if where[0] not in looked.get("sampled", ()):
+        return True
+    if rid not in BY_FORM:
+        held = _held(rid, e)
+        return held is not None and where[0] not in held
+    before = looked_at(first)
+    if not before:
+        return False
+    at = _place({"looked": before}, (None, place))
+    pairs = _pairs(first, {"rule_id": rid}, before)[0]
+    types = {tuple(p): t for p, t in zip(pairs, types_of(first, rid, before, pairs), strict=True)}
+    return _clear(rid, e, where, types.get(at) or types.get((at[0], "")))
+
+
+def read_again(report: dict, place: str, kind: str = "") -> str:
     """What a result can say about a place of an earlier one, as the result writes it (dealers.aadhaar_number): "read",
-    "unread", "gone" or "missing". "read" when the result is from before this was kept."""
-    looked = looked_at(report)
-    return _state({"looked": looked}, (None, place)) if looked else "read"
+    "unread", "gone" or "missing". "read" when the result is from before this was kept. kind: a type that was found there
+    before and is not named now: "sampled" when only some rows were read and nothing proves that it is gone from all."""
+    if not (looked := looked_at(report)):
+        return "read"
+    e = {"looked": looked}
+    state, (table, column) = _state(e, (None, place)), _place(e, (None, place))
+    if state == "read" and kind in FORMS and column and table in looked.get("sampled", ()):
+        return "read" if _proof(e, (table, column), {column: [kind]}) else "sampled"
+    return state
 
 
 # ---------------------------------------------------------------- words and the file for an auditor
@@ -590,6 +817,40 @@ def answer_words(gap: dict) -> str:
         for m in gap.get("missing") or []
         if m.get("said") == "lost"
     )
+
+
+def proof_words(gap: dict) -> str:
+    """How we know that a gap in a large table is fixed, in one sentence. Empty when the whole table was read."""
+    lines = [
+        f"{x['table']}.{x['column']}: {x['rows']:,} rows searched for {type_name(x['type'])}, {x['found']} found"
+        for x in (gap.get("proof") or [])[:3]
+    ]
+    more = len(gap.get("proof") or []) - len(lines)
+    return "; ".join(lines) + (f"; and {more} more" if more > 0 else "")
+
+
+def type_name(key: str) -> str:
+    label = (rulepack.load()["pii"]["categories"].get(key) or {}).get("label") or key.replace("_", " ").lower()
+    return label if label[1:2].isupper() else label[:1].lower() + label[1:] if key != "AADHAAR" else label
+
+
+def moved_words(gap: dict) -> str:
+    """The same type of data is at another place now, or came from one."""
+    names = lambda places: ", ".join(places[:3]) + (f" and {len(places) - 3} more" if len(places) > 3 else "")  # noqa: E731
+    if gap.get("moved"):
+        return f"The same type of data is now in {names(gap['moved'])}. That is a new gap."
+    if gap.get("from"):
+        return f"Until this scan the same type of data was in {names(gap['from'])}. It is fixed there, and this place is new."
+    return ""
+
+
+def what_to_do(gap: dict) -> str:
+    """What a person should do about a gap that a scan cannot close by itself. Empty when a scan can, or when a table was
+    not there: then the page asks what happened."""
+    why = gap.get("why") if gap["status"] == "unchecked" else ""
+    if why == "person":
+        return CANNOT_PROVE.get(gap["rule_id"]) or CANNOT_PROVE[""]
+    return {"left": STILL_LEFT, "search": NOT_SEARCHED}.get(why or "", "")
 
 
 def day(at: float) -> str:
@@ -624,6 +885,7 @@ def gaps_csv(rows: list[dict]) -> str:
         ["Gap", "Kind", "Severity", "Source", "Status", "First seen", "Last seen", "Seen in scans", "Fixed on"]
         + ["Days to fix", "Came back", "Places when last seen", "Where", "Law", "Check", "First scan", "Last scan"]
         + ["Scan that confirmed the fix", "Not there any more", "Said by a person"]
+        + ["How we know that it is fixed", "Moved", "What to do"]
     )
     for g in rows:
         law = findings.law(g["rule_id"], g.get("ref") or ())
@@ -650,6 +912,9 @@ def gaps_csv(rows: list[dict]) -> str:
             end["id"] if end else "",
             "; ".join(place(m) for m in g.get("missing") or []),
             answer_words(g),
+            proof_words(g) if end else "",
+            moved_words(g),
+            what_to_do(g),
         ]
         w.writerow([cell(x) for x in line])
     return out.getvalue()
