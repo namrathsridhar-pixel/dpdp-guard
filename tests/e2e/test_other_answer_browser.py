@@ -120,3 +120,18 @@ def test_the_legal_basis_in_the_dialog(site, phone):
     page.wait_for_selector("#exists")
     assert page.locator("#exists h2").bounding_box()["y"] < 844  # seen without scrolling
     assert storage.register_rows()[0]["purpose"] == "Newsletters" and "Newsletters" in page.inner_text("#exists")
+
+
+WIDE = "* { letter-spacing: .09em !important }"  # another computer has other fonts, and some are wider
+
+
+@pytest.mark.parametrize("path, tab", [("/", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/sources", ""), ("/history", "")])  # fmt: skip
+def test_no_page_scrolls_sideways_on_a_phone_with_wide_letters(site, phone, path, tab):
+    url, _storage = site
+    page = phone()
+    page.goto(url + path)
+    page.add_style_tag(content=WIDE)
+    if tab:
+        page.locator(f"label:has(input[name=mode][value={tab}])").click()
+    page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    assert fits(page), page.evaluate("document.documentElement.scrollWidth")

@@ -59,7 +59,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 .chip.said-chip{white-space:nowrap}{{ O.css() }}
 .pq-demo{display:flex;flex-direction:column;gap:8px;align-items:stretch;flex:none}.pq-demo .btn{justify-content:center}
 @media (max-width:560px){.yn:has(.o){display:flex}.yn:has(.o) label{flex:1;justify-content:center;padding:8px 6px}.yn:has(.o) label.o{flex:1 0 100%;border-left:0;border-top:1px solid var(--line)}.own-f{flex-direction:column;gap:2px}}
-@media (max-width:960px){.pq{grid-template-columns:1fr}.pq-nav{position:static}.vrow .f-grid{grid-template-columns:1fr}.rv dl{grid-template-columns:1fr}}
+@media (max-width:960px){.pq{grid-template-columns:minmax(0,1fr)}.pq-nav{position:static}.vrow .f-grid{grid-template-columns:1fr}.rv dl{grid-template-columns:1fr}}
 </style>{% endblock %}
 
 {% macro lawbox(ids) %}{% for i in ids %}{% set c = by_id.get(i) %}{% if c %}{% set k = {'done':'ok','fix':'bad','review':'warn'}.get(c.state, '') %}
