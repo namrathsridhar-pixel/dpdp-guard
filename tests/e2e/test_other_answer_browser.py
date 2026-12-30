@@ -122,7 +122,8 @@ def test_the_legal_basis_in_the_dialog(site, phone):
     assert storage.register_rows()[0]["purpose"] == "Newsletters" and "Newsletters" in page.inner_text("#exists")
 
 
-WIDE = "* { letter-spacing: .09em !important }"  # another computer has other fonts, and some are wider
+# other computers have wider fonts
+WIDE = "* { font-family: 'DejaVu Sans' !important; letter-spacing: .09em !important }"
 
 
 @pytest.mark.parametrize("path, tab", [("/", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/sources", ""), ("/history", "")])  # fmt: skip
