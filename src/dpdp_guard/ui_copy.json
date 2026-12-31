@@ -865,7 +865,7 @@
     "fix": "Delete the file if nobody needs it, or take the column out. If the file must stay, keep it where only the right people can open it, and encrypt it.",
     "rationale": "These types need protection wherever they are stored. A readable Aadhaar or card number is critical; a readable PAN, passport or voter ID is major. Phone numbers, names and emails may be readable in an ordinary list and are checked in logs and test copies instead.",
     "review_hint": "Ask the owner of the file whether the column holds real people's data, and who can open the file.",
-    "review_reason": "Readable identifiers were found. The file alone does not show whether they belong to real people."
+    "review_reason": "Full numbers were found. The file alone does not show whether they belong to real people."
    },
    "DB-SEC-002": {
     "title": "Check a sensitive column",

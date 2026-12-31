@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 from dpdp_guard import engine, points, scenarios
 from dpdp_guard.report import places_of, run_scan
@@ -52,12 +52,17 @@ def test_one_list_for_everything(together):
                 x["rule_id"] for x in screen["asks"] + screen["checklist"]
             }
             assert i["rule_id"] in shown, i["rule_id"]
-    page = c.get("/scan/t1").text
-    assert ">Overview</button>" in page and ">Summary</button>" not in page
-    assert f"{screen['fix']} places need fixing. {screen['check']} need a look." in page
-    for part in ('id="pl-map"', 'id="pl-codemap"', 'id="ev-website"', "What the law expects in this code"):
+    page = whole(c, "t1")
+    from dpdp_guard import issues
+
+    n = issues.in_report(r)
+    assert f'<b class="f">{n["fix"]}</b>to fix' in page and f'<b class="r">{n["review"]}</b>' in page
+    assert n["fix"] >= screen["fix"] and n["open"] >= len(screen["places"])
+    for part in ('id="pl-map"', 'id="pl-codemap"', "What the forms ask for", "Companies that receive data"):
         assert part in page
-    for href in set(re.findall(r'class="pl-row"[^>]* href="([^"]+)"', page)):
+    links = set(re.findall(r'href="(/issues/\w+)"', page))
+    assert len(links) == n["open"]
+    for href in links:
         assert c.get(href, follow_redirects=False).status_code == 200, href
 
 

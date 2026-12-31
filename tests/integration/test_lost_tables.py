@@ -11,7 +11,7 @@ import re
 import sqlite3
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 from dpdp_guard import diff, issues, journey, record, scenarios
 from dpdp_guard.scanners import dialects
@@ -94,15 +94,15 @@ def lost(shop):
 
 def test_the_result_says_at_the_top_which_tables_were_not_there(lost):
     said = "1 table of the last scan was not there this time: dealers."
-    page = words(lost.admin.get("/scan/s2").text)
+    page = words(whole(lost.admin, "s2"))
     assert said in page and "A check that passed says nothing about it." in page
-    assert "was not there this time" not in words(lost.admin.get("/scan/s1").text)
+    assert "was not there this time" not in words(whole(lost.admin, "s1"))
     assert lost.report("s2")["lost_tables"] == {"tables": ["dealers"], "earlier": False}
     from dpdp_guard.report import render_html
 
     assert said in words(render_html(lost.report("s2"), printable=True))  # the PDF and the evidence pack
     lost.scan()
-    assert "1 table of earlier scans was not there this time: dealers." in words(lost.admin.get("/scan/s3").text)
+    assert "1 table of earlier scans was not there this time: dealers." in words(whole(lost.admin, "s3"))
 
 
 def test_the_issue_says_not_checked_again_and_asks_what_happened(lost):
@@ -222,7 +222,7 @@ def test_scans_before_this_change_still_open(shop):
     shop.scan()
     status, text = shop.gaps()[0][RULE]
     assert status == "unchecked" and "The table dealers was not there in the last scan." in text
-    assert "1 table of the last scan was not there this time: dealers." in words(shop.admin.get("/scan/s2").text)
+    assert "1 table of the last scan was not there this time: dealers." in words(whole(shop.admin, "s2"))
     assert answer(shop.officer, "deleted").status_code == 303 and shop.gaps()[0][RULE][0] == "gone"
 
 
@@ -252,7 +252,7 @@ def check_again(shop, monkeypatch):
 
     monkeypatch.setattr(app, "_demo_path", lambda _name: shop.path)  # SQLite is open only for the sample databases
     page = shop.admin.post("/scan/s1/place/check", data={"place": "dealers.aadhaar_number"})
-    said = re.search(r'id="pl-again">(.*?)</div>', page.text, re.S)
+    said = re.search(r'id="again">(.*?)</p>', page.text, re.S)
     assert page.status_code == 200 and said, page.text[:300]
     return words(said[1])
 
@@ -270,7 +270,7 @@ def test_every_page_says_fixed_and_how_we_know(shop, monkeypatch):
     d = diff.changes(shop.report("s2"), shop.report("s1"))
     assert any("fixed where it was open" in x for x in d["better"])
     assert not journey.news(shop.report("s1"), shop.report("s2"))["unread"]
-    assert "this problem was not found any more" in check_again(shop, monkeypatch)
+    assert "the problem was not found any more" in check_again(shop, monkeypatch)
 
 
 def test_every_page_says_that_one_hidden_value_is_no_repair(shop, monkeypatch):
@@ -283,7 +283,7 @@ def test_every_page_says_that_one_hidden_value_is_no_repair(shop, monkeypatch):
     d = diff.changes(shop.report("s2"), shop.report("s1"))
     assert not any("fixed" in x or "no longer holding" in x for x in d["better"]), d["better"]
     assert not journey.news(shop.report("s1"), shop.report("s2"))["gone"]
-    assert "this problem was not found any more" not in check_again(shop, monkeypatch)
+    assert "the problem was not found any more" not in check_again(shop, monkeypatch)
 
 
 def test_the_issue_says_where_the_values_went(shop, monkeypatch):

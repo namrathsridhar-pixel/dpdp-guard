@@ -29,6 +29,7 @@ from . import (
     auth,
     connections,
     connectors,
+    dates,
     engine,
     file_source,
     guard,
@@ -47,7 +48,6 @@ from .report import (
     SHOW_SCORE,
     env,
     public_json,
-    render_finding,
     render_html,
     render_pdf,
     run_scan,
@@ -195,7 +195,7 @@ from .report import personal_data_view as _pdv  # noqa: E402
 env.globals["pd_view"] = _pdv
 
 
-from .report import _dmy, _short_where  # noqa: E402,F401  (filters live with the templates; kept for tests)
+from .report import _short_where  # noqa: E402,F401  (filters live with the templates; kept for tests)
 
 _ERROR_TITLES = {
     400: "This could not be done",
@@ -781,10 +781,13 @@ def index(request: Request):
 
 
 @app.get("/systems/new", response_class=HTMLResponse)
-def connect_system(request: Request, quick: str = ""):
+def connect_system(request: Request, quick: str = "", kind: str = ""):
     """Connect a system. "Add to my organisation" in a quick check leads here with the address filled in, and only the
     person who ran that check gets it."""
-    row, form = (storage.get_scan(quick) if quick else None), None
+    if not auth.can(_user(request), "source.manage"):
+        return RedirectResponse("/systems", status_code=303)
+    row = storage.get_scan(quick) if quick else None
+    form = {"mode": kind} if kind in ("website", "repo", "database", "files") else None
     if row and row.get("scan_type") == "public" and auth.can_view_scan(_user(request), row) and not row.get("db_label"):
         site, repo = row.get("site_url") or "", row.get("repo_url") or ""
         form = {"mode": "repo" if repo else "website", "site_url": site, "repo_url": repo, "scan_type": "org"}
@@ -853,10 +856,14 @@ def _history(request: Request, view, source, kind, status, since, until) -> dict
             g["law"] = law["short"] if law else ""
     else:
         out = [s | {"then": then.get(s["id"])} for s in rows if inside(s["created_at"] or 0, s["created_at"] or 0)]
+        kept = storage.scan_places([s["id"] for s in out])
+        for s in out:  # the same two numbers as on the page of the system
+            if s["then"] and kept.get(s["id"]):
+                fix = sum(x["s"] == "fix" for x in kept[s["id"]]["at"])
+                s["then"] = s["then"] | {"fix": fix, "check": len(kept[s["id"]]["at"]) - fix}
     return {
         "view": view,
         "rows": out,
-        "T": record.totals(all_gaps),
         "sources": sorted(sources.values(), key=lambda x: x["name"].lower()),
         "f_source": source,
         "f_kind": kind,
@@ -912,55 +919,27 @@ def history_csv(
 
 
 def _home(request: Request, form=None, errors=None, status=200):
-    """The home page; also re-shown with field errors when a scan cannot start."""
-    u = _user(request)
-    scans = _my_scans(u)
-    schedules = storage.list_schedules()
-    for x in schedules:
-        x["next"] = datetime.fromtimestamp(x["next_at"]).strftime("%d %b %Y %H:%M")
-    visible = _visible_sources(u)
-    runnable = [x for x in visible if x["enabled"] and auth.can_source(u, _scan_perm(x["kind"]), x["id"])]
-    dash = _dashboard(scans, u, visible, runnable)
-    from . import modes, scope
-    from .scanners.website import limits as web_limits
+    """The page "Connect a system"; shown again with field errors when a scan cannot start."""
+    from . import modes, routes_systems, scope
 
-    cap = web_limits()["page_cap"]
-    plans = {
-        m: {
-            k + once: modes.plan(m, kinds, public=bool(once), cap_pages=cap, saved=not once)
-            for k, kinds in (
-                ("website", ["website"]),
-                ("repo", ["repo"]),
-                ("database", ["database"]),
-                ("files", ["files"]),
-                ("both", ["website", "repo"]),
-            )
-            for once in ("", "-once")
-        }
-        for m in modes.MODES
-    }
+    u = _user(request)
+    org = u.get("org_id", "default")
+    cap = _web_limits()["page_cap"]
+    kinds = ("website", "repo", "database", "files")
     resp = page(
         request,
-        "index.html",
-        plans=plans,
+        "connect.html",
+        plans={m: {k: modes.plan(m, [k], public=False, cap_pages=cap, saved=True) for k in kinds} for m in modes.MODES},
         looked_for=scope.looked_for(),
-        also={k: scope.information(k) for k in ("website", "repo", "database", "files")},
-        scopes={k: scope.groups(k) for k in ("website", "repo", "database", "files")},
-        mode_defs=modes.MODES,
-        recent=scans,
+        also={k: scope.information(k) for k in kinds},
+        scopes={k: scope.groups(k) for k in kinds},
         db_hosts=sorted(allowed_db_hosts()),
         folders=file_source.folders(),
-        upload_limit=file_source.upload_limit(),
-        upload_files=file_source.UPLOAD_FILES,
-        alerts=alerts(u),
-        schedules=schedules,
         form=form or {},
         errors=errors or {},
-        runnable=runnable,
-        connected=connections.shown(u.get("org_id", "default")) if auth.can(u, "source.manage") else [],
+        connected=connections.shown(org),
+        compared=routes_systems.compared_with(org),
         idem=uuid.uuid4().hex,
-        dash=dash,
-        profile_done=org_profile.progress(org_profile.of(storage.policy_get(u.get("org_id", "default"))))["done"],
         **_demo_here(request, u, ""),
     )
     resp.status_code = status
@@ -1536,16 +1515,12 @@ def _save_typed_source(request: Request, user: dict, kind: str, form: dict):
             if s["kind"] == "database" and s["target"] == target
         ]
         if same:
-            return None, {
-                "scan_type": f"This database is already saved as '{same[0]['name']}'. Choose it under Saved source."
-            }
+            return None, {"scan_type": f"This database is already saved as '{same[0]['name']}'. Open it under Systems."}
     if kind == "files":
         mine = [s for s in storage.list_sources(user.get("org_id", "default")) if s["kind"] == "files"]
         same = [s for s in mine if s["settings"].get("folder") == settings["folder"]]
         if same:
-            return None, {
-                "scan_type": f"This folder is already saved as '{same[0]['name']}'. Choose it under Saved source."
-            }
+            return None, {"scan_type": f"This folder is already saved as '{same[0]['name']}'. Open it under Systems."}
     sid = storage.save_source(None, kind_, name, target, settings, user["name"], secret)
     storage.audit(user["name"], "source.create", name, "added from New scan (owned by our organisation)")
     return storage.get_source(sid), {}
@@ -1636,31 +1611,15 @@ def _assess(report):
 
 
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
-def view(request: Request, scan_id: str):
+def view(request: Request, scan_id: str, tab: str = ""):
+    """A running scan. A finished one stands on the page of its system."""
+    from . import routes_systems
     from .web import deps
 
     row = _scan(request, scan_id)
-    if row.get("scan_type") == "public":  # a quick check has its own pages
-        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
-    if row["status"] != "done":
+    if row["status"] != "done" and row.get("scan_type") != "public":
         return deps.progress(request, row)
-    u = _user(request)
-    r = _reviewed(row)
-    return HTMLResponse(
-        render_html(
-            r,
-            request=request,
-            scan_id=scan_id,
-            user=u,
-            can=lambda p: auth.can(u, p),
-            auth_mode=AUTH_MODE,
-            expand=request.query_params.get("matches"),
-            rows_to_fix=_rows_to_fix(u, scan_id),
-            pictures=storage.pictures_list(scan_id),
-            since=_since(row, u),
-            plan=_plan_of(row, row.get("org_id", "default")),
-        )
-    )
+    return RedirectResponse(routes_systems.address(request, row, tab), status_code=303)
 
 
 def _since(row: dict, u: dict) -> dict:
@@ -1672,29 +1631,13 @@ def _since(row: dict, u: dict) -> dict:
     return record.seen_since(record.entries(same), row["id"]) if len(same) > 1 else {}
 
 
-@app.get("/scan/{scan_id}/finding/{rule_id}", response_class=HTMLResponse)
+@app.get("/scan/{scan_id}/finding/{rule_id}")
 def finding(request: Request, scan_id: str, rule_id: str):
-    """One finding on its own page: what was seen, what the law asks, how to fix it and how to check it by hand."""
+    """The older page of one check: its issue, or the checks of the system when there is none or more than one."""
+    from . import routes_systems
+
     row = _done(scan_id, request)
-    if row.get("scan_type") == "public":
-        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
-    u = _user(request)
-    html = render_finding(
-        _reviewed(row),
-        scan_id,
-        rule_id,
-        env.filters["shown_target"](row["label"]).removeprefix("https://").rstrip("/") or "Report",
-        rows_to_fix=_rows_to_fix(u, scan_id),
-        pictures=storage.pictures_list(scan_id),
-        since=_since(row, u),
-        request=request,
-        user=u,
-        can=lambda p: auth.can(u, p),
-        auth_mode=AUTH_MODE,
-    )
-    if html is None:  # fixed, dismissed or never found: the summary says so
-        return RedirectResponse(f"/scan/{scan_id}", status_code=303)
-    return HTMLResponse(html)
+    return RedirectResponse(routes_systems.issue_of(request, row, rule=rule_id), status_code=303)
 
 
 def _rows_to_fix(user, scan_id: str) -> dict:
@@ -1706,7 +1649,7 @@ def _rows_to_fix(user, scan_id: str) -> dict:
     return {
         "by": by,
         "consent": [x for x in rows if x["check"] == "DB-CON-001"],
-        "until": datetime.fromtimestamp(until).strftime("%d %b %Y"),
+        "until": dates.day(until),
     }
 
 
@@ -1887,40 +1830,15 @@ def decide_resolution(request: Request, scan_id: str, res_id: str, action: str):
     return RedirectResponse(f"/scan/{scan_id}#f-{res['rule_id']}", status_code=303)
 
 
-@app.get("/scan/{scan_id}/obligation/{oid}", response_class=HTMLResponse)
+@app.get("/scan/{scan_id}/obligation/{oid}")
 def obligation(request: Request, scan_id: str, oid: str):
-    """US-2.4: law quote -> linked checks -> evidence (Step 18: guided evidence)."""
-    from . import places_files
-
-    r = _reviewed(_done(scan_id, request))
-    o = next((o for o in r["obligations"] if o["id"] == oid), None)
-    if not o:
+    """The older page of one duty for one scan."""
+    row = _done(scan_id, request)
+    if not any(o["id"] == oid for o in rulepack.load()["obligations"]):
         raise HTTPException(404, "Obligation not found")
-    pack = rulepack.load()
-    # from the pack of today: a report from before the change of the law shows the new words as well
-    o = {**o, "changed": next((x.get("changed") for x in pack["obligations"] if x["id"] == oid), None)}
-    rules = places_files.rules_for(r, pack["rules"])
-    checks = [
-        {
-            "id": rid,
-            "rule": rules[rid],
-            "status": r.get("rule_status", {}).get(rid, "NOT_EVALUATED"),
-            "findings": [f for f in r["findings"] if f["rule_id"] == rid],
-        }
-        for rid in o["rules"]
-    ]
-    a = _assess(r)
-    return page(
-        request,
-        "obligation.html",
-        o=o,
-        checks=checks,
-        scan_id=scan_id,
-        r=r,
-        duty=a["duties"].get(oid),
-        guide=evidence_guide(oid),
-        today=date.today().isoformat(),
-    )
+    if row.get("scan_type") == "public":  # a quick check says nothing about the duties of the organisation
+        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
+    return RedirectResponse(f"/prove/{oid}", status_code=303)
 
 
 STEP_WEIGHT = {"Crawling website": 6, "Testing consent banner": 3, "Sampling columns": 4, "Reading code files": 3}
@@ -2036,10 +1954,16 @@ def report_sarif(request: Request, scan_id: str):
 
 @app.get("/scan/{scan_id}/report.pdf")
 def report_pdf(request: Request, scan_id: str):
+    from . import routes_systems
+
     _may_take(request, scan_id, "report.pdf")
     row = _done(scan_id, request)
     r = _reviewed(row)
-    pdf = render_pdf(r)
+    src = storage.get_source(row.get("source_id") or "", row.get("org_id", "default"))
+    ours = row.get("scan_type") != "public"
+    who = _steps_of.name_of(row.get("org_id", "default")) if ours else ""
+    mine = routes_systems.open_in(request, row)[0] if ours else None
+    pdf = render_pdf(r, src["name"] if src else "", who, row.get("created_at"), mine)
     return _download(pdf, "application/pdf", f"dpdp-guard-{scan_id}.pdf")
 
 
@@ -2342,7 +2266,7 @@ def alerts(user: dict | None = None) -> list[dict]:
                     "kind": "drift",
                     "scan_id": row["id"],
                     "anchor": "to-fix",
-                    "text": f"{len(new)} new confirmed issue{'s' if len(new) != 1 else ''} on {nm} since the previous comparable scan",
+                    "text": f"{len(new)} new failed result{'s' if len(new) != 1 else ''} on {nm} since the previous comparable scan",
                 }
             )
         if c.get("not_rechecked"):
@@ -2353,7 +2277,7 @@ def alerts(user: dict | None = None) -> list[dict]:
                     "kind": "scope",
                     "scan_id": row["id"],
                     "anchor": "notchecked",
-                    "text": f"{n} earlier issue{'s were' if n != 1 else ' was'} not re-checked on {nm}: rescan to confirm",
+                    "text": f"{n} earlier result{'s were' if n != 1 else ' was'} not checked again on {nm}: rescan to confirm",
                 }
             )
         if (row["report"] or {}).get("meta", {}).get("run_state") not in (None, "complete"):
@@ -2428,7 +2352,7 @@ def _clock(cs: dict) -> dict:
         "due_at": cs.get("due_at"),
         "left_hours": round(left / 3600, 1) if left is not None else None,
         "overdue": left is not None and left < 0,
-        "due_text": datetime.fromtimestamp(cs["due_at"]).strftime("%d %b %Y %H:%M") if cs.get("due_at") else "",
+        "due_text": dates.moment(cs["due_at"]) if cs.get("due_at") else "",
     }
 
 
@@ -2438,7 +2362,7 @@ def cases_view(request: Request):
     cs = storage.list_cases(org_id=_case_reader(request).get("org_id", "default"))
     for c in cs:
         c["clock"] = _clock(c)
-        c["opened"] = datetime.fromtimestamp(c["opened_at"]).strftime("%d %b %Y")
+        c["opened"] = dates.day(c["opened_at"])
     return page(request, "cases.html", cases=cs, types=_case_types())
 
 
@@ -2504,16 +2428,16 @@ def case_view(request: Request, cid: str):
             {
                 **m,
                 "done": done,
-                "due_text": datetime.fromtimestamp(due).strftime("%d %b %Y %H:%M") if due else "",
+                "due_text": dates.moment(due) if due else "",
                 "overdue": bool(due and not done and due < time.time()),
                 "checklist": t.get("checklists", {}).get(m["id"]),
             }
         )
     for e in cs["events"]:
-        e["when"] = datetime.fromtimestamp(e["at"]).strftime("%d %b %Y %H:%M")
+        e["when"] = dates.moment(e["at"])
     ob = storage.list_outbox(cid)
     for o in ob:
-        o["when"] = datetime.fromtimestamp(o["requested_at"]).strftime("%d %b %Y %H:%M")
+        o["when"] = dates.moment(o["requested_at"])
     return page(
         request,
         "case.html",
@@ -2830,26 +2754,6 @@ def _visible_sources(user):
     return [s for s in every if s["id"] in allowed]
 
 
-@app.get("/systems", response_class=HTMLResponse)
-def sources_page(request: Request):
-    u = _user(request)
-    srcs = _visible_sources(u)
-    for s in srcs:
-        last = storage.scans_for_source(s["id"], 1)
-        s["last"] = last[0] if last else None
-        s["can_run"] = auth.can_source(u, _scan_perm(s["kind"]), s["id"])
-    return page(
-        request,
-        "sources.html",
-        sources=srcs,
-        error=request.query_params.get("error", ""),
-        db_hosts=sorted(allowed_db_hosts()),
-        folders=file_source.folders(),
-        form={},
-        errors={},
-    )
-
-
 SOURCE_SETTINGS_KEPT = ("consent_links",)  # set on the source page's Consent links form, not in Settings
 
 
@@ -2996,7 +2900,7 @@ async def source_create(request: Request):
 def db_settings(request: Request):
     hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
     for h in hosts + code:
-        h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
+        h["when"] = dates.day(h["added_at"])
     return page(
         request,
         "databases.html",
@@ -3005,54 +2909,6 @@ def db_settings(request: Request):
         code_env=sorted(connections.public_servers() | connections._from_settings()),
         env_hosts=sorted(DB_ALLOWED_HOSTS),
         error=request.query_params.get("error"),
-    )
-
-
-@app.get("/systems/{sid}", response_class=HTMLResponse)
-def source_detail(request: Request, sid: str):
-    u = _user(request)
-    s = _src_or_404(sid)
-    if s["id"] not in {x["id"] for x in _visible_sources(u)}:
-        raise HTTPException(403, "You do not have access to this data source")
-    runs = storage.scans_for_source(sid, 20)
-    for r in runs:
-        r["when"] = datetime.fromtimestamp(r["created_at"]).strftime("%d %b %Y %H:%M")
-    members = storage.list_users() if auth.can(u, "source.grant") else []
-    from . import dashboard, diff, schedule
-
-    done = [r for r in runs if r["status"] == "done"]
-    change = None
-    if done:
-        cur = storage.get_scan(done[0]["id"])
-        prev = storage.get_scan(done[1]["id"]) if len(done) > 1 else None
-        if cur and isinstance(cur.get("report"), dict):
-            change = diff.changes(
-                cur["report"], prev["report"] if prev and isinstance(prev.get("report"), dict) else None
-            )
-    trend = []  # v3: areas met and open issues over the last 8 completed scans, not a score
-    for r in reversed(done[:8]):
-        t = {"when": r["when"], "score": r.get("score"), "id": r["id"], "areas_met": None}
-        try:
-            t.update(dashboard.areas_and_issues(_points(_tag(storage.get_scan(r["id"]))["report"] or {})))
-        except Exception:  # an unreadable old report is left out of the trend, never guessed
-            pass
-        trend.append(t)
-    return page(
-        request,
-        "source.html",
-        s=s,
-        access=storage.connection(s["settings"].get("connection", ""), u.get("org_id", "default")),
-        runs=runs,
-        grants=storage.source_grants(sid),
-        members=members,
-        change=change,
-        trend=trend,
-        products=storage.products(u.get("org_id", "default")),
-        schedules_on=schedule.enabled(),
-        can_run=auth.can_source(u, _scan_perm(s["kind"]), sid),
-        folders=file_source.folders(),
-        error=request.query_params.get("error", ""),
-        schedules=[x for x in storage.list_schedules() if x.get("source_id") == sid],
     )
 
 
@@ -3370,10 +3226,10 @@ def admin_users(request: Request):
     _need(request, "users.manage")
     users = storage.list_users()
     for u in users:
-        u["seen"] = datetime.fromtimestamp(u["last_seen"]).strftime("%d %b %Y %H:%M") if u.get("last_seen") else "—"
+        u["seen"] = dates.moment(u["last_seen"]) if u.get("last_seen") else "—"
     invs = storage.list_invitations()
     for i in invs:
-        i["until"] = datetime.fromtimestamp(i["expires_at"]).strftime("%d %b %Y")
+        i["until"] = dates.day(i["expires_at"])
     return page(
         request,
         "users.html",
@@ -3621,7 +3477,7 @@ def audit_view(request: Request):
     steps = {**{st["key"]: st["title"] for st in policy.STEPS}, "vendor_terms": "Vendors and transfers"}
     steps["profile"] = "Organisation profile"
     for r in rows:
-        r["when"] = datetime.fromtimestamp(r["at"]).strftime("%d %b %Y %H:%M:%S")
+        r["when"] = dates.moment(r["at"])
         t = str(r.get("target") or "")
         # plain names for what the entry is about: a policy step's title, a source's name (the id stays in the
         # tooltip); every other target is shown as recorded
@@ -4486,7 +4342,6 @@ from .routes_old import router as _old_router  # noqa: E402  (addresses of older
 app.include_router(_old_router)
 app.include_router(_columns_router)
 
-from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each place, owners, a second look)
 from .routes_places import router as _places_router  # noqa: E402
 
 app.include_router(_places_router)
@@ -4509,6 +4364,10 @@ app.include_router(_profile_router)
 from .quick.routes import router as _quick_router  # noqa: E402  (the quick check, a place of its own)
 
 app.include_router(_quick_router)
+
+from .routes_systems import router as _systems_router  # noqa: E402  (step 3: the systems and their results)
+
+app.include_router(_systems_router)
 
 from .routes_lead import router as _lead_router  # noqa: E402  (the guided view: Scan, Fix, Prove)
 

@@ -179,7 +179,7 @@ def test_start_scan_at_the_bottom_means_the_ticked_repositories(site, page):
     page.locator("#accbox [data-open]").click()
     page.locator("[data-repos] label", has_text="website").click()
     page.locator("#go").click()
-    page.wait_for_url(re.compile(r"/scan/\w+"))
+    page.wait_for_url(re.compile(r"/systems/\w{6,}"))
     assert [a[3].rsplit("/", 1)[1] for a in site.started] == ["website"] and not page.faults
 
 

@@ -59,19 +59,14 @@ def test_plans_and_form_show_time_never_page_file_or_value_counts(app):
     assert not re.search(r"<b data-label>Standard</b>", html)  # Standard is not offered for website or code
 
 
-def test_what_to_scan_offers_website_code_database_and_saved_source(app):
+def test_the_form_offers_four_kinds_and_no_saved_system(app):
+    """A saved system is scanned from its own page, so the form offers only what can be connected."""
     c, storage, _ = app
-    assert 'value="source"' not in c.get("/systems/new").text  # nothing saved yet: no Saved source choice
     sid = storage.save_source(None, "website", "Acme website", "https://acme.example/", {}, "Owner")
-    off = storage.save_source(None, "website", "Old site", "https://old.example/", {}, "Owner")
-    storage.set_source_enabled(off, False, "Owner")
     html = c.get("/systems/new").text
-    for label in (">Website</label>", ">Code repository</label>", ">Database</label>", ">Saved source</label>"):
-        assert label in html, label
-    options = re.findall(r'<option value="([^"]+)" data-kind="([^"]+)" data-target="([^"]+)"', html)
-    assert (sid, "website", "https://acme.example/") in options
-    assert all(o[0] != off for o in options)  # only enabled sources
-    assert 'id="source_target" readonly' in html
+    assert re.findall(r'name="mode" value="(\w+)"', html) == ["website", "repo", "database", "files"]
+    assert 'value="source"' not in html and "Acme website" not in html
+    assert f'action="/sources/{sid}/run"' in c.get(f"/systems/{sid}").text
 
 
 def test_saved_source_scan_uses_the_saved_target(app):
@@ -98,11 +93,10 @@ def test_saved_source_scan_refuses_unknown_disabled_and_unconfirmed_deep(app):
     assert not started
 
 
-def test_old_standard_scans_read_as_in_depth_in_history(app):
+def test_old_standard_scans_read_as_in_depth_in_the_download(app):
     c, storage, _ = app
     storage.create_scan("w1", "", "https://acme.example/", "acme.example", scan_mode="standard", scan_type="org")
     storage.create_scan("d1", "", "", "shop", db_label="shop", scan_mode="standard", scan_type="org")
-    html = c.get("/history").text
-    row = dict(re.findall(r'data-scan="([^"]+)">(.*?)(?=data-scan=|</main>)', html, re.S))
-    assert "In-depth" in row["w1"] and "Standard" not in row["w1"]
-    assert "Standard" in row["d1"]  # a database keeps its own mode names
+    row = {line.split(",")[1]: line for line in c.get("/history.csv").text.splitlines()[1:]}
+    assert "In-depth" in row["acme.example"] and "Standard" not in row["acme.example"]
+    assert "Standard" in row["shop"]  # a database keeps its own mode names

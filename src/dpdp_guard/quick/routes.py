@@ -155,7 +155,7 @@ def issue(request: Request, scan_id: str, no: str):
 
 
 def _about_us(text: str) -> bool:
-    return "register" in text or "Not right?" in text
+    return "register" in text or "page of this issue" in text
 
 
 @router.post("/quick/{scan_id}/again")

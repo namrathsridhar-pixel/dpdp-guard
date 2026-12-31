@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 import pytest
+from helpers import whole
 
 from dpdp_guard.scanners.website import build_result
 
@@ -89,11 +90,11 @@ def test_reports_are_not_shared_by_default_and_a_viewer_sees_none(app, website, 
     assert not storage.get_scan("s1")["shared_viewers"]
     as_role(monkeypatch, app_mod, "viewer")
     assert c.get("/scan/s1").status_code == 404
-    home = c.get("/systems/new").text
-    assert "/scan/s1" not in home and "None is shared yet" in home
+    home = c.get("/systems").text
+    assert "/scan/s1" not in home and "No system is shared with you yet" in home
     as_role(monkeypatch, app_mod, "compliance_manager")
-    page = c.get("/scan/s1").text
-    assert "Share with viewers" in page and "Shared with viewers (read-only)" not in page
+    page = whole(c, "s1")
+    assert "Share with viewers" in page and "Shared with viewers. They can read it" not in page
 
 
 def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
@@ -104,7 +105,7 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     assert c.post("/scan/shared/share", data={"on": "1"}, follow_redirects=False).status_code == 303
     as_role(monkeypatch, app_mod, "viewer")
     page = c.get("/scan/shared")
-    assert page.status_code == 200 and "Shared with viewers (read-only)" in page.text
+    assert page.status_code == 200 and "Shared with viewers. They can read it" in whole(c, "shared")
     for control in (
         "Stop sharing with viewers",
         'action="/scan/shared/rescan"',
@@ -115,9 +116,9 @@ def test_a_viewer_sees_only_shared_reports_read_only(app, website, monkeypatch):
     ):
         assert control not in page.text, control
     assert c.get("/scan/private").status_code == 404
-    home = c.get("/systems/new").text
+    home = c.get("/systems").text
     assert "/scan/shared" in home and "/scan/private" not in home
-    assert 'id="viewer-note"' in home  # no setup steps or Connect tiles a viewer cannot use
+    assert "Results shared with you" in home  # no setup steps or Connect tiles a viewer cannot use
     assert "Get set up" not in home and "Connect a repository" not in home
     assert 'data-nav="/products"' not in home  # readiness needs every source, which a viewer cannot see
     monkeypatch.setitem(app_mod.SHOW, "products", True)  # hidden in v3 by default (DPDP_SHOW_PRODUCTS); kept
@@ -150,7 +151,7 @@ def test_stop_sharing_hides_the_report_again(app, website, monkeypatch):
     done(storage, "s1", website())
     as_role(monkeypatch, app_mod, "admin")
     c.post("/scan/s1/share", data={"on": "1"})
-    assert "Stop sharing with viewers" in c.get("/scan/s1").text
+    assert "Stop sharing with viewers" in whole(c, "s1")
     c.post("/scan/s1/share", data={"on": ""})
     assert not storage.get_scan("s1")["shared_viewers"]
     assert [a["action"] for a in storage.audit_log() if a["action"].startswith("scan.")][-2:] in (
@@ -182,8 +183,8 @@ def test_a_new_scan_of_another_target_is_a_public_check_with_no_register_or_poli
     r = app_mod._reviewed(storage.get_scan("third"))
     assert r["register_checks"] == [] and r["meta"]["public_check"]
     as_role(monkeypatch, app_mod, "compliance_manager")
-    page = c.get("/scan/third").text
-    assert "External check · DPDP Act and Rules only" in page and 'id="public-check"' in page
+    page = whole(c, "third")
+    assert "External check" not in page and "Compared with" in page
     assert not re.search(r'id="f-(REG|POL)-', page)
     assert "Needs your documents" not in page
     csv = c.get("/scan/third/findings.csv").text
@@ -198,8 +199,8 @@ def test_a_scan_of_our_own_saved_source_compares_with_our_register(app, website,
     assert not r["meta"].get("public_check")
     assert any(i["rule_id"] == "REG-001" and i["state"] == "fix" for i in r["register_checks"])  # nothing declared yet
     as_role(monkeypatch, app_mod, "compliance_manager")
-    page = c.get("/scan/ours").text
-    assert "Organisation source · in scope" in page and 'id="public-check"' not in page and 'id="f-REG-001"' in page
+    page = whole(c, "ours")
+    assert "Your data register" in page and "Not compared: it is empty" in page
 
 
 def test_a_source_of_another_organisation_or_a_deleted_source_is_not_ours(app, website):
@@ -210,22 +211,6 @@ def test_a_source_of_another_organisation_or_a_deleted_source_is_not_ours(app, w
 
 
 # ---------------------------------------------------------------- "Not compliant" comes from a visible failed check
-def crit_sections(html):
-    """Each rendered area: its status and the check cards inside it."""
-    body = html.split('id="cfnone"')[0]
-    parts = body.split('<details class="crit" id="c-')[1:]
-    out = {}
-    for p in parts:
-        key, data_c = re.match(r'([a-z]+)" data-c="([a-z]+)"', p).groups()
-        out[key] = {"status": data_c, "failed": re.findall(r'<details class="act" id="f-([A-Z0-9-]+)" data-s="fix"', p)}
-    return out
-
-
-def verdict_of(html):
-    m = re.search(r"Not met in (\d+) of the (\d+) areas", html)  # v3 wording of the old "Not compliant in"
-    return (int(m.group(1)), int(m.group(2))) if m else None
-
-
 def failing_site():
     """Google Analytics loads before any choice (WEB-CON-001 Failed) and a form posts over http."""
     o = copy.deepcopy(OBS)
@@ -255,17 +240,10 @@ def test_not_compliant_always_comes_from_at_least_one_visible_failed_check(case,
         rep = website(failing_site() if "failing" in case else None)
         done(storage, case, rep, **({"source_id": own_source(storage)} if case.startswith("own") else {}))
     as_role(monkeypatch, app_mod, "compliance_manager")
-    html = c.get(f"/scan/{case}").text
-    areas = crit_sections(html)
-    failed_areas = {k: v for k, v in areas.items() if v["status"] == "fail"}
-    verdict = verdict_of(html)
-    assert bool(verdict) is (case != "public_site")  # the clean public check has nothing failed, so no verdict of it
-    if verdict:
-        assert verdict[0] == len(failed_areas) >= 1, (verdict, areas)
-    else:
-        assert not failed_areas, failed_areas
-    for key, a in failed_areas.items():
-        assert a["failed"], f"area {key} is Not met but shows no failed check"
+    html = whole(c, case)
+    head = int(re.search(r'<b class="f">([\d,]+)</b>to fix', html)[1])
+    rows_ = html[: html.index("</table>")].count('class="rt fix"')  # every issue of the number has its row
+    assert head == rows_ and bool(head) is (case in ("public_failing_site", "own_failing_site", "repo"))
     # the same holds for the data behind it, in every export
     r = app_mod._reviewed(storage.get_scan(case))
     from dpdp_guard import points
@@ -287,7 +265,9 @@ def test_frappe_style_library_scan_is_not_failed_by_our_register(app, website, m
     rep = website()
     done(storage, "hrms", rep)
     as_role(monkeypatch, app_mod, "engineering_manager")
-    html = c.get("/scan/hrms").text
-    assert not any(k.startswith(("REG", "POL")) for a in crit_sections(html).values() for k in a["failed"])
-    if not any(a["failed"] for a in crit_sections(html).values()):
-        assert verdict_of(html) is None
+    html = whole(c, "hrms")
+    assert "Trackers load before people choose" not in html
+    from dpdp_guard import result
+
+    assert not [x for x in result.found(storage.get_scan("hrms")["report"]) if x["l"].startswith(("REG", "POL"))]
+    assert "REG-" not in c.get("/scan/hrms/findings.csv").text

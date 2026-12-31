@@ -177,9 +177,9 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     assert storage.get_source(sid)["has_secret"]
     assert policy.database_policy(storage.get_source(sid))["consent_links"] == [link]
     html = c.get(f"/systems/{sid}").text
-    assert "Owner and schedule" in html and "Ravi" in html and "Consent links" in html and "notification_queue" in html
-    assert "once scheduling is switched on" in html and "Scheduled rescans are off" in html  # opt-in, explained
-    assert "server configuration" in html and "uvicorn" not in html  # product wording, no commands
+    assert "Owner: Ravi" in html and 'id="consent"' in html and "notification_queue" in html
+    assert "Scans by the clock are off for this installation" in html and "does not run" in html  # opt-in, explained
+    assert "Whoever runs the server can switch them on" in html and "uvicorn" not in html  # no commands
     assert "Learner portal" in c.get("/products").text and "Whole organisation" in c.get("/products").text
     v = as_user(env, viewer["id"])
     assert v.post(f"/sources/{sid}/meta", data={"owner_name": "x"}).status_code == 403
@@ -199,14 +199,14 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
 def test_sources_page_has_guided_database_setup(env):
     _, _, storage = env
     admin = member(storage, "asha", [])
-    html = as_user(env, admin["id"]).get("/systems").text
-    assert "Set up a database connection safely" in html and "default_transaction_read_only" in html
+    html = as_user(env, admin["id"]).get("/systems/new?kind=database").text
+    assert "How do I make a read-only account?" in html and "default_transaction_read_only" in html
     assert "GRANT SELECT, SHOW VIEW" in html and "preview" not in html.lower()
     for step in ("ROLE db_datareader ADD MEMBER", "GRANT READ ON", 'role: "read"'):  # SQL Server, Oracle, MongoDB
         assert step in html
 
 
-def test_home_lists_sources_by_name(env):
+def test_the_list_names_the_systems(env):
     _, _, storage = env
     from pathlib import Path
 
@@ -220,8 +220,8 @@ def test_home_lists_sources_by_name(env):
         "n1", "https://github.com/acme/portal", "", "Learner portal API", source_id=sid, scan_type="org"
     )
     storage.update_scan("n1", status="done", report=r, score=r.get("score"))
-    html = as_user(env, admin["id"]).get("/systems/new").text
-    assert "<b>Learner portal API</b>" in html and "acme/portal</span>" in html
+    html = as_user(env, admin["id"]).get("/systems").text
+    assert f'<a href="/systems/{sid}">Learner portal API</a>' in html and "Code" in html
 
 
 def test_sqlite_sources_only_for_the_demo_copy(env):

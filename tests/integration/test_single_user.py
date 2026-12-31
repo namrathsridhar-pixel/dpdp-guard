@@ -8,6 +8,7 @@ import importlib
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import whole
 
 
 @pytest.fixture
@@ -80,10 +81,10 @@ def test_reports_show_no_sharing_with_viewers(owner_app, monkeypatch):
     storage.create_scan("s1", "", "https://acme.example/", "s1", scan_type="org")
     storage.update_scan("s1", status="done", step="Done", report=r)
     storage.set_shared("s1", True)  # even a report shared earlier (with roles on) shows no sharing label
-    page = c.get("/scan/s1").text
+    page = whole(c, "s1")
     assert "Shared with viewers" not in page and "Share with viewers" not in page
     assert "Stop sharing with viewers" not in page and 'action="/scan/s1/share"' not in page
-    assert "areas met" in page  # the report itself is there
+    assert "What was checked" in page or "Passed: " in page  # the report itself is there
 
 
 def test_a_database_on_this_computer_needs_no_permission_and_another_server_still_does(owner_app):

@@ -201,8 +201,7 @@ def friendly(message: str) -> str:
 from .criteria import criterion_of as crit_of  # noqa: E402
 
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
-env.filters["moment"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b, %H:%M").lstrip("0")
-env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
+env.filters["day"], env.filters["moment"] = dates.day, dates.moment  # older names of the two below
 env.filters["date"], env.filters["time"] = dates.day, dates.moment
 env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
@@ -637,7 +636,7 @@ def render_html(
     deadlines = [
         {
             "date": d,
-            "label": _date.fromisoformat(d).strftime("%d %b %Y"),
+            "label": dates.day(d),
             "duties": n,
             "days": (_date.fromisoformat(d) - today).days,
         }
@@ -654,6 +653,7 @@ def render_html(
         PL=PL,
         every=every_column_view(report) if PL else None,
         STATUS=places.STATUS,
+        at={},
         kind_of=lambda p: p["kind"],
         today=today.isoformat(),
         since=since or {},
@@ -797,11 +797,15 @@ def render_finding(
     )
 
 
-def render_pdf(report: dict) -> bytes:
+def render_pdf(
+    report: dict, title="", organisation="", at: float | None = None, mine: list[dict] | None = None
+) -> bytes:
     """Render the report as a PDF with the bundled Chromium."""
     from playwright.sync_api import sync_playwright
 
-    html = render_html(report, printable=True)
+    from . import printed
+
+    html = printed.html(report, title, organisation, at, mine)
     with sync_playwright() as p:
         b = _launch(p)
         pg = b.new_page()
@@ -1020,6 +1024,8 @@ def scan_summary(report: dict) -> dict:
 def pr_summary(report: dict) -> str:
     """Markdown for a pull-request comment: gate, areas met, issues, failed checks with file and line, and the law.
     Masked only."""
+    from . import issues
+
     p = points.compute(report, report.get("assessment"))
     h = dashboard.areas_and_issues(p)
     st = (report.get("stats") or {}).get("repo") or {}
@@ -1033,7 +1039,7 @@ def pr_summary(report: dict) -> str:
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",
         f"{gate_reason(p['gate']['reason'])}  ",
-        f"Scope: {scope} · {areas} · {dashboard.issue_line(h)}",
+        f"Scope: {scope} · {areas} · {issues.in_report(report)['words']}",
         "",
     ]
     if SHOW_SCORE:  # v3 switched the score off; DPDP_SHOW_SCORE=1 brings it back
@@ -1450,19 +1456,6 @@ env.globals["coverage_box"] = coverage_box
 env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
 
 
-def _dmy(value) -> str:
-    """A stored ISO date (2028-03-31) shown the Indian way: 31 Mar 2028. Anything else is returned as it is."""
-    from datetime import date as _d
-
-    try:
-        if not value:
-            return ""
-        d = _d.fromisoformat(str(value)[:10])
-        return f"{d.day} {d.strftime('%b %Y')}"  # no %-d: it does not exist on Windows
-    except ValueError:
-        return str(value)
-
-
 def _short_where(value: str) -> str:
     """'Website form · host/path/register.html' -> 'Website form · register.html'; keeps it readable in a table."""
     kind, _, rest = str(value or "").partition(" · ")
@@ -1472,7 +1465,7 @@ def _short_where(value: str) -> str:
     return f"{kind} · {tail}"
 
 
-env.filters["dmy"] = _dmy
+env.filters["dmy"] = dates.day
 env.filters["num"] = places.num
 env.filters["tname"] = lambda name: str(name or "").removeprefix("public.")
 env.filters["short_where"] = _short_where

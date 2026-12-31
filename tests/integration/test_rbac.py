@@ -43,8 +43,9 @@ def test_ac04_viewer_read_only_no_side_effects(env):
     storage.create_scan("s1", "https://github.com/a/b", "", "demo")
     storage.update_scan("s1", status="done", report={"meta": {}, "findings": [], "obligations": []})
     c = as_user(env, v["id"])
-    home = c.get("/systems/new").text
-    assert 'id="scanform"' not in home and ">Scans</a>" in home  # v3: the home page is Scans
+    r = c.get("/systems/new", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/systems"  # nothing to connect, only to read
+    assert 'id="scanform"' not in c.get("/systems").text
     n = len(storage.list_scans())
     for path, data in [
         ("/scan", {"mode": "website", "site_url": "example.in"}),

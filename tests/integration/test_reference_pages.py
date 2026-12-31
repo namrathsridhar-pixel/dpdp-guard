@@ -66,11 +66,12 @@ def test_report_uses_one_vocabulary():
     """No leftovers from earlier screens (brief §6.2): results read Passed / Failed / Needs review / Not tested."""
     from pathlib import Path
 
-    from dpdp_guard.report import render_html, run_scan
+    from dpdp_guard import printed
+    from dpdp_guard.report import run_scan
 
     root = Path(__file__).resolve().parents[2]
     r = run_scan(repo_url=str(root / "demo/sample-app"), allow_local=True)
-    html = render_html(r, scan_id="x")
-    for retired in vocab.RETIRED:
+    html = printed.html(r)
+    for retired in set(vocab.RETIRED) - {"To fix"}:  # SPEC 4: "7 to fix, 6 need review"
         assert retired not in html, retired
-    assert "Verdict · " in html and "areas met" in html and "How this score works" not in html  # v3: no score
+    assert "Verdict · " not in html and "areas met" not in html and "How this score works" not in html  # v3: no score

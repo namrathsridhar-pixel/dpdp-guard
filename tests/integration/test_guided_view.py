@@ -68,7 +68,7 @@ def test_everybody_starts_with_the_classic_view_and_can_switch(app):
     html = c.get("/home").text
     assert "What would you like to check first?" in html and NAV in html
     assert re.findall(r'<div class="gd-nav">.*?</div>', html, re.S)[0].count("<a ") == 3
-    assert "Is your website ready" in unescape(c.get("/scan-new").text)
+    assert "Connect a system" in unescape(c.get("/scan-new").text)
     c.get("/view/classic")
     strip = lambda t: re.sub(r'value="[0-9a-f]{32}"', "", t)  # noqa: E731  (a new number for each form)
     assert strip(c.get("/home").text) == strip(classic)
@@ -188,13 +188,10 @@ def test_a_check_that_is_not_marked_as_yours_is_named(app):
         assert "<b>a list.csv</b>" in html and "Nothing to fix" not in html
 
 
-def test_from_fix_the_form_opens_with_the_box_ticked(app):
+def test_from_fix_the_form_to_connect_a_system_opens(app):
     c, *_ = app
-    box = lambda html: re.search(r'<input type="checkbox" name="scan_type"[^>]*>', html).group(0)  # noqa: E731
     assert 'href="/scan-new?own=1"' in c.get("/fix").text
-    mine = c.get("/scan-new?own=1").text
-    assert "checked" in box(mine) and 'id="more" open' in mine
-    assert "checked" not in box(c.get("/scan-new").text)
+    assert 'name="scan_type" value="org"' in c.get("/scan-new?own=1").text
 
 
 def test_a_website_problem_says_what_the_scan_saw():

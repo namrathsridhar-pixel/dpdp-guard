@@ -29,7 +29,7 @@
   const tile = () => { const s = service(), own = server().toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, '');
     all('[data-name]').forEach(e => say(e, s.name)); all('[data-for-service]').forEach(e => e.hidden = e.dataset.forService !== s.key);
     const can = s.sign_in.includes(own || s.public); q('[data-sign-in]').hidden = !can; say(q('[data-token-h]'), can ? 'Or use an access token' : 'Use an access token');
-    q('[data-token]').placeholder = s.token_example; };
+  };
   const refused = (d, retry) => { if (d.host) { again = retry; q('[data-allow]').hidden = false; say(q('[data-allow-text]'), d.detail); const go = q('[data-allow-go]');
       go.hidden = !d.may_allow; say(go, 'Allow ' + d.host); go.dataset.host = d.host; if (d.may_allow) go.focus(); } else msg(d.detail || DOWN); };
   // ---- the list
@@ -74,7 +74,7 @@
     b.append('repositories', JSON.stringify([...picked].map(([name, branch]) => ({name, branch}))));
     try { const r = await fetch('/connections/' + id + '/scan', {method: 'POST', body: b, headers: {Accept: 'application/json'}}); if (r.ok && r.redirected) return location.assign(r.url);
       say(q('[data-fault]'), (await r.json().catch(() => ({}))).detail || DOWN); } catch { say(q('[data-fault]'), DOWN); } count(); });
-  // "Start scan" at the bottom means the ticked repositories when no link is typed
+  // "Connect and scan" at the bottom means the ticked repositories when no link is typed
   document.addEventListener('submit', e => { if (e.target !== f || e.submitter?.id !== 'go' || f.elements.mode.value !== 'repo' || !picked.size || f.elements.repo_url.value.trim()) return;
     e.preventDefault(); e.stopPropagation(); q('[data-scan]').click(); }, true);
   // Enter in one of these fields must not start the scan of the link above

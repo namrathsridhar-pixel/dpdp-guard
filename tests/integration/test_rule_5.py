@@ -170,7 +170,8 @@ def test_a_scan_of_the_older_pack_still_opens_and_nothing_is_fixed_by_the_new_ve
     rep["rulepack_version"] = "1.16.2"
     storage.create_scan("a123456789", "", "", "people", scan_type="org")
     storage.update_scan("a123456789", status="done", report=rep)
-    assert len(rep["obligations"]) == 58 and client.get("/scan/a123456789").status_code == 200
+    page = client.get("/scan/a123456789", follow_redirects=True)
+    assert len(rep["obligations"]) == 58 and page.status_code == 200, page.url
     assert client.get("/prove").status_code == 200 and client.get("/issues").status_code == 200
 
     def entry(n, pack, state):

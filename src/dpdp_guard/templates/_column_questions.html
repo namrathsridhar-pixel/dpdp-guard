@@ -7,7 +7,7 @@
 <div style="margin-top:8px"><button class="btn btn-sm" type="submit">Save for the ticked columns</button></div></form>{% endfor %}
 <script>document.querySelectorAll('[data-similar] [data-all]').forEach(a => a.addEventListener('change', () => a.closest('form').querySelectorAll('[name=pick]').forEach(p => p.checked = a.checked)));</script>{% endif %}
 {% if ev.questions %}<h3 class="small" style="margin:12px 0 6px">Questions for you</h3>
-{% if not ev.source_id %}<p class="xs muted">{% if FT %}{{ ui_copy.files.answers_once }}{% else %}This was an external check: answers are kept only for your organisation's own saved databases.{% endif %}</p>{% endif %}
+{% if not ev.source_id %}<p class="xs muted">{% if FT %}{{ ui_copy.files.answers_once }}{% else %}Answers are kept only for a saved system.{% endif %}</p>{% endif %}
 <ol class="ec-q">
 {% for q in ev.questions %}
 {% if q.kind == 'table' %}<li class="ec-card"><b>{{ file_said(FT, q.table) }}</b> · {{ q.columns }} column{{ 's' if q.columns != 1 }}{% if q.asked_again %} <span class="chip">asked again: it changed</span>{% endif %}

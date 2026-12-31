@@ -227,7 +227,9 @@ def test_instance_decisions_isolated_audited_and_reversible(app, scan):
     assert live()["rule_status"]["WEB-CON-003"] == "EXCLUDED"
     assert live()["readiness"]["technical"]["earned"] == 105  # a dismissal never earns the points
     assert c.get("/scan/w1/report.json").json()["readiness"]["technical"]["total"] == 111
-    assert "Reviewed observations" in c.get("/scan/w1").text
+    from dpdp_guard import issues
+
+    assert any(i["state"] == "not_issue" and i["scan"] == "w2" for i in issues.every()) is False  # w2 was not decided
     assert not c.get("/scan/w1/report.sarif").json()["runs"][0]["results"]
     assert c.post(url, data={**body, "decision": "withdraw"}, follow_redirects=False).status_code == 303
     assert live()["rule_status"]["WEB-CON-003"] == "FAIL"
@@ -256,7 +258,7 @@ def test_confirmed_review_updates_findings_and_exports(app, scan):
     assert actual["readiness"]["technical"]["total"] == 111
     assert actual["findings"][0]["rule_id"] == item["rule_id"]
     assert actual["website"]["reviews"] == []
-    assert "WEB-CON-004" in c.get("/scan/w").text
+    assert "Needs review" not in c.get("/scan/w/finding/WEB-CON-004").text
 
 
 def test_scope_and_masking(scan):

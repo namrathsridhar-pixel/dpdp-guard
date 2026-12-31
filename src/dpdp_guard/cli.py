@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import exit_code, pr_summary, public_json, render_pdf, run_scan, to_sarif
 from .scanners.repo import read_alone
 
 
@@ -254,14 +254,14 @@ def main():
     from .assurance import assess
 
     r["assessment"] = assess(r, answers)
-    from . import points
+    from . import points, printed
 
     points.snapshot(r, r["assessment"])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
     (out / "report.sarif").write_text(json.dumps(to_sarif(r), indent=2), encoding="utf-8")
-    (out / "report.html").write_text(render_html(r, printable=True), encoding="utf-8")
+    (out / "report.html").write_text(printed.html(r), encoding="utf-8")
     (out / "summary.md").write_text(pr_summary(r), encoding="utf-8")  # for a pull-request comment
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
@@ -273,7 +273,7 @@ def main():
             f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
             f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}"
         )
-    from . import dashboard, points
+    from . import dashboard, issues, points
     from .report import SHOW_SCORE, gate_reason
 
     p = points.compute(r, r.get("assessment"))
@@ -292,7 +292,7 @@ def main():
         )
     h = dashboard.areas_and_issues(p)
     print("Older scan: scan again for a current result" if h["older"] else dashboard.areas_line(h))
-    print(dashboard.issue_line(h))
+    print(issues.in_report(r)["words"])
     if p["known"]:
         print(
             f"{h['checks_clear']} of {h['checks_known']} checks gave a clear result; {h['checks_review']} need a person to review"

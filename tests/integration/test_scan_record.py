@@ -4,7 +4,7 @@ import copy
 import re
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 from test_simple_screens import run
 
 from dpdp_guard import record
@@ -62,25 +62,22 @@ def test_scans_from_before_the_record_are_added_from_their_stored_report(three):
 
 def test_a_row_does_not_change_when_the_policy_or_register_changes(three):
     client, storage, _ = three
-    numbers = lambda: re.findall(r'<div class="hs-n">.*?</div>', client.get("/history").text, re.S)
+    numbers = lambda: client.get("/history.csv").text.splitlines()[1:]
     before = numbers()
     storage.policy_save("contacts", {"grievance_days": "400"}, "asha")
     storage.register_save({"category": "EMAIL", "purpose": "x"}, "asha", "default", None)
     assert numbers() == before and len(before) == 3
 
 
-def test_scans_and_gaps_tell_the_story(three):
+def test_scans_and_issues_tell_the_story(three):
     client, _, sid = three
-    html = client.get(f"/history?source={sid}").text
-    rows = re.findall(r'data-scan="(\w+)">(.*?)</div></div>', html, re.S)
-    assert re.findall(r'data-scan="(\w+)"', html) == ["d3", "d2", "d1"] and rows
-    assert (
-        "1 fixed: Trackers load before people choose" in re.sub(r"\s+", " ", html)
-        and "First scan of this source" in html
-    )
-    gaps = client.get(f"/history?view=gaps&source={sid}&status=fixed").text
-    assert 'data-gap="WEB-CON-001" data-status="fixed"' in gaps and "took 2 days" in gaps
-    assert "WEB-CON-001" not in client.get(f"/history?view=gaps&source={sid}&status=open").text
+    html = client.get(f"/systems/{sid}").text
+    assert "All scans (3)" in html and re.findall(r"\?scan=(d\d)", html)[:2] == ["d2", "d1"]
+    closed = client.get(f"/issues?system={sid}&show=closed").text
+    assert "Trackers load before people choose" in closed
+    assert "Trackers load before people choose" not in client.get(f"/issues?system={sid}").text
+    page = client.get("/scan/d2/finding/WEB-CON-001").text
+    assert "A scan did not find it any more" in page and "Found by a scan" in page
 
 
 def test_dates_choose_what_is_shown_not_what_is_known(three):
@@ -88,24 +85,18 @@ def test_dates_choose_what_is_shown_not_what_is_known(three):
     from datetime import datetime
 
     third = datetime.fromtimestamp(1_760_000_000 + 2 * 86400).strftime("%Y-%m-%d")
-    html = client.get(f"/history?since={third}&until={third}").text
-    assert re.findall(r'data-scan="(\w+)"', html) == ["d3"] and "1 fixed" in html  # still compared with the day before
-    assert (
-        "<script>"
-        not in client.get("/history?since=<script>x</script>").text.split("hist-filter")[1].split("</form>")[0]
-    )
+    lines = client.get(f"/history.csv?since={third}&until={third}").content.decode("utf-8-sig").splitlines()
+    assert len(lines) == 2 and "Trackers load before people choose" in lines[1]  # still compared with the day before
+    assert client.get("/history.csv?since=<script>x</script>").status_code == 200
 
 
-def test_the_report_says_when_a_gap_was_first_seen(three):
+def test_the_issue_says_when_it_was_first_seen(three):
+    from dpdp_guard import dates
+
     client, _, sid = three
-    assert (
-        "First seen" in client.get("/scan/d2").text
-        and f"/history?view=gaps&amp;source={sid}" in client.get("/scan/d2").text
-    )
     page = client.get("/scan/d2/finding/WEB-CON-001").text
-    assert 'id="seen"' in page and "found in 2 scans since" in page
-    first = client.get("/scan/d1").text + client.get("/scan/d1/finding/WEB-CON-001").text
-    assert "First seen" in first and "New since the scan before" not in first and "in 1 scans" not in first
+    history = page[page.index('id="history"') :]
+    assert dates.moment(1_760_000_000) in history and "Seen again by a scan" in history
 
 
 def test_the_download_has_the_same_rows_and_is_audited(three, env):
@@ -125,9 +116,7 @@ def test_the_download_has_the_same_rows_and_is_audited(three, env):
 def test_people_see_only_the_record_of_scans_they_may_see(three, env):
     _, storage, _ = three
     viewer = as_user(env, member(storage, "vera", ["viewer"])["id"])
-    assert (
-        'data-scan="' not in viewer.get("/history").text and 'data-gap="' not in viewer.get("/history?view=gaps").text
-    )
+    assert "Acme website" not in viewer.get("/systems").text and "/issues/" not in viewer.get("/issues").text
     assert viewer.get("/history.csv").status_code == 403
 
 
@@ -137,7 +126,8 @@ def test_a_reviewer_decision_shows_without_touching_the_record(three, env):
     _, storage, _ = three
     reviewer = as_user(env, member(storage, "cara", ["compliance_manager"])["id"])
     storage._exec("DELETE FROM scans WHERE id='d3'", ())  # the gap is still open in the latest scan
-    line = lambda status: f'data-gap="WEB-CON-001" data-status="{status}"' in reviewer.get("/history?view=gaps").text
+    show = {"open": "/issues", "decided": "/issues?show=closed"}
+    line = lambda status: "Trackers load before people choose" in reviewer.get(show[status]).text
     assert line("open")
     kept = storage.record_get(["d2"])
     for i in engine.reviewable(storage.get_scan("d2")["report"]):
@@ -151,9 +141,9 @@ def test_a_reviewer_decision_shows_without_touching_the_record(three, env):
 
 def test_the_summary_sets_policy_answers_beside_the_scan(three):
     client, storage, _ = three
-    assert 'id="sm-claims"' not in client.get("/scan/d1").text  # nothing answered yet
+    assert 'id="sm-claims"' not in whole(client, "d1")  # nothing answered yet
     storage.policy_save("consent", {"affirmative": "Yes", "records": "Yes"}, "Asha")
-    bad, good = client.get("/scan/d1").text, client.get("/scan/d3").text
+    bad, good = whole(client, "d1"), whole(client, "d3")
     assert "Does not match" in bad and "Does not match" not in good
     row = storage.get_scan("d1")
     put(storage, "ext", row["report"], 1_760_000_000, scan_type="public")

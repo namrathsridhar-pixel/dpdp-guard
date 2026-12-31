@@ -14,7 +14,8 @@ import yaml
 
 from . import places_files
 
-STATUS = {"fix": ("Fix", "✕"), "check": ("Check", "?"), "ok": ("OK", "✓"), "wait": ("Your answer", "…")}
+STATUS = {"fix": ("To fix", "✕"), "check": ("Needs review", "?"), "ok": ("No issue", "✓"), "wait": ("Your answer", "…")}
+IN_LISTS = {"fix": "Fix", "check": "Check", "ok": "OK", "wait": "Your answer"}  # the downloads keep their words
 READABLE = ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004")  # the checks about values that can be read
 LEAD = [  # which check gives a place its headline when several noticed it
     *("DB-UID-001", "DB-SEC-003", "DB-SEC-001", "DB-SEC-004", "DB-CON-001", "DB-CHD-001", "DB-RET-002"),
@@ -805,7 +806,7 @@ def plan_rows(screen: dict) -> list[list[str]]:
         out.append(
             [
                 *(
-                    STATUS[p["status"]][0],
+                    IN_LISTS[p["status"]],
                     _in_words(p) or (f"{p['group']}: {p['at']}" if p.get("at") else p["key"]),
                     p["title"],
                     p["what"],
@@ -867,7 +868,7 @@ def column_rows(screen: dict) -> list[list[str]]:
     out[0] += ["File", "Column in the file"] if files else []
     for t in screen["maps"]["database"]["tables"]:
         for c in t["columns"]:
-            status = STATUS[c["status"]][0] if c["status"] else ""
+            status = IN_LISTS[c["status"]] if c["status"] else ""
             built = [c.get("data_type") or "", "yes" if c.get("is_key") else "", (c.get("link") or {}).get("to", "")]
             built.append(c.get("category_label") or "")
             built += [files.get(t["name"], ""), c.get("said", "")] if files else []

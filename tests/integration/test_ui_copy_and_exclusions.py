@@ -4,6 +4,8 @@ import importlib
 import json
 from pathlib import Path
 
+from helpers import whole
+
 from dpdp_guard import rulepack
 from dpdp_guard.report import UI_COPY, render_html, run_scan, to_sarif, ui_rule, ui_step
 
@@ -68,7 +70,7 @@ def test_a_whole_check_can_no_longer_be_left_out_of_future_scans(tmp_path, monke
     f = next(f for f in r["findings"] if f["severity"] != "INFO")
     body = {"rule_id": f["rule_id"], "reason": "Test fixtures only"}
     assert c.post("/scan/s1/exclude", data=body, follow_redirects=False).status_code == 410
-    assert not storage.suppressions() and "Exclude from future scans" not in c.get("/scan/s1").text
+    assert not storage.suppressions() and "Exclude from future scans" not in whole(c, "s1")
     assert c.get("/scan/s1/status").json()["steps"] == {}
 
 

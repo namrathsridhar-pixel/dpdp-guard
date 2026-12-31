@@ -7,6 +7,7 @@ import unicodedata
 
 import pytest
 from files_helpers import Made, put, text, xlsx
+from helpers import whole
 from test_files_screens import CLAIMS, seen
 from test_files_source import key_of, local, scan_of, send  # noqa: F401  (the fixture of the source tests)
 
@@ -52,7 +53,7 @@ def made_older(storage, row) -> None:
 
 def verdict(page: str) -> str:
     """The words of the first card, where the number of issues stands."""
-    return seen("<p " + re.search(r'class="card verdict.*?<style>', page, re.S)[0])
+    return seen(page[page.index("<h1") : page.index('<nav class="tabs"')])
 
 
 UNREAD = {"cities.csv": CITIES, "locked.xlsx": LOCKED, "a.pdf": PDF, "b.pdf": PDF}
@@ -86,17 +87,16 @@ def test_no_issues_never_stands_alone_in_an_older_report(local, folder):  # noqa
     c, _, storage = local
     row = scanned(local, folder, "folder", UNREAD)
     made_older(storage, row)
-    page = c.get(f"/scan/{row['id']}").text
+    page = whole(c, row["id"])
     card = verdict(page)
-    assert "found when this was scanned" in card
+    assert "older version of the checks" in card
     assert "locked.xlsx" in card and "PDF documents (2 files)" in card and WORDS["not_proof"] in card
-    # the full list stands on the first tab, once
-    first = page.partition('id="p-overview"')[2].partition('id="p-evidence"')[0]
+    # the full list stands under "Data found", once
+    first = c.get(f"/systems/{row['source_id']}?tab=data").text
     for name in ("fl-read", "fl-closed", "fl-kinds"):
         assert page.count(f'id="{name}"') == 1 and f'id="{name}"' in first, name
     # and where the number stands without the report around it
-    start = c.get("/systems/new").text
-    assert "3 files not read" in seen(start.partition('id="latest"')[2].partition("</table>")[0])
+    assert "Not everything could be read" in seen(c.get("/systems").text)
     explained = re.compile(r'Nothing here says "no personal data" while \d+ columns? (?:is|are) unanswered or unread\.')
     for name, said in everywhere_older(c, row["id"]).items():
         said = explained.sub("", said)
@@ -107,12 +107,12 @@ def everywhere_older(c, sid) -> dict[str, str]:
     """The pages of an older report, as a person reads them. It has no places, so it has no list of columns either."""
     page = c.get(f"/scan/{sid}")
     out = {"page": seen(page.text)}
-    for url in sorted(set(re.findall(rf'href="(/scan/{sid}/finding/[^"#]+)"', page.text))):
+    for url in sorted(set(re.findall(rf'href="(/(?:issues/\w+|quick/{sid}/issue/\w+))"', page.text))):
         r = c.get(html.unescape(url))  # a check without a page of its own leads back to the report
         assert r.status_code == 200, url
         out[url] = seen(r.text)
     out["status"] = c.get(f"/scan/{sid}/status").text
-    out["start"] = seen(c.get("/systems/new").text.partition('id="latest"')[2].partition("</table>")[0])
+    out["start"] = seen(c.get("/systems").text.partition('id="systems"')[2].partition("</table>")[0])
     return out
 
 
@@ -131,8 +131,7 @@ def test_the_pdf_of_an_older_report_names_them_too(local, folder):  # noqa: F811
     assert re.search(
         r"Not read: locked\.xlsx, PDF documents \W?2 files", first
     )  # the reader of the PDF drops a bracket
-    assert whole.count(WORDS["heading"]) == 1
-    assert "pload the files again" in whole and not RUN_AGAIN.search(whole)
+    assert "older version of the checks" in whole and not RUN_AGAIN.search(whole)
 
 
 @pytest.mark.parametrize("files", [UNREAD, {"cities.csv": CITIES, "customers.csv": text(Made(5).people(60))}])
@@ -148,17 +147,16 @@ def test_a_folder_can_still_be_scanned_again(local, folder):  # noqa: F811
     c, _, storage = local
     row = scanned(local, folder, "folder", UNREAD)
     made_older(storage, row)
-    page = seen(c.get(f"/scan/{row['id']}").text)
+    page = seen(whole(c, row["id"]))
     assert "Scan again for a current result." in page and "pload the files again" not in page
-    assert "Older scan: run it again" in seen(c.get("/systems/new").text)
 
 
 def test_an_older_report_that_read_everything_says_so(local, folder):  # noqa: F811
     c, _, storage = local
     row = scanned(local, folder, "folder", {"cities.csv": CITIES})
     made_older(storage, row)
-    page = c.get(f"/scan/{row['id']}").text
-    assert WORDS["all_read"] in seen(page) and WORDS["not_proof"] not in seen(page)
+    page = whole(c, row["id"])
+    assert "older version of the checks" in seen(page) and WORDS["not_proof"] not in seen(page)
     assert "not read" not in verdict(page).lower()
 
 
@@ -181,8 +179,8 @@ def test_an_older_report_of_a_file_speaks_of_files(local, folder):  # noqa: F811
     c, _, storage = local
     row = scanned(local, folder, "folder", {"customers.csv": text(Made(5).people(60))})
     made_older(storage, row)
-    page = seen(c.get(f"/scan/{row['id']}").text)
-    assert re.search(r"\d columns with personal data in 2 files\b", page)
+    page = seen(whole(c, row["id"]))
+    assert "customers.csv" in page and not re.search(r"\bdatabase\b", page.partition("Issues")[0], re.I)
 
 
 def test_two_sheets_are_one_file_in_an_older_report(local, folder):  # noqa: F811
@@ -191,7 +189,8 @@ def test_two_sheets_are_one_file_in_an_older_report(local, folder):  # noqa: F81
     book = xlsx({"Staff": made.people(20), "Clients": made.people(30)})
     row = scanned(local, folder, "folder", {"hr.xlsx": book, "customers.csv": text(made.people(60))})
     made_older(storage, row)
-    assert re.search(r"\d columns with personal data in \d files\b", seen(c.get(f"/scan/{row['id']}").text))
+    page = seen(whole(c, row["id"]))
+    assert "hr.xlsx, sheet Staff" in page and "hr.xlsx, sheet Clients" in page and "files:///" not in page
 
 
 def test_other_scans_keep_their_words():

@@ -10,7 +10,7 @@ import time
 
 import pytest
 from code_host import CodeHost
-from helpers import as_user, member
+from helpers import as_user, every_issue, member, whole
 
 SHOP = {"app/users.py": "import logging\n\n\ndef save(user):\n    logging.info('saved %s', user.email)\n"}
 NAME = "example-company/shop"
@@ -82,7 +82,7 @@ def test_the_page_offers_two_services_and_a_link(web, host):
     box = re.sub(r"<[^>]+>", " ", html[html.index("data-accounts") : html.index("data-scan")])
     assert re.findall(r'data-service="([^"]+)"', html[: html.index("<script")]) == ["github", "gitlab"]
     for text in (
-        "Paste a link to a public repository",
+        "The code is read and never run.",
         "Or connect an account",
         "On your own server?",
         "Or use an access token",
@@ -129,9 +129,10 @@ def test_from_the_token_to_the_result(web, host, kind):
     assert row["status"] == "done", row["error"]
     meta = row["report"]["meta"]
     assert meta["repo_branch"] == "release" and re.fullmatch(r"[0-9a-f]{40}", meta["repo_commit"])
-    page = web.get(f"/scan/{row['id']}").text
+    page = whole(web, row["id"])
     middle = "/blob/" if kind == "github" else "/-/blob/"
-    assert "release" in page and f"https://{host.name}/{NAME}{middle}{meta['repo_commit']}/app/users.py#L" in page
+    links = every_issue(web, row["id"])
+    assert "release" in page and f"https://{host.name}/{NAME}{middle}{meta['repo_commit']}/app/users.py#L" in links
     source = web.storage.list_sources()[0]["id"]
     assert f"{host.name}/{NAME}" in web.get(f"/systems/{source}").text  # a company's own server is named
     assert [s["name"] for s in web.storage.list_sources()] == [

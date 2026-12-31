@@ -8,9 +8,9 @@ import io
 import re
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 
-from . import auth, file_source, modes, places, places_files, record, storage
+from . import file_source, modes, places, places_files, record, result, storage
 
 router = APIRouter()
 AGAIN_SECONDS = 45
@@ -37,40 +37,13 @@ def _open(request: Request, scan_id: str, perm: str = ""):
     return user, row, app._reviewed(row)
 
 
-@router.get("/scan/{scan_id}/place/{key:path}", response_class=HTMLResponse)
+@router.get("/scan/{scan_id}/place/{key:path}")
 def place_page(request: Request, scan_id: str, key: str):
-    """One place: where it is, how sure we are, how to see it yourself and how to fix it."""
-    from . import app
-    from .report import render_place
+    """The older page of one location: its issue says the same today."""
+    from . import app, routes_systems
 
-    user, row, report = _open(request, scan_id)
-    if row.get("scan_type") == "public":  # a quick check has its own pages
-        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
-    org = row.get("org_id", "default")
-    p = places.one(report, key)
-    own = bool(row.get("source_id"))
-    html = p and render_place(
-        report,
-        scan_id,
-        key,
-        app.env.filters["shown_target"](row["label"]).removeprefix("https://").rstrip("/") or "Report",
-        since=app._since(row, user),
-        plan=plan_of(row, org),
-        rows_to_fix=app._rows_to_fix(user, scan_id),
-        own=own,
-        own_org=org == (user or {}).get("org_id", "default"),
-        can_check=own
-        and p["kind"] == "database"
-        and places.can_check_alone(p)
-        and auth.can_source(user, "scan.database", row["source_id"]),
-        request=request,
-        user=user,
-        can=lambda perm: auth.can(user, perm),
-        auth_mode=app.AUTH_MODE,
-    )
-    if not html:  # fixed, closed or never found: the list says so
-        return RedirectResponse(f"/scan/{scan_id}#fixlist", status_code=303)
-    return HTMLResponse(html)
+    row = app._done(scan_id, request)
+    return RedirectResponse(routes_systems.issue_of(request, row, place=key), status_code=303)
 
 
 @router.post("/scan/{scan_id}/place/work")
@@ -229,7 +202,32 @@ def _screen(request, scan_id):
 
 @router.get("/scan/{scan_id}/plan.csv")
 def plan_csv(request: Request, scan_id: str):
-    return _csv(places.plan_rows(_screen(request, scan_id)), f"plan-of-work-{scan_id}.csv")
+    from . import routes_systems
+
+    screen = _screen(request, scan_id)
+    _user, row, report = _open(request, scan_id, "report.pdf")
+    told, seen = result.told(report), result.rows(report)
+    ours = row.get("scan_type") != "public"
+    mine = {result.number(i["kind"], i["place"]): i for i in (routes_systems.open_in(request, row)[0] if ours else [])}
+    if ours:  # what somebody closed, or accepted as a risk, is no work
+        shut = {x["key"] for x in seen if x["no"] not in mine}
+        screen = screen | {"places": [p for p in screen["places"] if p["key"] not in shut]}
+        seen = [x for x in seen if x["no"] in mine]
+    whose = {i["place"]: [i["owner"], i["due"]] for i in mine.values()}
+    lines, listed = places.plan_rows(screen), {p["key"] for p in screen["places"]}
+    for line, p in zip(lines[1:], screen["places"], strict=True):
+        line[6:8] = whose.get(p["key"], line[6:8])
+    for x in seen:  # an issue of the whole system has no single place, and is work all the same
+        if x["whole"] and x["key"] not in listed and (i := result.issue(report, x["no"], row=x, told=told)):
+            step = next((s for w in i["ways"] for s in w["steps"]), "")
+            status = places.IN_LISTS["fix" if x["result"] == "fix" else "check"]
+            who = whose.get(x["key"], ["", ""])
+            lines.append([status, x["where"], x["title"], "", x["law"], step, *who, "", ""])
+    for no in mine.keys() - {x["no"] for x in seen}:
+        x, status = mine[no], places.IN_LISTS["fix" if mine[no]["result"] == "fix" else "check"]
+        again = "The last scan did not look here again. Scan again"
+        lines.append([status, x["where"], x["title"], "", "", again, x["owner"], x["due"], "", ""])
+    return _csv(lines, f"plan-of-work-{scan_id}.csv")
 
 
 @router.get("/scan/{scan_id}/columns.csv")

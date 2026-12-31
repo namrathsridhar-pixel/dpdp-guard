@@ -100,7 +100,7 @@ def _seen(i: dict) -> tuple[dict | None, dict | None]:
     row = storage.get_scan(i["scan"]) if i["scan"] else None
     if not row or not row.get("report"):
         return None, None
-    return result.issue(row["report"], result.number(i["kind"], i["place"])), row
+    return result.issue(row["report"], result.number(i["kind"], i["place"]), storage.pictures_list(row["id"])), row
 
 
 def _records(i: dict) -> dict:
@@ -135,6 +135,8 @@ def issue_page(request: Request, no: str, said: str = ""):
     detail, row = _seen(i)
     if i["kind"] == "records":
         detail = _records(i)
+    elif detail and i["result"] == "fix":  # also when a person confirmed what the scan was not sure about
+        detail |= {"result": "fix", "ask": None}
     org = deps.org_of(u)
     src = storage.get_source(i["source_id"], org) if i["source_id"] else None
     fixer = auth.can(u, "work.assign") or (i["owner_id"] and i["owner_id"] == issues.member_id(u))
@@ -142,6 +144,10 @@ def issue_page(request: Request, no: str, said: str = ""):
     if auth.mode() != "oidc" and not any(x["id"] == issues.member_id(u) for x in people):
         people = [{"id": issues.member_id(u), "name": u["name"]}, *people]
     more = _look(i, row, u, app) if detail and row else {}
+    if i["kind"] == "code" and detail and row and not i["owner"]:
+        from . import places
+
+        more["team"] = (places.build(row["report"]).get("owners") or {}).get(detail.get("group"))
     return deps.page(
         request,
         "issue.html",
@@ -169,6 +175,9 @@ def issue_page(request: Request, no: str, said: str = ""):
             and (i["note"].get("repaired_by") != issues.member_id(u) or issues.alone(org)),
             "decide": auth.can(u, "finding.not_issue") and i["life"] == "open",
             "risk": auth.can(u, "risk.accept") and i["open"],
+            "back": auth.can(u, "risk.accept")
+            if i["state"] == "risk"
+            else auth.can(u, "finding.not_issue") and i["life"] in ("open", "decided") and bool(_reviews(i)),
         },
         said=said,
         **more,
@@ -277,12 +286,47 @@ def act(
         elif what in ("not-issue", "confirm"):
             deps.need(request, "finding.not_issue")
             _decide(request, i, "not_issue" if what == "not-issue" else "confirmed", reason)
+            issues.decided(i, u, "not_issue" if what == "not-issue" else "confirmed", reason)
+        elif what == "back":
+            _take_back(request, u, i)
         else:
             raise HTTPException(404)
     except issues.Refused as e:
         raise HTTPException(409, str(e)) from None
     storage.audit(u["name"], f"issue.{what}", i["id"], i["title"][:120])
     return RedirectResponse(f"/issues/{quote(no)}?said={what}", status_code=303)
+
+
+def _reviews(i: dict) -> list[tuple[str, str]]:
+    """(check, observation) of every decision that somebody made about this issue in its last scan."""
+    from . import engine, places
+
+    row = storage.get_scan(i["scan"]) if i["scan"] and i["kind"] != "records" else None
+    made = storage.reviews(row["id"], row.get("org_id", "default")) if row and row.get("report") else {}
+    if not made:
+        return []
+    if p := places.one(row["report"], i["place"]):
+        seen = [(f["rule_id"], f.get("instance_id") or "") for f in p["findings"]]
+    else:
+        seen = [(x["rule_id"], x["id"]) for x in engine.reviewable(row["report"]) if x["rule_id"] in i["rules"]]
+    return [(rule, x) for rule, x in dict.fromkeys(seen) if x in made]
+
+
+def _take_back(request: Request, u: dict, i: dict) -> None:
+    """Whoever may decide may also take the decision back. The issue is then open again, as the scan saw it."""
+    from .app import review_finding
+
+    if i["state"] == "risk":
+        deps.need(request, "risk.accept")
+        issues.decided(i, u, "back")
+        return
+    deps.need(request, "finding.not_issue")
+    made = _reviews(i)
+    if not made:
+        raise HTTPException(409, "There is no decision to take back")
+    for rule, x in made:
+        review_finding(request, i["scan"], rule, x, "withdraw", "")
+    issues.decided(i, u, "back")
 
 
 def _decide(request: Request, i: dict, decision: str, reason: str) -> None:
@@ -357,6 +401,6 @@ def duty(request: Request, oid: str):
         found=[i for i in every if i["open"] and {*i["rules"]} & {*rules}],
         answers=proof.said_about(oid, sections) if auth.can(u, "register.view") else [],
         parts=proof.asked(oid, sections) if auth.can(u, "register.view") else [],
-        checks=sorted({r["title"] for r in rules.values()}),
+        checks=sorted({(findings.words()["rules"].get(k) or {}).get("check") or r["title"] for k, r in rules.items()}),
         today=date.today().isoformat(),
     )

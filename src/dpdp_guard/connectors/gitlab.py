@@ -22,7 +22,6 @@ class GitLab:
     client_id, slug = "DPDP_GITLAB_CLIENT_ID", ""
     own = "your own GitLab server"
     token_help = "Make a personal, group or project token with two rights: read_api and read_repository."
-    token_example = "glpat-…"
     not_allowed = "This access may not read the list. It needs two rights: read_api and read_repository."
     settings = "/-/user_settings/applications"
 

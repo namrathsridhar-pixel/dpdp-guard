@@ -81,6 +81,7 @@ WHO = {
     "GET /systems": "member",
     "POST /sources": "source.manage",
     "GET /systems/{sid}": "source",
+    "GET /systems/scan/{scan_id}": "scan",
     "POST /sources/{sid}/edit": "source.manage",
     "POST /sources/{sid}/enabled": "source.manage",
     "POST /sources/{sid}/grants": "source.grant",

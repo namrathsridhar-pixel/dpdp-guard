@@ -29,7 +29,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from . import file_source, findings, places_files, points, rulepack, storage
+from . import dates, file_source, findings, places_files, points, rulepack, storage
 
 VERSION = 2  # 2: every place of an open check, and what was read of every table
 PLACES = 2_000  # places of one check that an entry keeps; with more, everything must be read again
@@ -822,9 +822,9 @@ def answer_words(gap: dict) -> str:
     """What a person said about a table that was not there any more, in one sentence. Empty without an answer."""
     if a := gap.get("by"):
         what = f"the column {a['column']}" if a["column"] else "this table"
-        return f"{a['who']} said on {day(a['at'])} that {what} was deleted on purpose."
+        return f"{a['who']} said on {dates.day(a['at'])} that {what} was deleted on purpose."
     return " ".join(
-        f"{m['who']} said on {day(m['on'])} that we lost the right to read {place(m)}."
+        f"{m['who']} said on {dates.day(m['on'])} that we lost the right to read {place(m)}."
         for m in gap.get("missing") or []
         if m.get("said") == "lost"
     )

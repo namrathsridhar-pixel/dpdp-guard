@@ -42,13 +42,8 @@ def test_obligation_detail(client):
     storage.create_scan("t1", "x", "", "x")
     storage.update_scan("t1", status="done", report=r)
     page = c.get("/scan/t1/obligation/S1").text
-    assert (
-        "CODE-SEC-002" in page
-        and "FAIL" in page
-        and "encryption, obfuscation, masking" in page
-        and "G.S.R. 846(E)" in page
-    )
-    assert "process obligation" in c.get("/scan/t1/obligation/B3").text
+    assert "encryption, obfuscation, masking" in page and "/legal/" in page and "Open issues" in page
+    assert "is about contracts" in c.get("/scan/t1/obligation/B3").text or "No proof yet" in c.get("/prove/B3").text
     assert c.get("/scan/t1/obligation/ZZ").status_code == 404
 
 

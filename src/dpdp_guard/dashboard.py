@@ -10,10 +10,10 @@ from __future__ import annotations
 import re
 import time
 from collections import Counter
-from datetime import date, datetime
+from datetime import date
 from urllib.parse import urlparse
 
-from . import file_source, places_files, rulepack
+from . import dates, file_source, places_files, rulepack
 
 CRITICAL = {"BLOCKER", "CRITICAL"}
 ISSUE_GROUPS = (("critical", CRITICAL), ("major", {"MAJOR"}), ("minor", {"MINOR"}))
@@ -74,7 +74,7 @@ def ago(ts: float | None, now: float | None = None) -> str:
         return "yesterday"
     if s < 7 * 86400:
         return f"{int(s // 86400)} days ago"
-    return datetime.fromtimestamp(ts).strftime("%d %b %Y")
+    return dates.day(ts)
 
 
 def kind(s: dict) -> str:
@@ -113,7 +113,7 @@ def deadlines(today: date | None = None) -> list[dict]:
     return [
         {
             "date": d,
-            "label": date.fromisoformat(d).strftime("%d %b %Y"),
+            "label": dates.day(d),
             "duties": n,
             "days": (date.fromisoformat(d) - today).days,
         }
@@ -143,7 +143,7 @@ def build(scans: list[dict], points_of, load, progress=None, sources=(), runnabl
         s["kind"], s["name"], s["when"] = kind(s), name(s), ago(s.get("created_at"), now)
         s["public"] = s.get("scan_type") == "public"
         s["upload"] = file_source.is_upload(s.get("db_label"))  # its files are gone: it cannot run again
-        s["date"] = datetime.fromtimestamp(s["created_at"]).strftime("%d %b %Y %H:%M") if s.get("created_at") else ""
+        s["date"] = dates.moment(s["created_at"]) if s.get("created_at") else ""
         groups.setdefault(_key(s), []).append(s)
 
     runnable = set(runnable)

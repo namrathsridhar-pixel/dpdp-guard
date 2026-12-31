@@ -83,8 +83,9 @@ def page():
 
 
 def result_of(page):
-    page.wait_for_url(re.compile(r"/scan/\w+"), timeout=WAIT)
-    expect(page.locator("#pl-overview")).to_be_visible(timeout=WAIT)
+    page.wait_for_url(re.compile(r"/systems/\w{6,}"), timeout=WAIT)
+    expect(page.locator(".tabs")).to_be_visible(timeout=WAIT)
+    page.locator(".tabs a", has_text="Data found").click()
 
 
 def fits(page):
@@ -95,12 +96,9 @@ def fits(page):
 def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
     page.goto(site + "/systems/new")
     page.locator("label:has(input[name=mode][value=files])").click()
-    page.locator("label:has(input[name=files_from][value=folder])").click()
     assert str(folder) not in page.content()  # the page names the folder and never its path
     page.locator("#folder").select_option(label="exports")
-    page.locator("details:has(#ours) > summary").click()
-    page.locator("#ours").check()
-    page.locator(".ns-run button[type=submit]").click()
+    page.locator("#go").click()
     result_of(page)
     assert "customers.csv" in page.locator("#fl-read").inner_text()
     closed = page.locator("#fl-closed").inner_text()
@@ -114,15 +112,17 @@ def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
         expect(page.locator(f"#fl-{name} th").first).to_contain_text(WORDS[name])
         expect(page.locator(f"#fl-{name} th").first).to_be_visible()
     page.set_viewport_size({"width": 1280, "height": 900})
-    page.locator("#pl-first a", has_text="customers.csv").first.click()
+    page.locator(".tabs a", has_text="Issues").click()
+    page.locator("a[href^='/issues/']", has_text="Aadhaar").first.click()
     expect(page.locator("h1")).to_contain_text("full Aadhaar numbers, not masked or encrypted")
-    name = page.locator(".pl-view header").inner_text()
+    name = page.locator("main").inner_text()
     assert "customers.csv" in name and "60 rows" in name
     path = folder / "customers.csv"
     path.write_text(re.sub(r"\b\d{8}(\d{4})\b", r"XXXXXXXX\1", path.read_text("utf-8")), "utf-8")
+    page.locator("details", has=page.locator("form[action$='/place/check']")).locator("summary").first.click()
     page.get_by_role("button", name=WORDS["check_button"]).click()
-    expect(page.locator("#pl-again")).to_contain_text("was not found any more")
-    expect(page.locator("#pl-again")).to_contain_text(WORDS["again_whole"])
+    expect(page.locator("#again")).to_contain_text("not found any more")
+    expect(page.locator("#again")).to_contain_text(WORDS["again_whole"])
     page.set_viewport_size({"width": 390, "height": 844})
     assert fits(page)
 

@@ -16,7 +16,7 @@ import hashlib
 import re
 from typing import Any
 
-from . import auth, places, record, result, storage
+from . import auth, places, places_site, record, result, storage
 
 VERSION = 1
 MOST = 5_000  # locations of one scan that are kept; the numbers still count all of them
@@ -382,6 +382,11 @@ def reached(i: dict) -> int:
 def history(i: dict, org: str) -> list[dict]:
     """What happened to an issue, the newest first: [{at, who, what, more}]. From the scans and from what people did."""
     words = {"assigned": "Assigned", "repaired": "Marked as repaired", "accepted": "Accepted", "risk": "Risk accepted"}
+    words |= {
+        "not_issue": "Closed: not an issue",
+        "confirmed": "Confirmed: needs fixing",
+        "back": "Decision taken back",
+    }
     out = [
         {"at": e["at"], "who": e["who"], "what": words.get(e["what"], e["what"]), "more": e["detail"]}
         for e in storage.issue_events(i["id"], org)
@@ -445,6 +450,13 @@ def accept_risk(i: dict, user: dict, reason: str, until: str) -> None:
     storage.issue_note(
         i, member_id(user), user["name"], "risk", org, decision="risk", reason=reason.strip()[:500], until=until
     )
+
+
+def decided(i: dict, user: dict, what: str, reason: str = "") -> None:
+    """A line in the history for "not an issue", "it needs fixing" and for taking a decision back. The decision about a
+    result itself is kept beside its scan (storage.save_review)."""
+    org = user.get("org_id", "default")
+    storage.issue_note(i, member_id(user), user["name"], what, org, decision="", reason=reason, until="")
 
 
 # ---------------------------------------------------------------- the list
@@ -513,7 +525,8 @@ def every(org: str = "default", user: dict | None = None) -> list[dict]:
     plans = {t: storage.work_list(t, org) for t in systems}
     for i in out:
         note = dict(notes.get(i["id"]) or {})
-        if not note.get("owner") and (old := plans.get(i["target"], {}).get(i["group"])):
+        group = i["group"] or places_site.part_of(i["lead"])
+        if note.get("owner") is None and (old := plans.get(i["target"], {}).get(group)):
             note |= {"owner": old["owner"], "due": note.get("due") or old["due"]}  # said for the whole table or file
         i["first"] = i["first"] or note.get("first_seen")
         i |= _path(i, note, today)

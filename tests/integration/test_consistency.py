@@ -3,13 +3,15 @@
 import copy
 import importlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+from helpers import whole
 from test_points import OBS, scan  # noqa: F401
 
-from dpdp_guard import points, report
+from dpdp_guard import issues, points, printed, report
 
 
 def test_screen_exports_and_cli_agree(tmp_path, monkeypatch, scan):
@@ -34,8 +36,9 @@ def test_screen_exports_and_cli_agree(tmp_path, monkeypatch, scan):
     live = points.compute(app_mod._reviewed(storage.get_scan("w")))
     exported = c.get("/scan/w/report.json").json()
     sarif = c.get("/scan/w/report.sarif").json()["runs"][0]["properties"]
-    html = c.get("/scan/w").text
-    printable = report.render_html(app_mod._reviewed(storage.get_scan("w")), printable=True)
+    html = whole(c, "w")
+    printable = printed.html(app_mod._reviewed(storage.get_scan("w")))
+    said = issues.in_report(app_mod._reviewed(storage.get_scan("w")))
     snap = exported["assessment_snapshot"]
     assert snap["coverage"] == live["coverage"]
     assert "score" not in snap and "rating" not in snap  # v3: exports carry no score
@@ -45,8 +48,10 @@ def test_screen_exports_and_cli_agree(tmp_path, monkeypatch, scan):
     assert exported["areas"]["met"] == live["criteria"]["met"] and exported["areas"]["release_gate"] == "Fail"
     assert live["gate"]["status"] == "Fail"
     for page in (html, printable):
-        assert f"{live['criteria']['met']} of {live['criteria']['total']}" in page and live["gate"]["status"] in page
-        assert f"{live['conclusive']} of {live['known']}" in page
+        assert f'<b class="f">{said["fix"]}</b>to fix' in page and f'<b class="r">{said["review"]}</b>' in page
+        assert "Fail" not in re.sub(
+            r"<(style|script).*?</\1>", "", page, flags=re.S
+        )  # the words of the issue are enough
     # The CLI on the same observations prints the same figures.
     path = tmp_path / "r.json"
     path.write_text(json.dumps(r))

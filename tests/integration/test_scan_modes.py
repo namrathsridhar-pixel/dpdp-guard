@@ -103,7 +103,7 @@ def test_web_scan_form_enforces_deep_rules(tmp_path, monkeypatch):
     )
     assert storage.get_scan(q.headers["location"].rsplit("/", 1)[1])["scan_mode"] == "quick"
     assert (
-        "Scan mode" in c.get("/systems/new").text
+        ">Depth</legend>" in c.get("/systems/new").text
     )  # v3 wording; deep is still accepted from the API, with confirmation
 
 

@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{{ title }} · DPDP Guard</title>{% include "_style.html" %}{% include "_result_css.html" %}{% include "_plain_css.html" %}{% include "_places_css.html" %}{% include "_system_css.html" %}
+<style>
+body{background:#fff;font-size:12.5px;padding:8px 6px}.paper{max-width:900px;margin:0 auto}.paper h1{font-size:24px;margin:0}.paper>h2{font-size:17px;margin:26px 0 8px;break-after:avoid}.paper .card{box-shadow:none;break-inside:auto}
+.pi{border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin:0 0 8px;break-inside:avoid}.pi h3{font-size:14px;margin:5px 0 1px}.pi p{margin:4px 0 0}.pi .mono{font-size:12px;color:var(--ink-2)}.pi ul{margin:4px 0 0;padding-left:18px}.pi .t{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.dt{table-layout:fixed}.dt th:first-child{width:42%}.dt th:last-child{width:16%}.nums{margin-top:14px}.nums b{font-size:26px}
+</style></head><body><main class="paper">{% set FO = files_overview(r) %}{% set web = r.inventory.get('website') if r.inventory else none %}
+{% if organisation %}<p class="muted" style="margin:0 0 4px">{{ organisation }}</p>{% endif %}<h1>{{ title }}</h1><p class="muted" style="margin:4px 0 0">Scan of {{ at|time if at else 'an unknown day' }}. {{ r.disclaimer }}</p>
+{% if failed %}<div class="section">{% include "_failed.html" %}</div>
+{% elif old %}<div class="callout warn section"><div><b>This result was made by an older version of the checks.</b></div></div>
+{% elif partly and not (FO and FO.missed) %}<div class="callout warn section" id="partly"><div><b>Not everything could be read.</b> The result covers only what was checked.{% for k, x in (r.meta.target_status or {}).items() if x.reason %} {{ x.reason }}.{% endfor %}</div></div>{% endif %}
+{% if FO and FO.missed %}<div class="callout warn section" id="unread"><div>{{ FO.says|join(' ') }}{% if FO.read and files_unread(r) %} <b>{{ files_unread(r) }}</b>{% endif %}</div></div>{% endif %}
+{% include "_table_notes.html" %}
+{% if not failed %}<div class="card nums"><div><b class="f">{{ n.fix|num }}</b>to fix</div><div><b class="r">{{ n.review|num }}</b>{{ 'needs' if n.review == 1 else 'need' }} review</div>{% if not old %}<div><b class="p">{{ n.passed|num }}</b>{{ 'check' if n.passed == 1 else 'checks' }} passed</div><div><b class="n">{{ n.unchecked|num }}</b>not checked</div>{% endif %}</div>
+<h2>Issues</h2>{% for i in issues %}<div class="pi"><div class="t"><span class="rt {{ i.result }}">{{ 'To fix' if i.result == 'fix' else 'Needs review' }}</span><span class="muted">{{ i.law }}</span></div><h3>{{ i.title }}</h3>{% if i.where %}<div class="mono wrap">{{ i.where }}</div>{% endif %}
+{% if i.say %}<p>{{ i.say }}</p>{% endif %}{% if i.stored %}<p>{{ i.stored.of }}: {% for x in i.stored.rows if x.n %}{{ x.n|num }} {{ x.text|lower }}{{ '; ' if not loop.last }}{% endfor %}.{% if i.stored.whole %} {{ i.stored.whole }}.{% endif %}</p>{% endif %}
+{% for w in (i.ways or [])[:1] if w.steps %}<p><b>What to do</b></p><ul>{% for s in w.steps %}<li>{{ s }}</li>{% endfor %}</ul>{% endfor %}</div>
+{% else %}<p>{{ 'That version of the checks found' if old else 'The scan found' }} no open issue in what it could see. That is not proof that there is none.</p>{% endfor %}
+{% if PL and not old %}<h2>Data found</h2>
+{% if FO %}{% set bare = true %}<div class="card pl" style="margin-bottom:12px">{% include "_files_read.html" %}</div>{% endif %}
+{% if web %}{% include "_site_data.html" %}{% endif %}
+{% set repo = r.inventory.get('repo') %}{% if repo and PL.maps.code %}{% include "_code_map.html" %}{% endif %}
+{% set M = PL.maps.database %}{% if M %}<table class="table dt"><thead><tr><th>{{ "File and column" if FO else "Table and column" }}</th><th>What it holds</th><th>Result</th></tr></thead><tbody>{% for t in M.tables %}{% for c in t.named + t.open %}<tr><td class="mono wrap">{{ ((M.at or {}).get(t.name, t.name) ~ ': ' ~ c.said) if c.said else (t.name|tname ~ '.' ~ c.name) }}</td><td>{{ c.what or c.category_label or ('Not known: say what it holds' if c.status == 'wait' else c.why) }}</td><td>{{ {'wait': 'Not known'}.get(c.status) or (STATUS[c.status][0] if c.status in STATUS else 'Not read') }}</td></tr>{% endfor %}{% endfor %}</tbody></table>{% endif %}{% endif %}
+<h2>Checks</h2><div id="checks">{% include "_checks.html" %}</div>{% endif %}
+<p class="muted" style="margin:10px 0 0;break-before:avoid">DPDP Guard {{ r.meta.tool_version }}, version {{ r.rulepack_version }} of the checks.</p>
+</main></body></html>

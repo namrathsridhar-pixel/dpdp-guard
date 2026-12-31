@@ -24,7 +24,7 @@ def real_report():
     return copy.deepcopy(_REPORT["r"])
 
 
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 
 def scan(storage, sid, site, user, scan_type="org", source_id=""):
@@ -176,8 +176,8 @@ def test_report_findings_show_where_law_and_fix(env, people):
         i["outcome"] = "Failed"
     r["checks"]["WEB-SEC-001"].update(outcome="Failed", status="FAIL", evidence=["Landing page served over plain HTTP"])
     storage.update_scan("o1", report=r)
-    html = as_user(env, people["admin"]["id"]).get("/scan/o1").text
-    assert 'id="f-WEB-SEC-001" data-s="fix"' in html
-    for s in ('data-s="done"', "What we found", "Legal reference", "How to fix", "/legal/act.pdf"):
-        assert s in html, s
-    assert "Website checks" not in html  # merged into Findings
+    html = whole(as_user(env, people["admin"]["id"]), "o1")
+    assert 'class="rt fix"' in html
+    issue = as_user(env, people["admin"]["id"]).get("/scan/o1/finding/WEB-SEC-001").text
+    for s in ("What we saw", "What should be there", "Why", "/legal/", "Open the official text"):
+        assert s in issue, s

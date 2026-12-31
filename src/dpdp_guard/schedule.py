@@ -12,7 +12,7 @@ import os
 import threading
 import time
 
-from . import auth, storage
+from . import auth, dates, storage
 
 EVERY = {"daily": 86400, "weekly": 7 * 86400}
 TICK_S = 60
@@ -49,7 +49,7 @@ def tick(launch, now: float | None = None) -> list[str]:
                 # Only a text written for people is kept: another error may carry an address or a password.
                 why = str(e) if getattr(e, "said", False) else f"An unexpected error stopped it ({type(e).__name__})."
                 storage.audit("scheduler", "schedule.refused", sid, type(e).__name__)
-        note = f"{time.strftime('%d %b %Y, %H:%M', time.localtime(now))}: {why}" if why else ""
+        note = f"{dates.moment(now)}: {why}" if why else ""
         if note != (src.get("schedule_note") or ""):
             storage.source_meta(sid, "scheduler", schedule_note=note)
     return started

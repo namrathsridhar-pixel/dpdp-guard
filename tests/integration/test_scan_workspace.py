@@ -1,6 +1,6 @@
 """Regression checks for role-aware scan entry and live website feedback."""
 
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 
 def test_workspace_controls_follow_role(env):
@@ -13,13 +13,12 @@ def test_workspace_controls_follow_role(env):
     for role in ("compliance_manager", "contributor", "viewer", "engineering_manager"):
         user = member(storage, role, [role])
         html = as_user(env, user["id"]).get("/systems/new").text
-        assert ('id="scanform"' in html) == (role != "viewer")  # anyone who scans can check a website
-        assert ('name="scan_type" value="org"' in html) == (role == "engineering_manager")  # own targets: source.manage
+        assert ('id="scanform"' in html) == (role == "engineering_manager")  # own targets: source.manage
         assert 'href="/admin/users"' not in html
         if role == "viewer":
             assert "Run scan" not in html
         if role == "compliance_manager":
-            assert f"/sources/{site}/run" in html
+            assert f"/sources/{site}/run" in as_user(env, user["id"]).get("/systems").text
     html = client.get("/admin/users").text
     assert 'id="invite"' in html and 'aria-label="Search members"' in html
     assert f"/admin/users/{admin['id']}/roles" not in html
@@ -33,7 +32,7 @@ def test_live_scan_activity_survives_refresh(env):
     detail = "Opening page 3 of 5 · privacy · 2 loaded"
     storage.update_scan("w", step="Crawling website", activity=detail)
     assert client.get("/scan/w/status").json()["activity"] == detail
-    page = client.get("/scan/w").text
+    page = whole(client, "w")
     assert detail in page and "shop.example.in" in page
 
 

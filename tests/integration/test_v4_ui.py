@@ -114,7 +114,7 @@ def test_policy_page_sections_status_and_save_bar(env):
     assert "Mailer: No contract" in html and 'chip bad">No contract' in html and "What to do:" in html
     assert "No: Contracts require the security safeguards" in html  # the honest No fails POL-014
     html = c.get("/records/policies?step=breach").text
-    assert "9 Mar 2026" in html  # dates shown the Indian way
+    assert "9 March 2026" in html  # dates shown the Indian way
 
 
 def test_summary_names_the_personal_data_found(shop_report):

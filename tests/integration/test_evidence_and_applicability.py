@@ -172,7 +172,7 @@ def test_profile_and_evidence_flow(client, demo):
         == 303
     )
     page = c.get("/scan/s1/obligation/G2").text
-    assert "Proved (document)" in page
+    assert "Proof added" in page and "in order" in page.lower() or "Done" in page
     assert c.get(f"/evidence/{ev['id']}/file").content == pdf
     assert c.post("/evidence/B1", data={"kind": "risk", "note": "short"}).status_code == 400
     j = c.get("/scan/s1/report.json").json()

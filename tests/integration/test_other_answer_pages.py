@@ -109,9 +109,7 @@ def test_the_review_page_lists_every_own_text_with_who_and_when(cm):
     page = c.get("/records/policies?step=review").text
     block = h.unescape(page[page.index('id="explained"') : page.index('id="rv-')])
     assert "Explained by you: needs review (2)" in block and SAYS in block and "Mailer, Contract" in block
-    assert (
-        "Comp" in block and "/records/policies?step=rights#q-access" in block and re.search(r"\d+ \w{3} 20\d\d", block)
-    )
+    assert "Comp" in block and "/records/policies?step=rights#q-access" in block and re.search(r"\d+ \w+ 20\d\d", block)
     assert "accept" not in block.lower()
     c.post("/policy/rights", data={"access": "Yes"})
     assert "Explained by you: needs review (1)" in text(c.get("/records/policies?step=review"))
@@ -309,7 +307,7 @@ def test_every_export_marks_the_text(cm, people, tmp_path, env):
 
 
 @pytest.mark.slow
-def test_the_pdf_marks_the_text(cm, people, tmp_path):
+def test_the_pdf_of_a_scan_holds_no_answer_of_the_questionnaire(cm, people, tmp_path):
     import unicodedata
 
     from pypdf import PdfReader
@@ -319,7 +317,7 @@ def test_the_pdf_marks_the_text(cm, people, tmp_path):
     c.post("/policy/rights", data={"access": "other", "access_other": SAYS})
     pdf = PdfReader(io.BytesIO(people[0]["admin"].get(f"/scan/{sid}/report.pdf").content))
     said = " ".join(unicodedata.normalize("NFKC", " ".join(p.extract_text() for p in pdf.pages)).split())
-    assert "Explained by you" in said and SAYS in said
+    assert "to fix" in said and "Explained by you" not in said and SAYS not in said
 
 
 def test_the_guided_view_does_not_ask_an_explained_question_again(cm):

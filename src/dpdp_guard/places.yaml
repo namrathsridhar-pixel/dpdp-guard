@@ -85,7 +85,7 @@ fixes:
   DB-INV-003:
     - name: Look once and tell us
       best: ""
-      steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+      steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, say so on the page of this issue."]
   CODE-SEC-001:
     - name: Take the number out
       best: ""
@@ -140,14 +140,14 @@ files:
       steps: ["Write down until when you need this file, and who deletes it then.", "If it is an export, delete it as soon as the work is done.", "If the list stays in use, add a date to each row."]
   DB-INV-003:
     - name: Look once and tell us
-      steps: [Open the file and look at a few rows with someone who knows it., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+      steps: [Open the file and look at a few rows with someone who knows it., "If it holds personal data, declare it in your data register.", "If it does not, say so on the page of this issue."]
 # What the law expects to find in the code of an app that holds personal data: one checklist, not one gap for each.
 expected:
   - [CODE-CON-001, Consent is recorded]
   - [CODE-CON-002, Consent can be taken back]
   - [CODE-DPR-001, People can get a summary of their data]
   - [CODE-DPR-002, People can correct or delete their data]
-  - [CODE-DPR-003, People can raise a grievance]
+  - [CODE-DPR-003, People can make a complaint]
   - [CODE-DPR-004, People can nominate someone]
   - [CODE-RET-001, Old data is deleted]
   - [CODE-SEC-005, Sensitive data is masked or encrypted]

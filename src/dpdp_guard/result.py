@@ -5,6 +5,7 @@ no documents, no database of the app."""
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any
 
 from . import engine, findings, places, places_files, points, record
@@ -140,6 +141,21 @@ def _told(report: dict, pictures: dict | None = None) -> tuple[dict, dict | None
     return pts, findings.build(r, pts, pictures)
 
 
+NO_PROOF = re.compile(r"\s*This is not proof that there is none(: a person confirms)?\.")
+
+
+def told(report: dict) -> dict | None:
+    """Everything a result says in words (findings.build), with your answers beside it."""
+    return _told(report)[1]
+
+
+def plainly(text: str) -> str:
+    """A sentence of a check as a person would write it: "4 inspected page(s)" is "4 pages"."""
+    text = re.sub(r"\b1 (?:inspected )?page\(s\)", "1 page", text)
+    text = re.sub(r"\b([\d,]+) (?:inspected )?page\(s\)", r"\1 pages", text)
+    return text.replace("Readable identifiers were found", "Full numbers were found")
+
+
 def checks(report: dict) -> dict[str, Any]:
     """What the scan tested: {passed, unchecked, none, blind, advice}. "none": it looked and saw nothing of the kind,
     which proves nothing and is never called passed."""
@@ -155,8 +171,11 @@ def checks(report: dict) -> dict[str, Any]:
             for i in pts["passed"]
             if not i["rule_id"].startswith(ours)
         ],
-        "unchecked": [*({"text": x} for x in told["unseen"]), *({"text": x, "by_you": True} for x in told["left_out"])],
-        "none": [{"text": x["said"]} for x in told["quiet"]],
+        "unchecked": [
+            *({"text": plainly(x)} for x in told["unseen"]),
+            *({"text": x, "by_you": True} for x in told["left_out"]),
+        ],
+        "none": [{"text": plainly(NO_PROOF.sub("", x["said"]))} for x in told["quiet"]],  # the page says it once
         "blind": told["blind"],
         "advice": told["advice"],
         "old": False,
@@ -217,9 +236,9 @@ def _law(rule: str, refs=()) -> dict | None:
     return findings.law(rule, refs)
 
 
-def issue(report: dict, no: str, pictures: dict | None = None) -> dict | None:
-    """The page of one issue: what we saw, what should be there, why, and the law. None when it is not in this report."""
-    row = next((x for x in rows(report) if x["no"] == no), None)
+def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None = None, told: dict | None = None):
+    """The page of one issue: what we saw, what should be there, why, and the law. None when it is not in this report. row, told: known already, when a whole report is written."""
+    row = row or next((x for x in rows(report) if x["no"] == no), None)
     if not row:
         return None
     words = {
@@ -234,7 +253,7 @@ def issue(report: dict, no: str, pictures: dict | None = None) -> dict | None:
         "advice": words.get("advice") or "",
     }
     if row["whole"]:
-        return _whole(report, out, pictures)
+        return _whole(report, out, pictures, told)
     p = places.one(report, row["key"])
     if not p:
         return None
@@ -262,9 +281,9 @@ def issue(report: dict, no: str, pictures: dict | None = None) -> dict | None:
     return out
 
 
-def _whole(report: dict, out: dict, pictures: dict | None) -> dict | None:
+def _whole(report: dict, out: dict, pictures: dict | None, told: dict | None = None) -> dict | None:
     """An issue that no single place has: a part of a website, or something that is missing everywhere."""
-    _, told = _told(report, pictures)
+    told = told or _told(report, pictures)[1]
     i = next((x for x in (told or {}).get("items") or [] if x["rule_id"] == out["rule"]), None)
     if not i:
         return None

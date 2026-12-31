@@ -8,6 +8,7 @@ import sqlite3
 
 import pytest
 import stand_ins
+from helpers import whole
 
 WORD = "Made-up_pw_77"
 
@@ -43,9 +44,8 @@ def save(web, **more):
 
 
 # ---------------------------------------------------------------- the pages
-@pytest.mark.parametrize("path", ["/systems/new", "/sources"])
-def test_both_pages_offer_the_same_twelve_tiles(web, path):
-    html = web.get(path).text
+def test_the_page_offers_the_twelve_tiles(web):
+    html = web.get("/systems/new").text
     names = re.findall(r'name="db_service" value="([^"]+)"', html)
     assert names == ["postgresql", "mysql", "mariadb", "mssql", "oracle", "mongodb"] + [
         "amazon-rds",
@@ -245,17 +245,14 @@ def test_the_password_is_nowhere(web, caplog):
     pages = [web.get(p).text for p in ("/", "/sources", f"/sources/{src['id']}", f"/scan/{scan}", "/history", "/audit")]
     assert WORD not in "".join(pages) + caplog.text + json.dumps(web.app_mod.ACTIVITY)
     assert WORD.encode() not in web.file.read_bytes() and WORD.encode() not in s.got
-    assert (
-        "asked for one, so we stopped" in web.get(f"/scan/{scan}").text
-        or web.storage.get_scan(scan)["status"] == "error"
-    )
+    assert "asked for one, so we stopped" in whole(web, scan) or web.storage.get_scan(scan)["status"] == "error"
 
 
 # ---------------------------------------------------------------- the result page
 def page_of(web, rep, sid):
     web.storage.create_scan(sid, "", "", "shop", db_label="sqlite:///shop.db")
     web.storage.update_scan(sid, status="done", report=rep, score=rep["score"], risk=rep["risk"])
-    return web.get(f"/scan/{sid}").text
+    return whole(web, sid)
 
 
 def test_the_result_names_what_was_left_out_and_what_is_new(tmp_path, web):
@@ -277,11 +274,13 @@ def test_the_result_names_what_was_left_out_and_what_is_new(tmp_path, web):
     assert record.new_tables([entry], first) == []
     rep["new_tables"] = ["agents"]
     html = page_of(web, rep, "s2")
-    assert "What this database knows" not in html
+    assert "What this database knows" in html
     assert "Left out by you: 1 table.</b> dealers." in html and "New since the last scan: 1 table.</b> agents." in html
     text = re.sub(r"<script.*?</script>", "", html, flags=re.S)
     # how far an answer about record dates reaches is no sentence about what was read
-    text = re.sub(r"confirm once for (this|the whole) database", "", text, flags=re.I)
+    text = re.sub(
+        r"confirm once for (this|the whole) database|What this database knows about a person", "", text, flags=re.I
+    )
     assert not re.search(r"(this|whole|your) database", text, re.I)
     plain = page_of(web, first, "s1")
     assert "Left out by you" not in plain and "this database" in plain

@@ -1,0 +1,2 @@
+{# What a scan is compared with. compared: routes_systems.compared_with() #}
+<ul class="cmp">{% for x in compared %}<li class="{{ 'ok' if x.ok else 'not' }}">{% if x.link %}<a href="{{ x.link }}">{{ x.what }}</a>{% else %}{{ x.what }}{% endif %}{% if x.ok %}<small>{{ x.said if x.link }}</small>{% else %}<small>Not compared: {{ x.said }}</small>{% endif %}</li>{% endfor %}</ul>

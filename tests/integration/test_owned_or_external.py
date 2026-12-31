@@ -124,14 +124,12 @@ def test_ticked_database_is_saved_with_a_sealed_password(local):
     assert r.status_code == 400 and "password" in r.text.lower()
 
 
-def test_new_scan_explains_both_choices(local):
+def test_the_form_saves_and_the_quick_check_does_not(local):
     c, *_ = local
     html = c.get("/systems/new").text
-    assert "Owned by our organisation: add to Data sources (in scope)" in html
-    assert 'data-for="website repo database"' in html  # one tick box for every kind
-    assert "External check · DPDP Act and Rules only" in html
-    assert "Organisation source · in scope: compared with your data register and DPDP questionnaire" in html
-    assert "External check · DPDP Act and Rules only: not compared" in html
+    assert '<input type="hidden" name="scan_type" value="org">' in html and "It is saved in your list" in html
+    assert "The scan is compared with" in html
+    assert 'name="scan_type"' not in c.get("/quick").text
 
 
 def test_pages_say_what_they_do(local):
