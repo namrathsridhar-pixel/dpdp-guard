@@ -13,12 +13,13 @@ file again. In every other case the issue is "Not checked again" and still count
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any
 
-from . import auth, places, places_site, record, result, storage
+from . import auth, places, places_site, record, result, storage, work
 
-VERSION = 1
+VERSION = 2  # 2: how many people, and the name that a phone number in the code is written under
 MOST = 5_000  # locations of one scan that are kept; the numbers still count all of them
 OPEN = ("open", "unchecked")  # the life of an issue while it may still be there
 ENDED = ("fixed", "changed", "gone", "found")
@@ -36,7 +37,9 @@ STATES = {
     "confirm": "Found in the code, please confirm",
     "not_issue": "Not an issue",
     "risk": "Risk accepted",
+    "ours": "Closed: our business number",
 }
+OURS, PERSON = "ours", "person"  # the two answers to "Whose number is this?"
 
 
 TRACK = ("Found", "Assigned", "Repaired", "Checked again", "Accepted")
@@ -62,11 +65,12 @@ def locations(report: dict) -> dict:
 
 def of_scan(row: dict) -> dict | None:
     """The kept locations of a finished scan. A scan from before they were kept gets them once, from its stored report."""
-    if kept := storage.scan_places([row["id"]]).get(row["id"]):
+    kept = storage.scan_places([row["id"]]).get(row["id"])
+    if kept and kept.get("v") == VERSION:
         return kept
     full = row if isinstance(row.get("report"), dict) else storage.get_scan(row["id"])
     if not full or full.get("status") != "done" or not isinstance(full.get("report"), dict):
-        return None
+        return kept
     storage.scan_places_save(row["id"], body := locations(full["report"]))
     return body
 
@@ -253,6 +257,9 @@ def _issue(target: str, key: str, last: tuple, status, first, end, times, gaps=(
         "end_scan": end["id"] if end else "",
         "times": times,
         "gaps": list(gaps),
+        "phone": x.get("phone"),
+        "answer": "",
+        **work.about(x["l"], (), bool(x.get("in_file")), x.get("people") or 0),
     }
 
 
@@ -278,6 +285,7 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict
                 },
                 **{"first": None, "last": None, "scan": "", "end": None, "end_scan": "", "times": 0, "gaps": []},
                 **{"source_id": "", "system": RECORDS, "seen_in": list(at), "refs": item.get("ref") or []},
+                **{"phone": None, "answer": "", **work.about(item["rule_id"], item.get("ref") or [])},
             }
         )
 
@@ -294,7 +302,7 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict
     if rows:  # an empty register was not compared: that is a step, and no issue
         for kind, at in sorted(types.items()):
             names, have = set(kind.split("|")), set(kind.split("|")) & declared
-            said = labels.get(kind) or " or ".join(labels.get(k, k) for k in sorted(names))
+            said = type_name(kind, labels)
             if not have:
                 add(check("REG-001"), kind, f"{said} was found, but it is not in your records", "fix", at=at)
             elif not names <= declared:
@@ -318,6 +326,12 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict
                 sure = item["outcome"] == "Failed" and n < item.get("wrong", 0)
                 add(item, _key(line), _answer(line), "fix" if sure else "review")
     return list({i["id"]: i for i in out}.values())
+
+
+def type_name(kind: str, labels: dict) -> str:
+    """A type of data as people say it. kind: "PHONE", or "PAN|GOV_ID" when it is one of the two."""
+    one = lambda k: labels.get(k) or places._labels([k], {})  # noqa: E731
+    return labels.get(kind) or " or ".join(one(k) for k in sorted(kind.split("|")))
 
 
 def _answer(line: str) -> str:
@@ -344,7 +358,9 @@ def _path(i: dict, note: dict, today: str) -> dict:
     """Where an issue is on its path, from its life and from what people did."""
     risk = note.get("decision") == "risk" and (note.get("until") or "") >= today
     repaired = note.get("repaired_at") or 0
-    if i["life"] == "decided" or (note.get("decision") == "not_issue" and i["result"] == "review"):
+    if i["life"] in OPEN and i["answer"] == OURS:
+        state = "ours"
+    elif i["life"] == "decided" or (note.get("decision") == "not_issue" and i["result"] == "review"):
         state = "not_issue"
     elif i["life"] in OPEN and risk:
         state = "risk"
@@ -363,7 +379,7 @@ def _path(i: dict, note: dict, today: str) -> dict:
     return {
         "state": state,
         "state_words": STATES[state],
-        "open": i["life"] in OPEN and state not in ("not_issue", "risk"),
+        "open": i["life"] in OPEN and state not in ("not_issue", "risk", "ours"),
         "owner": note.get("owner") or "",
         "owner_id": note.get("owner_id") or "",
         "due": note.get("due") or "",
@@ -386,6 +402,8 @@ def history(i: dict, org: str) -> list[dict]:
         "not_issue": "Closed: not an issue",
         "confirmed": "Confirmed: needs fixing",
         "back": "Decision taken back",
+        "ours": "Closed: our business number",
+        "person": "A person's number: needs fixing",
     }
     out = [
         {"at": e["at"], "who": e["who"], "what": words.get(e["what"], e["what"]), "more": e["detail"]}
@@ -459,6 +477,26 @@ def decided(i: dict, user: dict, what: str, reason: str = "") -> None:
     storage.issue_note(i, member_id(user), user["name"], what, org, decision="", reason=reason, until="")
 
 
+def whose(i: dict, user: dict, answer: str) -> None:
+    """The answer to "Whose number is this?". It holds for this file and this name, as long as the same masked number stands
+    there. The number itself is never kept, and no hash of it."""
+    if not i["phone"] or i["life"] not in OPEN or answer not in (OURS, PERSON):
+        raise Refused("This question is about a phone number in the code")
+    org = user.get("org_id", "default")
+    about = json.dumps({"scan": i["scan"], "phone": i["phone"]})
+    storage.issue_note(i, member_id(user), user["name"], answer, org, decision=answer, about=about, reason="", until="")
+
+
+def _answered(i: dict, note: dict) -> str:
+    """The answer that somebody gave about this number, or "". A number without a name is asked about again by every scan,
+    because nothing says that it is still the same one."""
+    if not i["phone"] or note.get("decision") not in (OURS, PERSON):
+        return ""
+    said = json.loads(note.get("about") or "{}")
+    same = said.get("phone") == i["phone"] and (i["phone"][0] or said.get("scan") == i["scan"])
+    return note["decision"] if same else ""
+
+
 # ---------------------------------------------------------------- the list
 def of_system(rows: list[dict], upto: str = "") -> list[dict]:
     """The issues of the scans of one system (rows: any order). upto: as they were after this scan."""
@@ -469,7 +507,7 @@ def of_system(rows: list[dict], upto: str = "") -> list[dict]:
     if not done:
         return []
     kept = storage.scan_places([r["id"] for r in done])
-    where = {r["id"]: kept.get(r["id"]) or of_scan(r) for r in done}
+    where = {r["id"]: x if (x := kept.get(r["id"])) and x.get("v") == VERSION else of_scan(r) for r in done}
     history = record.entries(done)
     out = lives(record.target(done[0]), history, {k: v for k, v in where.items() if v})
     if out:
@@ -495,6 +533,7 @@ def _decided(row: dict, issues: list[dict]) -> None:
             else:
                 i |= {"result": "fix" if x["s"] == "fix" else "review", "title": x["t"], "also": x["a"]}
                 i |= {"rules": x["r"], "lead": x["l"], "severity": x["v"]}
+                i |= work.about(x["l"], (), bool(x.get("in_file")), x.get("people") or 0)
 
 
 def every(org: str = "default", user: dict | None = None) -> list[dict]:
@@ -529,12 +568,22 @@ def every(org: str = "default", user: dict | None = None) -> list[dict]:
         if note.get("owner") is None and (old := plans.get(i["target"], {}).get(group)):
             note |= {"owner": old["owner"], "due": note.get("due") or old["due"]}  # said for the whole table or file
         i["first"] = i["first"] or note.get("first_seen")
+        if answer := _answered(i, note):
+            i |= {"answer": answer} | ({"result": "fix"} if answer == PERSON else {})
         i |= _path(i, note, today)
     return sorted(out, key=order)
 
 
 def order(i: dict) -> tuple:
-    return (not i["open"], i["result"] != "fix", _rank(i["severity"]), i["system"].lower(), i["where"])
+    """To fix before to review, the most serious first, then more people, then less work (SPEC 5, point 12)."""
+    return (
+        not i["open"],
+        i["result"] != "fix",
+        _rank(i["severity"]),
+        *work.weight(i),
+        i["system"].lower(),
+        i["where"],
+    )
 
 
 def _rank(severity: str) -> int:

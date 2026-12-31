@@ -3,12 +3,10 @@ to take away (the plan of work and the column list). Names, counts and kinds onl
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import RedirectResponse
 
 from . import file_source, modes, places, places_files, record, result, storage
 
@@ -179,16 +177,6 @@ def judge(p: dict, d: dict, engine, known=(), first: dict | None = None) -> tupl
     return "fixed", ""
 
 
-def _csv(rows: list[list[str]], name: str) -> Response:
-    out = io.StringIO()
-    csv.writer(out).writerows([record.cell(v) for v in line] for line in rows)
-    return Response(
-        "\ufeff" + out.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{name}"'},
-    )
-
-
 def _screen(request, scan_id):
     from . import app
     from .report import places_of
@@ -202,7 +190,7 @@ def _screen(request, scan_id):
 
 @router.get("/scan/{scan_id}/plan.csv")
 def plan_csv(request: Request, scan_id: str):
-    from . import routes_systems
+    from . import dashboard, issues, plan, routes_systems, work
 
     screen = _screen(request, scan_id)
     _user, row, report = _open(request, scan_id, "report.pdf")
@@ -213,28 +201,43 @@ def plan_csv(request: Request, scan_id: str):
         shut = {x["key"] for x in seen if x["no"] not in mine}
         screen = screen | {"places": [p for p in screen["places"] if p["key"] not in shut]}
         seen = [x for x in seen if x["no"] in mine]
-    whose = {i["place"]: [i["owner"], i["due"]] for i in mine.values()}
-    lines, listed = places.plan_rows(screen), {p["key"] for p in screen["places"]}
-    for line, p in zip(lines[1:], screen["places"], strict=True):
-        line[6:8] = whose.get(p["key"], line[6:8])
+    by_key, name = {x["key"]: x for x in seen}, row.get("source_name") or dashboard.name(row)
+    lines: list[tuple] = []  # (the issue, its line)
+    for line, p in zip(places.plan_rows(screen)[1:], screen["places"], strict=True):
+        x = by_key.get(p["key"]) or {"result": "fix" if p["status"] == "fix" else "review", "severity": p["severity"]}
+        x = work.about(p["lead"], (), False, p.get("people") or 0) | {"where": line[1]} | x
+        i = mine.get(x.get("no", "")) or {}
+        line[4] = x["basis"]["name"]
+        if i:
+            x, line[6:8] = x | {"result": i["result"]}, [i["owner"], i["due"]]
+            line[0] = places.IN_LISTS["fix" if i["result"] == "fix" else "check"]
+        lines.append((x, line))
+    listed = {p["key"] for p in screen["places"]}
     for x in seen:  # an issue of the whole system has no single place, and is work all the same
-        if x["whole"] and x["key"] not in listed and (i := result.issue(report, x["no"], row=x, told=told)):
-            step = next((s for w in i["ways"] for s in w["steps"]), "")
-            status = places.IN_LISTS["fix" if x["result"] == "fix" else "check"]
-            who = whose.get(x["key"], ["", ""])
-            lines.append([status, x["where"], x["title"], "", x["law"], step, *who, "", ""])
+        if x["whole"] and x["key"] not in listed and (d := result.issue(report, x["no"], row=x, told=told)):
+            step = next((s for w in d["ways"] for s in w["steps"]), "")
+            status, i = places.IN_LISTS["fix" if x["result"] == "fix" else "check"], mine.get(x["no"]) or {}
+            who = [i.get("owner", ""), i.get("due", "")]
+            lines.append((x, [status, x["where"], x["title"], "", x["basis"]["name"], step, *who, "", ""]))
     for no in mine.keys() - {x["no"] for x in seen}:
-        x, status = mine[no], places.IN_LISTS["fix" if mine[no]["result"] == "fix" else "check"]
-        again = "The last scan did not look here again. Scan again"
-        lines.append([status, x["where"], x["title"], "", "", again, x["owner"], x["due"], "", ""])
-    return _csv(lines, f"plan-of-work-{scan_id}.csv")
+        x = mine[no]
+        status = places.IN_LISTS["fix" if x["result"] == "fix" else "check"]
+        who = [x["owner"], x["due"], plan.day(x["first"]), ""]
+        lines.append((x, [status, x["where"], x["title"], "", x["basis"]["name"], plan.AGAIN, *who]))
+    lines.sort(
+        key=lambda a: (a[0]["result"] != "fix", issues._rank(a[0]["severity"]), *work.weight(a[0]), a[0]["where"])
+    )
+    out = [plan.COLUMNS, *(line + plan.facts(x, name) for x, line in lines)]
+    return plan.download(out, f"plan-of-work-{scan_id}.csv")
 
 
 @router.get("/scan/{scan_id}/columns.csv")
 def columns_csv(request: Request, scan_id: str):
+    from . import plan
+
     screen = _screen(request, scan_id)
     if not {"database", "code"} & set(screen["maps"]):
         raise HTTPException(404, "A website has no columns")
-    return _csv(
+    return plan.download(
         places.column_rows(screen), f"{'columns' if 'database' in screen['maps'] else 'data-map'}-{scan_id}.csv"
     )

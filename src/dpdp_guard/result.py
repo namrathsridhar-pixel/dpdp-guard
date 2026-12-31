@@ -8,7 +8,7 @@ import hashlib
 import re
 from typing import Any
 
-from . import engine, findings, places, places_files, points, record
+from . import engine, findings, places, places_files, points, record, work
 
 OPEN = ("fix", "review")
 RESULT = {"fix": "To fix", "review": "Needs review"}
@@ -51,8 +51,18 @@ def marks(p: dict, rules: list[str]) -> list[list[str]]:
             continue
         inside = next((x["text"] for x in reversed(e.get("path") or []) if x.get("kind") == "function"), "")
         names = ", ".join(sorted(str(n) for n in e.get("names") or [])[:5])
-        out.append([f["rule_id"], (inside or names)[:120]])
+        out.append([f["rule_id"], (e.get("written_as") or inside or names)[:120]])
     return [list(m) for m in dict.fromkeys(map(tuple, out))]
+
+
+def phone(p: dict, rules: list[str]) -> list[str] | None:
+    """[the name it is written under, the masked number] when this line of code holds a phone number and nothing else. Only
+    then the page asks whose number it is. The masked form is the one that the report shows already."""
+    if rules != ["CODE-SEC-001"] or p["types"] != ["PHONE"]:
+        return None
+    found = [f["evidence"] for f in p["findings"] if f["rule_id"] == "CODE-SEC-001"]
+    names = sorted({str(e.get("written_as") or "") for e in found})
+    return [", ".join(names) if all(names) else "", ", ".join(sorted(str(e.get("value") or "") for e in found))]
 
 
 def number(kind: str, key: str) -> str:
@@ -66,6 +76,7 @@ def found(report: dict) -> list[dict]:
     out: list[dict] = []
     had: set[str] = set()
     results = {i["rule_id"]: i for i in points._technical(report)}
+    in_file = {"in_file": True} if places_files.is_about(report) else {}
     for built in places.builds(report):
         for p in built["places"]:
             # a control that the code seems to have is no issue: a person confirms it among the checks
@@ -84,6 +95,9 @@ def found(report: dict) -> list[dict]:
                         "a": p["also"],
                     },
                     **{"where": said(p, built["kind"]), "types": p["types"], "m": marks(p, rules)},
+                    **({"people": p["people"]} if p.get("people") else {}),
+                    **({"phone": ph} if built["kind"] == "code" and (ph := phone(p, rules)) else {}),
+                    **(in_file if built["kind"] == "database" else {}),
                 }
             )
     for i in results.values():
@@ -97,29 +111,32 @@ def found(report: dict) -> list[dict]:
                 **{"kind": i["section"], "k": rid, "g": "", "n": "", "s": state, "r": [rid], "l": rid},
                 **{"v": i["severity"], "t": record.gap_words(rid, state), "a": [], "types": [], "m": [], "all": True},
                 "where": where or WHOLE.get(section_of(report, i["section"]), "The whole system"),
+                **(in_file if i["section"] == "database" else {}),
             }
         )
     return out
 
 
 def order(row: dict) -> tuple:
-    """To fix before to review, then the most serious first."""
+    """To fix before to review, the most serious first, then more people, then less work."""
     severities = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
-    return row["s"] != "fix", severities.index(row["v"]) if row["v"] in severities else 9, row["where"]
+    serious = severities.index(row["v"]) if row["v"] in severities else 9
+    facts = {"people": row.get("people"), "effort": work.effort(row["l"], bool(row.get("in_file")))}
+    return row["s"] != "fix", serious, *work.weight(facts), row["where"]
 
 
 def rows(report: dict) -> list[dict]:
     """The issues of a report for a table on a page, the most serious first."""
     out = []
     for x in sorted(found(report), key=order):
-        law = findings.law(x["l"])
         out.append(
             {
                 "no": number(x["kind"], x["k"]),
                 "result": "fix" if x["s"] == "fix" else "review",
                 "title": x["t"],
                 "where": x["where"],
-                "law": law["short"] if law else "Advice",
+                **work.about(x["l"], (), bool(x.get("in_file")), x.get("people") or 0),
+                "phone": x.get("phone"),
                 "severity": x["v"],
                 "kind": x["kind"],
                 "key": x["k"],
@@ -235,7 +252,7 @@ def _plain(text: str) -> str:
 
 
 def _law(rule: str, refs=()) -> dict | None:
-    return findings.law(rule, refs)
+    return None if rule in work.words()["practice"] else findings.law(rule, refs)
 
 
 def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None = None, told: dict | None = None):
@@ -308,7 +325,7 @@ def _whole(report: dict, out: dict, pictures: dict | None, told: dict | None = N
         "columns": e.get("columns") or [],
         "ways": fixes or [{"name": "", "best": "", "steps": [s for s in (text, i["old"]) if s]}],
         "should": "",
-        "law_of": i["law"],
+        "law_of": None if out["rule"] in work.words()["practice"] else i["law"],
         "wording": i["wording"],
         "limits": i["limits"],
         "steps": i["steps"],

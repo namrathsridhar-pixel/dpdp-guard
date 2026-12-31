@@ -195,3 +195,13 @@ def test_the_app_says_in_words_that_the_database_is_newer(old):
         c.commit()
     r = _run(old, "web", "--port", "1")
     assert r.returncode == 1 and "newer version" in r.stdout and "Traceback" not in r.stderr
+
+
+def test_every_step_can_run_again_on_a_database_that_has_it(tmp_path):
+    """A database can say version 0 although its tables are new, for example after a restore by hand."""
+    with closing(sqlite3.connect(tmp_path / "again.db")) as c:
+        c.row_factory = sqlite3.Row
+        storage.tables(c)
+        for _ in range(2):
+            for _words, step in migrations.STEPS:
+                step(c)

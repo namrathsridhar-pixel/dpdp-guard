@@ -89,7 +89,7 @@ fixes:
   CODE-SEC-001:
     - name: Take the number out
       best: ""
-      steps: ["Delete it from the file. In a test, use a made-up number that fails the check digit.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
+      steps: ["Delete it from the file. In a test, use a made-up number that cannot belong to anybody.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
   CODE-SEC-003:
     - name: Replace it and move it out
       best: ""

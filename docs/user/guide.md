@@ -112,6 +112,11 @@ many checks noticed it, so the numbers are the same on every screen.
   repository or a tool you use.
 - **Fix list**: every place, by table, file or part of the site, or by problem. Choose an **owner** and a **date** for each
   group. They stay for the next scan. **Download as a plan (CSV)** gives the list as a plan of work.
+- **Each issue** says **Required by law**, with the section, or **Good practice**; how much work it is (Small, Medium or Large, with
+  the reason); and how many people it can be about, at most. Lists and plans are sorted by result, severity, people and effort.
+- **Whose number is this?** is asked about a phone number in the code. **Our business number** closes the issue, with your name and
+  the date. **A person's number** makes it a problem to fix. The answer holds for that file and that name. When the number there
+  changes, or when it has no name in the code, the next scan asks again.
 - **Data map**: for a database, every table and column (open **Say what a column is** to answer for one; columns that look
   the same are then suggested, and you tick them); for code, which data is where and which company receives it; for a
   website, the forms, trackers and cookies.

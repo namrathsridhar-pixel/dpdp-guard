@@ -57,7 +57,7 @@ def issue_list(request: Request, show: str = "", system: str = "", p: int = 1):
         request,
         "issues.html",
         today=date.today().isoformat(),
-        rows=[{**i, "law": law_of(i)} for i in rows[(p - 1) * PAGE : p * PAGE]],
+        rows=rows[(p - 1) * PAGE : p * PAGE],
         n=issues.count(every),
         tabs=[(k, v, sum(_shown(i, k, me) for i in here)) for k, v in SHOWS.items()],
         show=show,
@@ -70,10 +70,19 @@ def issue_list(request: Request, show: str = "", system: str = "", p: int = 1):
     )
 
 
-def law_of(i: dict) -> str:
-    """The provision behind an issue in short words, or "" when no sentence of the law asks for it."""
-    said = findings.law(i["lead"], i["refs"])
-    return said["short"] if said else ""
+@router.get("/issues/plan.csv")
+def plan_of_all(request: Request, show: str = "", system: str = ""):
+    """The open issues of the list as a plan of work, in the same order. The same columns as the plan of one system."""
+    from . import plan
+
+    u = deps.need(request, "report.pdf")
+    me, show = issues.member_id(u), show if show in SHOWS and show != "closed" else ""
+    rows = [
+        i
+        for i in issues.every(deps.org_of(u), u)
+        if _shown(i, show, me) and (not system or (i["source_id"] or "records") == system)
+    ]
+    return plan.download(plan.of_issues(rows), f"plan-of-work-{date.today().isoformat()}.csv")
 
 
 # ---------------------------------------------------------------- one issue
@@ -112,7 +121,8 @@ def _records(i: dict) -> dict:
         "say": f"Seen in {', '.join(i['seen_in'])}." if i["seen_in"] else "Your own answer says it.",
         "ways": [{"name": "", "best": "", "steps": text or ["Correct the answer, or add what is missing."]}],
         "why": words.get("why") or "",
-        "law_of": findings.law(i["lead"], i["refs"]),
+        "law_of": findings.law(i["lead"], i["refs"]) if i["basis"]["required"] else None,
+        **{k: i[k] for k in ("basis", "effort", "people")},
         "link": link,
     }
 
@@ -164,10 +174,12 @@ def issue_page(request: Request, no: str, said: str = ""):
             and auth.can(u, "risk.accept")
             and (i["note"].get("repaired_by") != issues.member_id(u) or issues.alone(org)),
             "decide": auth.can(u, "finding.not_issue") and i["life"] == "open",
+            "whose": auth.can(u, "finding.not_issue") and bool(i["phone"]) and i["open"] and not i["answer"],
             "risk": auth.can(u, "risk.accept") and i["open"],
             "back": auth.can(u, "risk.accept")
             if i["state"] == "risk"
-            else auth.can(u, "finding.not_issue") and i["life"] in ("open", "decided") and bool(_reviews(i)),
+            else auth.can(u, "finding.not_issue")
+            and (bool(i["answer"]) or (i["life"] in ("open", "decided") and bool(_reviews(i)))),
         },
         said=said,
         **more,
@@ -235,7 +247,7 @@ def _compared(i: dict, user: dict, org: str) -> list[dict]:
     for kind in i["types"]:
         names = set(kind.split("|"))
         mine = [r for r in rows if r["category"] in names]
-        out.append({"type": labels.get(kind) or " or ".join(labels.get(k, k) for k in sorted(names)), "rows": mine})
+        out.append({"type": issues.type_name(kind, labels), "rows": mine})
     return out
 
 
@@ -248,6 +260,7 @@ def act(
     due: str = Form(""),
     reason: str = Form(""),
     until: str = Form(""),
+    answer: str = Form(""),
 ):
     """One step on the path of an issue. Only a scan can say that it is fixed."""
     u, i = _one(request, no)
@@ -273,6 +286,9 @@ def act(
             if until and until <= date.today().isoformat():
                 raise HTTPException(400, "Choose an end date in the future")
             issues.accept_risk(i, u, " ".join(reason.split()), until)
+        elif what == "whose":
+            deps.need(request, "finding.not_issue")
+            issues.whose(i, u, answer)
         elif what in ("not-issue", "confirm"):
             deps.need(request, "finding.not_issue")
             _decide(request, i, "not_issue" if what == "not-issue" else "confirmed", reason)
@@ -284,7 +300,7 @@ def act(
     except issues.Refused as e:
         raise HTTPException(409, str(e)) from None
     storage.audit(u["name"], f"issue.{what}", i["id"], i["title"][:120])
-    return RedirectResponse(f"/issues/{quote(no)}?said={what}", status_code=303)
+    return RedirectResponse(f"/issues/{quote(no)}?said={answer if what == 'whose' else what}", status_code=303)
 
 
 def _reviews(i: dict) -> list[tuple[str, str]]:
@@ -311,6 +327,9 @@ def _take_back(request: Request, u: dict, i: dict) -> None:
         issues.decided(i, u, "back")
         return
     deps.need(request, "finding.not_issue")
+    if i["answer"]:
+        issues.decided(i, u, "back")
+        return
     made = _reviews(i)
     if not made:
         raise HTTPException(409, "There is no decision to take back")

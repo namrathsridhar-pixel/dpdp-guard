@@ -30,16 +30,14 @@ def name(report: dict) -> str:
 
 def _elsewhere(i: dict) -> dict:
     """An open issue that this scan did not look at again."""
-    from .findings import law
-
     say = "The last scan did not look at this location again. It counts as open until a scan did."
     return {
         "no": "",
         "result": i["result"],
         "title": i["title"],
         "where": i["where"],
-        "law": (law(i["lead"]) or {}).get("short", "Advice"),
         "say": say,
+        **{k: i[k] for k in ("law", "basis", "effort", "people")},
     }
 
 
@@ -54,7 +52,8 @@ def html(report: dict, title="", organisation="", at: float | None = None, mine:
     if mine is not None:
         seen = {x["no"]: x for x in rows}
         rows = [
-            {**(seen.get(result.number(i["kind"], i["place"])) or _elsewhere(i)), "owner": i["owner"], "due": i["due"]}
+            (seen.get(result.number(i["kind"], i["place"])) or _elsewhere(i))
+            | {k: i[k] for k in ("owner", "due", "result")}
             for i in mine
         ]
         n |= {k: sum(x["result"] == k for x in rows) for k in ("fix", "review")}

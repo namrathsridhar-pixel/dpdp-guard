@@ -201,7 +201,6 @@ def _then(row: dict, runs: list[dict], today: list[dict]) -> list[dict]:
 
 def _result(request: Request, s: dict | None, row: dict | None, runs: list[dict], tab: str, error: str = ""):
     from . import app, dashboard, diff, report, schedule
-    from .routes_home import law_of
     from .routes_places import plan_of
 
     u = deps.user_of(request)
@@ -221,7 +220,7 @@ def _result(request: Request, s: dict | None, row: dict | None, runs: list[dict]
             "fix_rows": auth.can(u, "rows.view") and bool(storage.locators_get(row["id"])[0]),
             "earlier": earlier,
             "n": issues.count(mine),
-            "rows": [{**i, "law": law_of(i)} for i in mine[:PAGE]] if tab == "issues" else [],
+            "rows": mine[:PAGE] if tab == "issues" else [],
             "more": max(0, len(mine) - PAGE),
             "checks": checks,
             "failed": state == "failed",

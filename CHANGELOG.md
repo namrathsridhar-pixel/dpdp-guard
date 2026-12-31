@@ -18,6 +18,12 @@ so the dates below are the dates the work landed, not release dates.
   table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
   of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.
   Comments and the answers of a form are read as well. A contact in a file is a question, because the Act asks for a published one.
+- **Each issue says "Required by law", with the section, or "Good practice".** It also says how much work the repair is (Small, Medium or
+  Large, with the reason, never in hours) and how many people it can be about. The lists are sorted by result, severity, people and
+  effort. **Download as a plan** gives the list of issues with the same facts; the plan of one system has the same columns.
+- **Whose number is this?** For a phone number in the code, a person answers "Our business number", which closes the issue with name and
+  date, or "A person's number", which makes it a problem to fix. The answer holds for that file and that name, until the number there
+  changes. The number is never kept, and no hash of it.
 - **Connect an account at GitHub or GitLab**, also on a company's own server: sign in with a code or an access token, see the list of
   repositories, tick several, choose the branch, and scan them again later without typing. The access is kept encrypted and goes only to
   the server it was made for. Links to gitlab.com can be pasted too. Tested against a stand-in, not against the real services.

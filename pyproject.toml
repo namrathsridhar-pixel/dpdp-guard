@@ -40,7 +40,7 @@ packages = ["dpdp_guard", "dpdp_guard.connectors", "dpdp_guard.scanners", "dpdp_
 "dpdp_guard._rulepack" = "rulepack"
 
 [tool.setuptools.package-data]
-dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "places.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html"]
+dpdp_guard = ["templates/*.html", "ui_copy.json", "accuracy.json", "plain.yaml", "places.yaml", "work.yaml", "demo_site/*/*.html", "demo_site/*/*.css", "demo_site/*/*/*.html"]
 "dpdp_guard.connectors" = ["databases/*.yaml"]
 "dpdp_guard._rulepack" = ["VERSION", "*.yaml", "dictionaries/*.yaml", "sectors/*.yaml", "legal/*.pdf", "legal/*.yaml"]
 
