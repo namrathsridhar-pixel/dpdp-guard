@@ -45,12 +45,21 @@ def files(folder: Path) -> Path:
 
 
 def scan(name: str, folder: Path, site: str = "") -> dict:
-    """One demo scan, with the made-up records of the demo organisation compared as on a page."""
-    from dpdp_guard import demo, policy, scenarios
-    from dpdp_guard.report import run_scan
+    """One demo scan, with the made-up records of the demo organisation compared as on a page. Without Gitleaks, because
+    not every computer has it; it is there again afterwards, or later tests about passwords would run without it."""
     from dpdp_guard.scanners import repo
 
-    repo.run_gitleaks = lambda *_a, **_k: None  # not on every computer; the caller puts it back
+    kept = repo.run_gitleaks
+    repo.run_gitleaks = lambda *_a, **_k: None
+    try:
+        return _scan(name, folder, site)
+    finally:
+        repo.run_gitleaks = kept
+
+
+def _scan(name: str, folder: Path, site: str) -> dict:
+    from dpdp_guard import demo, policy, scenarios
+    from dpdp_guard.report import run_scan
 
     root = Path(__file__).parents[1]
     folder.mkdir(parents=True, exist_ok=True)

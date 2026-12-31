@@ -30,3 +30,11 @@ def test_a_difference_is_seen():
     now["checks"]["DB-SEC-001"] = "Passed, HIGH"
     now["locations"].pop("learners.aadhaar_number")
     assert len(safety_net.differences("database with issues", now)) == 2
+
+
+def test_a_scan_of_the_safety_net_leaves_gitleaks_switched_on(tmp_path):
+    from dpdp_guard.scanners import repo
+
+    before = repo.run_gitleaks
+    safety_net.scan("files", tmp_path)
+    assert repo.run_gitleaks is before
