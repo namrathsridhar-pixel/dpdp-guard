@@ -222,8 +222,8 @@ STEPS = [
     },
     {
         "key": "contacts",
-        "title": "Privacy contact and grievances",
-        "intro": "Who answers people's questions about their data, and how fast grievances are answered.",
+        "title": "Privacy contact and complaints",
+        "intro": "Who answers people's questions about their data, and how fast complaints are answered.",
         "checks": ["POL-001", "POL-002"],
         "questions": [
             {
@@ -234,18 +234,18 @@ STEPS = [
                 "max": 120,
             },
             {"id": "dpo_email", "kind": "email", "text": "Their business email", "max": 120},
-            {"id": "grievance_email", "kind": "email", "text": "Grievance email", "max": 120, "ob": ["D2"]},
+            {"id": "grievance_email", "kind": "email", "text": "Email for complaints", "max": 120, "ob": ["D2"]},
             {
                 "id": "grievance_url",
                 "kind": "url",
-                "text": "Grievance page",
+                "text": "Complaint page",
                 "max": 200,
                 "placeholder": "https://…/grievance",
             },
             {
                 "id": "response_days",
                 "kind": "number",
-                "text": "Grievances are answered within (days)",
+                "text": "Complaints are answered within (days)",
                 "help": "90 days or less. Rule 14(3).",
                 "ob": ["P3"],
             },
@@ -303,7 +303,7 @@ STEPS = [
                 "id": "rights_link",
                 "kind": "yn",
                 "short": "How to use rights and complain",
-                "text": "Does it explain how to use their rights and raise a grievance, with a link?",
+                "text": "Does it explain how to use their rights and make a complaint, with a link?",
                 "ob": ["N4"],
             },
             {
@@ -896,7 +896,7 @@ STEPS = [
                 "kind": "yn",
                 "short": "DPO based in India",
                 "text": "Have you appointed a Data Protection Officer based in India?",
-                "help": "The officer answers to your Board of Directors and is the contact for grievances (s.10(2)(a)).",
+                "help": "The officer answers to your Board of Directors and is the contact for complaints (s.10(2)(a)).",
                 "ob": ["F1"],
                 "show": ["status", "Yes"],
             },
@@ -1192,22 +1192,22 @@ SECTIONS = tuple(s["key"] for s in STEPS) + ("vendor_terms",)
 
 CHECKS = {
     "POL-001": {
-        "title": "Grievances are answered within 90 days",
+        "title": "Complaints are answered within 90 days",
         "severity": "MAJOR",
         "criterion": "rights",
-        "issue": "Grievance response time is longer than 90 days or not set",
+        "issue": "Complaint response time is longer than 90 days or not set",
         "ref": ["s.13", "Rule 14(3)"],
-        "remediation": "Set a grievance response time of 90 days or less in the DPDP questionnaire and publish it.",
-        "reason": "Rule 14(3) requires a grievance to be responded to within a period not exceeding 90 days.",
+        "remediation": "Set a complaint response time of 90 days or less in the DPDP questionnaire and publish it.",
+        "reason": "Rule 14(3) requires a complaint to be responded to within a period not exceeding 90 days.",
     },
     "POL-002": {
-        "title": "A Data Protection Officer or privacy contact and a grievance route are named",
+        "title": "A Data Protection Officer or privacy contact and a complaint route are named",
         "severity": "MAJOR",
         "criterion": "rights",
-        "issue": "No privacy contact or grievance route declared",
+        "issue": "No privacy contact or complaint route declared",
         "ref": ["s.8(9)", "s.8(10)", "Rule 9"],
         "remediation": "Name the person who answers privacy questions (the DPO for a Significant Data Fiduciary) "
-        "with a business email, and the grievance contact.",
+        "with a business email, and the complaint contact.",
         "reason": "The business contact information of that person must be published and included in every response.",
     },
     "POL-003": {
@@ -1777,11 +1777,11 @@ def checks(profile: dict, today=None) -> list[dict]:
     contacts = profile.get("contacts") or {}
     days = contacts.get("response_days")
     if days is None:
-        judge("POL-001", open_=["No grievance response time declared"])
+        judge("POL-001", open_=["No complaint response time declared"])
     elif days < 1:
         judge("POL-001", open_=[f"{days} days is not a reply time"])
     else:
-        said = f"Grievances answered within {days} days (limit {MAX_REPLY_DAYS})"
+        said = f"Complaints answered within {days} days (limit {MAX_REPLY_DAYS})"
         judge("POL-001", wrong=[said] if days > MAX_REPLY_DAYS else (), good=[said])
 
     if not contacts:
@@ -1793,14 +1793,14 @@ def checks(profile: dict, today=None) -> list[dict]:
         has_contact = name_only or not is_nothing(contacts.get("dpo_email"))
         has_route = not (is_nothing(contacts.get("grievance_email")) and is_nothing(contacts.get("grievance_url")))
         missing = ([] if has_contact else ["Privacy contact: missing"]) + (
-            [] if has_route else ["Grievance route: missing"]
+            [] if has_route else ["Complaint route: missing"]
         )
         judge(
             "POL-002",
             wrong=missing + refused("contacts", contacts),
             open_=(["Privacy contact: only a name. Add the e-mail address"] if name_only else [])
             + left(unsure("contacts", contacts)),
-            good=["Privacy contact: declared · grievance route: declared"],
+            good=["Privacy contact: declared · complaint route: declared"],
             own=in_own_words("contacts", contacts),
         )
 

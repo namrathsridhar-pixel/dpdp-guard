@@ -31,13 +31,13 @@ DATA_VERSION = 3  # raise when the tables change, so a database built by an earl
 SCENARIOS = {
     "positive": {
         "label": "Positive: well-protected organisation",
-        "source": "Learner records DB (positive scenario)",
+        "source": "Learner records (without problems)",
         "summary": "Everything declared and protected. The database checks should pass.",
     },
     "negative": {
         "label": "Negative: organisation with gaps",
-        "source": "Learner records DB (negative scenario)",
-        "summary": "Readable identifiers, overdue rows, use after withdrawal and policy gaps. The checks should fail.",
+        "source": "Learner records (with problems)",
+        "summary": "Full numbers, overdue rows, use after withdrawal and policy gaps. The checks should fail.",
     },
 }
 PURPOSE = "Course updates"

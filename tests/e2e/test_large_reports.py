@@ -3,6 +3,7 @@
 import copy
 import csv
 import io
+import re
 import time
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def test_report_with_1500_findings_is_fast_and_exports_complete(env):
     page = c.get("/scan/big")
     took = time.perf_counter() - t
     assert page.status_code == 200 and took < 1.0, took
-    assert "Showing 50 of" in page.text and len(page.content) < 1_500_000
+    assert re.search(r"[\d,]+ more\. ", page.text) and len(page.content) < 1_500_000
     assert c.get("/scan/big?matches=CODE-SEC-002").status_code == 200
     rows = list(csv.reader(io.StringIO(c.get("/scan/big/findings.csv").content.decode("utf-8-sig"))))
     assert len(rows) - 1 >= n  # one row per match

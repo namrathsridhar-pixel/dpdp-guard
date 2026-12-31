@@ -151,9 +151,9 @@
    "review_reason": "No correction or deletion route was found; it may exist in another service or as a manual process."
   },
   "CODE-DPR-003": {
-   "title": "No grievance submission route found",
-   "review_hint": "Check whether a help desk or separate service accepts grievances.",
-   "review_reason": "No grievance route was found; a help desk or separate service may accept grievances."
+   "title": "No complaint submission route found",
+   "review_hint": "Check whether a help desk or separate service accepts complaints.",
+   "review_reason": "No complaint route was found; a help desk or separate service may accept complaints."
   },
   "CODE-DPR-004": {
    "title": "No nomination route found",
@@ -281,9 +281,9 @@
    "review_reason": "No privacy contact was recognised; it may be on a page the scan did not reach or worded differently."
   },
   "WEB-GRV-001": {
-   "title": "Grievance instructions not found on visited pages",
-   "review_hint": "Check the support flow and look for alternate wording or a linked grievance form.",
-   "review_reason": "No grievance wording was recognised; it may be on a support page the scan did not reach."
+   "title": "Complaint instructions not found on visited pages",
+   "review_hint": "Check the support flow and look for alternate wording or a linked complaint form.",
+   "review_reason": "No complaint wording was recognised; it may be on a support page the scan did not reach."
   },
   "WEB-DPR-004": {
    "title": "Nomination instructions not found in the notice",
@@ -491,9 +491,9 @@
    "check": "Trace a sample record back to its source. Check completeness, accuracy and consistency."
   },
   "P3": {
-   "question": "How do you respond to a grievance?",
+   "question": "How do you respond to a complaint?",
    "suggested_evidence": "A dated request and the response",
-   "when": "Your organisation receives grievances.",
+   "when": "Your organisation receives complaints.",
    "check": "Compare receipt and response times with the published process. Review unresolved cases."
   },
   "N8": {
@@ -693,7 +693,7 @@
   "N1": "Notice timing",
   "N2": "Data collected and its purposes",
   "N3": "Instructions for withdrawing consent",
-  "N4": "Rights and grievance instructions",
+  "N4": "Rights and complaint instructions",
   "N5": "Complaints to the Data Protection Board",
   "N6": "Notice language options",
   "N7": "Clarity of the standalone notice",
@@ -708,7 +708,7 @@
   "R1": "Erasure by the organisation and its vendors",
   "R4": "Retention of processing records",
   "D1": "Privacy contact details",
-  "D2": "Grievance handling",
+  "D2": "Complaint handling",
   "K1": "Verification of parental consent",
   "K4": "Tracking and advertising involving children",
   "P1": "Access to a summary of personal data and its use",
