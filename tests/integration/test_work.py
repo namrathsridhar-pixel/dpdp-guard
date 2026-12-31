@@ -174,6 +174,9 @@ def test_our_business_number_closes_this_issue_only(org, code):
     }
     text = _text(org.as_("priya").get(f"/issues/{mine['id']}").text)
     assert "Closed: our business number" in text and "by priya" in text.lower() and "Whose number is this?" not in text
+    # a closed page asks for nothing any more
+    assert not [x for x in ("To fix", "What should be there", "Another decision", "effort:") if x in text]
+    assert "Take the decision back" in text
     # the number is nowhere in what the app keeps about the answer
     kept = json.dumps([dict(r) for t in ("issue_notes", "issue_events", "audit") for r in org.storage._all(f"SELECT * FROM {t}")], default=str)  # fmt: skip
     assert "WHATSAPP_NUMBER" in kept and not any(phone(n)[:-4] in kept for n in (1, 2, 3))
