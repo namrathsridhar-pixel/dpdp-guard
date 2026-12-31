@@ -1,0 +1,18 @@
+{# The frame of the pages outside the organisation: the start page and the quick check. No menu, so nobody takes one for the other. #}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}DPDP Guard{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%234f46e5' d='M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z'/%3E%3C/svg%3E">
+{% include "_style.html" %}<style>
+.qk{--brand:#0f766e;--brand-600:#0b5f58;--brand-50:#effcf9;--brand-100:#ccefe8}
+.qbar{background:#0f766e;color:#fff;padding:12px 24px;display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}.qbar a{color:#fff;border:1px solid #ffffff70;border-radius:8px;padding:6px 13px;font-weight:600}.qbar a:hover{background:#0b5f58;text-decoration:none}.qbar b{font-size:15.5px}
+.front{max-width:1000px;margin:0 auto;padding:28px 24px 48px}.front .foot{padding:28px 0 0}
+@media(max-width:640px){.qbar{padding:12px 16px}.front{padding:20px 16px 40px}}
+</style>{% block head %}{% endblock %}</head>
+<body class="{% block bodyclass %}qk{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
+{% block bar %}<header class="qbar">{% block crumbs %}<a href="/">← Start page</a>{% endblock %}<b>Quick check</b><span>One time. Not part of your organisation.</span></header>{% endblock %}
+<main id="main" class="front">{% block content %}{% endblock %}
+<footer class="foot">DPDP Guard shows technical signs, checked against the DPDP Act, 2023 and the DPDP Rules, 2025. It is no legal advice and no certificate.</footer></main>
+{% include "_watch.html" %}
+{% block scripts %}{% endblock %}
+</body></html>

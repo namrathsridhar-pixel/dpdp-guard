@@ -1,0 +1,7 @@
+{# What a scan tested, and what it could not see. checks: result.checks() #}
+{% if checks.old %}<p class="muted">An older version of the checks made this result, so its single checks are not listed here.</p>{% else %}
+<h3>Passed: {{ checks.passed|length }}</h3>{% if checks.passed %}<ul class="ck">{% for x in checks.passed %}<li>{{ x.text }}{% if x.law %} <small>{{ x.law }}</small>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted">No check passed.</p>{% endif %}
+{% if checks.unchecked %}<h3>Not checked: {{ checks.unchecked|length }}</h3><ul class="ck no">{% for x in checks.unchecked %}<li>{{ x.text }}{% if x.by_you %} <small>left out by you</small>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if checks.none %}<h3>Looked for, and nothing seen: {{ checks.none|length }}</h3><ul class="ck no">{% for x in checks.none %}<li>{{ x.text }}</li>{% endfor %}</ul>{% endif %}
+{% if checks.blind %}<h3>What a scan like this cannot see</h3><ul class="ck no">{% for x in checks.blind %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+{% if checks.advice %}<h3>Good practice, not asked by the law</h3><ul class="ck no">{% for x in checks.advice %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}{% endif %}

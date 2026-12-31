@@ -44,6 +44,8 @@ def place_page(request: Request, scan_id: str, key: str):
     from .report import render_place
 
     user, row, report = _open(request, scan_id)
+    if row.get("scan_type") == "public":  # a quick check has its own pages
+        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
     org = row.get("org_id", "default")
     p = places.one(report, key)
     own = bool(row.get("source_id"))

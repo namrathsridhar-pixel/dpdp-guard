@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% from "_places.html" import st, at with context %}
 {% block title %}{{ p.title }} · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/scan/{{ scan_id }}">{{ name }}</a><span>›</span><span class="mono">{{ p.file.at if p.file else p.group|tname }}</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><a href="/scan/{{ scan_id }}">{{ name }}</a><span>›</span><span class="mono">{{ p.file.at if p.file else p.group|tname }}</span></div>{% endblock %}
 {% block nav %}{% endblock %}
 {% block head %}{% include "_places_css.html" %}{% endblock %}
 {% block content %}{% set ways = p.ways %}{% set F = ui_copy.files if p.file else none %}

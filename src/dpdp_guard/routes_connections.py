@@ -6,7 +6,6 @@ repository that the account can read, and the page says so."""
 from __future__ import annotations
 
 import json
-import uuid
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -117,7 +116,8 @@ def _picked(service, text: str) -> list[tuple[str, str]]:
 
 @router.post("/connections/{cid}/scan")
 async def scan(request: Request, cid: str):
-    """One scan for each chosen repository. "Owned by our organisation" makes a saved source of each."""
+    """One scan for each chosen repository. Each one becomes a system of the organisation: private code is never a quick
+    check."""
     from . import app
 
     user = app._need(request, "source.manage")
@@ -127,21 +127,14 @@ async def scan(request: Request, cid: str):
     if row["state"] != "ok":
         raise HTTPException(400, repositories.ENDED)
     off = app._left_out("repo", str(form.get("scoped") or ""), [str(x) for x in form.getlist("check")])
-    owned = form.get("scan_type") == "org"
     kinds = {b: connections.branch_to_keep(b) for _n, b in picked if b}
-    if owned and (kind := next((k for k in kinds.values() if k), "")):
+    if kind := next((k for k in kinds.values() if k), ""):
         raise HTTPException(
             400,
             f"The name of a branch looks like it holds personal data ({kind}). We do not save such a name. "
-            "Rename the branch, or scan it without saving it as a source.",
+            "Rename the branch, or choose another one.",
         )
-    for _ in picked:
-        if not owned and app._rate_limited(request.client.host if request.client else "?"):
-            raise HTTPException(429, f"Rate limit: {app.RATE} scans per hour")
-    if owned:
-        ids = _saved(app, user, cid, row, picked, mode, off)
-    else:
-        ids = [once(app, user, cid, f"https://{row['server']}/{n}", b, mode, off) for n, b in picked]
+    ids = _saved(app, user, cid, row, picked, mode, off)
     return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/history", status_code=303)
 
 
@@ -165,53 +158,6 @@ def _saved(app, user, cid, row, picked, mode, off) -> list[str]:
         return app.launch(user, sources, mode=mode, left_out=off)
     except app.RunRefused as e:
         raise HTTPException(e.code, str(e)) from None
-
-
-def once(app, user, cid, url, branch, mode, off, kind="run", parent="") -> str:
-    """A check that is not saved as a source. The secret stays in the connection: the scan never holds a copy."""
-    from . import scope
-
-    hidden = bool(branch and connections.branch_to_keep(branch))
-    label = url + (f" · {branch}" if branch and not hidden else "")
-    dup = storage.get_scan(storage.running_scan("", label) or "")
-    if (
-        dup
-        and not hidden
-        and auth.can_view_scan(user, dup)
-        and (dup.get("scan_mode"), dup.get("left_out") or "") == (mode, ",".join(off))
-    ):
-        return dup["id"]
-    scan_id = uuid.uuid4().hex[:10]
-    kept = {"connection": cid} | ({"branch_hidden": True} if hidden else {"branch": branch} if branch else {})
-    storage.create_scan(
-        scan_id,
-        url,
-        "",
-        label,
-        run_kind=kind,
-        parent_id=parent,
-        initiated_by=user.get("id") or "",
-        initiator=user["name"],
-        scan_type="public",
-        scan_mode=mode,
-        config_version=json.dumps(kept),
-        left_out=",".join(scope.parse(",".join(off))) if off else "",
-    )
-    storage.audit(user["name"], "scan.start", label, f"{kind} · through a connected account, mode {mode}")
-    app.POOL.submit(app._work_connected, scan_id, cid, _org(user), url, branch, mode)
-    return scan_id
-
-
-def again(app, user, row: dict, kind: str) -> str:
-    """Run a check once more that was not saved as a source."""
-    kept = json.loads(row["config_version"])
-    if kept.get("branch_hidden"):
-        raise HTTPException(409, "The name of this branch was not kept. Choose the repository again on the first page.")
-    if not storage.connection(kept["connection"], _org(user)):
-        raise HTTPException(409, repositories.ENDED)
-    off = [x for x in (row.get("left_out") or "").split(",") if x]
-    mode = row.get("scan_mode") or "standard"
-    return once(app, user, kept["connection"], row["repo_url"], kept.get("branch", ""), mode, off, kind, row["id"])
 
 
 # ---------------------------------------------------------------- the list of allowed code servers

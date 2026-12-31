@@ -43,7 +43,7 @@ def save(web, **more):
 
 
 # ---------------------------------------------------------------- the pages
-@pytest.mark.parametrize("path", ["/", "/sources"])
+@pytest.mark.parametrize("path", ["/systems/new", "/sources"])
 def test_both_pages_offer_the_same_twelve_tiles(web, path):
     html = web.get(path).text
     names = re.findall(r'name="db_service" value="([^"]+)"', html)

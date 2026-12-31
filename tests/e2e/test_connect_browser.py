@@ -90,7 +90,7 @@ def fits(page):
 
 
 def test_a_scan_from_the_first_page_with_the_keyboard_alone(site, page):
-    page.goto(site.at + "/")
+    page.goto(site.at + "/systems/new")
     page.locator("input[name=mode][value=database]").focus()
     page.keyboard.press("Space")
     box = page.locator("#dbbox")
@@ -112,12 +112,12 @@ def test_a_scan_from_the_first_page_with_the_keyboard_alone(site, page):
     fits(page)
     go_to(page, "#go")
     page.keyboard.press("Enter")
-    page.wait_for_url(re.compile(r"/scan/\w+"))
+    page.wait_for_url(re.compile(r"/(scan|quick)/\w+"))
     assert site.queued[0][-1] == {"tables": {"out": ["public.old_list"], "known": None}}
 
 
 def test_nothing_ticked_starts_nothing(site, page):
-    page.goto(site.at + "/")
+    page.goto(site.at + "/systems/new")
     page.locator("input[name=mode][value=database]").check(force=True)
     for name, value in (("db_host", "localhost"), ("db_name", "shop"), ("db_user", "reader")):
         page.fill(f"#{name}", value)
@@ -126,7 +126,7 @@ def test_nothing_ticked_starts_nothing(site, page):
     expect(page.locator("#go")).to_have_text("Start scan of 0 tables")
     page.click("#go")
     page.wait_for_timeout(300)
-    assert not site.queued and page.url.rstrip("/") == site.at
+    assert not site.queued and page.url == site.at + "/systems/new"
     page.fill("#dbbox [data-find]", "old")
     page.click("#dbbox [data-all]")
     expect(page.locator("#go")).to_have_text("Start scan of 1 table")

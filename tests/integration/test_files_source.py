@@ -65,7 +65,7 @@ def scan_of(storage, r):
 
 
 def key_of(c):
-    return ID.search(c.get("/").text)[1]
+    return ID.search(c.get("/systems/new").text)[1]
 
 
 @pytest.fixture
@@ -96,7 +96,7 @@ def gone(kept) -> bool:
 # ---------------------------------------------------------------- the form
 def test_the_start_page_offers_files(local, folder):
     c, _, _ = local
-    page = c.get("/").text
+    page = c.get("/systems/new").text
     assert 'name="mode" value="files"' in page and 'type="file"' in page and "multiple" in page
     assert ID.search(page)[2] == "exports" and str(folder) not in page  # its name, never its path
     for says in ("Up to 100 MB", ".xlsx", ".csv", "What do the files hold about people?"):
@@ -108,7 +108,7 @@ def test_the_start_page_offers_files(local, folder):
 def test_without_a_list_the_page_says_how_the_owner_makes_one(local, monkeypatch):
     c, _, _ = local
     monkeypatch.setenv("DPDP_FILE_FOLDERS", "")
-    page = c.get("/").text
+    page = c.get("/systems/new").text
     assert 'type="file"' in page and "DPDP_FILE_FOLDERS" in page and not ID.search(page)
 
 
@@ -241,7 +241,7 @@ def test_schema_only_reads_no_value(local, made):
     row = scan_of(storage, send(c, [("a.csv", text(made.people(30)).encode())], scan_mode="quick"))
     st = row["report"]["stats"]["database"]
     assert st["values_sampled"] == 0 and st["mode_values_per_column"] == 0
-    assert "Schema only" in c.get(f"/scan/{row['id']}").text
+    assert "We read only the names of the columns" in c.get(f"/scan/{row['id']}").text
 
 
 # ---------------------------------------------------------------- too large, too many, too much at once
@@ -365,7 +365,7 @@ def test_only_people_who_may_choose_a_database_may_send_files(env, kept):
     ):
         who = as_user(env, member(storage, role[:5], [role])["id"])
         assert send(who).status_code == code, role
-        shown = 'name="mode" value="files"' in who.get("/").text
+        shown = 'name="mode" value="files"' in who.get("/systems/new").text
         assert shown == (code == 400), role
     assert send(c(env[1])).status_code == 401
     assert gone(kept)
@@ -437,7 +437,7 @@ def test_an_upload_cannot_be_run_again_and_the_app_says_what_to_do(local, kept):
     row = scan_of(storage, send(c, [("a.csv", b"a,b\n1,2\n")]))
     r = c.post(f"/scan/{row['id']}/rescan", follow_redirects=False)
     assert r.status_code == 409 and "Upload them again" in r.json()["detail"]
-    for page in (c.get("/").text, c.get(f"/scan/{row['id']}").text, c.get("/history").text):
+    for page in (c.get("/systems/new").text, c.get(f"/scan/{row['id']}").text, c.get("/history").text):
         assert f"/scan/{row['id']}/rescan" not in page
 
 
@@ -505,7 +505,7 @@ def test_no_name_of_a_person_and_no_path_is_kept_or_shown(local, tmp_path, made,
 
 def test_the_history_and_its_filter_know_files(local):
     c, _, storage = local
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     page = c.get("/history", params={"kind": "files"}).text
     assert f"/scan/{row['id']}" in page and "Files" in page
     assert f"/scan/{row['id']}" not in c.get("/history", params={"kind": "database"}).text

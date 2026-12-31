@@ -76,7 +76,7 @@ def go_to(page, what, most=110):
 
 
 def to_own_server(site, page):
-    page.goto(site.at + "/#connect-account")
+    page.goto(site.at + "/systems/new#connect-account")
     assert not page.faults
     expect(page.locator("#accbox")).to_be_visible()
     go_to(page, page.locator(".ac-own summary"))
@@ -175,7 +175,7 @@ def test_start_scan_at_the_bottom_means_the_ticked_repositories(site, page):
 
     storage.add_code_host(site.host.name, "", "Asha")
     connections.connect("default", "github", site.host.name, site.host.secret, "token", "Asha")
-    page.goto(site.at + "/#connect-account")
+    page.goto(site.at + "/systems/new#connect-account")
     page.locator("#accbox [data-open]").click()
     page.locator("[data-repos] label", has_text="website").click()
     page.locator("#go").click()
@@ -184,5 +184,5 @@ def test_start_scan_at_the_bottom_means_the_ticked_repositories(site, page):
 
 
 def test_the_line_above_the_link_can_be_read(site, page):
-    page.goto(site.at + "/#connect-account")
+    page.goto(site.at + "/systems/new#connect-account")
     assert page.locator("label.hero-l").evaluate("e => getComputedStyle(e).color") == "rgb(255, 255, 255)"

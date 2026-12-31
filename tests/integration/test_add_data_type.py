@@ -51,7 +51,7 @@ def test_there_is_one_button_and_no_word_of_developers(cm):
     page = shown(c.get("/register"))
     assert page.count("Record data we hold") >= 1 and "Not in the list? Add a data type" in page
     assert "Should scans search for it?" in page and "Data types you added" in page
-    for text in (page, shown(c.get("/scan-new")), shown(c.get("/"))):
+    for text in (page, shown(c.get("/scan-new")), shown(c.get("/systems/new"))):
         assert not re.search(r"\b(teach|train the|custom|regex|regular expression)\b", text, re.I)
 
 

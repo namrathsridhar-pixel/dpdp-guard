@@ -269,6 +269,9 @@ def together():
         conn.commit()
 
 
+QUICK_DAYS = 30  # how long the result of a quick check is kept
+
+
 def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
     """run: source_id, run_kind (run/rescan/retry/scheduled), parent_id, initiated_by, initiator, config_version."""
     db()
@@ -290,6 +293,8 @@ def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
             "left_out",
         )
     }
+    if extra.get("scan_type") == "public":
+        extra["keep_until"] = str(time.time() + QUICK_DAYS * 86400)  # the column makes a number of it
     cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
     _exec(
         f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
@@ -334,7 +339,7 @@ def list_scans(limit=25, offset=0):
             db()
             .execute(
                 "SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
-                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers, "
+                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers, keep_until, "
                 "config_version FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             )
@@ -1238,6 +1243,23 @@ _OF_A_SCAN = (
 )
 
 
+def quick_purge(now: float) -> int:
+    """Delete the quick checks whose time is over. The audit log says that they ran, and nothing of what they found."""
+    with together() as conn:
+        late = "SELECT id FROM scans WHERE scan_type='public' AND keep_until<? AND status!='running'"
+        ids = [r[0] for r in conn.execute(late, (now,)).fetchall()]
+        for scan in ids:
+            scan_drop(conn, scan)
+    return len(ids)
+
+
+def scan_drop(conn, scan: str) -> None:
+    """Delete one scan and all that hangs on it, inside together()."""
+    for table in _OF_A_SCAN:
+        conn.execute(f"DELETE FROM {table} WHERE scan_id=?", (scan,))
+    conn.execute("DELETE FROM scans WHERE id=?", (scan,))
+
+
 def source_drop(conn, sid: str, org_id="default") -> int:
     """Delete one source with its scans and all that hangs on them, inside together(). Returns how many scans it had. Only
     for the demo's own sources (demo_data.py). The audit log stays."""
@@ -1245,9 +1267,7 @@ def source_drop(conn, sid: str, org_id="default") -> int:
         return 0
     scans = [r[0] for r in conn.execute("SELECT id FROM scans WHERE source_id=?", (sid,)).fetchall()]
     for scan in scans:
-        for table in _OF_A_SCAN:
-            conn.execute(f"DELETE FROM {table} WHERE scan_id=?", (scan,))
-        conn.execute("DELETE FROM scans WHERE id=?", (scan,))
+        scan_drop(conn, scan)
     conn.execute("DELETE FROM row_locators WHERE target=?", (sid,))
     target = "source:" + sid  # record.target
     conn.execute("DELETE FROM place_work WHERE org_id=? AND target=?", (org_id, target))

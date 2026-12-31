@@ -50,7 +50,7 @@ def test_record_a_new_type_and_remove_it(site, phone):  # noqa: F811
 def test_from_the_start_page_only_the_type(site, phone):  # noqa: F811
     url, storage = site
     page = phone()
-    page.goto(url + "/")
+    page.goto(url + "/systems/new")
     page.locator("a:visible, summary:visible").filter(has_text="built-in data types").first.click()
     page.locator("a:visible", has_text="Not in the list? Add a data type").first.click()
     box = page.locator("#p-new")

@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% from "_cite.html" import refs, where, status, sev, astatus with context %}
 {% block title %}{{ o.id }} · {{ o.summary }} · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/scan/{{ scan_id }}#obligations">Report</a><span>›</span><span>{{ o.id }}</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><a href="/scan/{{ scan_id }}#obligations">Report</a><span>›</span><span>{{ o.id }}</span></div>{% endblock %}
 {% block nav %}<a class="btn btn-sm" href="/scan/{{ scan_id }}#obligations">← Back to report</a>{% endblock %}
 {% block head %}<style>
 .quote{margin:0;padding:16px 18px;background:var(--surface-2);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:var(--r);font-size:15px;line-height:1.65;color:var(--ink)}

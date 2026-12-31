@@ -31,7 +31,7 @@ def owner_app(tmp_path, monkeypatch):
 def test_no_sign_in_and_one_full_access_owner(owner_app):
     c, storage, app_mod = owner_app
     assert app_mod.SINGLE_USER and not app_mod.LOCAL_LOGIN
-    home = c.get("/", headers={"accept": "text/html"}, follow_redirects=False)
+    home = c.get("/systems/new", headers={"accept": "text/html"}, follow_redirects=False)
     assert home.status_code == 200
     assert "Administrator" in home.text and "Full access · single user" in home.text
     assert 'id="scanform"' in home.text  # full access: the scan form is there
@@ -46,7 +46,7 @@ def test_local_mode_warning_is_shown(owner_app):
     """v5: not a banner on every page (it read as a developer build); a hint on the user block, and the full warning
     on the Audit log, where an administrator looks after access."""
     c, _, _ = owner_app
-    home = c.get("/").text
+    home = c.get("/systems/new").text
     assert 'id="local-note"' not in home and "Local mode" not in home
     assert "anyone who can reach this server can use it" in home  # the user block's hint
     audit = c.get("/audit").text
@@ -91,7 +91,7 @@ def test_a_database_on_this_computer_needs_no_permission_and_another_server_stil
     assert app_mod.db_url_error("postgresql://u:p@127.0.0.1:5432/shop") is None
     assert app_mod.db_url_error("postgresql://u:p@localhost:5432/shop") is None
     assert "Allow it once" in app_mod.db_url_error("postgresql://u:p@db.internal:5432/shop")
-    home = c.get("/").text
+    home = c.get("/systems/new").text
     assert "Allow it once" in home and "Database hosts</a>" not in home
     assert c.get("/settings/databases").status_code == 200  # still there for another server
 

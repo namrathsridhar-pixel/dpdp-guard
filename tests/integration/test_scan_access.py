@@ -82,9 +82,9 @@ def test_a_public_check_is_seen_only_by_who_ran_it(env, people):
     scan(storage, "p1", "https://college.example/", people["contributor"], "public")
     for role, u in people.items():
         c = as_user(env, u["id"])
-        visible = role in ("contributor", "admin")
+        visible = role == "contributor"  # not even an Admin
         assert (c.get("/scan/p1").status_code == 200) == visible, role
-        assert ("/scan/p1" in c.get("/").text) == visible, role
+        assert "/scan/p1" not in c.get("/systems/new").text, role  # it is no scan of the organisation
         if not visible:
             assert c.get("/scan/p1/status").status_code == 404, role  # hidden, not "forbidden"
             for path in ("/scan/p1/report.json", "/scan/p1/report.sarif", "/scan/p1/pack.zip"):
@@ -109,7 +109,7 @@ def test_organisation_scans_follow_roles_and_grants(env, people):
 def test_viewer_without_grants_sees_no_scans(env, people):
     _, _, storage = env
     scan(storage, "o1", "https://shop.example.in/", people["admin"])
-    html = as_user(env, people["viewer"]["id"]).get("/").text
+    html = as_user(env, people["viewer"]["id"]).get("/systems/new").text
     assert "/scan/o1" not in html
 
 
@@ -145,7 +145,7 @@ def test_home_groups_one_issue_across_sources(env, people):
     assert len(keys) == len(set(keys))  # one row per check, never one per site
     assert all(len(a["sources"]) == 2 for a in dash["issues"])  # both sites fail the same checks
     assert dash["to_fix"] == sum(r["to_fix"] for r in dash["sources"])
-    html = as_user(env, people["admin"]["id"]).get("/").text
+    html = as_user(env, people["admin"]["id"]).get("/systems/new").text
     for a in dash["issues"][:3]:
         assert (
             f"/scan/o1#f-{a['rule_id']}" in html or f"/scan/o2#f-{a['rule_id']}" in html

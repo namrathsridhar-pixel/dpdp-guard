@@ -79,7 +79,7 @@ def test_a_scan_of_nothing_is_refused(env, admin, started):
 
 
 def test_the_start_screen_lists_the_questions_and_keeps_the_choice_after_an_error(admin):
-    html = admin.get("/").text
+    html = admin.get("/systems/new").text
     for kind in ("website", "repo", "database"):
         for g in scope.groups(kind):
             assert g["ask"].replace("'", "&#39;") in html, g["ask"]

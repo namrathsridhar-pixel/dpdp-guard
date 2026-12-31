@@ -28,7 +28,11 @@ def say_missing(request: Request, scan_id: str, table: str = Form(...), column: 
             raise HTTPException(400, "There is no answer to take back")
     else:
         key = record.target(row)
-        same = [s for s in storage.list_scans(1_000_000) if record.target(s) == key and auth.can_view_scan(user, s)]
+        same = [
+            s
+            for s in storage.list_scans(1_000_000)
+            if s.get("scan_type") != "public" and record.target(s) == key and auth.can_view_scan(user, s)
+        ]
         history = record.entries(same)
         asked = {(m["table"], m["column"]) for g in record.gaps(history) for m in g.get("missing") or []}
         if not history or history[-1]["id"] != scan_id or here not in asked:

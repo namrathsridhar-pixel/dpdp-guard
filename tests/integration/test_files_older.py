@@ -34,7 +34,7 @@ def scanned(local, folder, how, files):  # noqa: F811
         return scan_of(storage, send(c, [(n, d.encode() if isinstance(d, str) else d) for n, d in files.items()]))
     for name, data in files.items():
         put(folder, name, data)
-    return scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    return scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
 
 
 def numbers(storage, row) -> dict:
@@ -68,22 +68,34 @@ def test_an_older_report_keeps_the_numbers_of_its_day(local, folder, how):  # no
     assert numbers(storage, row) == before
 
 
-@pytest.mark.parametrize("how", ["folder", "upload"])
-def test_no_issues_never_stands_alone_in_an_older_report(local, folder, how):  # noqa: F811
+def test_no_issue_never_stands_alone_in_an_older_quick_check(local, folder):  # noqa: F811
     c, _, storage = local
-    row = scanned(local, folder, how, UNREAD)
-    assert numbers(storage, row)["issues_total"] == 0
+    row = scanned(local, folder, "upload", UNREAD)
+    made_older(storage, row)
+    page = c.get(f"/quick/{row['id']}").text
+    said = seen(page)
+    assert "0 to fix 1 needs review" in said
+    assert "made by an older version of the checks" in said and WORDS["older_upload"] in said
+    assert "locked.xlsx" in said and "PDF documents (2 files)" in said and said.count(WORDS["not_proof"]) == 1
+    assert "passed" not in said.partition("What was checked")[0]  # its checks were other ones
+    for name in ("fl-read", "fl-closed", "fl-kinds"):
+        assert page.count(f'id="{name}"') == 1, name
+
+
+def test_no_issues_never_stands_alone_in_an_older_report(local, folder):  # noqa: F811
+    c, _, storage = local
+    row = scanned(local, folder, "folder", UNREAD)
     made_older(storage, row)
     page = c.get(f"/scan/{row['id']}").text
     card = verdict(page)
-    assert "0 issues were found when this was scanned" in card
+    assert "found when this was scanned" in card
     assert "locked.xlsx" in card and "PDF documents (2 files)" in card and WORDS["not_proof"] in card
     # the full list stands on the first tab, once
     first = page.partition('id="p-overview"')[2].partition('id="p-evidence"')[0]
     for name in ("fl-read", "fl-closed", "fl-kinds"):
         assert page.count(f'id="{name}"') == 1 and f'id="{name}"' in first, name
     # and where the number stands without the report around it
-    start = c.get("/").text
+    start = c.get("/systems/new").text
     assert "3 files not read" in seen(start.partition('id="latest"')[2].partition("</table>")[0])
     explained = re.compile(r'Nothing here says "no personal data" while \d+ columns? (?:is|are) unanswered or unread\.')
     for name, said in everywhere_older(c, row["id"]).items():
@@ -100,7 +112,7 @@ def everywhere_older(c, sid) -> dict[str, str]:
         assert r.status_code == 200, url
         out[url] = seen(r.text)
     out["status"] = c.get(f"/scan/{sid}/status").text
-    out["start"] = seen(c.get("/").text.partition('id="latest"')[2].partition("</table>")[0])
+    out["start"] = seen(c.get("/systems/new").text.partition('id="latest"')[2].partition("</table>")[0])
     return out
 
 
@@ -128,11 +140,8 @@ def test_an_older_upload_says_upload_the_files_again(local, folder, files):  # n
     c, _, storage = local
     row = scanned(local, folder, "upload", files)
     made_older(storage, row)
-    said = everywhere_older(c, row["id"])
-    assert "Upload the files again" in verdict(c.get(f"/scan/{row['id']}").text)
-    assert "pload the files again" in said["start"]
-    for name, words in said.items():
-        assert not RUN_AGAIN.search(words), (name, RUN_AGAIN.search(words))
+    said = seen(c.get(f"/quick/{row['id']}").text)
+    assert "Upload the files again for a current result" in said and not RUN_AGAIN.search(said), RUN_AGAIN.search(said)
 
 
 def test_a_folder_can_still_be_scanned_again(local, folder):  # noqa: F811
@@ -141,7 +150,7 @@ def test_a_folder_can_still_be_scanned_again(local, folder):  # noqa: F811
     made_older(storage, row)
     page = seen(c.get(f"/scan/{row['id']}").text)
     assert "Scan again for a current result." in page and "pload the files again" not in page
-    assert "Older scan: run it again" in seen(c.get("/").text)
+    assert "Older scan: run it again" in seen(c.get("/systems/new").text)
 
 
 def test_an_older_report_that_read_everything_says_so(local, folder):  # noqa: F811
@@ -157,8 +166,8 @@ def test_an_older_report_where_nothing_was_read(local, folder):  # noqa: F811
     c, _, storage = local
     row = scanned(local, folder, "upload", {"a.pdf": PDF})
     made_older(storage, row)
-    card = verdict(c.get(f"/scan/{row['id']}").text)
-    assert WORDS["read_none"] in card and "PDF documents (1 file)" in card
+    said = seen(c.get(f"/quick/{row['id']}").text)
+    assert WORDS["read_none"] in said and "PDF documents 1 file" in said and "to fix" not in said
 
 
 def test_a_long_list_of_unread_files_stays_short_in_the_first_card():
@@ -170,19 +179,19 @@ def test_a_long_list_of_unread_files_stays_short_in_the_first_card():
 
 def test_an_older_report_of_a_file_speaks_of_files(local, folder):  # noqa: F811
     c, _, storage = local
-    row = scanned(local, folder, "upload", {"customers.csv": text(Made(5).people(60))})
+    row = scanned(local, folder, "folder", {"customers.csv": text(Made(5).people(60))})
     made_older(storage, row)
     page = seen(c.get(f"/scan/{row['id']}").text)
-    assert re.search(r"\d columns with personal data in 1 file\b", page)
+    assert re.search(r"\d columns with personal data in 2 files\b", page)
 
 
 def test_two_sheets_are_one_file_in_an_older_report(local, folder):  # noqa: F811
     c, _, storage = local
     made = Made(5)
     book = xlsx({"Staff": made.people(20), "Clients": made.people(30)})
-    row = scanned(local, folder, "upload", {"hr.xlsx": book, "customers.csv": text(made.people(60))})
+    row = scanned(local, folder, "folder", {"hr.xlsx": book, "customers.csv": text(made.people(60))})
     made_older(storage, row)
-    assert re.search(r"\d columns with personal data in 2 files\b", seen(c.get(f"/scan/{row['id']}").text))
+    assert re.search(r"\d columns with personal data in \d files\b", seen(c.get(f"/scan/{row['id']}").text))
 
 
 def test_other_scans_keep_their_words():

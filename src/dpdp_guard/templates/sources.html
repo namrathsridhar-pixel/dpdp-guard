@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% from "_srcform.html" import source_fields, fe with context %}
 {% block title %}Data sources · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Data sources</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><span>Data sources</span></div>{% endblock %}
 {% block content %}
 <div class="card-h"><h1>Data sources</h1>
 {% if can('source.manage') %}<button class="btn btn-primary" id="add-source">Add source</button>{% endif %}</div>

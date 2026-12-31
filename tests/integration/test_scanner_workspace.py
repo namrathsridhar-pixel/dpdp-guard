@@ -26,7 +26,8 @@ def test_single_local_persona(tmp_path, monkeypatch):
             assert (
                 client.post("/login/local", data={"role": role}, follow_redirects=False).headers["location"] == "/login"
             )
-        page = client.post("/login/local", data={"role": "full"}).text
+        client.post("/login/local", data={"role": "full"})
+        page = client.get("/systems/new").text
         for label in ["Full access", "Test connection", "Schema only", "In-depth", "Code repository"]:
             assert label in page
         assert "Paperwork" not in page and "12 profile questions" not in page

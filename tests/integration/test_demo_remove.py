@@ -548,13 +548,13 @@ def people(env):
 def test_the_button_is_there_only_while_there_is_demo_data(env, store, monkeypatch):
     monkeypatch.setenv("DPDP_VIEW", "choice")  # the guided view is off by default
     c = as_user(env, people(env)["both"])
-    for page in ("/register", "/policy", "/"):
+    for page in ("/register", "/policy", "/home"):
         assert "Remove demo data" not in c.get(page).text, page
     c.post("/register/demo")
-    for page in ("/register", "/policy", "/"):
+    for page in ("/register", "/policy", "/home"):
         assert "Remove demo data" in c.get(page).text, page
     c.cookies.set("dpdp_view", "guided")
-    for page in ("/", "/scan-new", "/prove", "/ask", "/fix"):
+    for page in ("/home", "/scan-new", "/prove", "/ask", "/fix"):
         assert "Remove demo data" not in c.get(page).text, page
     c.cookies.set("dpdp_view", "classic")
     r = c.post("/demo/remove", data={"what": "all", "back": "/register"}, follow_redirects=True)
@@ -590,14 +590,16 @@ def test_who_may_remove_what(env, store):
     for r in ("viewer", "contributor", "admin"):
         LOADS["scenario"]()
         c = as_user(env, who[r])
-        assert "Remove demo data" not in c.get("/register").text + c.get("/").text
+        assert "Remove demo data" not in c.get("/register").text + c.get("/systems/new").text
         for what in ("all", "register", "policy"):
             assert c.post("/demo/remove", data={"what": what}, follow_redirects=False).status_code == 403
     assert store.register_rows() and store.list_sources()
     c = as_user(env, who["compliance_manager"])  # the register is theirs, the sources are not
     html = c.get("/register").text
     assert (
-        "Demo data on this page" in html and "All demo data" not in html and "Remove demo data" not in c.get("/").text
+        "Demo data on this page" in html
+        and "All demo data" not in html
+        and "Remove demo data" not in c.get("/systems/new").text
     )
     assert c.post("/demo/remove", data={"what": "all"}, follow_redirects=False).status_code == 403
     assert c.post("/demo/remove", data={"what": "register"}, follow_redirects=False).status_code == 303

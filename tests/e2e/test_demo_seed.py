@@ -101,7 +101,7 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
         assert r.status_code == 200, p
         for word in ("Traceback", "TODO", "lorem", "coming soon", "To fix", " pts"):
             assert word not in r.text, (p, word)
-    home = c.get("/").text
+    home = c.get("/systems/new").text
     assert "Academy" in home
     prods = c.get("/products").text
     assert "Learner portal" in prods and "Training records" in prods and " ready · " in prods
@@ -126,7 +126,7 @@ def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
     monkeypatch.setattr(app_mod, "LOCAL_ROLES", {"viewer": "Viewer"})
     c.get("/logout")
     assert c.post("/login/local", data={"role": "viewer"}, follow_redirects=False).status_code == 303
-    home = c.get("/").text
+    home = c.get("/systems/new").text
     for s in storage.list_scans(100):
         if s["id"] not in shared:
             assert f"/scan/{s['id']}" not in home

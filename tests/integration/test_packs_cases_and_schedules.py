@@ -113,9 +113,9 @@ def test_scheduling_is_retired_and_old_rows_never_run(client, demo, monkeypatch)
     import threading
 
     assert not any(t.name == "dpdp-scheduler" for t in threading.enumerate())
-    c.get("/")  # loading pages never starts a scan
+    c.get("/systems/new")  # loading pages never starts a scan
     assert not started and len(storage.list_scans()) == n
-    assert "Scheduled scans are switched off" in c.get("/").text
+    assert "Scheduled scans are switched off" in c.get("/systems/new").text
     sid = storage.list_schedules()[0]["id"]
     assert (
         c.post(f"/schedules/{sid}/delete", follow_redirects=False).status_code == 303 and storage.list_schedules() == []

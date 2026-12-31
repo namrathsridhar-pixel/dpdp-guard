@@ -41,7 +41,6 @@ from . import (
     vault,
 )
 from . import lead as _lead
-from .connectors import repositories
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
     SHOW_SCORE,
@@ -59,13 +58,24 @@ from .scanners import chosen, connect, dialects, line, mongo
 from .scanners.database import MAX_TABLES
 from .scanners.repo import read_alone
 from .scanners.website import limits as _web_limits
-from .scanners.website import safe_path
+from .web.targets import (  # noqa: F401
+    _host,
+    _repo_key,
+    match_source,
+    repo_url_error,
+    website_settings,
+    website_url_error,
+)
 
 
 @asynccontextmanager
 async def _life(_app):
+    from .quick import check
+
     storage.stopped_by_restart()  # only the app runs scans: the command line beside it stops nothing
+    end = check.every_hour()  # results of quick checks are deleted after 30 days
     yield
+    end.set()
     if demo_db := sys.modules.get("dpdp_guard.demo_db"):  # loaded only when a demo database was asked for
         demo_db.stop()
 
@@ -752,16 +762,39 @@ def _work(
 
 
 def _my_scans(user, limit=200):
-    return [s for s in storage.list_scans(limit) if auth.can_view_scan(user, s)]
+    """The scans of the organisation that this person may see. A quick check is never among them."""
+    return [s for s in storage.list_scans(limit) if s.get("scan_type") != "public" and auth.can_view_scan(user, s)]
 
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
+    """The start page: two separate places, the quick check and the organisation."""
+    from . import issues
+
+    u = _user(request)
+    n = issues.open_issues(u.get("org_id", "default"), u)["open"] if auth.can(u, "source.view") else 0
+    go = f"{n:,} open {'issue' if n == 1 else 'issues'}. Continue" if n else "Continue"
+    return page(request, "start.html", org=storage.org_name(u.get("org_id", "default")) or "My organisation", go=go)
+
+
+@app.get("/home", response_class=HTMLResponse)
+def organisation(request: Request):
     if _lead.guided():
         from .routes_lead import home
 
         return home(request, _user(request))
     return _home(request)
+
+
+@app.get("/systems/new", response_class=HTMLResponse)
+def connect_system(request: Request, quick: str = ""):
+    """Connect a system. "Add to my organisation" in a quick check leads here with the address filled in, and only the
+    person who ran that check gets it."""
+    row, form = (storage.get_scan(quick) if quick else None), None
+    if row and row.get("scan_type") == "public" and auth.can_view_scan(_user(request), row) and not row.get("db_label"):
+        site, repo = row.get("site_url") or "", row.get("repo_url") or ""
+        form = {"mode": "repo" if repo else "website", "site_url": site, "repo_url": repo, "scan_type": "org"}
+    return _home(request, form)
 
 
 HISTORY_PAGE = 50
@@ -781,7 +814,7 @@ def _history(request: Request, view, source, kind, status, since, until) -> dict
     from . import dashboard, findings, record
 
     u = _user(request)
-    rows = [s for s in storage.list_scans(1_000_000) if auth.can_view_scan(u, s)]
+    rows = _my_scans(u, 1_000_000)
     sources = {s["id"]: s for s in _visible_sources(u)}
     view = "gaps" if view == "gaps" else "scans"
     source = source if source in sources or source == "none" else ""
@@ -1034,123 +1067,6 @@ def _dashboard(scans, user=None, sources=(), runnable=()):
     return dashboard.build(
         scans, _points, load, progress=progress_pct, sources=sources, runnable=[x["id"] for x in runnable]
     )
-
-
-CODE_HOSTS = (
-    "github.com",
-    "www.github.com",
-    "gitlab.com",
-    "bitbucket.org",
-    "raw.githubusercontent.com",
-    "gist.github.com",
-)
-
-
-def _host(url: str) -> str:
-    from urllib.parse import urlparse
-
-    u = urlparse(url if "://" in url else "https://" + url)
-    return (u.hostname or "").lower()
-
-
-def _repo_key(url: str) -> str:
-    """A repository address without scheme, www., case, trailing slash or .git: the same repository either way."""
-    u = (url or "").strip().lower()
-    for p in ("https://", "http://", "git+https://"):
-        u = u.removeprefix(p)
-    return u.removeprefix("www.").rstrip("/").removesuffix(".git").rstrip("/")
-
-
-def match_source(mode: str, repo_url: str, site_url: str, org="default") -> dict | None:
-    """The enabled saved source a New scan address belongs to: the same repository URL, or the same website host.
-    Several websites on one host (the demo's before and after) match by the longest path prefix; a tie matches none."""
-    from urllib.parse import urlparse
-
-    if mode == "repo" and repo_url:
-        key = _repo_key(repo_url)
-        hits = [
-            s
-            for s in storage.list_sources(org)
-            if s["kind"] == "repo"
-            and s["enabled"]
-            and _repo_key(s["target"]) == key
-            and not s["settings"].get("branch")  # an address says nothing about a branch
-        ]
-        return hits[0] if len(hits) == 1 else None
-    if mode == "website" and site_url:
-        host = _host(site_url).removeprefix("www.")
-        hits = [
-            s
-            for s in storage.list_sources(org)
-            if s["kind"] == "website" and s["enabled"] and _host(s["target"]).removeprefix("www.") == host
-        ]
-        if len(hits) > 1:
-            path = urlparse(site_url).path or "/"
-            pre = [
-                (len(urlparse(s["target"]).path or "/"), s)
-                for s in hits
-                if path.startswith(urlparse(s["target"]).path or "/")
-            ]
-            best = max((n for n, _ in pre), default=None)
-            hits = [s for n, s in pre if n == best]
-        return hits[0] if len(hits) == 1 else None
-    return None
-
-
-def website_url_error(url: str) -> str | None:
-    """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
-    if _host(url) in CODE_HOSTS:
-        return "This looks like a code repository link. Choose 'Code repository' and paste it in the repository box, or enter the website address here."
-    from .scanners.website import prepare_url
-
-    try:
-        prepare_url(url)
-    except ValueError as e:
-        return str(e)
-    return None
-
-
-def website_settings(form) -> tuple[dict, dict]:
-    """Approved website settings from a form: page limit (capped), consent journeys, optional notice URL."""
-    from .scanners.website import limits, prepare_url
-
-    lim, errors, out = limits(), {}, {}
-    if form.get("scan_mode"):
-        out["scan_mode"] = form["scan_mode"]  # page and time limits come from the mode (modes.py)
-    raw = (form.get("page_limit") or "").strip()  # an explicit page limit overrides the preset
-    if raw:
-        if not raw.isdigit() or not 1 <= int(raw) <= lim["page_cap"]:
-            errors["page_limit"] = f"Choose between 1 and {lim['page_cap']} pages"
-        else:
-            out["page_limit"] = int(raw)
-    out["accept_journey"] = form.get("accept_journey") in ("on", "1", "true")
-    if "preferences_journey" in form:
-        out["preferences_journey"] = form.get("preferences_journey") in ("on", "1", "true")
-    else:
-        out["preferences_journey"] = form.get("skip_preferences") not in ("on", "1", "true")
-    nu = (form.get("notice_url") or "").strip()
-    if nu:
-        try:
-            out["notice_url"] = prepare_url(nu)
-        except ValueError as e:
-            errors["notice_url"] = str(e)
-    ex = [x.strip() for x in (form.get("exclude_paths") or "").split(",") if x.strip()]
-    if any(not x.startswith("/") or safe_path(x) != x for x in ex):
-        errors["exclude_paths"] = "Paths start with /, separated by commas"
-    elif ex:
-        out["exclude_paths"] = ex[:20]
-    return out, errors
-
-
-def repo_url_error(url: str) -> str | None:
-    """Only links to a repository at github.com or gitlab.com are accepted here (US-1.3)."""
-    service, server = repositories.by_address(url)
-    if not service or not service.path.fullmatch(connections.repository_of(url, server)):
-        return (
-            "This is not a link to a GitHub repository or a GitLab project. Use the form https://github.com/owner/repo, "
-            "or choose 'Website' to scan a website."
-        )
-    return None
 
 
 @app.get("/legal/{name}.pdf")
@@ -1768,18 +1684,13 @@ def _assess(report):
 
 @app.get("/scan/{scan_id}", response_class=HTMLResponse)
 def view(request: Request, scan_id: str):
+    from .web import deps
+
     row = _scan(request, scan_id)
+    if row.get("scan_type") == "public":  # a quick check has its own pages
+        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
     if row["status"] != "done":
-        return page(
-            request,
-            "progress.html",
-            job=row,
-            scan_id=scan_id,
-            percent=progress_pct(row),
-            steps=_steps(row),
-            targets=_targets(row),
-            gaps={k: {"gap": v["gap"], "maybe": (v.get("maybe") or {}).get("gap")} for k, v in plain_words().items()},
-        )
+        return deps.progress(request, row)
     u = _user(request)
     r = _reviewed(row)
     return HTMLResponse(
@@ -1803,7 +1714,7 @@ def _since(row: dict, u: dict) -> dict:
     from . import record
 
     key = record.target(row)
-    same = [s for s in storage.list_scans(1_000_000) if record.target(s) == key and auth.can_view_scan(u, s)]
+    same = [s for s in _my_scans(u, 1_000_000) if record.target(s) == key]
     return record.seen_since(record.entries(same), row["id"]) if len(same) > 1 else {}
 
 
@@ -1811,6 +1722,8 @@ def _since(row: dict, u: dict) -> dict:
 def finding(request: Request, scan_id: str, rule_id: str):
     """One finding on its own page: what was seen, what the law asks, how to fix it and how to check it by hand."""
     row = _done(scan_id, request)
+    if row.get("scan_type") == "public":
+        return RedirectResponse(f"/quick/{scan_id}", status_code=303)
     u = _user(request)
     html = render_finding(
         _reviewed(row),
@@ -2139,9 +2052,16 @@ def _download(data, media, name):
     return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+def _may_take(request: Request, scan_id: str, permission: str) -> None:
+    """A download needs its permission, except the result of one's own quick check: nobody else has it."""
+    row = storage.get_scan(scan_id)
+    if not (row and row.get("scan_type") == "public" and auth.can_view_scan(_user(request), row)):
+        _need(request, permission)
+
+
 @app.get("/scan/{scan_id}/report.json")
 def report_json(request: Request, scan_id: str):
-    _need(request, "report.technical")
+    _may_take(request, scan_id, "report.technical")
     r = _reviewed(_done(scan_id, request))
     r["assessment"] = _assess(r)
     return _download(
@@ -2151,7 +2071,7 @@ def report_json(request: Request, scan_id: str):
 
 @app.get("/scan/{scan_id}/report.sarif")
 def report_sarif(request: Request, scan_id: str):
-    _need(request, "report.technical")
+    _may_take(request, scan_id, "report.technical")
     return _download(
         json.dumps(to_sarif(_reviewed(_done(scan_id, request))), indent=2),
         "application/sarif+json",
@@ -2161,7 +2081,7 @@ def report_sarif(request: Request, scan_id: str):
 
 @app.get("/scan/{scan_id}/report.pdf")
 def report_pdf(request: Request, scan_id: str):
-    _need(request, "report.pdf")
+    _may_take(request, scan_id, "report.pdf")
     row = _done(scan_id, request)
     r = _reviewed(row)
     pdf = render_pdf(r)
@@ -2397,7 +2317,7 @@ def schedule_scan(request: Request, scan_id: str):
 def schedule_delete(request: Request, sid: str):
     user = _need(request, "scan.schedule")
     storage.delete_schedule(sid, user["name"])
-    return RedirectResponse("/#attention", status_code=303)
+    return RedirectResponse("/home", status_code=303)
 
 
 def alerts(user: dict | None = None) -> list[dict]:
@@ -3372,7 +3292,7 @@ async def sources_run(request: Request):
         ids = launch(user, srcs, mode=mode)
     except RunRefused as e:
         _refused(e)
-    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/", status_code=303)
+    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/history", status_code=303)
 
 
 def _source_mode(form) -> str:
@@ -3435,14 +3355,8 @@ def rerun(request: Request, scan_id: str, kind: str):
             "This external database check used a typed password, which is never kept. Scan it again from New scan "
             "with 'Owned by our organisation' ticked to save it as an organisation source.",
         )
-    if '"connection"' in (row.get("config_version") or ""):
-        from . import routes_connections
-
-        _need(request, "source.manage")
-        if _rate_limited(request.client.host if request.client else "?"):
-            raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
-        new = routes_connections.again(sys.modules[__name__], user, row, kind)
-        return RedirectResponse(f"/scan/{new}", status_code=303)
+    if '"connection"' in (row.get("config_version") or ""):  # from an older version: private code, checked once
+        raise HTTPException(409, "Private code belongs to your organisation. Connect it there as a system.")
     dup = storage.running_scan("", row["label"])
     active = storage.get_scan(dup) if dup else None
     if (
@@ -4499,7 +4413,7 @@ def _demo_here(request: Request, user, part: str) -> dict:
     here = demo_data.plan(org, part) if part else None
     every, here = (p if p and p["any"] else None for p in (every, here))
     if every or here:
-        out["DR"] = {"part": part, "all": every, "here": here, "back": f"/{part}"}
+        out["DR"] = {"part": part, "all": every, "here": here, "back": f"/{part}" if part else "/systems/new"}
     return out
 
 
@@ -4548,7 +4462,7 @@ def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(
         except RunRefused as e:
             _refused(e)
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
-    target = back if back in ("/register", "/policy", "/") else "/register"
+    target = back if back in ("/register", "/policy", "/systems/new") else "/register"
     return RedirectResponse(f"{target}?scenario={scenario}&rows={res['rows']}#demo", status_code=303)
 
 
@@ -4663,6 +4577,10 @@ app.include_router(_journey_router)
 from .routes_profile import router as _profile_router  # noqa: E402  (step 1: the organisation profile)
 
 app.include_router(_profile_router)
+
+from .quick.routes import router as _quick_router  # noqa: E402  (the quick check, a place of its own)
+
+app.include_router(_quick_router)
 
 from .routes_lead import router as _lead_router  # noqa: E402  (the guided view: Scan, Fix, Prove)
 

@@ -126,7 +126,7 @@ def test_the_legal_basis_in_the_dialog(site, phone):
 WIDE = "* { font-family: 'DejaVu Sans' !important; letter-spacing: .09em !important }"
 
 
-@pytest.mark.parametrize("path, tab", [("/", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/sources", ""), ("/history", "")])  # fmt: skip
+@pytest.mark.parametrize("path, tab", [("/systems/new", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/sources", ""), ("/history", "")])  # fmt: skip
 def test_no_page_scrolls_sideways_on_a_phone_with_wide_letters(site, phone, path, tab):
     url, _storage = site
     page = phone()

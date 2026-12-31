@@ -220,7 +220,7 @@ def test_home_lists_sources_by_name(env):
         "n1", "https://github.com/acme/portal", "", "Learner portal API", source_id=sid, scan_type="org"
     )
     storage.update_scan("n1", status="done", report=r, score=r.get("score"))
-    html = as_user(env, admin["id"]).get("/").text
+    html = as_user(env, admin["id"]).get("/systems/new").text
     assert "<b>Learner portal API</b>" in html and "acme/portal</span>" in html
 
 

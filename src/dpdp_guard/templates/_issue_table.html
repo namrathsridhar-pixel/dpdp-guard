@@ -1,0 +1,3 @@
+{# The issues of one result. rows: result.rows(); href: where the page of an issue is. #}
+<div class="table-wrap"><table class="table iss"><thead><tr><th>Result</th><th>Issue</th><th>Location</th><th>Law</th></tr></thead><tbody>
+{% for i in rows %}<tr><td><span class="rt {{ i.result }}">{{ 'To fix' if i.result == 'fix' else 'Needs review' }}</span></td><td><a href="{{ href }}/{{ i.no }}">{{ i.title }}</a></td><td class="at{{ ' f' if not i.whole }}">{{ i.where }}</td><td>{{ i.law }}</td></tr>{% endfor %}</tbody></table></div>

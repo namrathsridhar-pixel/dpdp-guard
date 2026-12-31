@@ -118,7 +118,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <dt>{{ 'Vendors' if q.id == 'processors' else 'Consent purposes' }}</dt><dd>{% set items = P.get(q.id) or [] %}{{ items|length }} declared</dd>
 {% elif applies(q, d, P) and not (q.default and not d.get(q.id)) %}<dt>{{ q.short or q.text }}</dt><dd>{{ answer(q, d) }}{{ noted(d, q.id) if not q.own_in }}</dd>{% endif %}{% endfor %}{% if data is mapping and data.stricter == 'Yes' %}<dt>Every other type</dt><dd>Default</dd>{% endif %}</dl>
 {% if st.checks or advice.get(st.key) %}<div style="padding:0 14px 10px">{{ lawbox(st.checks) }}{{ advised(st.key) }}</div>{% endif %}</div>{% endfor %}
-<div class="pq-foot"><a class="btn" href="/policy?step={{ steps[-1].key }}">Back</a><a class="btn btn-primary" href="/">Go to Scans</a></div>
+<div class="pq-foot"><a class="btn" href="/policy?step={{ steps[-1].key }}">Back</a><a class="btn btn-primary" href="/home">Go to Scans</a></div>
 </section>
 {% else %}{% set S = steps[n - 1] %}{% set data = P.get(S.key) or {} %}{% set data = data if data is mapping else {} %}{% set vt = P.get('vendor_terms') or {} %}
 <section class="card pq-step" id="{{ S.key }}"><div class="xs lbl">Step {{ n }} of {{ steps|length }}</div>

@@ -54,16 +54,16 @@ def test_local_login_role_picker(tmp_path, monkeypatch):
     importlib.reload(storage)
     importlib.reload(app_mod)
     c = TestClient(app_mod.app)
-    r = c.get("/", headers={"accept": "text/html"}, follow_redirects=False)
+    r = c.get("/systems/new", headers={"accept": "text/html"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert "Choose a role" in c.get("/login").text
     c.post("/login/local", data={"role": "viewer"})
-    home = c.get("/").text
+    home = c.get("/systems/new").text
     assert 'id="scanform"' not in home and "Viewer" in home
     assert c.post("/scan", data={"mode": "website", "site_url": "example.in"}).status_code == 403
     c.get("/logout")
     c.post("/login/local", data={"role": "admin"})
-    assert 'id="scanform"' in c.get("/").text
+    assert 'id="scanform"' in c.get("/systems/new").text
     assert c.post("/login/local", data={"role": "superuser"}, follow_redirects=False).headers["location"] == "/login"
 
 

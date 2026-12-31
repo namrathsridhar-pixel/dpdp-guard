@@ -181,7 +181,7 @@ def test_whats_new_does_not_say_no_longer_seen(lost):
 def test_the_guided_view_does_not_say_that_nothing_is_open(lost, monkeypatch):
     monkeypatch.setenv("DPDP_VIEW", "choice")  # the view is off by default
     lost.officer.cookies.set("dpdp_view", "guided")
-    page = words(lost.officer.get("/").text)
+    page = words(lost.officer.get("/home").text)
     assert "1 table of the last scan of Shop was not there: dealers" in page
 
 

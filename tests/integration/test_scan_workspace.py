@@ -8,11 +8,11 @@ def test_workspace_controls_follow_role(env):
     admin = member(storage, "asha", [])
     site = storage.save_source(None, "website", "Store", "https://shop.example.in", {}, "asha")
     client = as_user(env, admin["id"])
-    assert 'id="scanform"' in client.get("/").text
+    assert 'id="scanform"' in client.get("/systems/new").text
     assert 'name="secret"' not in client.get(f"/sources/{site}").text
     for role in ("compliance_manager", "contributor", "viewer", "engineering_manager"):
         user = member(storage, role, [role])
-        html = as_user(env, user["id"]).get("/").text
+        html = as_user(env, user["id"]).get("/systems/new").text
         assert ('id="scanform"' in html) == (role != "viewer")  # anyone who scans can check a website
         assert ('name="scan_type" value="org"' in html) == (role == "engineering_manager")  # own targets: source.manage
         assert 'href="/admin/users"' not in html

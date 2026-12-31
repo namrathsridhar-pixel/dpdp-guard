@@ -23,10 +23,10 @@ def opened(client, **form):
 
 def test_the_menu_shows_it_to_the_people_who_work_with_it(people):
     login, _ = people
-    assert '<a href="/cases" data-nav="/cases">' in login("compliance_manager").get("/").text
-    assert '<a href="/cases" data-nav="/cases">' in login("admin").get("/").text
+    assert '<a href="/cases" data-nav="/cases">' in login("compliance_manager").get("/systems/new").text
+    assert '<a href="/cases" data-nav="/cases">' in login("admin").get("/systems/new").text
     for role in ("engineering_manager", "viewer"):
-        assert 'data-nav="/cases"' not in login(role).get("/").text
+        assert 'data-nav="/cases"' not in login(role).get("/systems/new").text
 
 
 def test_others_cannot_read_a_case(people):

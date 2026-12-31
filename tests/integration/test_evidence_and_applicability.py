@@ -216,7 +216,7 @@ def test_oidc_mode_requires_sign_in(tmp_path, monkeypatch):
 
     c = TestClient(app_mod.app)
     assert app_mod.AUTH_MODE == "oidc"
-    r = c.get("/", headers={"accept": "text/html"}, follow_redirects=False)
+    r = c.get("/systems/new", headers={"accept": "text/html"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert c.post("/scan", data={"mode": "website", "site_url": "example.in"}).status_code == 401
     assert c.get("/healthz").status_code == 200

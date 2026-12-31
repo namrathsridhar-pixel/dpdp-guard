@@ -62,25 +62,25 @@ def app(tmp_path, monkeypatch):
 
 def test_everybody_starts_with_the_classic_view_and_can_switch(app):
     c, *_ = app
-    classic = c.get("/").text
+    classic = c.get("/home").text
     assert "Is your website ready" in unescape(classic) and NAV not in classic
     c.get("/view/guided")
-    html = c.get("/").text
+    html = c.get("/home").text
     assert "What would you like to check first?" in html and NAV in html
     assert re.findall(r'<div class="gd-nav">.*?</div>', html, re.S)[0].count("<a ") == 3
     assert "Is your website ready" in unescape(c.get("/scan-new").text)
     c.get("/view/classic")
     strip = lambda t: re.sub(r'value="[0-9a-f]{32}"', "", t)  # noqa: E731  (a new number for each form)
-    assert strip(c.get("/").text) == strip(classic)
+    assert strip(c.get("/home").text) == strip(classic)
     assert c.get("/view/other").status_code == 404
 
 
 def test_the_owner_can_make_it_the_first_view(app, monkeypatch):
     c, *_ = app
     monkeypatch.setenv("DPDP_VIEW", "guided")
-    assert NAV in c.get("/").text
+    assert NAV in c.get("/home").text
     c.get("/view/classic")
-    assert NAV not in c.get("/").text
+    assert NAV not in c.get("/home").text
 
 
 def test_the_problems_are_those_of_the_result_pages(app):
@@ -126,7 +126,7 @@ def test_a_report_of_older_rules_asks_for_a_new_scan(app):
     c, _, scan, *_ = app
     scan("Old", rulepack_version="0.0.1")
     c.get("/view/guided")
-    assert "needs a new scan" in c.get("/").text and "not masked or encrypted" not in c.get("/fix").text
+    assert "needs a new scan" in c.get("/home").text and "not masked or encrypted" not in c.get("/fix").text
 
 
 def test_one_answer_changes_nothing_else(app):
@@ -182,7 +182,7 @@ def test_a_check_that_is_not_marked_as_yours_is_named(app):
         "UPDATE scans SET scan_type='external', source_id=NULL, db_label=? WHERE id=?", ("upload:///a list.csv", sid)
     )
     c.get("/view/guided")
-    for url in ("/", "/fix"):
+    for url in ("/home", "/fix"):
         html = c.get(url).text
         assert "Single checks" in html and f'href="/scan/{sid}"' in html
         assert "<b>a list.csv</b>" in html and "Nothing to fix" not in html
@@ -194,7 +194,7 @@ def test_from_fix_the_form_opens_with_the_box_ticked(app):
     assert 'href="/scan-new?own=1"' in c.get("/fix").text
     mine = c.get("/scan-new?own=1").text
     assert "checked" in box(mine) and 'id="more" open' in mine
-    assert "checked" not in box(c.get("/scan-new").text) and "checked" not in box(c.get("/").text)
+    assert "checked" not in box(c.get("/scan-new").text) and "checked" not in box(c.get("/home").text)
 
 
 def test_a_website_problem_says_what_the_scan_saw():
@@ -231,7 +231,7 @@ def test_it_is_off_until_the_owner_switches_it_on(app, monkeypatch):
     scan()
     c.get("/view/guided")  # an old choice, from the time when the view was on
     monkeypatch.delenv("DPDP_VIEW")
-    html = c.get("/").text
+    html = c.get("/home").text
     assert NAV not in html and 'class="gd-switch"' not in html and "Is your website ready" in unescape(html)
     for url in ("/fix", "/prove", "/ask", "/scan-new", "/view/guided"):
         assert c.get(url).status_code == 404

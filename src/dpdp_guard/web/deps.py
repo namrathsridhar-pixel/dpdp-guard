@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 
@@ -30,3 +30,59 @@ def page(request: Request, name: str, **ctx: Any) -> HTMLResponse:
 
 def org_of(user: dict) -> str:
     return user.get("org_id", "default")
+
+
+# ---------------------------------------------------------------- what runs in the background
+def pool():
+    from .. import app
+
+    return app.POOL
+
+
+def stops() -> dict:
+    """The events that end a running scan: {scan id: event}."""
+    from .. import app
+
+    return app.STOPS
+
+
+def log_activity(scan_id: str, kind: str, text: str) -> None:
+    from ..app import _log_activity
+
+    _log_activity(scan_id, kind, text)
+
+
+def not_too_often(request: Request) -> None:
+    from ..app import RATE, _rate_limited
+
+    if _rate_limited(request.client.host if request.client else "?"):
+        raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
+
+
+def progress(request: Request, row: dict) -> HTMLResponse:
+    """The page of a scan that still runs, or that could not finish."""
+    from ..app import _steps, _targets, plain_words, progress_pct
+
+    return page(
+        request,
+        "progress.html",
+        frame="_front.html" if row.get("scan_type") == "public" else "_base.html",
+        job=row,
+        scan_id=row["id"],
+        percent=progress_pct(row),
+        steps=_steps(row),
+        targets=_targets(row),
+        gaps={k: {"gap": v["gap"], "maybe": (v.get("maybe") or {}).get("gap")} for k, v in plain_words().items()},
+    )
+
+
+def saved_system(request: Request, row: dict) -> dict | None:
+    """The system of the organisation with the same address, if this person may see it. Only for a line and a link."""
+    from ..app import _visible_sources
+    from .targets import match_source
+
+    u, kind = user_of(request), "repo" if row.get("repo_url") else "website"
+    if row.get("db_label"):
+        return None
+    src = match_source(kind, row.get("repo_url") or "", row.get("site_url") or "", org_of(u))
+    return src if src and any(s["id"] == src["id"] for s in _visible_sources(u)) else None

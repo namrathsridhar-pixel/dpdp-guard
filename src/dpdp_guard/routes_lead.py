@@ -23,7 +23,7 @@ def choose_view(name: str):
     """Switch between the guided and the classic view, for this person only."""
     if name not in ("guided", "classic"):
         raise HTTPException(404)
-    r = RedirectResponse("/", status_code=303)
+    r = RedirectResponse("/home", status_code=303)
     r.set_cookie(lead.COOKIE, name, max_age=365 * 86400, httponly=True, samesite="lax")
     return r
 

@@ -42,7 +42,7 @@ def test_plans_and_form_show_time_never_page_file_or_value_counts(app):
             text = " ".join(modes.plan(key, kinds)["read"])
             assert not re.search(r"\b\d[\d,]*\s*(pages?|files?|values?)\b", text), (key, kinds, text)
             assert "Up to" not in text
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     for gone in (
         "Up to 50 pages",
         "Up to 250 pages",
@@ -61,11 +61,11 @@ def test_plans_and_form_show_time_never_page_file_or_value_counts(app):
 
 def test_what_to_scan_offers_website_code_database_and_saved_source(app):
     c, storage, _ = app
-    assert 'value="source"' not in c.get("/").text  # nothing saved yet: no Saved source choice
+    assert 'value="source"' not in c.get("/systems/new").text  # nothing saved yet: no Saved source choice
     sid = storage.save_source(None, "website", "Acme website", "https://acme.example/", {}, "Owner")
     off = storage.save_source(None, "website", "Old site", "https://old.example/", {}, "Owner")
     storage.set_source_enabled(off, False, "Owner")
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     for label in (">Website</label>", ">Code repository</label>", ">Database</label>", ">Saved source</label>"):
         assert label in html, label
     options = re.findall(r'<option value="([^"]+)" data-kind="([^"]+)" data-target="([^"]+)"', html)

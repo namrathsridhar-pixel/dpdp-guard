@@ -93,7 +93,7 @@ def fits(page):
 
 
 def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
-    page.goto(site)
+    page.goto(site + "/systems/new")
     page.locator("label:has(input[name=mode][value=files])").click()
     page.locator("label:has(input[name=files_from][value=folder])").click()
     assert str(folder) not in page.content()  # the page names the folder and never its path
@@ -128,21 +128,18 @@ def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
 
 
 def test_uploaded_files_from_the_form_to_the_result(site, page, folder):
-    page.goto(site)
-    page.locator("label:has(input[name=mode][value=files])").click()
-    send = page.locator(".ns-run button[type=submit]")
-    send.click()
-    expect(page.locator("#files_err")).to_contain_text("Choose at least one file")  # said here, before anything is sent
+    page.goto(site + "/quick?kind=file")
     page.locator("#files").set_input_files([str(folder / n) for n in ("staff.xlsx", "locked.xlsx", "letter.pdf")])
-    expect(page.locator("#files_err")).to_be_empty()
-    send.click()
-    result_of(page)
+    page.wait_for_url(re.compile(r"/quick/\w+"), timeout=WAIT)  # choosing the files starts the check
+    expect(page.locator("#files-read")).to_be_visible(timeout=WAIT)
     read = page.locator("#fl-read").inner_text()
     assert "staff.xlsx" in read and "2 sheets" in read and WORDS["hidden"] in read
-    assert "locked.xlsx" in page.locator("#fl-closed").inner_text()
-    page.locator("#pl-first a", has_text="Old staff").first.click()
+    assert "locked.xlsx" in page.locator("#fl-closed").inner_text() and fits(page)
+    page.locator(".iss a", has_text="Aadhaar").first.click()
     expect(page.locator("article")).to_contain_text(WORDS["upload_again"])
     assert page.get_by_role("button", name=WORDS["check_button"]).count() == 0
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert fits(page)
     page.goto(site + "/sources")
     assert "staff.xlsx" not in page.content()  # an upload is checked once and never saved as a source
 
@@ -151,9 +148,7 @@ def test_an_upload_that_is_too_large_is_stopped_in_the_browser(site, page, tmp_p
     monkeypatch.setenv("DPDP_MAX_UPLOAD_MB", "1")
     big = tmp_path / "big.csv"
     big.write_bytes(b"name,city\n" * 110_000)
-    page.goto(site)
-    page.locator("label:has(input[name=mode][value=files])").click()
+    page.goto(site + "/quick?kind=file")
     page.locator("#files").set_input_files(str(big))
-    page.locator(".ns-run button[type=submit]").click()
-    expect(page.locator("#files_err")).to_contain_text("up to 1 MB together")
-    assert page.url.rstrip("/") == site
+    expect(page.locator("#chosen")).to_contain_text("up to 1 MB together")
+    assert page.url == site + "/quick?kind=file"

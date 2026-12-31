@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% from "_cite.html" import where with context %}
 {% block title %}{{ i.gap }} · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><a href="/scan/{{ scan_id }}">{{ name }}</a><span>›</span><span>Finding {{ i.n }}</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><a href="/scan/{{ scan_id }}">{{ name }}</a><span>›</span><span>Finding {{ i.n }}</span></div>{% endblock %}
 {% block nav %}{% endblock %}
 {% block head %}{% include "_plain_css.html" %}<style>
 .fd{margin:0 auto;max-width:960px;padding:8px 0 24px}.fd h1{font-size:clamp(28px,4.6vw,42px);line-height:1.12;letter-spacing:-.025em;text-wrap:balance;margin:12px 0 12px;max-width:19em;font-weight:750}

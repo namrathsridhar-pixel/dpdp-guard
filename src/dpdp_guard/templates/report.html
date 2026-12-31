@@ -6,7 +6,7 @@
 {% set oc = r.obligation_counts %}{% set evaluated = oc.get('PASS',0) + oc.get('FAIL',0) %}
 {% set col = 'var(--na)' if sc is none else ('var(--pass)' if sc >= 80 else ('var(--warn)' if sc >= 60 else ('#c2410c' if sc >= 40 else 'var(--fail)'))) %}
 {% set live = scan_id and not printable %}
-{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>{{ r.meta.get('source_name') or r.meta.get('matched_source') or (_t|shown_target if _t.startswith('demo:') or is_files(_t) else (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t)) }}</span></div>{% endblock %}
+{% block crumbs %}{% set _t = r.meta.repo_url or r.meta.site_url or r.meta.db_label or 'Report' %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><span>{{ r.meta.get('source_name') or r.meta.get('matched_source') or (_t|shown_target if _t.startswith('demo:') or is_files(_t) else (_t.rstrip('/').split('/')[-1] if r.meta.repo_url and '://' not in r.meta.repo_url else _t)) }}</span></div>{% endblock %}
 {% block head %}<style>
 .full-note{margin:0 0 14px;font-size:14.5px;color:var(--ink-2);max-width:900px}
 .rep-h{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
@@ -36,7 +36,7 @@ a.rowlink{color:var(--ink);font-weight:500}
 {% block nav %}{% if live and (can('report.pdf') or can('report.technical') or can('pack.export')) %}<details class="menu"><summary class="btn btn-sm btn-primary" aria-haspopup="menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>Export</summary>
 <div class="menu-list" role="menu">{% if can('report.pdf') %}<a role="menuitem" href="/scan/{{ scan_id }}/report.pdf">PDF report<small>Board summary first, then the detail</small></a><a role="menuitem" href="/scan/{{ scan_id }}/findings.csv">Findings (CSV)<small>Every check, result, law and fix</small></a>{% endif %}{% if can('report.technical') %}<a role="menuitem" href="/scan/{{ scan_id }}/report.json">JSON<small>Machine-readable</small></a><a role="menuitem" href="/scan/{{ scan_id }}/report.sarif">SARIF<small>For GitHub code scanning</small></a>{% endif %}{% if can('pack.export') %}<a role="menuitem" href="/scan/{{ scan_id }}/pack.zip">Signed evidence pack<small>Report, evidence and audit log, verifiable offline</small></a>{% endif %}</div></details>{% endif %}
 {% if live and can('scan.run') and not is_upload(r.meta.get('db_label')) %}<form method="post" action="/scan/{{ scan_id }}/rescan" style="display:inline"><button class="btn btn-sm">Rescan</button></form>{% endif %}
-{% if live and can('scan.run') %}<a class="btn btn-sm new-scan-link" href="/">New scan</a>{% endif %}{% endblock %}
+{% if live and can('scan.run') %}<a class="btn btn-sm new-scan-link" href="/systems/new">New scan</a>{% endif %}{% endblock %}
 
 {% block content %}{% set _rep = true %}
 {% set dbi = r.inventory.get('database') %}{% set nsrc = [web, repo, dbi]|select|list|length %}

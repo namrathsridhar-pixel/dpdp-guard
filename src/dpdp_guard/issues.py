@@ -16,14 +16,13 @@ import hashlib
 import re
 from typing import Any
 
-from . import auth, places, points, record, storage
+from . import auth, places, record, result, storage
 
 VERSION = 1
 MOST = 5_000  # locations of one scan that are kept; the numbers still count all of them
 OPEN = ("open", "unchecked")  # the life of an issue while it may still be there
 ENDED = ("fixed", "changed", "gone", "found")
 SEVERITIES = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
-WHOLE = {"website": "The whole site", "repo": "The whole code", "database": "The whole database", "files": "All files"}
 RECORDS = "Your records"
 ALONE = "Not checked by a second person"
 STATES = {
@@ -46,83 +45,16 @@ class Refused(Exception):
 
 # ---------------------------------------------------------------- the locations of one scan
 def locations(report: dict) -> dict:
-    """Every open result of a scan at its location, and what a later scan needs to compare with it. Names, counts and masked
-    hints only. Each open check has at least one location: the whole system when it names none."""
+    """What the app keeps of a scan for the list of issues: every open result at its location (result.found), and what a
+    later scan needs to compare with it."""
     from . import register
 
-    out, had = [], set()
-    results = {i["rule_id"]: i for i in points._technical(report)}
-    for built in places.builds(report):
-        for p in built["places"]:
-            # a control that the code seems to have is no issue: a person confirms it among the checks
-            rules = [r for r in p["rules"] if not (results.get(r) or {}).get("found")]
-            if not rules:
-                continue
-            had |= set(rules)
-            out.append(
-                {
-                    **{"kind": built["kind"], "k": p["key"], "g": p["group"], "n": p["name"], "s": p["status"]},
-                    **{
-                        "r": rules,
-                        "l": p["lead"] if p["lead"] in rules else rules[0],
-                        "v": p["severity"],
-                        "t": p["title"],
-                        "a": p["also"],
-                    },
-                    **{"where": _said(p, built["kind"]), "types": p["types"], "m": _marks(p, rules)},
-                }
-            )
-    for i in results.values():
-        rid, state = i["rule_id"], record.STATE.get(i["outcome"], "untested")
-        if state not in record.OPEN or i.get("found") or i["state"] == "excluded" or rid in had:
-            continue
-        pages = [places_site_path(x) for x in record._places(report, rid)] if i["section"] == "website" else []
-        where = pages[0] + (f" and {len(pages) - 1} more pages" if len(pages) > 1 else "") if pages else ""
-        out.append(
-            {
-                **{"kind": i["section"], "k": rid, "g": "", "n": "", "s": state, "r": [rid], "l": rid},
-                **{"v": i["severity"], "t": record.gap_words(rid, state), "a": [], "types": [], "m": [], "all": True},
-                "where": where or WHOLE.get(_kind(report, i["section"]), "The whole system"),
-            }
-        )
+    out = result.found(report)
     types, services = register.observed(report)
     body = {"v": VERSION, "at": out[:MOST], "n": len(out), "types": types, "services": services}
     if looked := ((report.get("inventory") or {}).get("repo") or {}).get("looked"):
         body["files"] = looked
     return body
-
-
-def _kind(report: dict, section: str) -> str:
-    from . import places_files
-
-    return "files" if section == "database" and places_files.is_about(report) else section
-
-
-def places_site_path(url: str) -> str:
-    from .places_site import _path
-
-    return _path(url) if "://" in url else url
-
-
-def _said(p: dict, kind: str) -> str:
-    """Where a place is, as a person says it."""
-    if kind == "code":
-        return f"{p['group']}, line {p['name']}" if p["name"] else p["group"]
-    return places._in_words(p) or p["key"].removeprefix("public.")
-
-
-def _marks(p: dict, rules: list[str]) -> list[list[str]]:
-    """What a line of code is known by after it moved: [check, the function it is in, or the fields it names]. Names from
-    the code only, and each check once."""
-    out = []
-    for f in p["findings"]:
-        e = f.get("evidence") or {}
-        if not e.get("file") or f["rule_id"] not in rules:
-            continue
-        inside = next((x["text"] for x in reversed(e.get("path") or []) if x.get("kind") == "function"), "")
-        names = ", ".join(sorted(str(n) for n in e.get("names") or [])[:5])
-        out.append([f["rule_id"], (inside or names)[:120]])
-    return [list(m) for m in dict.fromkeys(map(tuple, out))]
 
 
 def of_scan(row: dict) -> dict | None:

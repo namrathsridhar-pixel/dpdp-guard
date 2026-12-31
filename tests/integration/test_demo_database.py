@@ -201,7 +201,7 @@ def plain(tmp_path, monkeypatch):
 @pytest.mark.parametrize("scenario", ["negative", "positive"])
 def test_both_databases_are_there_without_demo_mode_and_can_be_scanned(plain, scenario):
     c, storage, _ = plain
-    page = c.get("/").text
+    page = c.get("/systems/new").text
     assert "Load demo database: with problems" in page and "Load demo database: without problems" in page
     ready = load(c, scenario)
     sid = c.post("/scan", data={"mode": "database", "demo_source": ready["source_id"]}).url.path.rsplit("/", 1)[-1]
@@ -232,5 +232,5 @@ def test_without_demo_mode_no_other_file_can_be_opened(plain):
 def test_they_can_be_switched_off(plain, monkeypatch):
     c, *_ = plain
     monkeypatch.setenv("DPDP_DEMO_DATABASES", "0")
-    assert "Load demo database" not in c.get("/").text and c.get("/demo/database").status_code == 404
+    assert "Load demo database" not in c.get("/systems/new").text and c.get("/demo/database").status_code == 404
     assert c.post("/demo/database", data={"scenario": "negative"}).status_code == 404

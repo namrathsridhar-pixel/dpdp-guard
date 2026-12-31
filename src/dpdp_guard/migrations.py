@@ -36,6 +36,13 @@ ISSUES = (
 )
 
 
+def _quick_checks(c: sqlite3.Connection) -> None:
+    """A quick check is kept for 30 days. Those that are there already get 30 days from the day of this update."""
+    if "keep_until" not in {r[1] for r in c.execute("PRAGMA table_info(scans)")}:
+        c.execute("ALTER TABLE scans ADD COLUMN keep_until REAL")
+    c.execute("UPDATE scans SET keep_until=? WHERE scan_type='public'", (time.time() + 30 * 86400,))
+
+
 def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
     def step(c: sqlite3.Connection) -> None:
         for sql in statements:
@@ -47,6 +54,7 @@ def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
 # (what changes, in words, how). Step 1 is storage.tables: everything that versions without a number had.
 STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("One list of issues", _all_of(*ISSUES)),
+    ("Quick checks are deleted after 30 days", _quick_checks),
 ]
 
 

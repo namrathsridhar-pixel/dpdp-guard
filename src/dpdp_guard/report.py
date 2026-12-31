@@ -685,6 +685,9 @@ def _marked(text: str, names) -> Markup:
     return Markup(out)
 
 
+env.globals["marked"] = _marked
+
+
 def places_of(report, scan_id, since=None, plan=None) -> dict | None:
     """The places of a result as the screens show them, for the lists people download."""
     from . import assurance, findings, points

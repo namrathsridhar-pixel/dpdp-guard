@@ -44,7 +44,7 @@ def menu(html: str) -> list[str]:
 
 def test_menu_has_the_v3_items_in_order(owner):
     c, _ = owner
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     assert menu(html) == [
         "Scans",
         "History",
@@ -68,7 +68,7 @@ def test_hidden_pages_answer_404_until_switched_on(owner, key, monkeypatch):
     monkeypatch.setitem(app_mod.SHOW, key, True)
     method, path = HIDDEN[key][0]
     assert getattr(c, method)(path).status_code == 200, path
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     assert f'href="{path}"' in html  # back in the menu
 
 

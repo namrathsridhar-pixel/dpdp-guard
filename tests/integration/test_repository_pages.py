@@ -78,7 +78,7 @@ def finished(web, answer):
 
 # ---------------------------------------------------------------- the page
 def test_the_page_offers_two_services_and_a_link(web, host):
-    html = web.get("/").text
+    html = web.get("/systems/new").text
     box = re.sub(r"<[^>]+>", " ", html[html.index("data-accounts") : html.index("data-scan")])
     assert re.findall(r'data-service="([^"]+)"', html[: html.index("<script")]) == ["github", "gitlab"]
     for text in (
@@ -107,7 +107,7 @@ def test_sign_in_is_offered_only_where_it_works(web, host, monkeypatch):
 
 
 def test_no_field_of_the_account_goes_along_with_the_form(web, host):
-    html = web.get("/").text
+    html = web.get("/systems/new").text
     box = html[html.index("data-accounts") : html.index("data-scan disabled")]
     assert not [n for n in re.findall(r'\bname="([^"]*)"', box) if n]
 
@@ -117,7 +117,7 @@ def test_no_field_of_the_account_goes_along_with_the_form(web, host):
 def test_from_the_token_to_the_result(web, host, kind):
     got = token(web, host, kind).json()
     assert got["state"] == "ok" and got["account"] == "example-company" and "secret" not in got
-    html = web.get("/").text
+    html = web.get("/systems/new").text
     assert "example-company" in html and "Choose repositories" in html
     rows = web.get(f"/connections/{got['id']}/repositories").json()["repositories"]
     assert [(r["name"], r["private"]) for r in rows] == [(NAME, True), ("example-company/site", False)]
@@ -132,8 +132,11 @@ def test_from_the_token_to_the_result(web, host, kind):
     page = web.get(f"/scan/{row['id']}").text
     middle = "/blob/" if kind == "github" else "/-/blob/"
     assert "release" in page and f"https://{host.name}/{NAME}{middle}{meta['repo_commit']}/app/users.py#L" in page
-    assert f"{host.name}/{NAME}" in web.get("/history").text  # a company's own server is named
-    assert not web.storage.list_sources()
+    source = web.storage.list_sources()[0]["id"]
+    assert f"{host.name}/{NAME}" in web.get(f"/sources/{source}").text  # a company's own server is named
+    assert [s["name"] for s in web.storage.list_sources()] == [
+        f"{NAME} (release)"
+    ]  # private code is never a quick check
 
 
 def test_several_repositories_become_sources_that_can_be_scanned_again(web, host):
@@ -157,7 +160,7 @@ def test_several_repositories_become_sources_that_can_be_scanned_again(web, host
 def test_a_check_that_was_switched_off_is_not_run(web, host):
     from dpdp_guard import scope
 
-    part = web.get("/").text.split('class="asks" data-scope="repo"')[1].split('class="asks"')[0]
+    part = web.get("/systems/new").text.split('class="asks" data-scope="repo"')[1].split('class="asks"')[0]
     keys = [re.search(r'value="([^"]+)"', x)[1] for x in re.findall(r'<input[^>]*name="check"[^>]*>', part)]
     assert keys
     cid = token(web, host).json()["id"]
@@ -203,7 +206,7 @@ def test_not_started_when_the_branch_the_repository_or_the_access_is_gone(web, h
     host.repos[NAME] = held | {"branches": ["main", "release"]}
     was, host.secret = host.secret, "made-up-other"
     assert run()["error"] == "Not started: The access has ended. Connect again."
-    assert "Connect again" in web.get(f"/sources/{s['id']}").text and "Connect again" in web.get("/").text
+    assert "Connect again" in web.get(f"/sources/{s['id']}").text and "Connect again" in web.get("/systems/new").text
     host.secret = was
     token(web, host)
     assert run()["status"] == "done"
@@ -281,13 +284,8 @@ def test_a_branch_named_after_a_person_is_not_saved(web, host):
     cid = token(web, host).json()["id"]
     r = start(web, cid, ("example-company/other", odd), scan_type="org")
     assert r.status_code == 400 and "We do not save such a name" in r.text and odd not in r.text
-    row = finished(web, start(web, cid, ("example-company/other", odd)))
-    assert row["status"] == "done"
-    page = web.get(f"/scan/{row['id']}").text
-    assert "its name is hidden because it looks like personal data" in page and odd not in page
+    assert start(web, cid, ("example-company/other", odd)).status_code == 400 and not web.storage.list_scans()
     assert odd.encode() not in b"".join(p.read_bytes() for p in web.file.parent.glob("app.db*"))
-    r = web.post(f"/scan/{row['id']}/rescan", follow_redirects=False)
-    assert r.status_code == 409 and "was not kept" in r.text
 
 
 # ---------------------------------------------------------------- roles and other organisations
@@ -304,13 +302,13 @@ def test_who_may_do_what(env, host):
         assert who.post("/connections/sign-in/check", data={"key": "x"}).status_code == 403
         assert who.post(f"/connections/{cid}/disconnect").status_code == 403
     assert engineer.get(f"/connections/{cid}/repositories").status_code == 200
-    page = engineer.get("/").text
+    page = engineer.get("/systems/new").text
     assert "Choose repositories" in page and "data-connect-token" not in page.split("<script")[0]
     for who in others:
         assert who.get(f"/connections/{cid}/repositories").status_code == 403
         assert who.get(f"/connections/{cid}/branches").status_code == 403
         assert start(who, cid, NAME).status_code == 403
-        assert "data-accounts" not in who.get("/").text.split("<script")[0]
+        assert "data-accounts" not in who.get("/systems/new").text.split("<script")[0]
 
 
 def test_a_connection_of_another_organisation_is_not_found(web, host):
@@ -321,7 +319,7 @@ def test_a_connection_of_another_organisation_is_not_found(web, host):
     assert web.get(f"/connections/{cid}/branches").status_code == 404
     assert start(web, cid, NAME).status_code == 404
     assert web.post(f"/connections/{cid}/disconnect").status_code == 404
-    assert "example-company" not in web.get("/").text
+    assert "example-company" not in web.get("/systems/new").text
 
 
 # ---------------------------------------------------------------- the token is nowhere

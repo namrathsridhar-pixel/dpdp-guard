@@ -58,7 +58,8 @@ def two_sources(app, website):
     add(storage, "acme-old", website(), 1_000, source_id=acme, scan_mode="quick")
     add(storage, "acme-new", website(), 2_000, source_id=acme)
     add(storage, "shop-1", website("https://shop.example/"), 1_500, source_id=shop)
-    add(storage, "adhoc", website("https://other.example/"), 1_200, scan_type="public")
+    add(storage, "adhoc", website("https://other.example/"), 1_200)
+    add(storage, "quick", website("https://third.example/"), 1_300, scan_type="public")  # never in the history
     return c, storage, acme, shop
 
 
@@ -69,7 +70,7 @@ def rows(html, table_id):
 
 def test_scans_page_shows_the_form_then_one_row_per_source_with_its_latest_scan(two_sources):
     c, _, _, _ = two_sources
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     assert html.index('id="scanform"') < html.index('id="latest"')  # New scan first
     latest = rows(html, "latest")
     acme = [r for r in latest if "Acme website" in r]
@@ -81,7 +82,7 @@ def test_scans_page_shows_the_form_then_one_row_per_source_with_its_latest_scan(
 
 def test_scans_page_has_no_change_box_trend_top_risks_or_readiness(two_sources):
     c, _, _, _ = two_sources
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     text = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
     for gone in ("What changed", "Top risks", "% ready", "DPDP readiness</h2>", "Get set up", 'class="trend"'):
         assert gone not in html and gone not in text, gone

@@ -126,7 +126,7 @@ def test_ticked_database_is_saved_with_a_sealed_password(local):
 
 def test_new_scan_explains_both_choices(local):
     c, *_ = local
-    html = c.get("/").text
+    html = c.get("/systems/new").text
     assert "Owned by our organisation: add to Data sources (in scope)" in html
     assert 'data-for="website repo database"' in html  # one tick box for every kind
     assert "External check · DPDP Act and Rules only" in html

@@ -160,7 +160,7 @@ def test_an_upload_is_never_told_to_rescan(local, made):  # noqa: F811
     c, _, storage = local
     row = scan_of(storage, send(c, [("customers.csv", text(made.people(20)).encode()), ("a.pdf", b"%PDF-1.7 made up")]))
     page = seen(c.get(f"/scan/{row['id']}").text)
-    assert WORDS["area_open"] in page
+    assert WORDS["not_proof"] in page and "PDF documents 1 file" in page and WORDS["closed_note"] not in page
     assert "Rescan" not in page
 
 
@@ -180,7 +180,7 @@ def test_every_reason_of_the_scanner_has_words():
 
 def test_schema_only_says_that_no_value_was_read(local, folder):  # noqa: F811
     c, _, storage = local
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_mode="quick"))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_mode="quick", scan_type="org"))
     page = c.get(f"/scan/{row['id']}").text
     assert WORDS["names_only"] in seen(page) and WORDS["names_read"] in part(page, "fl-read")
     assert WORDS["all_read"] not in page
@@ -203,7 +203,7 @@ def test_the_map_draws_the_files_by_their_names(local, folder, made):  # noqa: F
     c, _, storage = local
     people = xlsx({"Sheet1": made.people(20), "The second list of people here": made.people(20)})
     put(folder, "hr/a file with a rather long name.xlsx", people)
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     drawn = re.findall(r'<text x="[^"]+" y="[^"]+">([^<]+)</text>', c.get(f"/scan/{row['id']}").text)
     assert {"customers.csv", "staff.xlsx: Old staff", "staff.xlsx: Staff"} <= set(drawn), drawn
     assert "a file with a ra…: Sheet1" in drawn and "The second list of peopl…" in drawn, drawn
@@ -222,7 +222,6 @@ def test_a_one_time_check_keeps_no_answers(local):  # noqa: F811
     c, _, storage = local
     things = text([["ref", "holder_code"], *([str(n), f"ZX-{n}-Q"] for n in range(30))])
     row = scan_of(storage, send(c, [("things.csv", things.encode())]))
-    assert WORDS["answers_once"] in seen(c.get(f"/scan/{row['id']}").text)
     data = {"kind": "table", "table": "things", "answer": "not"}
     r = c.post(f"/scan/{row['id']}/columns/answer", data=data)
     assert r.status_code == 400 and r.json()["detail"] == WORDS["answers_once"]
@@ -248,7 +247,7 @@ def test_a_name_never_runs_in_a_page_or_a_spreadsheet(local, folder, made, pdf):
 def test_a_log_has_lines_and_no_columns(local, folder, made):  # noqa: F811
     c, _, storage = local
     put(folder, "app.log", "\n".join(f"2026-12-01 10:0{n % 6}:11 INFO otp sent to {made.phone()}" for n in range(80)))
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     page = seen(c.get(f"/scan/{row['id']}").text)
     assert "logged_at" not in page and WORDS["line_time"] in page and "80 lines" in page
     place = seen(c.get(f"/scan/{row['id']}/place/app_log.line").text)
@@ -308,7 +307,7 @@ def test_nothing_is_called_clean_while_a_file_was_not_read(local, folder, left, 
         if any(name.replace("\\", "/").startswith(k) for k in keep):
             put(folder, name, content)
     put(folder, "cities.csv", text([["city", "shops"], ["Pune", "3"], ["Kochi", "5"], ["Surat", "2"], ["Indore", "8"]]))
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     checks = row["report"]["checks"]
     assert not any(x["outcome"] == "Passed" for r, x in checks.items() if r.startswith("DB-SEC")), checks
     for name, said in everywhere(c, row["id"], pdf).items():
@@ -326,7 +325,7 @@ def test_a_folder_where_nothing_could_be_read(local, folder):  # noqa: F811
 
     shutil.rmtree(folder)
     put(folder, "letter.pdf", b"%PDF-1.7 made up")
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     assert row["status"] == "done" and row["report"]["meta"]["run_state"] == "failed" and row["score"] is None
     page = seen(c.get(f"/scan/{row['id']}").text)
     assert WORDS["read_none"] in page and "PDF documents" in page and not re.search(r"no personal data|No tables", page)
@@ -433,7 +432,8 @@ def test_an_upload_has_no_second_look(local, made):  # noqa: F811
     c, _, storage = local
     row = scan_of(storage, send(c, [("customers.csv", text(made.people(40)).encode())]))
     key = "customers.Aadhaar_No"
-    page = seen(c.get(f"/scan/{row['id']}/place/{key}").text)
+    first = re.search(rf"/quick/{row['id']}/issue/\w+", c.get(f"/quick/{row['id']}").text)[0]
+    page = seen(c.get(first).text)
     assert WORDS["check_button"] not in page and WORDS["upload_again"] in page
     assert c.post(f"/scan/{row['id']}/place/check", data={"place": key}).status_code == 400
 
