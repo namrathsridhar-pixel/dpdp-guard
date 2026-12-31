@@ -43,6 +43,12 @@ def _quick_checks(c: sqlite3.Connection) -> None:
     c.execute("UPDATE scans SET keep_until=? WHERE scan_type='public'", (time.time() + 30 * 86400,))
 
 
+def _whose_number(c: sqlite3.Connection) -> None:
+    """What an answer about a phone number in the code holds for: the file, the name and the masked number."""
+    if "about" not in {r[1] for r in c.execute("PRAGMA table_info(issue_notes)")}:
+        c.execute("ALTER TABLE issue_notes ADD COLUMN about TEXT")
+
+
 def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
     def step(c: sqlite3.Connection) -> None:
         for sql in statements:
@@ -55,7 +61,7 @@ def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
 STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("One list of issues", _all_of(*ISSUES)),
     ("Quick checks are deleted after 30 days", _quick_checks),
-    ("Whose number is this", _all_of("ALTER TABLE issue_notes ADD COLUMN about TEXT")),
+    ("Whose number is this", _whose_number),
 ]
 
 
