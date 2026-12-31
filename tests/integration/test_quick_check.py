@@ -82,7 +82,8 @@ def test_the_modules_of_the_quick_check_import_no_register_policy_or_evidence():
     assert not {".register", ".policy", ".org_profile", ".assurance", ".issues", ".storage"} & ours
 
 
-def test_a_quick_check_reads_nothing_of_the_organisation(people, monkeypatch):
+@pytest.mark.parametrize("downloads", [("json", "sarif"), pytest.param(("pdf",), marks=pytest.mark.slow)])  # a browser
+def test_a_quick_check_reads_nothing_of_the_organisation(people, monkeypatch, downloads):
     client, storage, _ = people
 
     def never(*a, **k):
@@ -98,7 +99,7 @@ def test_a_quick_check_reads_nothing_of_the_organisation(people, monkeypatch):
     assert "against the DPDP Act and Rules only" in html
     for no in set(re.findall(rf"/quick/{row['id']}/issue/(\w+)", html)):
         assert c.get(f"/quick/{row['id']}/issue/{no}").status_code == 200
-    for name in ("json", "sarif", "pdf"):
+    for name in downloads:
         assert c.get(f"/scan/{row['id']}/report.{name}").status_code == 200
 
 
