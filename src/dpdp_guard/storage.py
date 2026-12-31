@@ -2015,8 +2015,8 @@ def column_answer_save(
 
 # ---------------------------------------------------------------- the list of issues (issues.py)
 def scan_places_save(scan_id: str, body: dict):
-    """The locations of a finished scan, written once."""
-    _exec("INSERT OR IGNORE INTO scan_places VALUES(?,?,?)", (scan_id, time.time(), json.dumps(body, sort_keys=True)))
+    """The locations of a finished scan, written once by each version of issues.locations."""
+    _exec("INSERT OR REPLACE INTO scan_places VALUES(?,?,?)", (scan_id, time.time(), json.dumps(body, sort_keys=True)))
 
 
 def scan_places(scan_ids: list[str]) -> dict[str, dict]:
@@ -2058,7 +2058,7 @@ def issue_note(issue: dict, who_id: str, who: str, what: str, org_id="default", 
         if f"{k}_by" in say:
             say[f"{k}_at"] = now if say[f"{k}_by"] else None
     known = ("owner_id", "owner", "due", "repaired_by", "repaired_at", "accepted_by", "accepted_at", "alone")
-    say = {k: v for k, v in say.items() if k in (*known, "decision", "reason", "until")}
+    say = {k: v for k, v in say.items() if k in (*known, "decision", "about", "reason", "until")}
     detail = ", ".join(str(say[k]) for k in ("owner", "due", "reason", "until") if say.get(k))
     with together() as conn:
         conn.execute(

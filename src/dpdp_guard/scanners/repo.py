@@ -477,6 +477,21 @@ TEST_CARDS = {
 _TEST_WORD = re.compile(r"\btest|sandbox|dummy", re.I)
 
 
+_WRITTEN_AS = re.compile(
+    r"""([A-Za-z_$][\w$.-]{0,79})["'`\]]*\s*(?::\s*[A-Za-z_][\w<>|\[\] ]{0,40}?\s*)?(?:(=>|:=|[:=])|(\())\s*[({\[]*\s*[brfu]?["'`]?[+()\d\s-]*$"""
+)
+
+
+def written_as(line: str, value: str) -> str:
+    """The name that a value is given to in a line of code: "SUPPORT_PHONE", or "dial()" for a call. "" when it has none.
+    A name that is itself a number is not told: it could be a value."""
+    at = line.find(value)
+    m = _WRITTEN_AS.search(line[max(0, at - 200) : at]) if at >= 0 else None
+    if not m or re.search(r"\d{5}", m[1]):
+        return ""
+    return m[1].strip(".-") + ("()" if m[3] else "")
+
+
 def _identifier_doubt(cat: str, val: str, text: str, context: str) -> str | None:
     """'skip' when a match is not a person's identifier at all, a sentence when it needs review, None when it is
     proven. text: the line; context: the line plus words that name the column (a CSV header)."""
@@ -2547,6 +2562,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     "snippet": f"Validated {cat} pattern (masked)" if not doubt else f"Possible {cat} pattern (masked)",
                     "categories": [cat],
                     "value": mask_value(val),
+                    **({"written_as": name} if cat == "PHONE" and (name := written_as(prepped, val)) else {}),
                     **({"reason": doubt} if doubt else {}),
                 },
                 confidence="Possible" if doubt else None,

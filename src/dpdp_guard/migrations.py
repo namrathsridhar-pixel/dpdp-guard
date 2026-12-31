@@ -55,6 +55,7 @@ def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
 STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("One list of issues", _all_of(*ISSUES)),
     ("Quick checks are deleted after 30 days", _quick_checks),
+    ("Whose number is this", _all_of("ALTER TABLE issue_notes ADD COLUMN about TEXT")),
 ]
 
 

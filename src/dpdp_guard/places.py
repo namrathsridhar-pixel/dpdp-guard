@@ -211,10 +211,18 @@ def _database(report) -> tuple[list[dict], dict]:
                 "observed": (col.get("protection") or {}).get("observed") or "",
                 "long": bool(col.get("inside") or col.get("json")),  # the values sit inside longer text
                 "found": sure_words(lead, col, t),
+                "people": _people(fs, col, t),
                 "file": places_files.where(files.get(table), column),
             }
         )
     return out, tables
+
+
+def _people(fs: list[dict], col: dict, table: dict) -> int:
+    """How many people this can be about, at most: one row is one person at most. 0 when nobody counted."""
+    return _counted(fs, col, table) or (
+        table.get("rows_estimate") or 0 if any(f["rule_id"] == "DB-RET-001" for f in fs) else 0
+    )
 
 
 def sure_words(finding: dict, col: dict, table: dict) -> dict:
@@ -575,7 +583,11 @@ def _build_database(report: dict) -> dict:
 def _size(p, tables) -> int:
     t = tables.get(p["group"]) or {}
     col = next((c for c in t.get("columns") or [] if c["name"] == p["name"]), {})
-    return max(_amount(col, t)[0] or 0, *(int((f.get("evidence") or {}).get("count") or 0) for f in p["findings"]))
+    return _counted(p["findings"], col, t)
+
+
+def _counted(fs: list[dict], col: dict, table: dict) -> int:
+    return max(_amount(col, table)[0] or 0, *(int((f.get("evidence") or {}).get("count") or 0) for f in fs))
 
 
 def one(report: dict, key: str) -> dict | None:
