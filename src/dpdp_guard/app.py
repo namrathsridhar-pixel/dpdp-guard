@@ -648,7 +648,7 @@ def _work(
     access=None,
 ):
     stop = STOPS.setdefault(scan_id, threading.Event())
-    from . import policy, record, scope
+    from . import issues, policy, record, scope
 
     row = storage.get_scan(scan_id) or {}
     mode = mode or row.get("scan_mode") or None
@@ -731,6 +731,7 @@ def _work(
             summary=json.dumps(scan_summary(report)),
         )
         record.save(scan_id, report)
+        storage.scan_places_save(scan_id, issues.locations(report))
     except Exception as e:  # never leak token or database password
         import logging
 

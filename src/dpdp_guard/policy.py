@@ -1660,6 +1660,17 @@ def _normalise_core(section: str, form, draft: bool = False) -> object:
     raise ValueError(section)
 
 
+class Unanswered(str):
+    """The questions of one check without an answer, in one line. names: each of them, for the list of issues."""
+
+    names: tuple
+
+    def __new__(cls, names):
+        out = super().__new__(cls, f"Not answered or not sure: {', '.join(names)}")
+        out.names = tuple(names)
+        return out
+
+
 def checks(profile: dict, today=None) -> list[dict]:
     """The declared policy against the law, in the shape of points.control items.
 
@@ -1673,7 +1684,7 @@ def checks(profile: dict, today=None) -> list[dict]:
     today, profile = today or date.today(), upgraded(profile)
     out = []
 
-    def item(rid, outcome, evidence, stated=False, own=()):
+    def item(rid, outcome, evidence, stated=False, own=(), wrong=0):
         c = CHECKS[rid]
         it = points.control(
             rid,
@@ -1692,13 +1703,15 @@ def checks(profile: dict, today=None) -> list[dict]:
             it["stated"] = True
         if own:
             it["explained"] = len(own)
+        if wrong:
+            it["wrong"] = wrong
         return it
 
     def judge(rid, wrong=(), open_=(), good=(), own=()):
         """Failed with what is wrong, else Needs Review with what is open, else stated. own: answers in the person's own
         words. They are open, whatever they say: they neither pass nor fail a check."""
         if wrong:
-            out.append(item(rid, "Failed", [*wrong, *open_], own=own))
+            out.append(item(rid, "Failed", [*wrong, *open_], own=own, wrong=len(wrong)))
         elif open_ or own:
             out.append(item(rid, "Needs Review", list(open_), own=own))
         else:
@@ -1716,7 +1729,7 @@ def checks(profile: dict, today=None) -> list[dict]:
         qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
         return [f"No: {q['short']}" for q in qs if data.get(q["id"]) == "No"]
 
-    left = lambda names: [f"Not answered or not sure: {', '.join(names)}"] if names else []
+    left = lambda names: [Unanswered(names)] if names else []
 
     contacts = profile.get("contacts") or {}
     days = contacts.get("response_days")
@@ -1835,6 +1848,33 @@ def checks(profile: dict, today=None) -> list[dict]:
     return out
 
 
+# which answers belong to a check that has no step of its own
+TOPICS = {
+    "POL-001": ("contacts", "response_days"),
+    "POL-002": ("contacts", ""),
+    "POL-003": ("breach", ""),
+    "POL-004": ("children", "processes_children"),
+    "POL-005": ("processors", ""),
+    "POL-006": ("purposes", ""),
+    "POL-007": ("sdf", "status"),
+}
+
+
+def topic_started(rid: str, profile: dict) -> bool:
+    """Whether anything was answered about the topic of a check. Without an answer it is an open step, and no issue."""
+    if rid in ANSWER_CHECKS:
+        given = upgraded(profile).get(ANSWER_CHECKS[rid]) or {}
+        asked = [q for q in questions(ANSWER_CHECKS[rid]) if q["kind"] == "yn" and not q.get("extra")]
+        return any(given.get(q["id"]) in ("Yes", "No") or explained(q, given) for q in asked)
+    section, field = TOPICS[rid]
+    given = upgraded(profile).get(section)
+    if rid == "POL-005" and not given:
+        return (profile.get("vendor_terms") or {}).get("uses_vendors") == "Yes"
+    if field:
+        return (given or {}).get(field) not in (None, "")
+    return any(v not in (None, "", []) for v in given.values()) if isinstance(given, dict) else bool(given)
+
+
 def row_explained(row: dict, field: str) -> str:
     """The person's own words in a list of vendors, in place of a fixed answer, or ""."""
     text = str(row.get(field + "_other") or "").strip()
@@ -1948,8 +1988,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase") if p.get(t) == "No"]
     return (
         [f"No: {x}" for x in wrong] + named,
-        ([f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [])
-        + [f"Please look: {x}" for x in look],
+        ([Unanswered(dict.fromkeys(open_))] if open_ else []) + [f"Please look: {x}" for x in look],
         [f"All {len(good)} answered Yes"],
         own,
     )

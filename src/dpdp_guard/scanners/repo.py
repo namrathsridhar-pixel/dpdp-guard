@@ -3633,6 +3633,11 @@ def _inspect(
             "sdks": sdks,
             "kind": {k: guess[k] for k in ("kind", "reasons", "sure")},  # the guess, for a question on screen
             "owners": _owners(root, {s["evidence"].get("file") for v in signals.values() for s in v}),
+            "looked": _looked(
+                paths,
+                [*partly_read, *(f for f, _why in not_read)],
+                whole=only is None and not timed_out and not over_limit and len(selected) < MAX_FILES,
+            ),
             "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300],
         },
         "stats": {
@@ -3673,6 +3678,18 @@ def _with_code(root: Path, signals: list, clf, flows) -> list:
     except Exception:  # the lines are a help for the reader; a finding never depends on them
         pass
     return signals
+
+
+LISTED = 5_000  # files whose names a result keeps; with more, a missing line of code is "Not checked again"
+
+
+def _looked(read: list[str], not_read: list[str], whole: bool) -> dict:
+    """Which files were read, so that a later scan can say "Fixed" only about a file that it read again (issues.py).
+    all: every file of the code is in one of the two lists, so a file in neither of them is not there."""
+    unread = sorted(set(not_read))
+    if len(read) + len(unread) > LISTED:
+        return {"read": [], "unread": [], "all": False}
+    return {"read": sorted({str(f) for f in read} - set(unread)), "unread": unread, "all": whole}
 
 
 def _owners(root: Path, files) -> dict[str, str]:

@@ -46,6 +46,15 @@ CREATE TABLE IF NOT EXISTS row_locators(
   scan_id TEXT PRIMARY KEY, target TEXT, created_at REAL, expires_at REAL, sealed TEXT);
 CREATE TABLE IF NOT EXISTS scan_record(
   scan_id TEXT PRIMARY KEY, written_at REAL, body TEXT);
+CREATE TABLE IF NOT EXISTS scan_places(
+  scan_id TEXT PRIMARY KEY, written_at REAL, body TEXT);
+CREATE TABLE IF NOT EXISTS issue_notes(
+  org_id TEXT, issue TEXT, target TEXT, first_seen REAL, owner_id TEXT, owner TEXT, due TEXT, repaired_by TEXT,
+  repaired_at REAL, accepted_by TEXT, accepted_at REAL, alone INTEGER, decision TEXT, reason TEXT, until TEXT,
+  PRIMARY KEY(org_id, issue));
+CREATE TABLE IF NOT EXISTS issue_events(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT, issue TEXT, at REAL, who_id TEXT, who TEXT, what TEXT, detail TEXT);
+CREATE INDEX IF NOT EXISTS issue_events_one ON issue_events(org_id, issue, at);
 CREATE TABLE IF NOT EXISTS page_pictures(
   scan_id TEXT, key TEXT, target TEXT, page TEXT, jpeg BLOB, created_at REAL, PRIMARY KEY(scan_id, key));
 CREATE TABLE IF NOT EXISTS profile(
@@ -1205,6 +1214,7 @@ def source_switch(conn, sid, enabled, actor, org_id="default"):
 _OF_A_SCAN = (
     "row_locators",
     "scan_record",
+    "scan_places",
     "page_pictures",
     "place_checks",
     "missing_places",
@@ -1224,7 +1234,11 @@ def source_drop(conn, sid: str, org_id="default") -> int:
             conn.execute(f"DELETE FROM {table} WHERE scan_id=?", (scan,))
         conn.execute("DELETE FROM scans WHERE id=?", (scan,))
     conn.execute("DELETE FROM row_locators WHERE target=?", (sid,))
-    conn.execute("DELETE FROM place_work WHERE org_id=? AND target=?", (org_id, "source:" + sid))  # record.target
+    target = "source:" + sid  # record.target
+    conn.execute("DELETE FROM place_work WHERE org_id=? AND target=?", (org_id, target))
+    gone = "SELECT issue FROM issue_notes WHERE org_id=? AND target=?"
+    conn.execute(f"DELETE FROM issue_events WHERE org_id=? AND issue IN ({gone})", (org_id, org_id, target))
+    conn.execute("DELETE FROM issue_notes WHERE org_id=? AND target=?", (org_id, target))
     for table in ("column_answers", "schedules", "source_versions"):
         conn.execute(f"DELETE FROM {table} WHERE source_id=?", (sid,))
     conn.execute("DELETE FROM grants WHERE scope_type='source' AND scope_id=?", (sid,))
@@ -1953,6 +1967,66 @@ def column_answer_save(
     )
     audit(actor, "columns.answer", source_id, f"{table}{'.' + column if column else ''}: {answer}")
     return aid
+
+
+# ---------------------------------------------------------------- the list of issues (issues.py)
+def scan_places_save(scan_id: str, body: dict):
+    """The locations of a finished scan, written once."""
+    _exec("INSERT OR IGNORE INTO scan_places VALUES(?,?,?)", (scan_id, time.time(), json.dumps(body, sort_keys=True)))
+
+
+def scan_places(scan_ids: list[str]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for i in range(0, len(scan_ids), 500):
+        part = scan_ids[i : i + 500]
+        marks = ",".join("?" * len(part))
+        for r in _all(f"SELECT scan_id, body FROM scan_places WHERE scan_id IN ({marks})", part):
+            out[r["scan_id"]] = json.loads(r["body"])
+    return out
+
+
+def issue_notes(issues: list[dict], org_id="default") -> dict[str, dict]:
+    """{issue: what people did with it}. An issue of the records has no scan that says when it began, so the day it was
+    first shown is kept."""
+    have = {r["issue"]: dict(r) for r in _all("SELECT * FROM issue_notes WHERE org_id=?", (org_id,))}
+    now = time.time()
+    for i in issues:
+        if i["target"] == "records" and i["id"] not in have:
+            _exec(
+                "INSERT OR IGNORE INTO issue_notes(org_id, issue, target, first_seen) VALUES(?,?,?,?)",
+                (org_id, i["id"], "records", now),
+            )
+            have[i["id"]] = {"issue": i["id"], "first_seen": now}
+    return have
+
+
+def issue_note(issue: dict, who_id: str, who: str, what: str, org_id="default", **say):
+    """One step of an issue: what is now true, and a line in its history. Both, or none."""
+    now = time.time()
+    for k in ("repaired", "accepted"):
+        if f"{k}_by" in say:
+            say[f"{k}_at"] = now if say[f"{k}_by"] else None
+    known = ("owner_id", "owner", "due", "repaired_by", "repaired_at", "accepted_by", "accepted_at", "alone")
+    say = {k: v for k, v in say.items() if k in (*known, "decision", "reason", "until")}
+    detail = ", ".join(str(say[k]) for k in ("owner", "due", "reason", "until") if say.get(k))
+    with together() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO issue_notes(org_id, issue, target) VALUES(?,?,?)",
+            (org_id, issue["id"], issue["target"]),
+        )
+        sets = ", ".join(f"{k}=?" for k in say)
+        conn.execute(f"UPDATE issue_notes SET {sets} WHERE org_id=? AND issue=?", (*say.values(), org_id, issue["id"]))
+        conn.execute(
+            "INSERT INTO issue_events(org_id, issue, at, who_id, who, what, detail) VALUES(?,?,?,?,?,?,?)",
+            (org_id, issue["id"], now, who_id, who, what, detail[:500]),
+        )
+        audit_put(conn, who, f"issue.{what}", issue["id"], f"{issue['where']}: {detail}" if detail else issue["where"])
+
+
+def issue_events(issue_id: str, org_id="default") -> list[dict]:
+    return [
+        dict(r) for r in _all("SELECT * FROM issue_events WHERE org_id=? AND issue=? ORDER BY at", (org_id, issue_id))
+    ]
 
 
 def work_save(target: str, group: str, owner: str, due: str, actor: str, org_id="default"):
