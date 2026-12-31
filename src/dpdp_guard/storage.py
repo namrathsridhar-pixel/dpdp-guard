@@ -46,15 +46,6 @@ CREATE TABLE IF NOT EXISTS row_locators(
   scan_id TEXT PRIMARY KEY, target TEXT, created_at REAL, expires_at REAL, sealed TEXT);
 CREATE TABLE IF NOT EXISTS scan_record(
   scan_id TEXT PRIMARY KEY, written_at REAL, body TEXT);
-CREATE TABLE IF NOT EXISTS scan_places(
-  scan_id TEXT PRIMARY KEY, written_at REAL, body TEXT);
-CREATE TABLE IF NOT EXISTS issue_notes(
-  org_id TEXT, issue TEXT, target TEXT, first_seen REAL, owner_id TEXT, owner TEXT, due TEXT, repaired_by TEXT,
-  repaired_at REAL, accepted_by TEXT, accepted_at REAL, alone INTEGER, decision TEXT, reason TEXT, until TEXT,
-  PRIMARY KEY(org_id, issue));
-CREATE TABLE IF NOT EXISTS issue_events(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT, issue TEXT, at REAL, who_id TEXT, who TEXT, what TEXT, detail TEXT);
-CREATE INDEX IF NOT EXISTS issue_events_one ON issue_events(org_id, issue, at);
 CREATE TABLE IF NOT EXISTS page_pictures(
   scan_id TEXT, key TEXT, target TEXT, page TEXT, jpeg BLOB, created_at REAL, PRIMARY KEY(scan_id, key));
 CREATE TABLE IF NOT EXISTS profile(
@@ -159,9 +150,24 @@ def db():
 
 
 def _open():
-    """A new connection with every table and column of this version."""
+    """A new connection with every table and column of this version (migrations.py)."""
+    from . import migrations
+
     c = _conn()
-    c.executescript(SCHEMA)
+    try:
+        c.execute("PRAGMA journal_mode=WAL").fetchone()  # a page can read while a scan saves
+        migrations.bring_up_to_date(c, DB_PATH, tables)
+    except BaseException:
+        c.close()
+        raise
+    return c
+
+
+def tables(c: sqlite3.Connection) -> None:
+    """Step 1: the tables and columns that every version before the numbered steps had. Never changed any more: a new table
+    or column is a new step in migrations.py."""
+    c.rollback()
+    c.executescript("BEGIN IMMEDIATE;" + SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(scans)")}
     if "activity" not in cols:
         c.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
@@ -220,8 +226,6 @@ def _open():
     c.execute("CREATE INDEX IF NOT EXISTS scans_source ON scans(source_id, created_at)")
     c.execute("CREATE INDEX IF NOT EXISTS scans_created ON scans(created_at)")
     c.execute("CREATE INDEX IF NOT EXISTS scans_idem ON scans(idem)")
-    c.commit()
-    return c
 
 
 def stopped_by_restart() -> None:

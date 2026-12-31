@@ -826,8 +826,8 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     if reset:
         say(RESET)
         db_file = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
-        if db_file.exists():
-            db_file.unlink()
+        for part in ("", "-wal", "-shm"):  # what was just saved may still stand beside the file
+            db_file.with_name(db_file.name + part).unlink(missing_ok=True)
     import importlib
 
     from . import app as app_mod
