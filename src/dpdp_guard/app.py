@@ -63,6 +63,7 @@ from .scanners.website import safe_path
 
 @asynccontextmanager
 async def _life(_app):
+    storage.stopped_by_restart()  # only the app runs scans: the command line beside it stops nothing
     yield
     if demo_db := sys.modules.get("dpdp_guard.demo_db"):  # loaded only when a demo database was asked for
         demo_db.stop()
@@ -403,7 +404,14 @@ if SINGLE_USER:
 
 
 def _user(request: Request) -> dict:
-    return getattr(request.state, "user", None) or auth.local_user("anonymous")
+    """The person behind a request. Without one: somebody with no rights, never an administrator."""
+    return getattr(request.state, "user", None) or {**auth.local_user("anonymous"), "roles": [], "single_user": False}
+
+
+def _back(form) -> str:
+    """The page to return to: always one of ours. "//host" and a backslash would leave the app."""
+    back = str(form.get("back") or "/")
+    return back if back.startswith("/") and not back.startswith("//") and "\\" not in back else "/"
 
 
 def _need(request: Request, perm: str) -> dict:
@@ -1370,9 +1378,11 @@ def start(
     from .scanners.website import prepare_url
 
     site_url = prepare_url(site_url) if site_url else ""
-    # A typed address of one of our saved sources is that source: an organisation scan, compared with our register
-    # and policy (owner rule, 20 Dec 2026). Only when this person may run that source.
-    matched = match_source(mode, repo_url, site_url, user.get("org_id", "default"))
+    # A quick check stays a quick check, also for an address that is one of our saved sources: it is never compared
+    # with our register and policy unless the person asked for it (owner decision, 31 Dec 2026; it replaces the rule
+    # of 20 Dec). Asked for, a saved address runs as that source, when this person may run it.
+    ours = scan_type == "org"
+    matched = match_source(mode, repo_url, site_url, user.get("org_id", "default")) if ours else None
     if matched and not (
         auth.can_source(user, "scan.run", matched["id"])
         and any(s["id"] == matched["id"] for s in _visible_sources(user))
@@ -1753,6 +1763,9 @@ def _facts() -> dict:
 
 
 def _assess(report):
+    """The duties with our own answers and documents. A quick check gets neither: they are not about that target."""
+    if (report.get("meta") or {}).get("scan_type") == "public":
+        return assurance.assess(report, {}, [])
     return assurance.assess(report, _facts(), storage.list_evidence())
 
 
@@ -1862,6 +1875,7 @@ def _reviewed(row):
     org = row.get("org_id", "default")
     r = engine.reviewed(row["report"], storage.reviews(row["id"], org), storage.resolutions(row["id"], org))
     r["resolutions"] = storage.resolutions(row["id"], org)
+    r.setdefault("meta", {})["scan_type"] = row.get("scan_type") or "org"
     r["assessment"] = _assess(r)
     r.setdefault("meta", {})["shared_viewers"] = auth.is_shared(row)
     org_checks(row, r)
@@ -2341,10 +2355,12 @@ def evidence_pack(request: Request, scan_id: str):
         "report.json": json.dumps(public_json(r), indent=2, default=list).encode(),
         "report.html": render_html(r, printable=True, assessment=a).encode(),
         "assessment.json": json.dumps(a, indent=2, default=list).encode(),
-        "profile.json": json.dumps(storage.get_profile(), indent=2, default=str).encode(),
-        "audit.json": json.dumps(storage.audit_log(5000), indent=2, default=str).encode(),
     }
-    for e in storage.list_evidence(with_content=True):
+    ours = r["meta"].get("scan_type") != "public"  # the pack of a quick check holds nothing of the organisation
+    if ours:
+        files["profile.json"] = json.dumps(storage.get_profile(), indent=2, default=str).encode()
+        files["audit.json"] = json.dumps(storage.audit_log(5000), indent=2, default=str).encode()
+    for e in storage.list_evidence(with_content=True) if ours else ():
         if e.get("content") and e["status"] == "accepted":
             files[f"evidence/{e['obligation_id']}/{e['id']}-{e['filename']}"] = e["content"]
     data = pack.build(
@@ -2564,17 +2580,23 @@ async def case_open(request: Request):
         raise HTTPException(400, "Unknown case type")
     title = (form.get("title") or "").strip()[:200] or types[ctype]["label"]
     opened = time.time()
+    begins = types[ctype]["clock"].get("from")  # "received": s.13(2) counts from the date of receipt
     aware = opened
-    if form.get("aware_at"):
+    if given := form.get("received_at" if begins == "received" else "aware_at"):
         try:
-            aware = datetime.fromisoformat(form.get("aware_at")).timestamp()
+            aware = datetime.fromisoformat(str(given)).timestamp()
         except ValueError:
             raise HTTPException(400, "Invalid date and time")
         if aware > opened + 60:
-            raise HTTPException(400, "The time you became aware cannot be in the future")
+            raise HTTPException(
+                400,
+                "The day you received it cannot be in the future"
+                if begins == "received"
+                else "The time you became aware cannot be in the future",
+            )
     org = user.get("org_id", "default")
     hours, own_days = _case_hours(types[ctype], org)
-    start = aware if types[ctype]["clock"].get("from") == "aware" else opened
+    start = aware if begins else opened
     data = {"reference": (form.get("reference") or "").strip()[:100], "milestones": {}}
     if own_days:
         data["own_days"] = own_days  # as it was when the case was opened
@@ -3641,9 +3663,7 @@ async def evidence_add(request: Request, oid: str):
 
     form = await request.form()
     kind = form.get("kind")
-    back = form.get("back") or "/"
-    if not back.startswith("/"):
-        back = "/"
+    back = _back(form)
     if not any(o["id"] == oid for o in rulepack.load()["obligations"]):
         raise HTTPException(404, "Unknown duty")
     note = (form.get("note") or "").strip()[:1000]
@@ -3733,12 +3753,17 @@ async def evidence_review(request: Request, eid: str):
     if decision == "rejected" and len(note) < 5:
         raise HTTPException(400, "Say why the evidence is rejected")
     storage.review_evidence(eid, decision, note + (f" [checked: {len(ticks)} items]" if ticks else ""), user["name"])
-    back = form.get("back") or "/"
-    return RedirectResponse((back if back.startswith("/") else "/") + "#evidence", status_code=303)
+    return RedirectResponse(_back(form) + "#evidence", status_code=303)
+
+
+DOCUMENTS = ("evidence.submit", "evidence.review", "pack.export")  # who may open an evidence document
 
 
 @app.get("/evidence/{eid}/file")
 def evidence_file(request: Request, eid: str):
+    """A document of the organisation: for the people who work with evidence, never for everybody who is signed in."""
+    if not any(auth.can(_user(request), p) for p in DOCUMENTS):
+        raise HTTPException(403, "Your role cannot open evidence documents")
     ev = storage.get_evidence(eid)
     if not ev or not ev.get("content"):
         raise HTTPException(404, "No file")

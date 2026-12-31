@@ -94,7 +94,8 @@ Under **More options**:
   data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
 - **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
-- A typed address that matches a saved source runs as that source.
+- A quick check stays a quick check, also for the address of a saved source. Tick "Owned by our organisation" to scan it as
+  that source and compare it with your register.
 
 | Kind | Modes |
 |---|---|

@@ -178,8 +178,8 @@ def test_rows_with_several_types_are_at_least_as_many_as_the_largest():
             {"values": values, "inside": 2, "sampled": 100}, {"rows_estimate": 6000}, "x", "DB-SEC-001"
         )
 
-    assert title(PASSPORT=12, CARD=6).startswith("At least 12 rows show ")  # 12 to 18: the same row can hold both
-    assert title(PASSPORT=12).startswith("12 rows show ")
+    assert title(PASSPORT=12, CARD=6).startswith("At least 12 rows contain ")  # 12 to 18: the same row can hold both
+    assert title(PASSPORT=12).startswith("12 rows contain ")
 
 
 # ---------------------------------------------------------------- only the host that was allowed

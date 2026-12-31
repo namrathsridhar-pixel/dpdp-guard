@@ -13,7 +13,8 @@
 <div class="card">
 <div class="muted small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="oid">{{ o.id }}</span>{{ o.theme }} · applies from {{ o.effective }}</div>
 <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px"><h1>{{ o.summary }}</h1>{{ astatus(duty) }}</div>
-{% if duty and duty.applicability.state == 'not_applicable' %}<div class="callout info" style="margin-top:12px"><div><b>Not applicable</b> because of your organisation profile: {{ duty.applicability.reason }} <span class="muted">({{ duty.applicability.ref }})</span> <a href="/setup">Review the answers</a></div></div>
+{% if r.meta.get('scan_type') == 'public' %}<p class="small muted" style="margin-top:12px">Quick check: compared with the DPDP Act and Rules only. Your organisation's answers and documents are not used here.</p>
+{% elif duty and duty.applicability.state == 'not_applicable' %}<div class="callout info" style="margin-top:12px"><div><b>Not applicable</b> because of your organisation profile: {{ duty.applicability.reason }} <span class="muted">({{ duty.applicability.ref }})</span> <a href="/setup">Review the answers</a></div></div>
 {% elif duty and duty.applicability.state == 'unknown' %}<div class="callout warn" style="margin-top:12px"><div><b>Applicability unknown.</b> {{ duty.applicability.reason }} <a href="/setup">Answer the profile questions</a></div></div>{% endif %}
 </div>
 
@@ -47,7 +48,7 @@
 {% for f in c.findings %}{% set e = f.evidence %}<tr><td>{% if files_at(FT, e) %}<span class="mono wrap">{{ files_at(FT, e) }}</span>{% elif e.file or e.url %}{{ where(r.meta, e) }}{% else %}<span class="muted">Whole codebase</span>{% endif %}</td><td><code class="code" style="margin:0">{{ e.snippet }}</code></td></tr>{% endfor %}
 </tbody></table></div></div>{% endfor %}
 </div>{% endif %}
-<div class="card" id="evidence">
+{% if r.meta.get('scan_type') != 'public' %}<div class="card" id="evidence">
 <div class="sec-h"><span class="stepno">{{ 4 if ev else 3 }}</span><h2>Evidence</h2></div>
 {% if guide.question %}<p style="margin:0 0 4px"><b>{{ guide.question }}</b></p>{% endif %}
 {% if guide.suggested %}<p class="small" style="margin:0">Suggested evidence: {{ guide.suggested }}</p>{% endif %}
@@ -91,6 +92,6 @@
 <textarea class="input" name="note" rows="2" required minlength="10" maxlength="1000" placeholder="Reason and plan" style="height:auto;margin-top:6px" aria-label="Reason"></textarea>
 <label class="small" for="r-exp" style="display:block;margin-top:6px">Expires</label><input class="input" id="r-exp" type="date" name="expires_at" required min="{{ today }}">
 <button class="btn btn-sm" style="margin-top:8px">Accept risk</button></form>{% endif %}
-</div></div>
+</div></div>{% endif %}
 <p class="muted xs" style="margin-top:14px">Mapping status: {{ r.legal_review.status }} · rule pack {{ r.rulepack_version }}</p>
 {% endblock %}

@@ -1,13 +1,14 @@
 # Requests and breaches, each with its clock. basis "law": the Act or a Rule sets the time. basis "policy": the law says
 # "without delay" or names no time, so the time is your own target. own_days: your published reply time, when it is
-# shorter, sets the clock. note: what the law says about the time, shown beside it.
+# shorter, sets the clock. from: received = the day the request came in (s.13(2): "from the date of its receipt");
+# aware = the moment somebody noticed it. note: what the law says about the time, shown beside it.
 version: 1.1.0
 types:
   grievance:
     label: Complaint
     duty: P3
     ref: s.13, Rule 14(3)
-    clock: {hours: 2160, basis: law, own_days: true, label: Answer within 90 days at most}
+    clock: {hours: 2160, basis: law, own_days: true, from: received, label: Answer within 90 days at most}
     note: Rule 14(3) allows at most 90 days. You must publish your own time, and it may be shorter.
     milestones:
       - {id: ack, label: Tell the person that you received it}
@@ -17,7 +18,7 @@ types:
     label: "Request: see my data"
     duty: P1
     ref: s.11, Rule 14
-    clock: {hours: 2160, basis: policy, own_days: true, label: Your own target}
+    clock: {hours: 2160, basis: policy, own_days: true, from: received, label: Your own target}
     note: The law sets no number of days for this request. If the person complains about it, the answer is due within 90 days.
     milestones:
       - {id: verify, label: Check who is asking}
@@ -27,7 +28,7 @@ types:
     label: "Request: correct or delete my data"
     duty: P2
     ref: s.12, Rule 14
-    clock: {hours: 2160, basis: policy, own_days: true, label: Your own target}
+    clock: {hours: 2160, basis: policy, own_days: true, from: received, label: Your own target}
     note: The law sets no number of days for this request. If the person complains about it, the answer is due within 90 days.
     milestones:
       - {id: verify, label: Check who is asking}
@@ -38,7 +39,7 @@ types:
     label: "Request: name someone to act for me"
     duty: P4
     ref: s.14, Rule 14(4)
-    clock: {hours: 2160, basis: policy, own_days: true, label: Your own target}
+    clock: {hours: 2160, basis: policy, own_days: true, from: received, label: Your own target}
     note: The law sets no number of days for this request. If the person complains about it, the answer is due within 90 days.
     milestones:
       - {id: verify, label: Check who is asking}

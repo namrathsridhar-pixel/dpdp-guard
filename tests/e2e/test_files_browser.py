@@ -115,7 +115,7 @@ def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
         expect(page.locator(f"#fl-{name} th").first).to_be_visible()
     page.set_viewport_size({"width": 1280, "height": 900})
     page.locator("#pl-first a", has_text="customers.csv").first.click()
-    expect(page.locator("h1")).to_contain_text("Aadhaar numbers in plain text")
+    expect(page.locator("h1")).to_contain_text("full Aadhaar numbers, not masked or encrypted")
     name = page.locator(".pl-view header").inner_text()
     assert "customers.csv" in name and "60 rows" in name
     path = folder / "customers.csv"

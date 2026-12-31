@@ -47,6 +47,16 @@ so the dates below are the dates the work landed, not release dates.
 - An import of the register asks for each type that is not in the list, and adds none by itself.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
+### Changed on 31 December 2026
+- **A quick check stays apart from your organisation.** It never becomes an organisation scan by itself, and it is not judged with your
+  profile or documents. Its evidence pack holds nothing of the organisation. This replaces the rule of 20 December.
+- **A complaint or request counts from the day you received it** (section 13(2)), not from the day it was typed in.
+- "40,000 full Aadhaar numbers, not masked or encrypted" instead of "in plain text": a masked number is text too, and it is no problem.
+- A privacy contact that is only a name is a question. Good practice in the document checklists is no longer called law.
+- Evidence documents open only for the people who work with evidence. A request without a person has no rights. "Back" never leaves the app.
+- The command line beside the app no longer stops a running scan. Lists of scans use an index. One failed name lookup no longer blocks a
+  website until the next start.
+
 ### Fixed
 - An Aadhaar or card number without its last digit is not repaired: anyone can work that digit out again. History and "check again" no
   longer call it fixed, also in a small table.

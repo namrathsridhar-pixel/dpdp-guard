@@ -216,9 +216,20 @@ def _open():
         if "org_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({t})")}:
             c.execute(f"ALTER TABLE {t} ADD COLUMN org_id TEXT DEFAULT 'default'")
     c.execute("INSERT OR IGNORE INTO orgs VALUES('default','My organisation',?)", (time.time(),))
-    c.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
+    # lists of scans read these columns; without an index every list reads past all the stored reports
+    c.execute("CREATE INDEX IF NOT EXISTS scans_source ON scans(source_id, created_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS scans_created ON scans(created_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS scans_idem ON scans(idem)")
     c.commit()
     return c
+
+
+def stopped_by_restart() -> None:
+    """Scans that ran when the app was closed cannot go on. Called by the app when it starts, never when another
+    program only opens the database."""
+    with _lock:
+        db().execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
+        db().commit()
 
 
 def _all(sql, args=()) -> list:

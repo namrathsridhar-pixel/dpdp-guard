@@ -1744,7 +1744,10 @@ def checks(profile: dict, today=None) -> list[dict]:
     if not contacts:
         judge("POL-002", open_=["No privacy contact declared"])
     else:
-        has_contact = not (is_nothing(contacts.get("dpo_email")) and is_nothing(contacts.get("dpo_name")))
+        # s.8(9) and Rule 9 ask for contact information. A name alone is a question, not a failure: the e-mail address
+        # for complaints may reach the same person.
+        name_only = is_nothing(contacts.get("dpo_email")) and not is_nothing(contacts.get("dpo_name"))
+        has_contact = name_only or not is_nothing(contacts.get("dpo_email"))
         has_route = not (is_nothing(contacts.get("grievance_email")) and is_nothing(contacts.get("grievance_url")))
         missing = ([] if has_contact else ["Privacy contact: missing"]) + (
             [] if has_route else ["Grievance route: missing"]
@@ -1752,7 +1755,8 @@ def checks(profile: dict, today=None) -> list[dict]:
         judge(
             "POL-002",
             wrong=missing + refused("contacts", contacts),
-            open_=left(unsure("contacts", contacts)),
+            open_=(["Privacy contact: only a name. Add the e-mail address"] if name_only else [])
+            + left(unsure("contacts", contacts)),
             good=["Privacy contact: declared · grievance route: declared"],
             own=in_own_words("contacts", contacts),
         )

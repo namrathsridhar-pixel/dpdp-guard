@@ -108,7 +108,10 @@ def test_personal_data_tab_shows_required_observed_and_a_verdict(tmp_path):
     assert "Log table" in html and "Rule 6(1)(a)" in html
     assert "Required → Observed" in render_html(r, printable=True)
     page = render_place(r, "x", "people.pan_number", "x", user=None, can=lambda _p: True)
-    assert "Needed: encrypted, masked or tokenised. We saw: readable." in page and "30 PANs in plain text" in page
+    assert (
+        "Needed: encrypted, masked or tokenised. We saw: readable." in page
+        and "30 full PANs, not masked or encrypted" in page
+    )
     html += page
     for value in ("ABCPE1234F", "9845012345", "Learner One"):
         assert value not in html and value not in str(r)

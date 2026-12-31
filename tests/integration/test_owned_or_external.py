@@ -49,8 +49,8 @@ def test_ticked_website_and_repository_are_saved_and_compared(local):
     )
     src = storage.get_source(row["source_id"])
     assert (src["kind"], src["name"], src["target"]) == ("repo", "Portal API", "https://github.com/acme/portal")
-    # typed again later: the same address is that saved source, not a second one
-    again = scan_of(storage, post(c, mode="repo", repo_url="https://github.com/acme/portal"))
+    # asked for as ours again later: the same address is that saved source, not a second one
+    again = scan_of(storage, post(c, mode="repo", repo_url="https://github.com/acme/portal", scan_type="org"))
     assert again["source_id"] == src["id"] and (again["scan_type"] or "org") == "org"
     assert len(storage.list_sources()) == 2
     assert any(a["action"] == "source.create" for a in storage.audit_log(50))

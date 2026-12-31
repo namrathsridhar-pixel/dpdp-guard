@@ -249,7 +249,8 @@ def approved_hosts(url: str) -> set[str]:
 
 
 # ---------------------------------------------------------------- destination policy (WS-02.2/3)
-_PUBLIC_CACHE: dict[str, bool] = {}
+_PUBLIC_CACHE: dict[str, tuple[bool, float]] = {}
+_PUBLIC_FOR = 60  # seconds: an address can change, and one failed lookup must not block a site until the next start
 
 
 def ip_is_public(ip: str) -> bool:
@@ -261,20 +262,22 @@ def ip_is_public(ip: str) -> bool:
 
 
 def _is_public(host: str) -> bool:
-    """True when every address the host resolves to is public. Cached per host."""
+    """True when every address the host resolves to is public. Kept for a minute; a failed lookup is not kept."""
     if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":  # isolated local testing only; never set on deployed workers
         return True
     host = (host or "").lower().strip("[]")
-    if host not in _PUBLIC_CACHE:
+    kept = _PUBLIC_CACHE.get(host)
+    if kept is None or time.monotonic() - kept[1] > _PUBLIC_FOR:
         try:
             try:
                 ips = {str(ipaddress.ip_address(host))}
             except ValueError:
                 ips = {i[4][0] for i in socket.getaddrinfo(host, None)}
-            _PUBLIC_CACHE[host] = bool(ips) and all(ip_is_public(ip) for ip in ips)
+            kept = _PUBLIC_CACHE[host] = (bool(ips) and all(ip_is_public(ip) for ip in ips), time.monotonic())
         except (socket.gaierror, ValueError, UnicodeError):
-            _PUBLIC_CACHE[host] = False
-    return _PUBLIC_CACHE[host]
+            _PUBLIC_CACHE.pop(host, None)
+            return False
+    return kept[0]
 
 
 # Demo mode (brief §10): the app serves its own demo website under /demo-site/ on the loopback port it runs on.
