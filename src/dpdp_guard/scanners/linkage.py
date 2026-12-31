@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, deque
+from functools import lru_cache
 
 from .. import categories
 from .repo import split_ident
@@ -303,7 +304,12 @@ def value_facts(values: list) -> dict:
 
 def _words(name: str) -> list[str]:
     """Words of a name. Vowel signs of Indian scripts are marks, not letters: they must not split a word (मरीज़)."""
-    return split_ident(re.sub(r"[^\w\u0900-\u0DFF]+", "_", name or "")) or [name or ""]
+    return list(_split(name or ""))
+
+
+@lru_cache(maxsize=50_000)
+def _split(name: str) -> tuple[str, ...]:
+    return tuple(split_ident(re.sub(r"[^\w\u0900-\u0DFF]+", "_", name)) or [name])
 
 
 def _sing(word: str) -> str:

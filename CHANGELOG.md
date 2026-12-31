@@ -62,6 +62,7 @@ so the dates below are the dates the work landed, not release dates.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Changed on 31 December 2026
+- A scan of a database with hundreds of tables takes about an eighth less time. The results are the same.
 - **After the first pilot test by a developer** (rule pack 1.18.0, 77 checks):
   - **New question: a page with personal data that may be open without login** (CODE-SEC-012). An address that reads and returns data about
     people, with no login check in the handler, before it or for the whole app. It asks; it never fails and never passes. When a login

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+from functools import lru_cache
 
 from . import dialects, linkage
 from .db_secrets import is_secret
@@ -33,6 +34,7 @@ def kind_of(coltype: str) -> str:
     return "text" if re.match(r"(N?VAR)?CHAR|N?CHAR|TEXT|STRING|CITEXT", ty) else ""
 
 
+@lru_cache(maxsize=200_000)
 def names_agree(column: str, table: str, key: str) -> bool:
     """cust_ref and customers: a word of the column is the start of a word of the table or of its key."""
     noise = linkage._KEY_WORDS | linkage._TABLE_NOISE | {"id", "uuid", "fk", "pk"}

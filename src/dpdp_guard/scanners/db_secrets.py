@@ -4,6 +4,7 @@ stays open: the check says so and never passes on a name such as "password_hash"
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from .repo import split_ident
 
@@ -17,6 +18,7 @@ _OWNER = {"user", "customer", "client", "account", "admin", "member", "app", "id
 _DERIVED = ("token", "tokens", "hash", "hashes")
 
 
+@lru_cache(maxsize=50_000)
 def is_secret(column: str, category: str | None = None) -> bool:
     """True for a password, PIN, one-time code, key or sign-in token.
 
