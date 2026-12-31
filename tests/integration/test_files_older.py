@@ -17,7 +17,7 @@ from dpdp_guard.report import UI_COPY
 WORDS = UI_COPY["files"]
 CITIES = text([["city", "shops"], ["Pune", "3"], ["Kochi", "5"], ["Surat", "2"], ["Indore", "8"]])
 LOCKED = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 1600 + "EncryptedPackage".encode("utf-16-le")
-PDF = b"%PDF-1.7 made up"
+SLIDES = b"made up"
 RUN_AGAIN = re.compile(r"rescan|scan (?:it |them |the whole folder )?again|run it again", re.I)
 
 
@@ -56,7 +56,7 @@ def verdict(page: str) -> str:
     return seen(page[page.index("<h1") : page.index('<nav class="tabs"')])
 
 
-UNREAD = {"cities.csv": CITIES, "locked.xlsx": LOCKED, "a.pdf": PDF, "b.pdf": PDF}
+UNREAD = {"cities.csv": CITIES, "locked.xlsx": LOCKED, "a.ppt": SLIDES, "b.ppt": SLIDES}
 
 
 @pytest.mark.parametrize("how", ["folder", "upload"])
@@ -77,7 +77,7 @@ def test_no_issue_never_stands_alone_in_an_older_quick_check(local, folder):  # 
     said = seen(page)
     assert "0 to fix 1 needs review" in said
     assert "made by an older version of the checks" in said and WORDS["older_upload"] in said
-    assert "locked.xlsx" in said and "PDF documents (2 files)" in said and said.count(WORDS["not_proof"]) == 1
+    assert "locked.xlsx" in said and "Presentations (2 files)" in said and said.count(WORDS["not_proof"]) == 1
     assert "passed" not in said.partition("What was checked")[0]  # its checks were other ones
     for name in ("fl-read", "fl-closed", "fl-kinds"):
         assert page.count(f'id="{name}"') == 1, name
@@ -90,7 +90,7 @@ def test_no_issues_never_stands_alone_in_an_older_report(local, folder):  # noqa
     page = whole(c, row["id"])
     card = verdict(page)
     assert "older version of the checks" in card
-    assert "locked.xlsx" in card and "PDF documents (2 files)" in card and WORDS["not_proof"] in card
+    assert "locked.xlsx" in card and "Presentations (2 files)" in card and WORDS["not_proof"] in card
     # the full list stands under "Data found", once
     first = c.get(f"/systems/{row['source_id']}?tab=data").text
     for name in ("fl-read", "fl-closed", "fl-kinds"):
@@ -129,7 +129,7 @@ def test_the_pdf_of_an_older_report_names_them_too(local, folder):  # noqa: F811
     # some browsers write "fi" as one joined letter
     first, whole = (" ".join(unicodedata.normalize("NFKC", x).split()) for x in (pages[0], "\n".join(pages)))
     assert re.search(
-        r"Not read: locked\.xlsx, PDF documents \W?2 files", first
+        r"Not read: locked\.xlsx, Presentations \W?2 files", first
     )  # the reader of the PDF drops a bracket
     assert "older version of the checks" in whole and not RUN_AGAIN.search(whole)
 
@@ -162,10 +162,10 @@ def test_an_older_report_that_read_everything_says_so(local, folder):  # noqa: F
 
 def test_an_older_report_where_nothing_was_read(local, folder):  # noqa: F811
     c, _, storage = local
-    row = scanned(local, folder, "upload", {"a.pdf": PDF})
+    row = scanned(local, folder, "upload", {"a.ppt": SLIDES})
     made_older(storage, row)
     said = seen(c.get(f"/quick/{row['id']}").text)
-    assert WORDS["read_none"] in said and "PDF documents 1 file" in said and "to fix" not in said
+    assert WORDS["read_none"] in said and "Presentations 1 file" in said and "to fix" not in said
 
 
 def test_a_long_list_of_unread_files_stays_short_in_the_first_card():

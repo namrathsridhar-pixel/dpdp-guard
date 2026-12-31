@@ -328,13 +328,14 @@ Many copies of personal data are in exports and lists. Choose **Files** on **Sca
   to save the folder as a source: then it is compared with your data register, scanned again when you like, and each file can
   be checked again after a fix.
 
-We read Excel (`.xlsx`, also hidden sheets), `.csv`, `.json`, text and log files, with the checks of a database. The
+We read Excel (`.xlsx`, also hidden sheets), `.csv`, `.json`, text and log files, PDF and Word (`.docx`), with the checks of a
+database. A PDF or Word file that is a privacy notice also gets the checks of a notice. The
 **Overview** shows under **What we read**:
 
 - the files that were read, with their rows and sheets,
 - the files that could not be opened, why, and what you can do. For example a workbook with a password: save a copy without
   it, or look at it yourself,
-- how many files of each other kind were not read: PDF, Word, pictures, e-mails, archives and more.
+- how many files of each other kind were not read: pictures, e-mails, presentations, old Word files (`.doc`), archives and more.
 
 A file that was not read can hold personal data too. So the result never says that there is none, and the checks stay open.
 The best fix for an export is often to delete it. DPDP Guard never changes, moves or deletes your files.

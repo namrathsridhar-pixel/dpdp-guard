@@ -68,6 +68,8 @@ class Sheet:
 
 
 class Book:
+    most = 0  # bytes that the file may unpack to, when it is not UNPACKED
+
     def __init__(self, stream, tick: Callable[[], None] = lambda: None, texts: list[str] | None = None):
         """texts: those of an earlier look at the same file, so that they are read once for all its sheets."""
         self.tick, self.unpacked = tick, 0
@@ -95,7 +97,7 @@ class Book:
             with self.zip.open(info) as f:
                 while chunk := f.read(CHUNK):
                     self.unpacked += len(chunk)
-                    if self.unpacked > UNPACKED:
+                    if self.unpacked > (self.most or UNPACKED):
                         raise Unreadable(TOO_LARGE)
                     self.tick()
                     yield chunk

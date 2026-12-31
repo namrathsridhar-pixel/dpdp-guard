@@ -134,7 +134,7 @@ def plan(
     if "files" in kinds:
         if m["db_values"]:
             read.append(
-                "Excel, CSV, JSON, text and log files: the names of the columns, then every row"
+                "Excel, CSV, JSON, text, log, PDF and Word files: the names of the columns, then every row"
                 + (", with a larger sample looked at one by one" if key == "deep" else "")
             )
         else:

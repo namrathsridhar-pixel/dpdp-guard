@@ -55,6 +55,12 @@ def _checks(results, rules, findings, muted):
         res = results.get(rule["target"])
         if not res or rule["severity"] == "INFO":
             continue
+        if (
+            rule["target"] == "website"
+            and (seen := res.get("website") or {}).get("from_files")
+            and rid not in seen["rules"]
+        ):
+            continue  # a notice in a file: only the checks that read a notice
         title, severity = rule["title"], rule["severity"]
         if rule["target"] == "website":
             group = res.get("website", {}).get("rules", {}).get(rid, {})

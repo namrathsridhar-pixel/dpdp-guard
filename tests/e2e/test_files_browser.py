@@ -33,7 +33,7 @@ def folder(tmp_path, monkeypatch):
     put(
         root, "locked.xlsx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 1600 + "EncryptedPackage".encode("utf-16-le")
     )
-    put(root, "letter.pdf", b"%PDF-1.7 made up")
+    put(root, "letter.ppt", b"made up")
     monkeypatch.setenv("DPDP_FILE_FOLDERS", str(root))
     return root
 
@@ -103,7 +103,7 @@ def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
     assert "customers.csv" in page.locator("#fl-read").inner_text()
     closed = page.locator("#fl-closed").inner_text()
     assert (
-        "locked.xlsx" in closed and "password" in closed and "PDF documents" in page.locator("#fl-kinds").inner_text()
+        "locked.xlsx" in closed and "password" in closed and "Presentations" in page.locator("#fl-kinds").inner_text()
     )
     assert fits(page)
     page.set_viewport_size({"width": 390, "height": 844})
@@ -129,7 +129,7 @@ def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
 
 def test_uploaded_files_from_the_form_to_the_result(site, page, folder):
     page.goto(site + "/quick?kind=file")
-    page.locator("#files").set_input_files([str(folder / n) for n in ("staff.xlsx", "locked.xlsx", "letter.pdf")])
+    page.locator("#files").set_input_files([str(folder / n) for n in ("staff.xlsx", "locked.xlsx", "letter.ppt")])
     page.wait_for_url(re.compile(r"/quick/\w+"), timeout=WAIT)  # choosing the files starts the check
     expect(page.locator("#files-read")).to_be_visible(timeout=WAIT)
     read = page.locator("#fl-read").inner_text()

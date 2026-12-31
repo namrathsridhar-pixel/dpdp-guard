@@ -10,6 +10,9 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- **PDF and Word files** (`.docx`), in a folder or uploaded: searched for personal data, with the page, the paragraph or the row of a
+  table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
+  of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.
 - **Connect an account at GitHub or GitLab**, also on a company's own server: sign in with a code or an access token, see the list of
   repositories, tick several, choose the branch, and scan them again later without typing. The access is kept encrypted and goes only to
   the server it was made for. Links to gitlab.com can be pasted too. Tested against a stand-in, not against the real services.

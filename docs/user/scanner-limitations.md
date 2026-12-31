@@ -229,10 +229,16 @@ The same list is used for databases, code and website forms. "Can fail a check" 
 
 ## Files
 
-- **What is read:** Excel (`.xlsx`, `.xlsm`), CSV and other text tables, JSON and JSON lines, text files and logs. PDF, Word,
-  presentations, pictures, sound, e-mails, archives, web pages, program code, copies of databases and old Excel files (`.xls`,
+- **What is read:** Excel (`.xlsx`, `.xlsm`), CSV and other text tables, JSON and JSON lines, text files, logs, PDF and Word
+  (`.docx`). Presentations, old Word files (`.doc`), pictures, sound, e-mails, archives, web pages, program code, copies of databases and old Excel files (`.xls`,
   `.xlsb`) are counted by kind and not opened. In a workbook, comments, pictures, attached files and the data behind a pivot
   table are not read, and the result says so.
+- **PDF and Word:** the text and the answers in form fields are read, by a separate process with limits: 50 MB, 500 pages,
+  5 million characters and 60 seconds for one file. A location is a page, a paragraph, or a row of a table. Pictures and
+  attached files inside are not read, and the result says so. A scanned PDF has no text and is "Not checked". A number that is
+  split over two lines is not seen.
+- **Privacy notice in a file:** recognised by the name of the file or by a heading in its first lines. A notice under another
+  heading gets the search for personal data only.
 - **Limits:** up to 5,000 files and 500 tables in one scan, 1 million rows of one table, and 400 MB for all tables together,
   because the copy lives in memory. What is over a limit is named and never passes. An upload holds up to 500 files.
 - **Passwords:** a protected workbook is not opened. There is no field for its password, on purpose.

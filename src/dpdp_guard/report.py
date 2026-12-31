@@ -484,6 +484,9 @@ def _run_scan(
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             if d["stats"]["tables_scanned"]:
                 results["database"], targets["database"] = d, db_label
+            if notice := d.pop("notice", None):
+                results["website"], targets["website"] = notice, db_label
+                website_section = notice["website"]
     progress("Applying DPDP rules")
     scope.apply(results, left_out)
     ev = engine.evaluate(results, targets, suppressed or {})

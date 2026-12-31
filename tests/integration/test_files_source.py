@@ -25,7 +25,7 @@ def made():
 def folder(tmp_path, made):
     """A folder on the owner's list, with one file that is read and two that are not."""
     put(tmp_path / "exports", "customers.csv", text(made.people(40)))
-    put(tmp_path / "exports", "notes/letter.pdf", b"%PDF-1.7 made up")
+    put(tmp_path / "exports", "notes/letter.ppt", b"made up")
     put(tmp_path / "exports", "notes/photo.png", b"\x89PNG\r\n made up")
     return tmp_path / "exports"
 
@@ -380,7 +380,7 @@ def test_a_folder_from_the_list_is_read_once(local, kept):
     assert (row["status"], row["scan_type"], row["label"]) == ("done", "public", "exports") and not row["source_id"]
     files = row["report"]["inventory"]["database"]["files"]
     assert [x["file"] for x in files["read"]] == ["customers.csv"]
-    assert {x["kind"]: x["number"] for x in files["not_read"]} == {"PDF documents": 1, "Photos and pictures": 1}
+    assert {x["kind"]: x["number"] for x in files["not_read"]} == {"Presentations": 1, "Photos and pictures": 1}
     # it can be scanned again: the folder is still there
     again = c.post(f"/scan/{row['id']}/rescan", follow_redirects=False)
     assert scan_of(storage, again)["parent_id"] == row["id"]

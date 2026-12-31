@@ -314,13 +314,13 @@ def test_26_one_payslip_for_each_person(tmp_path):
 def test_27_a_folder_of_scans_and_letters(tmp_path):
     for i in range(12):
         put(tmp_path, f"aadhaar cards/scan{i:03}.jpg", b"\xff\xd8\xff\xe0" + bytes(200))
-    put(tmp_path, "letters/offer.docx", b"PK\x03\x04" + bytes(300))
+    put(tmp_path, "letters/offer.pptx", b"PK\x03\x04" + bytes(300))
     put(tmp_path, "letters/note.gdoc", '{"url": "https://docs.example/x"}')
     out = scan(tmp_path)
     kinds_ = {x["kind"]: x["number"] for x in out["inventory"]["files"]["not_read"]}
-    assert kinds_["Photos and pictures"] == 12 and kinds_["Word documents"] == 1
+    assert kinds_["Photos and pictures"] == 12 and kinds_["Presentations"] == 1
     assert outcome(out, "DB-SEC-001") == "Not Tested" and "Photos and pictures (12)" in why(out, "DB-SEC-001")
-    assert "(Photos and pictures: 12, Word documents: 1" in out["inventory"]["files"]["summary"]
+    assert "(Photos and pictures: 12, Presentations: 1" in out["inventory"]["files"]["summary"]
 
 
 def test_28_a_csv_inside_a_packed_file_is_named_not_read(tmp_path):
@@ -358,7 +358,7 @@ def test_30_the_whole_report_in_every_mode(tmp_path, mode):
         _grid([["Member", "Mobile", "Joined"], *([m.name(), m.phone(), m.day()] for _ in range(300))]),
     )
     put(tmp_path, "crm/visits.xlsx", xlsx({"Visits": [["Member", "Seen"], *([m.name(), m.day()] for _ in range(200))]}))
-    put(tmp_path, "crm/contract.pdf", b"%PDF-1.4")
+    put(tmp_path, "crm/contract.ppt", b"made up")
     out = scan(tmp_path, m, max_values=mode[0], max_cells=mode[1])
     page = render_html(report(out), scan_id="s1")
     assert not any(v in page for v in m.values) and "Passed" not in {

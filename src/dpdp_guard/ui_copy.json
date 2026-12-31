@@ -80,7 +80,7 @@
    "id": "files_read",
    "label": "Read the files",
    "heading": "Reading {db}",
-   "description": "We copy the rows of every Excel, CSV, JSON, text and log file into memory. Nothing is written to a disk."
+   "description": "We copy the rows and lines of every Excel, CSV, JSON, text, log, PDF and Word file into memory. Nothing is written to a disk."
   },
   "Checking the values": {
    "id": "files_check",
@@ -785,13 +785,17 @@
    "it is protected with a password": "Save a copy without the password.",
    "the file is broken": "Open it in the program that made it and save it again.",
    "it is not a usual Excel file": "Open it in Excel and save it again as .xlsx.",
+   "it is not a usual Word file": "Open it in Word and save it again as .docx.",
    "it is too large when unpacked": "Split it into smaller files.",
    "this account may not read it, or it is gone": "Allow the account of DPDP Guard to read this file.",
    "it was changed while the folder was read": "Scan again when nobody is working on the file.",
    "it is not a text file": "Its name says that it is a text file, but it is not one. Ask who made it.",
    "it is not valid JSON": "Ask who made it for a correct copy.",
    "it holds a JSON value that is too large to read in one piece": "Split it into smaller files.",
-   "it needs too much memory": "Split it into smaller files."
+   "it needs too much memory": "Split it into smaller files.",
+   "it holds no text, so it may be a scanned picture": "We do not read pictures. Open it and look at what it holds.",
+   "it took too long to read": "Split it into smaller files, or save it again.",
+   "it is larger than 50 MB": "Split it into smaller files."
   },
   "reason_other": "Open this file yourself and look at what it holds.",
   "reader_failed": "we could not read this file",
@@ -805,7 +809,9 @@
    "Excel": "Excel sheet",
    "JSON": "JSON file",
    "log": "Log file",
-   "text": "Text file"
+   "text": "Text file",
+   "PDF": "PDF document",
+   "Word": "Word document"
   },
   "above_name": "the lines above the table",
   "whole_line": "the whole line",
@@ -817,7 +823,8 @@
    "sheet": "Go to the sheet {sheet}.",
    "hidden_sheet": "The sheet {sheet} is hidden. In Excel, click with the right mouse button on a sheet name at the bottom, choose Unhide, and open it.",
    "letter": "Look at column {letter}: {column}.",
-   "column": "Look at the column {column}."
+   "column": "Look at the column {column}.",
+   "document": "Go to {column}."
   },
   "dashed": "A dashed arrow is a guess: we found it by the column's name or by the same values.",
   "blind": [

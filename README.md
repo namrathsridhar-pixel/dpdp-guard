@@ -37,8 +37,8 @@ cannot see, and your data register is compared with what the scans find. Everyth
   MySQL/MariaDB, SQL Server, Oracle and MongoDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
   no AI model); a **Personal data** tab per table and column; data used after consent is withdrawn; rows kept past the
   declared retention period; children's data without parental consent. Counts only, never values.
-- **Files:** a folder that the owner allows on the server, or uploaded files. Excel, CSV, JSON, text and log files get the
-  checks of a database; all others are counted and named as not read. Nothing is changed, and an upload is never written to
+- **Files:** a folder that the owner allows on the server, or uploaded files. Excel, CSV, JSON, text, log, PDF and Word files get the
+  checks of a database, and a privacy notice in a PDF or Word file the checks of a notice; all others are counted and named as not read. Nothing is changed, and an upload is never written to
   a disk.
 - **Live scans:** a progress page shows each stage, what is happening and the issues found so far.
 - **Results:** the 10 DPDP areas, each Met, Not met, Needs review or Not checked, counted out of the areas that scan

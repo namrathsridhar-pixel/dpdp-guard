@@ -48,7 +48,7 @@ def folder(tmp_path, made):
         b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 1600 + "EncryptedPackage".encode("utf-16-le"),
     )
     for n in range(3):
-        put(root, f"scans/letter{n}.pdf", b"%PDF-1.7 made up")
+        put(root, f"scans/letter{n}.ppt", b"made up")
     put(root, "scans/photo.png", b"\x89PNG\r\n made up")
     put(root, "empty.csv", b"")
     return root
@@ -121,7 +121,7 @@ def test_the_overview_says_what_was_read_and_what_was_not(result):
     closed = part(page, "fl-closed")
     assert "hr/locked.xlsx" in closed and "password" in closed and WORDS["reasons"][xlsx_reader.PASSWORD] in closed
     kinds = part(page, "fl-kinds")
-    assert re.search(r"PDF documents\W+3 files", kinds) and re.search(r"Photos and pictures\W+1 file\b", kinds)
+    assert re.search(r"Presentations\W+3 files", kinds) and re.search(r"Photos and pictures\W+1 file\b", kinds)
     assert "1 empty file" in seen(page) and WORDS["not_proof"].split("{")[0] in seen(page)
     assert len(set(re.findall(r'href="(/issues/\w+)"', page))) >= 3  # the issues are listed as for a database
 
@@ -160,9 +160,9 @@ def test_what_was_not_read_is_said_once(result):
 def test_an_upload_is_never_told_to_rescan(local, made):  # noqa: F811
     """The files are gone after the scan. An area that they could not show stays open, with words that fit."""
     c, _, storage = local
-    row = scan_of(storage, send(c, [("customers.csv", text(made.people(20)).encode()), ("a.pdf", b"%PDF-1.7 made up")]))
+    row = scan_of(storage, send(c, [("customers.csv", text(made.people(20)).encode()), ("a.ppt", b"made up")]))
     page = seen(whole(c, row["id"]))
-    assert WORDS["not_proof"] in page and "PDF documents 1 file" in page and WORDS["closed_note"] not in page
+    assert WORDS["not_proof"] in page and "Presentations 1 file" in page and WORDS["closed_note"] not in page
     assert "Rescan" not in page
 
 
@@ -324,11 +324,11 @@ def test_a_folder_where_nothing_could_be_read(local, folder):  # noqa: F811
     import shutil
 
     shutil.rmtree(folder)
-    put(folder, "letter.pdf", b"%PDF-1.7 made up")
+    put(folder, "letter.ppt", b"made up")
     row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     assert row["status"] == "done" and row["report"]["meta"]["run_state"] == "failed" and row["score"] is None
     page = seen(whole(c, row["id"]))
-    assert WORDS["read_none"] in page and "PDF documents" in page and not re.search(r"no personal data|No tables", page)
+    assert WORDS["read_none"] in page and "Presentations" in page and not re.search(r"no personal data|No tables", page)
 
 
 # ---------------------------------------------------------------- a second look

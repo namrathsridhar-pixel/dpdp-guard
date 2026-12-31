@@ -165,9 +165,11 @@ def checks(report: dict) -> dict[str, Any]:
     text = lambda rid, default: (findings.words()["rules"].get(rid) or {}).get("good") or default
     ours = ("POL-", "REG-")  # the records of the organisation are no check of a system
     short = lambda rid: (findings.law(rid) or {}).get("short", "")
+    alone = (report.get("website") or {}).get("from_files")  # a notice in a file, and no website
+    site = (" on the pages of this site", " in this notice" if alone else " on the pages of this site")
     return {
         "passed": [
-            {"text": text(i["rule_id"], i["title"]), "law": short(i["rule_id"])}
+            {"text": text(i["rule_id"], i["title"]).replace(*site), "law": short(i["rule_id"])}
             for i in pts["passed"]
             if not i["rule_id"].startswith(ours)
         ],

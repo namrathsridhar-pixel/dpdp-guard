@@ -10,7 +10,8 @@ import re
 from . import file_source, places_schema
 
 SHOWN = 8  # files listed before the rest is folded away
-LINES = ("log", "text")  # what holds lines and no columns
+DOCUMENTS = ("PDF", "Word")
+LINES = ("log", "text", *DOCUMENTS)  # what holds lines and no columns
 COULD_NOT = "could not open: "  # how the scanner starts each reason
 ABOVE = re.compile(r"^(\S+ lines?) above the table: ")
 # Notes about something that was read. Any other note says that a part was not, and then nothing is called complete.
@@ -98,7 +99,7 @@ def where(entry: dict | None, column: str = "") -> dict | None:
         return None
     names, letter = entry.get("columns") or {}, (entry.get("letters") or {}).get(column, "")
     if entry.get("kind") in LINES:  # a text has no columns: the scan itself calls them "line" and "logged_at"
-        said = words()["line_time"] if column == "logged_at" else ""
+        said = words()["line_time"] if column == "logged_at" else inside(entry.get("places") or [])
     elif column.startswith("above_the_table") and column not in names:
         said = words()["above_name"]
     else:
@@ -108,10 +109,25 @@ def where(entry: dict | None, column: str = "") -> dict | None:
         "sheet": entry.get("sheet") or "",
         "hidden": bool(entry.get("hidden")),
         "at": entry["at"],
+        "document": entry.get("kind") in DOCUMENTS,
         "unit": "lines" if entry.get("kind") in LINES else "rows",
         "column": said,
         "letter": letter if entry.get("sheet") and len(letter) < 4 else "",
     }
+
+
+def inside(places: list[str]) -> str:
+    """Where in a document: "page 3", "paragraphs 2, 3 and 9 more", "table 1, row 2 and 4 more places"."""
+    split = [re.fullmatch(r"(page|paragraph) ([\d,]+)", p) for p in places]
+    if len(places) < 2:
+        return "".join(places)
+    if all(split) and len({m[1] for m in split if m}) == 1:
+        word, some = places[0].split()[0] + "s", [m[2] for m in split if m]
+        more = f"{len(some) - 3:,} more" if len(some) > 4 else ""
+        some = some[:3] if more else some
+        return f"{word} {', '.join(some[: None if more else -1])} and {more or some[-1]}"
+    more = len(places) - 1
+    return f"{places[0]} and {more:,} more place{'s' if more > 1 else ''}"
 
 
 def files_of(files: dict, tables: list[dict]) -> str:
@@ -151,7 +167,7 @@ def look(place: dict) -> list[str]:
     if f["sheet"]:
         out.append(w["hidden_sheet"] if f["hidden"] else w["sheet"])
     if f["column"]:
-        out.append(w["letter"] if f["letter"] else w["column"])
+        out.append(w["document"] if f.get("document") else w["letter"] if f["letter"] else w["column"])
     names = {k: str(f[k]) for k in ("file", "sheet", "column", "letter")}
     return [re.sub(r"\{(\w+)\}", lambda m: names[m[1]], s).replace("..", ".") for s in out]
 

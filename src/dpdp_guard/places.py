@@ -90,6 +90,7 @@ def _readable(col, table, label, rid) -> str:
         return f"{many[:1].upper()}{many[1:]}, {BARE}"
     if col.get("inside") or len(kinds) != 1:  # inside longer text, or more than one kind in one column
         where = "log lines" if table.get("place") in ("log", "audit", "error") else "rows"
+        where = "lines" if table.get("document") else where
         if len(kinds) > 1 and not about:
             about = "At least "  # each type was counted by itself, and one row can hold several
         return f"{about}{num(n)} {where[:-1] if n == 1 else where} {'contains' if n == 1 else 'contain'} {many}"
@@ -134,7 +135,7 @@ def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
         seen = max((col.get("possible") or {}).values(), default=0)
         if "NAME" in (e.get("categories") or []) and seen:
             return f"{num(seen)} of {num(col.get('sampled'))} texts we read seem to hold a person's name"
-        return "May hold personal data. Someone who knows this table should look"
+        return f"May hold personal data. Someone who knows this {'document' if table.get('document') else 'table'} should look"
     from .findings import words as plain
 
     return (plain()["rules"].get(rid) or {}).get("gap") or finding.get("title") or rid

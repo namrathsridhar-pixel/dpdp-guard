@@ -1,6 +1,6 @@
-"""Files as a source: CSV, TSV, Excel, JSON lines and logs, in a folder or uploaded.
+"""Files as a source: CSV, TSV, Excel, JSON lines, logs, PDF and Word, in a folder or uploaded.
 
-Each sheet, CSV, JSON file and log becomes one table of a copy in memory, and the database scan reads that copy
+Each sheet, CSV, JSON file, log and document becomes one table of a copy in memory, and the database scan reads that copy
 (database.py, as it does for MongoDB): the same rules, the same result, the same screens.
 
 1. What is there: ordinary files inside the chosen folder. A link that leads out of it is never followed.
@@ -28,7 +28,8 @@ from itertools import chain, islice
 
 from .. import datatypes, live, protection
 from ..masking import mask_value
-from . import database, db_dates, filegrid, filetext, mongo, xlsx_reader
+from ..validators import detect_all
+from . import database, db_dates, documents, filegrid, filetext, mongo, xlsx_reader
 from .filetext import Text
 from .xlsx_reader import BROKEN, PASSWORD, Book, Other, Unreadable
 
@@ -50,7 +51,8 @@ ENTRIES = 200_000  # files and folders that are looked at to list a folder
 UNKNOWN = "Files of a kind we do not know"
 _KINDS = {
     "PDF documents": "pdf",
-    "Word documents": "doc docx docm dot dotx odt rtf",
+    "Word documents": "docx docm dotx dotm",
+    "Old Word files (.doc) and other texts": "doc dot odt rtf",
     "Presentations": "ppt pptx pptm pps ppsx odp",
     "Photos and pictures": "jpg jpeg jfif png gif bmp tif tiff webp heic heif svg psd raw dcm",
     "Sound and video": "mp3 wav m4a ogg opus aac flac amr mp4 mov avi mkv wmv 3gp webm",
@@ -335,6 +337,8 @@ class Table:
         self.groups: list[tuple[str, int, int]] = []  # (name, first, last + 1) of the groups of a very wide sheet
         self.beside: list[tuple[str, str, list[str]]] = []  # (where, column, types) recognised outside the rows of data
         self.letters: dict[str, str] = {}
+        self.places: dict[str, list[str]] = {}  # of a document: {type of data: where it stands}
+        self.notice = ""  # the text of a privacy notice
 
     def ways(self) -> list[str]:
         """Its names from short to long: customers, north_customers."""
@@ -666,7 +670,11 @@ class Source:
                 if e.ending in _EXCEL and xlsx_reader.has_password(f):
                     raise Unreadable(PASSWORD)
                 raise Other(_KIND.get("xls" if e.ending in _EXCEL else e.ending, UNKNOWN))
+            if head.startswith(b"%PDF"):
+                return [Table(e, "document", name="PDF")]
             if head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+                if e.ending in documents.WORD:
+                    return [Table(e, "document", name="Word")]
                 if e.ending in _KIND and e.ending not in _EXCEL:
                     raise Other(_KIND[e.ending])
                 book = Book(f, self._tick)
@@ -698,11 +706,13 @@ class Source:
     # ------------------------------------------------------------ one table
     def _read(self, t: Table):
         """Copy one table."""
-        self.progress(f"Reading {t.entry.shown}" + (f", sheet {shown(t.sheet_name)}" if t.sheet_name else ""))
+        self.progress(f"Reading {t.entry.shown}" + (f", sheet {shown(t.sheet_name)}" if t.sheet is not None else ""))
         try:
             with t.entry.opened() as f:
                 if t.kind == "sheet":
                     self._sheet(t, f)
+                elif t.kind == "document":
+                    self._document(t, f)
                 else:
                     self._text(t, Text(f, t.entry.size, self._tick))
         except _Late:
@@ -712,7 +722,7 @@ class Source:
                 self._partly(t, _reason(why))
             else:
                 self.tables.pop(t.name, None)
-                self._closed(t.entry, _reason(why), shown(t.sheet_name))
+                self._closed(t.entry, _reason(why), shown(t.sheet_name) if t.sheet is not None else "")
         if t.name in self.tables and self.values:
             try:
                 self._finish(t)
@@ -1070,6 +1080,26 @@ class Source:
             if long:
                 t.notes.append(f"{_number(long, 'very long line')}: read in pieces")
 
+    def _document(self, t: Table, f):
+        """The lines of a PDF or Word file, and where each type of data stands in it."""
+        if not self.values:  # it has no names of columns, and its text is not asked for
+            self._create(t, [("line", False)])
+            return
+        told = documents.read(f, t.entry.size, t.sheet_name.lower(), self._tick)
+        t.notes += told["notes"] + told["missed"]
+        t.open += [f"{t.entry.shown}: {x[0].lower()}{x[1:]}" for x in told["missed"]]
+        lines = [x for _, x in told["lines"]]
+        if documents.is_notice(t.entry.stem, lines):
+            t.notice = (" " if t.sheet_name == "PDF" else "\n").join(lines)  # a PDF ends its lines inside a sentence
+        self._create(t, [("line", False)])
+        self._fill(t, ((n, [x or None], None) for n, (_, x) in enumerate(told["lines"], 1)), lambda: 1.0)
+        for n, (at, line) in enumerate(told["lines"][: t.rows]):
+            if n % 200 == 0:
+                self._tick()
+            for kind in {hit[0] for hit in detect_all(line)}:
+                if at not in (seen := t.places.setdefault(kind, [])):
+                    seen.append(at)
+
     # ------------------------------------------------------------ what the columns hold
     def _finish(self, t: Table):
         """The type of every column, from its values; dates in one form; numbers that Excel shortened. All of it inside
@@ -1165,6 +1195,9 @@ class Source:
         """Texts of which nothing says that they are a log."""
         return {t.name for t in self.tables.values() if t.kind == "text"}
 
+    def documents(self) -> set[str]:
+        return {t.name for t in self.tables.values() if t.kind == "document"}
+
     def told(self) -> dict:
         """The part of the inventory about files."""
         read = []
@@ -1178,7 +1211,9 @@ class Source:
                     "file": t.entry.shown,
                     "sheet": shown(t.sheet_name) if t.sheet is not None else None,
                     "hidden": t.hidden,
-                    "kind": {"sheet": "Excel", "table": "CSV", "json": "JSON", "log": "log", "text": "text"}[t.kind],
+                    "kind": {"sheet": "Excel", "table": "CSV", "json": "JSON", "log": "log", "text": "text"}.get(
+                        t.kind, t.sheet_name
+                    ),
                     "rows": t.rows - t.pieces,
                     "header_row": names.row if names else None,
                     "columns": {c: names.written[c] for c in t.fields if names and c in names.written},
@@ -1186,6 +1221,7 @@ class Source:
                     "encoding": t.encoding,
                     "separator": t.separator,
                     "notes": [*t.notes, *whole],
+                    **({"places": list(dict.fromkeys(x for at in t.places.values() for x in at))} if t.places else {}),
                 }
             )
         unread = sum(self.not_read.values())
@@ -1286,6 +1322,12 @@ BESIDE = "This stands {where}, not in its rows. All rows may be about this one p
 SHORT = "Excel wrote a long number in a short form (1.23457E+11). The digits are gone in this file, so nobody can check them."
 
 
+NOT_FOR_DOCUMENTS = {
+    "DB-SEC-003": "A PDF or Word document is not a log.",
+    "DB-RET-001": "A document has no rows with a date. How long it is kept is a question for the data register.",
+}
+
+
 def scan_files(
     place,
     progress=lambda m: None,
@@ -1316,19 +1358,21 @@ def scan_files(
         left = max(1, int(budget - (time.monotonic() - began)))
         limit = None if max_cells is None or source.cells(max_values) <= max_cells else max_cells
         url = URL.create("files", database=name or source.list.label)
-        with live.capture(_careful(live.current(), source.unsure())):
+        with live.capture(_careful(live.current(), source.unsure(), source.documents())):
             out = database._scan(url, progress, stop, max_values, limit, left, policy, locate, only, source)  # type: ignore[arg-type]
     finally:
         source.close()
     return _with_files(out, source, policy or {})
 
 
-def _careful(callback, unsure: set[str]):
-    """The live findings, where a text that may be no log is for a person to look at."""
-    if not callback or not unsure:
+def _careful(callback, unsure: set[str], papers: set[str]):
+    """The live findings, where a text that may be no log is for a person to look at, and a document is never one."""
+    if not callback or not (unsure or papers):
         return callback
 
     def seen(item: dict):
+        if item["rule_id"] in NOT_FOR_DOCUMENTS and item["where"].partition(".")[0] in papers:
+            return
         if item["rule_id"] == "DB-SEC-003" and item["where"].partition(".")[0] in unsure:
             item = item | {"result": "Needs review"}
         callback(item)
@@ -1336,11 +1380,43 @@ def _careful(callback, unsure: set[str]):
     return seen
 
 
+def _as_documents(out: dict, papers: set[str], notices: set[str], only: bool) -> None:
+    """The checks that make no sense for a document. notices: written for everybody, so nobody is asked whether they are
+    about a person. only: there is nothing but documents."""
+
+    def fits(s: dict) -> bool:
+        e, rule = s["evidence"], s["rule_id"]
+        about = {e["table"]} if e.get("table") else set(e.get("more_places") or ())
+        return not (rule in NOT_FOR_DOCUMENTS and about & papers or rule == "DB-INV-003" and about and about <= notices)
+
+    for t in out["inventory"]["tables"]:
+        if t["name"] in papers:
+            t["document"] = True
+    for c in out["inventory"].get("columns") or []:
+        if c["table"] in notices and c["state"] == "Not checked":
+            c |= {"state": "Not personal", "reason": "a privacy notice is written for everybody", "question": None}
+    before = {s["rule_id"] for s in out["signals"]}
+    out["signals"] = [s for s in out["signals"] if fits(s)]
+    gone = before - {s["rule_id"] for s in out["signals"]}
+    for rule, why in NOT_FOR_DOCUMENTS.items():
+        if only:
+            out["executed"].pop(rule, None)
+            out["unproven"].pop(rule, None)
+            out["skipped"].add(rule)
+            out["inapplicable"].add(rule)
+            out["inapplicable_reasons"][rule] = why
+        elif rule in gone:
+            out["unproven"][rule] = f"Not asked about documents. {why}"
+
+
 def _with_files(out: dict, source: Source, policy: dict) -> dict:
     """The result of the database scan, with the files behind the tables, and no pass where something was not read."""
     inventory, label = out["inventory"], out["inventory"]["label"]
     inventory["files"] = source.told()
-    unsure, more = source.unsure(), []
+    unsure, papers, more = source.unsure(), source.documents(), []
+    if papers:
+        notices = {t.name for t in source.tables.values() if t.notice}
+        _as_documents(out, papers, notices, len(papers) == len(source.tables))
     for t in source.tables.values():
         for column, n in t.short.items():
             more.append(
@@ -1393,6 +1469,8 @@ def _with_files(out: dict, source: Source, policy: dict) -> dict:
             if t.name in unsure and s["rule_id"] == "DB-SEC-003" and s.get("confidence") == "Confirmed":
                 s["confidence"] = "Likely"
                 ev |= {"weak": True, "reason": NO_LOG}
+    if notices := [(t.entry.shown, t.notice) for t in source.tables.values() if t.notice]:
+        out["notice"] = documents.notice_result(notices)
     if reasons := source.reasons():
         inventory.get("looked", {}).pop("proof", None)  # something was not read: nothing is proven to be repaired
         fired, said = {s["rule_id"] for s in out["signals"]}, ". ".join(reasons)
