@@ -2,6 +2,7 @@
 
 import ast
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -302,3 +303,34 @@ def test_a_check_that_could_not_open_its_target_shows_no_numbers(people, code_re
     _repo(storage, ids["dev"], failed)
     html = client("dev").get("/quick/q1").text
     assert "nothing was checked" in html.lower() and 'class="card nums"' not in html
+
+
+# ---------------------------------------------------------------- the link to a line of code
+@pytest.mark.parametrize("hidden", [False, True])
+def test_a_find_in_an_old_version_opens_that_version_or_says_why_not(people, tmp_path, hidden):
+    import subprocess
+
+    from dpdp_guard.report import run_scan
+
+    who = {f"GIT_{x}_{y}": z for x in ("AUTHOR", "COMMITTER") for y, z in (("NAME", "T"), ("EMAIL", "t@example.com"))}
+    git = lambda *a: subprocess.run(
+        ["git", "-C", str(tmp_path), *a], check=True, capture_output=True, env={**os.environ, **who}
+    )  # noqa: E731
+    git("init", "-q", "-b", "main")
+    for text in ('DB_PASSWORD = "Tr0ub4dor-Horse-77"\n', "x = 1\n"):
+        (tmp_path / "settings.py").write_text(text, encoding="utf-8")
+        git("add", ".")
+        git("commit", "-q", "-m", "x")
+    r = json.loads(json.dumps(run_scan(repo_url=str(tmp_path), allow_local=True), default=list))
+    r["meta"] |= {"repo_url": "https://github.com/example/shop", "repo_commit": "a" * 40}
+    (find,) = [f for f in r["findings"] if f["rule_id"] == "CODE-SEC-003" and f["evidence"].get("history")]
+    old = find["evidence"]["commit_full"]
+    if hidden:  # a result from before this version knows only the short name
+        find["evidence"].pop("commit_full")
+    client, storage, ids = people
+    _repo(storage, ids["dev"], r, "old1")
+    c = client("dev")
+    links = set(re.findall(r"/quick/old1/issue/(\w+)", c.get("/quick/old1").text))
+    page = next(t for no in links if "settings.py" in (t := c.get(f"/quick/old1/issue/{no}").text))
+    assert (f"/blob/{old}/settings.py" in page) is not hidden and "/blob/" + "a" * 40 not in page
+    assert ("Only in an old version of this file" in page) is hidden

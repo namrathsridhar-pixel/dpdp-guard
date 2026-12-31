@@ -1,6 +1,6 @@
 # Severity estimates potential harm under the adjacent ref, independently of confidence.
 # This is product triage policy. No statutory penalty is used.
-version: 1.17.0
+version: 1.18.0
 severity_levels:
   BLOCKER: Immediate access or exceptional potential harm to a vulnerable group.
   CRITICAL: Direct exposure of identifiers or compromise of a high-impact safeguard.
@@ -180,6 +180,16 @@ rules:
     ref: [s.8(5), Rule 6(1)(b)]
     rationale: "A route takes a record's number from the request and opens it, and no check ties the record to the signed-in person. Whoever changes the number may see somebody else's data. The check may sit in a place the scan cannot follow."
     remediation: "Compare the record's owner with the signed-in person, or check a permission, before the record is returned."
+  - id: CODE-SEC-012
+    target: repo
+    title: "A page returns personal data and no login check was seen"
+    severity: MAJOR
+    confidence: Possible
+    asks_only: true  # asks a person; never passes, never fails, and counts only when it has something to ask
+    obligations: [S2]
+    ref: [s.8(5), Rule 6(1)(b)]
+    rationale: "A route reads and returns data about people, and neither the route, its file nor the project shows a check that somebody is signed in. A gateway or proxy in front may ask for the login: the scan cannot see it."
+    remediation: "Ask for a login on the route, and for the right role when it shows data about other people."
   - id: CODE-SEC-009
     target: repo
     title: "Personal data is exported, printed or downloaded without a log"

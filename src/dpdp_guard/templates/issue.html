@@ -12,7 +12,7 @@
 </style>{% endblock %}
 {% block content %}<article class="is">
 {% if said %}<div class="callout info" role="status" style="margin-bottom:14px">{{ {'assign': 'Saved.', 'repaired': 'Noted. Only a new scan can say that it is fixed.', 'accept': 'Accepted.', 'risk': 'Risk accepted until ' ~ (i.note.until|date if i.note.until else 'the end date') ~ '.', 'not-issue': 'Closed: not an issue.', 'confirm': 'Confirmed: this needs fixing.', 'ours': 'Closed: our business number.', 'person': 'Noted: a person\'s number. This needs fixing.', 'back': 'The decision is taken back.'}.get(said, 'Saved.') }}</div>{% endif %}
-{{ head(d or i, src_link(r.meta, {'file': d.file, 'line': d.line}) if d and d.file and r else '', '' if i.open else 'Closed' if i.state == 'ours' else i.state_words, i.state in ('checked', 'accepted')) }}
+{{ head(d or i, src_link(r.meta, d.source) or '' if d and d.source and r else '', '' if i.open else 'Closed' if i.state == 'ours' else i.state_words, i.state in ('checked', 'accepted')) }}
 <div class="card" style="margin-top:14px" id="path">
 {% if i.state in ('not_issue', 'risk', 'gone', 'confirm', 'ours') %}<b>{{ i.state_words }}</b>{% if i.state == 'risk' %} until {{ i.note.until|date }}. {{ i.note.reason }}{% endif %}
 {% else %}<ol class="track">{% for t in track %}<li class="{{ 'd' if loop.index <= done else 'n' if loop.index == done + 1 }}"{% if loop.index == done + 1 %} aria-current="step"{% endif %}>{% if loop.index <= done %}<span class="sr">Done: </span>{% endif %}{{ {'Assigned': 'Next: assign', 'Repaired': 'Next: repair', 'Checked again': 'Next: scan again', 'Accepted': 'Next: accept'}.get(t, t) if loop.index == done + 1 else t }}</li>{% endfor %}</ol>{% endif %}

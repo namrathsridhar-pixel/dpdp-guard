@@ -109,6 +109,7 @@
    "CODE-SEC-009": "Not Tested, MINOR",
    "CODE-SEC-010": "Not Tested, MAJOR",
    "CODE-SEC-011": "Not Tested, MINOR",
+   "CODE-SEC-012": "Not Tested, MAJOR",
    "CODE-TP-002": "Passed, MAJOR",
    "CODE-TP-003": "Not Tested, MAJOR",
    "CODE-XB-001": "Not Tested, MINOR"
@@ -166,6 +167,7 @@
    "CODE-SEC-009": "Not Tested, MINOR",
    "CODE-SEC-010": "Not Tested, MAJOR",
    "CODE-SEC-011": "Not Tested, MINOR",
+   "CODE-SEC-012": "Not Tested, MAJOR",
    "CODE-TP-002": "Passed, MAJOR",
    "CODE-TP-003": "Not Tested, MAJOR",
    "CODE-XB-001": "Not Tested, MINOR"

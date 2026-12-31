@@ -1,5 +1,6 @@
 {# The parts of the page of one issue. i: result.issue(); sid: the scan; r: its report. Words and counts, never a value. #}
 {% macro saw(i, sid, r) %}<div class="card" id="saw"><h2>What we saw</h2>
+{% if r and i.source and no_link(r.meta, i.source) %}<p class="small muted">{{ no_link(r.meta, i.source) }}</p>{% endif %}
 {% if i.say %}<p>{{ i.say }}</p>{% endif %}
 {% if i.stored %}<table class="sto"><thead><tr><th>{{ i.stored.head }}</th><th>{{ i.stored.of }}</th></tr></thead><tbody>{% for x in i.stored.rows %}<tr><td>{{ x.text }}</td><td{% if x.bad and x.n %} class="bad"{% endif %}>{{ x.n|num }}</td></tr>{% endfor %}</tbody></table>{% if i.stored.whole %}<p style="margin:10px 0 0"><b>{{ i.stored.whole }}</b></p>{% endif %}{% endif %}
 {% if i.code %}<div class="ls" tabindex="0" role="region" aria-label="Lines of code">{% for x in i.code %}<div{% if x.n == i.line %} class="on"{% endif %}><span>{{ x.n }}</span><code>{{ marked(x.text, i.names if x.n == i.line else []) }}</code></div>{% endfor %}</div><p class="small muted" style="margin-top:6px">Text, comments and long numbers are hidden (…), because they could be a real value.</p>{% endif %}

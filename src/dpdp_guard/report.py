@@ -135,15 +135,39 @@ def cite(ref) -> list[dict]:
     return out
 
 
+_HIDDEN = re.compile(r"\[redacted\]|X{4,}")  # how scanners/repo._location and website.safe_path hide a part of a name
+
+
+def no_link(meta: dict, e: dict) -> str:
+    """Why a place has no link, in plain words, or "". A link that opens "404" looks as if the finding were wrong."""
+    if e.get("history") and not e.get("commit_full"):
+        return "Only in an old version of this file. Scan again for a link to that version."
+    if _HIDDEN.search(e.get("file") or ""):
+        return "A part of the file name is hidden, because it looks like personal data or a secret."
+    if e.get("url") and not e.get("file"):
+        if _HIDDEN.search(e["url"]) or e["url"] in ((meta or {}).get("cut_links") or ()):
+            return "A part of this address is left out for privacy, so a link would open another page."
+    return ""
+
+
+def _cut_links(website: dict | None) -> list[str]:
+    """Addresses that were opened only with something after "?": we do not keep that part, so a link would go wrong."""
+    pages = ((website or {}).get("observations") or {}).get("pages") or []
+    whole = {p["url"] for p in pages if not p.get("cut")}
+    return sorted({p["url"] for p in pages if p.get("cut")} - whole)[:300]
+
+
 def src_link(meta: dict, e: dict):
-    """Clickable location of a finding: GitHub file#line for code, the page URL for websites."""
+    """Clickable location of a finding: GitHub file#line for code, the page URL for websites. None when it cannot work."""
+    if no_link(meta, e):
+        return None
     repo = (meta or {}).get("repo_url") or ""
     if e.get("file", "").startswith("("):
         return None
     service = repositories.service(meta.get("repo_provider") or "") or repositories.by_address(repo)[0]
     if e.get("file") and service and repo.startswith("https://"):
         base = repo.rstrip("/").removesuffix(".git")
-        sha = meta.get("repo_commit") or "HEAD"
+        sha = (e.get("commit_full") if e.get("history") else meta.get("repo_commit")) or "HEAD"
         if not re.fullmatch(r"[a-f0-9]{40}|HEAD", sha) or ".." in e["file"].split("/"):
             return None
         return service.line(base, sha, e["file"], e.get("line"))
@@ -203,7 +227,9 @@ from .criteria import criterion_of as crit_of  # noqa: E402
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
 env.filters["day"], env.filters["moment"] = dates.day, dates.moment  # older names of the two below
 env.filters["date"], env.filters["time"] = dates.day, dates.moment
-env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
+env.globals.update(
+    crit_of=crit_of, cite=cite, src_link=src_link, no_link=no_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY
+)
 
 DISCLAIMER = (
     "DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
@@ -519,6 +545,7 @@ def _run_scan(
             **({"repo_provider": repo_access["provider"]} if repo_access else {}),
             "repo_url": repo_url,
             "site_url": site_url,
+            **({"cut_links": cut} if (cut := _cut_links(website_section)) else {}),
             "db_label": db_label,
             "tool_version": __version__,
             "scanned_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
@@ -673,10 +700,10 @@ def render_html(
         obls={o["id"]: o for o in rulepack.load()["obligations"]},
         auth_mode=auth_mode,
         dismiss_reasons=points.DISMISS_REASONS,
-        fix_snippets=fix_examples(),
+        fix_snippets={rid: examples_for(report, rid) for rid in fix_examples()},
         four={i["rule_id"]: i for i in told["items"]} if printable and told else {},
         shown_code=lambda found: findings.shown(report, found),
-        fix_examples=lambda rid, i: _snippets(rid, i["evidence"].get("places") or []),
+        fix_examples=lambda rid, i: examples_for(report, rid, i["evidence"].get("places") or []),
         expand=expand,
     )
 
@@ -757,13 +784,28 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
     )
 
 
-def _snippets(rule_id, places) -> dict:
-    """The fix example in the language of the file the finding is in; every language when that is not known."""
-    known = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
-    known |= {"java": "java", "kt": "java"}
+_LANGUAGE = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
+_LANGUAGE |= {"mjs": "javascript", "cjs": "javascript", "java": "java", "kt": "java"}
+_PROGRAMS = {"python", "javascript", "java", "go", "php", "csharp"}  # an example in another one of these helps nobody
+
+
+def languages(report: dict) -> set[str]:
+    """The languages a project is written in: those of at least one file in five."""
+    stats = (report.get("stats") or {}).get("repo") or {}
+    n = {"python": stats.get("python_parsed") or 0}
+    for k, v in (stats.get("syntax_parsed") or {}).items():
+        lang = {"typescript": "javascript", "tsx": "javascript", "c_sharp": "csharp"}.get(k, k)
+        n[lang] = n.get(lang, 0) + (v or 0)
+    return {k for k, v in n.items() if v and v * 5 >= sum(n.values())}
+
+
+def examples_for(report: dict, rule_id: str, places=()) -> dict:
+    """The fix example in the language of the file with the finding; for something that was not found anywhere, in the
+    language of the project. None in that language: no example, the words say it."""
     examples = fix_examples().get(rule_id) or {}
-    files = {known.get((e.get("file") or "").rsplit(".", 1)[-1]) for e in places}
-    return {k: v for k, v in examples.items() if k in files} or examples
+    files = {lang for e in places if (lang := _LANGUAGE.get((e.get("file") or "").rsplit(".", 1)[-1]))}
+    wanted = files or languages(report)
+    return {k: v for k, v in examples.items() if k in wanted or k not in _PROGRAMS}
 
 
 def render_finding(
@@ -793,7 +835,7 @@ def render_finding(
         name=name,
         scan_id=scan_id,
         printable=False,
-        snippets=_snippets(rule_id, s["items"][n]["evidence"].get("places") or []),
+        snippets=examples_for(report, rule_id, s["items"][n]["evidence"].get("places") or []),
         rows_ready=bool(rows_to_fix),
         role_names=ROLES,
         **who,

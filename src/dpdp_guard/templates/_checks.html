@@ -4,4 +4,5 @@
 {% if checks.unchecked %}<h3>Not checked: {{ checks.unchecked|length }}</h3><ul class="ck no">{% for x in checks.unchecked %}<li>{{ x.text }}{% if x.by_you %} <small>left out by you</small>{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% if checks.none %}<h3>Looked for, and nothing seen: {{ checks.none|length }}</h3><p class="muted" style="margin:2px 0 0">This is not proof that there is none.</p><ul class="ck no">{% for x in checks.none %}<li>{{ x.text }}</li>{% endfor %}</ul>{% endif %}
 {% if checks.blind %}<h3>What a scan like this cannot see</h3><ul class="ck no">{% for x in checks.blind %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-{% if checks.advice %}<h3>Good practice, not asked by the law</h3><ul class="ck no">{% for x in checks.advice %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}{% endif %}
+{% if checks.advice %}<h3>Good practice, not asked by the law</h3><ul class="ck no">{% for x in checks.advice %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+{% endif %}{% if checks.apart %}<h3>Seen, but not counted</h3>{% for x in checks.apart %}<p style="margin:6px 0 0">{{ x.why }}</p><ul class="ck no">{% for at in x.places %}<li class="mono">{{ at }}</li>{% endfor %}{% if x.more %}<li>and {{ x.more|num }} more</li>{% endif %}</ul>{% endfor %}{% endif %}

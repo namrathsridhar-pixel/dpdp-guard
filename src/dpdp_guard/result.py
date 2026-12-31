@@ -158,6 +158,7 @@ def _told(report: dict, pictures: dict | None = None) -> tuple[dict, dict | None
     return pts, findings.build(r, pts, pictures)
 
 
+LINKED = ("file", "line", "history", "commit", "commit_full")  # what the link to a line of code needs
 NO_PROOF = re.compile(r"\s*This is not proof that there is none(: a person confirms)?\.")
 
 
@@ -173,12 +174,35 @@ def plainly(text: str) -> str:
     return text.replace("Readable identifiers were found", "Full numbers were found")
 
 
+def apart(report: dict) -> list[dict]:
+    """What was seen and is not counted: values in tests and examples, and files that Git does not share. One entry for
+    each reason: {why, places, more}."""
+    groups: dict[str, list[str]] = {}
+    for f in report.get("sample_findings") or []:
+        e = f.get("evidence") or {}
+        at = f"{e.get('file', '')}, line {e['line']}" if e.get("line") else e.get("file", "")
+        groups.setdefault(f.get("review_reason") or e.get("reason") or "", []).append(at)
+    out = []
+    for why, found in groups.items():
+        found = list(dict.fromkeys(x for x in found if x))
+        out.append({"why": why, "places": found[:10], "more": max(0, len(found) - 10)})
+    return out
+
+
 def checks(report: dict) -> dict[str, Any]:
     """What the scan tested: {passed, unchecked, none, blind, advice}. "none": it looked and saw nothing of the kind,
     which proves nothing and is never called passed."""
     pts, told = _told(report)
     if not told:
-        return {"passed": [], "unchecked": [], "none": [], "blind": [], "advice": [], "old": True}
+        return {
+            "passed": [],
+            "unchecked": [],
+            "none": [],
+            "blind": [],
+            "advice": [],
+            "apart": apart(report),
+            "old": True,
+        }
     text = lambda rid, default: (findings.words()["rules"].get(rid) or {}).get("good") or default
     ours = ("POL-", "REG-")  # the records of the organisation are no check of a system
     short = lambda rid: (findings.law(rid) or {}).get("short", "")
@@ -197,6 +221,7 @@ def checks(report: dict) -> dict[str, Any]:
         "none": [{"text": plainly(NO_PROOF.sub("", x["said"]))} for x in told["quiet"]],  # the page says it once
         "blind": told["blind"],
         "advice": told["advice"],
+        "apart": apart(report),
         "old": False,
     }
 
@@ -267,7 +292,7 @@ def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None 
     out: dict[str, Any] = {
         **row,
         **{"say": "", "facts": [], "stored": None, "code": [], "path": [], "pages": [], "picture": None, "view": None},
-        **{"sure": None, "also": [], "wording": "", "limits": [], "rules": [row["rule"]], "steps": []},
+        **{"sure": None, "also": [], "wording": "", "limits": [], "rules": [row["rule"]], "steps": [], "source": {}},
         "why": words.get("why") or "",
         "advice": words.get("advice") or "",
     }
@@ -293,6 +318,7 @@ def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None 
         "line": int(p["name"]) if row["kind"] == "code" and str(p["name"]).isdigit() else 0,
         "names": (p.get("facts") or {}).get("names") or [],
         "file": (p.get("facts") or {}).get("file") or "",
+        "source": {k: v for k in LINKED if (v := (first.get("evidence") or {}).get(k))} if row["kind"] == "code" else {},
         "path": (p.get("facts") or {}).get("path") or [],
         "access": places.access_of(p, report),
         "ask": ask,

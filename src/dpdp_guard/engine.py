@@ -208,7 +208,7 @@ def evaluate(results, targets=None, suppressed=None, today=None):
                     "evidence": ev,
                     "fingerprint": fingerprint(rule["id"], tkey, ev),
                     "target_key": tkey,
-                    "review_reason": SAMPLE_REASON,
+                    "review_reason": ev.get("reason") if ev.get("example") or ev.get("apart") else SAMPLE_REASON,
                 }
             )
     report = {

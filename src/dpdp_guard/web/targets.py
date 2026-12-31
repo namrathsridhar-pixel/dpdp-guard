@@ -71,10 +71,11 @@ def website_url_error(url: str) -> str | None:
     """Field error for the Website box (US-1.3, WS-01, AC-01): repository links, malformed or unsafe addresses."""
     if _host(url) in CODE_HOSTS:
         return "This looks like a code repository link. Choose 'Code repository' and paste it in the repository box, or enter the website address here."
-    from ..scanners.website import prepare_url
+    from ..scanners.website import INSIDE, inside_a_network, prepare_url
 
     try:
-        prepare_url(url)
+        if inside_a_network(prepare_url(url)):
+            return INSIDE  # said in the form: a scan would start and then fail
     except ValueError as e:
         return str(e)
     return None

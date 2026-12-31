@@ -429,6 +429,16 @@ rules:
     fix: "Check that the record belongs to the signed-in person, or that they have the right to see it."
     ask: [fine, "Before the record is returned, does the code check that it belongs to the signed-in person, or that this person has permission for it? Being signed in is not enough."]
     steps: ["Sign in as one test person and open one of their records", "Change the number in the address to a record of another test person", "It must be refused"]
+  CODE-SEC-012:
+    pick: "Pages with personal data ask for a login"
+    good: "Each page that returns personal data asks for a login"
+    check: "Whether pages with personal data ask for a login"
+    gap: "A page with personal data may be open without login"
+    say: "This address returns data about people. We saw no check that somebody is signed in."
+    why: "Whoever knows or guesses the address could read the data of everybody."
+    fix: "Ask for a login before the data is read. If the page shows data about other people, check the role too."
+    ask: [fine, "Does something ask for a login before this address answers, for example a gateway or a rule for the whole app?"]
+    steps: ["Open the address in a private window, without signing in", "It must be refused, with 401 or 403 or the login page", "Sign in as a person without the right role: it must be refused too"]
   CODE-SEC-009:
     pick: "Exports of personal data are logged"
     good: "Each export, print or download of personal data is logged"
