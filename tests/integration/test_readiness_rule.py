@@ -157,5 +157,5 @@ def test_every_screen_knows_every_state_of_an_area():
     from pathlib import Path
 
     folder = Path(criteria.__file__).parent / "templates"
-    for name in ("_criteria.html", "_board.html", "products.html", "readiness.html"):
+    for name in ("_criteria.html", "_board.html", "products.html"):
         assert ANSWERED in (folder / name).read_text(encoding="utf-8"), name

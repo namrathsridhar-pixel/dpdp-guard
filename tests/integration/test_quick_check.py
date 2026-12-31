@@ -235,7 +235,7 @@ def test_a_saved_address_is_said_with_a_link_and_nothing_else_happens(people, co
     sid = storage.save_source(None, "repo", "Shop code", "https://github.com/example/shop", {}, "Asha")
     _repo(storage, ids["asha"], code_report)
     html = client("asha").get("/quick/q1").text
-    assert "also one of your systems: <b>Shop code</b>" in html and f'href="/sources/{sid}"' in html
+    assert "also one of your systems: <b>Shop code</b>" in html and f'href="/systems/{sid}"' in html
     assert "Add to my organisation" not in html
     assert storage.scans_for_source(sid, 5) == []
     # who may not see the system does not learn that it is there

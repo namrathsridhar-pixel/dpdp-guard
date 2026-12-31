@@ -39,9 +39,8 @@ def test_the_documentation_table_matches_the_rule_pack():
         ]
 
 
-def test_the_controls_page_lists_every_type(env):
+def test_the_form_for_a_scan_lists_every_type(env):
     _, _, storage = env
     member(storage, "asha", [])
-    html = as_user(env, member(storage, "cara", ["compliance_manager"])["id"]).get("/controls").text
-    assert "Personal data types the scans look for" in html
+    html = as_user(env, member(storage, "cara", ["compliance_manager"])["id"]).get("/systems/new").text
     assert all(t["label"].replace("'", "&#39;") in html for t in datatypes.catalogue())

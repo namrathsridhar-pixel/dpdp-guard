@@ -40,7 +40,7 @@ def test_the_clock_starts_on_the_day_of_receipt(env, kind):
     r = c.post("/cases", data={"type": kind, "title": "Made up", "received_at": day(-20)}, follow_redirects=False)
     case = storage.get_case(r.headers["location"].rsplit("/", 1)[1], "default")
     assert abs((case["due_at"] - time.time()) / DAY - 70) < 0.1  # 90 days, of which 20 are over
-    assert "When did you receive it?" in c.get("/cases").text
+    assert "When did you receive it?" in c.get("/requests").text
 
 
 def test_a_receipt_in_the_future_is_refused_and_an_empty_one_means_now(env):

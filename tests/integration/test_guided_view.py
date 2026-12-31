@@ -63,7 +63,7 @@ def app(tmp_path, monkeypatch):
 def test_everybody_starts_with_the_classic_view_and_can_switch(app):
     c, *_ = app
     classic = c.get("/home").text
-    assert "Is your website ready" in unescape(classic) and NAV not in classic
+    assert "Set up" in classic and NAV not in classic
     c.get("/view/guided")
     html = c.get("/home").text
     assert "What would you like to check first?" in html and NAV in html
@@ -156,7 +156,7 @@ def test_every_short_question_can_be_answered_to_the_end(app):
         assert c.get("/ask").status_code == 200
         assert c.post("/ask", data={"key": left[0]["key"], "value": "Yes"}).status_code == 200
     assert "All short questions are answered" in c.get("/ask").text
-    assert c.get("/policy").status_code == 200 and json.dumps(storage.policy_get("default"))
+    assert c.get("/records/policies").status_code == 200 and json.dumps(storage.policy_get("default"))
 
 
 def test_names_from_a_database_stay_text(app):
@@ -170,7 +170,7 @@ def test_names_from_a_database_stay_text(app):
 def test_without_a_sign_in_nothing_is_shown(env):
     make, app_, _ = env
     c = make(app_)
-    for url in ("/fix", "/prove", "/ask"):
+    for url in ("/fix", "/ask"):
         assert c.get(url, follow_redirects=False).status_code in (302, 303, 307, 401, 403)
 
 
@@ -194,7 +194,7 @@ def test_from_fix_the_form_opens_with_the_box_ticked(app):
     assert 'href="/scan-new?own=1"' in c.get("/fix").text
     mine = c.get("/scan-new?own=1").text
     assert "checked" in box(mine) and 'id="more" open' in mine
-    assert "checked" not in box(c.get("/scan-new").text) and "checked" not in box(c.get("/home").text)
+    assert "checked" not in box(c.get("/scan-new").text)
 
 
 def test_a_website_problem_says_what_the_scan_saw():
@@ -221,6 +221,7 @@ def test_prove_uses_the_words_of_readiness_for_an_area_that_only_answers_cover(a
         return entries, x, {**R, "answered": 1}
 
     monkeypatch.setattr(app_mod, "_readiness", one_answered)
+    c.get("/view/guided")
     html = c.get("/prove").text
     row = next(x for x in html.split('<div class="gd-area">') if "Breach response" in x)
     assert "Answered, keep your documents" in row and "Not proven yet" not in row and "1 answered" in html
@@ -232,10 +233,10 @@ def test_it_is_off_until_the_owner_switches_it_on(app, monkeypatch):
     c.get("/view/guided")  # an old choice, from the time when the view was on
     monkeypatch.delenv("DPDP_VIEW")
     html = c.get("/home").text
-    assert NAV not in html and 'class="gd-switch"' not in html and "Is your website ready" in unescape(html)
-    for url in ("/fix", "/prove", "/ask", "/scan-new", "/view/guided"):
+    assert NAV not in html and 'class="gd-switch"' not in html and "Set up" in html
+    for url in ("/fix", "/ask", "/scan-new", "/view/guided"):
         assert c.get(url).status_code == 404
     assert c.post("/ask", data={"key": "consent.affirmative", "value": "Yes"}).status_code == 404
     for url in ("/readiness", "/journey", "/whats-new", "/history", "/policy"):
         page = c.get(url)
-        assert page.status_code == 200 and not re.search(r'href="/(fix|prove|ask|scan-new|view)\b', page.text)
+        assert page.status_code == 200 and not re.search(r'href="/(fix|ask|scan-new|view)\b', page.text)

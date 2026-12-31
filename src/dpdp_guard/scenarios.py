@@ -495,7 +495,7 @@ _GAPS = {  # negative scenario: anything not listed is Yes
 for _name in ("positive", "negative"):
     _p = POLICY[_name]
     # the unprepared organisation does not know whether the Government has named it
-    _p["profile"] = {**_PROFILE, "name": "Academy Learning Platform"}
+    _p["profile"] = {**_PROFILE, "name": "Vidya Online Academy"}
     _p["profile"] |= {"sdf": "no", "abroad": "no"} if _name == "positive" else {"sdf": "unsure", "abroad": "yes"}
     for _sec, _ids in _YES.items():
         _p[_sec] = {q: (_GAPS.get(_sec, {}).get(q, "Yes") if _name == "negative" else "Yes") for q in _ids}

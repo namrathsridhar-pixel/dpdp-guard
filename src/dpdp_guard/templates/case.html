@@ -1,6 +1,6 @@
 {% extends "_base.html" %}
 {% block title %}{{ cs.title }} · Requests and breaches · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/cases">Requests and breaches</a><span>›</span><span>{{ cs.title }}</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/requests">Requests and breaches</a><span>›</span><span>{{ cs.title }}</span></div>{% endblock %}
 {% set EVENT = {'opened': 'Opened', 'step.done': 'Step done', 'closed': 'Closed', 'receipt': 'Vendor confirmed', 'action.requested': 'Ticket prepared', 'action.sent': 'Ticket sent', 'action.failed': 'Ticket not sent', 'action.rejected': 'Ticket refused'} %}
 {% block content %}
 <div class="card">

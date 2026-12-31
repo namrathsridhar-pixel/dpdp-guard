@@ -44,4 +44,3 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
         and "areas met" in html
         and "checks gave a clear result" in html
     )  # v3: no score
-    assert ">Scans</a>" in client.get("/systems/new").text  # v3: the home page is Scans

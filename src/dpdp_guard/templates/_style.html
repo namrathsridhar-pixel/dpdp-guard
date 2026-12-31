@@ -37,7 +37,7 @@ p{margin:0 0 8px}
 .brand{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:16px;font-weight:600;letter-spacing:-.01em}
 .brand:hover{text-decoration:none}.brand b{color:var(--brand);font-weight:700}
 .crumbs{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;min-width:0}
-.crumbs::before{content:"";width:1px;height:20px;background:var(--line);margin-right:6px}
+body:not(.has-side) .crumbs::before{content:"";width:1px;height:20px;background:var(--line);margin-right:6px}
 .crumbs a{color:var(--muted)}.crumbs span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
 .topnav{margin-left:auto;display:flex;gap:8px;align-items:center}
 .foot{color:var(--faint);font-size:12px;padding-top:8px;padding-bottom:32px}
@@ -209,8 +209,10 @@ dialog.drawer::backdrop{background:rgba(24,34,56,.35)}
 .side{position:fixed;inset:0 auto 0 0;width:248px;background:#0f172a;color:#cbd5e1;display:flex;flex-direction:column;z-index:40;padding:18px 12px 12px}
 .side-brand{color:#fff;padding:4px 10px 18px;font-size:16.5px}.side-brand b{color:#a5b4fc}
 .side-nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1}
-.side-h{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#64748b;padding:16px 12px 6px}
+.side-h{font-size:11.5px;font-weight:600;color:#94a3b8;padding:16px 12px 6px}
 .side-nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:8px;color:#cbd5e1;font-weight:500;font-size:13.5px}
+.side-org{margin:0 4px 10px;padding:9px 12px;border:1px solid #2b3a55;border-radius:10px;font-size:12.5px;color:#94a3b8;overflow-wrap:anywhere}.side-org b{display:block;color:#fff;font-size:13.5px}
+.side-nav .no{width:22px;height:22px;margin:0 -2px;border-radius:50%;border:1.5px solid #51627f;display:grid;place-items:center;font-size:11.5px;font-weight:700;flex:none}.side-nav .no.d{background:#15803d;border-color:#15803d;color:#fff}.side-nav a[aria-current=page] .no:not(.d){border-color:#fff}.side-nav .c{margin-left:auto;font-size:12px;background:#22304c;color:#e2e8f0;border-radius:99px;padding:0 8px}.side-nav a.sub{padding:6px 12px 6px 43px;font-size:13px}
 .side-nav a:hover{background:#1e293b;color:#fff;text-decoration:none}
 .side-nav a[aria-current=page]{background:#4f46e5;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
 .side-user{display:flex;align-items:center;gap:10px;padding:12px 10px 4px;border-top:1px solid #1e293b;margin-top:10px}

@@ -48,7 +48,7 @@ def value(page, name) -> str:
 # ---------------------------------------------------------------- one button, one dialog, one save
 def test_there_is_one_button_and_no_word_of_developers(cm):
     c, _ = cm
-    page = shown(c.get("/register"))
+    page = shown(c.get("/records/register"))
     assert page.count("Record data we hold") >= 1 and "Not in the list? Add a data type" in page
     assert "Should scans search for it?" in page and "Data types you added" in page
     for text in (page, shown(c.get("/scan-new")), shown(c.get("/systems/new"))):
@@ -105,7 +105,7 @@ def test_an_error_in_the_middle_leaves_nothing_behind(cm, monkeypatch):
 def test_a_type_that_is_only_recorded_says_so_and_no_scan_gets_it(cm):
     c, storage = cm
     c.post("/register", data={**NEW, **ENTRY})
-    page = shown(c.get("/register"))
+    page = shown(c.get("/records/register"))
     assert (
         page.count("Not searched by scans") >= 2 and "Not seen in recent scans" not in page
     )  # entry, and list of types
@@ -117,7 +117,7 @@ def test_only_the_type_when_the_purpose_stays_empty(cm):
     c, storage = cm
     r = c.post("/register", data={**NEW, **SEARCHED, "purpose": ""}, follow_redirects=False)
     assert r.status_code == 303 and storage.custom_types()[0]["search"] and not storage.register_rows()
-    assert "Not recorded yet" in shown(c.get("/register"))
+    assert "Not recorded yet" in shown(c.get("/records/register"))
     r = c.post(
         "/register", data={**NEW, "type_name": "Shoe size", "purpose": ""}
     )  # recorded nowhere: that helps nobody
@@ -182,7 +182,7 @@ def test_the_search_knows_usual_other_names(cm):
         ("ration card", "GOV_ID"),
     ):
         assert word in known[key], word
-    assert "employee number" in c.get("/register").text
+    assert "employee number" in c.get("/records/register").text
 
 
 # ---------------------------------------------------------------- editing, at the old address too
@@ -255,7 +255,11 @@ def test_roles_and_html(env, cm):
     assert reader.post("/register", data={**NEW, **ENTRY}).status_code == 403 and not storage.custom_types()
     c.post("/register", data={**NEW, **ENTRY, "type_name": "<script>alert(1)</script> ref"})
     assert len(storage.custom_types()) == 1
-    for page in (c.get("/register"), reader.get("/register"), c.get("/policy?step=protection")):
+    for page in (
+        c.get("/records/register"),
+        reader.get("/records/register"),
+        c.get("/records/policies?step=protection"),
+    ):
         assert "<script>alert(1)" not in page.text
 
 

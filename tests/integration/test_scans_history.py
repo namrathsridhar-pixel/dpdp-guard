@@ -87,7 +87,7 @@ def test_scans_page_has_no_change_box_trend_top_risks_or_readiness(two_sources):
     for gone in ("What changed", "Top risks", "% ready", "DPDP readiness</h2>", "Get set up", 'class="trend"'):
         assert gone not in html and gone not in text, gone
     # v4: the organisation-wide view has its own page, out of the 10 areas
-    page = c.get("/readiness").text
+    page = c.get("/prove").text
     assert "DPDP readiness" in page and re.search(r"\d+ of 10</b>", page)
 
 

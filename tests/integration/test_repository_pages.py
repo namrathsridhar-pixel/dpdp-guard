@@ -133,7 +133,7 @@ def test_from_the_token_to_the_result(web, host, kind):
     middle = "/blob/" if kind == "github" else "/-/blob/"
     assert "release" in page and f"https://{host.name}/{NAME}{middle}{meta['repo_commit']}/app/users.py#L" in page
     source = web.storage.list_sources()[0]["id"]
-    assert f"{host.name}/{NAME}" in web.get(f"/sources/{source}").text  # a company's own server is named
+    assert f"{host.name}/{NAME}" in web.get(f"/systems/{source}").text  # a company's own server is named
     assert [s["name"] for s in web.storage.list_sources()] == [
         f"{NAME} (release)"
     ]  # private code is never a quick check
@@ -142,7 +142,7 @@ def test_from_the_token_to_the_result(web, host, kind):
 def test_several_repositories_become_sources_that_can_be_scanned_again(web, host):
     cid = token(web, host).json()["id"]
     r = start(web, cid, (NAME, "release"), "example-company/site", scan_type="org")
-    assert (r.status_code, r.headers["location"]) == (303, "/history")
+    assert (r.status_code, r.headers["location"]) == (303, "/systems")
     sources = {s["name"]: s for s in web.storage.list_sources()}
     assert set(sources) == {f"{NAME} (release)", "example-company/site"}
     s = sources[f"{NAME} (release)"]
@@ -153,7 +153,7 @@ def test_several_repositories_become_sources_that_can_be_scanned_again(web, host
     assert again["status"] == "done"
     start(web, cid, (NAME, "release"), scan_type="org")
     assert len(web.storage.list_sources()) == 2  # the same choice is the same source
-    page = web.get(f"/sources/{s['id']}").text
+    page = web.get(f"/systems/{s['id']}").text
     assert "Branch release" in page and "Read through the account" in page and 'name="secret"' not in page
 
 
@@ -206,7 +206,7 @@ def test_not_started_when_the_branch_the_repository_or_the_access_is_gone(web, h
     host.repos[NAME] = held | {"branches": ["main", "release"]}
     was, host.secret = host.secret, "made-up-other"
     assert run()["error"] == "Not started: The access has ended. Connect again."
-    assert "Connect again" in web.get(f"/sources/{s['id']}").text and "Connect again" in web.get("/systems/new").text
+    assert "Connect again" in web.get(f"/systems/{s['id']}").text and "Connect again" in web.get("/systems/new").text
     host.secret = was
     token(web, host)
     assert run()["status"] == "done"
@@ -264,7 +264,7 @@ def test_a_server_has_to_be_allowed_first(web, host, monkeypatch):
         == 303
     )
     assert token(web, host).json()["state"] == "ok"
-    assert host.name in web.get("/settings/databases").text
+    assert host.name in web.get("/systems/servers").text
     assert host.name not in web.app_mod.allowed_db_hosts()  # the two lists are separate
     web.post("/settings/code-servers/remove", data={"host": host.name})
     before = len(host.log)

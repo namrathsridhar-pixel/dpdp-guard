@@ -58,7 +58,7 @@
 {% if i.advice %}<p class="sm-note" style="margin-top:12px">{{ i.advice }}</p>{% endif %}
 {% if i.wording %}<p class="words" id="words">{{ i.wording }}</p><button type="button" class="btn" id="copy">Copy wording</button> <span class="sm-note" role="status" id="copied">Fill in the brackets, and let your lawyer read it once.</span>{% endif %}
 {% for lang, code in (snippets or {}).items() %}<p class="sm-note" style="margin-top:14px">Example in {{ {'javascript': 'JavaScript'}.get(lang, lang|title) }}</p><pre class="mono">{{ code }}</pre>{% endfor %}
-{% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/policy' if i.rule_id.startswith('POL-') else '/register' }}">Open the {{ 'DPDP questionnaire' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</div></div></section>
+{% if i.section == 'register' %}<p style="margin-top:14px"><a class="btn" href="{{ '/records/policies' if i.rule_id.startswith('POL-') else '/records/register' }}">Open the {{ 'DPDP questionnaire' if i.rule_id.startswith('POL-') else 'data register' }}</a></p>{% endif %}</div></div></section>
 
 <section class="part" id="done"><span class="no" aria-hidden="true">4</span><div><h2>How you see that it is done</h2>
 <p class="say">Scan again. This check must be <b>Passed</b>{% if i.state == 'review' %}, or your answer to the question above is recorded{% endif %}.</p>

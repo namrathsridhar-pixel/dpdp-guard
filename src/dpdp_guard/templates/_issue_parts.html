@@ -11,7 +11,7 @@
 {% for x in i.also %}<p>Also here: {{ x }}.</p>{% endfor %}
 {% if i.pages %}<p class="small">Seen on {% for p in i.pages[:5] %}<a href="{{ p }}" target="_blank" rel="noopener">{{ p|replace('https://', '')|trim('/') }} ↗</a>{{ ', ' if not loop.last }}{% endfor %}{% if i.pages|length > 5 %} and {{ i.pages|length - 5 }} more{% endif %}</p>{% endif %}
 {% if i.sure %}<p style="margin:10px 0 0"><b>{{ i.sure.level }}.</b> {{ i.sure.text }}</p>{% endif %}
-{% if i.kind != 'website' %}<p class="small muted" style="margin:10px 0 0">We count. We never keep a value.</p>{% endif %}</div>{% endmacro %}
+{% if i.kind in ('database', 'files') %}<p class="small muted" style="margin:10px 0 0">We count. We never keep a value.</p>{% endif %}</div>{% endmacro %}
 {% macro should(i) %}<div class="card" id="should"><h2>What should be there</h2>{% if i.should %}<p>{{ i.should }}.</p>{% endif %}
 {% for w in i.ways %}<div class="way">{% if w.name %}<b>{{ w.name }}</b>{% if w.best %} <small>{{ w.best }}</small>{% endif %}{% endif %}{% if w.steps|length == 1 %}<p style="margin:4px 0 0">{{ w.steps[0] }}</p>{% else %}<ul>{% for s in w.steps %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}</div>{% endfor %}
 {% if i.wording %}<div class="words">{{ i.wording }}</div><p class="small muted" style="margin-top:6px">A text to start from. Fill in the brackets, and let your lawyer read it.</p>{% endif %}</div>{% endmacro %}

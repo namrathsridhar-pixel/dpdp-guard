@@ -48,8 +48,8 @@ CORRECTED = ("of this Gazette", "given in such", "everybody corporate", "18 or 2
 def test_the_correction_opens_and_stands_beside_the_act_and_the_rules(client):
     pdf = client.get("/legal/corrigenda.pdf")
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF" and "gsr892e" in words("corrigenda")
-    page = client.get("/controls").text
-    assert "Correction of 10 December 2025: only words change. No duty and no date changes." in page
+    page = client.get("/prove").text
+    assert "Correction of 10 December 2025</a> (only words change, no duty and no date)" in page
     assert all(f'href="/legal/{n}.pdf"' in page for n in ("act", "rules", "order", "corrigenda"))
 
 
@@ -109,10 +109,8 @@ def test_the_standards_are_asked_only_when_it_applies():
 
 
 def test_what_other_questions_cover_is_linked_and_not_asked_twice(client):
-    page = client.get("/controls").text
-    part = page[page.index(f'<div class="req" id="{DUTY}"') :]
-    part = part[: part.find('<div class="req"', 10)]
-    assert all(f"/policy?step={s}" in part for s in ("consent", "security", "retention"))
+    part = client.get(f"/prove/{DUTY}").text
+    assert all(f"/records/policies?step={s}" in part for s in ("consent", "security", "retention"))
 
 
 def answered(**more):
@@ -154,7 +152,7 @@ def test_the_question_is_asked_once(client):
     assert "state_benefits" not in app_mod._facts() and 'data-two="benefits"' in client.get("/profile").text
     client.post("/profile", data={"benefits": "yes"})
     assert app_mod._facts()["state_benefits"] == "yes" and 'data-two="benefits"' not in client.get("/profile").text
-    assert client.get("/policy?step=organisation", follow_redirects=False).headers["location"] == "/profile"
+    assert client.get("/records/policies?step=organisation", follow_redirects=False).headers["location"] == "/profile"
 
 
 # ---------------------------------------------------------------- older scans
@@ -173,7 +171,7 @@ def test_a_scan_of_the_older_pack_still_opens_and_nothing_is_fixed_by_the_new_ve
     storage.create_scan("a123456789", "", "", "people", scan_type="org")
     storage.update_scan("a123456789", status="done", report=rep)
     assert len(rep["obligations"]) == 58 and client.get("/scan/a123456789").status_code == 200
-    assert client.get("/readiness").status_code == 200 and client.get("/history").status_code == 200
+    assert client.get("/prove").status_code == 200 and client.get("/issues").status_code == 200
 
     def entry(n, pack, state):
         found = {"CODE-SEC-001": {"s": state, "v": "MAJOR", "n": 1, "w": ["a.py:1"]}}

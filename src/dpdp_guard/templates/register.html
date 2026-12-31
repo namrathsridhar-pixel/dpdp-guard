@@ -126,7 +126,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if wz %}</section><section class="wz full" data-wz="4" hidden><div class="wz-l">Step 4 of 4 · Who receives it</div><p class="q-t">Which vendors or services receive it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-s">Shared with</label>
 <input class="input" id="{{ id }}-s" name="shared_with" data-max="300" value="{{ v.shared_with or '' }}" placeholder="e.g. AWS SES, Razorpay" list="vendor-list"{% if e and e.wrong.get('shared_with') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'shared_with') }}
-<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/policy?step=processors">DPDP questionnaire → Vendors and transfers</a>.</div></div>
+<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/records/policies?step=processors">DPDP questionnaire → Vendors and transfers</a>.</div></div>
 {% if wz %}</section>{% else %}<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
 <input class="input" id="{{ id }}-c" name="collected_at" data-max="300" value="{{ v.collected_at or '' }}" placeholder="e.g. Sign-up form, mobile app"{% if e and e.wrong.get('collected_at') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'collected_at') }}
 <div class="help">Optional.</div></div>{% endif %}
@@ -151,11 +151,11 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if typed.purpose %}<form method="post" action="/register" id="another-use" class="which"><input type="hidden" name="use" value="another">{{ as_typed() }}<span><b>Another use.</b> What is there stays. “{{ typed.purpose }}” becomes an entry of its own, with its own time limit.</span><button class="btn">Add another use</button></form>{% endif %}
 {% if typed.now %}<p class="small" style="margin:12px 0 0"><b>A change.</b> Your new text takes the place of the entry below.</p>
 {% else %}{% for r in typed.held %}<form method="post" action="/register" class="which"><input type="hidden" name="change" value="{{ r.id }}">{{ as_typed() }}<span><b>A change of “{{ r.purpose or 'no purpose written' }}”.</b> Kept for {{ r.retention or 'no time written' }}.</span><button class="btn">Change this entry</button></form>{% endfor %}
-<a class="btn" style="margin-top:10px" href="/register">Keep what is there</a>{% endif %}{% endif %}
+<a class="btn" style="margin-top:10px" href="/records/register">Keep what is there</a>{% endif %}{% endif %}
 {% if typed.now %}<form method="post" action="/register"><button class="sr" tabindex="-1" aria-hidden="true">Save this text</button><input type="hidden" name="rid" value="{{ typed.now.id }}"><input type="hidden" name="category" value="{{ typed.category }}"><input type="hidden" name="seen" value="{{ typed.now.seen }}">
 <div class="table-wrap"><table class="table"><thead><tr><th></th><th>In the register now</th><th>Your new text</th></tr></thead><tbody>
 {% for k, name in FIELD.items() if k != 'basis_note' %}<tr><td class="small"><b>{{ name }}</b></td><td class="small">{% if k == 'basis' and typed.now.explained %}{{ OWN.LABEL }}: “{{ typed.now.explained }}”{% else %}{{ typed.now[k] or '—' }}{% endif %}</td><td>{% if k == 'basis' %}<div class="fld">{{ basis_pick('typed', typed if typed.changed or typed.basis or typed.basis_note else typed.now) }}</div>{% else %}<input class="input" name="{{ k }}" aria-label="{{ name }}" data-max="300" value="{{ (typed[k] if typed.changed else typed[k] or typed.now[k]) or '' }}">{% endif %}</td></tr>{% endfor %}
-</tbody></table></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary">Save this text</button><a class="btn" href="/register">Keep what is there</a></div></form>{% endif %}</div>{% endif %}
+</tbody></table></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary">Save this text</button><a class="btn" href="/records/register">Keep what is there</a></div></form>{% endif %}</div>{% endif %}
 {% set complete = rows|selectattr('complete')|list %}
 {% set incomplete = rows|rejectattr('complete')|list %}
 {% set todo_n = todo|length + svc_todo|length + incomplete|length %}
@@ -205,8 +205,8 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if q.near and q.free %}<label><input type="radio" name="add_{{ loop.index0 }}" value="near"><span>It is <b>{{ q.near[1] }}</b>. Save the row there</span></label>{% endif %}
 <label><input type="radio" name="add_{{ loop.index0 }}" value="yes"><span>Yes, add {{ q.name }}<span class="help" style="display:block;margin:0">Scans do not search for it. You can change that later with Edit.</span></span></label>
 {% if q.near and not q.free %}<div class="xs muted">Do you mean {{ q.near[1] }}? It has an entry already, which this file does not change.</div>{% endif %}</fieldset>{% endfor %}
-<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-primary">{{ 'Save these changes' if todo_rows else 'Save the rows you chose' }}</button><a class="btn" href="/register">Cancel</a></div></form>
-{% else %}<p class="small" style="margin-top:10px">There is nothing to save. <a href="/register">Back to the register</a></p>{% endif %}</div>{% endif %}
+<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-primary">{{ 'Save these changes' if todo_rows else 'Save the rows you chose' }}</button><a class="btn" href="/records/register">Cancel</a></div></form>
+{% else %}<p class="small" style="margin-top:10px">There is nothing to save. <a href="/records/register">Back to the register</a></p>{% endif %}</div>{% endif %}
 
 
 {% if todo_n %}<div class="card section" id="todo">
@@ -219,7 +219,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-t{{ loop.index }}">Declare</button>{% endif %}</div>{% endfor %}
 {% for s in svc_todo %}<div class="todo"><span class="ic" aria-hidden="true">!</span>
 <div class="tx"><b>{{ s.name }}</b> <span class="small muted">receives data, not declared</span><div class="xs muted">{{ s.where|short_where }}</div></div>
-{% if can('register.edit') %}<a class="btn btn-sm" href="/policy?step=processors">Add vendor</a>{% endif %}</div>{% endfor %}
+{% if can('register.edit') %}<a class="btn btn-sm" href="/records/policies?step=processors">Add vendor</a>{% endif %}</div>{% endfor %}
 {% for r in incomplete %}<div class="todo"><span class="ic warn" aria-hidden="true">?</span>
 <div class="tx"><b>{{ r.title }}</b> <span class="small muted">{% if r.missing %}missing {{ r.missing|join(', ') }}{% endif %}{{ ', and ' if r.missing and r.explained }}{% if r.explained %}legal basis explained by you: needs review{% endif %}</span>{% if r.explained %}<div class="xs muted">“{{ r.explained }}” {{ ask }}</div>{% endif %}</div>
 {% if can('register.edit') %}<button type="button" class="btn btn-sm" data-open="p-r{{ r.id }}">{{ 'Complete' if r.missing else 'Open' }}</button>{% endif %}</div>{% endfor %}

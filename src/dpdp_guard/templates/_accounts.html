@@ -10,7 +10,7 @@
 <label class="ac-tile"><input type="radio" name="" data-service="{{ s.key }}"{% if loop.first %} checked{% endif %}><span>{{ s.name }}</span></label>{% endfor %}</fieldset>
 <details class="ac-own"><summary>On your own server?</summary><label for="ac-server">Name of the server</label>
 <input class="input" id="ac-server" data-server placeholder="git.example.in" autocomplete="off" spellcheck="false" aria-describedby="ac-server-h">
-<div class="hint" id="ac-server-h">For {% for s in services %}<span data-for-service="{{ s.key }}">{{ s.own }}</span>{% endfor %}. It must be on the <a href="/settings/databases#code">list of allowed code servers</a>.</div></details>
+<div class="hint" id="ac-server-h">For {% for s in services %}<span data-for-service="{{ s.key }}">{{ s.own }}</span>{% endfor %}. It must be on the <a href="/systems/servers#code">list of allowed code servers</a>.</div></details>
 <div class="ac-allow" data-allow hidden><p class="small" data-allow-text></p><button type="button" class="btn btn-sm" data-allow-go></button></div>
 <div class="ac-two">
 <div data-sign-in><h3>Sign in with <span data-name></span></h3>

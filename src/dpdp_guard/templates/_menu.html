@@ -1,0 +1,15 @@
+{# The side menu of the organisation: Home, the five steps with their state, daily work. o: deps.organisation() #}
+{% set at = request.url.path if request is defined else '' %}
+{% macro on() %}{% for p in varargs if at == p or at.startswith(p ~ '/') %}{% if loop.first %} aria-current="page"{% endif %}{% endfor %}{% endmacro %}
+{% set ICON = {'home': '<path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-6h4v6"/>', 'talk': '<path d="M4 5h16v11H9l-5 4z"/>', 'people': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.5 3.5 0 0 1 0 6.5M21.5 20a6.5 6.5 0 0 0-4-6"/>', 'quick': '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', 'scan': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', 'fix': '<path d="m5 12 4 4 10-10"/>', 'log': '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>'} %}
+{% set o = organisation(request) %}
+<div class="side-org">Organisation<b>{{ o.name }}</b></div>
+{% if can('register.view') %}<a href="/home"{{ on('/home') }}>{{ ico(ICON.home) }}Home</a>
+<div class="side-h">Five steps</div>
+{% set PARTS = {'/profile': ('/profile',), '/records/register': ('/records',), '/systems': ('/systems', '/scan'), '/issues': ('/issues',), '/prove': ('/prove',)} %}
+{% for s in o.steps %}<a href="{{ s.link }}"{{ on(*PARTS[s.link]) }}><span class="no{{ ' d' if s.done }}">{% if s.done %}<span aria-hidden="true">✓</span><span class="sr">Done: </span>{% else %}{{ s.n }}{% endif %}</span>{{ s.name }}{% if s.link == '/issues' and o.issues.open %}<span class="c" title="{{ o.issues.words }}">{{ o.issues.open|num }}</span>{% endif %}</a>
+{% if s.link == '/records/register' and at.startswith('/records') %}<a class="sub"{{ on('/records/register') }} href="/records/register">Data register</a><a class="sub"{{ on('/records/policies') }} href="/records/policies">Policies and vendors</a>{% endif %}{% endfor %}
+{% if can('case.manage') or can('audit.view') %}<div class="side-h">Daily work</div><a href="/requests"{{ on('/requests') }}>{{ ico(ICON.talk) }}Requests and breaches</a>{% endif %}
+{% else %}<a href="/home"{{ on('/home') }}>{{ ico(ICON.home) }}Your work</a><a href="/systems"{{ on('/systems', '/scan') }}>{{ ico(ICON.scan) }}My systems</a><a href="/issues"{{ on('/issues') }}>{{ ico(ICON.fix) }}Issues{% if o.issues.open %}<span class="c">{{ o.issues.open|num }}</span>{% endif %}</a>{% endif %}
+{% if (show.users and can('users.manage')) or can('audit.view') %}<div class="side-h">Settings</div>{% if show.users and can('users.manage') %}<a href="/admin/users"{{ on('/admin/users') }}>{{ ico(ICON.people) }}People</a>{% endif %}{% if can('audit.view') %}<a href="/audit"{{ on('/audit') }}>{{ ico(ICON.log) }}Audit log</a>{% endif %}{% endif %}
+{% if can('scan.public_check') %}<div class="side-h">Something else</div><a href="/quick">{{ ico(ICON.quick) }}Quick check</a>{% endif %}

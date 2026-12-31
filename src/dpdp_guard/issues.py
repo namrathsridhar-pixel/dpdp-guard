@@ -39,6 +39,9 @@ STATES = {
 }
 
 
+TRACK = ("Found", "Assigned", "Repaired", "Checked again", "Accepted")
+
+
 class Refused(Exception):
     """Why a step was not taken, in words for the page."""
 
@@ -86,6 +89,15 @@ def lives(target: str, history: list[dict], where: dict[str, dict]) -> list[dict
                 known.setdefault(("all", x["k"]) if x.get("all") else _pair(e, x), []).append((e, x))
     for key, seen in known.items():
         out.append(_column(target, key, seen, history))
+    went = [g for g in record.gaps(history) if g.get("moved")] if any(i["life"] == "fixed" for i in out) else []
+    for i in out:
+        if i["life"] == "fixed":  # the same type of data, at another location since the scan that did not find it here
+            i["moved"] = [
+                to
+                for g in went
+                if g["rule_id"] in i["rules"] and any(".".join(filter(None, p)) == i["place"] for p in g["types"])
+                for to in g["moved"]
+            ]
     return out
 
 
@@ -124,7 +136,7 @@ def _column(target: str, key: tuple, seen: list, history: list[dict]) -> dict:
         first=min((g["first"] for p in parts.values() for g in p), key=lambda e: e["at"], default=seen[0][0]),
         end=max(ends, key=lambda e: e["at"]) if ends and status in ENDED else None,
         times=max((len(p) - 1 for p in parts.values()), default=0),
-        gaps=list(now.values()),
+        gaps=[g | {"asked": history[-1]["id"]} for g in now.values()],
     )
 
 
@@ -359,6 +371,29 @@ def _path(i: dict, note: dict, today: str) -> dict:
         "found_again": i["life"] == "open" and 0 < repaired <= (i["last"] or 0),
         "note": note,
     }
+
+
+def reached(i: dict) -> int:
+    """How many of the five steps (TRACK) are done."""
+    done = {"accepted": 5, "checked": 4, "repaired": 3}.get(i["state"])
+    return done or (2 if i["owner"] else 1)
+
+
+def history(i: dict, org: str) -> list[dict]:
+    """What happened to an issue, the newest first: [{at, who, what, more}]. From the scans and from what people did."""
+    words = {"assigned": "Assigned", "repaired": "Marked as repaired", "accepted": "Accepted", "risk": "Risk accepted"}
+    out = [
+        {"at": e["at"], "who": e["who"], "what": words.get(e["what"], e["what"]), "more": e["detail"]}
+        for e in storage.issue_events(i["id"], org)
+    ]
+    add = lambda at, what: out.append({"at": at, "who": "", "what": what, "more": ""})  # noqa: E731
+    if i["first"]:
+        add(i["first"], "Shown for the first time" if i["kind"] == "records" else "Found by a scan")
+    if i["last"] and i["last"] != i["first"]:
+        add(i["last"], "Seen again by a scan")
+    if i["end"] and i["life"] == "fixed":
+        add(i["end"], "A scan did not find it any more")
+    return sorted(out, key=lambda x: -x["at"])
 
 
 def member_id(user: dict | None) -> str:

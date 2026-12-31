@@ -155,7 +155,7 @@ def test_breach_clock_and_checklist(client):
     assert (
         c.post(f"/cases/{cid}/milestone", data={"milestone": "inform_people"}).status_code == 400
     )  # checklist not confirmed
-    page = c.get(f"/cases/{cid}").text
+    page = c.get(f"/requests/{cid}").text
     assert "71 hours left" in page or "70 hours left" in page
     for m in ("contain", "inform_people", "intimate_board"):
         c.post(f"/cases/{cid}/milestone", data={"milestone": m, **{f"check__{i}": "on" for i in range(1, 7)}})

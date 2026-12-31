@@ -1909,6 +1909,13 @@ TOPICS = {
 }
 
 
+def where_of(rid: str) -> str:
+    """The step of the questionnaire where the answer behind a check stands, or "" when it is about the data register."""
+    section = ANSWER_CHECKS.get(rid) or (TOPICS.get(rid) or ("",))[0]
+    keys = {q.get("section") or step["key"]: step["key"] for step in reversed(STEPS) for q in step["questions"]}
+    return section if section in {s["key"] for s in STEPS} else keys.get(section, "")
+
+
 def topic_started(rid: str, profile: dict) -> bool:
     """Whether anything was answered about the topic of a check. Without an answer it is an open step, and no issue."""
     if rid in ANSWER_CHECKS:

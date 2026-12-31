@@ -162,7 +162,7 @@ def test_9_and_18_an_entry_is_never_overwritten_silently_and_old_text_is_kept(ow
     c.post("/register", data={**ENTRY, "purpose": "Newsletter", "rid": row["id"]})
     h = storage.register_history()[0]
     assert h["was"]["purpose"] == "Orders" and h["became"]["purpose"] == "Newsletter" and h["by"] and h["at"]
-    assert "Earlier versions" in c.get("/register").text
+    assert "Earlier versions" in c.get("/records/register").text
     c.post(f"/register/{row['id']}/delete")
     assert storage.register_history()[0]["was"]["purpose"] == "Newsletter" and not storage.register_rows()
 
@@ -321,7 +321,7 @@ def test_17_another_organisations_entry_cannot_be_taken(owner):
 
 
 def test_19_and_20_the_law_is_quoted_right(owner):
-    page = owner[0].get("/register").text
+    page = owner[0].get("/records/register").text
     assert "s.7(d)" in page and "exception in s.8(7)" in page and "The Act does not ask for a register" in page
     reasons = {k: v["reason"] for k, v in register.CHECKS.items()}
     assert "s.11(1)(b)" in reasons["REG-003"] and "must be told" not in reasons["REG-003"]

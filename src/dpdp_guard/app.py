@@ -41,6 +41,7 @@ from . import (
     vault,
 )
 from . import lead as _lead
+from . import steps as _steps_of
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
     SHOW_SCORE,
@@ -58,6 +59,7 @@ from .scanners import chosen, connect, dialects, line, mongo
 from .scanners.database import MAX_TABLES
 from .scanners.repo import read_alone
 from .scanners.website import limits as _web_limits
+from .web import deps
 from .web.targets import (  # noqa: F401
     _host,
     _repo_key,
@@ -174,6 +176,7 @@ env.globals["demo_databases"] = lambda: _demo_databases_on()  # the two made-up 
 env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
+env.globals["organisation"] = lambda request: deps.organisation(request)  # the five steps, for the menu
 env.globals["guided"] = _lead.guided  # which view this person chose
 env.globals["guided_offered"] = _lead.offered
 env.globals["db_choices"] = dialects.FORM
@@ -774,16 +777,7 @@ def index(request: Request):
     u = _user(request)
     n = issues.open_issues(u.get("org_id", "default"), u)["open"] if auth.can(u, "source.view") else 0
     go = f"{n:,} open {'issue' if n == 1 else 'issues'}. Continue" if n else "Continue"
-    return page(request, "start.html", org=storage.org_name(u.get("org_id", "default")) or "My organisation", go=go)
-
-
-@app.get("/home", response_class=HTMLResponse)
-def organisation(request: Request):
-    if _lead.guided():
-        from .routes_lead import home
-
-        return home(request, _user(request))
-    return _home(request)
+    return page(request, "start.html", org=_steps_of.name_of(deps.org_of(u)), go=go)
 
 
 @app.get("/systems/new", response_class=HTMLResponse)
@@ -887,51 +881,6 @@ def _decided(scan_id: str, u: dict) -> set[str]:
     p = _points(storage.get_scan(scan_id))
     still = {i["rule_id"] for i in p["todo"] if i["state"] in ("fix", "review") and not i.get("dismissed")}
     return {i["rule_id"] for i in p["checks"]} - still
-
-
-@app.get("/history", response_class=HTMLResponse)
-def history(
-    request: Request,
-    view: str = "",
-    source: str = "",
-    kind: str = "",
-    status: str = "",
-    since: str = "",
-    until: str = "",
-    p: int = 1,
-):
-    """Two views of the record: every scan with what it found at that time, and every gap with its life."""
-    from . import dashboard, record
-
-    H = _history(request, view, source, kind, status, since, until)
-    total = len(H["rows"])
-    pages = max(1, -(-total // HISTORY_PAGE))
-    page_no = min(max(1, p), pages)
-    H["rows"] = H["rows"][(page_no - 1) * HISTORY_PAGE : page_no * HISTORY_PAGE]
-    now = time.time()
-    if H["view"] == "scans":
-        for s in H["rows"]:
-            at = datetime.fromtimestamp(s.get("created_at") or 0)
-            s |= {"when": dashboard.ago(s.get("created_at"), now), "date": f"{at:%d %b %Y}", "clock": f"{at:%H:%M}"}
-    said = {
-        "fix": "to fix",
-        "check": "to check",
-        "pass": "passed",
-        "found": "found, to confirm",
-        "untested": "not checked",
-        "na": "does not apply",
-    }
-    words = {
-        "gap_words": record.gap_words,
-        "answer_words": record.answer_words,
-        "proof_words": record.proof_words,
-        "moved_words": record.moved_words,
-        "what_to_do": record.what_to_do,
-        "day": record.day,
-        "STATUS": record.STATUS,
-        "SAID": said | {"decided": "decided"},
-    }
-    return page(request, "history.html", total=total, page_no=page_no, pages=pages, **H, **words)
 
 
 @app.get("/history.csv")
@@ -1040,11 +989,15 @@ def _start_panel(u, visible):
                     break
     prof = storage.policy_get(org)
     steps = [
-        ("Connect a website, repository, database or folder", bool(visible), "/sources"),
-        ("Run a first scan", bool(entries), "/sources"),
-        ("Declare the personal data you hold", bool(storage.register_rows(org)), "/register"),
-        ("Complete the DPDP questionnaire", all(k in prof for k in ("contacts", "breach", "processors")), "/policy"),
-        ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/sources"),
+        ("Connect a website, repository, database or folder", bool(visible), "/systems"),
+        ("Run a first scan", bool(entries), "/systems"),
+        ("Declare the personal data you hold", bool(storage.register_rows(org)), "/records/register"),
+        (
+            "Complete the DPDP questionnaire",
+            all(k in prof for k in ("contacts", "breach", "processors")),
+            "/records/policies",
+        ),
+        ("Give every source an owner", bool(visible) and all(x.get("owner_name") for x in visible), "/systems"),
     ]
     if SHOW["products"]:
         steps.append(("Group sources into products", bool(storage.products(org)), "/products"))
@@ -1696,6 +1649,7 @@ def view(request: Request, scan_id: str):
     return HTMLResponse(
         render_html(
             r,
+            request=request,
             scan_id=scan_id,
             user=u,
             can=lambda p: auth.can(u, p),
@@ -1733,6 +1687,7 @@ def finding(request: Request, scan_id: str, rule_id: str):
         rows_to_fix=_rows_to_fix(u, scan_id),
         pictures=storage.pictures_list(scan_id),
         since=_since(row, u),
+        request=request,
         user=u,
         can=lambda p: auth.can(u, p),
         auth_mode=AUTH_MODE,
@@ -2477,7 +2432,7 @@ def _clock(cs: dict) -> dict:
     }
 
 
-@app.get("/cases", response_class=HTMLResponse)
+@app.get("/requests", response_class=HTMLResponse)
 def cases_view(request: Request):
     """Requests, complaints and breaches with their clocks: open ones first, by what is due first."""
     cs = storage.list_cases(org_id=_case_reader(request).get("org_id", "default"))
@@ -2531,10 +2486,10 @@ async def case_open(request: Request):
         user["name"],
         org,
     )
-    return RedirectResponse(f"/cases/{cid}", status_code=303)
+    return RedirectResponse(f"/requests/{cid}", status_code=303)
 
 
-@app.get("/cases/{cid}", response_class=HTMLResponse)
+@app.get("/requests/{cid}", response_class=HTMLResponse)
 def case_view(request: Request, cid: str):
     cs = storage.get_case(cid, _case_reader(request).get("org_id", "default"))
     if not cs:
@@ -2596,7 +2551,7 @@ async def case_milestone(request: Request, cid: str):
     storage.case_event(cid, user["name"], "step.done", f"{m['label']}{': ' + note if note else ''}")
     if fields.get("status") == "closed":
         storage.case_event(cid, user["name"], "closed", "All required steps done")
-    return RedirectResponse(f"/cases/{cid}", status_code=303)
+    return RedirectResponse(f"/requests/{cid}", status_code=303)
 
 
 @app.post("/cases/{cid}/receipt")
@@ -2612,7 +2567,7 @@ async def case_receipt(request: Request, cid: str):
     cs["data"]["processors"][proc] = {"by": user["name"], "at": time.time(), "note": (form.get("note") or "")[:300]}
     storage.update_case(cid, data=cs["data"])
     storage.case_event(cid, user["name"], "receipt", f"Stop receipt from {proc}")
-    return RedirectResponse(f"/cases/{cid}", status_code=303)
+    return RedirectResponse(f"/requests/{cid}", status_code=303)
 
 
 @app.post("/cases/{cid}/ticket")
@@ -2635,7 +2590,7 @@ async def case_ticket(request: Request, cid: str):
         "reference": cs["data"].get("reference"),
     }
     storage.add_outbox(cid, "ticket", payload, user["name"], user.get("org_id", "default"))
-    return RedirectResponse(f"/cases/{cid}#outbox", status_code=303)
+    return RedirectResponse(f"/requests/{cid}#outbox", status_code=303)
 
 
 @app.post("/outbox/{oid}/decide")
@@ -2650,7 +2605,7 @@ async def outbox_decide(request: Request, oid: str):
     if form.get("decision") == "reject":
         storage.set_outbox(oid, status="rejected", approved_by=user["name"], approved_at=time.time())
         storage.case_event(ob["case_id"], user["name"], "action.rejected", ob["payload"]["summary"])
-        return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
+        return RedirectResponse(f"/requests/{ob['case_id']}#outbox", status_code=303)
     url = os.environ.get("DPDP_TICKET_WEBHOOK_URL", "")
     if not url.startswith("https://"):
         raise HTTPException(400, "No ticketing system is connected. Ask your administrator to connect one.")
@@ -2663,7 +2618,7 @@ async def outbox_decide(request: Request, oid: str):
         result, status = type(e).__name__, "failed"
     storage.set_outbox(oid, status=status, approved_by=user["name"], approved_at=time.time(), result=result)
     storage.case_event(ob["case_id"], user["name"], f"action.{status}", f"ticket: {result}")
-    return RedirectResponse(f"/cases/{ob['case_id']}#outbox", status_code=303)
+    return RedirectResponse(f"/requests/{ob['case_id']}#outbox", status_code=303)
 
 
 # ---------------- Data sources and runs (RBAC phase 2) ----------------
@@ -2875,7 +2830,7 @@ def _visible_sources(user):
     return [s for s in every if s["id"] in allowed]
 
 
-@app.get("/sources", response_class=HTMLResponse)
+@app.get("/systems", response_class=HTMLResponse)
 def sources_page(request: Request):
     u = _user(request)
     srcs = _visible_sources(u)
@@ -3034,10 +2989,26 @@ async def source_create(request: Request):
         resp.status_code = 400
         return resp
     sid = storage.save_source(None, kind, name, target, settings, user["name"], secret)
-    return RedirectResponse(f"/sources/{sid}", status_code=303)
+    return RedirectResponse(f"/systems/{sid}", status_code=303)
 
 
-@app.get("/sources/{sid}", response_class=HTMLResponse)
+@app.get("/systems/servers", response_class=HTMLResponse)
+def db_settings(request: Request):
+    hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
+    for h in hosts + code:
+        h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
+    return page(
+        request,
+        "databases.html",
+        hosts=hosts,
+        code_hosts=code,
+        code_env=sorted(connections.public_servers() | connections._from_settings()),
+        env_hosts=sorted(DB_ALLOWED_HOSTS),
+        error=request.query_params.get("error"),
+    )
+
+
+@app.get("/systems/{sid}", response_class=HTMLResponse)
 def source_detail(request: Request, sid: str):
     u = _user(request)
     s = _src_or_404(sid)
@@ -3119,16 +3090,16 @@ async def source_edit(request: Request, sid: str):
         name = (str(form.get("name") or "")).strip()[:80]
         if form.get("secret") or (form.get("url") and form.get("url") != s["target"]) or not name:
             why = "Give the source a name" if not name else "Choose another repository under Connect an account"
-            return RedirectResponse(f"/sources/{sid}?" + urlencode({"error": why}), status_code=303)
+            return RedirectResponse(f"/systems/{sid}?" + urlencode({"error": why}), status_code=303)
         storage.save_source(sid, "repo", name, s["target"], s["settings"], user["name"])
-        return RedirectResponse(f"/sources/{sid}", status_code=303)
+        return RedirectResponse(f"/systems/{sid}", status_code=303)
     kind, name, target, settings, secret, errors = _source_from_form(
         {**_choice_before(s, form), **dict(form), "kind": s["kind"]}, auth.can(user, "source.credentials")
     )
     if errors:
         from urllib.parse import quote
 
-        return RedirectResponse(f"/sources/{sid}?error=" + quote("; ".join(errors.values())), status_code=303)
+        return RedirectResponse(f"/systems/{sid}?error=" + quote("; ".join(errors.values())), status_code=303)
     if s["has_secret"] and not secret and _goes_elsewhere(s, target, settings):
         # Else an Engineer, who may not see the password, could have it sent to a server of their own
         why = "Another server or repository needs its own password: enter it again"
@@ -3138,12 +3109,12 @@ async def source_edit(request: Request, sid: str):
             why = "Only an Admin can change where a source with a saved password or token points to"
         from urllib.parse import quote
 
-        return RedirectResponse(f"/sources/{sid}?error=" + quote(why), status_code=303)
+        return RedirectResponse(f"/systems/{sid}?error=" + quote(why), status_code=303)
     # Settings kept by their own forms survive an edit here: saving a password used to erase the confirmed
     # consent links, which silently turned DB-CON-001 from Failed back to Needs review.
     settings.update({k: s["settings"][k] for k in SOURCE_SETTINGS_KEPT if k in s["settings"] and k not in settings})
     storage.save_source(sid, kind, name, target, settings, user["name"], secret)
-    return RedirectResponse(f"/sources/{sid}", status_code=303)
+    return RedirectResponse(f"/systems/{sid}", status_code=303)
 
 
 @app.post("/sources/{sid}/enabled")
@@ -3151,7 +3122,7 @@ def source_enabled(request: Request, sid: str, enabled: int = Form(...)):
     user = _need(request, "source.manage")
     _src_or_404(sid)
     storage.set_source_enabled(sid, bool(enabled), user["name"])
-    return RedirectResponse(f"/sources/{sid}", status_code=303)
+    return RedirectResponse(f"/systems/{sid}", status_code=303)
 
 
 @app.post("/sources/{sid}/grants")
@@ -3163,14 +3134,14 @@ def source_grant(request: Request, sid: str, user_id: str = Form(...), role: str
     if actor.get("id") and actor["id"] == user_id:
         raise HTTPException(403, "You cannot grant yourself access")
     storage.grant_on_source(user_id, role, sid, actor)
-    return RedirectResponse(f"/sources/{sid}", status_code=303)
+    return RedirectResponse(f"/systems/{sid}", status_code=303)
 
 
 @app.post("/sources/{sid}/grants/{gid}/revoke")
 def source_revoke(request: Request, sid: str, gid: int):
     actor = _need(request, "source.grant")
     storage.revoke_grant(gid, actor)
-    return RedirectResponse(f"/sources/{sid}", status_code=303)
+    return RedirectResponse(f"/systems/{sid}", status_code=303)
 
 
 @app.post("/sources/{sid}/schedule")
@@ -3205,7 +3176,7 @@ async def source_meta(request: Request, sid: str):
             next_at=schedule.next_at(every), schedule_uid=user.get("id") or "" if every else "", schedule_note=""
         )
     storage.source_meta(sid, user["name"], user.get("org_id", "default"), **changes)
-    return RedirectResponse(f"/sources/{sid}#owner", status_code=303)
+    return RedirectResponse(f"/systems/{sid}#owner", status_code=303)
 
 
 @app.post("/sources/{sid}/consent-links")
@@ -3229,7 +3200,7 @@ async def source_consent_links(request: Request, sid: str):
         links.append({k: v for k, v in link.items() if v})
     settings = {**s["settings"], "consent_links": links[:10]}
     storage.save_source(sid, s["kind"], s["name"], s["target"], settings, user["name"])
-    return RedirectResponse(f"/sources/{sid}#consent", status_code=303)
+    return RedirectResponse(f"/systems/{sid}#consent", status_code=303)
 
 
 def _readiness(user):
@@ -3292,7 +3263,7 @@ async def sources_run(request: Request):
         ids = launch(user, srcs, mode=mode)
     except RunRefused as e:
         _refused(e)
-    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/history", status_code=303)
+    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/systems", status_code=303)
 
 
 def _source_mode(form) -> str:
@@ -3456,37 +3427,21 @@ def admin_invitation(request: Request, iid: str, action: str):
 
 
 # ---------------- Allowed database hosts (UI) ----------------
-@app.get("/settings/databases", response_class=HTMLResponse)
-def db_settings(request: Request):
-    hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
-    for h in hosts + code:
-        h["when"] = datetime.fromtimestamp(h["added_at"]).strftime("%d %b %Y")
-    return page(
-        request,
-        "databases.html",
-        hosts=hosts,
-        code_hosts=code,
-        code_env=sorted(connections.public_servers() | connections._from_settings()),
-        env_hosts=sorted(DB_ALLOWED_HOSTS),
-        error=request.query_params.get("error"),
-    )
-
-
 @app.post("/settings/databases")
 def db_settings_add(request: Request, host: str = Form(""), note: str = Form("")):
     user = _need(request, "settings.databases")
     h = host.strip().lower()
     if not HOST_RE.match(h):
-        return RedirectResponse("/settings/databases?error=host", status_code=303)
+        return RedirectResponse("/systems/servers?error=host", status_code=303)
     storage.add_db_host(h, note.strip()[:200], user["name"])
-    return RedirectResponse("/settings/databases", status_code=303)
+    return RedirectResponse("/systems/servers", status_code=303)
 
 
 @app.post("/settings/databases/remove")
 def db_settings_remove(request: Request, host: str = Form("")):
     user = _need(request, "settings.databases")
     storage.remove_db_host(host.strip().lower(), user["name"])
-    return RedirectResponse("/settings/databases", status_code=303)
+    return RedirectResponse("/systems/servers", status_code=303)
 
 
 # ---------------- Onboarding profile (Step 16) ----------------
@@ -3674,45 +3629,6 @@ def audit_view(request: Request):
     return page(request, "audit.html", rows=rows)
 
 
-@app.get("/readiness", response_class=HTMLResponse)
-def readiness_page(request: Request):
-    """DPDP readiness: every enabled source of the organisation together, plus its register and policy, out of the
-    10 areas. Each area takes the worst result of the latest scan of each source."""
-    u = _user(request)
-    try:
-        entries, _, R = _readiness(u)
-    except Exception:  # a broken historical report must never take the page down
-        entries, R = [], None
-    return page(request, "readiness.html", R=R, entries=entries)
-
-
-@app.get("/controls", response_class=HTMLResponse)
-def controls(request: Request):
-    """DPDP controls: every requirement of the Act and Rules, grouped by area, with how each one is checked."""
-    _user(request)
-    from . import coverage, criteria, datatypes, findings, policy, rulepack
-
-    rp = rulepack.load()
-    asked: dict[str, list[dict]] = {}  # duty id -> the DPDP questionnaire steps whose questions evidence it
-    for i, st in enumerate(policy.STEPS, 1):
-        for q in st["questions"]:
-            for o in [*(q.get("ob") or []), *(q.get("also") or [])]:
-                if not any(x["key"] == st["key"] for x in asked.get(o, [])):
-                    asked.setdefault(o, []).append({"key": st["key"], "title": st["title"], "n": i})
-    return page(
-        request,
-        "controls.html",
-        types=datatypes.catalogue(),
-        how_label=rp["protection"]["how_label"],
-        M=coverage.build(),
-        plain=findings.words()["rules"],
-        areas=criteria.CRITERIA,
-        rules=rp["rules"],
-        review=rp.get("legal_review") or {},
-        asked=asked,
-    )
-
-
 @app.get("/what-we-check", response_class=HTMLResponse)
 def what_we_check(request: Request):
     _user(request)
@@ -3810,7 +3726,7 @@ def _register_found(user):
     return cats, services
 
 
-@app.get("/register", response_class=HTMLResponse)
+@app.get("/records/register", response_class=HTMLResponse)
 def register_page(request: Request, edit: str = ""):
     return _register_page(request, edit)
 
@@ -4082,7 +3998,7 @@ def register_save(
         return _register_page(request, typed=rec, status_code=409)
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
-    return RedirectResponse("/register#saved", status_code=303)
+    return RedirectResponse("/records/register#saved", status_code=303)
 
 
 SAME_USE = "Write another purpose, or change that entry."
@@ -4147,7 +4063,7 @@ def _save_new_type(request, kind: dict, sure: str, rec: dict, bad: dict, who: st
         storage.type_with_entry(new, None if only else rec, who, org)
     except storage.Changed:
         return _register_page(request, message=f"Nothing was saved. {CHANGED}", status_code=409)
-    return RedirectResponse("/register#saved", status_code=303)
+    return RedirectResponse("/records/register#saved", status_code=303)
 
 
 @app.post("/register/import", response_class=HTMLResponse)
@@ -4234,7 +4150,7 @@ async def register_import_save(request: Request, rows: str = Form(...), file: st
             request, message=f"Nothing was saved. {CHANGED} Then choose the file again.", status_code=409
         )
     storage.audit(who, "register.import", file[:80], f"{len(given)} entries")
-    return RedirectResponse(f"/register?imported={len(given)}", status_code=303)
+    return RedirectResponse(f"/records/register?imported={len(given)}", status_code=303)
 
 
 @app.post("/register/types", response_class=HTMLResponse)
@@ -4266,7 +4182,7 @@ async def own_type_save(request: Request):
     except storage.Changed:
         wrong = {"name": ("data type", CHANGED)}
         return _register_page(request, own_entry={**again, "wrong": wrong}, status_code=409)
-    return RedirectResponse("/register#saved", status_code=303)
+    return RedirectResponse("/records/register#saved", status_code=303)
 
 
 @app.post("/register/types/{tid}/delete")
@@ -4279,7 +4195,7 @@ def own_type_delete(request: Request, tid: str, keep: str = Form(""), seen: str 
         raise HTTPException(404, "This type is not in your register") from None
     except storage.Changed:
         return _register_page(request, message=f"Nothing was removed. {CHANGED}", status_code=409)
-    return RedirectResponse("/register#saved", status_code=303)
+    return RedirectResponse("/records/register#saved", status_code=303)
 
 
 @app.get("/register/template.csv")
@@ -4295,7 +4211,7 @@ def register_template(request: Request):
 
 
 # ---------------------------------------------------------------- DPDP questionnaire (brief §9)
-@app.get("/policy", response_class=HTMLResponse)
+@app.get("/records/policies", response_class=HTMLResponse)
 def policy_page(request: Request):
     """The DPDP questionnaire, guided: a task list of steps, one step at a time, and a check of every
     answer at the end. Each step's checks (POL-...) show its result as soon as it is saved."""
@@ -4392,10 +4308,11 @@ def _load_demo(request: Request, part: str, replace: str):
 
     u = _need(request, "register.edit")
     res = demo.load_demo_data(part, u.get("name", "user"), u.get("org_id", "default"), replace=replace == "1")
-    page_url = "/register" if part == "register" else "/policy"
+    page_url = "/records/register" if part == "register" else "/records/policies"
     return RedirectResponse(f"{page_url}?demo_added={res['added']}&demo_kept={res['kept']}#demo", status_code=303)
 
 
+BACK = ("/records/register", "/records/policies", "/systems/new")  # the pages that offer demo data
 _DEMO_REMOVED: dict[str, tuple[str, dict]] = {}  # the last results, for the page that follows: (organisation, result)
 
 
@@ -4413,7 +4330,12 @@ def _demo_here(request: Request, user, part: str) -> dict:
     here = demo_data.plan(org, part) if part else None
     every, here = (p if p and p["any"] else None for p in (every, here))
     if every or here:
-        out["DR"] = {"part": part, "all": every, "here": here, "back": f"/{part}" if part else "/systems/new"}
+        out["DR"] = {
+            "part": part,
+            "all": every,
+            "here": here,
+            "back": f"/records/{'policies' if part == 'policy' else part}" if part else "/systems/new",
+        }
     return out
 
 
@@ -4439,13 +4361,13 @@ async def demo_remove(request: Request):
     _DEMO_REMOVED[key] = (org, result)
     while len(_DEMO_REMOVED) > 20:
         _DEMO_REMOVED.pop(next(iter(_DEMO_REMOVED)))
-    return RedirectResponse(
-        f"{back if back in ('/register', '/policy', '/') else '/register'}?removed={key}", status_code=303
-    )
+    return RedirectResponse(f"{back if back in BACK else BACK[0]}?removed={key}", status_code=303)
 
 
 @app.post("/demo/scenario")
-def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(""), back: str = Form("/register")):
+def demo_scenario(
+    request: Request, scenario: str = Form(...), scan: str = Form(""), back: str = Form("/records/register")
+):
     """Load a whole demo scenario (register, policy and a 340,000-row database) and, if asked, scan it straight away.
     Demo mode only: the databases are synthetic SQLite files next to the app's own data."""
     from . import scenarios
@@ -4462,7 +4384,7 @@ def demo_scenario(request: Request, scenario: str = Form(...), scan: str = Form(
         except RunRefused as e:
             _refused(e)
         return RedirectResponse(f"/scan/{ids[0]}", status_code=303)
-    target = back if back in ("/register", "/policy", "/systems/new") else "/register"
+    target = back if back in BACK else BACK[0]
     return RedirectResponse(f"{target}?scenario={scenario}&rows={res['rows']}#demo", status_code=303)
 
 
@@ -4537,7 +4459,7 @@ async def policy_save(request: Request, section: str):
     nxt = form.get("next") or section
     if nxt not in policy.STEP and nxt != "review":
         nxt = section
-    return RedirectResponse(f"/policy?step={nxt}&saved={section}", status_code=303)
+    return RedirectResponse(f"/records/policies?step={nxt}&saved={section}", status_code=303)
 
 
 @app.post("/register/{rid}/delete")
@@ -4547,7 +4469,7 @@ def register_delete(request: Request, rid: str):
         storage.register_delete(rid, u.get("name", "user"), u.get("org_id", "default"))
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
-    return RedirectResponse("/register", status_code=303)
+    return RedirectResponse("/records/register", status_code=303)
 
 
 from . import schedule as _schedule  # noqa: E402  (daily and weekly rescans, opt-in: DPDP_SCHEDULES=1)
@@ -4555,7 +4477,13 @@ from . import schedule as _schedule  # noqa: E402  (daily and weekly rescans, op
 _schedule.start(launch)
 
 from .routes_columns import router as _columns_router  # noqa: E402  (answers about tables and columns, file 16 C1)
+from .routes_home import router as _home_router  # noqa: E402  (Home, the list of issues, Prove)
 
+app.include_router(_home_router)
+
+from .routes_old import router as _old_router  # noqa: E402  (addresses of older pages)
+
+app.include_router(_old_router)
 app.include_router(_columns_router)
 
 from .routes_places import plan_of as _plan_of  # noqa: E402  (one page for each place, owners, a second look)

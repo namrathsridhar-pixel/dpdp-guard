@@ -12,6 +12,7 @@ from typing import Any
 from . import assurance, criteria, org_profile, policy, rulepack
 
 WORDS = {"open": "Open", "said": "Self-declared, no proof yet", "proof": "With proof", "not": "Does not apply"}
+AREA = {"User rights and grievance": "Rights and complaints"}  # one word for one thing on the pages
 SHOWN = {"Proved (document)": "An accepted document", "Proved (system)": "A complete scan"}
 
 
@@ -34,6 +35,33 @@ def _answers(sections: dict) -> dict[str, list[tuple[str, str]]]:
             for oid in duties:
                 out.setdefault(oid, []).append((step["key"], state))
     return out
+
+
+def said_about(oid: str, sections: dict) -> list[dict]:
+    """The questions about one duty with your answer: [{text, said, step}]."""
+    out = []
+    for step in policy.STEPS:
+        for q in step["questions"]:
+            data = sections.get(q.get("section") or step["key"]) or {}
+            if oid not in [*(q.get("ob") or []), *(q.get("also") or [])] or q["kind"] == "list":
+                continue
+            if not isinstance(data, dict) or not policy.applies(q, data, sections):
+                continue
+            v = data.get(q["id"])
+            own = policy.explained(q, data)
+            shown = own or (", ".join(map(str, v)) if isinstance(v, list) else str(v or "Not answered"))
+            out.append({"text": q["text"], "said": shown[:300], "step": step["key"], "own": bool(own)})
+    return out
+
+
+def asked(oid: str, sections: dict) -> list[dict]:
+    """The parts of your records with a question about one duty that said_about does not show: [{key, title}]."""
+    shown = {x["step"] for x in said_about(oid, sections)}
+    return [
+        {"key": s["key"], "title": s["title"]}
+        for s in policy.STEPS
+        if s["key"] not in shown and any(oid in [*(q.get("ob") or []), *(q.get("also") or [])] for q in s["questions"])
+    ]
 
 
 def duties(
@@ -95,5 +123,5 @@ def areas(rows: list[dict]) -> list[dict]:
     """The duties that apply, by topic, in the order of the law."""
     out: dict[str, list[dict]] = {}
     for d in rows:
-        out.setdefault(d["area"], []).append(d)
+        out.setdefault(AREA.get(d["area"], d["area"]), []).append(d)
     return [{"name": k, "duties": v, "n": count(v)} for k, v in out.items()]

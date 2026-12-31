@@ -143,7 +143,7 @@ def test_the_choice_is_part_of_the_version_and_reaches_the_scanner(web, tmp_path
     with sqlite3.connect(web.file) as c:
         kept = [json.loads(x) for (x,) in c.execute("SELECT settings FROM source_versions")]
     assert kept[-1]["tables_out"] == ["public.old"] and kept[-1]["line"] == "checked"
-    html = web.get(f"/sources/{s['id']}").text
+    html = web.get(f"/systems/{s['id']}").text
     assert "Left out by you:</b> public.old" in html and "New tables are <b>not</b> scanned" in html
 
 
@@ -155,7 +155,7 @@ def test_a_source_without_a_choice_is_saved_as_before(web):
     new = save(web, name="Two", database="two", db_line="auto", db_ca="", tables_out="", tables_known="")
     assert set(new["settings"]) == set(old["settings"])
     assert not {"line", "tables"} & set(policy.database_policy(old))
-    assert "No table is left out" in web.get(f"/sources/{old['id']}").text
+    assert "No table is left out" in web.get(f"/systems/{old['id']}").text
 
 
 def test_an_edit_that_does_not_speak_about_the_choice_keeps_it(web):

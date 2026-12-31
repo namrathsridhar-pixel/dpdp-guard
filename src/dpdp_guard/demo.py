@@ -1,6 +1,6 @@
 """Demo organisation (brief §10): `dpdp-guard demo seed`.
 
-Creates one complete, fictional organisation, "Academy Learning Platform", for a public-sector training provider. It
+Creates one complete, fictional organisation, "Vidya Online Academy", for a public-sector training provider. It
 matches the Academy test dataset. Everything is synthetic: fictional people (example.org-style addresses), no real
 company's branding, no real personal data.
 
@@ -31,7 +31,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-ORG = "Academy Learning Platform"
+ORG = "Vidya Online Academy"
 ROOT = Path(__file__).resolve().parents[2]  # repository root for an editable install
 PEOPLE = [  # fictional people, one per role
     ("demo-admin", "Asha Rao", "asha.rao@academy.example", ["admin"]),

@@ -62,7 +62,7 @@ def opened(tmp_path, monkeypatch):
 @pytest.mark.parametrize("duty", CHANGED)
 def test_the_pages_show_the_new_words_and_open_the_order(duty, opened):
     c, scan = opened
-    for url in ("/controls", f"/scan/{scan}/obligation/{duty}"):
+    for url in (f"/prove/{duty}", f"/scan/{scan}/obligation/{duty}"):
         html = c.get(url).text
         assert f"“{CHANGED[duty][1]}”" in html and "S.O. 5458(E)" in html and 'href="/legal/order.pdf' in html
     assert "S.O. 5458(E)" not in c.get(f"/scan/{scan}/obligation/K1").text

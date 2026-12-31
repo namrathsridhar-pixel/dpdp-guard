@@ -1,0 +1,13 @@
+{% extends "_base.html" %}
+{% block title %}Home · {{ o.name }}{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Home</span></div>{% endblock %}
+{% block head %}{% include "_home_css.html" %}{% endblock %}
+{% block content %}
+<h1>{{ o.name }}</h1>{% if o.days > 0 %}<p class="muted">{{ o.days }} days until the main duties start on {{ o.main_day|date }}</p>{% endif %}
+<div class="path" id="steps">{% for s in o.steps %}<a class="st5{{ ' d' if s.done }}{{ ' now' if s.n == o.at and not s.done }}" href="{{ s.link }}"><span class="k" aria-hidden="true">{{ '✓' if s.done else s.n }}</span><b>{{ s.name }}</b><small>{{ s.said }}</small></a>{% endfor %}</div>
+<div class="nextb" id="next"><div><h2>Next: {{ o.next.what }}</h2>{% if o.next.why %}<p>{{ o.next.why }}</p>{% endif %}</div><a class="btn" href="{{ o.next.link }}">{{ o.next.button }}</a></div>
+{% if o.scanned %}<div class="three"><div class="card"><div class="big">{{ o.issues.open|num }}</div><b>open {{ 'issue' if o.issues.open == 1 else 'issues' }}</b><p class="small muted">{{ o.issues.fix|num }} to fix, {{ o.issues.review|num }} {{ 'needs' if o.issues.review == 1 else 'need' }} review.</p></div>
+<div class="card"><div class="big">{{ o.owned|num }}</div><b>with an owner</b><p class="small muted">{{ (o.issues.open - o.owned)|num }} without one</p></div>
+<div class="card"><div class="big">{{ o.again|num }}</div><b>fixed and checked again</b><p class="small muted">Only a new scan can say fixed.</p></div></div>{% endif %}
+<div class="card section" id="due"><h2>Due soon</h2>{% include "_due.html" %}</div>
+{% endblock %}

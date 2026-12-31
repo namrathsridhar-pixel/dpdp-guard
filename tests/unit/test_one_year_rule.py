@@ -134,7 +134,7 @@ def put(client, retention, category="EMAIL"):
 
 def test_the_register_says_it_beside_the_field_and_saves(client):
     assert put(client, "90 days").status_code == 303 and put(client, "3 years", "PHONE").status_code == 303
-    page = client.get("/register").text
+    page = client.get("/records/register").text
     labels = {k: v for k, v, _ in register.options([])}
     row = lambda key: page[page.index(f"<td><b>{labels[key]}</b>") :].split("</tr>")[0]
     assert HINT in row("EMAIL") and HINT not in row("PHONE")
@@ -148,7 +148,7 @@ def test_the_export_and_the_questionnaire_say_it_too(client):
     put(client, "3 years", "PHONE")
     rows = list(csv.reader(io.StringIO(client.get("/register/export.csv").text.lstrip("\ufeff"))))
     assert [r[-1] for r in rows[1:]] in ([HINT, ""], ["", HINT])
-    page = client.get("/policy?step=retention").text
+    page = client.get("/records/policies?step=retention").text
     assert page.count(HINT) == 1
 
 

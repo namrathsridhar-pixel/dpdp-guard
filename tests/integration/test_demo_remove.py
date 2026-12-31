@@ -472,7 +472,7 @@ def test_demo_clear_removes_what_the_seed_made_and_names_what_stays(store):
     p = demo_data.plan()
     assert len(p["sources"]) == 5
     assert p["also"] == [
-        "Organisation name: Academy Learning Platform",
+        "Organisation name: Vidya Online Academy",
         "People: Asha Rao, Dev Singh, Meera Iyer, Priya Menon, Ravi Kumar",
         "Products: Learner portal, Training records",
         "Document: Breach response plan v2",
@@ -548,10 +548,10 @@ def people(env):
 def test_the_button_is_there_only_while_there_is_demo_data(env, store, monkeypatch):
     monkeypatch.setenv("DPDP_VIEW", "choice")  # the guided view is off by default
     c = as_user(env, people(env)["both"])
-    for page in ("/register", "/policy", "/home"):
+    for page in ("/register", "/policy", "/systems/new"):
         assert "Remove demo data" not in c.get(page).text, page
     c.post("/register/demo")
-    for page in ("/register", "/policy", "/home"):
+    for page in ("/register", "/policy", "/systems/new"):
         assert "Remove demo data" in c.get(page).text, page
     c.cookies.set("dpdp_view", "guided")
     for page in ("/home", "/scan-new", "/prove", "/ask", "/fix"):
@@ -571,7 +571,7 @@ def test_the_dialog_says_what_will_happen_with_the_right_numbers(env, store):
     rows = {r["category"]: r for r in store.register_rows()}
     for kind in ("PHONE", "EMAIL"):
         store.register_save({**rows[kind], "purpose": "Changed"}, "vera", "default", rows[kind]["id"])
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c.get("/register").text.split('id="demo-rm"')[1]))
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c.get("/records/register").text.split('id="demo-rm"')[1]))
     for words in (
         "Will be removed",
         "Will be restored",
@@ -590,12 +590,12 @@ def test_who_may_remove_what(env, store):
     for r in ("viewer", "contributor", "admin"):
         LOADS["scenario"]()
         c = as_user(env, who[r])
-        assert "Remove demo data" not in c.get("/register").text + c.get("/systems/new").text
+        assert "Remove demo data" not in c.get("/records/register").text + c.get("/systems/new").text
         for what in ("all", "register", "policy"):
             assert c.post("/demo/remove", data={"what": what}, follow_redirects=False).status_code == 403
     assert store.register_rows() and store.list_sources()
     c = as_user(env, who["compliance_manager"])  # the register is theirs, the sources are not
-    html = c.get("/register").text
+    html = c.get("/records/register").text
     assert (
         "Demo data on this page" in html
         and "All demo data" not in html
@@ -620,7 +620,7 @@ def test_the_way_back_is_never_another_site(env, store):
     c = as_user(env, people(env)["both"])
     LOADS["register"]()
     r = c.post("/demo/remove", data={"what": "all", "back": "https://evil.example/"}, follow_redirects=False)
-    assert r.headers["location"].startswith("/register?")
+    assert r.headers["location"].startswith("/records/register?")
     assert c.post("/demo/remove", data={"what": "everything"}, follow_redirects=False).status_code == 400
 
 

@@ -3,10 +3,14 @@ page is asked for, because the app itself imports the page files."""
 
 from __future__ import annotations
 
+import json
+from datetime import date
 from typing import Any
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
+
+from .. import steps, storage
 
 
 def user_of(request: Request) -> dict:
@@ -30,6 +34,33 @@ def page(request: Request, name: str, **ctx: Any) -> HTMLResponse:
 
 def org_of(user: dict) -> str:
     return user.get("org_id", "default")
+
+
+def reviewed(row: dict) -> dict:
+    """The report of a scan with the decisions of reviewers beside it."""
+    from ..app import _reviewed
+
+    return _reviewed(row)
+
+
+_KEPT: dict[str, tuple] = {}  # person: (state of the data, what the page of the organisation shows)
+
+
+def organisation(request: Request) -> dict:
+    """The five steps and everything beside them (steps.of), worked out again only after something was written."""
+    from ..app import _visible_sources
+
+    u = user_of(request)
+    who = json.dumps([u.get(k) for k in ("id", "name", "roles", "grants", "org_id")], default=str, sort_keys=True)
+    now = (*storage.state_of_data(), date.today())
+    kept = _KEPT.get(who)
+    if not kept or kept[0] != now:
+        said = steps.of(u, _visible_sources(u))
+        now = (*storage.state_of_data(), date.today())  # reading an issue for the first time notes the day
+        if len(_KEPT) > 200:
+            _KEPT.clear()
+        kept = _KEPT[who] = (now, said)
+    return kept[1]
 
 
 # ---------------------------------------------------------------- what runs in the background

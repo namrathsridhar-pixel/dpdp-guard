@@ -1,0 +1,10 @@
+{% extends "_base.html" %}
+{% block title %}Your work · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Your work</span></div>{% endblock %}
+{% block head %}{% include "_home_css.html" %}{% include "_result_css.html" %}{% endblock %}
+{% block content %}
+<h1>Your work</h1>
+<div class="card section"><h2>Issues with you as the owner</h2>{% if o.mine %}<div style="margin-top:12px">{% with rows = o.mine %}{% include "_issue_rows.html" %}{% endwith %}</div>{% else %}<p class="muted" style="margin:6px 0 0">Nobody has given you an issue.{% if o.issues.open %} <a href="/issues">See the {{ o.issues.words|lower }}</a>{% endif %}</p>{% endif %}</div>
+<div class="card section"><h2>Your systems</h2>{% if o.systems %}<table class="due"><thead><tr><th>System</th><th>Last scan</th></tr></thead><tbody>{% for s in o.systems %}<tr><td><a href="/systems/{{ s.id }}"><b>{{ s.name }}</b></a></td><td>{{ s.last.created_at|date if s.last else 'Never scanned' }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted" style="margin:6px 0 0">No system was shared with you yet. An Admin does that on the page of a system.</p>{% endif %}</div>
+{% if o.due %}<div class="card section"><h2>Due soon</h2>{% include "_due.html" %}</div>{% endif %}
+{% endblock %}

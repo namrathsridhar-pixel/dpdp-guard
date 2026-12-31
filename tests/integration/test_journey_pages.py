@@ -68,7 +68,7 @@ def test_empty_pages_say_what_to_do(app):
     c, *_ = app
     for url in ("/journey", "/whats-new"):
         r = c.get(url)
-        assert r.status_code == 200 and "/sources" in r.text
+        assert r.status_code == 200 and "/systems" in r.text
 
 
 def test_the_latest_scan_counts_and_the_change_is_news(app):

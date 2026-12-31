@@ -105,10 +105,10 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     assert "Academy" in home
     prods = c.get("/products").text
     assert "Learner portal" in prods and "Training records" in prods and " ready · " in prods
-    reg = c.get("/register").text
+    reg = c.get("/records/register").text
     assert "Identifier you issue" in reg or "Device / online identifier" in reg  # left undeclared on purpose
     assert "Website history" not in " ".join(lines)  # skipped here; covered by test_demo_website_scan
-    pol = c.get("/policy").text
+    pol = c.get("/records/policies").text
     assert "HelpDesk Cloud: No contract" in pol and "Diversity reporting survey: no notice version" in pol
 
 

@@ -64,14 +64,14 @@ def test_a_refused_rescan_is_said_on_the_source_page(alone):
         raise app_mod.RunRefused("Shop is disabled. Ask an Admin or Engineer.", 409)
 
     schedule.tick(launch, now=float(storage.get_source(sid)["next_at"]) + 1)
-    html = c.get(f"/sources/{sid}").text
+    html = c.get(f"/systems/{sid}").text
     assert "did not start" in html and "Shop is disabled" in html
 
 
 def test_the_choice_does_not_look_active_while_scheduling_is_off(tmp_path, monkeypatch):
     c, storage, _ = _app(tmp_path, monkeypatch, DPDP_SCHEDULES="0")
     sid = storage.save_source(None, "website", "Shop", "https://shop.example", {}, "Administrator")
-    html = c.get(f"/sources/{sid}").text
+    html = c.get(f"/systems/{sid}").text
     tag = html[html.rindex("<select", 0, html.index('id="every"')) :].split(">")[0]
     assert " disabled" in tag, tag
 
@@ -96,7 +96,7 @@ def test_an_unexpected_error_is_said_without_its_text(alone):
         raise OSError("postgres://app:made-up-secret@db.example/shop")
 
     schedule.tick(launch, now=float(storage.get_source(sid)["next_at"]) + 1)
-    html = c.get(f"/sources/{sid}").text
+    html = c.get(f"/systems/{sid}").text
     assert "did not start" in html and "OSError" in html and "made-up-secret" not in html
     assert not any("made-up-secret" in str(a) for a in storage.audit_log())
 
@@ -111,9 +111,9 @@ def test_the_note_goes_away_when_a_rescan_starts_again(alone):
         raise app_mod.RunRefused("Shop is disabled. Ask an Admin or Engineer.", 409)
 
     schedule.tick(refuse, now=float(storage.get_source(sid)["next_at"]) + 1)
-    assert "did not start" in c.get(f"/sources/{sid}").text
+    assert "did not start" in c.get(f"/systems/{sid}").text
     assert schedule.tick(lambda *a, **k: ["scan2"], now=float(storage.get_source(sid)["next_at"]) + 1) == ["scan2"]
-    assert "did not start" not in c.get(f"/sources/{sid}").text
+    assert "did not start" not in c.get(f"/systems/{sid}").text
 
 
 def test_saving_the_owner_while_scheduling_is_off_keeps_the_choice(tmp_path, monkeypatch):
@@ -123,7 +123,7 @@ def test_saving_the_owner_while_scheduling_is_off_keeps_the_choice(tmp_path, mon
     c.post(f"/sources/{sid}/meta", data={"owner_name": "Asha"}, follow_redirects=False)
     s = storage.get_source(sid)
     assert (s["owner_name"], s["every"], s["next_at"]) == ("Asha", "weekly", "99")
-    assert "the saved choice (weekly) does not run" in c.get(f"/sources/{sid}").text
+    assert "the saved choice (weekly) does not run" in c.get(f"/systems/{sid}").text
 
 
 def test_with_sign_in_the_page_says_that_the_person_has_no_access(env):

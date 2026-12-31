@@ -2044,6 +2044,13 @@ def issue_notes(issues: list[dict], org_id="default") -> dict[str, dict]:
     return have
 
 
+def state_of_data() -> tuple:
+    """Changes with every write to the database, by this program or by another one. For what is worked out once and kept."""
+    with _lock:
+        c = db()
+        return DB_PATH, c.total_changes, c.execute("PRAGMA data_version").fetchone()[0]
+
+
 def issue_note(issue: dict, who_id: str, who: str, what: str, org_id="default", **say):
     """One step of an issue: what is now true, and a line in its history. Both, or none."""
     now = time.time()

@@ -154,9 +154,7 @@ def main():
     rs.add_argument("file")
     dm = sub.add_parser("demo", help="Demo organisation")
     dms = dm.add_subparsers(dest="demo_cmd", required=True)
-    sd = dms.add_parser(
-        "seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history"
-    )
+    sd = dms.add_parser("seed", help="Create the fictional Vidya Online Academy with sources, policy and scan history")
     sd.add_argument(
         "--reset",
         action="store_true",

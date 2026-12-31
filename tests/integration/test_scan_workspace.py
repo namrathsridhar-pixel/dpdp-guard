@@ -9,7 +9,7 @@ def test_workspace_controls_follow_role(env):
     site = storage.save_source(None, "website", "Store", "https://shop.example.in", {}, "asha")
     client = as_user(env, admin["id"])
     assert 'id="scanform"' in client.get("/systems/new").text
-    assert 'name="secret"' not in client.get(f"/sources/{site}").text
+    assert 'name="secret"' not in client.get(f"/systems/{site}").text
     for role in ("compliance_manager", "contributor", "viewer", "engineering_manager"):
         user = member(storage, role, [role])
         html = as_user(env, user["id"]).get("/systems/new").text

@@ -43,11 +43,13 @@ def test_the_dialog_says_before_what_happens_to_the_entry(cm):
     c.post("/register", data=NEW)
     c.post("/register/types", data={"name": "Shoe size", "words": "shoe_size"})
     loan, shoe = storage.custom_types()
-    said = shown(dialog(c.get("/register"), loan))
+    said = shown(dialog(c.get("/records/register"), loan))
     assert "Its entry in the register is removed too." in said and "Keep the entry as text" in said
     for text in ("Repayments", "Consent (s.6)", "5 years", "Bank partner"):
         assert text in said
-    assert "entry" not in shown(dialog(c.get("/register"), shoe))  # nothing is recorded, so nothing is said about it
+    assert "entry" not in shown(
+        dialog(c.get("/records/register"), shoe)
+    )  # nothing is recorded, so nothing is said about it
 
 
 def test_remove_without_keeping_the_entry(cm):
@@ -57,7 +59,7 @@ def test_remove_without_keeping_the_entry(cm):
     assert not storage.custom_types() and not storage.register_rows()
     last = storage.register_history()[0]
     assert last["was"]["purpose"] == "Repayments" and last["became"] is None  # the history keeps it
-    page = shown(c.get("/register").text)
+    page = shown(c.get("/records/register").text)
     assert "Loan reference removed by" in page and "CUSTOM_" not in page
 
 
@@ -69,12 +71,14 @@ def test_remove_and_keep_the_entry_as_text(cm):
     (row,) = storage.register_rows()
     assert not storage.custom_types() and row["id"] == before["id"]
     assert {k: row[k] for k in ENTRY} == ENTRY
-    page = c.get("/register")
+    page = c.get("/records/register")
     assert "TEXT:" not in shown(page.text) and "CUSTOM_" not in shown(page.text)
     line = shown(page.text.split(f'id="r-{row["id"]}"')[1].split("</tr>")[0])
     assert "Loan reference" in line and "Not searched by scans" in line
     assert "Loan reference,Repayments" in c.get("/register/export.csv").text
-    assert "Loan reference" in shown(c.get("/policy?step=retention").text) + shown(c.get("/policy?step=review").text)
+    assert "Loan reference" in shown(c.get("/records/policies?step=retention").text) + shown(
+        c.get("/records/policies?step=review").text
+    )
     # it is a text: no scan gets it, and it declares nothing that a scan finds
     given = policy.database_policy({"settings": {}})
     assert given["declared"] == [] and given["custom_types"] == [] and "TEXT" not in json.dumps(given)
@@ -105,7 +109,7 @@ def test_somebody_changed_the_entry_before_it_was_removed(cm):
     c, storage = cm
     c.post("/register", data=NEW)
     kind, row = storage.custom_types()[0], storage.register_rows()[0]
-    seen = re.search(r'name="seen" value="([^"]+)"', dialog(c.get("/register"), kind))[1]
+    seen = re.search(r'name="seen" value="([^"]+)"', dialog(c.get("/records/register"), kind))[1]
     storage.register_save({**row, "purpose": "Collections"}, "ravi", rid=row["id"])
     r = c.post(f"/register/types/{kind['id']}/delete", data={"seen": seen})
     assert r.status_code == 409 and "Somebody changed this meanwhile" in r.text
@@ -230,7 +234,7 @@ def test_what_an_import_must_refuse(cm, tmp_path, caplog):
     page = read(c, "<b>Loan</b> x,Repayments,Consent (s.6),5 years\n=1+cmd ref,Two,Consent (s.6),5 years\n")
     assert "<b>Loan</b>" not in page.text
     save(c, page, add_0="yes", add_1="yes")
-    assert "<b>Loan</b>" not in c.get("/register").text and len(storage.custom_types()) == 2
+    assert "<b>Loan</b>" not in c.get("/records/register").text and len(storage.custom_types()) == 2
     assert "\n=1" not in c.get("/register/export.csv").text
 
 
@@ -240,7 +244,7 @@ def test_an_added_type_can_be_made_stricter_and_never_looser(cm):
     c.post("/register/types", data=FOUND)
     c.post("/register/types", data={"name": "Shoe size", "search": "no"})
     loan, shoe = (t["key"] for t in storage.custom_types())
-    page = c.get("/policy?step=protection").text
+    page = c.get("/records/policies?step=protection").text
     assert f'name="tier_{loan}" value="B" checked' in page and f'name="tier_{loan}" value="C"' not in page
     assert f'name="tier_{shoe}" value="C" checked' in page
     assert "Not searched by scans" in shown(page.split(f'id="q-tier_{shoe}"')[1].split("</fieldset>")[0])
@@ -249,7 +253,7 @@ def test_an_added_type_can_be_made_stricter_and_never_looser(cm):
     assert policy.database_policy({"settings": {}})["protection"] == {loan: "B"}
     c.post("/policy/protection", data={"stricter": "Yes", f"tier_{loan}": "A"})
     assert policy.database_policy({"settings": {}})["protection"] == {loan: "A"}
-    review = shown(c.get("/policy?step=review").text.split('id="rv-protection"')[1].split('id="rv-')[0])
+    review = shown(c.get("/records/policies?step=review").text.split('id="rv-protection"')[1].split('id="rv-')[0])
     assert "Loan reference" in review
     c.post("/policy/protection", data={"stricter": "No", f"tier_{loan}": "A"})
     assert policy.database_policy({"settings": {}})["protection"] == {loan: "B"}

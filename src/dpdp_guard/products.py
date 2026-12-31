@@ -82,9 +82,9 @@ def rollup(entries, today: date | None = None) -> dict:
                 "status": status.get(k),
                 "by_source": areas.get(k, []),
                 "explained": sum(own.get(k, {}).values()),  # answers in the person's own words: they stay open
-                "explained_at": "/policy?step=review#explained"
+                "explained_at": "/records/policies?step=review#explained"
                 if any(r.startswith("POL-") for r in own.get(k, {}))
-                else "/register#todo",
+                else "/records/register#todo",
             }
             for k, *_ in criteria.CRITERIA
         ],

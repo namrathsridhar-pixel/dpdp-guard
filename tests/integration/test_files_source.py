@@ -457,7 +457,7 @@ def test_two_uploads_with_the_same_name_are_never_compared(local, made):
 # ---------------------------------------------------------------- saved sources
 def test_a_folder_is_added_edited_and_run_in_data_sources(local, folder, tmp_path, monkeypatch):
     c, _, storage = local
-    page = c.get("/sources").text
+    page = c.get("/systems").text
     assert '<option value="files"' in page and str(tmp_path) not in page
     r = c.post("/sources", data={"kind": "files", "name": "Exports", "folder": "/etc"}, follow_redirects=False)
     assert r.status_code == 400 and "Choose a folder from the list" in html.unescape(r.text)
@@ -472,7 +472,7 @@ def test_a_folder_is_added_edited_and_run_in_data_sources(local, folder, tmp_pat
     r = c.post(f"/sources/{src['id']}/edit", data={"name": "Exports 2", "folder": key}, follow_redirects=False)
     assert storage.get_source(src["id"])["name"] == "Exports 2" and "error" not in r.headers["location"]
     assert scan_of(storage, c.post(f"/sources/{src['id']}/run", follow_redirects=False))["status"] == "done"
-    assert "Run" in c.get("/sources").text
+    assert "Run" in c.get("/systems").text
     assert c.post(f"/sources/{src['id']}/test").status_code == 400
 
 

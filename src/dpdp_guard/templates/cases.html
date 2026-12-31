@@ -18,7 +18,7 @@
 <button class="btn btn-primary" style="margin-top:8px">Start the clock</button></form>{% endif %}
 <div class="card"><h2>All of them</h2>
 {% if cases %}<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Title</th><th style="width:230px">What</th><th style="width:120px">Opened</th><th style="width:250px">Due</th></tr></thead><tbody>
-{% for c in cases %}<tr><td><a class="rowlink" href="/cases/{{ c.id }}">{{ c.title }}</a>{% if c.data.reference %}<div class="muted small">{{ c.data.reference }}</div>{% endif %}</td><td>{{ types[c.type].label }}</td><td>{{ c.opened }}</td>
+{% for c in cases %}<tr><td><a class="rowlink" href="/requests/{{ c.id }}">{{ c.title }}</a>{% if c.data.reference %}<div class="muted small">{{ c.data.reference }}</div>{% endif %}</td><td>{{ types[c.type].label }}</td><td>{{ c.opened }}</td>
 <td>{% if c.status == 'open' %}<b style="color:{{ 'var(--fail)' if c.clock.overdue or (c.clock.left_hours or 999) < 24 else 'var(--ink)' }}">{{ 'Overdue' if c.clock.overdue else c.clock.left }}</b><div class="muted small">{{ c.clock.due_text }} · {{ BASIS[c.clock.basis] }}</div>{% else %}<span class="badge st-PASS"><span class="dot"></span>Closed</span>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="muted" style="margin-top:8px">Nothing recorded yet.</p>{% endif %}</div>
 {% endblock %}

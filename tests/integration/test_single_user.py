@@ -93,7 +93,7 @@ def test_a_database_on_this_computer_needs_no_permission_and_another_server_stil
     assert "Allow it once" in app_mod.db_url_error("postgresql://u:p@db.internal:5432/shop")
     home = c.get("/systems/new").text
     assert "Allow it once" in home and "Database hosts</a>" not in home
-    assert c.get("/settings/databases").status_code == 200  # still there for another server
+    assert c.get("/systems/servers").status_code == 200  # still there for another server
 
 
 def test_several_users_keep_the_list_for_every_server(owner_app, monkeypatch):

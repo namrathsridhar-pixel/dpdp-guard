@@ -32,7 +32,9 @@ def test_load_demo_data_fills_and_save_persists(env):
     assert "demo_added=12&demo_kept=0" in r.headers["location"]  # the profile and every topic
     prof = storage.policy_get()
     assert len(prof["processors"]) == 6 and prof["contacts"]["dpo_name"] == "Priya Menon"
-    assert "HelpDesk Cloud: No contract" in c.get("/policy?step=processors").text  # checks run on the demo values
+    assert (
+        "HelpDesk Cloud: No contract" in c.get("/records/policies?step=processors").text
+    )  # checks run on the demo values
     actions = [a["action"] for a in storage.audit_log()]
     assert "register.demo_data" in actions and "policy.demo_data" in actions and "policy.save" in actions
 
@@ -87,4 +89,4 @@ def test_only_editors_can_load_demo_data(env):
     assert v.post("/register/demo", follow_redirects=False).status_code == 403
     assert v.post("/policy/demo", follow_redirects=False).status_code == 403
     assert storage.register_rows() == [] and set(storage.policy_get()) == {"_meta"}
-    assert "Load demo data" not in v.get("/register").text
+    assert "Load demo data" not in v.get("/records/register").text

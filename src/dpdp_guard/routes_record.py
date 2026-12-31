@@ -12,7 +12,14 @@ router = APIRouter()
 
 
 @router.post("/scan/{scan_id}/table/missing")
-def say_missing(request: Request, scan_id: str, table: str = Form(...), column: str = Form(""), said: str = Form(...)):
+def say_missing(
+    request: Request,
+    scan_id: str,
+    table: str = Form(...),
+    column: str = Form(""),
+    said: str = Form(...),
+    issue: str = Form(""),
+):
     """said: deleted, lost, or withdraw to take the answer back. Only about something the latest scan did not find."""
     from . import app
 
@@ -38,5 +45,8 @@ def say_missing(request: Request, scan_id: str, table: str = Form(...), column: 
         if not history or history[-1]["id"] != scan_id or here not in asked:
             raise HTTPException(400, "Choose a table that the latest scan did not find")
     storage.missing_save(scan_id, table, column, "" if said == "withdraw" else said, user["name"], org)
-    source = f"&source={row['source_id']}" if row.get("source_id") else ""
-    return RedirectResponse(f"/history?view=gaps{source}", status_code=303)
+    if issue.isalnum():
+        return RedirectResponse(f"/issues/{issue}", status_code=303)
+    return RedirectResponse(
+        f"/issues?system={row['source_id']}" if row.get("source_id") else "/issues", status_code=303
+    )

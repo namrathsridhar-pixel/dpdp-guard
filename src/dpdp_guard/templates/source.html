@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% from "_srcform.html" import source_fields with context %}
 {% block title %}{{ s.name }} · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><a href="/sources">Data sources</a><span>›</span><span>{{ s.name }}</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><a href="/systems">Data sources</a><span>›</span><span>{{ s.name }}</span></div>{% endblock %}
 {% block content %}
 <div class="card"><div class="card-h"><div><h1 class="wrap">{{ s.name }}</h1><div class="muted small wrap">{{ {'website':'Website','repo':'Repository','database':'Database','files':'Files'}[s.kind] }} · {{ s.target|shown_target }} {% if s.settings.connection %} · {{ 'Branch ' ~ s.settings.branch if s.settings.branch else 'Main branch' }}{% endif %} · settings v{{ s.version }}{% if not s.enabled %} · <span class="badge st-FAIL">Disabled</span>{% endif %}</div></div>
 {% if can_run and s.enabled %}<form method="post" action="/sources/{{ s.id }}/run"><button class="btn btn-primary">{{ 'Rescan' if runs else 'Run scan' }}</button></form>{% endif %}</div>

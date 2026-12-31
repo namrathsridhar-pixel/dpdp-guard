@@ -35,7 +35,7 @@ def test_the_list_of_types_opens_only_after_yes(tmp_path, monkeypatch):
         with sync_playwright() as p:
             browser = _launch(p)
             page = browser.new_page()
-            page.goto(f"http://127.0.0.1:{port}/policy?step=protection")
+            page.goto(f"http://127.0.0.1:{port}/records/policies?step=protection")
             rows = page.locator(".q-row:visible")
             assert rows.count() == 0  # nothing answered yet
             page.locator("label:has(input[name=stricter][value=Yes])").click()

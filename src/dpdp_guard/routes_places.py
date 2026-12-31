@@ -63,6 +63,7 @@ def place_page(request: Request, scan_id: str, key: str):
         and p["kind"] == "database"
         and places.can_check_alone(p)
         and auth.can_source(user, "scan.database", row["source_id"]),
+        request=request,
         user=user,
         can=lambda perm: auth.can(user, perm),
         auth_mode=app.AUTH_MODE,

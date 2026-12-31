@@ -79,7 +79,7 @@ def test_ac14_suspension_and_role_change_apply_immediately(env):
     a = member(storage, "asha", [])
     e = member(storage, "eshan", ["engineering_manager"])
     c = as_user(env, e["id"])
-    assert c.get("/settings/databases").status_code == 200
+    assert c.get("/systems/servers").status_code == 200
     assert c.post("/settings/databases", data={"host": "db.internal"}, follow_redirects=False).status_code == 303
     storage.set_user_roles(e["id"], ["viewer"], a)
     assert c.post("/settings/databases", data={"host": "db2.internal"}).status_code == 403

@@ -92,10 +92,10 @@ def test_the_other_pages_show_the_fact_and_do_not_ask_it_again(people):
     client, _ = people
     c = client("priya")
     c.post("/profile", data=FULL)
-    html = c.get("/policy?step=children").text
+    html = c.get("/records/policies?step=children").text
     assert 'name="processes_children"' not in html and "Children under 18: No</b>" in html
-    assert 'name="status"' not in c.get("/policy?step=sdf").text
-    assert c.get("/policy?step=organisation", follow_redirects=False).headers["location"] == "/profile"
+    assert 'name="status"' not in c.get("/records/policies?step=sdf").text
+    assert c.get("/records/policies?step=organisation", follow_redirects=False).headers["location"] == "/profile"
 
 
 def test_older_answers_count_until_the_profile_is_saved(people):

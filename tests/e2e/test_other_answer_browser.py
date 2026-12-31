@@ -68,7 +68,7 @@ def test_a_question_with_the_keyboard_on_a_phone(site, phone):
     url, storage = site
     page = phone()
     for step in ("organisation", "rights", "processors", "purposes", "review"):
-        page.goto(f"{url}/policy?step={step}")
+        page.goto(f"{url}/records/policies?step={step}")
         assert fits(page), step
     page.goto(url + "/policy?step=rights")
     page.focus("#q-access input[value=Yes]")

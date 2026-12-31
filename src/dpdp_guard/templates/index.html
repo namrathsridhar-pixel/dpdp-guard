@@ -146,7 +146,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <select class="input" id="source_id" name="source_id">{% for kind, kname in [('website','Websites'),('repo','Code repositories'),('database','Databases'),('files','Folders')] %}{% set grp = runnable|selectattr('kind','equalto',kind)|list %}{% if grp %}<optgroup label="{{ kname }}">{% for s in grp %}<option value="{{ s.id }}" data-kind="{{ s.kind }}" data-target="{{ s.target|shown_target }}"{% if form.source_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
 <label for="source_target" class="xs" style="margin-top:8px">Target</label>
 <input class="input mono" id="source_target" readonly aria-readonly="true" value="{{ runnable[0].target|shown_target }}">
-<div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/sources">Data sources</a>.</div>
+<div class="hint">Uses this source's saved settings and saved password. To change them, open it in <a href="/systems">Data sources</a>.</div>
 </div>{% endif %}
 {% if can('scan.database') %}{% macro fe(k) %}<div class="ferr" role="alert">{{ errors.get(k, '') }}</div>{% endmacro %}
 <div data-for="database" class="field hero-panel" id="dbbox">
@@ -158,7 +158,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <div id="db-own">
 {% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
 {% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
-{% else %}<div class="hint" style="margin-bottom:8px">Allowed servers: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/settings/databases">Manage</a>{% endif %}</div>{% endif %}
+{% else %}<div class="hint" style="margin-bottom:8px">Allowed servers: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/systems/servers">Manage</a>{% endif %}</div>{% endif %}
 {{ connect({'input': 'db_input', 'box': 'db_fields', 'kind': 'db_kind', 'host': 'db_host', 'port': 'db_port', 'db': 'db_name', 'user': 'db_user', 'pw': 'db_password'}, form, errors, db_hosts) }}
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>
 </div>
@@ -184,7 +184,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 <div class="scope-h"><div><h2>What we will check</h2><p>Each question is a group of checks. Open it to see them, or switch off what you do not need today.</p></div>
 {% for k, picks in QUICK.items() %}<div class="picks" role="group" aria-label="Quick choices" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}><button type="button" data-pick="*">Everything</button>{% for name, keys in picks %}<button type="button" data-pick="{{ keys|join(' ') }}">{{ name }}</button>{% endfor %}</div>{% endfor %}</div>
-{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% set own_types %}{% if can and can('register.edit') %} <a href="/register#new-type">Not in the list? Add a data type</a>.{% elif can and can('register.view') %} The data types you added are in the <a href="/register#own-types">Data register</a>.{% endif %}{% endset %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column','files':'every file we can read'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% set own_types %}{% if can and can('register.edit') %} <a href="/records/register#new-type">Not in the list? Add a data type</a>.{% elif can and can('register.view') %} The data types you added are in the <a href="/records/register#own-types">Data register</a>.{% endif %}{% endset %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column','files':'every file we can read'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
 {% if k in ('database', 'files') %}<h3>We look for {{ N }} built-in data types, plus the ones you added, in {{ place }} <span class="on">Always on</span></h3>
 <dl>{% for g in looked_for %}<div><dt>{{ g.rule }}</dt><dd>{{ g.types|join(' · ') }}</dd></div>{% endfor %}</dl><p>The report lists every column where one was found.{{ own_types }}</p>
 {% else %}<details><summary>We look for {{ N }} built-in data types, plus the ones you added, in {{ place }} <span class="on">Always on</span></summary><p>{% for g in looked_for %}{{ g.types|join(' · ') }}{{ ' · ' if not loop.last }}{% endfor %}.{{ own_types }}</p></details>{% endif %}</div>{% endfor %}
@@ -247,7 +247,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 
 <div class="card section" id="sources">
 <h2 style="margin-bottom:4px">{{ 'Latest scan of each source' if can_scan else 'Shared with you' }}</h2>
-<p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/history">History</a>.</p>
+<p class="muted small" style="margin:0 0 12px">One row per source: its latest scan only. Older scans are in <a href="/issues">History</a>.</p>
 <div class="table-wrap"><table class="table" id="latest"><thead><tr><th>Source</th><th>Type</th><th title="Out of the areas each scan can test">Areas met</th><th>Open issues</th><th class="hide-sm">Last scan</th><th style="width:1%"></th></tr></thead><tbody>
 {% for r in rows %}<tr data-row>
 <td><span class="tgt"><span class="tgt-i">{{ ico(ICON.get(r.kind, MIX), 16) }}</span><span>{% if r.scan %}<a href="/scan/{{ r.id }}"><b>{{ r.name }}</b></a>{% else %}<b>{{ r.name }}</b>{% endif %}<small>{% if r.target %}<span class="mono tgt-t" title="{{ r.target }}">{{ r.target|shown_target|replace('http://','')|replace('https://','') }}</span>{% endif %}{% if r.off %}Organisation source · switched off{% elif r.source_id %}Organisation source{% elif r.kind == 'files' %}One-time check{% else %}External check{% endif %}</small></span></span></td>
@@ -258,7 +258,7 @@ a.kpi-t{display:block;color:inherit;transition:border-color .12s,box-shadow .12s
 <td class="nowrap">{% if r.source_id and r.can_run %}<form method="post" action="/sources/{{ r.source_id }}/run"><button class="btn btn-sm" title="Run a new scan of {{ r.name }}" aria-label="Run a new scan of {{ r.name }}">Run</button></form>{% elif r.scan and not r.source_id and not r.upload and can('scan.run') and not r.running %}<form method="post" action="/scan/{{ r.id }}/rescan"><button class="btn btn-sm" aria-label="Run {{ r.name }} again">Run</button></form>{% elif r.scan %}<a class="btn btn-sm" href="/scan/{{ r.id }}">Open</a>{% endif %}</td>
 </tr>{% endfor %}</tbody></table></div>
 </div>
-{% elif can_scan %}<div class="card section" id="sources"><div class="empty"><div class="big">No scans yet</div>Start one above, or <a href="/sources">save a data source</a> to scan it again later.</div></div>
+{% elif can_scan %}<div class="card section" id="sources"><div class="empty"><div class="big">No scans yet</div>Start one above, or <a href="/systems">save a data source</a> to scan it again later.</div></div>
 {% else %}<div class="card section"><div class="empty"><div class="big">No reports shared with you yet</div>Your role can view reports. Ask your Admin for access to a data source.</div></div>
 {% endif %}
 {% endblock %}

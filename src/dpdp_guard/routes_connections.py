@@ -135,7 +135,7 @@ async def scan(request: Request, cid: str):
             "Rename the branch, or choose another one.",
         )
     ids = _saved(app, user, cid, row, picked, mode, off)
-    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/history", status_code=303)
+    return RedirectResponse(f"/scan/{ids[0]}" if len(ids) == 1 else "/systems", status_code=303)
 
 
 def _saved(app, user, cid, row, picked, mode, off) -> list[str]:
@@ -168,9 +168,9 @@ def allow_server(request: Request, host: str = Form(""), note: str = Form("")):
     user = app._need(request, "settings.databases")
     server = repositories.server_of(host)
     if not server:
-        return RedirectResponse("/settings/databases?error=code#code", status_code=303)
+        return RedirectResponse("/systems/servers?error=code#code", status_code=303)
     storage.add_code_host(server, note.strip()[:200], user["name"])
-    return RedirectResponse("/settings/databases#code", status_code=303)
+    return RedirectResponse("/systems/servers#code", status_code=303)
 
 
 @router.post("/settings/code-servers/remove")
@@ -179,4 +179,4 @@ def remove_server(request: Request, host: str = Form("")):
 
     user = app._need(request, "settings.databases")
     storage.remove_code_host(host.strip().lower(), user["name"])
-    return RedirectResponse("/settings/databases#code", status_code=303)
+    return RedirectResponse("/systems/servers#code", status_code=303)

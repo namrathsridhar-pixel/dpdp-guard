@@ -137,10 +137,7 @@ def test_new_scan_explains_both_choices(local):
 def test_pages_say_what_they_do(local):
     """Found in the v5 label audit: text that promised more than the app does."""
     c, storage, _ = local
-    hosts = c.get("/settings/databases").text
+    hosts = c.get("/systems/servers").text
     assert "typed at scan time" not in hosts and "sealed in the vault" in hosts
-    assert "External checks</option>" in c.get("/history").text
-    reg = c.get("/register").text
+    reg = c.get("/records/register").text
     assert "Every scan is compared" not in reg and "external checks never are" in reg
-    assert "External checks do not count here" in c.get("/readiness").text
-    assert "can be tested in part by a scan" in c.get("/controls").text

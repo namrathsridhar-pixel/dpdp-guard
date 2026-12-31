@@ -138,9 +138,11 @@ def of(user: dict, sources: list[dict]) -> dict[str, Any]:
     for k, s in enumerate(steps, 1):
         s["n"] = k
     return {
+        "name": name_of(org, sections),
+        "scanned": bool(current) or any(s["last"] for s in seen) or bool(n["open"]),
         "steps": steps,
-        "at": next((s["n"] for s in steps if not s["done"]), 5),
-        "next": _next(user, sections, prof, every, seen, rec, due, duty),
+        "next": (do := _next(user, sections, prof, every, seen, rec, due, duty)),
+        "at": _step_of(do["link"]),
         "issues": n,
         "owned": owned,
         "again": again,
@@ -150,6 +152,18 @@ def of(user: dict, sources: list[dict]) -> dict[str, Any]:
         "days": (MAIN_DAY - date.today()).days,
         "main_day": MAIN_DAY.isoformat(),
     }
+
+
+def name_of(org: str, sections: dict | None = None) -> str:
+    """The name that the profile gives, else the one from the installation."""
+    said = org_profile.of(sections if sections is not None else policy.upgraded(storage.policy_get(org))).get("name")
+    return said or storage.org_name(org) or "My organisation"
+
+
+def _step_of(link: str) -> int:
+    """The step that a page belongs to. 0: none, such as a request from a person."""
+    places_ = {"/profile": 1, "/records": 2, "/systems": 3, "/issues": 4, "/prove": 5}
+    return next((n for start, n in places_.items() if link.startswith(start)), 0)
 
 
 def duties(org: str, sections: dict, every: list[dict], seen: list[dict]) -> list[dict]:

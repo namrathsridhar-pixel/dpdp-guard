@@ -615,6 +615,7 @@ def render_html(
     pictures=None,
     since=None,
     plan=None,
+    request=None,
 ) -> str:
     """Render the report page for a scan. plan: {work, again, people_names} for a result shown as places. rows_to_fix: decrypted row locators, for the signed-in page only.
     pictures: {key: page} of the page pictures kept for the scan. since: when each gap was first seen (record.py)."""
@@ -646,6 +647,7 @@ def render_html(
     summary = None if printable else told
     PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id else None
     return env.get_template("report.html").render(
+        request=request,
         r=report,
         rtf=rows_to_fix or {},
         summary=summary,

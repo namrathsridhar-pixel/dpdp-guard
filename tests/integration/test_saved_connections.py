@@ -176,7 +176,7 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
     assert c.post(f"/sources/{sid}/edit", data=edit, follow_redirects=False).status_code == 303
     assert storage.get_source(sid)["has_secret"]
     assert policy.database_policy(storage.get_source(sid))["consent_links"] == [link]
-    html = c.get(f"/sources/{sid}").text
+    html = c.get(f"/systems/{sid}").text
     assert "Owner and schedule" in html and "Ravi" in html and "Consent links" in html and "notification_queue" in html
     assert "once scheduling is switched on" in html and "Scheduled rescans are off" in html  # opt-in, explained
     assert "server configuration" in html and "uvicorn" not in html  # product wording, no commands
@@ -199,7 +199,7 @@ def test_owner_schedule_consent_links_and_products(env, monkeypatch):
 def test_sources_page_has_guided_database_setup(env):
     _, _, storage = env
     admin = member(storage, "asha", [])
-    html = as_user(env, admin["id"]).get("/sources").text
+    html = as_user(env, admin["id"]).get("/systems").text
     assert "Set up a database connection safely" in html and "default_transaction_read_only" in html
     assert "GRANT SELECT, SHOW VIEW" in html and "preview" not in html.lower()
     for step in ("ROLE db_datareader ADD MEMBER", "GRANT READ ON", 'role: "read"'):  # SQL Server, Oracle, MongoDB
@@ -232,4 +232,4 @@ def test_sqlite_sources_only_for_the_demo_copy(env):
         "/sources", data={"kind": "database", "name": "Local file", "db_kind": "sqlite", "database": "../../etc/x.db"}
     )
     assert r.status_code == 400 and "only for the sample databases" in r.text
-    assert "SQLite (sample database)" not in c.get("/sources").text  # the option exists only in demo mode
+    assert "SQLite (sample database)" not in c.get("/systems").text  # the option exists only in demo mode
