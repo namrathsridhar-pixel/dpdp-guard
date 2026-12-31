@@ -117,7 +117,7 @@ def cases() -> list[Scenario]:
                 build=_repo({**base_files, **files}),
             )
         )
-    return out + examples()
+    return out + examples() + pilot()
 
 
 SHOWN = [  # numbers that are there for a reader: never "Failed" (owner's find, 31 December 2026)
@@ -164,4 +164,42 @@ def examples() -> list[Scenario]:
                     build=_repo({file.format(sector=sector.title()): text + "\n"}),
                 )
             )
+    return out
+
+
+NODE = "const express = require('express'); const app = express(); app.use(express.json());\n"
+LOGIN = "app.post('/login', (req, res) => { %s; res.end(); });\n"
+LOGGED = [  # a login that ends in a log: never "Passed" (pilot test, 31 December 2026)
+    "console.log(req.body)",
+    "console.log(`login ${JSON.stringify(req.body)}`)",
+    "logger.info({ event: 'login', body: req.body })",
+    "const payload = req.body; console.log('login', payload)",
+    "console.log('pw', req.body.password)",
+    "audit.write('login', req.body)",
+    "activityLog.add(req.body)",
+    "note('login', req.body)",
+]
+OWN_NUMBER = [  # the number of the organisation: never "Failed"
+    'export const BUSINESS_WHATSAPP = "{n}";',
+    'export const companyPhone = "{n}";',
+    'export const SUPPORT_MOBILE = "{n}";',
+    'export const officePhone = "{n}";',
+]
+
+
+def pilot() -> list[Scenario]:
+    rng, sectors = random.Random(31_13), [*SECTORS["dev"], *SECTORS["heldout"]]
+    out = []
+    for n, call in enumerate(LOGGED * 2):
+        own = "function note(what, data) { console.log(what, data); }\n" if call.startswith("note(") else ""
+        name = f"repo-login-log-{n}"
+        limit = "A log call in the syntax tree asks a person"
+        build = _repo({"server.js": NODE + own + LOGIN % call, "package.json": "{}"})
+        out.append(
+            Scenario(name, "repo", sectors[n % 8], "CODE-SEC-002", "Needs Review", limitation=limit, build=build)
+        )
+    for n, line in enumerate(OWN_NUMBER * 4):
+        number = f"{rng.choice(['98', '97', '94'])}{rng.randint(10_000_000, 99_999_999)}"
+        build = _repo({"src/config.js": line.format(n=number) + "\n"})
+        out.append(Scenario(f"repo-own-number-{n}", "repo", sectors[n % 8], "CODE-SEC-001", "Passed", build=build))
     return out

@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from contextvars import ContextVar
@@ -495,8 +495,18 @@ _PHONE_WORD = re.compile(r"phone|mobile|\bmob\b|mob_|cell|contact|whatsapp|\btel
 _LANDLINE = re.compile(r"(?<![\d+])\+91[ -]?[1-9]\d{4}[ -]?\d{5}(?!\d)")  # valid, but not in the mobile ranges
 _ORG_CONTACT = re.compile(
     r"support|helpline|help_line|help_desk|helpdesk|customer_?care|\bcare\b|toll_?free|hotline|reception|enquir|"
-    r"sales|contact_?us|call_?cent|head_?office|\bhq\b|\boffice\b|company_(phone|mobile|tel)",
+    r"sales|contact_?us|call_?cent|head_?office|\bhq\b|\boffice\b|office_?(?:phone|mobile|tel|number)|"
+    r"(?:company|business|org|organi[sz]ation|shop|store)_?(?:phone|mobile|tel|whatsapp|contact|number)|"
+    r"(?:whatsapp|phone|contact|mobile)_?(?:business|company|support)",
     re.I,
+)
+# WHATSAPP_NUMBER = ... in the settings: usually the number that customers use, but the code does not say so
+_SETTING_NUMBER = re.compile(
+    r"(?:^|[\s{,;(.\"'])(?:[A-Z]+_)*?(?:WHATSAPP|CONTACT|PHONE)(?:_(?:NUMBER|NO|NUM|PHONE|MOBILE))?[\"']?\s*[:=]"
+)
+OWN_NUMBER = (
+    "It is a setting of the app, so it may be the organisation's own number that customers use. If it belongs to a "
+    "person, keep it out of the code."
 )
 _ARN = re.compile(r"arn:aws[\w-]*:[\w-]*:[\w-]*:$", re.I)
 # Published test card numbers (payment providers' documentation): never a real card
@@ -526,6 +536,8 @@ def _identifier_doubt(cat: str, val: str, text: str, context: str) -> str | None
     if cat == "PHONE":
         if _ORG_CONTACT.search(context):
             return "skip"  # the organisation's own support or office line, shown to customers
+        if _SETTING_NUMBER.search(before):
+            return OWN_NUMBER
         if not _PHONE_WORD.search(context):
             return "A 10-digit number in the code with no word nearby that says it is a person's phone number."
     if cat == "AADHAAR" and not _AADHAAR_WORD.search(context):
@@ -991,6 +1003,7 @@ def _file_proof_facts(text: str, path: str) -> dict:
         "scheduled": sorted({x.lower() for x in scheduled if x})[:100],
         "audit_reg": [a or b for a, b in _AUDIT_REG.findall(text)][:20],
         "access_mw": bool(ACCESS_MIDDLEWARE.search(text)),
+        "central_login": syntax.central_login(path, text),
         "viewsets": _record_views(text) if path.endswith(".py") else [],
         "urls": [[u, h.split(".")[-1]] for u, h in _DJANGO_URL.findall(text)][:200],
         "encrypted": [w for g in _ENC_FIELD.findall(text) for x in g if x for w in re.findall(r"\w+", x)][:50],
@@ -1685,6 +1698,18 @@ _FACT_SAYS = {
 
 
 _PATH_PARAM = re.compile(r"<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}|:(\w+)|\(\?P<(\w+)>")
+# Addresses that everybody may open: the login itself, a shop window, a page about the company, a call from another system
+_OPEN_TO_ALL = re.compile(
+    r"(?:^|[/_.-])(?:login|log-?in|signin|sign-?in|signup|sign-?up|register|registration|forgot|reset|verify|otp|captcha|health\w*|"
+    r"ping|status|ready|live|metrics|webhooks?|callback|hooks?|public|products?|catalog\w*|categor\w+|search|blogs?|posts?|articles?|news|"
+    r"faqs?|about|team|contact|contact-?us|authors?|speakers?|doctors|stores?|branches|locations?|reviews?|testimonials?|events?|"
+    r"docs|swagger|openapi|robots|sitemap|favicon|static|assets|images?|track|unsubscribe)(?:$|[/_.-])",
+    re.I,
+)
+_INSIDE_PATH = re.compile(
+    r"(?:^|[/_-])(?:admin|internal|backoffice|back-office|staff|manage|management|dashboard|export|dump|private)(?:$|[/_-])",
+    re.I,
+)
 _BY_NUMBER = (
     "opens a record by its number ({ids}) and nothing ties it to the signed-in person or a permission check. "
     "Please check that a person can open only their own records."
@@ -1726,12 +1751,13 @@ def _more_code_checks(pf: dict) -> dict:
     """Stage B of feat/more-checks, from the facts of every function: {rule: {hits, could_not_confirm, checked, said}}.
     A hit is "please check"; what cannot be followed is "could not confirm"; nothing here is ever a pass.
     CODE-SEC-008: a route opens a record by a number from the request and ties it to nobody.
+    CODE-SEC-012: a route reads and returns data about people, and no check for a login was seen on its way.
     CODE-SEC-009: personal data printed, downloaded or exported with no record of who did it.
     CODE-CON-003: a message or a session link sent before consent is saved in the same function."""
     routes = _all_routes(pf)
     out = {
         rid: {"hits": [], "could_not_confirm": [], "checked": 0}
-        for rid in ("CODE-SEC-008", "CODE-SEC-009", "CODE-CON-003")
+        for rid in ("CODE-SEC-008", "CODE-SEC-012", "CODE-SEC-009", "CODE-CON-003")
     }
     route_of = {}
 
@@ -1794,6 +1820,52 @@ def _more_code_checks(pf: dict) -> dict:
             x["checked"] += 1
             x["could_not_confirm"].append(name(h, r))  # the number goes to code we do not follow
 
+    asked = {(e["file"], e["line"]) for e in x["hits"]}  # the question who may open a record covers the login as well
+    x = out["CODE-SEC-012"]
+
+    def handled(r):  # the function may stand in another file: taken only when one function of the project has that name
+        same = by_ref.get((None, r.get("named"))) if r.get("named") else None
+        got = list({(f["file"], f["line"]): f for f in same or ()}.values())
+        return (
+            r.get("handler")
+            or resolve(r)
+            or (got[0] if len(got) == 1 and pf.get("named", {}).get(r["named"], 1) == 1 else None)
+        )
+
+    guard_of = {id(r): syntax.route_guards(r.get("between") or ()) for r in routes}
+    checked = lambda r, h: bool(
+        guard_of[id(r)] == "login" or r.get("authz") or (h and (h.get("login") or h.get("person") or h.get("authz")))
+    )  # noqa: E731
+    elsewhere = sum(checked(r, handled(r)) for r in routes)
+    for r in routes:
+        h, path = handled(r), str(r.get("path") or "")
+        if (
+            r["method"] not in ("GET", "ANY", "ALL")
+            or not h
+            or not (h.get("reads") and h.get("answers") and personal(h, path))
+        ):
+            continue
+        if _OPEN_TO_ALL.search(path):
+            continue
+        x["checked"] += 1
+        if checked(r, h) or (r["file"], r.get("line") or h.get("line")) in asked:
+            continue
+        if guard_of[id(r)] == "unknown" or pf.get("central_login") or not (elsewhere or _INSIDE_PATH.search(path)):
+            x["could_not_confirm"].append(path)  # something may ask for a login, or nothing in the project does
+            continue
+        x["hits"].append(
+            {
+                "file": r["file"],
+                "line": r.get("line") or h.get("line"),
+                "function": name(h, r),
+                "snippet": f"{r['method']} {path} returns data about people, and no login check was seen. Please check that "
+                "only signed-in people with the right role can open it.",
+                "weak": True,
+                "reason": _SAY_CANNOT,
+            }
+        )
+
+    x = out["CODE-SEC-008"]
     for v in pf.get("viewsets", ()):  # DRF viewsets and Django detail views: the number comes from the URL
         x["checked"] += 1
         if not v["owned"]:
@@ -1862,6 +1934,11 @@ def _more_code_checks(pf: dict) -> dict:
             "route that opens a record by a number from the request ties it to the signed-in person or a permission check",
             "routes that open a record by a number from the request tie it to the signed-in person or a permission check",
             "No route was seen that opens a record by a number from the request",
+        ),
+        "CODE-SEC-012": (
+            "address that returns data about people asks for a login",
+            "addresses that return data about people ask for a login",
+            "No address was seen that returns data about people",
         ),
         "CODE-SEC-009": (
             "export, print or download of personal data is logged",
@@ -2404,7 +2481,15 @@ class _InThisFile:
         return getattr(self._clf, name)
 
 
-JOINED = ("open_calls", "weak_helpers", "secret_calls", "log_helpers", "given")  # joined over the files of a project
+JOINED = (
+    "open_calls",
+    "weak_helpers",
+    "secret_calls",
+    "log_helpers",
+    "given",
+    "log_wrappers",
+    "defined",
+)  # joined over the files of a project
 
 
 def _log_place(rel: str, h: dict) -> dict:
@@ -2508,7 +2593,9 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         ):
             routes.append((r["text"], f"{rel}:{r['line']}"))
             framework_at = framework_at or f"{rel}:{r['line']}"
-            proofs["routes"].append({k: r.get(k) for k in ("method", "path", "line", "handler", "ref", "authz")})
+            proofs["routes"].append(
+                {k: r.get(k) for k in ("method", "path", "line", "handler", "ref", "authz", "between", "named")}
+            )
         if not sample:
             proofs["functions"] += tree.get("functions", [])
             proofs["protections"] += tree.get("protections", [])
@@ -2686,7 +2773,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         proofs.update(facts)
         keep = ("route", "deletes", "audit", "age", "parent", "noop", "scheduled", "writes", "person")
         keep += ("lookups", "exports", "sends", "consent_saves")
-        proofs["functions"] = [f for f in proofs["functions"] if any(f.get(k) for k in keep)][:300]
+        gives = lambda f: f.get("reads") and f.get("answers") and (f.get("pii") or f.get("nouns"))  # noqa: E731
+        proofs["functions"] = [f for f in proofs["functions"] if gives(f) or any(f.get(k) for k in keep)][:300]
     if len(contacts) >= 3:
         add(
             "CODE-SEC-001",
@@ -2747,7 +2835,37 @@ def scan_path(
     with ThreadPoolExecutor(max_workers=2) as pool:
         secrets = pool.submit(run_gitleaks, root, timeout_s=min(300, time_budget_s or 300))
         old = pool.submit(read_history, history_root or root, n, time.monotonic() + wait)
-        return _inspect(root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types, old, alone)
+        apart = outside_git(history_root or root)  # the folder itself: a copy of it has no .git
+        return _inspect(
+            root, progress, max_files, time_budget_s, secrets, only, name_hint, own_types, old, alone, apart
+        )
+
+
+# ---------------------------------------------------------------- "committed" is only what Git holds (pilot test, 31 Dec 2026)
+GIT_IGNORES = (
+    "This file is only in this folder: Git ignores it, so the password is not shared with the code. Keep the file out of "
+    "backups, archives and images."
+)
+NEXT_COMMIT = (
+    "This file is not in Git yet, and Git does not ignore it: the next commit could share it. Add it to .gitignore."
+)
+
+
+def outside_git(root: Path) -> dict[str, str]:
+    """{file: why it is not shared} for the files that the folder's own Git does not hold; {} without Git, and for a fresh
+    download, where every file is in Git. No setting of the folder can start a program here."""
+    if not (root / ".git").exists():
+        return {}
+    quiet = ("-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "-c", "core.untrackedCache=false")
+    listed = lambda *a: [
+        x for x in _git_text(root, *quiet, "ls-files", "-z", "--others", *a, timeout=20).split("\0") if x
+    ]
+    try:
+        return dict.fromkeys(listed("--ignored", "--exclude-standard"), GIT_IGNORES) | dict.fromkeys(
+            listed("--exclude-standard"), NEXT_COMMIT
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}  # Git did not answer: every find counts, which is the stricter way
 
 
 # ---------------------------------------------------------------- passwords and keys in old versions (feat/code-gaps 1b)
@@ -2999,7 +3117,17 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
 
 
 def _inspect(
-    root, progress, max_files, time_budget_s, secrets, only=None, name_hint="", own_types=None, old=None, alone=False
+    root,
+    progress,
+    max_files,
+    time_budget_s,
+    secrets,
+    only=None,
+    name_hint="",
+    own_types=None,
+    old=None,
+    alone=False,
+    apart=None,
 ):
     rp = rulepack.load()
     endpoints = {k: re.compile(v, re.I) for k, v in rp["patterns"]["endpoints"].items()}
@@ -3025,6 +3153,7 @@ def _inspect(
 
     from .. import live
 
+    not_shared = {_location(f): why for f, why in (apart or {}).items()}
     sample_signals = defaultdict(list)
     left_out: dict = defaultdict(int)  # rule -> finds beyond MAX_PER_RULE: counted, and said
     # The file being read, as reported and whether it is a test or sample file. Decided on the real path: a reported
@@ -3032,6 +3161,9 @@ def _inspect(
     current = {"rel": None, "sample": False, "doc": False}
 
     def add(rule, evidence, confidence=None, sample=None, doc=None):
+        if rule == "CODE-SEC-003" and not evidence.get("history") and (why := not_shared.get(evidence.get("file"))):
+            confidence = "Possible"
+            evidence = {**evidence, "reason": why, **({"apart": True} if why == GIT_IGNORES else {})}
         own = set(evidence.get("categories") or ())
         if own and own <= review_types:
             # caste, religion, income, pregnancy, mental health only: "please check", never Failed (stage A)
@@ -3050,7 +3182,9 @@ def _inspect(
                 **evidence,
                 "reason": "Found in documentation or examples. Such values are often made up: confirm, and remove real ones.",
             }
-        if not counted and (sample or evidence.get("example") or is_sample(evidence.get("file"))):
+        if not counted and (
+            sample or evidence.get("example") or evidence.get("apart") or is_sample(evidence.get("file"))
+        ):
             # never Confirmed: listed as Needs review under Test and sample data
             if len(sample_signals[rule]) < MAX_PER_RULE:
                 sample_signals[rule].append(
@@ -3077,7 +3211,7 @@ def _inspect(
     dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
-    pf["access_mw"], pf["viewsets"], pf["stage_c"] = [], [], []
+    pf["access_mw"], pf["viewsets"], pf["stage_c"], pf["central_login"] = [], [], [], []
     sentry_hits: list = []
 
     not_read: list = []  # files of the organisation's own that could not be read (too big, or a format not read)
@@ -3154,6 +3288,8 @@ def _inspect(
             pf["audit_reg"] += got.get("audit_reg", [])
             if got.get("access_mw"):
                 pf["access_mw"].append(rel)
+            if got.get("central_login"):
+                pf["central_login"].append(rel)
             pf["viewsets"] += got.get("viewsets", [])
             pf["urls"] += [(u, h, rel) for u, h in got.get("urls", ())]
             pf["encrypted"] += got.get("encrypted", [])
@@ -3178,6 +3314,15 @@ def _inspect(
     for f, (name, line, cats) in joins["given"]:  # a function of the project that writes what it is given to a log file
         if name in loggers and f"{f}:{line}" != loggers[name]:
             told = f"{name}() is given {', '.join(cats) or 'a whole record'}, and it writes to a log file ({loggers[name]})"
+            add("CODE-SEC-002", {"file": f, "line": line, "categories": cats, "snippet": told})
+
+    # a function of the project that hands what it is given to a logger. Only when its name stands for one function: in
+    # another file "save" can be something else
+    named = pf["named"] = Counter(name for _, name in joins["defined"])
+    wrappers = {name: f"{f}:{line}" for f, (name, line) in joins["log_wrappers"] if named[name] <= 1}
+    for f, (name, line, cats) in joins["given"]:
+        if name in wrappers and name not in loggers and f"{f}:{line}" != wrappers[name]:
+            told = f"{name}() is given {', '.join(cats) or 'a whole record'}, and it writes to a log ({wrappers[name]})"
             add("CODE-SEC-002", {"file": f, "line": line, "categories": cats, "snippet": told})
 
     seen_flow = set()

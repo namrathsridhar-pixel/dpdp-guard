@@ -76,8 +76,33 @@ exact:
   khata: BANK
   tel: PHONE
   mob: PHONE
+  # health words: the whole name only, because medication_price or lab_results_url say nothing about a person
+  medicines: HEALTH
+  medications: HEALTH
+  medication: HEALTH
+  medicine_list: HEALTH
+  medication_list: HEALTH
+  current_medication: HEALTH
+  current_medications: HEALTH
+  current_medicines: HEALTH
+  patient_medicines: HEALTH
+  patient_medications: HEALTH
+  prescribed_medicines: HEALTH
+  treatment_plan: HEALTH
+  surgical_history: HEALTH
+  past_surgeries: HEALTH
+  family_history: HEALTH
+  family_medical_history: HEALTH
+  lab_results: HEALTH
+  icd_code: HEALTH
+  icd10_code: HEALTH
+  vaccination_status: HEALTH
+  vaccination_history: HEALTH
 # A plain "name" column is a person's name only in a table about people.
 person_tables: [customer, user, employee, emp, patient, student, learner, member, citizen, applicant, beneficiary, passenger, guest,
   tenant, borrower, donor, contact, lead, staff, teacher, doctor, driver, volunteer, candidate, subscriber, nominee, guardian,
   grahak, karmchari, vidyarthi, chhatra, nagrik, mareez]
+# In a table of goods or codes these health words describe a product or a list, not a person.
+thing_tables: [product, catalog, catalogue, stock, inventory, price, pricelist, package, plan, master, code, codes, lookup, shop, store, sku, tariff]
+health_words: [medicines, medications, medication, medicine_list, medication_list, current_medication, current_medications, current_medicines, patient_medicines, patient_medications, prescribed_medicines, treatment_plan, surgical_history, past_surgeries, family_history, family_medical_history, lab_results, icd_code, icd10_code, vaccination_status, vaccination_history]
 person_name: [name, username_full, display_name]

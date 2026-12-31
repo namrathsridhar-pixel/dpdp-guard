@@ -56,9 +56,9 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
-- **Accuracy you can check:** 803 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
+- **Accuracy you can check:** 835 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
   163 of 172 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
-  31 December 2026 with rule pack 1.17.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
+  31 December 2026 with rule pack 1.18.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
 
 ## Quick start
 

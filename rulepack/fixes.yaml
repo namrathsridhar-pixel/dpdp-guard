@@ -39,19 +39,33 @@ CODE-SEC-005:
     from cryptography.fernet import Fernet
     f = Fernet(os.environ["FIELD_KEY"])
     record.aadhaar_enc = f.encrypt(aadhaar.encode())   # store encrypted; show only the last 4 digits
+  javascript: |
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", FIELD_KEY, iv);   // the key is kept outside the database
+    record.aadhaarEnc = Buffer.concat([iv, cipher.update(aadhaar), cipher.final(), cipher.getAuthTag()]);   // show only the last 4 digits
 CODE-SEC-006:
   python: |
     audit_log = logging.getLogger("audit_log")
     audit_log.info("record.viewed", extra={"actor": user_id, "record": record_id})   # who saw what, when
+  javascript: |
+    await AccessLog.create({ actor: req.user.id, action: "record.viewed", record: record.id, at: new Date() });   // who saw what, when
 CODE-SEC-007:
   python: |
     # logging config: keep logs for one year (Rule 6(1)(e)), then delete
     handler = TimedRotatingFileHandler("app.log", when="D", backupCount=365)
+  javascript: |
+    // keep logs for one year (Rule 6(1)(e)), then delete
+    const transport = new DailyRotateFile({ filename: "app-%DATE%.log", maxFiles: "365d" });
 CODE-CON-001:
   python: |
     class ConsentRecord(Base):
         official_id = Column(Integer); purpose = Column(String); notice_version = Column(String)
         decision = Column(String); recorded_at = Column(DateTime); withdrawn_at = Column(DateTime, nullable=True)
+  javascript: |
+    const ConsentRecord = sequelize.define("ConsentRecord", {
+      userId: DataTypes.INTEGER, purpose: DataTypes.STRING, noticeVersion: DataTypes.STRING,
+      decision: DataTypes.STRING, recordedAt: DataTypes.DATE, withdrawnAt: DataTypes.DATE,
+    });
 CODE-CON-002:
   python: |
     @app.post("/consent/withdraw")
@@ -68,26 +82,42 @@ CODE-RET-001:
   python: |
     # nightly job: erase learners whose purpose is served (s.8(7), Rule 8)
     db.execute("DELETE FROM learners WHERE last_activity_at < now() - interval '3 years'")
+  javascript: |
+    // nightly job: erase learners whose purpose is served (s.8(7), Rule 8)
+    cron.schedule("0 3 * * *", () => db.query("DELETE FROM learners WHERE last_activity_at < now() - interval '3 years'"));
 CODE-DPR-001:
   python: |
     @app.get("/me/data")
     def data_summary(user=Depends(current_user)):
         return {"data": summary_of(user), "shared_with": processors_for(user)}   # s.11
+  javascript: |
+    app.get("/me/data", requireLogin, async (req, res) => {
+      res.json({ data: await summaryOf(req.user), sharedWith: await processorsFor(req.user) });   // s.11
+    });
 CODE-DPR-002:
   python: |
     @app.patch("/me")
     def correct(update: Profile, user=Depends(current_user)): ...
     @app.delete("/me")
     def erase(user=Depends(current_user)): ...   # s.12
+  javascript: |
+    app.patch("/me", requireLogin, correctMyData);
+    app.delete("/me", requireLogin, eraseMyData);   // s.12
 CODE-DPR-003:
   python: |
     @app.post("/grievance")
     def grievance(text: str, user=Depends(current_user)):
         return tickets.open(user, text, respond_within_days=90)   # Rule 14(3)
+  javascript: |
+    app.post("/grievance", requireLogin, async (req, res) => {
+      res.json(await tickets.open(req.user, req.body.text, { respondWithinDays: 90 }));   // Rule 14(3)
+    });
 CODE-DPR-004:
   python: |
     @app.post("/me/nominee")
     def nominate(nominee: Nominee, user=Depends(current_user)): ...   # s.14
+  javascript: |
+    app.post("/me/nominee", requireLogin, saveMyNominee);   // s.14
 CODE-CHD-001:
   python: |
     if age(user.date_of_birth) < 18:
@@ -118,6 +148,14 @@ CODE-SEC-008:
     // Before: const order = await Order.findByPk(req.params.id)
     const order = await Order.findOne({ where: { id: req.params.id, userId: req.user.id } });
     if (!order) return res.sendStatus(404);
+CODE-SEC-012:
+  python: |
+    # Before: @app.get("/admin/orders")
+    @app.get("/admin/orders", dependencies=[Depends(require_role("admin"))])
+    def orders(): ...
+  javascript: |
+    // Before: app.get("/admin/orders", listOrders)
+    app.get("/admin/orders", requireLogin, requireRole("admin"), listOrders);
 CODE-SEC-009:
   python: |
     audit_log.info("export", extra={"actor": user.id, "what": "customers", "people": len(rows)})   # never the data itself

@@ -390,6 +390,11 @@
    "review_hint": "Is there a check on the owner or a permission somewhere else, such as in a gateway?",
    "review_reason": "Reading code cannot show every place where access is checked."
   },
+  "CODE-SEC-012": {
+   "title": "A page with personal data may be open without login",
+   "review_hint": "Does a gateway, a proxy or a rule for the whole app ask for the login?",
+   "review_reason": "Reading code cannot show every place where a login is checked."
+  },
   "CODE-SEC-009": {
    "title": "An export of personal data leaves no trace",
    "review_hint": "Is the export logged somewhere else, for example by a gateway?",

@@ -48,6 +48,20 @@ so the dates below are the dates the work landed, not release dates.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Changed on 31 December 2026
+- **After the first pilot test by a developer** (rule pack 1.18.0, 77 checks):
+  - **New question: a page with personal data that may be open without login** (CODE-SEC-012). An address that reads and returns data about
+    people, with no login check in the handler, before it or for the whole app. It asks; it never fails and never passes. When a login
+    may be checked elsewhere it says "could not confirm". Tested with 14 open pages and 54 look-alikes.
+  - **A login that ends in a log is no longer "Passed"** when it goes through a function of your own, an audit or activity log, or the
+    format of a log library.
+  - **"Committed" now means that Git holds the file.** A password in a file that Git ignores is listed, not counted. One in a file that is
+    new and not ignored is a question: the next commit could share it.
+  - A number named as the number of the business is no find. A WhatsApp or contact number in the settings is a question, not "Failed".
+  - Fix examples are only shown in the language of the project. Nine checks got a JavaScript example; they had only Python.
+  - Column names about medicines, treatment, laboratory results and family history count as health data. Only as whole names, and not in
+    a table of products or codes. Tested with 63 look-alikes.
+  - The address of an internal website is refused in the form, with the reason. Before, the scan started and then failed.
+  - The sector question names the sectors that have no extra questions yet.
 - **A number that is only an example is no longer "Failed".** The hint of a form field, "for example 98...", the example of an API, a file of
   made-up data and a number that visitors can call are listed as "Looks like an example": seen, not counted. We cannot know whether a
   number belongs to a real person, so the page asks to look at each. 72 new cases in the accuracy test (now 803).

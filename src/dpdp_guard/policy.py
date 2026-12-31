@@ -1139,7 +1139,11 @@ def _add_sectors():
             "options": list(known),
             "labels": {k: label(s) for k, s in known.items()},
             "text": "Which of these are you?",
-            "help": "Tick all that fit. Each one may add a few questions. It never takes a duty away.",
+            "help": "Tick all that fit. It never takes a duty away. Extra questions exist for: "
+            + ", ".join(s["label"] for s in known.values() if s.get("questions"))
+            + ". Not yet for: "
+            + ", ".join(s["label"] for s in known.values() if not s.get("questions") and s["label"][:5] != "Other")
+            + ". There the general duties apply.",
             "extra": True,
             "tag": "Optional",
         },

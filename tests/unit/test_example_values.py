@@ -104,7 +104,9 @@ def test_the_page_names_the_examples_apart_and_says_why_a_link_is_missing(tmp_pa
         {**r["sample_findings"][0], "evidence": {"file": "[redacted]", "line": 2, "example": True}}
     )
     html = report.render_html(r, scan_id="x", user={"name": "A", "roles": ["admin"]}, can=lambda p: True)
-    assert "Looks like an example (2)" in html and "Test, sample and example values (2)" in html
+    assert (
+        "Looks like an example (2)" in html and "Not counted: tests, examples and files that are not shared (2)" in html
+    )
     assert "A part of the file name is hidden" in html and "blob/" + "a" * 40 + "/src/a.html#L1" in html
     assert "%5Bredacted%5D" not in html
 

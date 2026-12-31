@@ -330,6 +330,31 @@ def _asked_fields(src, node) -> list[str]:
     return out + [f for ch in node.children for f in _asked_fields(src, ch)]
 
 
+def _handler_name(src, args) -> str:
+    """The name of a route's handler, without its object: userController.list and catchAsync(list) give list. It may stand
+    in another file."""
+    a = next((x for x in reversed(args.named_children if args is not None else []) if x.type != "comment"), None)
+    while a is not None and a.type == "call_expression":
+        inner = a.child_by_field_name("arguments")
+        a = inner.named_children[-1] if inner is not None and inner.named_children else None
+    return _text(src, a).split(".")[-1][:80] if a is not None and a.type in ("identifier", "member_expression") else ""
+
+
+def _between(src, args, first=1) -> list[str]:
+    """The names of what stands between the address of a route and its handler, and of a function around the handler."""
+    out = []
+    kids = [a for a in (args.named_children[first:] if args is not None else []) if a.type != "comment"]
+    for i, a in enumerate(kids):
+        inner = a.child_by_field_name("function") if a.type == "call_expression" else None
+        if inner is not None:
+            out.append(_text(src, inner)[:60])
+        elif a.type == "array":
+            out += [re.split(r"[(\s]", _text(src, x))[0][:60] for x in a.named_children]
+        elif i < len(kids) - 1 and a.type not in FUNCTION_NODES:
+            out.append(re.split(r"[(\s{]", _text(src, a))[0][:60] or "options")
+    return out
+
+
 def _own_parameters(src, node) -> dict[str, str]:
     """{parameter: function} of the functions around a call, the inner one first."""
     out: dict[str, str] = {}
@@ -345,6 +370,33 @@ def _own_parameters(src, node) -> dict[str, str]:
                 out.setdefault(p.lstrip("$"), called)
         node = node.parent
     return out
+
+
+_LOG_OBJECT = {"audit", "audits", "log", "logs", "logger", "logging", "journal", "tracer", "syslog"}
+_NOT_A_WRITE = re.compile(
+    r"^(get|find|list|read|fetch|query|search|count|select|load|use|require|on|parse|validate|check)", re.I
+)
+_LOG_FORMAT = re.compile(r"(^|\.)(morgan\.token|pinoHttp|pino|createLogger|expressWinston\.\w*[lL]ogger|bunyan\.\w+)$")
+_REQUEST_BODY = re.compile(r"\b(?:req|request)(?:\.raw)?\.(body|headers|cookies)\b")
+_JUST = re.compile(r"^(?:JSON\.stringify\(|json\.dumps\(|String\(|str\(|\.\.\.|\*{1,2}|\$|&)?\$?(\w+)(?:,[^()]*)?\)?$")
+
+
+def is_log_object(callee: str) -> bool:
+    """An object of the project that keeps a log by its name: audit.write, activityLog.add. Not blog, dialog, catalog, and
+    not a call that reads."""
+    parts = callee.split(".")
+    return (
+        len(parts) > 1
+        and bool(_LOG_OBJECT & set(split_ident(parts[-2].strip("_$"))))
+        and not _NOT_A_WRITE.match(parts[-1])
+    )
+
+
+def _handed_on(texts, params: dict[str, str]) -> set[str]:
+    """The functions that pass one of their own parameters, whole, to a log call: calling them is a log call too. A
+    part of it (d.id) says nothing about the rest."""
+    found = {m.group(1) for t in texts if (m := _JUST.match(re.sub(r"\s+", "", t)))}
+    return {params[n] for n in found if n in params and len(params[n]) > 2}
 
 
 def _to_file(out: dict, write, line: int, call: str, cats, whole, names, known, params: dict[str, str]):
@@ -406,12 +458,14 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
     sdk_objs, http_objs, consts, taint, wtaint = _js_bindings(src, tree, lang)
     held, held_whole = _bindings(src, tree, lang) if lang in ("java", "go", "php", "c_sharp") else ({}, set())
     out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
+    out["log_wrappers"] = []
     out["functions"], out["protections"] = [], []
     followed = False  # was a call through the library of another company read?
     writes = logfiles.tree_writes(src, tree, lang)
     fn_facts = _tree_functions(src, tree, lang, classify)
     by_name = {f["name"]: f for f in fn_facts.values() if f["name"] != "<anonymous>"}
     out["functions"] = list(fn_facts.values())
+    out["defined"] = [f["name"] for f in fn_facts.values() if f["name"] != "<anonymous>"][:2000]
 
     def handler_of(args_node, first=1):
         """The facts of a route's handler: the last function or function name among the route's arguments."""
@@ -497,6 +551,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                         "method": last.upper(),
                         "path": path,
                         "handler": handler_of(args),
+                        "between": _between(src, args),
+                        "named": _handler_name(src, args),
                     }
                 )
             continue
@@ -507,7 +563,13 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             and ".route(" in callee
             and (path := _chained_path(src, node))
         ):
-            handler = {"method": last.upper(), "path": path, "handler": handler_of(args, 0)}
+            handler = {
+                "method": last.upper(),
+                "path": path,
+                "handler": handler_of(args, 0),
+                "between": _between(src, args, 0),
+                "named": _handler_name(src, args),
+            }
             out["routes"].append({"line": line, "text": f"{last.upper()} {path}", **handler})
             continue
         is_log = (
@@ -568,6 +630,12 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
             url = _first_string(src, args)
             if url is not None and url.startswith(("/", "./", "../")):
                 third = False  # the app's own address, not another company
+        if _LOG_FORMAT.search(callee) and (m := _REQUEST_BODY.search(_text(src, args))):
+            out["logs"].append({"line": line, "categories": [], "whole": [m.group(0)]})
+            continue
+        if is_log and (mine := _own_parameters(src, node)):
+            given = [_text(src, a) for a in args.named_children]
+            out["log_wrappers"] += [[name, line] for name in sorted(_handed_on(given, mine))]
         if not is_log:
             write = writes.get(node.id)
             at = _function_of(node) if held or held_whole else 0
@@ -585,6 +653,8 @@ def analyse(suffix: str, text: str, classify, in_log=None) -> dict | None:
                 for f in sorted(set(fields))[:4] if out["logs"] and out["logs"][-1]["line"] == line else ():
                     flow = {"line": line, "field": f, "category": in_log(f), "sink": "log", "call": callee[:60]}
                     out["flows"].append(flow)
+            elif whole and is_log_object(callee):
+                out["logs"].append({"line": line, "categories": cats, "whole": whole[:3]})
             elif (cats or whole) and len(out["given"]) < 300:
                 out["given"].append([last, line, cats])
         stored = bool(
@@ -1011,7 +1081,15 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
                         whole_taint.add(t)
 
     out: dict = {"logs": [], "flows": [], "hashes": [], "sentry": [], "protections": [], "functions": [], "schemas": []}
-    out |= {"open_calls": [], "weak_helpers": [], "secret_calls": [], "log_helpers": [], "given": []}
+    out |= {
+        "open_calls": [],
+        "weak_helpers": [],
+        "secret_calls": [],
+        "log_helpers": [],
+        "given": [],
+        "log_wrappers": [],
+    }
+    out["defined"] = [n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))][:2000]
     writes = logfiles.python_writes(tree, dotted)
     senders, followed = [], False  # clients of a message service, and whether a call through one was read
     inside = {}  # call -> the function around it, to find helpers that hash what they are given
@@ -1106,8 +1184,15 @@ def python_analysis(source: str, classify, in_log=None) -> dict | None:
                     out["flows"].append(
                         {"line": line, "field": f, "category": in_log(f), "sink": "log", "call": d[:60]}
                     )
+            elif whole and is_log_object(callee):
+                out["logs"].append({"line": line, "categories": cats, "whole": sorted(set(whole))[:3]})
             elif (cats or whole) and len(out["given"]) < 300:
                 out["given"].append([callee.split(".")[-1], line, cats])
+        if is_log and (around := inside.get(id(node))) is not None:
+            mine = {
+                a.arg: around.name for a in [*around.args.args, *around.args.kwonlyargs] if a.arg not in ("self", "cls")
+            }
+            out["log_wrappers"] += [[n, line] for n in sorted(_handed_on([ast.unparse(a) for a in args], mine))]
         sink = "log" if is_log else ("third-party" if third else ("storage" if STORAGE.search(d) else None))
         if not sink:
             continue
@@ -1183,7 +1268,10 @@ def _python_proofs(tree, source: str, classify, out: dict) -> None:
             else:
                 text = ""
             head = "\n".join("@" + (ast.get_source_segment(source, d) or "") for d in node.decorator_list)
-            head += "\n" + (lines[node.lineno - 1] if node.lineno <= len(lines) else "")
+            until = max(node.lineno, node.body[0].lineno - 1) if node.body else node.lineno
+            head += "\n" + "\n".join(
+                lines[node.lineno - 1 : min(until, node.lineno + 30)]
+            )  # a signature can take several lines
             facts = function_facts(node.name, node.lineno, head, _strip_comments(text, "python"), classify, adult)
             if m := _PY_ROUTE.search(head):
                 verb = m.group("verb").upper()
@@ -1860,6 +1948,65 @@ def _ids(args: str, classify) -> set:
     return out
 
 
+# A check that somebody is signed in, in a handler, its decorators or its parameters. The person or a role counts as well
+LOGIN_SIGN = re.compile(
+    r"login_required|LoginRequired|jwt_required|token_required|auth_required|requires?_?auth|require_?(?:login|user|session)|"
+    r"ensure_?(?:auth|login|logged)|is_?(?:authenticated|logged_?in|signed_?in)|(?:verify|validate|check|decode)_?(?:auth|token|jwt|session|login)|"
+    r"\[Authorize|\bAuthorization\b|\bBearer\b|\breq(?:uest)?\.session|\bsession\s*[\[.(]|\$_SESSION|HTTP_AUTHORIZATION|"
+    r"(?:Depends|Security)\(\s*[\w.]*(?:auth|user|token|login|admin|current|role|permission|scope)|api_?key|"
+    r"passport\.authenticate|get(?:Server)?Session|\bauth\(\)|with_?Auth|permission_classes|is_user_logged_in|"
+    r"check_(?:admin|ajax)_referer|\bjwt\.(?:verify|decode)|\(\s*\{[^)]*\b(?:user|session|auth)\b|\bcookies?\b|@login|@auth|@admin|@require",
+    re.I,
+)
+_ANSWERS = re.compile(
+    r"\b(?:res|response|reply|ctx|c)\s*\.\s*(?:status\([^)]*\)\s*\.\s*)?(?:json|send|render|jsonp|JSON|body)\b|\breturn\b|\bjsonify\(|"
+    r"\bResponse\(|\becho\b|json_encode|wp_send_json|\bOk\(|\bjson\.NewEncoder|\bHttpResponse"
+)
+GUARD_NAME = re.compile(
+    r"auth|login|logged|session|jwt|token|passport|protect|secur|guard|permi|role|admin|verif|requir|ensur|acl|rbac|signed|allow|only|check|"
+    r"middleware|member|user|gate|policy|access",
+    re.I,
+)
+_HARMLESS = re.compile(
+    r"^(?:async|express|try|catch|wrap|validat|upload|multer|cache|limit|rate|pars|cors|json|compress|helmet|log|morgan|body)",
+    re.I,
+)
+_USE = re.compile(r"\.\s*use\s*\(((?:[^()]|\([^()]*\)){0,300})\)")
+_ROUTER_NAME = re.compile(r"(?:routes?|router|controller|handler)s?$", re.I)
+_CENTRAL = re.compile(
+    r"SecurityFilterChain|WebSecurityConfigurerAdapter|authorize(?:Http)?Requests|FallbackPolicy|APP_GUARD|useGlobalGuards|"
+    r"DEFAULT_PERMISSION_CLASSES|LoginRequiredMiddleware|OncePerRequestFilter|HandlerInterceptor|RequireAuthorization|AuthorizeFilter|"
+    r"\bbefore_request\b|\bdependencies\s*=\s*\[\s*(?:\w+\.)?(?:Depends|Security)\(|addHook\(\s*['\"](?:onRequest|preHandler|preValidation)|"
+    r"[mM]iddleware\(\s*\[?\s*['\"](?:auth|sanctum|admin|role|can|jwt|verified)|@UseGuards|auth_basic|BasicAuthMiddleware|AuthenticationMiddleware"
+)
+
+
+def central_login(path: str, text: str) -> bool:
+    """Something in this file may ask for a login before many routes: app.use(requireAuth), a security filter, a rule for
+    the whole app. Which routes it covers cannot be read, so no route of the project is then called open."""
+    if _CENTRAL.search(text):
+        return True
+    name = path.replace("\\", "/").rpartition("/")[2].lower()
+    if name.startswith(("middleware.", "proxy.")) and re.search(r"auth|session|token|cookie", text, re.I):
+        return True  # Next.js
+    for m in _USE.finditer(text):
+        code = re.sub(
+            r"passport\.(?:initialize|session)|(?:express)?[sS]ession\s*\(|cookieParser|csrf\w*",
+            " ",
+            _STRING_TEXT.sub('""', m.group(1)),
+        )
+        if any(GUARD_NAME.search(w) and not _ROUTER_NAME.search(w) for w in re.findall(r"[A-Za-z_$][\w$]*", code)):
+            return True
+    return False
+
+
+def route_guards(names) -> str:
+    """What the functions between the address and the handler are: "login", "unknown" or ""."""
+    if any(GUARD_NAME.search(n) and not _HARMLESS.match(n.split(".")[-1]) for n in names):
+        return "login"
+    return "unknown" if any(not _HARMLESS.match(n.split(".")[-1]) for n in names) else ""
+
+
 def more_facts(head: str, body: str, code: str, classify) -> dict:
     """Lookups by a record's number and whether each is tied to the signed-in person; permission checks; exports and
     whether they are logged; messages and consent saves in the order they happen. Line numbers count from the start of
@@ -1914,6 +2061,8 @@ def more_facts(head: str, body: str, code: str, classify) -> dict:
         "passes": sorted(passes)[:8],
         "owner_check": owner_cmp,
         "authz": bool(AUTHZ.search(head + "\n" + body)),
+        "login": bool(LOGIN_SIGN.search(head + "\n" + body)),
+        "answers": bool(_ANSWERS.search(code)),
         "request_input": bool(REQUEST_INPUT.search(head + "\n" + body)),
         "nouns": nouns,
         "exports": bool(EXPORT.search(body)),

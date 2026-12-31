@@ -693,10 +693,10 @@ def render_html(
         obls={o["id"]: o for o in rulepack.load()["obligations"]},
         auth_mode=auth_mode,
         dismiss_reasons=points.DISMISS_REASONS,
-        fix_snippets=fix_examples(),
+        fix_snippets={rid: examples_for(report, rid) for rid in fix_examples()},
         four={i["rule_id"]: i for i in told["items"]} if printable and told else {},
         shown_code=lambda found: findings.shown(report, found),
-        fix_examples=lambda rid, i: _snippets(rid, i["evidence"].get("places") or []),
+        fix_examples=lambda rid, i: examples_for(report, rid, i["evidence"].get("places") or []),
         expand=expand,
     )
 
@@ -774,13 +774,28 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
     )
 
 
-def _snippets(rule_id, places) -> dict:
-    """The fix example in the language of the file the finding is in; every language when that is not known."""
-    known = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
-    known |= {"java": "java", "kt": "java"}
+_LANGUAGE = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
+_LANGUAGE |= {"mjs": "javascript", "cjs": "javascript", "java": "java", "kt": "java"}
+_PROGRAMS = {"python", "javascript", "java", "go", "php", "csharp"}  # an example in another one of these helps nobody
+
+
+def languages(report: dict) -> set[str]:
+    """The languages a project is written in: those of at least one file in five."""
+    stats = (report.get("stats") or {}).get("repo") or {}
+    n = {"python": stats.get("python_parsed") or 0}
+    for k, v in (stats.get("syntax_parsed") or {}).items():
+        lang = {"typescript": "javascript", "tsx": "javascript", "c_sharp": "csharp"}.get(k, k)
+        n[lang] = n.get(lang, 0) + (v or 0)
+    return {k for k, v in n.items() if v and v * 5 >= sum(n.values())}
+
+
+def examples_for(report: dict, rule_id: str, places=()) -> dict:
+    """The fix example in the language of the file with the finding; for something that was not found anywhere, in the
+    language of the project. None in that language: no example, the words say it."""
     examples = fix_examples().get(rule_id) or {}
-    files = {known.get((e.get("file") or "").rsplit(".", 1)[-1]) for e in places}
-    return {k: v for k, v in examples.items() if k in files} or examples
+    files = {lang for e in places if (lang := _LANGUAGE.get((e.get("file") or "").rsplit(".", 1)[-1]))}
+    wanted = files or languages(report)
+    return {k: v for k, v in examples.items() if k in wanted or k not in _PROGRAMS}
 
 
 def render_finding(
@@ -810,7 +825,7 @@ def render_finding(
         name=name,
         scan_id=scan_id,
         printable=False,
-        snippets=_snippets(rule_id, s["items"][n]["evidence"].get("places") or []),
+        snippets=examples_for(report, rule_id, s["items"][n]["evidence"].get("places") or []),
         rows_ready=bool(rows_to_fix),
         role_names=ROLES,
         **who,

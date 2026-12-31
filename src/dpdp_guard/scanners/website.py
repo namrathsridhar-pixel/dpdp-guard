@@ -335,11 +335,28 @@ def destination_decision(url: str, approved: set[str], main_navigation: bool, de
     return None
 
 
+INSIDE = "This address is inside a network. A scan reads public websites only. Internal websites cannot be scanned yet."
+
+
+def inside_a_network(url: str) -> bool:
+    """True when the address itself says that it is not public: 10.0.0.5, localhost, intranet, portal.internal. Nobody is
+    asked for the address of a name here; the scan does that before it opens a page."""
+    host = (urlparse(url).hostname or "").lower()
+    if os.environ.get("DPDP_ALLOW_PRIVATE") == "1" or is_demo_site(url):
+        return False
+    try:
+        return not ip_is_public(host)
+    except ValueError:
+        return "." not in host or host.endswith(
+            (".local", ".internal", ".intranet", ".lan", ".corp", ".home", ".localhost")
+        )
+
+
 def normalise(url: str) -> str:
     """Compatibility wrapper: prepared URL whose host must be public."""
     url = prepare_url(url)
     if not _is_public(urlparse(url).hostname) and not is_demo_site(url):
-        raise ValueError("Private/internal addresses are not allowed (set DPDP_ALLOW_PRIVATE=1 for local testing)")
+        raise ValueError(INSIDE)
     return url
 
 
