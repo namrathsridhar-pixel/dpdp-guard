@@ -380,3 +380,22 @@ def test_no_lookalike_is_ever_called_a_problem(kind):
     ]
     assert not wrong
     assert "notice" not in out
+
+
+def test_the_page_of_an_issue_speaks_about_a_document(made):
+    rows = [f"{made.name()} {made.aadhaar()}" for _ in range(12)]
+    r = report(("staff.pdf", pdf("\n".join(rows))), ("letter.pdf", pdf("Hello", f"My number is {made.aadhaar()}")))
+    seen = [result.issue(r, x["no"]) for x in result.rows(r) if x["rule"] == "DB-SEC-001"]
+    assert len(seen) == 2
+    for i in seen:
+        said = f"{i['ways']} {i['sure']} {i['ask']}"
+        assert "column" not in said and " rows " not in said and "lines we read" in said
+
+
+def test_a_notice_in_a_file_is_no_link():
+    from dpdp_guard.report import env
+
+    r = report(("notice.pdf", pdf("\n".join(NOTICE.splitlines()[:4]))))
+    i = result.issue(r, next(x["no"] for x in result.rows(r) if x["rule"] == "WEB-GRV-001"))
+    page = env.get_template("_issue_parts.html").module.saw(i)
+    assert "Seen on notice.pdf" in page and 'href="notice.pdf"' not in page

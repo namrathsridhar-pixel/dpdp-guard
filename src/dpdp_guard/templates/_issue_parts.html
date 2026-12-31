@@ -9,7 +9,7 @@
 {% if i.columns %}<ul>{% for c in i.columns %}<li><span class="mono">{{ c.place }}</span>{% if c.label %}: {{ c.label }}{% endif %}{% if c.count %}, {{ c.count }}{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% if i.at %}<ul>{% for x in i.at if not x.where.startswith('(') or x.said %}<li>{% if not x.where.startswith('(') %}<span class="mono">{{ x.where }}</span>{{ ': ' if x.said }}{% endif %}{{ x.said }}</li>{% endfor %}</ul>{% endif %}
 {% for x in i.also %}<p>Also here: {{ x }}.</p>{% endfor %}
-{% if i.pages %}<p class="small">Seen on {% for p in i.pages[:5] %}<a href="{{ p }}" target="_blank" rel="noopener">{{ p|replace('https://', '')|trim('/') }} ↗</a>{{ ', ' if not loop.last }}{% endfor %}{% if i.pages|length > 5 %} and {{ i.pages|length - 5 }} more{% endif %}</p>{% endif %}
+{% if i.pages %}<p class="small">Seen on {% for p in i.pages[:5] %}{% if '://' in p %}<a href="{{ p }}" target="_blank" rel="noopener">{{ p|replace('https://', '')|trim('/') }} ↗</a>{% else %}{{ p }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if i.pages|length > 5 %} and {{ i.pages|length - 5 }} more{% endif %}</p>{% endif %}
 {% if i.sure %}<p style="margin:10px 0 0"><b>{{ i.sure.level }}.</b> {{ i.sure.text }}</p>{% endif %}
 {% if i.kind in ('database', 'files') %}<p class="small muted" style="margin:10px 0 0">We count. We never keep a value.</p>{% endif %}</div>{% endmacro %}
 {% macro should(i) %}<div class="card" id="should"><h2>What should be there</h2>{% if i.should %}<p>{{ i.should }}.</p>{% endif %}

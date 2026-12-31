@@ -211,11 +211,19 @@ def _database(report) -> tuple[list[dict], dict]:
                 "required": (col.get("protection") or {}).get("required") or "",
                 "observed": (col.get("protection") or {}).get("observed") or "",
                 "long": bool(col.get("inside") or col.get("json")),  # the values sit inside longer text
-                "found": sure_words(lead, col, t),
+                "found": _of_lines(sure_words(lead, col, t), t),
                 "file": places_files.where(files.get(table), column),
             }
         )
     return out, tables
+
+
+def _of_lines(sure: dict, table: dict) -> dict:
+    """The same words about a PDF or Word file, which has lines and no rows."""
+    if not table.get("document"):
+        return sure
+    text = re.sub(r"\brow(s?)\b", r"line\1", sure["text"])
+    return sure | {"text": text.replace("this table", "this document").replace("this log", "this document")}
 
 
 def sure_words(finding: dict, col: dict, table: dict) -> dict:
@@ -591,6 +599,7 @@ def fixes(place: dict) -> list[dict]:
     known, by_type, lead = words()["fixes"], ("CREDENTIAL", "AADHAAR", "CARD"), place["lead"]
     if place.get("file"):  # nobody encrypts one column of a file: its own ways lie over the ways of a database
         known, by_type = known | words()["files"], ("CREDENTIAL", "CARD")
+        known = known | words()["documents"] if place["file"].get("document") else known
     if lead in ("DB-SEC-001", "DB-SEC-002"):
         return next((known[k] for k in by_type if k in place["types"]), known["protect"])
     plain = findings.words()["rules"].get(lead) or {}

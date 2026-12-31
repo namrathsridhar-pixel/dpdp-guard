@@ -141,6 +141,16 @@ files:
   DB-INV-003:
     - name: Look once and tell us
       steps: [Open the file and look at a few rows with someone who knows it., "If it holds personal data, declare it in your data register.", "If it does not, say so on the page of this issue."]
+# For a PDF or Word file: it has no columns.
+documents:
+  protect:
+    - name: Delete the file
+      best: best when the work is done
+      steps: ["Ask who still needs this file.", "Delete it here, and also the copies in mails, downloads and shared folders."]
+    - name: Take the numbers out
+      steps: ["Save a copy that shows only the last 4 digits of each number. In a PDF, a black bar on top is not enough: the text stays below it.", "Work with the copy, and delete the file that holds the full values."]
+    - name: Lock it
+      steps: ["Keep the file in a folder that only the people who need it can open.", "Encrypt it with a strong password, and never send the password together with the file."]
 # What the law expects to find in the code of an app that holds personal data: one checklist, not one gap for each.
 expected:
   - [CODE-CON-001, Consent is recorded]

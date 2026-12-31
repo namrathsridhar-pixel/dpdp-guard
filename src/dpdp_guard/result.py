@@ -259,6 +259,9 @@ def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None 
     p = places.one(report, row["key"])
     if not p:
         return None
+    ask = findings.question(p["lead"], [f["evidence"] for f in p["findings"]]) if row["result"] == "review" else None
+    if ask and (p.get("file") or {}).get("document"):
+        ask = ask | {"text": ask["text"].replace("in one of these columns", "in this document")}
     first = p["findings"][0]
     ways = places.fixes(p)
     out |= {
@@ -275,7 +278,7 @@ def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None 
         "file": (p.get("facts") or {}).get("file") or "",
         "path": (p.get("facts") or {}).get("path") or [],
         "access": places.access_of(p, report),
-        "ask": findings.question(p["lead"], [f["evidence"] for f in p["findings"]]) if row["result"] == "review" else None,
+        "ask": ask,
         "types": p["types"],
         "group": p["group"],
         "name": p["name"],
