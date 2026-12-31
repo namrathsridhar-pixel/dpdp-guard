@@ -74,8 +74,8 @@ def test_the_words_of_the_demo(tmp_path):
         {"scan_date": "2026-12-23"},
     )
     said = {p["key"]: (p["status"], p["title"]) for p in places.build(engine.reviewed(r, {}))["places"]}
-    assert said["learners.aadhaar_number"] == ("fix", "40,000 Aadhaar numbers in plain text")
-    assert said["app_logs.message"][0] == "fix" and "log lines show" in said["app_logs.message"][1]
+    assert said["learners.aadhaar_number"] == ("fix", "40,000 full Aadhaar numbers, not masked or encrypted")
+    assert said["app_logs.message"][0] == "fix" and "log lines contain" in said["app_logs.message"][1]
     assert said["legacy_contacts"] == ("check", "Nothing shows when these 5,000 rows should be deleted")
     assert "under 18" in said["learners.date_of_birth"][1] and "learners.is_minor_user" not in said
     assert "kyc_records.ifsc_code" not in said, "an IFSC names a branch, not a person"

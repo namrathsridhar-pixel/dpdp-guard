@@ -18,7 +18,13 @@ def yes(section, **other):
     return {**{q["id"]: "Yes" for q in policy.questions(section) if q["kind"] == "yn"}, **other}
 
 
-CONTACT = {"dpo_name": "Asha", "grievance_email": "g@acme.example", "published": "Yes", "in_responses": "Yes"}
+CONTACT = {
+    "dpo_name": "Asha",
+    "dpo_email": "asha@acme.example",
+    "grievance_email": "g@acme.example",
+    "published": "Yes",
+    "in_responses": "Yes",
+}
 BREACH = {"owner": "Ops", "board_report_hours": 72, "board_without_delay": "Yes", "notify_principals": "Yes"}
 
 

@@ -24,6 +24,8 @@ SEVERITY = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
 NOUN = {"database": "database", "code": "code", "website": "website", "all": "system"}
 MINE = {"database": "DB-", "code": "CODE-", "website": "WEB-"}  # the checks of each kind of result
 CONTACT = {"NAME", "EMAIL", "PHONE"}
+NO_PART = {"NAME", "EMAIL", "ADDRESS", "DOB"}  # "full" would mean something else here: a full name, a full address
+BARE = "not masked or encrypted"  # never "plain text": a masked number is text too, and it is no problem
 
 
 @lru_cache(maxsize=1)
@@ -74,18 +76,24 @@ def _readable(col, table, label, rid) -> str:
     if len(cats) == 1 and (col["values"][cats[0]] or {}).get("unsaid"):
         kinds = [("number that may be a phone number", "numbers that may be phone numbers")]
     many = _join(k[1] for k in kinds) or "personal values"
+    full = (
+        "full "
+        if len(cats) == 1 and cats[0] not in NO_PART and not kinds[0][0].startswith(("number that", "value ("))
+        else ""
+    )
     about = "About " if how == "estimate" else ""
     if len(kinds) > 1:
         many = " or ".join([", ".join(k[1] for k in kinds[:-1]), kinds[-1][1]])
     if n is None:
-        return f"{many[:1].upper()}{many[1:]} in plain text"
+        many = f"{full}{many}"
+        return f"{many[:1].upper()}{many[1:]}, {BARE}"
     if col.get("inside") or len(kinds) != 1:  # inside longer text, or more than one kind in one column
         where = "log lines" if table.get("place") in ("log", "audit", "error") else "rows"
         if len(kinds) > 1 and not about:
             about = "At least "  # each type was counted by itself, and one row can hold several
-        return f"{about}{num(n)} {where[:-1] if n == 1 else where} show {many}"
+        return f"{about}{num(n)} {where[:-1] if n == 1 else where} {'contains' if n == 1 else 'contain'} {many}"
     inside = " inside the text" if col.get("json") else ""
-    return f"{about}{_count(n, *kinds[0])} in plain text{inside}"
+    return f"{about}{_count(n, *(full + k for k in kinds[0]))}{inside}, {BARE}"
 
 
 def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:

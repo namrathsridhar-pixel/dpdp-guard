@@ -808,10 +808,10 @@ rules:
     pick: "ID, card, bank, UPI and health numbers cannot be read"
     maybe:
       gap: Check columns that may hold readable ID or payment numbers
-      say: Some values in the columns below look like personal numbers in plain text.
+      say: Some values in the columns below look like full personal numbers, not masked or encrypted.
     good: No ID, card or bank numbers were found readable
     check: Whether ID, card and bank numbers are protected
-    gap: Personal ID or payment numbers can be read in plain text
+    gap: "Full ID or payment numbers are stored, not masked or encrypted"
     say: The columns below hold numbers that anyone with access can read.
     why: One leaked copy of this table is enough to misuse people's identity or money.
     fix: "Protect each column in the way its data needs, or delete it if nobody needs it any more."
@@ -845,11 +845,11 @@ rules:
     pick: "No names, phone numbers, emails or IDs can be read in logs"
     maybe:
       gap: Check a log that may hold personal data
-      say: A log, audit trail or analytics list may hold personal data in plain text.
+      say: A log, audit trail or analytics list may hold personal data that is not masked or encrypted.
     good: No personal data was found readable in logs
     check: Whether logs hold readable personal data
     gap: Personal data can be read in logs
-    say: A log, audit trail or analytics list holds personal data in plain text.
+    say: A log, audit trail or analytics list holds personal data that is not masked or encrypted.
     why: Logs are read by many people and kept for a long time.
     fix: "Write a reference to the person instead of their data."
     ask: [problem, "Can data about a person be read in this log?"]

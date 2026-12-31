@@ -43,7 +43,7 @@ def test_the_walk_through_a_database_result(demo, env):
     key = "learners.aadhaar_number"
     place = client.get(f"/scan/{sid}/place/{key}").text
     for words in (
-        "40,000 Aadhaar numbers in plain text",
+        "40,000 full Aadhaar numbers, not masked or encrypted",
         "See it yourself",
         "How sure are we?",
         "Replace with a token",

@@ -100,7 +100,7 @@ def test_the_problems_are_those_of_the_result_pages(app):
     assert {p["id"] for p in todo} == listed and len(listed) >= 4
     assert [p["status"] for p in todo] == sorted((p["status"] for p in todo), key=lambda s: s != "fix")
     html = c.get("/fix").text
-    assert f"1 of {len(listed)}" in html and "Aadhaar numbers in plain text" in html
+    assert f"1 of {len(listed)}" in html and "full Aadhaar numbers, not masked or encrypted" in html
     assert "As per the DPDP Act" in html and "virtual tokens" in html  # the official words
     assert not [v for v in values if v in html + c.get("/view/guided").text + c.get("/prove").text]
 
@@ -116,17 +116,17 @@ def test_a_second_look_that_finds_it_fixed_moves_on(app, monkeypatch):
     storage.place_check_save(sid, "people.aadhaar_no", "fixed", "no readable number was found", "me", "default")
     r = c.post("/fix/check", data={"scan_id": sid, "place": "people.aadhaar_no"})
     assert seen == [(sid, "people.aadhaar_no")] and "Fixed. We checked it again." in r.text
-    assert '<h2 style="font-size:25px">30 PANs in plain text' in r.text
+    assert '<h2 style="font-size:25px">30 full PANs, not masked or encrypted' in r.text
     storage.place_check_save(sid, "people.pan", "fix", "nothing changed", "me", "default")
     r = c.post("/fix/check", data={"scan_id": sid, "place": "people.pan"})
-    assert "It is still there." in r.text and "30 PANs in plain text" in r.text
+    assert "It is still there." in r.text and "30 full PANs, not masked or encrypted" in r.text
 
 
 def test_a_report_of_older_rules_asks_for_a_new_scan(app):
     c, _, scan, *_ = app
     scan("Old", rulepack_version="0.0.1")
     c.get("/view/guided")
-    assert "needs a new scan" in c.get("/").text and "in plain text" not in c.get("/fix").text
+    assert "needs a new scan" in c.get("/").text and "not masked or encrypted" not in c.get("/fix").text
 
 
 def test_one_answer_changes_nothing_else(app):
