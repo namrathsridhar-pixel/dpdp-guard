@@ -1,5 +1,6 @@
 """What a developer found in the pilot test (31 December 2026), each as a test. Made-up code and data only."""
 
+import shutil
 import subprocess
 
 import pytest
@@ -113,14 +114,22 @@ def test_a_password_that_the_next_commit_could_share_is_a_question(tmp_path):
     assert found and r["rule_status"]["CODE-SEC-003"] == "REVIEW" and "next commit" in found[0]["evidence"]["reason"]
 
 
+def judged_as_before(r):
+    """Gitleaks proves a password: "Failed". Without that program only our own rule reads it, and that one asks. In both
+    cases it is counted, and nothing about Git softens it."""
+    found = of(r, "CODE-SEC-003")
+    assert found and r["rule_status"]["CODE-SEC-003"] == ("FAIL" if shutil.which("gitleaks") else "REVIEW")
+    assert not any("next commit" in f["evidence"].get("reason", "") for f in found)
+    assert not [f for f in r["sample_findings"] if f["rule_id"] == "CODE-SEC-003"]
+
+
 def test_a_password_in_git_is_found_as_before(tmp_path):
     r = in_git(tmp_path, ".env\n", (".gitignore", "a.js", ".env"))
-    assert of(r, "CODE-SEC-003") and r["rule_status"]["CODE-SEC-003"] == "FAIL"
+    judged_as_before(r)
 
 
 def test_without_git_a_password_is_found_as_before(tmp_path):
-    r = scan(tmp_path, {".env": f"DB_PASSWORD={PW}"})
-    assert r["rule_status"]["CODE-SEC-003"] == "FAIL"
+    judged_as_before(scan(tmp_path, {".env": f"DB_PASSWORD={PW}"}))
 
 
 def test_the_settings_of_a_strange_repository_start_no_program(tmp_path):
