@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import sys
 import time
@@ -160,7 +161,10 @@ def test_a_notice_gives_the_same_results_as_on_a_website(leave_out):
     text = "\n".join(x for n, x in enumerate(NOTICE.splitlines()) if n != leave_out)
     for name, data in (("a.pdf", pdf(text)), ("a.docx", word(*text.splitlines()))):
         rules = scan((name, data))["notice"]["website"]["rules"]
-        assert {rid: rules[rid]["summary"]["outcome"] for rid in RULES} == on_a_website(text)
+        said, site = {rid: rules[rid]["summary"]["outcome"] for rid in RULES}, on_a_website(text)
+        # a contact must be published (section 8(9)), and a file does not show that
+        assert site.pop("WEB-DPO-001") in ("Passed", said["WEB-DPO-001"]) and said.pop("WEB-DPO-001") != "Passed"
+        assert said == site
 
 
 def test_only_the_checks_of_a_notice_are_asked():
@@ -399,3 +403,45 @@ def test_a_notice_in_a_file_is_no_link():
     i = result.issue(r, next(x["no"] for x in result.rows(r) if x["rule"] == "WEB-GRV-001"))
     page = env.get_template("_issue_parts.html").module.saw(i)
     assert "Seen on notice.pdf" in page and 'href="notice.pdf"' not in page
+
+
+# ---------------------------------------------------------------- what a viewer does not show at once is in the file too
+def loose(made, comment: str = "", field: str = "") -> bytes:
+    """A PDF with a comment on its page, or with the field of a form that stands on no page."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
+
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf("Admission form\nThank you\nThe office"))))
+    entry_ = lambda **k: DictionaryObject({NameObject("/" + a): b for a, b in k.items()})
+    if comment:
+        note = entry_(Type=NameObject("/Annot"), Subtype=NameObject("/Text"), Contents=TextStringObject(comment))
+        w.pages[0][NameObject("/Annots")] = ArrayObject([w._add_object(note)])
+    if field:
+        one = entry_(FT=NameObject("/Tx"), T=TextStringObject("aadhaar_number"), V=TextStringObject(field))
+        w._root_object[NameObject("/AcroForm")] = entry_(Fields=ArrayObject([w._add_object(one)]))
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("where", ["comment", "field"])
+def test_a_number_in_a_comment_or_in_a_loose_field_never_passes(made, where):
+    out = scan(("form.pdf", loose(made, **{where: made.aadhaar()})))
+    assert outcome(out, "DB-SEC-001") == "Needs Review"
+
+
+def test_a_file_that_only_forbids_changes_is_read(made):
+    from pypdf import PdfReader, PdfWriter
+
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf("\n".join(f"Aadhaar {made.aadhaar()}" for _ in range(8))))))
+    w.encrypt("", "owner", algorithm="RC4-128")
+    data = io.BytesIO()
+    w.write(data)
+    assert outcome(scan(("list.pdf", data.getvalue())), "DB-SEC-001") == "Failed"
+
+
+def test_packages_of_a_person_without_admin_rights_are_found(monkeypatch):
+    monkeypatch.setenv("APPDATA", "made-up")
+    monkeypatch.setenv("DPDP_SECRET_KEY", "made-up")
+    env = documents._environment()
+    assert env["APPDATA"] == "made-up" and "DPDP_SECRET_KEY" not in env

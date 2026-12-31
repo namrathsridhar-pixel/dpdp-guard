@@ -91,6 +91,7 @@ def read(stream: BinaryIO, size: int, kind: str, tick: Callable[[], None] = lamb
 def _environment() -> dict[str, str]:
     """What Python needs to start, and nothing else: no key of the app, no password of a mail server."""
     keep = "PATH PYTHONHOME SYSTEMROOT SYSTEMDRIVE WINDIR TEMP TMP TMPDIR LANG LC_ALL VIRTUAL_ENV HOME".split()
+    keep += "USERPROFILE APPDATA LOCALAPPDATA PYTHONUSERBASE".split()  # where pip puts packages without admin rights
     here = str(Path(__file__).resolve().parents[2])  # this running copy of the app first, never another installed one
     path = [here, *(x for x in os.environ.get("PYTHONPATH", "").split(os.pathsep) if x and x != here)]
     mine = {k: v for k, v in os.environ.items() if k.upper() in keep}
@@ -103,6 +104,13 @@ NOTICE_RULES = (
     *(f"WEB-NOT-{n:03}" for n in (2, 3, 4, 5, 7, 8, 9, 10, 11, 14)),
     *("WEB-DPO-001", "WEB-GRV-001", "WEB-DPR-004", "WEB-CON-009", "WEB-CON-010"),
 )
+PUBLISHED = ("WEB-DPO-001",)  # section 8(9): the contact must be published. A file shows only that it was written
+NOT_PUBLISHED = {
+    "outcome": "Needs Review",
+    "reason": "in_a_file",
+    "confidence": "Medium",
+    "observed": "The document names a contact. A file does not show that it is published where people see it",
+}
 _MENTION = re.compile(r"\b(read|agree|accept|see|refer|according|consent to|per|under|visit|available)\b", re.I)
 
 
@@ -134,7 +142,9 @@ def notice_result(notices: list[tuple[str, str]]) -> dict:
         got = website_rules.evaluate(seen | {"scope": {}, "banner": {}, "journeys": {}})["rules"]
         for rid, r in rules.items():
             r["instances"] += [
-                i | {"observed": i["observed"].replace("the 1 page(s) of this site", "any page of this document")}
+                i
+                | {"observed": i["observed"].replace("the 1 page(s) of this site", "any page of this document")}
+                | (NOT_PUBLISHED if rid in PUBLISHED and i["outcome"] == "Passed" else {})
                 for i in got[rid]["instances"]
             ]
         pages.append({"url": name, "path": name, "ok": True, "kind": "notice"})
@@ -196,9 +206,10 @@ def pdf(data: bytes) -> dict:
     from pypdf.errors import PyPdfError
 
     out, empty, broken, pictures = _Text(), [], [], False
+    asked: set[str] = set()  # the fields of a form that were read with their page
     try:
         reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted:
+        if reader.is_encrypted and not _opens(reader):
             return {"why": PASSWORD}
         total = len(reader.pages)
         names = reader.root_object.get("/Names")
@@ -208,7 +219,7 @@ def pdf(data: bytes) -> dict:
     for n in range(1, min(total, PAGES) + 1):
         try:
             page = reader.pages[n - 1]
-            text, filled = page.extract_text() or "", _filled(page)
+            text, filled = page.extract_text() or "", [*_filled(page, asked), *_comments(page)]
             pictures = pictures or _has_pictures(page)
         except MemoryError:
             raise
@@ -222,6 +233,14 @@ def pdf(data: bytes) -> dict:
             out.add(f"page {n:,}", line)
         if out.full:
             break
+    if not out.full:
+        try:
+            for line in _unplaced(reader, asked):
+                out.add("the form", line)
+        except MemoryError:
+            raise
+        except Exception:
+            out.missed.append("The answers of its form could not be read")
     if broken and not out.lines:
         return {"why": BROKEN}
     if broken:
@@ -248,7 +267,35 @@ def _has_pictures(page) -> bool:
     return any((_of(things, k) or {}).get("/Subtype") == "/Image" for k in things)
 
 
-def _filled(page) -> list[str]:
+def _opens(reader) -> bool:
+    """Many files only forbid printing or changes: every viewer opens them without a question, so they are read."""
+    try:
+        return bool(reader.decrypt(""))
+    except Exception:  # a kind of lock that this reader does not know
+        return False
+
+
+def _comments(page) -> list[str]:
+    """What somebody wrote on a page as a note."""
+    notes = [a.get_object() for a in _of(page, "/Annots") or []]
+    return [x for a in notes if a.get("/Subtype") != "/Widget" and isinstance(x := _of(a, "/Contents"), str)]
+
+
+def _unplaced(reader, asked: set[str]) -> list[str]:
+    """The answers of a form whose fields stand on no page: a viewer may not show them, but they are in the file."""
+    from . import mongo
+
+    out = []
+    for name, f in (reader.get_fields() or {}).items():
+        value = f.get("/V")
+        known = name in asked or name.rpartition(".")[2] in asked
+        hidden = int(f.get("/Ff") or 0) & (1 << 13) or mongo._is_secret(name)
+        if not known and not hidden and isinstance(value, str) and value and not value.startswith("/"):
+            out.append(f"{name}: {value}")
+    return out
+
+
+def _filled(page, asked: set[str]) -> list[str]:
     """The answers in the fields of a form: they are no part of the text of the page."""
     from . import mongo
 
@@ -259,6 +306,7 @@ def _filled(page) -> list[str]:
             continue
         up = _of(a, "/Parent") or {}
         name, value = str(_of(a, "/T") or _of(up, "/T") or ""), _of(a, "/V") or _of(up, "/V")
+        asked.add(name)
         flags = int(_of(a, "/Ff") or _of(up, "/Ff") or 0)
         if not isinstance(value, str) or value.startswith("/") or flags & (1 << 13) or mongo._is_secret(name):
             continue  # empty, a box that is ticked, or a password: never copied
