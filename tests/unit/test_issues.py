@@ -180,7 +180,7 @@ def test_a_quick_scan_of_a_database_closes_nothing(database):
 
 def test_a_failure_stays_a_failure_when_a_later_scan_can_only_ask(database):
     lived = _lives([database(), database("buyers", "sellers", mode="quick")])
-    assert {(i["result"], i["title"].endswith("in plain text")) for i in lived if "aadhaar" in i["place"]} == {
+    assert {(i["result"], i["title"].endswith("not masked or encrypted")) for i in lived if "aadhaar" in i["place"]} == {
         ("fix", True)
     }
 

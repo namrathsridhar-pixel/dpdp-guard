@@ -78,7 +78,7 @@ WHO = {
     "POST /setup": "profile.edit",
     "POST /evidence/{oid}": "evidence.submit",
     "POST /evidence/{eid}/review": "evidence.review",
-    "GET /evidence/{eid}/file": "member",
+    "GET /evidence/{eid}/file": "evidence.submit / evidence.review / pack.export",
     "GET /audit": "audit.view",
     "GET /readiness": "member",
     "GET /controls": "member",
