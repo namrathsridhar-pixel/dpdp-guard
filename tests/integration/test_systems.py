@@ -360,3 +360,17 @@ def test_the_printed_table_names_the_file_of_a_column(tmp_path):
     (tmp_path / "a.csv").write_text("Name,City\n" + "Asha Rao,Pune\n" * 30, encoding="utf-8")
     page = printed.html(report.run_scan(files=(str(tmp_path), "Folder: made up")))
     assert "a.csv: Name" in page and "File and column" in page and "Your answer" not in page
+
+
+def test_the_pdf_names_the_owner_of_an_issue_and_the_path_says_what_comes_next(full):
+    from dpdp_guard import printed
+
+    user, c = full.storage.get_user(full.ids["priya"]), full.as_("priya")
+    one = next(i for i in issues.every("default", user) if i["open"] and i["source_id"])
+    assert "Next: assign" in c.get(f"/issues/{one['id']}").text
+    c.post(f"/issues/{one['id']}/assign", data={"owner": full.ids["eng"], "due": "2031-01-15"})
+    html = c.get(f"/issues/{one['id']}").text
+    assert "Next: repair" in html and "Next: assign" not in html
+    mine = [i for i in issues.every("default", user) if i["source_id"] == one["source_id"] and i["open"]]
+    page = printed.html(full.storage.get_scan(full.systems[one["source_id"]])["report"], mine=mine)
+    assert page.count("Owner: <b>Eng</b>, fix by 15 January 2031") == 1

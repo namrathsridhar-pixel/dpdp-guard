@@ -37,6 +37,7 @@ def test_a_table_in_the_picture_opens_its_columns(tmp_path):
         g.goto(url)
         g.get_by_role("tab", name="Data map").click()
         opened = lambda: g.locator(".pl-pane:visible").get_attribute("data-table")  # noqa: E731
+        g.locator("#pl-schema > summary").click()  # the drawing is closed at first
         g.locator("#pl-schema g[data-to-table=orders]").click()
         assert opened() == "orders" and g.locator(".pl-pane:visible").get_by_text("customers").count()
         g.locator("#pl-schema g[data-to-table=customers]").focus()

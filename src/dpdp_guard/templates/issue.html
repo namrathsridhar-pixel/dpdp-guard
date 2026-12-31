@@ -15,7 +15,7 @@
 {{ head(d or i, src_link(r.meta, {'file': d.file, 'line': d.line}) if d and d.file and r else '') }}
 <div class="card" style="margin-top:14px" id="path">
 {% if i.state in ('not_issue', 'risk', 'gone', 'confirm') %}<b>{{ i.state_words }}</b>{% if i.state == 'risk' %} until {{ i.note.until|date }}. {{ i.note.reason }}{% endif %}
-{% else %}<ol class="track">{% for t in track %}<li class="{{ 'd' if loop.index <= done else 'n' if loop.index == done + 1 }}"{% if loop.index == done + 1 %} aria-current="step"{% endif %}>{% if loop.index <= done %}<span class="sr">Done: </span>{% endif %}{{ t }}</li>{% endfor %}</ol>{% endif %}
+{% else %}<ol class="track">{% for t in track %}<li class="{{ 'd' if loop.index <= done else 'n' if loop.index == done + 1 }}"{% if loop.index == done + 1 %} aria-current="step"{% endif %}>{% if loop.index <= done %}<span class="sr">Done: </span>{% endif %}{{ {'Assigned': 'Next: assign', 'Repaired': 'Next: repair', 'Checked again': 'Next: scan again', 'Accepted': 'Next: accept'}.get(t, t) if loop.index == done + 1 else t }}</li>{% endfor %}</ol>{% endif %}
 {% if i.state == 'not_issue' %}<p class="muted" style="margin:3px 0 0">If the next scan sees it again, it asks again.</p>{% endif %}{% if may.back %}<form method="post" action="/issues/{{ i.id }}/back" style="margin:8px 0 0"><button class="btn btn-sm">Take the decision back</button></form>{% endif %}
 {% if i.state == 'accepted' and i.alone %}<p class="small muted" style="margin:10px 0 0">{{ alone }}.</p>{% endif %}
 {% if i.found_again %}<p style="margin:12px 0 0"><b>Marked as repaired, but the scan of {{ i.last|time }} still found it.</b></p>{% endif %}

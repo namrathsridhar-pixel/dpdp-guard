@@ -7,7 +7,7 @@
 {% if r.meta.not_searched %}<p class="pl-soft" id="pl-unsearched"><b>Not searched by scans:</b> {{ r.meta.not_searched|join(', ') }}. You recorded {{ 'it' if r.meta.not_searched|length == 1 else 'them' }} in the <a href="/records/register#own-types">Data register</a>.</p>{% endif %}
 {% if every and (every.questions or every.similar) %}{% include "_column_questions.html" %}{% endif %}
 {% for x in (every.not_listed if every else []) %}<p class="pl-soft">{{ x }}.</p>{% endfor %}
-{% set PIC = M.picture %}{% if PIC %}<details class="pl-rest" id="pl-schema" open><summary>How the tables connect to a person</summary>
+{% set PIC = M.picture %}{% if PIC %}<details class="pl-rest" id="pl-schema"><summary>How the tables connect to a person</summary>
 {% if PIC.boxes %}<div class="pl-pic"><svg viewBox="0 0 {{ PIC.width }} {{ PIC.height }}" width="{{ PIC.width }}" height="{{ PIC.height }}" role="group" aria-label="Tables and the way to a person's record"><defs><marker id="pl-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>
 {% for x in PIC.titles %}<text class="h" x="{{ x.x }}" y="16">{{ x.text }} ({{ x.n }})</text>{% endfor %}
 {% for l in PIC.lines %}{% set m = (l.x1 + l.x2) / 2 %}<path class="l{{ '' if l.sure else ' g' }}" data-from="{{ l.from }}" data-to="{{ l.to }}" d="M{{ l.x1 }} {{ l.y1 }}C{{ m }} {{ l.y1 }} {{ m }} {{ l.y2 }} {{ l.x2 + 2 }} {{ l.y2 }}" marker-end="url(#pl-arrow)"/>{% endfor %}

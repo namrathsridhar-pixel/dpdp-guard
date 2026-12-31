@@ -53,10 +53,13 @@ def html(report: dict, title="", organisation="", at: float | None = None, mine:
     n = result.numbers(r)
     if mine is not None:
         seen = {x["no"]: x for x in rows}
-        rows = [seen.get(result.number(i["kind"], i["place"])) or _elsewhere(i) for i in mine]
+        rows = [
+            {**(seen.get(result.number(i["kind"], i["place"])) or _elsewhere(i)), "owner": i["owner"], "due": i["due"]}
+            for i in mine
+        ]
         n |= {k: sum(x["result"] == k for x in rows) for k in ("fix", "review")}
     checks = result.checks(r)
-    issues = [result.issue(r, x["no"], row=x, told=told) or x for x in rows[:DETAIL]] + rows[DETAIL:]
+    issues = [x | (result.issue(r, x["no"], row=x, told=told) or {}) for x in rows[:DETAIL]] + rows[DETAIL:]
     state = (r.get("meta") or {}).get("run_state")
     return pages.env.get_template("print.html").render(
         r=r,
