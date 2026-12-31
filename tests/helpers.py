@@ -29,3 +29,13 @@ def save_import(c, preview):
 
     rows = html.unescape(re.search(r'name="rows" value="([^"]*)"', preview.text)[1])
     return c.post("/register/import/save", data={"rows": rows, "file": "r"}, follow_redirects=False)
+
+
+def in_sections(profile: dict) -> dict:
+    """Made-up answers with the facts of the organisation profile written into the sections where the checks read them.
+    A test can then change one fact: while a profile is there, it wins."""
+    from dpdp_guard import org_profile
+
+    out = {k: v for k, v in org_profile.into(profile).items() if k != "profile"}
+    out["children"] = {k: v for k, v in out["children"].items() if k != "untouched"}
+    return out

@@ -177,11 +177,13 @@ POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Loa
         "notify_principals": "Yes",
     },
     # v5 questionnaire: a mostly prepared organisation with a few honest gaps
-    "organisation": {
-        "principals": ["Customers or users", "Employees"],
-        "sector": "Online learning platform",
-        "third_schedule": "No",
-        "consent_manager": "No",
+    "profile": {
+        "name": ORG,
+        "sectors": ["education"],
+        "people": ["customers", "employees"],
+        "abroad": "yes",
+        "countries": "United States",
+        **dict.fromkeys(("sdf", "body", "benefits", "is_manager", "manager", "exempt"), "no"),
     },
     "notice": {
         "before_consent": "Yes",
@@ -240,8 +242,6 @@ POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Loa
         {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},
         {"purpose": "Diversity reporting survey", "notice_version": "", "optional": True},
     ],
-    "children": {"processes_children": "No", "method": "", "disability": "No"},
-    "sdf": {"status": "No", "notified_on": ""},
 }
 
 

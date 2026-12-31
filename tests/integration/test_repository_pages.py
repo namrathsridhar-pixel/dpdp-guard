@@ -438,6 +438,7 @@ def test_an_old_database_opens_without_loss(tmp_path, web):
     with sqlite3.connect(web.file) as c:
         c.execute("DROP TABLE connections")
         c.execute("DROP TABLE code_hosts")
+        c.execute("PRAGMA user_version=0")  # as every database was before the numbered steps
     importlib.reload(web.storage)
     assert web.storage.list_connections() == [] == web.storage.list_code_hosts()
     assert web.storage.list_sources()[0]["name"] == "Old"

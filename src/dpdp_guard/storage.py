@@ -1736,7 +1736,10 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
 
 # ---------------------------------------------------------------- DPDP questionnaire (brief §9)
 def policy_get(org_id="default") -> dict:
-    """The current DPDP questionnaire."""
+    """The current answers of the organisation, with its profile. Until the profile is saved, it is made from the older
+    answers (org_profile.moved)."""
+    from . import org_profile
+
     rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
     for r in rows:
@@ -1747,6 +1750,8 @@ def policy_get(org_id="default") -> dict:
     out["_meta"] = {
         r["section"]: {"by": r["updated_by"], "at": r["updated_at"], "v": version(r["value"])} for r in rows
     }
+    if not out.get("profile") and (old := org_profile.moved(get_profile(), out)):
+        out["profile"] = old
     return out
 
 
@@ -1919,6 +1924,10 @@ def org_name(org_id="default") -> str:
     """Display name of the organisation."""
     r = _one("SELECT name FROM orgs WHERE id=?", (org_id,))
     return r["name"] if r else "My organisation"
+
+
+def org_rename(org_id: str, name: str):
+    _exec("UPDATE orgs SET name=? WHERE id=? AND name<>?", (name, org_id, name))
 
 
 LIVE_MAX = 200

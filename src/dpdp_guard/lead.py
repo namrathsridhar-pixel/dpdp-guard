@@ -109,7 +109,7 @@ def questions(profile: dict) -> tuple[list[dict], int]:
             section = _section(step, q)
             data = profile.get(section)
             data = data if isinstance(data, dict) else {}
-            if q["kind"] != "yn" or q.get("extra") or not policy.applies(q, data, profile):
+            if q["kind"] != "yn" or q.get("extra") or q.get("profile") or not policy.applies(q, data, profile):
                 continue
             if section == "vendor_terms" and (profile.get("processors") is not None) == (q["id"] == "uses_vendors"):
                 continue

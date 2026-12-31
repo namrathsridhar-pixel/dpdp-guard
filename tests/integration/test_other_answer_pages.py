@@ -107,7 +107,7 @@ def test_the_review_page_lists_every_own_text_with_who_and_when(cm):
         data={"name": "Mailer", "contract": "other", "contract_other": "covered by our parent company", "role": ""},
     )
     page = c.get("/policy?step=review").text
-    block = h.unescape(page[page.index('id="explained"') : page.index('id="rv-organisation"')])
+    block = h.unescape(page[page.index('id="explained"') : page.index('id="rv-')])
     assert "Explained by you: needs review (2)" in block and SAYS in block and "Mailer, Contract" in block
     assert "Comp" in block and "/policy?step=rights#q-access" in block and re.search(r"\d+ \w{3} 20\d\d", block)
     assert "accept" not in block.lower()
@@ -347,6 +347,8 @@ def new_fields():
     for step in policy.STEPS:
         for q in step["questions"]:
             where = f"/policy/{step['key']}"
+            if step["key"] == "organisation" or q.get("profile"):
+                continue  # asked on the page Organisation profile: test_profile_page.py
             if q["kind"] in ("yn", "select") and not q.get("row"):
                 if q.get("own_in"):
                     yield where, {q["id"]: "other"}, q["own_in"]
@@ -401,7 +403,6 @@ def test_html_is_shown_as_text(cm, people, tmp_path):
     c, storage = cm
     sid = scanned(storage, tmp_path)
     c.post("/policy/rights", data={"access": "other", "access_other": HTML, "nominate": "Yes", "nominate_note": HTML})
-    c.post("/policy/organisation", data={"principals": "other", "principals_other": HTML})
     c.post(
         "/policy/processors",
         data={"name": "Mailer", "contract": "other", "contract_other": HTML, "contract_note": HTML},
@@ -410,7 +411,6 @@ def test_html_is_shown_as_text(cm, people, tmp_path):
     admin = people[0]["admin"]
     for page in (
         "/policy?step=rights",
-        "/policy?step=organisation",
         "/policy?step=processors",
         "/policy?step=review",
         "/register",
@@ -458,6 +458,7 @@ def test_a_database_of_the_version_before_loses_nothing(tmp_path, monkeypatch, c
     c.post("/policy/rights", data={"access": "Yes", "nominate": "No"})
     db = storage.db()
     db.execute("ALTER TABLE data_register DROP COLUMN basis_note")
+    db.execute("PRAGMA user_version=0")  # as every database was before the numbered steps
     db.commit()
     dump = lambda: {
         t: [dict(r) for r in storage.db().execute(f"SELECT * FROM {t}")]

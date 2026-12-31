@@ -19,7 +19,7 @@ def owner(env):
 def test_protection_policy_can_be_tightened_but_not_loosened(owner):
     c, storage = owner
     html = c.get("/policy?step=protection").text
-    assert "Step 8 of 13" in html and "Protection by data type" in html and "You can make a type stricter" in html
+    assert "Step 7 of 12" in html and "Protection by data type" in html and "You can make a type stricter" in html
     assert 'name="tier_PHONE"' in html and 'name="tier_AADHAAR"' not in html  # Aadhaar is already the strictest
     assert 'data-show="stricter" data-when="Yes" hidden' in html  # the list opens only after Yes
     answers = {"stricter": "Yes", "tier_PHONE": "B", "tier_PAN": "C", "tier_EMAIL": "C", "tier_AADHAAR": "C"}

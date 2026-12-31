@@ -14,8 +14,8 @@
 <div class="muted small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="oid">{{ o.id }}</span>{{ o.theme }} · applies from {{ o.effective }}</div>
 <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px"><h1>{{ o.summary }}</h1>{{ astatus(duty) }}</div>
 {% if r.meta.get('scan_type') == 'public' %}<p class="small muted" style="margin-top:12px">Quick check: compared with the DPDP Act and Rules only. Your organisation's answers and documents are not used here.</p>
-{% elif duty and duty.applicability.state == 'not_applicable' %}<div class="callout info" style="margin-top:12px"><div><b>Not applicable</b> because of your organisation profile: {{ duty.applicability.reason }} <span class="muted">({{ duty.applicability.ref }})</span> <a href="/setup">Review the answers</a></div></div>
-{% elif duty and duty.applicability.state == 'unknown' %}<div class="callout warn" style="margin-top:12px"><div><b>Applicability unknown.</b> {{ duty.applicability.reason }} <a href="/setup">Answer the profile questions</a></div></div>{% endif %}
+{% elif duty and duty.applicability.state == 'not_applicable' %}<div class="callout info" style="margin-top:12px"><div><b>Not applicable</b> because of your organisation profile: {{ duty.applicability.reason }} <span class="muted">({{ duty.applicability.ref }})</span> <a href="/profile">Review the answers</a></div></div>
+{% elif duty and duty.applicability.state == 'unknown' %}<div class="callout warn" style="margin-top:12px"><div><b>Applicability unknown.</b> {{ duty.applicability.reason }} <a href="/profile">Answer the profile questions</a></div></div>{% endif %}
 </div>
 
 <div class="card">

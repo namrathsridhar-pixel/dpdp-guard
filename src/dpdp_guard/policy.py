@@ -147,7 +147,7 @@ OWN_DEVICES = {
 #   extra: beyond the letter of the DPDP Act or for some organisations only. It can stay empty: the step is still
 #          complete, and a profile from before the question existed keeps its results
 #   tag: what an extra question rests on ("Good practice", another law, "Healthcare"); it never fails a DPDP check
-#   also: duties that another question asks for and this one covers as well; first_for: the sector that sees it first
+#   also: duties that another question asks for and this one covers as well
 #   soft: the words for the check when the answer is not Yes: a person looks again, never a failure
 #   advice: {answer: one sentence}; stale: what a date is about, for a reminder after twelve months
 STEPS = [
@@ -208,7 +208,6 @@ STEPS = [
                 "info": True,
                 "extra": True,
                 "tag": "Rule 5",
-                "first_for": "government",
             },
             {
                 "id": "consent_manager",
@@ -1020,15 +1019,39 @@ def own_rows(custom) -> list[dict]:
 
 
 def steps(custom=(), profile: dict | None = None) -> list[dict]:
-    """STEPS as one organisation sees them: with the data types it added, and first what concerns its sector most."""
-    more, own = own_rows(custom), sectors_of(profile)
-    first = lambda qs: sorted(qs, key=lambda q: q.get("first_for") not in own if q.get("first_for") else True)
+    """STEPS as one organisation sees them: with the data types it added and without what the organisation profile
+    asks."""
+    more = own_rows(custom)
+    rest = lambda s: [q for q in s["questions"] if not q.get("profile")]
     return [
-        {**s, "questions": [*s["questions"], *more]}
-        if s["key"] == "protection"
-        else {**s, "questions": first(s["questions"])}
+        {**s, "questions": [*rest(s), *more] if s["key"] == "protection" else rest(s)}
         for s in STEPS
+        if s["key"] != "organisation"
     ]
+
+
+def kept_facts(section: str, value, form, before: dict):
+    """The new answers of a step, with the older answers that its page does not ask any more: they count until the profile is
+    saved."""
+    old = before.get(section)
+    if not isinstance(value, dict) or not isinstance(old, dict):
+        return value
+    return value | {
+        q["id"]: old[q["id"]] for q in questions(section) if q.get("profile") and q["id"] not in form and q["id"] in old
+    }
+
+
+def said_in_profile(profile: dict) -> dict[str, list[tuple[str, str]]]:
+    """{step: [(fact, answer)]}: what the organisation profile says about a step, to show it there with a link."""
+    kids, sdf = profile.get("children") or {}, profile.get("sdf") or {}
+    say = lambda v: {"Not sure": "you do not know yet", "": "not answered yet"}.get(v or "", v or "")
+    return {
+        "children": [
+            ("Children under 18", say(kids.get("processes_children"))),
+            ("People with a lawful guardian", say(kids.get("disability"))),
+        ],
+        "sdf": [("Significant Data Fiduciary", say(sdf.get("status")))],
+    }
 
 
 # What "Other, please explain" may do (ownwords.py). Every question with fixed choices stands in one of these lists; a test
@@ -1151,6 +1174,19 @@ def _add_sectors():
 
 
 _add_sectors()
+# Facts about the organisation are asked once, in its profile (org_profile.py). They keep their place here because the
+# checks and other questions depend on them; the pages of the questionnaire do not ask them.
+IN_PROFILE = {
+    "organisation": None,  # the whole step
+    "children": ("processes_children", "disability"),
+    "sdf": ("status", "notified_on"),
+}
+for _step in STEPS:
+    for _q in _step["questions"]:
+        if _step["key"] in IN_PROFILE and (
+            IN_PROFILE[_step["key"]] is None or _q["id"] in (IN_PROFILE[_step["key"]] or ())
+        ):
+            _q["profile"] = True
 STEP = {s["key"]: s for s in STEPS}
 SECTIONS = tuple(s["key"] for s in STEPS) + ("vendor_terms",)
 
@@ -1413,14 +1449,17 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
     states = ["done" if by_id[c].get("stated") else by_id[c]["state"] for c in step["checks"] if c in by_id]
     data = profile.get(key)
     extra = profile.get("vendor_terms") if key == "processors" else None
-    if not data and not extra:
+    if (not data and not extra) or (isinstance(data, dict) and data.get("untouched") and "Yes" in data.values()):
         return "not_started"
     if "fix" in states:
         return "attention"
     qs = [
         q
         for q in step["questions"]
-        if q["kind"] != "list" and not q.get("extra") and applies(q, data if isinstance(data, dict) else {}, profile)
+        if q["kind"] != "list"
+        and not q.get("extra")
+        and not q.get("profile")
+        and applies(q, data if isinstance(data, dict) else {}, profile)
     ]
     if key == "processors":
         listed = bool(profile.get("processors"))
@@ -1524,7 +1563,11 @@ def problems(section: str, form, now=None, profile: dict | None = None) -> list[
 
 def upgraded(profile: dict) -> dict:
     """The profile with earlier answers in today's form. The way a parent is checked was free text before: the words are
-    kept as the note, and one of the ways of Rule 10(1) still has to be chosen."""
+    kept as the note, and one of the ways of Rule 10(1) still has to be chosen. Facts about the organisation come from its
+    profile and from nowhere else."""
+    from . import org_profile
+
+    profile = org_profile.into(profile)
     if sectors_of(profile) != ((profile.get("organisation") or {}).get("sectors") or []):
         profile = {**profile, "organisation": {**profile["organisation"], "sectors": sectors_of(profile)}}
     kids = profile.get("children") or {}
@@ -1784,7 +1827,9 @@ def checks(profile: dict, today=None) -> list[dict]:
     if kids.get("processes_children") == "Yes":
         how = next(q for q in questions("children") if q["id"] == "method")
         own = [_own_words("How the parent is checked", text)] if (text := explained(how, kids)) else []
-        if exemption(profile) and kids.get("method") not in PARENT_CHECK:
+        if kids.get("untouched"):
+            judge("POL-004", open_=["How the parent is checked: not answered yet"])
+        elif exemption(profile) and kids.get("method") not in PARENT_CHECK:
             judge("POL-004", open_=[exemption(profile)["text"]], own=own)
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
@@ -1874,6 +1919,8 @@ def topic_started(rid: str, profile: dict) -> bool:
     given = upgraded(profile).get(section)
     if rid == "POL-005" and not given:
         return (profile.get("vendor_terms") or {}).get("uses_vendors") == "Yes"
+    if rid == "POL-004" and (given or {}).get("untouched"):
+        return False
     if field:
         return (given or {}).get(field) not in (None, "")
     return any(v not in (None, "", []) for v in given.values()) if isinstance(given, dict) else bool(given)

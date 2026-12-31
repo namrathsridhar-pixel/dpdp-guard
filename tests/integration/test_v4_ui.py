@@ -73,7 +73,6 @@ def test_policy_page_sections_status_and_save_bar(env):
     c = as_user(env, cm["id"])
     html = c.get("/policy").text
     for sec in (
-        "organisation",
         "contacts",
         "notice",
         "consent",
@@ -88,7 +87,7 @@ def test_policy_page_sections_status_and_save_bar(env):
         "review",
     ):
         assert f'data-step="{sec}"' in html
-    assert "steps complete" in html and "Step 1 of 13" in html and "Not started" in html
+    assert "steps complete" in html and "Step 1 of 12" in html and "Not started" in html
     assert "Retention schedule" not in html.split("<nav")[0]  # the schedule lives on the register page now
     assert "No vendors yet" in c.get("/policy?step=processors").text
     r = c.post(

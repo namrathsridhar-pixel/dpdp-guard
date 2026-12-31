@@ -145,15 +145,6 @@ def test_one_answer_changes_nothing_else(app):
     assert c.post("/ask", data={"key": "consent.nonsense", "value": "Yes"}).status_code == 400
 
 
-def test_a_fact_is_never_called_a_gap(app):
-    from dpdp_guard import lead
-
-    c, *_ = app
-    key = next(q["key"] for q in lead.questions({})[0] if "Consent Manager" in q["text"])
-    r = c.post("/ask", data={"key": key, "value": "No"})
-    assert "Saved." in r.text and "gap" not in re.search(r'class="gd-say.*?</div>', r.text, re.S).group(0)
-
-
 def test_every_short_question_can_be_answered_to_the_end(app):
     from dpdp_guard import lead, policy
 

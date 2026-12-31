@@ -49,7 +49,7 @@ def test_ac04_viewer_read_only_no_side_effects(env):
     for path, data in [
         ("/scan", {"mode": "website", "site_url": "example.in"}),
         ("/scan/s1/schedule", {"every_days": "7"}),
-        ("/setup", {"sdf": "yes"}),
+        ("/profile", {"sdf": "yes"}),
         ("/scan/s1/exclude", {"rule_id": "X", "reason": "because"}),
         ("/admin/users/invite", {"email": "a@b.in", "role__admin": "on"}),
     ]:

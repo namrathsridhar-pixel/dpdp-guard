@@ -78,10 +78,10 @@ def test_the_older_question_about_a_state_body_does_not_answer_it():
     assert assurance.applicability(DUTY, base)["state"] == "unknown"
 
 
-def test_the_profile_of_other_companies_stays_complete():
-    done = {q["id"]: "no" for q in assurance.questions() if q["id"] != "state_benefits"}
+def test_a_profile_without_this_answer_is_not_complete():
+    done = {q["id"]: "no" for q in assurance.questions()} | {"in_scope": "yes", "sector": "other"}
     full = lambda a: assurance.assess({}, a)["coverage"]["profile_complete"]  # noqa: E731
-    assert full({**done, "sector": "health"}) and not full({**done, "sector": "government"})
+    assert full(done) and not full({k: v for k, v in done.items() if k != "state_benefits"})
 
 
 def test_a_page_of_the_rules_is_linked(pack):
@@ -142,8 +142,8 @@ def test_a_missing_answer_keeps_it_open_and_a_no_is_named():
     assert c["outcome"] == "Failed" and "Second Schedule" in str(c["evidence"])
 
 
-def test_the_questionnaire_and_the_profile_ask_once(client):
-    """An answer in the questionnaire also decides whether the duty applies. "Yes" in one of the two places counts."""
+def test_the_question_is_asked_once(client):
+    """It stands in the organisation profile. Two older answers that differ are both shown, and none is chosen."""
     from dpdp_guard import app as app_mod
     from dpdp_guard import storage
 
@@ -151,28 +151,10 @@ def test_the_questionnaire_and_the_profile_ask_once(client):
     storage.policy_save("organisation", {"state_benefits": "No"}, "Meera")
     assert app_mod._facts()["state_benefits"] == "no"
     storage.set_answer("state_benefits", "yes", "", "Meera")
-    assert app_mod._facts()["state_benefits"] == "yes"
-    storage.set_answer("state_benefits", "no", "", "Meera")
-    storage.policy_save("organisation", {"state_benefits": "Yes"}, "Meera")
-    assert app_mod._facts()["state_benefits"] == "yes"
-
-
-def test_a_government_body_sees_the_question_first(client):
-    from dpdp_guard import storage
-
-    first = lambda: re.findall(r'<label for="(\w+)"', client.get("/setup").text)[0]  # noqa: E731
-    ask = lambda: re.findall(r'name="(\w+)"', client.get("/policy?step=organisation").text)  # noqa: E731
-    text = "Does a government body, or somebody for it, use this data to give a subsidy, benefit, service, certificate, licence or permit?"
-    assert (
-        first() == "in_scope"
-        and text in client.get("/setup").text
-        and text in client.get("/policy?step=organisation").text
-    )
-    assert ask().index("state_benefits") > ask().index("principals")
-    storage.set_answer("sector", "government", "", "Meera")
-    assert first() == "state_benefits"
-    storage.policy_save("organisation", {"sectors": ["government"]}, "Meera")
-    assert ask().index("state_benefits") < ask().index("principals")
+    assert "state_benefits" not in app_mod._facts() and 'data-two="benefits"' in client.get("/profile").text
+    client.post("/profile", data={"benefits": "yes"})
+    assert app_mod._facts()["state_benefits"] == "yes" and 'data-two="benefits"' not in client.get("/profile").text
+    assert client.get("/policy?step=organisation", follow_redirects=False).headers["location"] == "/profile"
 
 
 # ---------------------------------------------------------------- older scans

@@ -80,7 +80,7 @@ def test_follow_up_questions_and_not_applicable():
 def test_policy_steps_save_and_continue_and_review(local):
     c, storage = local
     html = c.get("/policy").text
-    assert "Step 1 of 13" in html and "About your organisation" in html and 'id="demo-open"' in html
+    assert "Step 1 of 12" in html and "About your organisation" not in html and 'id="demo-open"' in html
     r = c.post(
         "/policy/security",
         data={"encryption": "Yes", "access_control": "No", "monitoring": "Maybe", "next": "breach"},
@@ -93,7 +93,7 @@ def test_policy_steps_save_and_continue_and_review(local):
     assert "No: Access control" in page and "Needs attention" in page and 'href="/controls#S2"' in page
     review = c.get("/policy?step=review").text
     assert "Check your answers" in review and 'href="/policy?step=security"' in review and "Not answered" in review
-    assert "DPDP questionnaire, step 7" in c.get("/controls").text  # every duty says where it is answered
+    assert "DPDP questionnaire, step 6" in c.get("/controls").text  # every duty says where it is answered
 
 
 def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch):
@@ -106,7 +106,7 @@ def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch)
     r = c.post("/demo/scenario", data={"scenario": "negative", "back": "/policy"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/policy?scenario=negative")
     prof = storage.policy_get()
-    assert prof["security"]["encryption"] == "No" and prof["organisation"]["sector"] == "Online learning platform"
+    assert prof["security"]["encryption"] == "No" and prof["profile"]["sectors"] == ["education"]
     assert "Negative scenario loaded" in c.get(r.headers["location"]).text
 
 

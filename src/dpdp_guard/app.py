@@ -33,6 +33,7 @@ from . import (
     file_source,
     guard,
     jobs,
+    org_profile,
     points,
     record,
     rulepack,
@@ -977,7 +978,7 @@ def _home(request: Request, form=None, errors=None, status=200):
         connected=connections.shown(u.get("org_id", "default")) if auth.can(u, "source.manage") else [],
         idem=uuid.uuid4().hex,
         dash=dash,
-        profile_done=assurance.assess({}, _facts())["coverage"]["profile_complete"],
+        profile_done=org_profile.progress(org_profile.of(storage.policy_get(u.get("org_id", "default"))))["done"],
         **_demo_here(request, u, ""),
     )
     resp.status_code = status
@@ -1754,12 +1755,8 @@ def _targets(row):
 
 
 def _facts() -> dict:
-    """The answers that decide which duty applies. The question about benefits of the State stands in the organisation
-    profile and in the questionnaire: a "Yes" in one of them counts, so that no duty is lost."""
-    facts = storage.answers()
-    org = storage.policy_get().get("organisation") or {}
-    said = {facts.get("state_benefits"), {"Yes": "yes", "No": "no"}.get(org.get("state_benefits"))} & {"yes", "no"}
-    return {**facts, **({"state_benefits": "yes" if "yes" in said else "no"} if said else {})}
+    """The answers that decide which duty applies (org_profile.py)."""
+    return org_profile.facts(storage.policy_get())
 
 
 def _assess(report):
@@ -1890,7 +1887,7 @@ def org_checks(row, report):
         from . import claims, policy, register
 
         org = row.get("org_id", "default")
-        profile, own = storage.policy_get(org), storage.custom_types(org)
+        profile, own = policy.upgraded(storage.policy_get(org)), storage.custom_types(org)
         report["answers"] = claims.answers(profile)
         report["register_checks"] = register.compare(
             report, storage.register_rows(org), policy.processor_names(profile), own
@@ -3579,39 +3576,6 @@ def db_settings_remove(request: Request, host: str = Form("")):
 
 
 # ---------------- Onboarding profile (Step 16) ----------------
-@app.get("/setup", response_class=HTMLResponse)
-def setup(request: Request):
-    return page(
-        request,
-        "setup.html",
-        questions=assurance.questions(_facts()),
-        profile=storage.get_profile(),
-        saved=request.query_params.get("saved"),
-    )
-
-
-@app.post("/setup")
-async def setup_save(request: Request):
-    user = _need(request, "profile.edit")
-    form = await request.form()
-    qs = {q["id"]: q for q in assurance.questions()}
-    changes = []
-    for qid, q in qs.items():  # validate everything before writing anything
-        if qid not in form:
-            continue
-        v = (form.get(qid) or "").strip()
-        allowed = ["yes", "no"] if q["type"] == "yesno" else q.get("options", [])
-        if v and v not in allowed:
-            raise HTTPException(400, f"Invalid answer for {qid}")
-        changes.append((qid, v, (form.get(qid + "__note") or "").strip()[:300]))
-    current = storage.get_profile()
-    for qid, v, note in changes:
-        old = current.get(qid, {})
-        if v != (old.get("value") or "") or note != (old.get("note") or ""):
-            storage.set_answer(qid, v, note, user["name"])
-    return RedirectResponse("/setup?saved=1", status_code=303)
-
-
 # ---------------- Guided evidence (Steps 15, 18) ----------------
 MAX_DOC = 10 * 1024 * 1024
 DOC_TYPES = {
@@ -3786,6 +3750,7 @@ def audit_view(request: Request):
     rows = storage.audit_log(500)
     names = {s["id"]: s["name"] for s in storage.list_sources()}
     steps = {**{st["key"]: st["title"] for st in policy.STEPS}, "vendor_terms": "Vendors and transfers"}
+    steps["profile"] = "Organisation profile"
     for r in rows:
         r["when"] = datetime.fromtimestamp(r["at"]).strftime("%d %b %Y %H:%M:%S")
         t = str(r.get("target") or "")
@@ -4455,6 +4420,8 @@ def _policy_page(
     own = [policy.written(x, said.get(x["section"], [])) for x in own]
     marks = {s: (prof.get("_meta") or {}).get(s, {}).get("v", "") for s in policy.SECTIONS} | (seen or {})
     prof = {**prof, **(typed or {})}
+    if want == "organisation":  # it is the profile now
+        return RedirectResponse("/profile", status_code=303)
     if want not in keys and want != "review":
         want = next((st["key"] for st in steps if st["state"] == "not_started"), "review")
     i = keys.index(want) if want in keys else len(keys)
@@ -4495,6 +4462,7 @@ def _policy_page(
         changed=status_code == 409,
         status_code=status_code,
         demo=_demo_loaded(request),
+        said_there=policy.said_in_profile(prof),
         **_demo_here(request, u, "policy"),
     )
 
@@ -4630,6 +4598,8 @@ async def policy_save(request: Request, section: str):
         raise HTTPException(404)
     if section == "vendor_terms":
         raise HTTPException(404)  # saved with the vendors step
+    if policy.IN_PROFILE.get(section, ()) is None:
+        raise HTTPException(404)  # asked on the page Organisation profile, and only there
     form = await request.form()
     org, who = u.get("org_id", "default"), u.get("name", "user")
     parts = [section]
@@ -4637,7 +4607,7 @@ async def policy_save(request: Request, section: str):
     if section == "processors" and any(k in form for k in ("seen_vendor_terms", *terms)):
         parts.append("vendor_terms")
     form = policy.taken(form)  # the button "Choose Signed" beside a text that says just that
-    now = policy.upgraded(storage.policy_get(org))
+    now = policy.upgraded(raw := storage.policy_get(org))
     marks = {p: str(form[f"seen_{p}"]) for p in parts if f"seen_{p}" in form}
     bad = {k: v for p in parts for k, v in policy.faults(p, form, now.get(p), now).items()}
     added = storage.custom_types(org)
@@ -4645,8 +4615,9 @@ async def policy_save(request: Request, section: str):
     if bad or (wrong := policy.problems(section, form, now.get(section), now)):
         wrong = [w for p in parts for w in policy.problems(p, form, now.get(p), now)]
         return _policy_page(request, typed(), wrong, section, bad, marks)
+    values = {p: policy.kept_facts(p, policy.normalise(p, form, custom=added), form, raw) for p in parts}
     try:
-        storage.policy_save_all({p: policy.normalise(p, form, custom=added) for p in parts}, who, org, marks)
+        storage.policy_save_all(values, who, org, marks)
     except storage.Changed:
         return _policy_page(request, typed(), [CHANGED], section, None, marks, 409)
     nxt = form.get("next") or section
@@ -4688,6 +4659,10 @@ app.include_router(_connections_router)
 from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
 
 app.include_router(_journey_router)
+
+from .routes_profile import router as _profile_router  # noqa: E402  (step 1: the organisation profile)
+
+app.include_router(_profile_router)
 
 from .routes_lead import router as _lead_router  # noqa: E402  (the guided view: Scan, Fix, Prove)
 

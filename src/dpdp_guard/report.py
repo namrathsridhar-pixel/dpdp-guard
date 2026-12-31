@@ -18,6 +18,7 @@ from . import (
     criteria,
     dashboard,
     datatypes,
+    dates,
     engine,
     file_source,
     modes,
@@ -202,6 +203,7 @@ from .criteria import criterion_of as crit_of  # noqa: E402
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
 env.filters["moment"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b, %H:%M").lstrip("0")
 env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
+env.filters["date"], env.filters["time"] = dates.day, dates.moment
 env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
 
 DISCLAIMER = (

@@ -24,6 +24,7 @@ ALL_YES = {
     "exemptions": "no",
     "research_only": "no",
     "state_or_notified": "no",
+    "state_benefits": "no",
 }
 
 
@@ -128,10 +129,17 @@ def client(tmp_path, monkeypatch):
 
 def test_profile_and_evidence_flow(client, demo):
     c, storage, app_mod = client
-    assert c.post("/setup", data={**ALL_YES, "sdf__note": ""}, follow_redirects=False).status_code == 303
-    assert storage.answers()["sector"] == "ecommerce"
-    assert c.post("/setup", data={"sector": "casino"}).status_code == 400
-    assert storage.answers()["in_scope"] == "yes"  # a rejected or partial form never clears other answers
+    profile = {
+        "name": "Made-up Shop",
+        "sectors": ["shop"],
+        "users": "under_50_lakh",
+        "people": ["customers", "children"],
+    }
+    profile |= dict.fromkeys(("abroad", "sdf", "body", "benefits", "is_manager", "manager", "exempt"), "no")
+    assert c.post("/profile", data=profile, follow_redirects=False).status_code == 303
+    assert storage.policy_get()["profile"]["sectors"] == ["shop"]
+    assert c.post("/profile", data={"sdf": "perhaps"}).status_code == 400
+    assert storage.policy_get()["profile"]["sdf"] == "no"  # a form that is refused changes nothing
     storage.create_scan("s1", DEMO, "", "demo")
     storage.update_scan("s1", status="done", report=demo)
     pdf = b"%PDF-1.4\n% synthetic test document\n"
@@ -170,7 +178,7 @@ def test_profile_and_evidence_flow(client, demo):
     j = c.get("/scan/s1/report.json").json()
     assert j["assessment"]["duties"]["G2"]["status"] == "Proved (document)"
     log = c.get("/audit").text
-    assert "profile.set" in log and "evidence.accepted" in log
+    assert "Organisation profile" in log and "evidence.accepted" in log
 
 
 def test_permissions_enforced(client, monkeypatch, demo):
@@ -179,7 +187,7 @@ def test_permissions_enforced(client, monkeypatch, demo):
     monkeypatch.setattr(auth, "local_user", lambda name="local": dev)
     storage.create_scan("s2", DEMO, "", "demo")
     storage.update_scan("s2", status="done", report=demo)
-    assert c.post("/setup", data={"sdf": "yes"}).status_code == 403
+    assert c.post("/profile", data={"sdf": "yes"}).status_code == 403
     assert c.post("/scan/s2/exclude", data={"rule_id": "CODE-SEC-001", "reason": "test data only"}).status_code == 403
     assert c.get("/audit").status_code == 403
     assert c.get("/admin/users").status_code == 404  # hidden in local mode by default (DPDP_SHOW_USERS)

@@ -266,6 +266,7 @@ def test_an_older_database_keeps_its_types_and_goes_on_searching_for_them(cm):
     c.post("/register/types", data={"name": "Loan reference", "words": "loan_ref"})
     db = storage.db()
     db.execute("ALTER TABLE custom_types DROP COLUMN search")
+    db.execute("PRAGMA user_version=0")  # as every database was before the numbered steps
     db.commit()
     before = dict(db.execute("SELECT * FROM custom_types").fetchone())
     db.close()
