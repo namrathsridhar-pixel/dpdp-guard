@@ -166,15 +166,15 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 
 ## 9. How accuracy is measured
 
-A benchmark runs before every detection change. It has 731 different made-up cases (website, code, database), not real clients.
+A benchmark runs before every detection change. It has 803 different made-up cases (website, code, database), not real clients.
 
 | Standard scan | |
 |---|---|
 | Wrongly reported as a problem | 0 false alarms |
-| Found | 155 of 164 planted problems found |
+| Found | 163 of 172 planted problems found |
 | Missed | 9 missed. Each was shown as "Needs review", none as passed |
 
-Measured on 29 December 2026 with rule pack 1.17.0. In-depth gives the same numbers. Quick reads no values, so it finds 94 of 164.
+Measured on 31 December 2026 with rule pack 1.17.0. In-depth gives the same numbers. Quick reads no values, so it finds 102 of 172.
 Real systems are more varied than made-up cases, so expect more misses there. A separate blind set is measured once and never
 tuned against. New data types stay inventory-only until the benchmark proves them. See
 [scanner accuracy](../dev/scanner-accuracy.md) and [scanner limitations](scanner-limitations.md).

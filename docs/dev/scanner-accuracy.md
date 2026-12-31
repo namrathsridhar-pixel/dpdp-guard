@@ -1,18 +1,18 @@
 # Scanner accuracy
 
-## Current results (29 December 2026, rule pack 1.17.0)
+## Current results (31 December 2026, rule pack 1.17.0)
 
-731 different made-up cases, not real clients. In the Standard scan: 0 false alarms, 155 of 164 planted problems found, 9 missed.
-Measured on 29 December 2026 with rule pack 1.17.0. No problem was called "Passed": each missed one was shown as "Needs review".
+803 different made-up cases, not real clients. In the Standard scan: 0 false alarms, 163 of 172 planted problems found, 9 missed.
+Measured on 31 December 2026 with rule pack 1.17.0. No problem was called "Passed": each missed one was shown as "Needs review".
 
 | Standard scan | Cases | Problems planted | Found | Missed | False alarms | False passes |
 |---|---|---|---|---|---|---|
 | Website | 289 | 58 | 50 | 8 | 0 | 0 |
-| Repository | 214 | 45 | 44 | 1 | 0 | 0 |
+| Repository | 286 | 53 | 52 | 1 | 0 | 0 |
 | Database | 228 | 61 | 61 | 0 | 0 | 0 |
-| **All** | **731** | **164** | **155** | **9** | **0** | **0** |
+| **All** | **803** | **172** | **163** | **9** | **0** | **0** |
 
-In-depth gives the same numbers. Quick reads no values: it finds 94 of 164 and misses 70, also with 0 false alarms. Earlier versions
+In-depth gives the same numbers. Quick reads no values: it finds 102 of 172 and misses 70, also with 0 false alarms. Earlier versions
 of this page added up the three modes and so counted each case three times.
 
 `python -m bench.accuracy --split all --modes quick,standard,deep` (run with `PYTHONPATH=src`, so the checkout and not

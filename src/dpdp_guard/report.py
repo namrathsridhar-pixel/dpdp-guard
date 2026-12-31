@@ -134,15 +134,39 @@ def cite(ref) -> list[dict]:
     return out
 
 
+_HIDDEN = re.compile(r"\[redacted\]|X{4,}")  # how scanners/repo._location and website.safe_path hide a part of a name
+
+
+def no_link(meta: dict, e: dict) -> str:
+    """Why a place has no link, in plain words, or "". A link that opens "404" looks as if the finding were wrong."""
+    if e.get("history") and not e.get("commit_full"):
+        return "Only in an old version of this file. Scan again for a link to that version."
+    if _HIDDEN.search(e.get("file") or ""):
+        return "A part of the file name is hidden, because it looks like personal data or a secret."
+    if e.get("url") and not e.get("file"):
+        if _HIDDEN.search(e["url"]) or e["url"] in ((meta or {}).get("cut_links") or ()):
+            return "A part of this address is left out for privacy, so a link would open another page."
+    return ""
+
+
+def _cut_links(website: dict | None) -> list[str]:
+    """Addresses that were opened only with something after "?": we do not keep that part, so a link would go wrong."""
+    pages = ((website or {}).get("observations") or {}).get("pages") or []
+    whole = {p["url"] for p in pages if not p.get("cut")}
+    return sorted({p["url"] for p in pages if p.get("cut")} - whole)[:300]
+
+
 def src_link(meta: dict, e: dict):
-    """Clickable location of a finding: GitHub file#line for code, the page URL for websites."""
+    """Clickable location of a finding: GitHub file#line for code, the page URL for websites. None when it cannot work."""
+    if no_link(meta, e):
+        return None
     repo = (meta or {}).get("repo_url") or ""
     if e.get("file", "").startswith("("):
         return None
     service = repositories.service(meta.get("repo_provider") or "") or repositories.by_address(repo)[0]
     if e.get("file") and service and repo.startswith("https://"):
         base = repo.rstrip("/").removesuffix(".git")
-        sha = meta.get("repo_commit") or "HEAD"
+        sha = (e.get("commit_full") if e.get("history") else meta.get("repo_commit")) or "HEAD"
         if not re.fullmatch(r"[a-f0-9]{40}|HEAD", sha) or ".." in e["file"].split("/"):
             return None
         return service.line(base, sha, e["file"], e.get("line"))
@@ -202,7 +226,9 @@ from .criteria import criterion_of as crit_of  # noqa: E402
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
 env.filters["moment"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b, %H:%M").lstrip("0")
 env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
-env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
+env.globals.update(
+    crit_of=crit_of, cite=cite, src_link=src_link, no_link=no_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY
+)
 
 DISCLAIMER = (
     "DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
@@ -515,6 +541,7 @@ def _run_scan(
             **({"repo_provider": repo_access["provider"]} if repo_access else {}),
             "repo_url": repo_url,
             "site_url": site_url,
+            **({"cut_links": cut} if (cut := _cut_links(website_section)) else {}),
             "db_label": db_label,
             "tool_version": __version__,
             "scanned_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),

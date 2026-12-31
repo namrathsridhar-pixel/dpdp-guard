@@ -180,6 +180,40 @@ def in_example(path: str, lines: list[str], at: int) -> bool:
     return False
 
 
+# A number written for a reader: the hint of a form field, "e.g. 98...", the example of an API, a file of made-up data. It
+# is listed as an example, never counted and never hidden: some developers type their own number there (31 Dec 2026).
+_FIELD_HINT = re.compile(
+    r"""(?i)(?:placeholder|hint|hint_?text|helper_?text|help_?text|examples?)["']?\s*(?:=>|[:=])\s*[{\[(]*\s*["'`][^"'`]{0,80}$"""
+)
+_KIND_WORD = r"(?:mobile|phone|contact|aadhaa?r|pan|card|number|no\.?|value|input|format)"
+_BEFORE_VALUE = r"""[\s:=,.("'`\-\u2013]*(?:\+?91[\s-]?)?$"""
+_SAID_EXAMPLE = re.compile(
+    rf"(?i)(?:\be\.?\s?g\b|\bfor (?:example|instance)\b|\bexamples?\b|\bsuch as\b|\blooks? like\b|\b{_KIND_WORD} like\b|\u0909\u0926\u093e\u0939\u0930\u0923)"
+    rf"(?:[\s:=,.]+{_KIND_WORD}){{0,2}}{_BEFORE_VALUE}"
+)
+_CALL_LINK = re.compile(r"(?i)\b(?:tel|callto):\s*([+\d][\d\s()-]{6,20})")
+_MADE_UP_FILE = re.compile(
+    r"(?i:(?:^|[-_.])(?:mocks?|dummy|fake[-_]?data)(?:[-_.]|$))|(?i:\.stor(?:y|ies)\.)|^(?:mock|dummy)(?=[A-Z])|(?:Mock|Dummy)(?=[A-Z.])"
+)
+
+
+def shown_as_example(path: str, line: str, value: str) -> str:
+    """Why a number is there for a reader and not about a person, or "". Only the words right before the number, the
+    kind of link it stands in and the name of the file count: "example" elsewhere in the line says nothing."""
+    at = line.find(value)
+    before = line[max(0, at - 160) : at] if at >= 0 else ""
+    if _FIELD_HINT.search(before):
+        return "It is the hint or the example of a form field or an API. If it is a real person's number, replace it."
+    if _SAID_EXAMPLE.search(before):
+        return "The text calls it an example. If it is a real person's number, replace it."
+    digits = re.sub(r"\D", "", value)[-10:]
+    if any(re.sub(r"\D", "", m.group(1)).endswith(digits) for m in _CALL_LINK.finditer(line) if digits):
+        return "Visitors can call it from the page, so it is probably the organisation's own number."
+    if _MADE_UP_FILE.search(str(path).replace("\\", "/").rpartition("/")[2]):
+        return "The name of the file says that its data is made up. If it is a real person's number, replace it."
+    return ""
+
+
 def skip_dir(path: str, name: str) -> bool:
     """Folders not read: dependencies, build output and caches. vendor only when a package manager made it."""
     if name in SKIP_DIRS:
@@ -2540,6 +2574,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                 )
             if doubt == "skip":
                 continue
+            if example := shown_as_example(out["path"], prepped, val):
+                doubt = example
             add(
                 "CODE-SEC-001",
                 {
@@ -2548,6 +2584,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
                     "categories": [cat],
                     "value": mask_value(val),
                     **({"reason": doubt} if doubt else {}),
+                    **({"example": True} if example else {}),
                 },
                 confidence="Possible" if doubt else None,
             )
@@ -2930,7 +2967,9 @@ def _read_history(root: Path, view: Path, max_commits: int, deadline: float, out
         key = (f, hashlib.sha256(line.encode()).hexdigest() if line else f"{cand['commit']}:{cand['line']}")
         if key not in keep or (keep[key]["kind"] and cand["kind"] is None):
             keep[key] = cand  # one per line; Gitleaks' finding first
-    out["found"] = [{**v, "commit": (v["commit"] or "")[:8]} for v in keep.values()][:100]
+    out["found"] = [{**v, "commit": (v["commit"] or "")[:8], "commit_full": v["commit"] or ""} for v in keep.values()][
+        :100
+    ]
     out["commits_read"] = read
     older = total - read
     parts = []
@@ -3011,7 +3050,7 @@ def _inspect(
                 **evidence,
                 "reason": "Found in documentation or examples. Such values are often made up: confirm, and remove real ones.",
             }
-        if not counted and (sample or is_sample(evidence.get("file"))):
+        if not counted and (sample or evidence.get("example") or is_sample(evidence.get("file"))):
             # never Confirmed: listed as Needs review under Test and sample data
             if len(sample_signals[rule]) < MAX_PER_RULE:
                 sample_signals[rule].append(
@@ -3230,6 +3269,7 @@ def _inspect(
                 "file": f,
                 "line": h["line"],
                 "commit": h["commit"],
+                "commit_full": h.get("commit_full") or "",  # the link opens the version that holds it
                 "date": h["date"],
                 "history": True,
                 "snippet": f"{what.capitalize()} is only in old versions of {f} (commit {h['commit']}, {h['date']}); the "

@@ -48,6 +48,11 @@ so the dates below are the dates the work landed, not release dates.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
 
 ### Changed on 31 December 2026
+- **A number that is only an example is no longer "Failed".** The hint of a form field, "for example 98...", the example of an API, a file of
+  made-up data and a number that visitors can call are listed as "Looks like an example": seen, not counted. We cannot know whether a
+  number belongs to a real person, so the page asks to look at each. 72 new cases in the accuracy test (now 803).
+- **No link that ends in "404".** A find in an old version opens that version. Where a part of the file name or address is hidden, there is no
+  link, and the page says why. A private repository opens only for people who are signed in there.
 - **A quick check stays apart from your organisation.** It never becomes an organisation scan by itself, and it is not judged with your
   profile or documents. Its evidence pack holds nothing of the organisation. This replaces the rule of 20 December.
 - **A complaint or request counts from the day you received it** (section 13(2)), not from the day it was typed in.
