@@ -23,19 +23,9 @@ SHOWS = {
 }
 
 
-def _guided() -> bool:
-    from . import lead
-
-    return lead.guided()
-
-
 @router.get("/home", response_class=HTMLResponse)
 def home(request: Request):
     u = deps.user_of(request)
-    if _guided():
-        from .routes_lead import home as guided_home
-
-        return guided_home(request, u)
     o = deps.organisation(request)
     if auth.can(u, "register.view"):
         return deps.page(request, "home.html", o=o)
@@ -356,10 +346,6 @@ def _decide(request: Request, i: dict, decision: str, reason: str) -> None:
 @router.get("/prove", response_class=HTMLResponse)
 def prove(request: Request):
     u = deps.need(request, "register.view")
-    if _guided():
-        from .routes_lead import prove_page
-
-        return prove_page(request)
     org = deps.org_of(u)
     sections = policy.upgraded(storage.policy_get(org))
     seen = deps.organisation(request)["systems"]

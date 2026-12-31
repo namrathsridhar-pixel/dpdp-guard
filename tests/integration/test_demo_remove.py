@@ -545,18 +545,15 @@ def people(env):
     return {**who, "both": both, "admin": admin}
 
 
-def test_the_button_is_there_only_while_there_is_demo_data(env, store, monkeypatch):
-    monkeypatch.setenv("DPDP_VIEW", "choice")  # the guided view is off by default
+def test_the_button_is_there_only_while_there_is_demo_data(env, store):
     c = as_user(env, people(env)["both"])
     for page in ("/register", "/policy", "/systems/new"):
         assert "Remove demo data" not in c.get(page).text, page
     c.post("/register/demo")
     for page in ("/register", "/policy", "/systems/new"):
         assert "Remove demo data" in c.get(page).text, page
-    c.cookies.set("dpdp_view", "guided")
-    for page in ("/home", "/scan-new", "/prove", "/ask", "/fix"):
+    for page in ("/home", "/prove"):
         assert "Remove demo data" not in c.get(page).text, page
-    c.cookies.set("dpdp_view", "classic")
     r = c.post("/demo/remove", data={"what": "all", "back": "/register"}, follow_redirects=True)
     assert "Demo data removed" in r.text and "12 register entries" in r.text
     assert "Remove demo data" not in r.text

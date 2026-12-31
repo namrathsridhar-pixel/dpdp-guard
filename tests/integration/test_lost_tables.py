@@ -173,8 +173,8 @@ def test_what_changed_never_calls_a_lost_table_better(lost):
 def test_whats_new_does_not_say_no_longer_seen(lost):
     n = journey.news(lost.report("s1"), lost.report("s2"))
     assert not n["gone"] and n["unread"] and "dealers.aadhaar_number" in str(n["unread"])
-    page = words(lost.officer.get("/whats-new").text)
-    assert "Not read again: Aadhaar" in page and "No longer seen" not in page
+    page = words(lost.officer.get("/issues").text)
+    assert "Not checked again" in page and "Not there any more" not in page
     lost.bad("dealers")
     lost.do("UPDATE dealers SET aadhaar_number = 'none'")
     lost.scan()
@@ -182,11 +182,11 @@ def test_whats_new_does_not_say_no_longer_seen(lost):
     assert not any("dealers.aadhaar_number" in str(x) for x in n["unread"])
 
 
-def test_the_guided_view_does_not_say_that_nothing_is_open(lost, monkeypatch):
-    monkeypatch.setenv("DPDP_VIEW", "choice")  # the view is off by default
-    lost.officer.cookies.set("dpdp_view", "guided")
-    page = words(lost.officer.get("/home").text)
-    assert "1 table of the last scan of Shop was not there: dealers" in page
+def test_the_pages_of_the_organisation_do_not_say_that_nothing_is_open(lost):
+    for url in ("/home", "/issues"):
+        page = words(lost.officer.get(url).text)
+        assert not re.search(r"nothing is open|no open issues|0 open issues", page, re.I), url
+    assert "dealers" in words(lost.officer.get("/issues").text)
 
 
 @pytest.mark.parametrize("change", ["column", "table", "rows"])

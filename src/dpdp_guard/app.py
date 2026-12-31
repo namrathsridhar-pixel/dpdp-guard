@@ -41,7 +41,6 @@ from . import (
     storage,
     vault,
 )
-from . import lead as _lead
 from . import steps as _steps_of
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
 from .report import (
@@ -177,8 +176,6 @@ env.globals["schedules_on"] = os.environ.get("DPDP_SCHEDULES", "0") == "1"
 # one Owner and no other people: sharing with viewers has no one to share with, so its label and button are hidden
 env.globals["one_owner"] = SINGLE_USER
 env.globals["organisation"] = lambda request: deps.organisation(request)  # the five steps, for the menu
-env.globals["guided"] = _lead.guided  # which view this person chose
-env.globals["guided_offered"] = _lead.offered
 env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
 env.globals.update(
@@ -243,7 +240,6 @@ async def authenticate(request: Request, call_next):
             "add it to DPDP_ALLOWED_HOSTS.",
             status_code=403,
         )
-    _lead.choose(request.cookies.get(_lead.COOKIE))
     response = await _authenticate(request, call_next)
     guard.protect(response)
     return response
@@ -4180,7 +4176,7 @@ def _demo_here(request: Request, user, part: str) -> dict:
     org = user.get("org_id", "default")
     owner, result = _DEMO_REMOVED.get(request.query_params.get("removed", ""), ("", None))
     out: dict = {"DR": None, "removed": result if owner == org else None}
-    if not auth.can(user, "register.edit") or (not part and (_lead.guided() or not _demo_on())):
+    if not auth.can(user, "register.edit") or (not part and not _demo_on()):
         return out
     every = demo_data.plan(org) if auth.can(user, "source.manage") else None
     here = demo_data.plan(org, part) if part else None
@@ -4353,9 +4349,6 @@ from .routes_connections import router as _connections_router  # noqa: E402  (ac
 
 app.include_router(_connections_router)
 
-from .routes_journey import router as _journey_router  # noqa: E402  (the journey of each kind of data, what is new)
-
-app.include_router(_journey_router)
 
 from .routes_profile import router as _profile_router  # noqa: E402  (step 1: the organisation profile)
 
@@ -4368,7 +4361,3 @@ app.include_router(_quick_router)
 from .routes_systems import router as _systems_router  # noqa: E402  (step 3: the systems and their results)
 
 app.include_router(_systems_router)
-
-from .routes_lead import router as _lead_router  # noqa: E402  (the guided view: Scan, Fix, Prove)
-
-app.include_router(_lead_router)

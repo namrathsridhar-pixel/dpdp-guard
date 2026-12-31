@@ -320,17 +320,6 @@ def test_the_pdf_of_a_scan_holds_no_answer_of_the_questionnaire(cm, people, tmp_
     assert "to fix" in said and "Explained by you" not in said and SAYS not in said
 
 
-def test_the_guided_view_does_not_ask_an_explained_question_again(cm):
-    c, storage = cm
-    from dpdp_guard import lead
-
-    asked = {q["id"] for q in lead.questions(policy.upgraded(storage.policy_get()))[0]}
-    section, name = next((s, q["id"]) for s in ("notice", "rights") for q in policy.questions(s) if q["id"] in asked)
-    c.post(f"/policy/{section}", data={name: "other", f"{name}_other": SAYS})
-    left = lead.questions(policy.upgraded(storage.policy_get()))[0]
-    assert name not in {q["id"] for q in left}
-
-
 # ---------------------------------------------------------------- what must never be kept, and who may write
 def new_fields():
     """(address, form, the field) for every place of part B that takes a text."""

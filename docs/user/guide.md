@@ -43,39 +43,23 @@ docker run -p 8000:8000 dpdp-guard
 
 Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
 
-## A second, simpler view (off by default)
-
-Set `DPDP_VIEW=choice` before you start the app and each person can choose; `DPDP_VIEW=guided` shows this view first. Without the
-setting only the classic view exists.
-
-**Try the new view** in the menu leads you from one thing to do to the next. **Back to the classic view** returns to the full menu. The
-choice is yours alone and changes no result: both views read the same scans.
-
-| Page | What it is for |
-|---|---|
-| **Scan** | The next problem of your own sources, and the start of a new scan |
-| **Fix** | One problem at a time: as per the DPDP Act and Rules, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
-| **Prove** | What you can show today: the 10 areas, and one open question at a time |
-
-The Journey of your data shows what each kind of data does: collected, stored, sent out, deleted. What's new compares the last two scans
-of each source. Problems of a check that is not marked **Owned by our organisation** stay on its own page.
-
 To let other people test, see [Let other people test it](hosting.md).
 
 ## The menu
 
 | Menu | What it is for |
 |---|---|
-| **Scans** | Start a scan; the latest scan of each source |
-| **History** | What every scan found at that time, and the life of every gap: first seen, fixed, came back |
-| **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
-| **Database hosts** | The only database servers scans may connect to, and below them the only code servers where an account can be connected. Shown only when several people sign in |
-| **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
-| **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
-| **DPDP questionnaire** | 13 steps with questions about the duties a scan cannot see. No place for your own policies |
-| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock. For the Compliance manager; an Admin can look |
-| **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
-| **Audit log** | Every scan, save, export and access change, newest first |
+| **Home** | Where your organisation stands, the five steps, and the next thing to do |
+| **1 Set up** | The profile of your organisation: each fact is asked once and decides which duties apply |
+| **2 Record** | The data register (what you hold, why, how long, who receives it), and your policies and vendors |
+| **3 Scan** | Your systems: websites, code repositories, databases and folders. Each has one page with its issues, the data found and the checks |
+| **4 Fix** | One list of all open issues. Each issue has one page, an owner and a date |
+| **5 Prove** | Every duty with its proof, and the evidence pack |
+| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock |
+| **People**, **Audit log** | Who may do what, and every scan, save, export and access change |
+| **Quick check** | A one-time check of a website, a public code repository or files. It never counts for your organisation and is deleted after 30 days |
+
+Addresses of older versions, also saved links, lead to the new pages.
 
 ## Run a scan
 
