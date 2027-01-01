@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import ipaddress
-import select
+import selectors
 import socket
 import socketserver
 import threading
@@ -320,9 +320,16 @@ class _Talk(socketserver.BaseRequestHandler):
 def _carry(me: socket.socket, there: socket.socket, plain: bool):
     """Bytes in both directions until one side ends. A plain answer gets "Connection: close", so that the browser does not
     use the line for a second address that nobody has checked."""
+    with selectors.DefaultSelector() as look:  # not select(): it fails when a program has more than 1,023 files open
+        look.register(me, selectors.EVENT_READ)
+        look.register(there, selectors.EVENT_READ)
+        _pass_on(look, me, there, plain)
+
+
+def _pass_on(look, me: socket.socket, there: socket.socket, plain: bool):
     waiting, got = plain, b""
     while True:
-        ready, _, _ = select.select([me, there], [], [], IDLE)
+        ready = [key.fileobj for key, _ in look.select(IDLE)]
         if not ready:
             return
         for s in ready:

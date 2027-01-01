@@ -1,5 +1,6 @@
 """The one way out of the scan browser (scanners/gate.py), without a browser: made-up servers on this computer."""
 
+import os
 import socket
 import threading
 from urllib.parse import urlparse
@@ -116,6 +117,26 @@ def test_a_plain_page_passes_and_the_line_is_not_used_twice(server):
         out = ask(g, b"GET http://shop.test/a?b=1 HTTP/1.1\r\nHost: shop.test\r\nProxy-Connection: keep-alive\r\n\r\n")
     assert server.got[0].startswith(b"GET /a?b=1 HTTP/1.1\r\n") and b"Proxy-" not in server.got[0]
     assert out.endswith(b"\r\n\r\nok") and b"Connection: close" in out and b"keep-alive" not in out and b"X-A: 1" in out
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="Windows counts open files in another way")
+def test_it_works_in_a_program_with_more_than_a_thousand_open_files(server):
+    """GitHub's long run has that many, and so can a busy server. select() fails then."""
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard < 2000:
+        pytest.skip("this computer allows too few open files")
+    resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, 2000), hard))
+    many = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
+    try:
+        with gate.Gate({"shop.test": ("127.0.0.1", server.port)}) as g:
+            assert ask(g, b"GET http://shop.test/ HTTP/1.1\r\nHost: shop.test\r\n\r\n").endswith(b"ok")
+            assert ask(g, b"CONNECT shop.test:443 HTTP/1.1\r\n\r\n", more=b"hello").endswith(b"ok")
+    finally:
+        for fd in many:
+            os.close(fd)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
 
 
 def test_an_early_hint_is_not_the_answer(server):
