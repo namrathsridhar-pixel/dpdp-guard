@@ -22,6 +22,7 @@ NOT_REGISTERED = {"CREDENTIAL"}  # sign-in secrets are a security matter, not a 
 BASES = [
     *("Consent (s.6)", "Legitimate use (s.7)", "Legal obligation (s.7)", "Employment (s.7(i))"),
     "Exempt purpose (s.17(1))",  # a legal claim, a court, an offence, a foreign contract, a merger, a loan default
+    "Research or statistics (s.17(2)(b))",  # only with the standards of the Second Schedule (Rule 16)
 ]
 
 ASK = "The Act does not name this basis. Ask a lawyer which one fits."
@@ -520,6 +521,7 @@ _BASIS_WORDS = {  # what a record may call each basis of the Act; anything else 
     BASES[2]: ("legal obligation", "legal obligation to disclose to the state", "s.7(d)", "section 7(d)"),
     BASES[3]: ("employment", "employment purposes", "s.7(i)", "section 7(i)"),
     BASES[4]: ("exempt purpose", "exemption", "legal claim", "s.17", "s.17(1)", "section 17", "section 17(1)"),
+    BASES[5]: ("research", "statistics", "archiving", "s.17(2)", "s.17(2)(b)", "section 17(2)", "section 17(2)(b)"),
 }
 
 

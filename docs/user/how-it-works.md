@@ -124,6 +124,8 @@ else's site or code uses DPDP Act and Rules only.
 **Data register** (your record of processing): REG-001 data found but not declared; REG-002 declared without a purpose,
 legal basis or retention; REG-003 a service receives data but is not declared.
 
+**Not covered:** the duties of a Consent Manager (Rule 4, First Schedule). The profile says so when you are one.
+
 **DPDP questionnaire**, 13 steps with questions about the duties a scan cannot see:
 
 | Step | Checks |

@@ -440,19 +440,21 @@ STEPS = [
                 "kind": "yn",
                 "short": "Second Schedule: lawful manner",
                 "text": "Is the data processed in a lawful manner?",
-                "help": "These questions are about the benefits and services of the State. Standard (a). Accuracy, time limit and security are standards too: the steps Security safeguards and Retention and erasure ask for them.",
+                "help": "These questions are about the benefits and services of the State, and about research (s.17(2)(b)). Standard (a). Accuracy, time limit and security are standards too: the steps Security safeguards and Retention and erasure ask for them.",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
             {
                 "id": "benefit_only_use",
                 "kind": "yn",
-                "short": "Second Schedule: used only for the benefit",
-                "text": "Is it used only for this subsidy, benefit, service, certificate, licence or permit?",
+                "short": "Second Schedule: used only for this purpose",
+                "text": "Is it used only for this subsidy, benefit, service, certificate, licence or permit, or only for this research?",
                 "help": "Standard (b).",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
             {
@@ -463,6 +465,7 @@ STEPS = [
                 "help": "Standard (c).",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
             {
@@ -493,6 +496,7 @@ STEPS = [
                 "help": "Standard (h).",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
         ],
@@ -913,8 +917,8 @@ STEPS = [
                 "id": "transfers_checked",
                 "kind": "yn",
                 "short": "Transfers checked against restrictions",
-                "text": "For vendors outside India, have you checked that no transfer goes to a country the Central "
-                "Government has restricted?",
+                "text": "Have you checked that no data goes to a country the Central Government has restricted: to a vendor, "
+                "to a server of your own, or to a company of your group?",
                 "ob": ["X1"],
                 "section": "vendor_terms",
             },
@@ -1429,6 +1433,8 @@ def applies(q: dict, answers: dict, profile: dict | None = None) -> bool:
     if not q.get("show"):
         return True
     key, value = q["show"]
+    if q.get("research") and ((profile or {}).get("consent") or {}).get("research") == "Yes":
+        return True  # the Second Schedule counts for research too (Rule 16)
     org = (profile or {}).get("organisation") or {}
     return (answers.get(key) if key in answers else org.get(key)) == value
 
@@ -1848,8 +1854,8 @@ def checks(profile: dict, today=None) -> list[dict]:
         own = [_own_words("How the parent is checked", text)] if (text := explained(how, kids)) else []
         if kids.get("untouched"):
             judge("POL-004", open_=["How the parent is checked: not answered yet"])
-        elif exemption(profile) and kids.get("method") not in PARENT_CHECK:
-            judge("POL-004", open_=[exemption(profile)["text"]], own=own)
+        elif parent_exempt(profile) and kids.get("method") not in PARENT_CHECK:
+            judge("POL-004", open_=[parent_exempt(profile)["text"]], own=own)
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
         elif kids.get("method") == TOLD:
@@ -1966,7 +1972,22 @@ def exemption(profile: dict) -> dict:
         given = _sectors().get(key, {}).get("exemption") or {}
         if given and kids.get(given["question"]) == "Yes":
             return given
-    return {}
+    if not kids.get("by_purpose"):
+        return {}
+    used = "; ".join(x[:1].lower() + x[1:] for x in kids["by_purpose"])
+    return {
+        "text": f"An activity relies on an exemption by purpose (Rule 12(2), Fourth Schedule, Part B): {used}. It covers this "
+        "activity only, as far as the purpose needs it. A lawyer should confirm the limits",
+        "tracking": f"children are tracked, and an activity relies on an exemption by purpose ({used}): it covers this "
+        "activity only, and advertising to a child is never one of these purposes",
+        "by_purpose": True,
+    }
+
+
+def parent_exempt(profile: dict) -> dict:
+    """The exemption when it covers every activity with children. Another activity still needs the consent of the parent."""
+    given = exemption(profile)
+    return {} if given.get("by_purpose") and (profile.get("children") or {}).get("not_exempt") else given
 
 
 def advice(profile: dict, today=None) -> dict[str, list[str]]:
@@ -1993,12 +2014,22 @@ def advice(profile: dict, today=None) -> dict[str, list[str]]:
     return out
 
 
+def no_vendor(profile: dict) -> bool:
+    return not profile.get("processors") and (profile.get("vendor_terms") or {}).get("uses_vendors") == "No"
+
+
+def goes_abroad(profile: dict) -> bool:
+    """The profile says that data is stored or opened abroad, or that nobody knows. Section 16 is about the country, not about
+    vendors: an own server or a company of the same group counts too."""
+    return ((profile.get("profile") or {}).get("abroad") or "no") != "no"
+
+
 def _not_applicable(rid: str, profile: dict) -> str:
     """Why a check does not apply, only ever from an explicit "No"."""
-    kids, terms = profile.get("children") or {}, profile.get("vendor_terms") or {}
+    kids = profile.get("children") or {}
     if rid == "POL-013" and kids.get("processes_children") == "No" and kids.get("disability") == "No":
         return "You declared no children's data and no guardians"
-    if rid == "POL-014" and not profile.get("processors") and terms.get("uses_vendors") == "No":
+    if rid == "POL-014" and no_vendor(profile) and not goes_abroad(profile):
         return "You declared that no vendor processes personal data for you"
     if rid == "POL-015" and (profile.get("sdf") or {}).get("status") == "No":
         return "You declared that you are not a Significant Data Fiduciary"
@@ -2028,7 +2059,9 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if q["id"] == "no_tracking" and data.get("no_tracking") == "No" and exemption(profile):
             look.append(exemption(profile)["tracking"])
             continue
-        if q.get("abroad") and procs and all(in_india(p.get("country")) for p in procs):
+        if q["id"] in ("contract_safeguards", "uses_vendors") and no_vendor(profile):
+            continue  # there is no contract to look at
+        if q.get("abroad") and procs and all(in_india(p.get("country")) for p in procs) and not goes_abroad(profile):
             continue  # nothing goes abroad
         if q["id"] == "transfers_checked":
             where = [in_india(p.get("country")) for p in procs]
@@ -2036,7 +2069,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
                 open_.append(
                     "country not given for " + ", ".join(p["name"] for p in procs if in_india(p.get("country")) is None)
                 )
-            if False not in where:
+            if False not in where and not goes_abroad(profile):
                 continue
         if not applies(q, data, profile):
             key, value = q["show"]

@@ -78,6 +78,8 @@ questions:
 
 # Each trigger: the duties it governs, the condition under which they apply, and the clause quoted
 # when they do not. A condition reads answers by question id. Missing answers -> "Applicability unknown".
+# defaults: facts that nobody is asked here. research: an activity of the data register names section 17(2)(b) as its reason
+defaults: {research: no}
 triggers:
   - id: scope
     duties: ALL
@@ -106,9 +108,11 @@ triggers:
     ref: s.9(1), Rule 11
   - id: state_benefits
     duties: [L3]
-    applies_if: {state_benefits: yes}
-    reason: The standards of the Second Schedule bind a State body that gives a subsidy, benefit, service, certificate, licence or permit.
-    ref: s.7(b), Rule 5
+    applies_if_any:
+      - {state_benefits: yes}
+      - {research: yes}
+    reason: The standards of the Second Schedule bind a State body that gives a subsidy, benefit, service, certificate, licence or permit, and everybody who relies on the exemption for research, archiving or statistics.
+    ref: s.7(b), Rule 5, Rule 16
   - id: inactive_erasure
     duties: [R2, R3]
     applies_if_any:

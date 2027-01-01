@@ -234,16 +234,17 @@ TOPICS: list[dict] = [
     },
     {
         "key": "benefits",
-        "title": "Benefits of the State",
+        "title": "Benefits of the State, and research",
         "steps": ("consent",),
-        "fact": ("state_benefits",),
-        "groups": {"standards": ("Which document shows each standard?", "s.7(b), Rule 5, Second Schedule",
+        "fact": ("state_benefits", "research"),
+        "groups": {"standards": ("Which document shows each standard?", "s.7(b), Rule 5, s.17(2)(b), Rule 16, Second Schedule",
                                  "Accuracy, the time limit and security are standards too. Your answers under Security and Deleting count for them.")},
         "fields": [
-            _f(f"standard_{k}", "doc", ask, old=(f"consent.benefit_{k}",), group="standards", picks=_NOT_YET, miss=f"a document: {low}", no=f"Not shown yet: {low}")
+            _f(f"standard_{k}", "doc", ask, old=(f"consent.benefit_{k}",), group="standards", picks=_NOT_YET, miss=f"a document: {low}", no=f"Not shown yet: {low}",
+               when="" if k in ("lawful", "only_use", "only_needed", "accountable") else "benefits")
             for k, ask, low in (
                 ("lawful", "The data is used in a lawful way", "lawful use"),
-                ("only_use", "Only for this benefit", "only for this benefit"),
+                ("only_use", "Only for this benefit, or for this research", "only for this purpose"),
                 ("only_needed", "Only the data that is needed", "only the data that is needed"),
                 ("told", "People are told, with a contact and a link", "people are told"),
                 ("policy", "The other standards of the Government", "the other standards of the Government"),
@@ -458,6 +459,21 @@ def _said(sections: Mapping, q: str) -> Any:
     return data.get(name) if isinstance(data, dict) else None
 
 
+def _exempt(sections: dict, acts: list[dict]) -> None:
+    """What the activities say about an exemption: research, and the purposes of Part B for children. Each counts for its own
+    activity, and none is proof that its limits are kept."""
+    from . import activity_form, register
+
+    if any(a["basis"] == register.BASES[5] for a in acts):
+        _put(sections, "consent.research", "Yes")
+    words = activity_form.words()["children"]
+    used = sorted({a["exempt"] for a in acts if str(a.get("exempt") or "").startswith("B")})
+    if used:
+        rest = any("children" in a["people"] and not a.get("exempt") for a in acts)
+        _put(sections, "children.by_purpose", [words[k]["text"] for k in used])
+        _put(sections, "children.not_exempt", rest)
+
+
 def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
     """What the notices, the activities and the vendors answer, when they answer it completely. It counts before an older
     answer: the question is asked there now, so an older "No" must be able to end there. As long as an activity or a vendor
@@ -465,6 +481,7 @@ def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
     from . import activities, notices, vendors
 
     out: dict[str, Any] = {}
+    _exempt(sections, activities.every(org_id))
     valid = notices.valid(org_id)
     for q, parts in _READ_IN_NOTICE.items():
         states = [notices.says(n, p) for n in valid for p in parts]
@@ -575,6 +592,7 @@ def _holds(f: dict, sections: Mapping, org_id: str) -> bool:
         "young": lambda: facts.get("children") != "no",
         "guardian": lambda: facts.get("disability_guardian") != "no",
         "decides": lambda: _passes_on(org_id),
+        "benefits": lambda: facts.get("state_benefits") != "no",
     }
     return test[f.get("when", "")]()
 
@@ -636,7 +654,7 @@ def state(topic: str, sections: Mapping, raw: Mapping, facts: Mapping, systems: 
             first = ids.get(f["part_of"]) or {}
             if first.get("pick") or (not _has(first) and not was):
                 continue
-        if f["id"] == "parent_check" and not _has(x) and policy.exemption(policy.upgraded(dict(sections))):
+        if f["id"] == "parent_check" and not _has(x) and policy.parent_exempt(policy.upgraded(dict(sections))):
             continue
         if x.get("pick") == NOT:
             if first_due(f, sections, today):

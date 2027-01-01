@@ -36,6 +36,9 @@ so the dates below are the dates the work landed, not release dates.
 - **Who answers questions about personal data** (`WEB-DPO-001`, s.8(9)). A grievance officer for complaints alone is "Needs review" now.
   "Questions about your personal data? Write to privacy@..." is enough, with or without an officer. Questions about an order, a job or
   another company are not. Websites, notices in files and the notice page read with the same rule.
+- **Exemptions and transfers that were lost.** Research is a legal reason now and asks for the standards of the Second Schedule (s.17(2)(b),
+  Rule 16). An exemption by purpose for children (Rule 12(2)) turns "Failed" into a question. Data that goes abroad without a vendor is
+  asked about too (s.16).
 - **Each system is compared with its own activities.** A type of data that is recorded for another system is now a question: "Phone number
   is in your records, but not for Website". Before, this passed. An activity that names no system is asked about once, not once for each
   type of data. An issue that was open before stays the same issue.

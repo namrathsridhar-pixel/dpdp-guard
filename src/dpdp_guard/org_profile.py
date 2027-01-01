@@ -258,6 +258,8 @@ def facts(sections: Mapping[str, Any]) -> dict[str, str]:
         return out
     # Who sets up an organisation here is under the Act. An exemption counts for one activity, not for the organisation.
     out |= {"in_scope": YES, "research_only": NO}
+    consent = sections.get("consent")
+    out["research"] = YES if isinstance(consent, dict) and consent.get("research") == "Yes" else NO
     out |= {"children": group(p, "children"), "disability_guardian": group(p, "guardian")}
     out |= {"sdf": p.get("sdf", ""), "consent_manager": p.get("manager", ""), "state_benefits": p.get("benefits", "")}
     out["transfers_abroad"] = YES if any(_outside(v) for v in sections.get("processors") or []) else p.get("abroad", "")

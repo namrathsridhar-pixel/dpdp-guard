@@ -11,7 +11,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B5 a) Duties a1 to a5, with the exact quote and the page | Done |
 | B5 b) Corrections d5 to d9 | Done |
 | B5 c) WEB-DPO-001 | Done |
-| B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Not started |
+| B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Done |
 | B6 Five new checks | Missing |
 | B7 Linked repositories as one product | Missing |
 | B8 Sectors: proposed questions for the lawyer (last, the official PDFs come later) | Missing |
@@ -91,6 +91,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B5 c): questions without a subject ("If you have any questions, write to ...") | They count for a grievance officer and for an address such as privacy@ or dpo@. For any other address it is "Needs review" |
 | B5 c): a notice says that no officer is appointed yet, and sends questions to somebody | "Needs review", as before. A refusal counts more than a promise |
 | B5 c): a notice in a file | A file does not say whose it is. An address of a second company needs "us" or "our" beside it. When only one address of another company stands in the file, the app cannot see it. A scan still says "Needs review" for each file, because nobody can see there that it is published |
+| B5 d): exemptions by purpose (Rule 12(2)) | B2 already asked for them in an activity. Now they reach the checks. "Children are tracked" is "Needs review" and no longer "Failed". A missing check of the parent is still "Failed" when another activity with children has no exemption |
+| B5 d): research (s.17(2)(b)) | A new legal reason in the data register. It lifts no duty. It opens the questions of the Second Schedule, without the two that are only about benefits of the State |
+| B5 d): transfers without a vendor | When the profile says that data goes abroad, or "I do not know", the check about contracts and transfers stays open without a vendor. Its question names own servers and companies of the group |
+| B5 d): Consent Managers as customers | The profile says "The duties of a Consent Manager are not covered here". `how-it-works.md` says it too |
 | B4: services (REG-003) | Still compared by name only. Nobody asked for more |
 | B4: a period, when only other systems have the type | Every period stays in the comparison, so old rows are still found. Nothing can pass: "recorded for other systems only" |
 | B4: an activity without a system, and the periods | Its period counts beside those of the system, as a further use. So rows between the two are a question |

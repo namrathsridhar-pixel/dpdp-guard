@@ -159,6 +159,15 @@ def asks_for_a_law(a: dict) -> bool:
     return a["basis"] == register.BASES[0] and longest > LONG and not a.get("longer")
 
 
+def is_research(a: dict) -> bool:
+    return a["basis"] == register.BASES[5]
+
+
+def decides_in_research(a: dict) -> bool:
+    """Research is exempt only while it makes no decision about a person (section 17(2)(b)). This entry says that it does."""
+    return is_research(a) and a.get("decides") in ("decide", "both")
+
+
 def item(category: str, **given: Any) -> dict:
     return {
         "category": category,
