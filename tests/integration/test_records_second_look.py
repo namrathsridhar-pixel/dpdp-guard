@@ -311,11 +311,11 @@ def test_6_a_notice_that_was_read_earlier_is_looked_at_with_the_same_rule(shop):
     assert next(p for p in notices.shown(n) if p["id"] == "WEB-DPO-001")["state"] == "found"
 
 
-def test_6_the_check_of_the_scanner_is_as_before():
+def test_6_the_check_of_the_scanner_reads_with_the_same_rule():
     from dpdp_guard.scanners.documents import notice_result
 
     r = notice_result([("n", TEXT)])["website"]["rules"]["WEB-DPO-001"]["instances"][0]
-    assert r["reason"] == "in_a_file"  # a scan still takes the grievance officer as the contact
+    assert r["reason"] == "complaints_only"
 
 
 # ---------------------------------------------------------------- 8. an address without https://

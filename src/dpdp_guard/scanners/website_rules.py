@@ -912,13 +912,7 @@ class _Eval:
         )
         self.rights()
         self.board()
-        self.notice_text_rule(
-            "WEB-DPO-001",
-            c["dpo_role"],
-            c["contact_generic"],
-            expected="Published privacy responsibility with usable contact details",
-            label="Privacy contact",
-        )
+        self.contact()
         self.notice_text_rule(
             "WEB-GRV-001",
             c["grievance"],
@@ -950,6 +944,46 @@ class _Eval:
             generic=c["retention_generic"],
         )
         self.cookie_lifetime()
+
+    def contact(self):
+        """Section 8(9): the Data Protection Officer, or a person who answers questions about personal data. Somebody for
+        complaints alone is a question: whether that is enough is for a lawyer."""
+        rid, c = "WEB-DPO-001", self.c
+        exp, label = "Published contact of somebody who answers questions about personal data", "Privacy contact"
+        docs = self.notices()
+        named = [s for n in docs for s, _ in said.statements(n["text"], c["dpo_role"]) if not said.for_others(s)]
+        officer = any(
+            self.with_route([s for s in self.find_all(c["dpo_role"], n["text"]) if s in named], n["text"], n["url"])[1]
+            for n in docs
+        )
+        refused = any(not given for n in docs for _, given in said.statements(n["text"], c["dpo_role"]))
+        for n in docs if not officer and not refused else ():
+            links = said.links_of(n["url"], self.pages())
+            if hit := said.answers_questions(n["text"], self.owner, links, c["complaint_role"]):
+                return self.add(
+                    rid,
+                    "Passed",
+                    "questions_and_route",
+                    exp,
+                    "The notice says where questions about personal data go",
+                    page=n["url"],
+                    component=f"notice:{n['kind']}",
+                    evidence=[excerpt(hit[0]), f"route: {excerpt(hit[1], 60)}"],
+                )
+        for n in docs if not named else ():
+            if only := self.find_all(c["complaint_role"], n["text"]):
+                return self.add(
+                    rid,
+                    "Needs Review",
+                    "complaints_only",
+                    exp,
+                    COMPLAINTS_ONLY,
+                    page=n["url"],
+                    component=f"notice:{n['kind']}",
+                    evidence=[excerpt(only[0])],
+                    confidence="Medium",
+                )
+        self.notice_text_rule(rid, c["dpo_role"], c["contact_generic"], expected=exp, label=label)
 
     def cookie_lifetime(self):
         """Good practice only: the Act and Rules do not ask a notice to say how long cookies last."""
@@ -2397,6 +2431,10 @@ _PRIVACY_NEAR = re.compile(
 )
 _PRIVACY_INBOX = re.compile(r"privacy|dpo|grievance|data.?protection|legal|compliance|nodal|rights", re.I)
 _SUPPORT_PAGE = re.compile(r"contact|support|help|faq|customer|care", re.I)
+COMPLAINTS_ONLY = (
+    "The notice names somebody for complaints. Section 8(9) asks for the Data Protection Officer, if you have one, or a "
+    "person who answers questions about personal data"
+)
 _ERROR_HOSTS = re.compile(r"sentry\.io|sentry-cdn|datadoghq|browser-intake|lr-ingest|logrocket|bugsnag|rollbar", re.I)
 
 

@@ -24,11 +24,6 @@ TYPES = {
 }
 SIZE = {"name": 120, "version": 40, "link": 300}
 WHERE = 300  # characters of the sentence, or the page, where a person found a part
-_ANSWERS = re.compile(
-    r"(?i)question|quer(?:y|ies)|enquir|data protection officer|\bdpo\b|privacy (?:officer|team|desk|contact)|प्रश्न|सवाल"
-)
-_REACH = re.compile(r"(?i)[\w.+-]+@[\w-]+\.|https?://|\bcall\b|\bwrite to\b|\+?\d[\d\s-]{8,}")
-NOT_ABOUT_QUESTIONS = "This sentence is about complaints. Section 8(9) asks for the contact of somebody who answers questions about personal data."
 EARLIER = {"nobody": "Nobody", "sent": "Yes, and the notice was sent to them", "open": "Yes, and it was not sent yet"}
 POINTS = {  # the points of section 5 and Rule 3, in the order of the law, and the words for each
     "WEB-NOT-002": "Which data, and what for",
@@ -104,23 +99,16 @@ def points(name: str, text: str) -> dict[str, dict]:
             "why": "" if there else str(i["observed"]),
             "reason": "" if there else str(i["reason"]),
         }
-    if (contact := out.get("WEB-DPO-001")) and contact["state"] == "found" and not _ANSWERS.search(contact["said"]):
-        out["WEB-DPO-001"] = _who_answers(text, contact["said"])
     return out
 
 
-def _who_answers(text: str, said: str) -> dict:
-    """The check of the scanner takes a grievance officer as the contact. Section 8(9) and Rule 9 ask for somebody who answers
-    questions about the data, so this page looks for a sentence that says so, with a way to reach them."""
+def _complaints(said: str) -> bool:
+    """Whether a sentence that an earlier version took as the contact names somebody for complaints only."""
+    from . import rulepack
     from .scanners import notice_language
 
-    every = [*notice_language.sentences(text), ""]
-    for x, after in zip(every, every[1:], strict=False):
-        if x.rstrip().endswith("?"):  # "Do you have questions about your data? Write to ..."
-            x = f"{x} {after}"
-        if _ANSWERS.search(x) and _REACH.search(x):
-            return {"state": "found", "said": hidden(x), "why": "", "reason": ""}
-    return {"state": "review", "said": said, "why": NOT_ABOUT_QUESTIONS, "reason": "complaints_only"}
+    c = rulepack.load()["website_v1"]
+    return notice_language.only_for_complaints(said, c["dpo_role"], c["complaint_role"])
 
 
 def since() -> str:
@@ -301,7 +289,7 @@ def shown(n: dict) -> list[dict]:
     out = []
     for rid, words in POINTS.items():
         read, mine = seen.get(rid), n["answers"].get(rid)
-        if rid == "WEB-DPO-001" and read and read["state"] == "found" and not _ANSWERS.search(read["said"]):
+        if rid == "WEB-DPO-001" and read and read["state"] == "found" and _complaints(read["said"]):
             read = {**read, "state": "review", "reason": "complaints_only"}  # read by an earlier version
         state = mine["said"] if mine else read["state"] if read else ""
         part = {"id": rid, "words": words, "state": state, "read": read, "mine": mine, "why": "", "write": ""}
@@ -311,8 +299,6 @@ def shown(n: dict) -> list[dict]:
             part["write"] = copy.get("wording") or by.get("fix") or copy.get("fix") or ""
             if mine:
                 part["why"] = "You said that it is in the text." if rid in AGAINST else "You said that it is missing."
-            elif reason == "complaints_only":
-                part["why"] = NOT_ABOUT_QUESTIONS
             elif state == "review" and not by:
                 part["why"] = (
                     f"We found words about it and cannot say whether they are enough. {(copy.get('ask') or ['', ''])[1]}"

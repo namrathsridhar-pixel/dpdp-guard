@@ -33,6 +33,9 @@ so the dates below are the dates the work landed, not release dates.
 - **Questions that are closer to the law.** "The parent tells us their identity and age" is a question now: the cases in Rule 10 want
   details that a trusted body issued. The answer to "see my data" names what you do with the data and which data each company got
   (s.11(1)). Three years without contact start at the latest of three dates (Third Schedule).
+- **Who answers questions about personal data** (`WEB-DPO-001`, s.8(9)). A grievance officer for complaints alone is "Needs review" now.
+  "Questions about your personal data? Write to privacy@..." is enough, with or without an officer. Questions about an order, a job or
+  another company are not. Websites, notices in files and the notice page read with the same rule.
 - **Each system is compared with its own activities.** A type of data that is recorded for another system is now a question: "Phone number
   is in your records, but not for Website". Before, this passed. An activity that names no system is asked about once, not once for each
   type of data. An issue that was open before stays the same issue.

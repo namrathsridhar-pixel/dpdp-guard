@@ -200,11 +200,16 @@ rules:
     gap: No clear contact for privacy questions
     say: The scan did not find who answers questions about personal data, with a way to reach them.
     why: A person with a question or a problem needs a named place to write to.
-    fix: Publish the name or role of the contact, with an email address or phone number.
+    fix: "Name who answers questions about personal data, with an email address or phone number: the Data Protection Officer, if you have one, or another person."
     ask: [fine, "Does the notice name who answers privacy questions, with an address or a phone number?"]
-    wording: "Questions about your personal data: [name or role], [your privacy email]."
+    wording: "For questions about your personal data, write to [name or role], [your privacy email]."
     steps: [Open the privacy notice, "Search for “contact”, “officer” and “@”", Check that the address is for privacy questions]
     shows: [contact, top]
+    by:
+      complaints_only:
+        gap: The notice names somebody for complaints, not for questions
+        say: "The notice names somebody for complaints. Section 8(9) asks for the Data Protection Officer, if you have one, or a person who answers questions about personal data."
+        fix: "Add one sentence: “For questions about your personal data, write to ...”. It may be the same person."
   WEB-GRV-001:
     pick: "The notice says how to make a complaint"
     duty: P3

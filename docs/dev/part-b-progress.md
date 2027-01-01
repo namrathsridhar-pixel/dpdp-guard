@@ -10,7 +10,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4 Compare by activity and system | Done. The owner looks at it |
 | B5 a) Duties a1 to a5, with the exact quote and the page | Done |
 | B5 b) Corrections d5 to d9 | Done |
-| B5 c) WEB-DPO-001 | Not started |
+| B5 c) WEB-DPO-001 | Done |
 | B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Not started |
 | B6 Five new checks | Missing |
 | B7 Linked repositories as one product | Missing |
@@ -87,6 +87,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B5 b), d7: "the parent tells us their identity and age" | An older answer with the old words counts as this one. It is "Needs review" and asks who issued the details. It is never "Failed" |
 | B5 b), d6 | The profile of B1 and B2 already had "2 crore or more" and the line about sellers on a marketplace. The rule pack says it now too |
 | B5 b), d5, d8, d9 | Words and quotes only. No answer changes its result |
+| B5 c): what "Passed" needs | The data protection or privacy officer with a contact. Or a sentence that sends questions about personal data to a contact of the company. Each word of what the questions are about must be on a list, so "this notice of meeting" does not count |
+| B5 c): questions without a subject ("If you have any questions, write to ...") | They count for a grievance officer and for an address such as privacy@ or dpo@. For any other address it is "Needs review" |
+| B5 c): a notice says that no officer is appointed yet, and sends questions to somebody | "Needs review", as before. A refusal counts more than a promise |
+| B5 c): a notice in a file | A file does not say whose it is. An address of a second company needs "us" or "our" beside it. When only one address of another company stands in the file, the app cannot see it. A scan still says "Needs review" for each file, because nobody can see there that it is published |
 | B4: services (REG-003) | Still compared by name only. Nobody asked for more |
 | B4: a period, when only other systems have the type | Every period stays in the comparison, so old rows are still found. Nothing can pass: "recorded for other systems only" |
 | B4: an activity without a system, and the periods | Its period counts beside those of the system, as a further use. So rows between the two are a question |
@@ -142,10 +146,6 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 - `policy.py` still holds the code that read and checked the old form (`normalise`, `problems`, `step_state`, `OWN_HINT`). Only tests use it, to
   store older answers. It goes with the new demo.
 - README, `demo-script.md` and `how-it-works.md` still say "DPDP questionnaire". The guide is up to date.
-
-## Open question for the owner
-- The check `WEB-DPO-001` of the website scan takes a grievance officer with an address as the privacy contact. Section 8(9) asks for
-  somebody who answers questions about the data. The notice page is stricter now. Part B did not change the check.
 
 ## Failing tests
 None.
