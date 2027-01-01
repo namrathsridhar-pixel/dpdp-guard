@@ -28,7 +28,7 @@ def _seen(html):
 
 
 def _number(html):
-    return int(re.search(r'class="pf-n"><b>(\d+)</b> of 59', html).group(1))
+    return int(re.search(r'class="pf-n"><b>(\d+)</b> of 62', html).group(1))
 
 
 def test_the_profile_is_saved_with_who_and_shown_again(people):
@@ -41,7 +41,7 @@ def test_the_profile_is_saved_with_who_and_shown_again(people):
     html = c.get("/profile").text
     assert "Last saved by Priya, " in html
     assert (
-        _number(html) == 59 - 6 - 3 - 1 - 1 - 2 - 1 - 2
+        _number(html) == 62 - 6 - 3 - 1 - 1 - 2 - 1 - 2
     )  # SDF, children, guardian, benefits, Third Schedule, Consent Manager, transfers
     assert storage.org_name() == "Made-up Academy"
 
