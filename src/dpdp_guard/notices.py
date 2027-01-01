@@ -34,7 +34,7 @@ POINTS = {  # the points of section 5 and Rule 3, in the order of the law, and t
     "WEB-NOT-002": "Which data, and what for",
     "WEB-NOT-003": "How to take consent back",
     "WEB-NOT-004": "How to see, correct and delete data",
-    "WEB-NOT-005": "How to complain to the Data Protection Board",
+    "WEB-NOT-005": "How to complain to the Data Protection Board, with a link",
     "WEB-DPO-001": "Who answers questions",
     "WEB-GRV-001": "How to complain to you, and when you answer",
     "WEB-DPR-004": "How to name another person",

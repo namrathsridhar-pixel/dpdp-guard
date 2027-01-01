@@ -79,7 +79,7 @@ def test_every_question_with_fixed_choices_has_exactly_one_kind():
     for _, q in FIXED:
         assert sum(q["id"] in x for x in lists) == 1, f"{q['id']}: put it in one of the lists in policy.py"
     assert not set().union(*lists) - {q["id"] for _, q in FIXED}, "a list names a question that does not exist"
-    assert (len(JUDGED), len(SWITCHES), len(FIXED)) == (65, 41, 108)
+    assert (len(JUDGED), len(SWITCHES), len(FIXED)) == (69, 41, 112)
     assert set(policy.ROW_KINDS) == {*ROWS["processors"], "optional"} and policy.ROW_KINDS["optional"] == policy.SWITCH
 
 

@@ -23,7 +23,7 @@ obligations:
   summary: Say how to withdraw consent, with a direct link
   check: website
   effective: '2027-05-13'
-  quote: ... a description of other means, if any, using which such Data Principal may ... (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
+  quote: the particular communication link for accessing the website or app, or both, of such Data Fiduciary, and a description of other means, if any, using which such Data Principal may ... (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(c)(i)
 - id: N4
   theme: Notice
@@ -39,7 +39,7 @@ obligations:
   summary: Say how to complain to the Data Protection Board, with a direct link
   check: website
   effective: '2027-05-13'
-  quote: a description of other means, if any, using which such Data Principal may ... (iii) make a complaint to the Board
+  quote: the particular communication link for accessing the website or app, or both, of such Data Fiduciary, and a description of other means, if any, using which such Data Principal may ... (iii) make a complaint to the Board
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(c)(iii)
 - id: N6
   theme: Notice
@@ -403,6 +403,11 @@ obligations:
   effective: '2027-05-13'
   quote: A Data Fiduciary, who is of such class and is processing personal data for such corresponding purposes as are specified in Third Schedule, shall erase such personal data, unless its retention is necessary for compliance with any law for the time being in force ...
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(1)
+  further:
+  - ref: Third Schedule
+    text: The three years start at the last contact, at the last use of a right, or at the start of the Rules. The latest of them counts.
+    quote: >-
+      Three years from the date on which the Data Principal last approached the Data Fiduciary for the performance of the specified purpose or exercise of her rights, or the commencement of the Digital Personal Data Protection Rules, 2025, whichever is latest
 - id: R3
   evidence_weight: 6
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
@@ -495,10 +500,10 @@ obligations:
 - id: P1
   theme: Data principal rights
   ref: s.11
-  summary: Give a summary of the data a person gave with consent, and its use, and name everyone it was shared with
+  summary: Give a summary of the data a person gave with consent and what you do with it, and name everyone who got it, with the data each of them got
   check: code
   effective: '2027-05-13'
-  quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities ...; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared ...
+  quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities undertaken by that Data Fiduciary with respect to such personal data; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared by such Data Fiduciary, along with a description of the personal data so shared
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.11(1)
   further:  # further sentences of the law that belong to this duty: what they mean for you, and the exact words
   - ref: s.11(2)

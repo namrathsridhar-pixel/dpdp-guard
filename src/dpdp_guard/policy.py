@@ -135,9 +135,13 @@ STATED = "Stated, not proven"  # first in the evidence of a check that rests onl
 MAX_REPLY_DAYS = 90  # Rule 14(3)
 PARENT_CHECK = {  # Rule 10(1): how to check that the person who consents for a child is an identifiable adult
     "held": "We already hold reliable details of the parent's identity and age",
-    "given": "The parent gives us details of their identity and age",
+    "issued": "The parent shows details of identity and age that a Government body, or a body trusted by law, issued",
     "token": "A virtual token from an authorised entity, for example through DigiLocker",
 }
+TOLD = (
+    "given"  # Rule 10(1)(b) with Cases 2 and 4: details that nobody issued are a question until a lawyer has answered
+)
+PARENT_WAYS = {**PARENT_CHECK, TOLD: "The parent tells us their identity and age"}
 
 VENDOR_ROLES = {"handles": "Only handles data for us", "own": "Decides about the data itself"}
 VENDOR_TERMS = {  # what a vendor contract can say: (question, words for the check when it does not)
@@ -332,7 +336,7 @@ STEPS = [
                 "id": "board",
                 "kind": "yn",
                 "short": "How to complain to the Board",
-                "text": "Does it explain how to complain to the Data Protection Board?",
+                "text": "Does it explain how to complain to the Data Protection Board, with a link to do it?",
                 "ob": ["N5"],
             },
             {
@@ -517,7 +521,7 @@ STEPS = [
                 "id": "access",
                 "kind": "yn",
                 "short": "Summary of data on request",
-                "text": "Can you give a person a summary of their personal data and who you shared it with?",
+                "text": "Can you give a person a summary of their personal data, what you do with it, who got it, and which data each of them got?",
                 "ob": ["P1"],
             },
             {
@@ -783,8 +787,8 @@ STEPS = [
                 "id": "erase_inactive",
                 "kind": "yn",
                 "short": "Erased after three years without contact",
-                "text": "Do you erase the data of people who have not used your service or contacted you for three years?",
-                "help": "Rule 8(1) and the Third Schedule, for the large classes named there. Access to the account and "
+                "text": "Do you erase the data of people who have not used your service, contacted you or used their rights for three years?",
+                "help": "Rule 8(1) and the Third Schedule, for the large classes named there. The three years do not start before the Rules did. Access to the account and "
                 "to stored money is left out.",
                 "ob": ["R2"],
                 "show": ["third_schedule", "Yes"],
@@ -831,8 +835,8 @@ STEPS = [
             {
                 "id": "method",
                 "kind": "select",
-                "options": list(PARENT_CHECK),
-                "labels": PARENT_CHECK,
+                "options": list(PARENT_WAYS),
+                "labels": PARENT_WAYS,
                 "text": "How do you check that the parent is an identifiable adult?",
                 "help": "Rule 10(1) names these three ways.",
                 "own_in": "method_note",
@@ -1268,7 +1272,7 @@ CHECKS = {
         "issue": "Children's data is processed with no verification method declared",
         "ref": ["s.9(1)", "Rule 10"],
         "remediation": "Declare how a parent's identity and age are verified before a child's data is processed "
-        "(Rule 10(1): reliable details already held, details the parent gives, or a virtual token from an authorised entity).",
+        "(Rule 10(1): reliable details already held, details that a body trusted by law or the Government issued, or a virtual token from an authorised entity).",
         "reason": "Verifiable consent of the parent is required before processing a child's personal data.",
     },
     "POL-005": {
@@ -1613,7 +1617,7 @@ def upgraded(profile: dict) -> dict:
     if sectors_of(profile) != ((profile.get("organisation") or {}).get("sectors") or []):
         profile = {**profile, "organisation": {**profile["organisation"], "sectors": sectors_of(profile)}}
     kids = profile.get("children") or {}
-    if not kids.get("method") or kids["method"] in PARENT_CHECK:
+    if not kids.get("method") or kids["method"] in PARENT_WAYS:
         return profile
     return {**profile, "children": {**kids, "method": "", "method_note": kids.get("method_note") or kids["method"]}}
 
@@ -1848,6 +1852,9 @@ def checks(profile: dict, today=None) -> list[dict]:
             judge("POL-004", open_=[exemption(profile)["text"]], own=own)
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
+        elif kids.get("method") == TOLD:
+            ask = "say who issued these details. The cases in Rule 10 name a body that the law or the Government trusts with them"
+            judge("POL-004", open_=[f"{PARENT_WAYS[TOLD]}: {ask}"])
         else:
             choose = "Choose how the parent is checked: Rule 10(1) names three ways"
             judge("POL-004", wrong=[] if own else ["No verification method declared"], open_=[choose], own=own)

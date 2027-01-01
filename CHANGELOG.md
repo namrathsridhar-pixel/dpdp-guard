@@ -30,6 +30,9 @@ so the dates below are the dates the work landed, not release dates.
   requests of the Government that must stay secret (Rule 23(2)). Each has its exact words and its page. A letter of the Board and a
   request of the Government are new types under Requests and breaches, with the 60 days for an appeal. Vendors are asked whether they
   keep data and logs for one year (Rule 8(3)).
+- **Questions that are closer to the law.** "The parent tells us their identity and age" is a question now: the cases in Rule 10 want
+  details that a trusted body issued. The answer to "see my data" names what you do with the data and which data each company got
+  (s.11(1)). Three years without contact start at the latest of three dates (Third Schedule).
 - **Each system is compared with its own activities.** A type of data that is recorded for another system is now a question: "Phone number
   is in your records, but not for Website". Before, this passed. An activity that names no system is asked about once, not once for each
   type of data. An issue that was open before stays the same issue.

@@ -23,7 +23,7 @@ types:
     note: The law sets no number of days for this request. If the person complains about it, the answer is due within 90 days.
     milestones:
       - {id: verify, label: Check who is asking}
-      - {id: compile, label: "Put together what data you hold, how you use it, and every company that received it, with what was shared. You may leave out what an authority got on its written request about offences or cyber incidents (s.11(2)). Leave out what the Government forbade you to tell (Rule 23(2))"}
+      - {id: compile, label: "Put together what data you hold, what you do with it, and every company that got it, with the data that each of them got. You may leave out what an authority got on its written request about offences or cyber incidents (s.11(2)). Leave out what the Government forbade you to tell (Rule 23(2))"}
       - {id: respond, label: "Send it, with the name of your privacy contact (Rule 9)", closes: true}
   rights_correction:
     label: "Request: correct or delete my data"

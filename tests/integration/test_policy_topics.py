@@ -591,7 +591,7 @@ FACTS = {
         "manager": "works with a consent manager", "manager_name": "name of the consent manager", "exempt": "work that is exempt", "exempt_what": "", "vendors": "has vendors",
     },
     "activity": {
-        "name": "what it does with data", "purpose": "purpose", "people": "people of the activity", "data": "types of the activity", "why-*": "why a delicate type is needed",
+        "name": "what it does with data", "purpose": "purpose", "people": "people of the activity", "data": "types of the activity", "why-*": "why a delicate type is needed", "allowed_by": "who checked that no law forbids the purpose",
         "basis": "legal reason", "keep_n": "period", "keep_unit": "", "keep_start": "", "own_cat": "another period", "own_n": "", "own_unit": "", "own_start": "",
         "vendors": "who gets the data", "nobody": "", "new_vendor": "", "systems": "systems of the activity", "notice": "notice of the activity",
         "agree_at": "where people agree", "withdraw_at": "where they take it back", "longer": "law for a longer period", "nowhere": "", "law_n": "period of that law", "law_unit": "", "law_start": "",
@@ -619,7 +619,7 @@ FACTS = {
     },
     "security": {
         "access_checked": "last check of access", "logs_months": "months of logs", "second_step": "second step at sign-in", "trained_on": "last training",
-        "backup_tested": "last test of a backup", "security_document": "security document", "government": "who answers the Government", "devices": "own phones",
+        "backup_tested": "last test of a backup", "security_document": "security document", "government": "who answers the Government", "secret": "who checks what must stay secret", "board_letters": "who handles letters of the Board", "devices": "own phones",
         "accuracy_checked": "last check that data is right", "orders_who": "who watches orders about data abroad", "sector_rule": "stricter rule of the sector",
         "payment_data": "where payment data is", "tier_cat": "stricter rule for a type", "tier_to": "", "seen_tiers": "",
     },

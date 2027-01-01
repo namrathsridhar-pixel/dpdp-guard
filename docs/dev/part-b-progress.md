@@ -9,7 +9,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B3 Policies with facts | Done |
 | B4 Compare by activity and system | Done. The owner looks at it |
 | B5 a) Duties a1 to a5, with the exact quote and the page | Done |
-| B5 b) Corrections d5 to d9 | Not started |
+| B5 b) Corrections d5 to d9 | Done |
 | B5 c) WEB-DPO-001 | Not started |
 | B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Not started |
 | B6 Five new checks | Missing |
@@ -84,6 +84,9 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B5 a): an open answer to a new question | It changes no result of a check. The duty says that it is open. A "nobody yet" is "Needs review" |
 | B5 a): the version of the rule pack | Still 1.18.0. The other session adds checks to the pack and raises it once for both |
 | B5 a): letters | Two new types under Requests and breaches: a letter of the Board (60 days for an appeal) and a request of the Government. The day that stands in the letter sets the clock |
+| B5 b), d7: "the parent tells us their identity and age" | An older answer with the old words counts as this one. It is "Needs review" and asks who issued the details. It is never "Failed" |
+| B5 b), d6 | The profile of B1 and B2 already had "2 crore or more" and the line about sellers on a marketplace. The rule pack says it now too |
+| B5 b), d5, d8, d9 | Words and quotes only. No answer changes its result |
 | B4: services (REG-003) | Still compared by name only. Nobody asked for more |
 | B4: a period, when only other systems have the type | Every period stays in the comparison, so old rows are still found. Nothing can pass: "recorded for other systems only" |
 | B4: an activity without a system, and the periods | Its period counts beside those of the system, as a further use. So rows between the two are a question |

@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from . import declared, org_profile, ownwords, records, storage
-from .policy import MAX_REPLY_DAYS, OWN_DEVICES, PARENT_CHECK, TIER_Q
+from .policy import MAX_REPLY_DAYS, OWN_DEVICES, PARENT_CHECK, PARENT_WAYS, TIER_Q
 
 NOT = "not"  # "Not yet": a fact too. It is the same as an older "No"
 YEARLY = {"dpia_on": "impact assessment", "audit_on": "audit"}  # Rule 13(1): both once in every twelve months
@@ -69,7 +69,8 @@ TOPICS: list[dict] = [
                gives={"contact": "contacts.published", "means": "rights.means_published"}),
             _f("in_replies", "checks", "And in your replies?", group="page", old=("contacts.in_responses",), miss="whether each reply names the contact",
                options={"yes": "Every reply to a person names this contact"}, gives={"yes": "contacts.in_responses"}),
-            _f("see", "way", "See their data", old=("rights.access",), group="ways", miss="how people see their data", no="People cannot see their data yet"),
+            _f("see", "way", "See their data", old=("rights.access",), group="ways", miss="how people see their data", no="People cannot see their data yet",
+               law="s.11(1)", hint="The answer names the data, what you do with it, who got it, and which data each of them got."),
             _f("correct", "way", "Correct or delete it", old=("rights.correction_erasure",), group="ways", miss="how data is corrected or deleted",
                no="People cannot have their data corrected or deleted yet"),
             _f("nominate", "way", "Name another person", old=("rights.nomination",), group="ways", miss="how people name another person",
@@ -175,7 +176,7 @@ TOPICS: list[dict] = [
             _f("backups_days", "number", "After how many days is deleted data gone from the backups too?", old=("retention.backups_erased",), unit="days", most=9999,
                picks={NOT: "It stays there"}, miss="when deleted data leaves the backups", no="Deleted data stays in the backups", law="s.8(7)"),
             _f("inactive_years", "number", "Their data is deleted after", group="inactive", unit="years", most=99, old=("retention.erase_inactive",), when="large",
-               picks=_NOT_YET, miss="when data of inactive people is deleted", no="Data of inactive people is not deleted yet", hint="At most 3."),
+               picks=_NOT_YET, miss="when data of inactive people is deleted", no="Data of inactive people is not deleted yet", hint="At most 3, from the last contact, the last use of a right, or the start of the Rules, whichever is latest. Access to the account and to stored money is left out."),
             _f("warned_by", "text", "How do you warn them 48 hours before?", group="inactive", old=("retention.notice_48h",), when="large", picks=_NOT_YET,
                miss="how people are warned 48 hours before", no="People are not warned 48 hours before", ex="E-mail and a message in the app"),
         ],
@@ -191,7 +192,7 @@ TOPICS: list[dict] = [
             "tracking": ("Who looked that no child is tracked or sees targeted ads?", "s.9(3)", "A scan sees trackers on a website. An app needs somebody who looks."),
         },
         "fields": [
-            _f("parent_check", "one", "The way", same="children.method", group="parent", options=PARENT_CHECK, when="young", miss="how the parent is checked"),
+            _f("parent_check", "one", "The way", same="children.method", group="parent", options=PARENT_WAYS, when="young", miss="how the parent is checked"),
             _f("parent_how", "text", "How it works in your product", same="children.method_note", group="parent", size=300, good=True, when="young"),
             _f("harm_who", "text", "Who", group="harm", when="young", old=("children.no_detriment",), picks=_NOBODY, miss="who looked at harm to a child",
                no="Nobody has looked at harm to a child yet"),

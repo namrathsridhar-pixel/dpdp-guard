@@ -34,6 +34,7 @@ questions:
     options: [health, education, childcare_or_transport, ecommerce, online_gaming, social_media, banking_fintech, insurance, securities, telecom, government, other]
   - id: users_in_india
     text: How many registered users do you have in India?
+    # the Third Schedule says "not less than": exactly 50 lakh is in the second choice, exactly 2 crore in the third
     ref: Rule 8, Third Schedule
     type: choice
     options: [under_50_lakh, 50_lakh_to_2_crore, over_2_crore]
@@ -114,7 +115,7 @@ triggers:
       - {sector: ecommerce, users_in_india: over_2_crore}
       - {sector: social_media, users_in_india: over_2_crore}
       - {sector: online_gaming, users_in_india: [50_lakh_to_2_crore, over_2_crore]}
-    reason: Erasure after three years of inactivity applies only to the Third Schedule classes (e-commerce and social media with 2 crore or more users, online gaming with 50 lakh or more).
+    reason: Erasure after three years of inactivity applies only to the Third Schedule classes (an e-commerce platform, not a seller on somebody else's marketplace, and social media with 2 crore or more users, online gaming with 50 lakh or more).
     ref: s.8(8), Rule 8, Third Schedule
   - id: consent_manager
     duties: [C6]

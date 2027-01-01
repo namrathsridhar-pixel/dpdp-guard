@@ -129,7 +129,9 @@ def cite(ref) -> list[dict]:
                 }
             )
         elif "Schedule" in part:
-            out.append({"label": f"Rules, {part}", "doc": "DPDP Rules, 2025", "url": "/legal/rules.pdf", "page": None})
+            pg = (pages.get("schedules") or {}).get(part.split()[0]) if part.split()[1:2] == ["Schedule"] else None
+            url = f"/legal/rules.pdf#page={pg}" if pg else "/legal/rules.pdf"
+            out.append({"label": f"Rules, {part}", "doc": "DPDP Rules, 2025", "url": url, "page": pg})
         elif part:
             out.append({"label": part, "doc": "", "url": None, "page": None})
     return out
