@@ -63,7 +63,7 @@ def test_none_of_our_quotes_holds_a_word_that_was_corrected(pack):
 def test_the_duty_stands_in_the_pack_with_the_official_words(pack):
     (o,) = [o for o in pack["obligations"] if o["id"] == DUTY]
     assert (o["ref"], o["effective"], o["check"]) == ("s.7(b), Rule 5, Second Schedule", "2027-05-13", "manual")
-    assert plain(o["quote"]) in words("rules") and len(pack["obligations"]) == 59
+    assert plain(o["quote"]) in words("rules") and len(pack["obligations"]) == 62
     assert "Rule 5(1)" in o["source"] and o["evidence_reason"]
 
 

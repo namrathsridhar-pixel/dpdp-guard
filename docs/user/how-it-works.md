@@ -6,7 +6,7 @@ of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
 |---|---|
-| **59** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
+| **62** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
 | **77** | automated checks: 35 website, 28 code, 14 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (DPDP questionnaire) |
 | **10** | DPDP areas every result rolls up into |
@@ -32,7 +32,7 @@ indicators mapped to the law, not legal advice and not a certification.
 
 | Layer | What it is | Source |
 |---|---|---|
-| Duties (59) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
+| Duties (62) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
 | Automated checks (77) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
 | Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
@@ -148,7 +148,7 @@ Questions with a grey mark (**Good practice**, **Another law**, **Healthcare**) 
 advice, can stay empty, and never change a DPDP result. For health services, the exemption for clinics (Rule 12, Fourth
 Schedule) turns a missing parent's consent into "please look", never into a pass: its limits need a lawyer.
 
-**Requests and breaches** keeps each complaint, request, breach and near miss with its steps and its clock. "Set by law": 90
+**Requests and breaches** keeps each complaint, request, breach, near miss, letter of the Board and request of the Government with its steps and its clock. "Set by law": 90
 days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report on a breach (Rule 7(2)(b)). Everything else is
 "Your target". It is a record: nothing is sent from there.
 

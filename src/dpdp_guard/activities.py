@@ -35,6 +35,7 @@ OPEN = "open"  # the unit of a period that an older entry did not have: it stays
 UNITS = {"day": "days", "week": "weeks", "month": "months", "year": "years"}
 SIZE = {"name": 120, "purpose": 300, "basis_note": 300, "keep_from": 120, "why": 300}
 MORE = (
+    "allowed_by",
     "notice",
     "agree_at",
     "withdraw_at",

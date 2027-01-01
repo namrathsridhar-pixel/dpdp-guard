@@ -8,7 +8,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B2 The forms, Excel | Done, with the changes of 2 January 2027. The owner looks at it again |
 | B3 Policies with facts | Done |
 | B4 Compare by activity and system | Done. The owner looks at it |
-| B5 Missing law | Missing |
+| B5 a) Duties a1 to a5, with the exact quote and the page | Done |
+| B5 b) Corrections d5 to d9 | Not started |
+| B5 c) WEB-DPO-001 | Not started |
+| B5 d) Exemptions of Rule 12(2), research, transfers without a vendor | Not started |
 | B6 Five new checks | Missing |
 | B7 Linked repositories as one product | Missing |
 | B8 Sectors: proposed questions for the lawyer (last, the official PDFs come later) | Missing |
@@ -77,6 +80,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B4: an activity that names no system | One question for the activity, and only when a scan found one of its types in a system that no activity names for it. Older entries get one question together. It can never be "Passed" until it is answered |
 | B4: "None of these" | A new answer to "Which systems is this used in?", for example for paper files. It counts as an answer |
 | B4: a system that was deleted | It counts as not said. An activity whose systems are all gone is asked again |
+| B5 a): three new duties | L4 (a purpose that no law forbids), G6 (directions of the Board), G7 (a secret request of the Government). 62 duties now. R4 names the vendors, P1 has the exception of s.11(2) |
+| B5 a): an open answer to a new question | It changes no result of a check. The duty says that it is open. A "nobody yet" is "Needs review" |
+| B5 a): the version of the rule pack | Still 1.18.0. The other session adds checks to the pack and raises it once for both |
+| B5 a): letters | Two new types under Requests and breaches: a letter of the Board (60 days for an appeal) and a request of the Government. The day that stands in the letter sets the clock |
 | B4: services (REG-003) | Still compared by name only. Nobody asked for more |
 | B4: a period, when only other systems have the type | Every period stays in the comparison, so old rows are still found. Nothing can pass: "recorded for other systems only" |
 | B4: an activity without a system, and the periods | Its period counts beside those of the system, as a further use. So rows between the two are a question |

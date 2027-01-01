@@ -47,6 +47,8 @@ def validate(
             errors.append(f"Duty {oid or '?'}: missing {', '.join(missing)}")
         if oid in seen:
             errors.append(f"Duty {oid}: duplicate ID")
+        if any(not x.get(k) for x in o.get("further") or () for k in ("ref", "text", "quote")):
+            errors.append(f"Duty {oid}: a further sentence needs ref, text and quote")
         seen.add(oid)
         if not o.get("check") or not set(str(o["check"]).split("+")) <= CHECK_PARTS:
             errors.append(f"Duty {oid}: unknown check type {o.get('check')!r}")

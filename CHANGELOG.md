@@ -26,6 +26,10 @@ so the dates below are the dates the work landed, not release dates.
   the thirteen steps. Each asks for a date, a name, a number or a document, and has one state: "Missing: ...", "Self-declared, no proof
   yet" or "Proof seen". An older Yes stays and asks for the date. An older No stays an issue until the fact is there. Nothing is asked
   twice: what a notice, a contract, an activity or a scan says is read there. Logs for less than 12 months are an issue.
+- **Three duties that were missing.** A purpose that no law forbids (s.4), directions of the Data Protection Board (s.27(2), s.32), and
+  requests of the Government that must stay secret (Rule 23(2)). Each has its exact words and its page. A letter of the Board and a
+  request of the Government are new types under Requests and breaches, with the 60 days for an appeal. Vendors are asked whether they
+  keep data and logs for one year (Rule 8(3)).
 - **Each system is compared with its own activities.** A type of data that is recorded for another system is now a question: "Phone number
   is in your records, but not for Website". Before, this passed. An activity that names no system is asked about once, not once for each
   type of data. An issue that was open before stays the same issue.

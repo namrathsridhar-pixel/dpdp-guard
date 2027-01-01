@@ -25,6 +25,7 @@ HEADS = {  # field: the heading, and how wide the column is
     "systems": ("Which systems?", 26),
     "notice": ("Which notice?", 26),
     "agree_at": ("Where do people agree?", 28),
+    "allowed_by": ("Who checked that no law forbids it?", 30),
     "withdraw_at": ("Where can they take it back?", 28),
     "longer": ("Longer because of a law", 28),
     "longer_keep": ("How long does the law ask for?", 30),
@@ -68,7 +69,7 @@ def cells(a: dict, x: dict) -> list[str]:
         "decides": activity_form.DECIDES.get(a.get("decides") or "", ""),
         "exempt": w["children"][a["exempt"]]["text"] if a.get("exempt") else "",
         "owner_id": names("owners").get(a["owner_id"], ""),
-        **{k: a.get(k) or "" for k in ("agree_at", "withdraw_at", "longer")},
+        **{k: a.get(k) or "" for k in ("allowed_by", "agree_at", "withdraw_at", "longer")},
     }
     return [row[k] for k in HEADS]
 
@@ -213,7 +214,14 @@ def plan(table: list[list], x: dict, org: str = "default") -> dict:
 def _row(cell, x: dict, body: dict) -> list[str]:
     """Fill body with what the cells say, and return what could not be read. An empty cell changes nothing."""
     wrong: list[str] = []
-    for k, size in (("name", 120), ("purpose", 300), ("agree_at", 200), ("withdraw_at", 200), ("longer", 300)):
+    for k, size in (
+        ("name", 120),
+        ("purpose", 300),
+        ("allowed_by", 120),
+        ("agree_at", 200),
+        ("withdraw_at", 200),
+        ("longer", 300),
+    ):
         text = " ".join(cell(k).split())
         if why := ownwords.text_fault(text, size, strict=False):
             wrong.append(f"{HEADS[k][0]} {why} This cell was not read")
@@ -361,6 +369,7 @@ def _item(body: dict, now: dict | None, x: dict, add: bool = False) -> dict:
         "notice",
         "agree_at",
         "withdraw_at",
+        "allowed_by",
         "nowhere",
         "longer",
         "longer_keep",

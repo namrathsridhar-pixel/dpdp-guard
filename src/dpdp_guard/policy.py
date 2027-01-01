@@ -147,6 +147,7 @@ VENDOR_TERMS = {  # what a vendor contract can say: (question, words for the che
         "the contract does not say to tell you about a breach at once",
     ),
     "t_erase": ("Says to delete data when you ask", "the contract does not say to delete data when you ask"),
+    "t_year": ("Keeps data and logs for one year", "does not keep data and logs for one year (Rule 8(3))"),
 }
 GOOD_PRACTICE = "Good practice"
 SPECIAL = {"No": "No", "State": "Yes, a Government body", "Notified": "Yes, notified under section 17(3)"}
@@ -401,6 +402,15 @@ STEPS = [
                 "ob": ["L1"],
             },
             {
+                "id": "lawful_purpose",
+                "kind": "yn",
+                "short": "No law forbids a purpose",
+                "text": "Did somebody check for each activity that no law forbids its purpose?",
+                "ob": ["L4"],
+                "extra": True,
+                "soft": "check for each purpose that no law forbids it (s.4)",
+            },
+            {
                 "id": "records",
                 "kind": "yn",
                 "short": "Proof of notice and consent kept",
@@ -592,6 +602,24 @@ STEPS = [
                 "ob": ["G5"],
             },
             {
+                "id": "secret_requests",
+                "kind": "yn",
+                "short": "Secret Government requests stay secret",
+                "text": "Does somebody check whether a Government request must stay secret?",
+                "ob": ["G7"],
+                "extra": True,
+                "soft": "name somebody who checks whether a Government request must stay secret (Rule 23(2))",
+            },
+            {
+                "id": "board_letters",
+                "kind": "yn",
+                "short": "Someone handles letters of the Board",
+                "text": "Is somebody named for letters, directions and orders of the Data Protection Board?",
+                "ob": ["G6"],
+                "extra": True,
+                "soft": "name somebody who handles letters and directions of the Board, so that they are followed in time (s.27(2))",
+            },
+            {
                 "id": "accuracy",
                 "kind": "yn",
                 "short": "Accuracy for decisions",
@@ -733,6 +761,15 @@ STEPS = [
                 "short": "Vendors erase too",
                 "text": "Do your vendors erase it too when you ask?",
                 "ob": ["R1"],
+            },
+            {
+                "id": "vendors_keep",
+                "kind": "yn",
+                "short": "Vendors keep data and logs for one year",
+                "text": "Do your vendors keep the data and the logs of what they do for you for at least one year?",
+                "ob": ["R4"],
+                "extra": True,
+                "soft": "ask your vendors to keep the data and the logs for at least one year (Rule 8(3))",
             },
             {
                 "id": "notice_48h",
@@ -1065,6 +1102,10 @@ WITH_OTHER = {  # a check or a person judges the answer: own words keep it at "N
         "logs_one_year",
         "measures",
         "government_requests",
+        "secret_requests",
+        "board_letters",
+        "lawful_purpose",
+        "vendors_keep",
         "accuracy",
         "card_full",
         "mfa",
@@ -2012,7 +2053,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if p.get("t_safeguards") == "No":
             named.append(f"{p['name']}: {VENDOR_TERMS['t_safeguards'][1]}")
         # the Act binds you to tell of a breach and to have data erased; it does not say the contract must repeat it
-        look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase") if p.get(t) == "No"]
+        look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase", "t_year") if p.get(t) == "No"]
     return (
         [f"No: {x}" for x in wrong] + named,
         ([Unanswered(dict.fromkeys(open_))] if open_ else []) + [f"Please look: {x}" for x in look],

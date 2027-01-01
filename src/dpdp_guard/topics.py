@@ -127,6 +127,11 @@ TOPICS: list[dict] = [
                miss="the security document", no="There is no security document yet", law="s.8(4), Rule 6(1)(g)", ex="Information security policy, version 2"),
             _f("government", "text", "Who answers questions of the Government?", old=("security.government_requests",), picks=_NOBODY, more=True,
                miss="who answers questions of the Government", no="Nobody answers questions of the Government yet", law="s.36, Rule 23"),
+            _f("secret", "text", "Who checks whether such a question must stay secret?", old=("security.secret_requests",), picks=_NOBODY, more=True,
+               miss="who checks whether a question of the Government must stay secret", no="Nobody checks yet whether a question of the Government must stay secret",
+               law="Rule 23(2)"),
+            _f("board_letters", "text", "Who handles letters and orders of the Data Protection Board?", old=("security.board_letters",), picks=_NOBODY, more=True,
+               miss="who handles letters of the Board", no="Nobody handles letters of the Board yet", law="s.27(2), s.32"),
             _f("devices", "one", "May staff open personal data on their own phones or laptops?", same="security.own_devices", options=DEVICES, good=True, more=True),
             _f("accuracy_checked", "date", "When did you last check that the data you decide with is right?", old=("security.accuracy",), picks=_NOT_YET, more=True,
                when="decides", miss="when data for decisions was last checked", no="Data for decisions has not been checked yet", law="s.8(3)"),
@@ -265,6 +270,8 @@ ELSEWHERE: dict[str, tuple[str, str]] = {
     "purposes.purposes": (REGISTER, "Data register, the notice of each activity"),
     "consent.necessary_only": (REGISTER, "Data register, why delicate data is needed"),
     "consent.legitimate_use": (REGISTER, "Data register, why it is allowed"),
+    "consent.lawful_purpose": (REGISTER, "Data register, who checked the purpose"),
+    "retention.vendors_keep": (VENDOR, "Vendors, what the contract says"),
     "retention.health_law": (REGISTER, "Data register, the law for a longer period"),
     "retention.processors_erase": (VENDOR, "Vendors, what the contract says"),
     "processors.processors": (VENDOR, "Vendors"),
@@ -481,6 +488,8 @@ def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
         tied = bool(agreed) and all(a.get("notice") in known and known[a["notice"]]["version"] for a in agreed)
         if all(a["basis"] for a in acts):
             out["consent.legitimate_use"] = "Yes"
+        if all(a.get("allowed_by") for a in acts):
+            out["consent.lawful_purpose"] = "Yes"
         if not any(activities.to_explain(a, own) for a in acts):
             out["consent.necessary_only"] = "Yes"
         if tied and all(a.get("agree_at") for a in agreed):
@@ -496,7 +505,11 @@ def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
                 out[f"children.{REST[q]}"] = "Yes"
     mine = [v for v in vendors.every(org_id) if v["role"] != "own"]
     if mine and all(v["looked_at"] for v in mine):
-        for q, term in (("vendor_terms.contract_safeguards", "safeguards"), ("retention.processors_erase", "erase")):
+        for q, term in (
+            ("vendor_terms.contract_safeguards", "safeguards"),
+            ("retention.processors_erase", "erase"),
+            ("retention.vendors_keep", "year"),
+        ):
             if all((v["terms"].get(term) or {}).get("said") == "yes" for v in mine):
                 out[q] = "Yes"
     return out

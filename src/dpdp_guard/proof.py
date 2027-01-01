@@ -107,7 +107,7 @@ def duties(
             state = "open"
         out.append(
             {
-                **{k: o.get(k) for k in ("id", "ref", "summary", "theme", "effective", "quote", "source")},
+                **{k: o.get(k) for k in ("id", "ref", "summary", "theme", "effective", "quote", "source", "further")},
                 **{"state": state, "words": WORDS[state], "by": by, "issues": n, "reason": ap.get("reason") or ""},
                 "unsure": ap["state"] == "unknown" or not begun,
                 "step": next((k for k, a in answers if a != "yes"), answers[0][0] if answers else ""),
