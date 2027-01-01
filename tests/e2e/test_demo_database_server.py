@@ -46,6 +46,21 @@ def test_both_demo_databases_are_served_read_only_and_the_server_stops(tmp_path,
         with pytest.raises(pg8000.dbapi.DatabaseError):
             con.cursor().execute("UPDATE learners SET city = 'x'")
         con.close()
+        # the repair of the demo writes with the key of this server, and the next load brings the problem back
+        from dpdp_guard import demo_repair
+
+        src = storage.get_source(ready["negative"]["source_id"])
+        check = lambda: report.run_scan(db_url=app._source_job(src)[3])["inventory"]["database"]["tables"]  # noqa: E731
+        state = lambda: next(
+            c["protection"]["state"]
+            for t in check()
+            if t["name"] == "payments"
+            for c in t["columns"]
+            if c["name"] == "card_number"
+        )  # noqa: E731
+        assert state() == "failed" and demo_repair.repair(src, "payments.card_number") == 60 and state() == "ok"
+        demo_db.prepare("negative", "tester")
+        assert state() == "failed"
     finally:
         demo_db.stop()
     assert demo_db._running_port(demo_db.folder()) is None

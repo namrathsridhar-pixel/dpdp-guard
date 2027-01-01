@@ -169,6 +169,7 @@ def issue_page(request: Request, no: str, said: str = ""):
         may={
             "assign": auth.can(u, "work.assign"),
             "repaired": fixer and i["open"] and i["state"] in ("found", "assigned", "unchecked"),
+            "demo": bool(fixer) and i["state"] in ("found", "assigned", "unchecked") and _demo(i, src),
             "scan": bool(src) and i["open"] and auth.can_source(u, app._scan_perm(src["kind"]), src["id"]),
             "accept": i["state"] == "checked"
             and auth.can(u, "risk.accept")
@@ -278,6 +279,10 @@ def act(
             if i["owner_id"] != issues.member_id(u):
                 deps.need(request, "work.assign")
             issues.repaired(i, u)
+        elif what == "demo-repair":
+            if i["owner_id"] != issues.member_id(u):
+                deps.need(request, "work.assign")
+            _repair_demo(i, u)
         elif what == "accept":
             deps.need(request, "risk.accept")
             issues.accept(i, u)
@@ -301,6 +306,25 @@ def act(
         raise HTTPException(409, str(e)) from None
     storage.audit(u["name"], f"issue.{what}", i["id"], i["title"][:120])
     return RedirectResponse(f"/issues/{quote(no)}?said={answer if what == 'whose' else what}", status_code=303)
+
+
+def _demo(i: dict, src: dict | None) -> bool:
+    """Only the app's own made-up database can be repaired with a press, and only while demo databases are offered."""
+    from . import app, demo_repair
+
+    return app._demo_databases_on() and i["open"] and demo_repair.can(src, i["place"])
+
+
+def _repair_demo(i: dict, u: dict) -> None:
+    from . import demo_repair
+
+    src = storage.get_source(i["source_id"], deps.org_of(u)) if i["source_id"] else None
+    if not src or not _demo(i, src):
+        raise HTTPException(404)
+    try:
+        demo_repair.repair(src, i["place"])
+    except Exception:  # the message could name a file or a server
+        raise HTTPException(409, "The demo database could not be repaired. Load it again and try once more.") from None
 
 
 def _reviews(i: dict) -> list[tuple[str, str]]:
@@ -376,6 +400,7 @@ def prove(request: Request):
         areas=proof.areas(rows),
         profile=org_profile.progress(org_profile.of(sections)),
         scanned=any(s["last"] for s in seen),
+        packs=[s for s in seen if s["last"] and s["enabled"]] if auth.can(u, "pack.export") else [],
     )
 
 

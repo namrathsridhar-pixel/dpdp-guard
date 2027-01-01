@@ -14,6 +14,9 @@ so the dates below are the dates the work landed, not release dates.
   place, and every old address leads there. An issue whose table was not found again says "Not checked again" in the list too.
 
 ### Added
+- **The whole demo can be shown, from the first page to the evidence pack.** In the made-up database one press repairs an issue, so that the
+  next scan finds it fixed and a second person accepts it. The button reaches the app's own demo data only. **Prove** now offers the
+  evidence pack of each system. A browser test walks the 12 steps on a computer and on a phone.
 - **PDF and Word files** (`.docx`), in a folder or uploaded: searched for personal data, with the page, the paragraph or the row of a
   table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
   of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.
