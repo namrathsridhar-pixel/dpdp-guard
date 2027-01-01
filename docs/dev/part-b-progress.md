@@ -42,6 +42,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B2: two points of a notice that must not be there (a visit as consent, a term that takes away a right) | They say "Not in the text" when all is well, never "Found" |
 | B2: the sentence of a notice | It is shown with e-mail addresses and numbers hidden. A check keeps only its length, so the sentence is found again in the text by that length. When two sentences are as long, none is shown |
 | B2: an answer of a person about a point | It holds for this text. A new file or link is read anew, and the older answers go |
+| B2: older entries that wait, and Excel | They are not in the Excel file, and a row with the same purpose is refused on import. Otherwise they would count twice |
 | B2: a vendor is deleted | Activities that named it ask again who gets the data. It never becomes "Nobody" |
 | B2: step 2 on Home | The register counts as complete when every activity is complete and no older entry waits |
 | B2: a demo is loaded over another one | Activities and vendors of the earlier demo go when nobody changed them. Own ones stay |

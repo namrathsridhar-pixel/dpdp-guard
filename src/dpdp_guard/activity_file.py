@@ -125,6 +125,7 @@ def plan(table: list[list], x: dict, org: str = "default") -> dict:
             "older": False,
         }
     have = {_plain(a["name"]): a for a in activities.every(org)}
+    wait = {register.plain(r["purpose"]) for r in activities.waiting(org) if register.plain(r["purpose"])}
     items, problems, names = [], [], set()
     for n, row in enumerate(table[1:], 2):
         cell = lambda k: row[at[k]].strip() if k in at and at[k] < len(row) else ""  # noqa: B023, E731
@@ -139,6 +140,11 @@ def plan(table: list[list], x: dict, org: str = "default") -> dict:
             problems.append(f"Row {n}: '{body['name'][:40]}' is in the file twice. Only the first row was read")
             continue
         names.add(_plain(body["name"]))
+        if _plain(body["name"]) not in have and {register.plain(body.get("purpose")), _plain(body["name"])} & wait:
+            problems.append(
+                f"Row {n}: '{body['name'][:40]}' is among your older entries. Look at it there first, or it counts twice"
+            )
+            continue
         problems += said
         items.append(_item(body, have.get(_plain(body["name"])), x))
     return {"items": items, "problems": problems, "older": False}

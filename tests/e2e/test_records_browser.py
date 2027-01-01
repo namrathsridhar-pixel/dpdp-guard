@@ -129,3 +129,20 @@ def test_no_form_scrolls_sideways_and_every_field_has_a_name(site, browser, widt
             .filter(x => !(x.labels && x.labels.length) && !x.getAttribute('aria-label')).map(x => x.outerHTML.slice(0, 90))"""
         )
         assert not bare, (at, bare)
+
+
+def test_a_notice_is_read_from_its_page(tmp_path):
+    """The demo website on this computer: its good notice and its bad one."""
+    import safety_net
+
+    from dpdp_guard import notices
+
+    address, stop = safety_net.served(tmp_path)
+    try:
+        good, bad = (notices.read_link(f"{address}/{x}/privacy.html") for x in ("after", "before"))
+        gone = notices.read_link(f"{address}/no-such-page.html")
+    finally:
+        stop()
+    assert good["languages"] == ["English", "Hindi"] and {p["state"] for p in good["points"].values()} == {"found"}
+    assert bad["points"]["WEB-NOT-003"]["state"] == "missing" and "@" not in str(good["points"])
+    assert gone["state"] == "failed" and "points" not in gone

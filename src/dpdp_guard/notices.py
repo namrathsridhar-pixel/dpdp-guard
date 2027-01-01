@@ -39,6 +39,28 @@ AGAINST = (
     "WEB-CON-009",
     "WEB-CON-010",
 )  # these must not be in a notice: "found" means here that the text is without them
+LANGUAGES = {  # English and the languages of the Eighth Schedule, by their code
+    **{
+        "en": "English",
+        "as": "Assamese",
+        "bn": "Bengali",
+        "brx": "Bodo",
+        "doi": "Dogri",
+        "gu": "Gujarati",
+        "hi": "Hindi",
+    },
+    **{"kn": "Kannada", "ks": "Kashmiri", "kok": "Konkani", "mai": "Maithili", "ml": "Malayalam", "mni": "Manipuri"},
+    **{
+        "mr": "Marathi",
+        "ne": "Nepali",
+        "or": "Odia",
+        "pa": "Punjabi",
+        "sa": "Sanskrit",
+        "sat": "Santali",
+        "sd": "Sindhi",
+    },
+    **{"ta": "Tamil", "te": "Telugu", "ur": "Urdu"},
+}
 WORDS = {"found": "Found", "missing": "Not found", "review": "Needs review"}
 ASKED = {
     "name": "Name is missing",
@@ -151,8 +173,9 @@ def read_link(url: str) -> dict:
         }
     if len((page.get("text") or "").split()) < 20:
         return at | {"state": "failed", "why": "it holds too little text to be a notice"}
-    spoken = sorted({x for x in [page.get("lang") or "", *(page.get("language_variants") or [])] if x})
-    return at | {"state": "done", "points": points(address, page["text"]), "missed": [], "languages": spoken}
+    spoken = {str(x).lower().split("-")[0] for x in [page.get("lang") or "", *(page.get("language_variants") or [])]}
+    named = [name for code, name in LANGUAGES.items() if code in spoken]
+    return at | {"state": "done", "points": points(address, page["text"]), "missed": [], "languages": named}
 
 
 # ---------------------------------------------------------------- the list

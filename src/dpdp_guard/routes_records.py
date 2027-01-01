@@ -205,12 +205,12 @@ MOST = 5_000_000  # bytes of a file with the register
 
 @router.get(LIST + "/export.xlsx")
 def export(request: Request):
-    """The register as an Excel file. Older entries that wait are in it as the activities they would become."""
+    """The register as an Excel file: the activities. Older entries that wait are not in it, because they are no activities
+    yet, and a file with them could be read in as new ones. /register/export.csv has them."""
     u = need(request, "register.view")
     org, x = org_of(u), around(u)
-    rows = [*activities.every(org), *activities.proposals(activities.waiting(org))]
     return Response(
-        activity_file.workbook(rows, x),
+        activity_file.workbook(activities.every(org), x),
         media_type=XLSX,
         headers={"Content-Disposition": 'attachment; filename="data-register.xlsx"'},
     )

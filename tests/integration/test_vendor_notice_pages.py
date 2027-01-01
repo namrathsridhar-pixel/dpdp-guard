@@ -290,7 +290,7 @@ def test_a_link_is_opened_only_when_a_person_asks(shop, monkeypatch):
                 "from": "link",
                 "points": notices.points(url, TEXT),
                 "missed": [],
-                "languages": ["en", "hi"],
+                "languages": ["English", "Hindi"],
             }
         ),
     )
@@ -303,7 +303,7 @@ def test_a_link_is_opened_only_when_a_person_asks(shop, monkeypatch):
     monkeypatch.setattr(deps, "pool", lambda: type("P", (), {"submit": staticmethod(lambda f: f())}))
     shop.c.post(f"{NOTICES}/{n['id']}/read")
     page = text(shop.c.get(f"{NOTICES}/{n['id']}").text)
-    assert opened == ["https://vidya.example/privacy"] and "Languages seen en, hi" in page and "Found" in page
+    assert opened == ["https://vidya.example/privacy"] and "Languages seen English, Hindi" in page and "Found" in page
 
 
 @pytest.mark.parametrize("link", ["http://127.0.0.1/privacy", "https://10.0.0.5/n", "http://169.254.169.254/latest"])
@@ -600,3 +600,18 @@ def test_a_sentence_that_must_not_be_there_is_said_the_other_way_round(shop):
     assert "A sentence that takes a visit as consent Not in the text" not in text(
         shop.c.get(f"{NOTICES}/{bad_one['id']}").text
     )
+
+
+def test_older_entries_that_wait_never_count_twice_through_excel(shop):
+    """Seen on a picture on 1 January 2027: the file held the proposals, and reading it back made new activities of them."""
+    shop.entry("NAME", "Delivery", CONSENT, "1 year")
+    shop.c.post("/records/register/new", data=good())
+    table = register.read_table("r.xlsx", shop.c.get("/records/register/export.xlsx").content)
+    assert [r[0] for r in table[1:]] == ["Enrol learners"]
+    page = text(
+        upload(
+            shop, sheet([*table, ["Deliver orders", "delivery", "Customers or users", "Name", "They agreed", "1 year"]])
+        ).text
+    )
+    assert "'Deliver orders' is among your older entries" in page and "0 new, 0 changed" in page
+    assert len(storage.register_rows()) == 4  # the older entry, and the three types of the activity
