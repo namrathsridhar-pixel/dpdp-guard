@@ -5,7 +5,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | Task | State |
 |---|---|
 | B1 Tables, older entries become activities | Done |
-| B2 The forms, Excel | Done. The owner looks at the pictures |
+| B2 The forms, Excel | Done, with the changes of 2 January 2027. The owner looks at it again |
 | B3 Policies with facts | Missing |
 | B4 Compare by activity and system | Missing |
 | B5 Missing law | Missing |
@@ -46,8 +46,24 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B2: a vendor is deleted | Activities that named it ask again who gets the data. It never becomes "Nobody" |
 | B2: step 2 on Home | The register counts as complete when every activity is complete and no older entry waits |
 | B2: a demo is loaded over another one | Activities and vendors of the earlier demo go when nobody changed them. Own ones stay |
+| B2, changes: when is a vendor complete | It works for us and has a signed contract that is running, with the day it was signed, and somebody has read that it asks for safeguards. Without an end date the contract counts as running. A vendor that decides on its own needs none |
+| B2, changes: an activity against a scan | Only its own systems count. Data that another activity of the same system holds is no contradiction. "Not part of this activity" keeps the name and the date. This changes no result of a scan |
+| B2, changes: children | The question comes when the scan found the type "Child / guardian data" in one of its systems |
+| B2, changes: what is a long period | More than 3 years, and consent is the reason. It is only a question, and the activity stays complete |
+| B2, changes: "Not a vendor of ours" | The answer holds for the systems where the service is seen on that day. Another system brings the question back |
+| B2, changes: a name for an activity | Never made by the app. An activity from an older file has no name, says "Name is missing" and is shown by its purpose |
+| B2, changes: "Who answers questions" | The notice page wants a sentence about questions, or a data protection or privacy officer. The check of the scanner is as it was |
+| B2, changes: a link of a notice | Each redirect is looked at before it is followed (`notices._leads_to`), because the browser does not show redirects to the guard |
 
 ## For the session that builds part C
+- **Reading a link:** after the join, `notices.read_link` must use the gate as `scan_website` does:
+  `with website._gate(col.demo) as col.gate, sync_playwright() as p: browser = website._launch(p, col.gate)`.
+  `notices._leads_to` opens the address once by itself to look for redirects. This must go through the gate too, or go away when the
+  gate refuses redirects into a network. The tests `test_7_...` in `test_records_second_look.py` must stay green.
+- **Migrations:** part B added two steps at the end of `STEPS`: "Activities, vendors and notices" and "Services that are no vendors".
+  Whoever joins `main` second moves the own steps behind.
+- **Roles:** two empty lists say "Your privacy officer ...", which is the new name. No other role is named, and the code asks only for
+  permissions. Part B starts no new program.
 - `_menu.html` is yours. It still says "Data register" and "Policies and vendors". The pages are now `/records/register`,
   `/records/vendors`, `/records/notices`, `/records/policies`. Each list shows these four as tabs.
 
@@ -61,6 +77,13 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | `test_lost_tables.py`, a date | It failed on the first nine days of a month. The other session makes the same change |
 | Tests that open `/records/register` and look at entries by type of data (ten files, `test_demo_seed.py`, two browser tests) | The same page has the address `/records/register/entries`. Only the address changed |
 | `test_v4_ui.py`, `test_other_answer_pages.py`, the vendors in the questionnaire | The step shows the list and a link. What somebody wrote about a contract is on the page of the vendor |
+| Changes of 2 January: `test_activities.py`, `test_activity_pages.py`, an import of an older file | A proposal has no name any more; the tests find it by its purpose, and a person writes the name |
+| Changes of 2 January: `test_vendor_notice_pages.py` | A vendor needs a contract that was read; a grievance officer alone is "Needs review"; "It is in the text" needs the place; an address without `https://` is accepted |
+| Changes of 2 January: `test_demo_data.py`, `test_questionnaire.py` | "Load demo data" is there only where the demo is switched on |
+
+## Open question for the owner
+- The check `WEB-DPO-001` of the website scan takes a grievance officer with an address as the privacy contact. Section 8(9) asks for
+  somebody who answers questions about the data. The notice page is stricter now. Part B did not change the check.
 
 ## Failing tests
 None.

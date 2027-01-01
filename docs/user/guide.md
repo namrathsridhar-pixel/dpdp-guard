@@ -178,23 +178,30 @@ under **More details**, for example the systems, the notice and the law behind a
 exactly what is missing. Write a period as a number, a unit and what it counts from: "3 years after the last sign-in". One type of
 data can have a period of its own.
 
+An entry says **Does not match a scan** when a scan of one of its systems found something else, for example: "Email was found in Course
+app and is not in this activity". Choose the type, or tick **Not part of this activity**. Your name and the date stand beside that
+answer. When people agreed and the period is long, the page asks whether a law wants you to keep the data longer. This is only a question.
+
 Three ways to start: typical activities of your sector, what a scan found in a system, or an Excel file. Typical activities are
 suggestions. None of them counts before you saved it, and why it is allowed and how long always stay open for you to say.
 
 *Older entries.* Before, the register had one entry for each type of data. Entries with the same purpose and the same legal basis now
-make one proposed activity. Open **Look at them**, compare it with your older entries, and save it. Take a type of data out to split a
+make one proposed activity. Open **Look at them**, compare it with your older entries, give it a short name, and save it. Take a type of data out to split a
 proposal, or tick several to put them together. Until you save, everything counts as before. Afterwards the older entries can be read
 and deleted, and **Back to the older entries** takes your decision back.
 
-**Vendors.** Everybody who gets data from you, in one list. Services that your scans saw stand on top until you add them. Vendors from
+**Vendors.** Everybody who gets data from you, in one list. Services that your scans saw stand on top until you
+add them or say **Not a vendor of ours**, with a reason. Such a service comes back when a scan sees it in another system. Vendors from
 the questionnaire are in the list as you wrote them, marked "Taken over, not looked at yet". "We have no vendors" is an answer of its
-own; an empty list is not. A contract that ends within 60 days stands on Home under "Due soon".
+own; an empty list is not. A vendor that works for you is **Complete** only while a signed contract is running, and when somebody has
+read that it asks for safeguards. Otherwise the list says, for example, "No contract" or "Contract not read yet". A contract that ends within 60 days stands on Home under "Due soon".
 
 **Notices.** Each version of a privacy notice, with a link or a file (PDF, Word or text, up to 10 MB). The app reads the text and shows
-for each point of section 5 and Rule 3: Found, Not found or Needs review, with the sentence. Correct only what is wrong. A link is
+for each point of section 5 and Rule 3: Found, Not found or Needs review, with the sentence. An open point says why, and
+what to write. You can answer **It is in the text**, with the sentence or the page, or **It is missing**. A link is
 opened only when you press **Open and read it**.
 
-**Data types.** Under **More**, **Data types you added**:
+**Data types.** At the foot of the data register, **Data types you added**:
 
 *Not in the list?* The search in the first step also finds usual other names ("mobile", "employee number"). If your data is
 really not there, choose **Not in the list? Add a data type**. One save makes the type and its entry. **Should scans search
@@ -213,7 +220,7 @@ never a pass. Adding a use never makes a result better.
 Schedule. The register then shows a hint. You can still save. Rows that are older than your own limit but younger than one year
 are a question for you and your lawyer; the scanner does not advise to delete them.
 
-Under **More** you download the register as Excel or read an Excel or CSV file. One row is one activity, and several entries in one cell
+Under **Import or export** you download the register as Excel or read an Excel or CSV file. One row is one activity, and several entries in one cell
 are separated by a semicolon. A file of an older version, with one row for each type of data, works as well. You see every change
 before it is saved. A name that we do not know is listed and never guessed, and an empty cell changes nothing.
 

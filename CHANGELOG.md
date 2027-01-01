@@ -19,9 +19,14 @@ so the dates below are the dates the work landed, not release dates.
   changes, splits or joins them. Nothing is converted by itself, and nothing is made up.
 - **Vendors and notices are lists of their own.** One list of vendors with the data they get, the country, the contract and its dates.
   Services that a scan saw stand on top. A notice has a version, a date and its text as a link or a file, and the app shows which points
-  of section 5 and Rule 3 are in it.
+  of section 5 and Rule 3 are in it, why a point is open, and what to write.
 - **The register as Excel, out and in again**, with one row for each activity. Files of older versions still work, and every change is
-  shown before it is saved.
+  shown before it is saved. The file to fill in has a sheet "Choices" with every allowed word, and lists to choose from.
+- **"Complete" means complete.** A vendor that works for you is complete only while a signed contract is running and somebody has read
+  that it asks for safeguards. An activity is complete only when no scan of its systems says something else, for example "Email was found
+  in Course app and is not in this activity". A person can say that it is not part of it, with name and date.
+- **The history of an entry shows the old and the new value**, and a service that a scan saw can be marked "Not a vendor of ours", with a
+  reason. It comes back when a scan sees it in another system.
 - **PDF and Word files** (`.docx`), in a folder or uploaded: searched for personal data, with the page, the paragraph or the row of a
   table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
   of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.
