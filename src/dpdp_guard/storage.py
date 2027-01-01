@@ -1362,7 +1362,8 @@ def share_systems(user_id, wanted, actor, org_id="default"):
     if actor.get("id") and actor["id"] == user_id:
         raise AccessError("You cannot share a system with yourself. Ask another Admin.")
     there = {x["id"] for x in list_sources(org_id)}
-    have = {g["scope_id"]: g["id"] for g in _grants(user_id) if g["scope_type"] == "source" and g["role"] == TEAM}
+    grants = (get_user(user_id, org_id) or {}).get("grants") or []
+    have = {g["scope_id"]: g["id"] for g in grants if g["scope_type"] == "source" and g["role"] == TEAM}
     for sid in sorted(set(wanted) & there - set(have)):
         grant_on_source(user_id, TEAM, sid, actor, org_id)
     for sid in sorted(set(have) - set(wanted)):

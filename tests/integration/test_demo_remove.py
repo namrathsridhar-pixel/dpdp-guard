@@ -630,3 +630,14 @@ def test_what_was_loaded_is_kept_as_plain_content_without_a_password(server):
         and "secret" not in json.dumps(rows)
         and "password" not in json.dumps(rows)
     )
+
+
+def test_a_seeded_source_that_was_shared_with_a_real_person_stays(store):
+    """The seed shares its systems with its made-up people. Somebody who shares one with a real person has used it."""
+    sid = seeded(store)[0]["sources"][2]
+    assert len(demo_data.plan()["sources"]) == 5
+    asha = next(u for u in store.list_users() if u["name"] == "Asha Rao")
+    real, _ = store.sign_in("nila", "nila@x.in", "Nila", ["team_member"])
+    store.share_systems(real["id"], [sid], asha)
+    demo_data.remove("asha")
+    assert [x["id"] for x in store.list_sources()] == [sid]

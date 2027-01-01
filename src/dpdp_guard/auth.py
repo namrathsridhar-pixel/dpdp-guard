@@ -262,6 +262,15 @@ PERSONAS = {
 }
 
 
+# The made-up people of `demo seed` that stand behind a role in the demo. With them a repair really has two persons.
+DEMO_PEOPLE = {ADMIN: "demo-admin", CM: "demo-dpo", TEAM: "demo-eng"}
+
+
+def demo_roles() -> bool:
+    """The local demo in which a role is chosen at sign-in (DPDP_DEMO_ROLES)."""
+    return mode() == "open" and not single_user() and os.environ.get("DPDP_DEMO_ROLES") == "1"
+
+
 def persona_user(role: str) -> dict:
     """Local mode only: one person trying the product as a single role."""
     return {

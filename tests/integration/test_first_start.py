@@ -86,7 +86,13 @@ def test_the_shared_connection_is_only_used_with_its_lock():
 
     from dpdp_guard import storage
 
-    held = {"_grants", "_with_roles", "_active_admins", "_set_roles"}  # called only by functions that hold the lock
+    held = {
+        "_grants",
+        "_with_roles",
+        "_active_admins",
+        "_set_roles",
+        "_lasting_admins",
+    }  # called only by functions that hold the lock
     opens = {"db", "create_scan"}  # create_scan only opens the database before it writes
     tree = ast.parse(Path(storage.__file__).read_text(encoding="utf-8"))
     functions = [f for f in tree.body if isinstance(f, ast.FunctionDef)]

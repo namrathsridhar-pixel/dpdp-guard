@@ -21,7 +21,7 @@ fieldset.pf{border:0;padding:0;margin:0 0 14px;min-width:0}fieldset.pf legend{fo
 <td>{% for r in u.roles %}<span class="role-chip">{{ role_names[r] }}</span>{% else %}No role{% endfor %}</td>
 <td class="small">{% if u.roles|select('in', ['admin', 'compliance_manager', 'engineering_manager'])|list %}All{% elif mine %}{% for s in systems if s.id in mine %}{{ s.name }}{{ ', ' if not loop.last }}{% endfor %}{% elif 'team_member' in u.roles %}<b>None yet</b>{% else %}None{% endif %}</td>
 <td>{% if u.status == 'active' %}<span class="badge st-PASS">Active</span>{% if u.ends_on %}<div class="small muted">until {{ u.ends_on|date }}</div>{% endif %}{% elif u.status == 'ended' %}<span class="badge st-FAIL">Ended</span><div class="small muted">{{ u.ends_on|date }}</div>{% else %}<span class="badge st-FAIL">Suspended</span>{% endif %}</td>
-<td class="small muted">{{ u.seen }}</td><td>{% if u.id != user.id %}<button class="btn btn-sm" data-open="member-{{ u.id }}" aria-label="Change {{ u.name }}">Change</button>{% endif %}</td></tr>
+<td class="small muted">{{ u.seen }}</td><td>{% if u.id != user.id %}<button class="btn btn-sm" data-open="member-{{ u.id }}" aria-label="Change {{ u.name }}">Change</button>{% else %}<span class="small muted">You cannot change your own roles</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6">Nobody has signed in yet.</td></tr>{% endfor %}</tbody></table></div>
 <p class="muted section" id="no-match" role="status" hidden>Nobody has this name or e-mail.</p></section>
 {% if invitations %}<section class="card section"><h2>Invited, not here yet</h2>

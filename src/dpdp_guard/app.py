@@ -292,7 +292,7 @@ async def _authenticate(request: Request, call_next):
         request.state.user = (
             {**auth.local_user("Local demo"), "persona": True, "full_demo": True}
             if persona == "full" and not DEMO_ROLES
-            else auth.persona_user(persona)
+            else _demo_person(persona)
             if persona in LOCAL_ROLES
             else None
         )
@@ -411,6 +411,13 @@ if SINGLE_USER:
     def no_sign_in():
         """Single-user mode has no sign-in: old bookmarks to the sign-in page open the app."""
         return RedirectResponse("/", status_code=303)
+
+
+def _demo_person(role: str) -> dict:
+    """Who a role of the demo is: the made-up person of `demo seed`, or the role alone when there is no seed."""
+    sub = auth.DEMO_PEOPLE.get(role)
+    there = next((u for u in storage.list_users() if u["sub"] == sub and role in u["roles"]), None) if sub else None
+    return {**there, "persona": True} if there else auth.persona_user(role)
 
 
 def _user(request: Request) -> dict:

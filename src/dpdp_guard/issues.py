@@ -430,6 +430,8 @@ def members(org: str) -> list[dict]:
 
 def alone(org: str) -> bool:
     """One person uses this installation, so nobody else can check a repair."""
+    if auth.demo_roles():
+        return sum(u["sub"] in auth.DEMO_PEOPLE.values() for u in members(org)) < 2
     return auth.mode() != "oidc" or len(members(org)) < 2
 
 

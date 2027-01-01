@@ -9,6 +9,16 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Changed
+- **Three roles: Admin, Privacy officer, Team member.** A team member sees the systems that an Admin shared with them and the single issues
+  that somebody gave to them, and may run quick checks. Compliance Manager is now called Privacy officer. Engineer, Contributor and Viewer
+  stay for the people who have them and are given to nobody new. Nobody gets more rights by this update.
+- **One right ends with this update:** an older Contributor could start a scan of any saved system whose address they knew, although they
+  could not open it. Now a Contributor scans only the systems that an Admin shared with them, as the specification always said. Share the
+  systems on the page of each system.
+- **Who is the same person** is decided by the ID and no longer by the name. Who approves alone sees "Not checked by a second person".
+- A person can get a last day on the page People. After it the access ends at the next click.
+
 ### Removed
 - The guided view (`DPDP_VIEW`) and the pages Journey, What's new, Scan, Fix and Ask. The five steps and the list of issues took their
   place, and every old address leads there. An issue whose table was not found again says "Not checked again" in the list too.

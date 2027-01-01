@@ -12,7 +12,7 @@ from helpers import as_user, member
 
 from dpdp_guard import auth, issues
 
-# What every role could do before this change (version 887c8c5). Nobody may get more by an update.
+# What every role could do before this change (version 39fb17c). Nobody may get more by an update.
 BEFORE = {
     "admin": "audit.view pack.export register.view report.pdf scan.database scan.public_check scan.run scan.schedule scan.share settings.databases source.credentials source.grant source.manage source.view users.manage work.assign",
     "compliance_manager": "audit.view case.manage evidence.attest evidence.review evidence.submit finding.exclude finding.not_issue pack.export profile.edit register.edit register.view report.pdf risk.accept rows.view scan.database scan.public_check scan.run scan.share source.view work.assign",
@@ -308,3 +308,42 @@ def test_the_only_person_can_go_on_and_everybody_sees_it(org):
     storage._exec("UPDATE users SET status='removed' WHERE id=?", (ids["asha"],))
     assert accept(org, "priya", eid) == 303
     assert "Not checked by a second person" in org["c"]("priya").get("/prove/G2").text
+
+
+# ---------------------------------------------------------------- the demo with its roles
+def test_the_roles_of_the_demo_are_real_people(tmp_path, monkeypatch):
+    """`demo seed` and DPDP_DEMO_ROLES=1: Priya and Ravi are two people, so a repair really has a second person."""
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    for k, v in {
+        "SINGLE_USER": "0",
+        "LOCAL_LOGIN": "1",
+        "DEMO_ROLES": "1",
+        "DB": str(tmp_path / "t.db"),
+        "DEMO_DIR": str(tmp_path),
+    }.items():
+        monkeypatch.setenv("DPDP_" + k, v)
+    import dpdp_guard.app as app_mod
+    import dpdp_guard.storage as storage
+
+    importlib.reload(storage)
+    importlib.reload(app_mod)
+    from dpdp_guard import demo
+
+    def login(role):
+        c = TestClient(app_mod.app)
+        assert c.post("/login/local", data={"role": role}, follow_redirects=False).status_code == 303
+        return c
+
+    assert issues.alone("default")  # without the seed a role is only a role
+    assert "Team member" in login("team_member").get("/home").text
+    monkeypatch.setattr(demo, "data_dir", lambda: tmp_path)
+    demo.seed_records(storage, lambda _: None)
+    assert not issues.alone("default")
+    ravi, priya = login("team_member"), login("compliance_manager")
+    assert "Ravi Kumar" in ravi.get("/home").text and "Priya Menon" in priya.get("/home").text
+    eid = handed_in({"c": lambda _: priya, "storage": storage}, "priya")
+    assert accept({"c": lambda _: priya}, "priya", eid) == 403
+    assert ravi.get("/records/register").status_code == 403 and ravi.get("/systems").text.count("Academy") >= 2
