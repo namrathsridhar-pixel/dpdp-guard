@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import ownwords, storage
+from . import ownwords, register, storage
 from .datatypes import TEXT
 from .declared import in_india, is_nothing, period_days, read_date
 from .scanners import chosen, line
@@ -22,23 +22,42 @@ def retention_days(text: str | None) -> int | None:
 
 def declared_retention(rows) -> dict[str, int]:
     """Longest declared retention, in days, for each data category."""
-    out = {}
+    out: dict[str, int] = {}
     for r in rows or []:
-        days = retention_days(r.get("retention"))
-        if days:
-            out[r["category"]] = max(days, out.get(r["category"], 0))
+        for use in _limits(r):
+            if use["days"]:
+                out[r["category"]] = max(use["days"], out.get(r["category"], 0))
     return out
 
 
+def _limits(r: dict) -> list[dict]:
+    """The period of an entry, and beside it the longer one of a law that keeps the data for its own purpose only. Both as
+    {"days", "said", "purpose"}; days is None for a limit that nobody can check."""
+    said = str(r.get("retention") or "").strip()
+    own = {"days": retention_days(said), "said": said, "purpose": str(r.get("purpose") or "").strip()[:60]}
+    law = retention_days(r.get("law_keep"))
+    if not law or not r.get("law") or law <= (own["days"] or 0):
+        return [own]  # the latest end counts: a law that ends earlier changes nothing
+    return [own, {"days": law, "said": r["law_keep"], "purpose": r["law"].strip()[:60], "law": True}]
+
+
+def holds(rows) -> dict[str, str]:
+    """{type: the legal hold in words} for the data that may not be deleted today (activities.held)."""
+    from .activities import held, hold_said
+
+    out: dict[str, list[str]] = {}
+    for r in rows or []:
+        if held(r.get("hold")) == "now" and (said := hold_said(r["hold"])) not in out.setdefault(r["category"], []):
+            out[r["category"]].append(said)
+    return {c: "; ".join(said) for c, said in out.items() if said}
+
+
 def uses_with_limits(rows) -> dict[str, list[dict]]:
-    """{type: its uses, the longest limit first} for each type that is recorded more than once: {"days", "said",
-    "purpose"}. days is None for a limit that nobody can check."""
+    """{type: its uses, the longest limit first} for each type that is recorded more than once, or that a law keeps longer:
+    {"days", "said", "purpose"}. days is None for a limit that nobody can check."""
     by: dict[str, list[dict]] = {}
     for r in rows or []:
-        said = str(r.get("retention") or "").strip()
-        by.setdefault(r["category"], []).append(
-            {"days": retention_days(said), "said": said, "purpose": str(r.get("purpose") or "").strip()[:60]}
-        )
+        by.setdefault(r["category"], []).extend(_limits(r))
     longest = lambda u: (-(u["days"] or 0), u["purpose"].lower())
     return {k: sorted(v, key=longest) for k, v in by.items() if len(v) > 1}
 
@@ -50,11 +69,14 @@ def database_policy(src: dict, org_id: str = "default") -> dict:
     rows, own = storage.register_rows(org_id), own_types(org_id)
     stricter = stricter_tiers(storage.policy_get(org_id), own)
     known = [r for r in rows if not r["category"].startswith(TEXT)]  # an entry kept as text: nothing a scan could find
-    uses = uses_with_limits(known)
+    here, elsewhere = register.for_system(known, (src or {}).get("id") or "")
+    uses, kept = uses_with_limits(here), holds(here)
     return {
         **connection_policy(settings),
         **({"retention_uses": uses} if uses else {}),
-        "retention_days": declared_retention(known),
+        **({"retention_elsewhere": sorted(elsewhere)} if elsewhere else {}),
+        **({"holds": kept} if kept else {}),
+        "retention_days": declared_retention(here),
         "consent_links": links[:10],
         "declared": sorted({r["category"] for r in known}) if rows else None,
         # an added type marked sensitive is protected like a PAN; it can need review but never fails a check

@@ -27,7 +27,7 @@ from .. import rulepack
 from ..masking import mask_text, mask_value
 from ..points import digest
 from ..validators import in_code_line
-from . import code_more, syntax
+from . import calls, code_more, syntax
 
 SRC_EXT = {
     ".py",
@@ -2563,6 +2563,7 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
         big = p.stat().st_size > MAX_PARSE
     except OSError:
         big = False
+    out["calls"] = []  # addresses that this file calls (calls.py)
     out["big_source"] = big and suffix not in DATA_EXT and suffix not in {".json", ".xml", ".sql"}
     is_code = suffix not in {".json", ".xml"} and suffix not in DATA_EXT and not big
     config = suffix in _CONFIG_EXT or p.name.startswith(".env")
@@ -2573,6 +2574,8 @@ def _analyse_file(root: Path, p: Path, own: str = "[]") -> dict | None:
     kind = ".env" if p.name.startswith(".env") else p.suffix  # ".env.example" is written like ".env"
     no_comments, bare = strip_lines(lines, kind) if is_code else (lines, lines)
     whole = "\n".join(bare) if is_code and _ROTATE_ANY.search("\n".join(bare)) else ""  # logrotate: read its period
+    if is_code and not sample:
+        out["calls"] = calls.found("\n".join(no_comments), suffix)
     controls: dict = {}  # control -> up to 5 places where a word or a setting was seen (never a proof by itself)
     proofs: dict = {"functions": [], "protections": [], "schemas": [], "routes": []}  # what can prove a control
     py_ast = False
@@ -3225,6 +3228,7 @@ def _inspect(
     unparsed: dict = defaultdict(int)  # language -> files of the organisation's own that were not parsed
     joins: dict = {k: [] for k in JOINED}
     dynamic_calls = 0  # PHP and C# calls by a name built while running: could not confirm
+    api_calls: list[dict] = []
     pf: dict = {k: [] for k in ("functions", "protections", "schemas", "routes", "writes", "audit_reg", "urls")}
     pf["encrypted"], pf["scheduled"], pf["commands"] = [], set(), {}
     pf["access_mw"], pf["viewsets"], pf["stage_c"], pf["central_login"] = [], [], [], []
@@ -3295,6 +3299,7 @@ def _inspect(
             framework_at = framework_at or res["framework_at"]
             flows += res["flows"]
             sentry_hits += res.get("sentry", [])
+            api_calls += [{**x, "file": rel} for x in res.get("calls") or ()]
             if res.get("stage_c"):
                 pf["stage_c"].append((rel, res["stage_c"]))
             got = res.get("proofs") or {}
@@ -3840,6 +3845,7 @@ def _inspect(
                 whole=only is None and not timed_out and not over_limit and len(selected) < MAX_FILES,
             ),
             "flows": [dict(t) for t in {tuple(sorted(f.items())) for f in flows}][:300],
+            "api": calls.kept(_all_routes(pf), api_calls, bool(pf["schemas"] or pf["writes"])),  # who calls whom
         },
         "stats": {
             "scope_hash": digest([sorted(paths), max_files]),

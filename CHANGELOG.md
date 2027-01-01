@@ -10,6 +10,10 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Added
+- **Several repositories, one product.** Put the repositories of one product together on the page of a system. A record of consent, a way to
+  complain or the deletion of old data is then asked once for the product. What another repository has counts only when this code calls it
+  and keeps no data of its own, or when a person says so. Else it is a question. A repository that nobody scanned is "Not checked", never
+  "Not found". A problem at one place always stays with its own repository.
 - **A scan and your records side by side** (rule pack 1.19.0, 78 checks). Each of these only asks, it never says "wrong": the notice names
   another time to answer a complaint than your records; the notice names another e-mail address; a service gets personal data, and your
   list of vendors does not fit; every account of the database may read a table with personal data. The addresses are compared while the
@@ -32,6 +36,13 @@ so the dates below are the dates the work landed, not release dates.
   the thirteen steps. Each asks for a date, a name, a number or a document, and has one state: "Missing: ...", "Self-declared, no proof
   yet" or "Proof seen". An older Yes stays and asks for the date. An older No stays an issue until the fact is there. Nothing is asked
   twice: what a notice, a contract, an activity or a scan says is read there. Logs for less than 12 months are an issue.
+- **Each system is compared with its own activities.** A type of data that is recorded for another system is now a question: "Phone number
+  is in your records, but not for Website". Before, this passed. An activity that names no system is asked about once, not once for each
+  type of data. An issue that was open before stays the same issue.
+- **Each system has its own periods.** A marketing database is compared with the marketing period and not with the period of the invoices.
+  The period of another system is no reason to pass.
+- **A longer period has a reason.** An activity holds the other law with its section and its period, and a legal hold with its start, its
+  end and who decided it. The data is kept for this reason only. Nobody is told to delete rows under a legal hold.
 - **Why do you need it?** An activity asks this once for each sensitive type of data, such as health or caste.
 - **The list of vendors shows one state**, the most important one, and "and 4 more". The page of the vendor shows all of them.
   "When the contract was signed is missing" is now "Signing date missing".

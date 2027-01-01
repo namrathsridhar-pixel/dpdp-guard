@@ -151,13 +151,22 @@ def _question(copy, found: bool) -> dict:
 
 def question(rule_id: str, found=()) -> dict:
     """The question for one place: {text, fine}."""
-    return _question(words()["rules"].get(rule_id) or {}, any((e or {}).get("found") for e in found))
+    return _question(told(rule_id, found), any((e or {}).get("found") for e in found))
+
+
+def told(rule_id: str, found=()) -> dict:
+    """The words of a check, with those of the reason why old rows are only a question (told_apart) laid over them."""
+    w = words()["rules"].get(rule_id) or {}
+    return {**w, **(w.get(told_apart(found)) or {})}
 
 
 def told_apart(found) -> str:
-    """Why old rows are only a question: "under_a_year" (older than the own limit, younger than the one year of Rule
-    8(3)) or "several_uses" (older than the limit of one use, not of another). "" when that is not true of all of them."""
-    for why in ("under_a_year", "several_uses"):
+    """Why old rows are only a question: "hold" (a legal hold keeps one of them: nobody may be told to delete), "under_a_year"
+    (older than the own limit, younger than the one year of Rule 8(3)), "for_law" (only another law still keeps them) or
+    "several_uses" (older than the limit of one use, not of another). "" when that is not true of all of them."""
+    if any((e or {}).get("hold") for e in found or ()):
+        return "hold"
+    for why in ("under_a_year", "for_law", "several_uses"):
         if found and all((e or {}).get(why) for e in found):
             return why
     return ""
@@ -165,8 +174,7 @@ def told_apart(found) -> str:
 
 def instead_of_deleting(rule_id: str, found) -> str:
     """What to do with rows that nobody may be told to delete. "" when the usual advice fits."""
-    why = told_apart(found)
-    return ((words()["rules"].get(rule_id) or {}).get(why) or {}).get("fix") or "" if why else ""
+    return told(rule_id, found).get("fix") or "" if told_apart(found) else ""
 
 
 def situations(rule_id: str, found) -> list[dict]:

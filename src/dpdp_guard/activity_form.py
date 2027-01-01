@@ -8,7 +8,7 @@ from typing import Any
 
 import yaml
 
-from . import activities, org_profile, ownwords, register, vendors
+from . import activities, declared, org_profile, ownwords, register, vendors
 
 USUAL = (
     "NAME",
@@ -26,6 +26,7 @@ NAMES = {  # the facts of an activity by their question in the Excel file, for i
     **{"name": "What you do", "purpose": "Why you need it", "people": "Whose data", "data": "Which data"},
     **{"basis": "Why it is allowed", "keep": "How long", "own": "Another period", "vendors": "Who else gets it"},
     **{"systems": "Systems", "notice": "Notice", "agree_at": "Where people agree", "longer": "Longer because of a law"},
+    **{"longer_keep": "How long the law asks for", "hold": "Legal hold"},
     **{"withdraw_at": "Where they can take it back", "decides": "What else it is used for"},
     **{"exempt": "Exemption for children's data", "owner_id": "Who looks after it"},
 }
@@ -41,11 +42,12 @@ MORE = (
     "notice",
     "agree_at",
     "longer",
+    "hold",
     "decides",
     "exempt",
     "owner_id",
     "looked_at",
-)  # "More details: 3 of 8"
+)  # "More details: 3 of 9"
 WHERE = 200  # characters of "where people agree" and "where they can take it back"
 
 
@@ -147,10 +149,8 @@ def apart_name(key: str, types: dict[str, str]) -> str:
 
 def asks_for_a_law(a: dict) -> bool:
     """A long period, and the only reason is that people agreed: then a law may be behind it. Only a question."""
-    from .declared import period_days
-
     periods = [a["keep"], *(d["keep"] for d in a["data"] if d["keep"])]
-    longest = max((period_days(activities.said(k)) or 0 for k in periods), default=0)
+    longest = max((declared.period_days(activities.said(k)) or 0 for k in periods), default=0)
     return a["basis"] == register.BASES[0] and longest > LONG and not a.get("longer")
 
 
@@ -209,15 +209,47 @@ def read(form, now: dict, known: dict) -> tuple[dict, dict[str, str]]:
     a["data"] = _data(form, now, known["types"], wrong)
     _others(a, form, now, known, wrong)
     a["systems"] = [s for s in known["systems"] if s in form.getlist("systems")]
+    a["nowhere"] = _one(form, "nowhere") == "1"
+    if a["nowhere"] and a["systems"]:
+        wrong["systems"] = "Choose the systems, or None of these, but not both"
     a["notice"] = n if (n := _one(form, "notice")) in known["notices"] else ""
     for k in ("agree_at", "withdraw_at"):
         a[k] = text(k, WHERE)
     a["longer"] = text("longer", activities.SIZE["why"])
+    a["longer_keep"], why = _keep(_one(form, "law_n"), _one(form, "law_unit"), _one(form, "law_start"))
+    if why or a["longer_keep"]["n"] and not a["longer"] and "longer" not in wrong:
+        wrong["longer"] = why or "Write which law asks for it"
+    a["longer_keep"] = a["longer_keep"] if a["longer_keep"]["n"] else {}
+    _hold(a, form, now, wrong)
     a["decides"] = d if (d := _one(form, "decides")) in DECIDES else ""
     a["exempt"] = x if (x := _one(form, "exempt")) in words()["children"] else ""
     a["owner_id"] = o if (o := _one(form, "owner_id")) in known["people_ids"] else ""
     _apart(a, form, now)
     return a, wrong
+
+
+def _hold(a: dict, form, now: dict, wrong: dict) -> None:
+    """An order or a legal claim that keeps the data: since when, until when and who said it. An end nobody knows stays open."""
+    a["hold"] = {}
+    if (why := _one(form, "hold")) not in activities.HOLDS:
+        return
+    was, who = now.get("hold") or {}, _one(form, "hold_who")
+    if who != (was.get("who") or "") and (fault := ownwords.text_fault(who, activities.SIZE["keep_from"])):
+        wrong["hold"], who = fault, "" if ownwords.holds_value(fault) else who
+    since, until = (_day(form, k, wrong) for k in ("hold_since", "hold_until"))
+    if since and until and until < since:
+        wrong["hold"] = "The end is before the start"
+    a["hold"] = {k: v for k, v in {"why": why, "since": since, "until": until, "who": who}.items() if v}
+
+
+def _day(form, name: str, wrong: dict) -> str:
+    if not (v := _one(form, name)):
+        return ""
+    day = declared.read_date(v)
+    if not day or not 1990 <= day.year <= 2100:
+        wrong["hold"] = "Write a day, for example 3 March 2027"
+        return ""
+    return day.isoformat()
 
 
 def _apart(a: dict, form, now: dict) -> None:
@@ -330,7 +362,7 @@ def old_names(a: dict, among: list[dict]) -> list[dict]:
 
 def filled(a: dict) -> int:
     """How many of the further details are filled in."""
-    return sum(bool(a.get(k)) for k in MORE)
+    return sum(bool(a.get(k) or k == "systems" and a.get("nowhere")) for k in MORE)
 
 
 def in_order(categories) -> list[str]:

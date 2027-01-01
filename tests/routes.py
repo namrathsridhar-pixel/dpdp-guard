@@ -26,6 +26,8 @@ WHO = {
     "GET /quick/{scan_id}/issue/{no}": "scan",
     "POST /quick/{scan_id}/again": "scan.public_check",
     "GET /issues": "member",
+    "POST /systems/{sid}/product": "source.manage",
+    "POST /systems/{sid}/link": "source.manage / finding.not_issue",
     "GET /issues/plan.csv": "report.pdf",
     "GET /issues/{no}": "source",
     "POST /issues/{no}/{what}": "source",

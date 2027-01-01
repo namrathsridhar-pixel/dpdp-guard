@@ -929,6 +929,20 @@ rules:
       fix: "Find out which use these rows belong to. Delete or anonymise only the rows whose use has ended, and keep the others for their own limit. Rule 8(3) may ask you to keep them for one year."
       ask: [fine, "Do these rows belong to the use with the longer limit?"]
       old: ""
+    for_law:
+      gap: Some rows are kept only because another law asks for it
+      say: Some rows are older than your own limit. You recorded a law that asks you to keep them longer.
+      why: "Another law keeps data for its own purpose only. The invoice law gives no right to use a phone number for advertising (s.8(7))."
+      fix: "Stop using these rows for anything but what the law asks for. Keep them apart from your daily work. Delete the rows that the law does not need."
+      ask: [fine, "Does the law need these rows, and is nobody using them for something else?"]
+      old: ""
+    hold:
+      gap: Some rows are older than your limit, and a legal hold keeps them
+      say: Some rows are older than the period in your data register. You recorded a legal hold for this data.
+      why: "An order or a legal claim can be a reason to keep data (s.8(7), s.17(1)(a)). It is a reason only for that purpose, and only until it ends."
+      fix: "Do not delete these rows while the legal hold lasts. Stop using them for anything else. When the hold ends, delete them."
+      ask: [fine, "Does the legal hold cover these rows?"]
+      old: ""
   DB-CON-001:
     pick: "Nobody's data is used after they withdraw consent"
     maybe:
@@ -964,6 +978,11 @@ rules:
     good: All personal data found is in your register
     check: Whether all personal data found is in your register
     gap: Personal data was found that is not in your register
+    maybe:
+      gap: Check whether your records name this system
+      say: The data is in your register, but not for this system, or the entry does not say which systems it is for.
+      fix: Name the type of data and this system in the activity that uses it there. If no activity does, add one, or stop collecting the data.
+      why: Each purpose needs its own notice and its own reason. A record for one system says nothing about another one.
     say: The scan found types of personal data that your data register does not list.
     why: Data nobody has declared usually has no purpose, notice or deletion date.
     fix: Add each type to the data register, or stop collecting it.

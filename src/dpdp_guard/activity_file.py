@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from . import activities, activity_form, org_profile, ownwords, register, storage
+from .declared import read_date
 
 HEADS = {  # field: the heading, and how wide the column is
     "name": ("What do you do?", 30),
@@ -26,11 +27,14 @@ HEADS = {  # field: the heading, and how wide the column is
     "agree_at": ("Where do people agree?", 28),
     "withdraw_at": ("Where can they take it back?", 28),
     "longer": ("Longer because of a law", 28),
+    "longer_keep": ("How long does the law ask for?", 30),
+    "hold": ("Legal hold", 40),
     "decides": ("What else is it used for?", 30),
     "exempt": ("Exemption for children's data", 34),
     "owner_id": ("Who looks after it?", 20),
 }
 NOBODY = "Nobody"
+NOWHERE = "None of these systems"
 MOST_ROWS = register.MAX_ROWS
 
 
@@ -57,7 +61,9 @@ def cells(a: dict, x: dict) -> list[str]:
             f"{types(d['category'])}: {t}" for d in a["data"] if d["keep"] and (t := activities.said(d["keep"]))
         ),
         "vendors": NOBODY if a["nobody"] else "; ".join(dict.fromkeys([*who, *old])),
-        "systems": "; ".join(systems[s] for s in a["systems"] if s in systems),
+        "systems": NOWHERE if a.get("nowhere") else "; ".join(systems[s] for s in a["systems"] if s in systems),
+        "longer_keep": activities.said(a.get("longer_keep") or {}),
+        "hold": activities.hold_said(a.get("hold")),
         "notice": " ".join(t for t in (notice["name"], notice["version"]) if t) if notice else "",
         "decides": activity_form.DECIDES.get(a.get("decides") or "", ""),
         "exempt": w["children"][a["exempt"]]["text"] if a.get("exempt") else "",
@@ -86,7 +92,7 @@ def choices(x: dict) -> dict[str, list[str]]:
         "data": [x["types"][c] for c in activity_form.in_order(x["types"])],
         "basis": [f"{b['text']}, {b['clause']}" if b["clause"] else b["text"] for b in w["basis"].values()],
         "vendors": [NOBODY, *(v["name"] for v in x["vendors"])],
-        "systems": [s["name"] for s in x["systems"]],
+        "systems": [NOWHERE, *(s["name"] for s in x["systems"])],
         "notice": notices,
         "decides": list(activity_form.DECIDES.values()),
         "exempt": [e["text"] for e in w["children"].values()],
@@ -232,6 +238,14 @@ def _row(cell, x: dict, body: dict) -> list[str]:
     _basis(cell("basis"), body, wrong)
     for k in ("keep", "own"):
         _period(k, cell(k), body, wrong, x["types"])
+    if text := " ".join(cell("longer_keep").split()):
+        p = activities.period(text)
+        if p["n"] and not ownwords.text_fault(text, 300, strict=False):
+            body["longer_keep"] = p
+        else:
+            wrong.append(f"{HEADS['longer_keep'][0]} Write one number and what it counts from, for example 8 years after the invoice. This cell was not read")  # fmt: skip
+    if text := " ".join(cell("hold").split()):
+        _hold(text, body, wrong)
     who = _parts(cell("vendors"))
     if [_plain(w) for w in who] == [_plain(NOBODY)]:
         body["nobody"] = True
@@ -247,11 +261,14 @@ def _row(cell, x: dict, body: dict) -> list[str]:
                     f"Who else gets it? Not in your vendors: {', '.join(left)}. The activity keeps the name, and asks you"
                 )
     for k, among in (("systems", {s["id"]: s["name"] for s in x["systems"]}),):
+        if _plain(cell(k)) == _plain(NOWHERE):
+            body["nowhere"], body["systems"] = True, []
+            continue
         ids_ = [_find(p, among) for p in _parts(cell(k))]
         if "" in ids_:
             wrong.append("Which systems? One name is not a system of yours")
         if any(ids_):
-            body[k] = [i for i in ids_ if i]
+            body[k], body["nowhere"] = [i for i in ids_ if i], False
     notices = {n["id"]: f"{n['name']} {n['version']}".strip() for n in x["notices"]}
     lists = {
         "notice": notices,
@@ -266,6 +283,29 @@ def _row(cell, x: dict, body: dict) -> list[str]:
             else:
                 wrong.append(f"{HEADS[k][0]} '{text[:40]}' is not in the list")
     return wrong
+
+
+def _hold(text: str, body: dict, wrong: list[str]) -> None:
+    """ "A legal claim, since 3 March 2026, until 3 March 2028, Head of legal", as the file writes it itself."""
+    why = next((k for k, t in activities.HOLDS.items() if _plain(text).startswith(_plain(t))), "")
+    hold: dict[str, str] = {"why": why} if why else {}
+    for part in text[len(activities.HOLDS.get(why, "")) :].split(","):
+        word, _, rest = (part := part.strip()).partition(" ")
+        if word.lower() in ("since", "until") and (day := read_date(rest)):
+            hold[word.lower()] = day.isoformat()
+        elif part:
+            hold["who"] = f"{hold['who']}, {part}" if "who" in hold else part
+    who = hold.get("who", "")
+    fault = ownwords.text_fault(who, activities.SIZE["keep_from"]) if who else ""
+    late = hold.get("until", "9") < hold.get("since", "")
+    if not why or fault or late or re.match(r"(since|until)\b", who, re.I):
+        said = (
+            fault
+            or f"Write it like this: {activities.HOLDS['claim']}, since 3 March 2026, until 3 March 2028, Head of legal."
+        )
+        wrong.append(f"{HEADS['hold'][0]}: {said} This cell was not read")
+    else:
+        body["hold"] = hold
 
 
 def _type(name: str, types: dict[str, str]) -> str:
@@ -321,7 +361,10 @@ def _item(body: dict, now: dict | None, x: dict, add: bool = False) -> dict:
         "notice",
         "agree_at",
         "withdraw_at",
+        "nowhere",
         "longer",
+        "longer_keep",
+        "hold",
         "decides",
         "exempt",
         "owner_id",
@@ -425,9 +468,11 @@ def save(items: list[dict], actor: str, org: str = "default") -> int:
 
 def readable(table: list[list]) -> list[list[str]]:
     """The cells of a file, short enough to go to the page and back. A cell with a value of a person is emptied here, so it
-    never reaches the page."""
+    never reaches the page. Who decided on a legal hold is a role or a name: there a phone number is too much as well."""
     out = []
+    heads = [_plain(str(c or "")) for c in table[0]] if table else []
+    hold = heads.index(_plain(HEADS["hold"][0])) if _plain(HEADS["hold"][0]) in heads else -1
     for row in table[: MOST_ROWS + 2]:
         cells_ = ["" if c is None else str(c).strip()[:2000] for c in row[:40]]
-        out.append(["" if ownwords.personal(c, strict=False) else c for c in cells_])
+        out.append(["" if ownwords.personal(c, strict=n == hold) else c for n, c in enumerate(cells_)])
     return out

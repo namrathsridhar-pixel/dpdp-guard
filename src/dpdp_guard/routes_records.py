@@ -94,6 +94,7 @@ def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, st
         a=a,
         x=x,
         F=activity_form,
+        A=activities,
         who=org_profile.PEOPLE,
         who_first=first,
         not_ours=[org_profile.PEOPLE[p] for p in a["people"] if x["ours"] and p not in x["ours"]],
@@ -129,11 +130,11 @@ def _history(kind: str, item: str, org: str, told: Callable[[dict], dict[str, st
 
 
 def typed(form) -> dict[str, str]:
-    """What a person typed in the two fields that are read into something else, for the page that asks to correct it."""
+    """What a person typed in the fields that are read into something else, for the page that asks to correct it."""
     from . import ownwords
 
     one = lambda k: str(form.get(k) or "").strip()[:120]
-    return {k: "" if ownwords.personal(one(k), strict=False) else one(k) for k in ("keep_n", "new_vendor")}
+    return {k: "" if ownwords.personal(one(k), strict=False) else one(k) for k in ("keep_n", "new_vendor", "law_n")}
 
 
 def type_name(category: str, labels: dict[str, str]) -> str:
@@ -156,16 +157,23 @@ def register_list(request: Request):
     return _list(request, u, imported=int(n) if n.isascii() and n.isdigit() else None)
 
 
+def _not_for(system: str, category: str, rows: list[dict]) -> bool:
+    """True when nothing records this type for this system: it is nowhere, or only with other systems."""
+    from . import register
+
+    return register.recorded(category, rows, system) in ("no", "elsewhere")
+
+
 def _list(request: Request, u: dict, **more) -> HTMLResponse:
     from . import app
 
     org, x = org_of(u), around(u)
     rows, no = activities.every(org), vendors.aside(org)
     waiting = activities.proposals(activities.waiting(org))
-    declared = {r["category"] for r in storage.register_rows(org)}
+    recorded = storage.register_rows(org)
     found = []
     for s in x["systems"]:
-        if left := sorted(c for c in s["types"] if c in x["types"] and c not in declared):
+        if left := sorted(c for c in s["types"] if c in x["types"] and _not_for(s["id"], c, recorded)):
             found.append({"id": s["id"], "name": s["name"], "types": left})
     return page(
         request,
@@ -379,9 +387,9 @@ def new(request: Request, typical: str = "", system: str = ""):
     x = around(u)
     a = (activity_form.from_typical(typical) if typical else None) or activity_form.empty()
     if s := next((s for s in x["systems"] if s["id"] == system), None):
-        declared = {r["category"] for r in storage.register_rows(org_of(u))}
+        recorded = storage.register_rows(org_of(u))
         left = [c for c in s["types"] if c in x["types"]]
-        left = [c for c in left if c not in declared] or left
+        left = [c for c in left if _not_for(system, c, recorded)] or left
         a = activity_form.empty(systems=[system], data=[activity_form.item(c) for c in left])
     return _form(request, u, a, x, suggested=bool(typical and a["name"]), taken=(s or {}).get("name", ""))
 

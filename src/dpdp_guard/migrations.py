@@ -107,6 +107,12 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
         _all_of(f"""CREATE TABLE IF NOT EXISTS policy_facts(
   org_id TEXT, topic TEXT, facts TEXT, {_WHO}, PRIMARY KEY(org_id, topic))"""),
     ),
+    # which repository of a product answers for another one, as a person said it: state is "yes" or "no" (linked.py)
+    (
+        "Repositories of one product",
+        _all_of("""CREATE TABLE IF NOT EXISTS product_links(
+  org_id TEXT, caller TEXT, other TEXT, state TEXT, said_by TEXT, said_at REAL, PRIMARY KEY(org_id, caller, other))"""),
+    ),
 ]
 
 

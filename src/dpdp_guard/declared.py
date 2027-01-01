@@ -70,6 +70,8 @@ CANNOT_KNOW = "A scan cannot know which use a row belongs to."
 def named_limit(use: dict) -> str:
     """ "8 years, for invoices" """
     why = use["purpose"]
+    if use.get("law"):
+        return f"{use['said']}, because of {why}"
     why = why[:1].lower() + why[1:] if why[1:2].islower() else why
     return use["said"] + (f", for {why}" if why else "")
 

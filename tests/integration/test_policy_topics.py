@@ -594,7 +594,8 @@ FACTS = {
         "name": "what it does with data", "purpose": "purpose", "people": "people of the activity", "data": "types of the activity", "why-*": "why a delicate type is needed",
         "basis": "legal reason", "keep_n": "period", "keep_unit": "", "keep_start": "", "own_cat": "another period", "own_n": "", "own_unit": "", "own_start": "",
         "vendors": "who gets the data", "nobody": "", "new_vendor": "", "systems": "systems of the activity", "notice": "notice of the activity",
-        "agree_at": "where people agree", "withdraw_at": "where they take it back", "longer": "law for a longer period", "decides": "used for decisions",
+        "agree_at": "where people agree", "withdraw_at": "where they take it back", "longer": "law for a longer period", "nowhere": "", "law_n": "period of that law", "law_unit": "", "law_start": "",
+        "hold": "legal hold", "hold_since": "start of the legal hold", "hold_until": "end of the legal hold", "hold_who": "who decided the legal hold", "decides": "used for decisions",
         "exempt": "exemption for children", "owner_id": "who looks after the entry",
     },
     "vendor": {

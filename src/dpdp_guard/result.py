@@ -301,12 +301,14 @@ def issue(report: dict, no: str, pictures: dict | None = None, row: dict | None 
     p = places.one(report, row["key"])
     if not p:
         return None
-    ask = findings.question(p["lead"], [f["evidence"] for f in p["findings"]]) if row["result"] == "review" else None
+    evidence = [f["evidence"] for f in p["findings"]]
+    ask = findings.question(p["lead"], evidence) if row["result"] == "review" else None
     if ask and (p.get("file") or {}).get("document"):
         ask = ask | {"text": ask["text"].replace("in one of these columns", "in this document")}
     first = p["findings"][0]
     ways = places.fixes(p)
     out |= {
+        "why": findings.told(p["lead"], evidence).get("why") or out["why"] if findings.told_apart(evidence) else out["why"],
         "law_of": _law(p["lead"], first.get("ref") or []),
         "stored": _stored(p, report) if {*p["rules"]} & {*STORED} else None,
         "sure": p.get("found"),

@@ -1277,6 +1277,7 @@ def source_drop(conn, sid: str, org_id="default") -> int:
     for table in ("column_answers", "schedules", "source_versions"):
         conn.execute(f"DELETE FROM {table} WHERE source_id=?", (sid,))
     conn.execute("DELETE FROM grants WHERE scope_type='source' AND scope_id=?", (sid,))
+    conn.execute("DELETE FROM product_links WHERE org_id=? AND ? IN (caller, other)", (org_id, sid))
     conn.execute("DELETE FROM sources WHERE id=? AND org_id=?", (sid, org_id))
     return len(scans)
 

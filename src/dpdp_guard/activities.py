@@ -16,9 +16,10 @@ import re
 import time
 import uuid
 from collections import Counter
+from datetime import date
 from typing import Any
 
-from . import declared, records, register, storage, vendors
+from . import dates, declared, records, register, storage, vendors
 from .datatypes import CUSTOM, TEXT
 
 ASKED = {  # the seven facts that make an entry complete, in the order of the form, and what is said when one is missing
@@ -33,7 +34,19 @@ ASKED = {  # the seven facts that make an entry complete, in the order of the fo
 OPEN = "open"  # the unit of a period that an older entry did not have: it stays open beside the others of its activity
 UNITS = {"day": "days", "week": "weeks", "month": "months", "year": "years"}
 SIZE = {"name": 120, "purpose": 300, "basis_note": 300, "keep_from": 120, "why": 300}
-MORE = ("notice", "agree_at", "withdraw_at", "longer", "hold", "decides", "exempt", "lawful", "apart")
+MORE = (
+    "notice",
+    "agree_at",
+    "withdraw_at",
+    "nowhere",
+    "longer",
+    "longer_keep",
+    "hold",
+    "decides",
+    "exempt",
+    "lawful",
+    "apart",
+)
 _PLAIN = ("name", "purpose", "basis", "clause", "basis_note", "owner_id")
 _KEEP = ("keep_n", "keep_unit", "keep_from", "keep_words")
 
@@ -77,6 +90,28 @@ def _keep_columns(keep: dict | None) -> dict:
     words = "" if n else str(k.get("words") or "")
     unit = (k.get("unit") or "") if n or k.get("unit") == OPEN else ""
     return dict(zip(_KEEP, (n, unit, str(k.get("start") or ""), words), strict=True))
+
+
+# ---------------------------------------------------------------- a reason to keep the data longer, for that reason only
+HOLDS = {"order": "An order of a court or an authority", "claim": "A legal claim"}
+
+
+def held(hold: dict | None, today: date | None = None) -> str:
+    """ "now", "later", "over" or "" of a legal hold {"why", "since", "until", "who"}. Without an end it goes on."""
+    if not hold or hold.get("why") not in HOLDS:
+        return ""
+    now = (today or date.today()).isoformat()
+    if hold.get("until") and hold["until"] < now:
+        return "over"
+    return "later" if hold.get("since") and hold["since"] > now else "now"
+
+
+def hold_said(hold: dict | None) -> str:
+    """ "A legal claim, since 3 March 2026, until 3 March 2028, Head of legal" """
+    if not hold or hold.get("why") not in HOLDS:
+        return ""
+    when = [f"{k} {dates.day(hold[k])}" for k in ("since", "until") if hold.get(k)]
+    return ", ".join([HOLDS[hold["why"]], *when, *([hold["who"]] if hold.get("who") else [])])
 
 
 # ---------------------------------------------------------------- reading
@@ -228,12 +263,13 @@ def rows(old: list[dict], org_id: str = "default") -> list[dict]:
     with storage.together() as conn:
         gone = _moved(conn, org_id)
         now = _read(conn, org_id)
+        there = {r["id"] for r in conn.execute("SELECT id FROM sources WHERE org_id=?", (org_id,)).fetchall()}
         names = (
             {v["id"]: v["name"] for v in [*vendors._read(conn, org_id), *vendors._waiting(conn, org_id)]} if now else {}
         )
     if not gone and not now:
         return old
-    out = [r for r in old if r["id"] not in gone] + [x for a in now for x in as_entries(a, names, org_id)]
+    out = [r for r in old if r["id"] not in gone] + [x for a in now for x in as_entries(a, names, org_id, there)]
     return sorted(out, key=lambda r: (r["category"], _nocase(r["purpose"] or ""), r["id"]))
 
 
@@ -242,9 +278,19 @@ def _nocase(t: str) -> str:
     return re.sub(r"[A-Z]", lambda m: m[0].lower(), t)
 
 
-def as_entries(a: dict, named: dict[str, str], org_id: str = "default") -> list[dict]:
-    """One line for each type of data of an activity. named: {ID of a vendor: its name}."""
+def as_entries(a: dict, named: dict[str, str], org_id: str = "default", there: set[str] | None = None) -> list[dict]:
+    """One line for each type of data of an activity. named: {ID of a vendor: its name}. there: the systems that are still
+    connected; an activity whose systems are all gone does not say any more where it happens."""
     out = []
+    about = {
+        "activity": a["id"],
+        "activity_name": title(a),
+        "systems": [s for s in a["systems"] if there is None or s in there],
+        "nowhere": bool(a.get("nowhere")),
+        "law": a.get("longer") or "",
+        "law_keep": said(a.get("longer_keep") or {}),
+        "hold": a.get("hold") or {},
+    }
     for d in a["data"]:
         who = [
             named[v["id"]] for v in a["vendors"] if v["id"] in named and (not v["gets"] or d["category"] in v["gets"])
@@ -262,7 +308,7 @@ def as_entries(a: dict, named: dict[str, str], org_id: str = "default") -> list[
                 "collected_at": d["collected_at"],
                 "updated_by": a["updated_by"],
                 "updated_at": a["updated_at"],
-                "activity": a["id"],
+                **about,
             }
         )
     return out

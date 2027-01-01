@@ -17,7 +17,7 @@ import json
 import re
 from typing import Any
 
-from . import auth, places, places_site, record, result, storage, work
+from . import auth, linked, places, places_site, record, result, storage, work
 
 VERSION = 2  # 2: how many people, and the name that a phone number in the code is written under
 MOST = 5_000  # locations of one scan that are kept; the numbers still count all of them
@@ -37,6 +37,7 @@ STATES = {
     "confirm": "Found in the code, please confirm",
     "not_issue": "Not an issue",
     "risk": "Risk accepted",
+    "elsewhere": "In another system of the product",
     "ours": "Closed: our business number",
 }
 OURS, PERSON = "ours", "person"  # the two answers to "Whose number is this?"
@@ -60,6 +61,8 @@ def locations(report: dict) -> dict:
     body = {"v": VERSION, "at": out[:MOST], "n": len(out), "types": types, "services": services}
     if beside := ((report.get("inventory") or {}).get("website") or {}).get("published"):
         body["published"] = beside  # what the notice says beside the records (joined.py)
+    if about := linked.facts(report):
+        body["linked"] = about  # what the other repositories of the product need to know (linked.py)
     if looked := ((report.get("inventory") or {}).get("repo") or {}).get("looked"):
         body["files"] = looked
     return body
@@ -266,14 +269,18 @@ def _issue(target: str, key: str, last: tuple, status, first, end, times, gaps=(
 
 
 # ---------------------------------------------------------------- your own records
-def of_records(rows: list[dict], profile: dict, custom=(), seen=(), aside=()) -> list[dict]:
+def of_records(
+    rows: list[dict], profile: dict, custom=(), seen=(), names_of: dict[str, str] | None = None, aside=()
+) -> list[dict]:
     """The issues in the register and in the answers, each of them once, however many scans there are. seen: (system, its
-    locations) of the latest scan of each system. A topic without any answer is not an issue: it is a step that is open."""
+    locations) of the latest scan of each system; with its ID in "source_id", a type must be recorded for this system. A
+    topic without any answer is not an issue: it is a step that is open."""
     from . import joined, policy, register
 
+    names_of = names_of or {}  # {ID of a system: its name}
     out: list[dict] = []
 
-    def add(item, key, text, result, where="", at=()):
+    def add(item, key, text, result, where="", at=(), **more):
         out.append(
             {
                 **{"id": _id("records", item["rule_id"], key), "target": "records", "kind": "records", "place": key},
@@ -288,27 +295,49 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=(), aside=()) ->
                 **{"first": None, "last": None, "scan": "", "end": None, "end_scan": "", "times": 0, "gaps": []},
                 **{"source_id": "", "system": RECORDS, "seen_in": list(at), "refs": item.get("ref") or []},
                 **{"phone": None, "answer": "", **work.about(item["rule_id"], item.get("ref") or [])},
+                **more,
             }
         )
 
-    types: dict[str, list] = {}
+    types: dict[str, list[int]] = {}  # the systems by their place in `seen`: two of them may have the same name
     services: dict[str, list] = {}
-    for system, x in seen:
+    for n, (system, x) in enumerate(seen):
         for kind in x.get("types") or {}:
-            types.setdefault(kind, []).append(system)
+            types.setdefault(kind, []).append(n)
         for name in x.get("services") or {}:
             services.setdefault(name, []).append(system)
     labels = {k: v for k, v, _ in register.options(custom)}
-    declared = {r["category"] for r in rows}
+    called = lambda at: list(dict.fromkeys(seen[n][0] for n in at))  # noqa: E731
     check = lambda rid: {"rule_id": rid, **(register.CHECKS.get(rid) or joined.CHECKS[rid])}  # noqa: E731
     if rows:  # an empty register was not compared: that is a step, and no issue
+        unsaid: dict[int, dict[str, list]] = {}
         for kind, at in sorted(types.items()):
-            names, have = set(kind.split("|")), set(kind.split("|")) & declared
             said = type_name(kind, labels)
-            if not have:
-                add(check("REG-001"), kind, f"{said} was found, but it is not in your records", "fix", at=at)
-            elif not names <= declared:
-                add(check("REG-001"), kind, f"{said}: your records do not say which ones", "review", at=at)
+            state = {n: register.recorded(kind, rows, seen[n][1].get("source_id") or "") for n in at}
+            if "no" in state.values():
+                text = f"{said} was found, but it is not in your records"
+                add(check("REG-001"), kind, text, "fix", at=called(at))
+                continue
+            if "which" in state.values():
+                add(check("REG-001"), kind, f"{said}: your records do not say which ones", "review", at=called(at))
+                continue
+            if other := called(n for n in at if state[n] == "elsewhere"):  # the same type: it stays the same issue
+                text = f"{said} is in your records, but not for {' and '.join(other)}"
+                add(check("REG-001"), kind, text, "review", at=other, say=_for_others(kind, rows, names_of, other))
+            for n in at:
+                if state[n] == "open":
+                    unsaid.setdefault(n, {})[kind] = []
+        asked: dict[str, dict] = {}
+        for n, kinds in unsaid.items():
+            for key, q in register.asks_where(kinds, rows, {k: type_name(k, labels) for k in kinds}).items():
+                x = asked.setdefault(key, {"text": q["text"], "at": [], "types": []})
+                x["at"].append(n)
+                x["types"] += [t for t in q["types"] if t not in x["types"]]
+        for key, x in asked.items():  # one question for each activity, however many types of data it holds
+            link = f"/records/register/{key}#q-systems" if key != register.OLDER else "/records/register/older"
+            at, kinds_said = called(x["at"]), ", ".join(x["types"])
+            say = f"{kinds_said}: found in {' and '.join(at)}. Your records do not say whether it belongs there."
+            add(check("REG-001"), f"systems:{key}", x["text"], "review", at=at, say=say, link=link)
         for name, at in sorted(services.items()):
             if not register.is_declared(name, rows, policy.processor_names(profile)):
                 add(check("REG-003"), name, f"{name} receives data, but it is not in your records", "fix", at=at)
@@ -336,6 +365,16 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=(), aside=()) ->
                 at = joined.seen_in(line, services) if item["rule_id"] == "POL-005" else ()
                 add(item, _key(line), _answer(line), "fix" if sure else "review", at=at)
     return list({i["id"]: i for i in out}.values())
+
+
+def _for_others(kind: str, rows: list[dict], names_of: dict[str, str], at: list[str]) -> str:
+    """ "Found in Website. Your records name it for: Enrol learners (Course app)." """
+    out = []
+    for r in rows:
+        if r["category"] in kind.split("|"):
+            where = " and ".join(names_of[s] for s in r.get("systems") or () if s in names_of)
+            out.append(f"{r.get('activity_name') or r['purpose']} ({where or 'no connected system'})")
+    return f"Found in {' and '.join(at)}. Your records name it for: {', '.join(dict.fromkeys(out))}."
 
 
 def type_name(kind: str, labels: dict) -> str:
@@ -384,6 +423,8 @@ def _path(i: dict, note: dict, today: str) -> dict:
         state = "gone"
     elif i["life"] == "found":
         state = "confirm"
+    elif i["life"] == "elsewhere":
+        state = "elsewhere"
     else:
         state = "accepted" if (note.get("accepted_at") or 0) >= (i["end"] or 0) > 0 else "checked"
     return {
@@ -567,10 +608,17 @@ def every(org: str = "default", user: dict | None = None) -> list[dict]:
             i |= {"system": name, "source_id": rows[-1].get("source_id") or "", "seen_in": [name], "refs": []}
         out += mine
         if rows[-1].get("source_id") in names and (x := of_scan(rows[-1])):
-            latest.append((name, x))
+            latest.append((name, {**x, "source_id": rows[-1]["source_id"]}))
+    mine = None if user is None else auth.source_ids(user, "source.view")
+    linked.settle(out, org, lambda sid: mine is None or sid in mine)
     if user is None or auth.can(user, "register.view"):
         out += of_records(
-            storage.register_rows(org), storage.policy_get(org), storage.custom_types(org), latest, vendors.aside(org)
+            storage.register_rows(org),
+            storage.policy_get(org),
+            storage.custom_types(org),
+            latest,
+            names,
+            vendors.aside(org),
         )
     notes, today = storage.issue_notes(out, org), date.today().isoformat()
     plans = {t: storage.work_list(t, org) for t in systems}

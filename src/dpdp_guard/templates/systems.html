@@ -7,7 +7,7 @@
 {% if error %}<div class="callout bad section" role="alert">{{ error }}</div>{% endif %}
 {% if rows %}<form method="post" action="/sources/run" id="systems"><div class="table-wrap section"><table class="table iss sys"><thead><tr><th><span class="sr">Choose</span></th><th>System</th><th>Last scan</th><th>Open issues</th><th>Owner</th><th></th></tr></thead><tbody>
 {% for s in rows %}<tr><td class="pick">{% if s.can_run %}<input type="checkbox" name="source" value="{{ s.id }}" aria-label="Choose {{ s.name }}">{% endif %}</td>
-<td><a href="/systems/{{ s.id }}">{{ s.name }}</a><div class="small muted">{{ s.kind_name }}{% if not s.enabled %} · <b>Switched off</b>{% elif s.no_password %} · <b>No password saved</b>{% endif %}</div></td>
+<td><a href="/systems/{{ s.id }}">{{ s.name }}</a><div class="small muted">{{ s.kind_name }}{% if s.product %}, part of {{ s.product }}{% endif %}{% if not s.enabled %} · <b>Switched off</b>{% elif s.no_password %} · <b>No password saved</b>{% endif %}</div></td>
 <td data-say="Last scan:">{% if s.running %}<span class="rt none">Running</span>{% elif s.last %}{{ s.last.created_at|date }}{% if s.scan_state != 'current' %}<div class="small late">{{ {'old': 'Older than ' ~ days ~ ' days', 'partly': 'Not everything could be read'}[s.scan_state] }}</div>{% endif %}{% else %}<span class="muted">Never</span>{% endif %}</td>
 <td data-say="Open issues:">{% if s.n %}{% if s.n.open %}<b>{{ s.n.open|num }}</b><div class="small muted">{{ s.n.fix|num }} to fix, {{ s.n.review|num }} to review</div>{% else %}None{% endif %}{% else %}<span class="muted">Not scanned</span>{% endif %}</td>
 <td class="own">{% if s.owner_name or s.owner_team %}{{ s.owner_name or s.owner_team }}{% else %}<span class="muted none">Nobody</span>{% endif %}</td>
