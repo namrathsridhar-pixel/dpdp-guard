@@ -36,6 +36,37 @@ ISSUES = (
 )
 
 
+_WHO = "updated_by TEXT, updated_at REAL"
+_KEEP = "keep_n INTEGER, keep_unit TEXT, keep_from TEXT, keep_words TEXT"
+RECORDS = (
+    # what the organisation does with personal data (activities.py), its vendors and its privacy notices. keep_words: an
+    # older period in the words of the person, as long as nobody made a number, a unit and a start of it
+    f"""CREATE TABLE IF NOT EXISTS activities(
+  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, purpose TEXT, people TEXT, basis TEXT, clause TEXT, basis_note TEXT, {_KEEP},
+  nobody INTEGER, more TEXT, owner_id TEXT, looked_at REAL, state TEXT, came_from TEXT, made_at REAL, {_WHO})""",
+    f"""CREATE TABLE IF NOT EXISTS activity_data(
+  org_id TEXT, activity_id TEXT, category TEXT, {_KEEP}, why TEXT, collected_at TEXT, shared_words TEXT, old_id TEXT, {_WHO},
+  PRIMARY KEY(org_id, activity_id, category))""",
+    f"""CREATE TABLE IF NOT EXISTS vendors(
+  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, does TEXT, role TEXT, country TEXT, contract TEXT, signed_on TEXT, ends_on TEXT,
+  gets TEXT, terms TEXT, contact TEXT, old_words TEXT, came_from TEXT, looked_at REAL, {_WHO})""",
+    f"""CREATE TABLE IF NOT EXISTS activity_vendors(
+  org_id TEXT, activity_id TEXT, vendor_id TEXT, gets TEXT, {_WHO}, PRIMARY KEY(org_id, activity_id, vendor_id))""",
+    f"""CREATE TABLE IF NOT EXISTS notices(
+  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, version TEXT, valid_from TEXT, link TEXT, file_name TEXT, file_path TEXT,
+  file_hash TEXT, found TEXT, answers TEXT, read_at REAL, languages TEXT, earlier TEXT, earlier_on TEXT, {_WHO})""",
+    f"""CREATE TABLE IF NOT EXISTS activity_systems(
+  org_id TEXT, activity_id TEXT, source_id TEXT, {_WHO}, PRIMARY KEY(org_id, activity_id, source_id))""",
+    # an older entry of the register that a person put into an activity. It can be read and deleted, and counts no more
+    """CREATE TABLE IF NOT EXISTS register_moved(
+  org_id TEXT, entry_id TEXT, activity_id TEXT, moved_by TEXT, moved_at REAL, PRIMARY KEY(org_id, entry_id))""",
+    """CREATE TABLE IF NOT EXISTS records_history(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT, kind TEXT, item TEXT, was TEXT, became TEXT, changed_by TEXT,
+  changed_at REAL)""",
+    "CREATE INDEX IF NOT EXISTS records_history_one ON records_history(org_id, kind, item, changed_at)",
+)
+
+
 def _quick_checks(c: sqlite3.Connection) -> None:
     """A quick check is kept for 30 days. Those that are there already get 30 days from the day of this update."""
     if "keep_until" not in {r[1] for r in c.execute("PRAGMA table_info(scans)")}:
@@ -62,6 +93,7 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("One list of issues", _all_of(*ISSUES)),
     ("Quick checks are deleted after 30 days", _quick_checks),
     ("Whose number is this", _whose_number),
+    ("Activities, vendors and notices", _all_of(*RECORDS)),
 ]
 
 

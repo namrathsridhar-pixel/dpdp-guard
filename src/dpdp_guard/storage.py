@@ -1485,10 +1485,14 @@ def reviews(scan_id, org="default"):
 REGISTER_FIELDS = ("category", "purpose", "basis", "basis_note", "retention", "shared_with", "collected_at")
 
 
-def register_rows(org_id="default"):
-    """Rows of the data register."""
-    rows = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category, purpose COLLATE NOCASE, id", (org_id,))
-    return [dict(r) for r in rows]
+def register_rows(org_id="default", old: bool = False):
+    """Rows of the data register, as every check reads them (activities.rows). old: only the older entries, one for each
+    type of data and purpose, also those that a person put into an activity already."""
+    from . import activities
+
+    found = _all("SELECT * FROM data_register WHERE org_id=? ORDER BY category, purpose COLLATE NOCASE, id", (org_id,))
+    rows = [dict(r) for r in found]
+    return rows if old else activities.rows(rows, org_id)
 
 
 def register_import(
@@ -1686,6 +1690,8 @@ def custom_type_save(rec: dict, actor: str, org_id="default", tid: str | None = 
 
 def custom_type_put(conn, rec: dict, actor: str, org_id="default", tid: str | None = None) -> str:
     """custom_type_save() inside together()."""
+    from . import activities
+
     words, search = ",".join(rec["words"]), int(rec.get("search", True))
     fields = (rec["name"], int(rec["sensitive"]), rec["pattern"], words, search, actor, time.time())
     if tid:
@@ -1709,6 +1715,7 @@ def custom_type_put(conn, rec: dict, actor: str, org_id="default", tid: str | No
     audit_put(conn, actor, "datatype.add", tid, rec["name"])
     for r in _entries(conn, org_id, TEXT + rec["name"]):  # an entry that was kept as text belongs to the type again
         register_put(conn, {**r, "category": rec["key"]}, actor, org_id, r["id"])
+    activities.rename_type(conn, TEXT + rec["name"], rec["key"], actor, org_id)
     return tid
 
 
@@ -1738,6 +1745,8 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
 
     keep: the entry stays in the register as text, under the name of the type; no scan compares it any more.
     seen: removal_version() of what the person had on the page; Changed when it is something else by now."""
+    from . import activities
+
     with together() as conn:
         row = conn.execute("SELECT * FROM custom_types WHERE id=? AND org_id=?", (tid, org_id)).fetchone()
         if not row:
@@ -1751,6 +1760,10 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
                 register_put(conn, {**r, "category": TEXT + row["name"]}, actor, org_id, r["id"])
             else:
                 register_drop(conn, r["id"], actor, org_id)
+        if keep:
+            activities.rename_type(conn, row["key"], TEXT + row["name"], actor, org_id)
+        else:
+            activities.without_type(conn, row["key"], actor, org_id)
         audit_put(conn, actor, "datatype.delete", tid, row["name"])
 
 
