@@ -55,6 +55,9 @@ def records(org: str, sections: dict) -> dict[str, Any]:
     ]
     rows = activities.every(org)
     register = bool(rows) and not any(map(activities.missing, rows)) and not activities.waiting(org)
+    if register:
+        found, no = activities.seen(storage.list_sources(org)), vendors.aside(org)
+        register = not any(activities.against(a, found, rows, no) for a in rows)
     parts = [{"key": "register", "title": "The data register", "done": register}, *parts]
     return {"parts": parts, "done": sum(p["done"] for p in parts), "all": len(parts)}
 

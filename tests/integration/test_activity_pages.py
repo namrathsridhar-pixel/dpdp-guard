@@ -30,7 +30,12 @@ class Shop:
 
     def form(self, url):
         """The fields of the form as a browser would send them without a change."""
-        return fields(self.c.get(url).text)
+        return named(fields(self.c.get(url).text))
+
+
+def named(data: dict) -> dict:
+    """An older entry has no name for an activity, and the page asks for one: here a person writes its purpose again."""
+    return data | {"name": data["name"] if data["name"] != [""] else data["purpose"]}
 
 
 def fields(page: str, name: str = "aform") -> dict:
@@ -73,7 +78,7 @@ def old(shop):
 
 
 def proposals(shop):
-    return {p["name"]: f"{OLDER}/look?ids={','.join(p['ids'])}" for p in activities.proposals(activities.waiting())}
+    return {p["purpose"]: f"{OLDER}/look?ids={','.join(p['ids'])}" for p in activities.proposals(activities.waiting())}
 
 
 # ---------------------------------------------------------------- older entries
@@ -89,7 +94,7 @@ def test_saving_a_proposal_as_it_is_changes_nothing_but_the_shape(old):
     url = proposals(old)["Delivery"]
     page = old.c.get(url).text
     assert "Your older entries" in page and "3 years after the last order" in page and "Parcel Co" in page
-    r = old.c.post(url, data=fields(page), follow_redirects=False)
+    r = old.c.post(url, data=named(fields(page)), follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith(OLDER + "?saved=")
     (a,) = activities.every()
     assert a["name"] == "Delivery" and [d["category"] for d in a["data"]] == ["NAME", "PHONE"]
@@ -111,7 +116,7 @@ def test_a_type_that_is_taken_out_stays_with_its_older_entry(old):
 
 
 def test_two_proposals_are_put_together(old):
-    both = [p["ids"] for p in activities.proposals(activities.waiting()) if p["name"] in ("Delivery", "Advertising")]
+    both = [p["ids"] for p in activities.proposals(activities.waiting()) if p["purpose"] in ("Delivery", "Advertising")]
     url = f"{OLDER}/look?" + "&".join(f"ids={','.join(i)}" for i in both)
     data = old.form(url)
     assert set(data["data"]) == {"NAME", "PHONE", "EMAIL"} and data["own_cat"] == ["EMAIL"] and data["own_n"] == ["8"]
@@ -126,7 +131,7 @@ def test_two_proposals_are_put_together(old):
 def test_an_unclear_period_is_shown_in_the_old_words_and_never_guessed(old):
     page = old.c.get(proposals(old)["Salaries"]).text
     assert "Your older entry says: “1 year or 8 years”" in text(page) and fields(page)["keep_n"] == [""]
-    old.c.post(proposals(old)["Salaries"], data=fields(page))
+    old.c.post(proposals(old)["Salaries"], data=named(fields(page)))
     (a,) = activities.every()
     assert a["keep"]["words"] == "1 year or 8 years" and activities.ASKED["keep"] in activities.missing(a)
     data = old.form(f"/records/register/{a['id']}") | {

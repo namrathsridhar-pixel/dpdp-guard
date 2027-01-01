@@ -67,8 +67,60 @@ def cells(a: dict, x: dict) -> list[str]:
     return [row[k] for k in HEADS]
 
 
-def workbook(rows: list[dict], x: dict) -> bytes:
-    """An Excel file with a row for each activity. A text that starts like a formula stays a text."""
+ONE = (
+    "basis",
+    "notice",
+    "decides",
+    "exempt",
+    "owner_id",
+)  # questions with one answer: a list to choose from in the file
+SEVERAL = ("people", "data", "vendors", "systems")  # several answers in one cell, with ";" between them
+
+
+def choices(x: dict) -> dict[str, list[str]]:
+    """{question: every word that the file understands there}, as the forms show them."""
+    w = activity_form.words()
+    notices = [" ".join(t for t in (n["name"], n["version"]) if t) for n in x["notices"]]
+    return {
+        "people": list(org_profile.PEOPLE.values()),
+        "data": [x["types"][c] for c in activity_form.in_order(x["types"])],
+        "basis": [f"{b['text']}, {b['clause']}" if b["clause"] else b["text"] for b in w["basis"].values()],
+        "vendors": [NOBODY, *(v["name"] for v in x["vendors"])],
+        "systems": [s["name"] for s in x["systems"]],
+        "notice": notices,
+        "decides": list(activity_form.DECIDES.values()),
+        "exempt": [e["text"] for e in w["children"].values()],
+        "owner_id": [p["name"] for p in x["owners"]],
+    }
+
+
+def _add_choices(wb, ws, x: dict) -> None:
+    """The second sheet "Choices" with all allowed words, and a list to choose from in each column with one answer."""
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    sheet = wb.create_sheet("Choices")
+    for n, (k, words) in enumerate(((k, v) for k, v in choices(x).items() if v), 1):
+        letter = get_column_letter(n)
+        sheet.column_dimensions[letter].width = HEADS[k][1]
+        for row, text in enumerate([HEADS[k][0], *words], 1):
+            cell = sheet.cell(row, n)
+            cell.value, cell.data_type = text, "s"
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        sheet.cell(1, n).font = Font(bold=True)
+        if k in ONE:
+            among = DataValidation("list", formula1=f"Choices!${letter}$2:${letter}${len(words) + 1}", allow_blank=True)
+            among.error, among.errorTitle = "Choose one of the words on the sheet Choices.", "Not in the list"
+            ws.add_data_validation(among)
+            at = get_column_letter(list(HEADS).index(k) + 1)
+            among.add(f"{at}2:{at}{MOST_ROWS + 1}")
+    sheet.freeze_panes = "A2"
+
+
+def workbook(rows: list[dict], x: dict, to_fill_in: bool = False) -> bytes:
+    """An Excel file with a row for each activity. A text that starts like a formula stays a text. to_fill_in: with the
+    sheet "Choices"."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
@@ -89,6 +141,8 @@ def workbook(rows: list[dict], x: dict) -> bytes:
         for c in line:
             c.alignment = Alignment(wrap_text=True, vertical="top")
     ws.freeze_panes = "B2"
+    if to_fill_in:
+        _add_choices(wb, ws, x)
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
@@ -300,7 +354,7 @@ def _item(body: dict, now: dict | None, x: dict, add: bool = False) -> dict:
     changes = [(head, b, t) for (head, _), b, t in zip(HEADS.values(), before, after, strict=True) if b != t]
     state = "new" if not now else "changed" if changes else "unchanged"
     return {
-        "name": a["name"],
+        "name": activities.title(a),
         "state": state,
         "changes": changes,
         "body": a,
@@ -330,7 +384,7 @@ def _older(table: list[list[str]], x: dict, org: str) -> dict:
         data = [d["category"] for d in p["data"]]
         body: dict[str, Any] = {
             "data": data,
-            "name": now["name"] if now else p["name"] or "No name yet",
+            "name": now["name"] if now else "",
             "basis_note": p["basis_note"],
         }
         body |= {"purpose": p["purpose"]} if p["purpose"] and not now else {}

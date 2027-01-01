@@ -141,6 +141,7 @@ WHO = {
     "POST /records/register/import/save": "register.edit",
     "GET /records/vendors": "register.view",
     "POST /records/vendors/none": "register.edit",
+    "POST /records/vendors/not-ours": "register.edit",
     "GET /records/vendors/new": "register.edit",
     "POST /records/vendors/new": "register.edit",
     "GET /records/vendors/{vid}": "register.view",

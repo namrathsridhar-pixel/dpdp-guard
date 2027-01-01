@@ -4180,7 +4180,7 @@ def _demo_here(request: Request, user, part: str) -> dict:
 
     org = user.get("org_id", "default")
     owner, result = _DEMO_REMOVED.get(request.query_params.get("removed", ""), ("", None))
-    out: dict = {"DR": None, "removed": result if owner == org else None}
+    out: dict = {"DR": None, "removed": result if owner == org else None, "demo_on": _demo_on()}
     if not auth.can(user, "register.edit") or (not part and not _demo_on()):
         return out
     every = demo_data.plan(org) if auth.can(user, "source.manage") else None

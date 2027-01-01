@@ -7,7 +7,8 @@ from helpers import as_user, member
 from dpdp_guard import demo
 
 
-def test_pages_start_empty_and_offer_load_demo_data(env):
+def test_pages_start_empty_and_offer_load_demo_data(env, monkeypatch):
+    monkeypatch.setenv("DPDP_DEMO_SITE", "1")  # the button is there only where the demo is switched on
     _, _, storage = env
     member(storage, "owner", [])  # the first sign-in is the admin
     cm = member(storage, "cm", ["compliance_manager"])

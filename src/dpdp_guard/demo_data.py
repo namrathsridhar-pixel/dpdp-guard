@@ -78,6 +78,10 @@ def remember(conn, kind: str, item: str, body: dict, actor: str, org_id: str):
     storage.demo_load_add(conn, kind, item, body, None, actor, org_id)
 
 
+def _called(now: dict) -> str:
+    return str(now.get("name") or now.get("purpose") or "No name")
+
+
 def _records(conn, org_id: str) -> dict[str, dict]:
     """{kind: {ID: what a person said}} of the records, as the demo compares them."""
     from . import activities, notices
@@ -258,7 +262,7 @@ def _work(conn, org_id: str, what: str, changed, looks) -> dict[str, Any]:
                 put_back(x["before"], x["at"] or 0.0)
         elif kind in RECORDS and now:
             own[kind].pop(item)
-            w["records"].append({"kind": kind, "item": item, "name": now["name"]})
+            w["records"].append({"kind": kind, "item": item, "name": _called(now)})
         elif kind == "policy" and x["before"]:
             answers[item] = x["before"]
         elif kind == "policy":
@@ -441,7 +445,7 @@ def _named(w: dict, org_id: str) -> dict:
     def name(x):
         if x["kind"] == "register":
             return entry(x["now"])
-        return titles.get(x["item"], x["item"]) if x["kind"] == "policy" else x["now"]["name"] or "No name"
+        return titles.get(x["item"], x["item"]) if x["kind"] == "policy" else _called(x["now"])
 
     by_name = lambda items: sorted(items, key=lambda x: x["name"])
     out = {

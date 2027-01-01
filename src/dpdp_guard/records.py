@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from . import storage
@@ -60,12 +60,12 @@ def history(kind: str, item: str = "", org_id: str = "default", limit: int = 30)
     ]
 
 
-def what(h: dict, words: dict[str, str]) -> list[str]:
-    """The names of the facts that one change was about. words: {field: its name}."""
-    was, became = h["was"] or {}, h["became"] or {}
-    if not was or not became:
+def changes(h: dict, told: Callable[[dict], dict[str, str]]) -> list[dict]:
+    """What one change was about: [{"name", "old", "new"}]. told: a whole record as {name of a fact: its words}."""
+    if not h["was"] or not h["became"]:
         return []
-    return list(dict.fromkeys(name for k, name in words.items() if was.get(k) != became.get(k)))
+    old, new = told(h["was"]), told(h["became"])
+    return [{"name": k, "old": old[k] or "nothing", "new": new[k] or "nothing"} for k in new if old[k] != new[k]]
 
 
 def write(conn, table: str, row: dict) -> None:

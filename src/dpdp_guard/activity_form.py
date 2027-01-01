@@ -22,17 +22,14 @@ USUAL = (
     "PAN",
     "ISSUED_ID",
 )  # most forms ask for these
-WORDS = {  # the facts of an activity, for its history
+NAMES = {  # the facts of an activity by their question in the Excel file, for its history
     **{"name": "What you do", "purpose": "Why you need it", "people": "Whose data", "data": "Which data"},
-    **{"basis": "Why it is allowed", "clause": "Why it is allowed", "keep": "How long", "nobody": "Who else gets it"},
-    **{"vendors": "Who else gets it", "systems": "Systems", "notice": "Notice", "agree_at": "Where people agree"},
-    **{
-        "withdraw_at": "Where they can take it back",
-        "longer": "Longer because of a law",
-        "decides": "What else it is used for",
-    },
+    **{"basis": "Why it is allowed", "keep": "How long", "own": "Another period", "vendors": "Who else gets it"},
+    **{"systems": "Systems", "notice": "Notice", "agree_at": "Where people agree", "longer": "Longer because of a law"},
+    **{"withdraw_at": "Where they can take it back", "decides": "What else it is used for"},
     **{"exempt": "Exemption for children's data", "owner_id": "Who looks after it"},
 }
+LONG = 3 * 365  # days: a longer period on consent alone is a question
 DECIDES = {
     "decide": "To decide something about a person",
     "pass": "Passed on to somebody who decides on its own",
@@ -125,6 +122,35 @@ def from_typical(key: str) -> dict | None:
     return empty(name=a["name"], purpose=a["purpose"], people=list(a["people"]), data=[item(c) for c in a["data"]])
 
 
+def told(a: dict, x: dict) -> dict[str, str]:
+    """An activity in words, for its history. x: what the forms choose from."""
+    from . import activity_file
+
+    a = {**empty(), **a, "data": sorted(a.get("data") or [], key=lambda d: in_order([d["category"]]))}
+    ids = {v["id"] for v in x["vendors"]}
+    words_ = {NAMES[k]: t for k, t in zip(activity_file.HEADS, activity_file.cells(a, x), strict=True)}
+    gone = sum(v["id"] not in ids for v in a["vendors"])
+    if gone:
+        words_[NAMES["vendors"]] = "; ".join(t for t in (words_[NAMES["vendors"]], "a vendor that was deleted") if t)
+    words_["Not part of it"] = "; ".join(apart_name(k, x["types"]) for k in a.get("apart") or {})
+    return {k: v.replace("; ", ", ") for k, v in words_.items()}
+
+
+def apart_name(key: str, types: dict[str, str]) -> str:
+    return (
+        "Children" if key == "people" else key.removeprefix("service:") if ":" in key else register.name_of(key, types)
+    )
+
+
+def asks_for_a_law(a: dict) -> bool:
+    """A long period, and the only reason is that people agreed: then a law may be behind it. Only a question."""
+    from .declared import period_days
+
+    periods = [a["keep"], *(d["keep"] for d in a["data"] if d["keep"])]
+    longest = max((period_days(activities.said(k)) or 0 for k in periods), default=0)
+    return a["basis"] == register.BASES[0] and longest > LONG and not a.get("longer")
+
+
 def item(category: str, **given: Any) -> dict:
     return {
         "category": category,
@@ -187,7 +213,18 @@ def read(form, now: dict, known: dict) -> tuple[dict, dict[str, str]]:
     a["decides"] = d if (d := _one(form, "decides")) in DECIDES else ""
     a["exempt"] = x if (x := _one(form, "exempt")) in words()["children"] else ""
     a["owner_id"] = o if (o := _one(form, "owner_id")) in known["people_ids"] else ""
+    _apart(a, form, now)
     return a, wrong
+
+
+def _apart(a: dict, form, now: dict) -> None:
+    """What a scan saw and the person says is no part of this activity. Who said it, and when, is added when it is saved."""
+    said = dict(now.get("apart") or {})
+    for k in [*form.getlist("apart"), *(["people"] if _one(form, "apart-people") == "1" else [])]:
+        said.setdefault(str(k)[:130], {})
+    here = {d["category"] for d in a["data"]} | set(form.getlist("apart-back"))
+    here |= {"people"} if {"children", "guardian"} & set(a["people"]) else set()
+    a["apart"] = {k: v for k, v in said.items() if k not in here and (a["nobody"] or not k.startswith("service:"))}
 
 
 def _basis(a: dict, form, now: dict, wrong: dict) -> None:

@@ -23,6 +23,12 @@ TYPES = {
     "text/plain": "text",
 }
 SIZE = {"name": 120, "version": 40, "link": 300}
+WHERE = 300  # characters of the sentence, or the page, where a person found a part
+_ANSWERS = re.compile(
+    r"(?i)question|quer(?:y|ies)|enquir|data protection officer|\bdpo\b|privacy (?:officer|team|desk|contact)|प्रश्न|सवाल"
+)
+_REACH = re.compile(r"(?i)[\w.+-]+@[\w-]+\.|https?://|\bcall\b|\bwrite to\b|\+?\d[\d\s-]{8,}")
+NOT_ABOUT_QUESTIONS = "This sentence is about complaints. Section 8(9) asks for the contact of somebody who answers questions about personal data."
 EARLIER = {"nobody": "Nobody", "sent": "Yes, and the notice was sent to them", "open": "Yes, and it was not sent yet"}
 POINTS = {  # the points of section 5 and Rule 3, in the order of the law, and the words for each
     "WEB-NOT-002": "Which data, and what for",
@@ -68,14 +74,6 @@ ASKED = {
     "valid_from": "Valid from is missing",
     "text": "Link or file is missing",
 }
-FACTS = {  # the facts of a notice, for its history
-    **{"name": "Name", "version": "Version", "valid_from": "Valid from", "link": "Link", "file_hash": "File"},
-    **{
-        "answers": "What the text says",
-        "earlier": "People who agreed earlier",
-        "earlier_on": "People who agreed earlier",
-    },
-}
 _PLAIN = ("name", "version", "valid_from", "link", "file_name", "file_type", "file_hash", "earlier", "earlier_on")
 
 
@@ -100,22 +98,55 @@ def points(name: str, text: str) -> dict[str, dict]:
         there = i["outcome"] == "Passed" or i["reason"] == NOT_PUBLISHED["reason"]
         state = "found" if there else "missing" if i["reason"] == "no_phrase_match" else "review"
         said = sentence(text, str(i["evidence"][0])) if i["evidence"] else ""
-        out[rid] = {"state": state, "said": said, "why": "" if there else str(i["observed"])}
+        out[rid] = {
+            "state": state,
+            "said": said,
+            "why": "" if there else str(i["observed"]),
+            "reason": "" if there else str(i["reason"]),
+        }
+    if (contact := out.get("WEB-DPO-001")) and contact["state"] == "found" and not _ANSWERS.search(contact["said"]):
+        out["WEB-DPO-001"] = _who_answers(text, contact["said"])
     return out
+
+
+def _who_answers(text: str, said: str) -> dict:
+    """The check of the scanner takes a grievance officer as the contact. Section 8(9) and Rule 9 ask for somebody who answers
+    questions about the data, so this page looks for a sentence that says so, with a way to reach them."""
+    from .scanners import notice_language
+
+    every = [*notice_language.sentences(text), ""]
+    for x, after in zip(every, every[1:], strict=False):
+        if x.rstrip().endswith("?"):  # "Do you have questions about your data? Write to ..."
+            x = f"{x} {after}"
+        if _ANSWERS.search(x) and _REACH.search(x):
+            return {"state": "found", "said": hidden(x), "why": "", "reason": ""}
+    return {"state": "review", "said": said, "why": NOT_ABOUT_QUESTIONS, "reason": "complaints_only"}
+
+
+def since() -> str:
+    """The day from which a notice to people who agreed earlier is due (section 5(2)), from the rule pack."""
+    from . import rulepack
+
+    return str(next((o["effective"] for o in rulepack.load()["obligations"] if o["id"] == "N8"), ""))
 
 
 def sentence(text: str, match: str) -> str:
     """The sentence that a check means by "Text match (78 characters)". Scans keep only its length, because the text of a
     strange site is not theirs to keep; here it is the organisation's own notice. Empty when two sentences have this length.
     An address or a number in it is hidden."""
-    from . import validators
     from .scanners import notice_language
 
     m = re.fullmatch(r"Text match \((\d+) characters\)", match)
     same = {x for x in notice_language.sentences(text) if len(x) == int(m[1])} if m else set()
     if len(same) != 1:
         return ""
-    out = same.pop()
+    return hidden(same.pop())
+
+
+def hidden(out: str) -> str:
+    """A text of a notice with its addresses and numbers hidden, and not too long."""
+    from . import validators
+
     for cat, _, a, b, *_ in sorted(validators.detect_all(out), key=lambda h: -h[2]):
         out = out[:a] + ("[e-mail address]" if cat == "EMAIL" else "[number]") + out[b:]
     out = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "[e-mail address]", out)
@@ -144,6 +175,45 @@ def read_file(name: str, data: bytes, media: str) -> dict:
     return at | {"state": "done", "points": points(name, text), "missed": missed}
 
 
+INSIDE = "This address is inside a network. Only public pages are read, so it was not opened"
+LEADS_INSIDE = "This page leads to an address inside a network, so it was not opened"
+UNKNOWN = "This address does not exist, or it is not public. Look at it in a browser"
+
+
+def _leads_to(address: str) -> tuple[str, str]:
+    """(the address where a link ends, why it may not be opened). Each redirect is looked at before it is followed, because a
+    public page can lead to an address inside the network."""
+    import urllib.error
+    import urllib.request
+    from urllib.parse import urljoin, urlparse
+
+    from .scanners import website
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    opener = urllib.request.build_opener(Stay)
+    for hop in range(6):
+        if website.is_demo_site(address):
+            return address, ""
+        if website.inside_a_network(address):
+            return address, LEADS_INSIDE if hop else INSIDE
+        if not website._is_public(urlparse(address).hostname or ""):
+            return address, LEADS_INSIDE if hop else UNKNOWN
+        try:
+            with opener.open(urllib.request.Request(address, headers={"User-Agent": "DPDP Guard"}), timeout=10):
+                return address, ""
+        except urllib.error.HTTPError as e:
+            to = e.headers.get("Location") if e.code in (301, 302, 303, 307, 308) else None
+            if not to:
+                return address, ""  # the browser says what is wrong with it
+            address = website.prepare_url(urljoin(address, to))
+        except (OSError, ValueError):
+            return address, ""
+    return address, "This page leads to another one too many times"
+
+
 def read_link(url: str) -> dict:
     """The same for a page on the web. It is opened once, like the first page of a scan: no button is pressed, and the
     same addresses are refused."""
@@ -153,7 +223,9 @@ def read_link(url: str) -> dict:
 
     at: dict[str, Any] = {"at": time.time(), "from": "link"}
     try:
-        address = website.safe_url(website.prepare_url(url))
+        address, why = _leads_to(website.safe_url(website.prepare_url(url)))
+        if why:
+            return at | {"state": "failed", "why": why}
         col = website.Collector(address, {"page_limit": 1, "cookie_choices": False, "accept_journey": False, "preferences_journey": False})  # fmt: skip
         with sync_playwright() as p:
             browser = website._launch(p, demo=col.demo)
@@ -222,14 +294,54 @@ def missing(n: dict) -> list[str]:
 
 
 def shown(n: dict) -> list[dict]:
-    """Each point as the page shows it: what a person said, else what was read. "by": who corrected it."""
+    """Each part as the page shows it: what a person said, else what was read. For an open part also why, and what to write."""
+    from . import findings
+
     seen = (n["found"] or {}).get("points") or {}
     out = []
     for rid, words in POINTS.items():
         read, mine = seen.get(rid), n["answers"].get(rid)
+        if rid == "WEB-DPO-001" and read and read["state"] == "found" and not _ANSWERS.search(read["said"]):
+            read = {**read, "state": "review", "reason": "complaints_only"}  # read by an earlier version
         state = mine["said"] if mine else read["state"] if read else ""
-        out.append({"id": rid, "words": words, "state": state, "read": read, "mine": mine})
+        part = {"id": rid, "words": words, "state": state, "read": read, "mine": mine, "why": "", "write": ""}
+        if state in ("missing", "review"):
+            copy, reason = findings.words()["rules"].get(rid) or {}, (read or {}).get("reason") or ""
+            by = (copy.get("by") or {}).get(reason) or {}
+            part["write"] = copy.get("wording") or by.get("fix") or copy.get("fix") or ""
+            if mine:
+                part["why"] = "You said that it is in the text." if rid in AGAINST else "You said that it is missing."
+            elif reason == "complaints_only":
+                part["why"] = NOT_ABOUT_QUESTIONS
+            elif state == "review" and not by:
+                part["why"] = (
+                    f"We found words about it and cannot say whether they are enough. {(copy.get('ask') or ['', ''])[1]}"
+                )
+            else:
+                part["why"] = re.sub(r"\bThe scan\b", "We", str(by.get("say") or copy.get("say") or ""))
+        out.append(part)
     return out
+
+
+def told(n: dict) -> dict[str, str]:
+    """A notice in words, for its history."""
+    from . import dates
+
+    day = lambda k: dates.day(n[k]) if n.get(k) else ""
+    said = lambda rid, a: (
+        f"{POINTS[rid]}: {word(rid, a['said']).lower()}" + (f" ({a['where']})" if a.get("where") else "")
+    )
+    return {
+        "Name": n.get("name") or "",
+        "Version": n.get("version") or "",
+        "Valid from": day("valid_from"),
+        "Link": n.get("link") or "",
+        "File": n.get("file_name") or "",
+        "What the text says": "; ".join(said(k, a) for k, a in (n.get("answers") or {}).items() if k in POINTS),
+        "People who agreed earlier": ", ".join(
+            t for t in (EARLIER.get(n.get("earlier") or "", ""), day("earlier_on")) if t
+        ),
+    }
 
 
 def counted(n: dict) -> dict[str, int]:
@@ -249,6 +361,10 @@ def read(form, now: dict) -> tuple[dict, dict[str, str]]:
     if not n["name"] and "name" not in wrong:
         wrong["name"] = "Write a name, for example: Website privacy notice"
     n["link"] = one_("link")
+    if re.fullmatch(
+        r"[\w-]+(?:\.[\w-]+)+(?::\d{1,5})?(?:[/?#]\S*)?", n["link"]
+    ):  # as people write it: vidya.example/privacy
+        n["link"] = "https://" + n["link"]
     if why := ownwords.link_fault(n["link"]):
         wrong["link"], n["link"] = why, "" if ownwords.holds_value(why) else n["link"]
     for k, words in (("valid_from", "Choose a date"), ("earlier_on", "Choose a date that is not in the future")):
@@ -266,11 +382,17 @@ def read(form, now: dict) -> tuple[dict, dict[str, str]]:
         wrong.pop("earlier_on", None)
     n["answers"] = {**now["answers"]}
     for rid in POINTS:
-        said = one_("p-" + rid)
-        if said in ("found", "missing") and said != (now["answers"].get(rid) or {}).get("said"):
-            n["answers"][rid] = {"said": said}
-        elif said == "read":
+        said, where = one_("p-" + rid), one_("w-" + rid)
+        before = now["answers"].get(rid) or {}
+        if said == "read":
             n["answers"].pop(rid, None)
+        elif said in ("found", "missing") and (said != before.get("said") or where):
+            if (said == "found") != (rid in AGAINST) and not where:  # "it is there" needs the place
+                wrong["w-" + rid] = "Write the sentence, or the page where it stands"
+            elif why := ownwords.text_fault(where, WHERE, strict=False):
+                wrong["w-" + rid] = why
+            else:
+                n["answers"][rid] = {"said": said, "where": hidden(where)}
     return n, wrong
 
 

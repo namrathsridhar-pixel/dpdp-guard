@@ -33,7 +33,7 @@ ASKED = {  # the seven facts that make an entry complete, in the order of the fo
 OPEN = "open"  # the unit of a period that an older entry did not have: it stays open beside the others of its activity
 UNITS = {"day": "days", "week": "weeks", "month": "months", "year": "years"}
 SIZE = {"name": 120, "purpose": 300, "basis_note": 300, "keep_from": 120, "why": 300}
-MORE = ("notice", "agree_at", "withdraw_at", "longer", "hold", "decides", "exempt", "lawful")
+MORE = ("notice", "agree_at", "withdraw_at", "longer", "hold", "decides", "exempt", "lawful", "apart")
 _PLAIN = ("name", "purpose", "basis", "clause", "basis_note", "owner_id")
 _KEEP = ("keep_n", "keep_unit", "keep_from", "keep_words")
 
@@ -135,6 +135,11 @@ def one(aid: str, org_id: str = "default") -> dict | None:
         return next(iter(_read(conn, org_id, aid)), None)
 
 
+def title(a: dict) -> str:
+    """What a list shows for an activity: its name. One without a name, from an older file, is shown by its purpose."""
+    return a["name"] or a["purpose"] or "No name yet"
+
+
 def missing(a: dict) -> list[str]:
     """What is still to be said about an activity, in the order of the form. Empty: complete."""
     open_shares = [d for d in a["data"] if d["shared_words"]]
@@ -148,6 +153,52 @@ def missing(a: dict) -> list[str]:
         "others": (a["nobody"] or bool(a["vendors"])) and not open_shares,
     }
     return [words for k, words in ASKED.items() if not has[k]]
+
+
+# ---------------------------------------------------------------- does a scan say something else?
+def seen(sources: list[dict]) -> list[dict]:
+    """What the last scan of each system found: [{"id", "name", "kind", "types": {type: [where]}, "services": {name: where}}].
+    Types of data and names of services only."""
+    from . import activity_form, issues, steps
+
+    out, known = [], activity_form.labels(storage.custom_types(sources[0]["org_id"])) if sources else {}
+    for s in steps.systems(sources):
+        x = (issues.of_scan(s["last"]) if s["last"] else None) or {}
+        types: dict[str, list] = {}
+        for k, at in (x.get("types") or {}).items():
+            for c in k.split("|"):
+                if c in known:
+                    types.setdefault(c, []).extend(at if isinstance(at, list) else [])
+        out.append(
+            {"id": s["id"], "name": s["name"], "kind": s["kind"], "types": types, "services": x.get("services") or {}}
+        )
+    return out
+
+
+def against(a: dict, systems: list[dict], others: list[dict], put_aside=()) -> list[dict]:
+    """Where a scan of its own systems says something else than an activity: [{"key", "about": data | people | service, "what",
+    "where"}]. Data that another activity of the same system holds is no contradiction, and neither is what a person said is
+    no part of this one (a["apart"]). systems: seen(); others: every activity; put_aside: services that are no vendors."""
+    mine = [s for s in systems if s["id"] in a["systems"]]
+    here, apart, out = {d["category"] for d in a["data"]}, a.get("apart") or {}, []
+    elsewhere = {
+        (s, d["category"]) for o in others if o.get("id") != a.get("id") for s in o["systems"] for d in o["data"]
+    }
+    found: dict[str, list[str]] = {}
+    for s in mine:
+        for c in s["types"]:
+            if c not in here and c not in apart and (s["id"], c) not in elsewhere:
+                found.setdefault(c, []).append(s["name"])
+    out += [{"key": c, "about": "data", "what": c, "where": " and ".join(at)} for c, at in found.items()]
+    young = [s["name"] for s in mine if "CHILD" in s["types"]]
+    if young and "people" not in apart and not {"children", "guardian"} & set(a["people"]):
+        out.append({"key": "people", "about": "people", "what": "", "where": " and ".join(young)})
+    if a["nobody"]:
+        for name, at in vendors.services(mine).items():
+            if f"service:{name}" not in apart and name not in put_aside:
+                where = " and ".join(x["name"] for x in at)
+                out.append({"key": f"service:{name}", "about": "service", "what": name, "where": where})
+    return out
 
 
 # ---------------------------------------------------------------- what every check reads
@@ -240,6 +291,7 @@ def put(conn, body: dict, actor: str, org_id: str = "default", aid: str = "", ca
     for v in body.get("new_vendors") or []:  # a name that the person gave here: the rest of it is asked on its own page
         links.append({"id": vendors.put(conn, vendors.named(v["name"]), actor, org_id), "gets": v.get("gets") or []})
     body = {**body, "vendors": links}
+    body["apart"] = {k: v or {"by": actor, "at": time.time()} for k, v in (body.get("apart") or {}).items()}
     now = time.time()
     about = {
         "came_from": was["came_from"] if was else came_from,
@@ -358,7 +410,7 @@ def proposal(old: list[dict]) -> dict:
     return {
         "ids": [r["id"] for r in old],
         "old": old,
-        "name": "" if declared.is_nothing(why) else _title(why),
+        "name": "",  # nobody but a person names it
         "purpose": why,
         "people": [],
         "basis": basis,
@@ -372,12 +424,6 @@ def proposal(old: list[dict]) -> dict:
         "systems": [],
         "differ": len(bases) > 1,
     }
-
-
-def _title(why: str) -> str:
-    """A name of at most 120 characters, cut between two words."""
-    t = " ".join(why.split())
-    return t if len(t) <= SIZE["name"] else t[: SIZE["name"] - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
 def confirm(ids: list[str], body: dict, actor: str, org_id: str = "default") -> str:

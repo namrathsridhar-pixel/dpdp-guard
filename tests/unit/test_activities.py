@@ -88,10 +88,14 @@ def test_an_empty_period_stays_empty(nothing):
 def test_entries_with_one_purpose_and_one_basis_are_one_proposal(db):
     fill(db, ROWS)
     found = {
-        p["name"]: [d["category"] for d in p["data"]] for p in activities.proposals(activities.waiting()) if p["name"]
+        p["purpose"]: [d["category"] for d in p["data"]]
+        for p in activities.proposals(activities.waiting())
+        if p["purpose"]
     }
     assert found == {"Delivery": ["ADDRESS", "NAME", "PHONE"], "Advertising": ["PHONE"], "Salaries": ["BANK"]}
-    assert sum(not p["name"] for p in activities.proposals(activities.waiting())) == 2  # without a purpose: each alone
+    assert (
+        sum(not p["purpose"] for p in activities.proposals(activities.waiting())) == 2
+    )  # without a purpose: each alone
     assert activities.every() == [] and not activities.moved()  # nothing was saved
 
 
@@ -119,13 +123,14 @@ def test_nothing_is_made_up(db):
     fill(db, ROWS)
     for p in activities.proposals(activities.waiting()):
         assert not p["people"] and not p["clause"] and not p["vendors"] and not p["systems"] and not p["nobody"]
-    (delivery,) = [p for p in activities.proposals(activities.waiting()) if p["name"] == "Delivery"]
+    (delivery,) = [p for p in activities.proposals(activities.waiting()) if p["purpose"] == "Delivery"]
     assert delivery["keep"] == {"n": 3, "unit": "year", "start": "the last order", "words": ""}
     shared = {d["category"]: d["shared_words"] for d in delivery["data"]}
     assert shared == {"NAME": "Parcel Co, CloudHost India", "PHONE": "Parcel Co", "ADDRESS": "Parcel Co"}
-    (ads,) = [p for p in activities.proposals(activities.waiting()) if p["name"] == "Advertising"]
+    (ads,) = [p for p in activities.proposals(activities.waiting()) if p["purpose"] == "Advertising"]
     assert ads["keep"]["start"] == ""  # "8 years" does not say after what
     assert activities.missing(delivery) == [
+        activities.ASKED["name"],
         activities.ASKED["people"],
         activities.ASKED["keep"],
         activities.ASKED["others"],
@@ -137,7 +142,7 @@ def test_a_long_text_keeps_every_word(db):
     fill(db, [entry("NAME", HINDI, CONSENT, "1 year or 8 years", "कूरियर कंपनी")])
     storage._exec("UPDATE data_register SET purpose=? WHERE 1", (long.strip(),))
     (p,) = activities.proposals(activities.waiting())
-    assert p["purpose"] == long.strip() and len(p["name"]) <= 120 and p["name"].endswith("…")
+    assert p["purpose"] == long.strip() and p["name"] == ""
     assert p["keep"]["words"] == "1 year or 8 years" and p["data"][0]["shared_words"] == "कूरियर कंपनी"
 
 
@@ -204,7 +209,7 @@ def test_splitting_and_joining(db):
     old = {(r["category"], r["purpose"]): r for r in activities.waiting()}
     part = [old["NAME", "Delivery"]]  # one of the three entries of "Delivery"
     activities.confirm([part[0]["id"]], activities._only_old(activities.proposal(part)), "Asha")
-    (rest,) = [p for p in activities.proposals(activities.waiting()) if p["name"].strip().lower() == "delivery"]
+    (rest,) = [p for p in activities.proposals(activities.waiting()) if p["purpose"].strip().lower() == "delivery"]
     assert [d["category"] for d in rest["data"]] == ["ADDRESS", "PHONE"]
     both = activities.proposal([old["PHONE", "Advertising"], old["BANK", "Salaries"]])
     assert both["differ"] and both["basis"] == ""  # two legal bases: the person chooses, we do not
@@ -236,8 +241,8 @@ def test_an_activity_has_a_history_and_nobody_saves_over_a_change(db):
 
     past = records.history("activity", aid)
     assert [(h["by"], (h["was"] or {}).get("name"), h["became"]["name"]) for h in past] == [
-        ("Ravi", "Delivery", "Deliver orders"),
-        ("Asha", None, "Delivery"),
+        ("Ravi", "", "Deliver orders"),
+        ("Asha", None, ""),
     ]
     activities.save(activities.one(aid), "Meera", aid=aid)  # nothing is different: no line in the history
     assert len(records.history("activity", aid)) == 2
@@ -287,14 +292,14 @@ def test_remove_demo_data_takes_the_activities_of_the_demo_along(db):
     demo.load_demo_data("register", "Asha")
     made = []
     for p in activities.proposals(activities.waiting()):
-        made.append((p["name"], activities.confirm(p["ids"], activities._only_old(p), "Asha")))
+        made.append((p["purpose"], activities.confirm(p["ids"], activities._only_old(p), "Asha")))
     changed = activities.one(made[1][1])
     activities.save(changed | {"people": ["employees"]}, "Asha", aid=changed["id"])
     plan = demo_data.plan(what="register")
     assert len(plan["records"]["activity"]) == len(made) - 2  # not my own one, and not the one I changed
-    assert [x["name"] for x in plan["changed"]] == [changed["name"]]
+    assert [x["name"] for x in plan["changed"]] == [changed["purpose"]]
     demo_data.remove("Asha", what="register", changed=[plan["changed"][0]["key"]])
     left = activities.every()
-    assert [a["name"] for a in left] == ["Travel"] and [r["id"] for r in storage.register_rows(old=True)] == mine
+    assert [a["purpose"] for a in left] == ["Travel"] and [r["id"] for r in storage.register_rows(old=True)] == mine
     assert [r["category"] for r in storage.register_rows()] == ["PASSPORT"]
     assert not demo_data.plan(what="register")["any"]

@@ -6,6 +6,7 @@ person saves them once. What they did not say stays open: no date, no country an
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from datetime import date
@@ -29,21 +30,11 @@ ASKED = {
     "does": "What they do is missing",
     "gets": "Which data they get is missing",
     "country": "Country is missing",
-    "contract": "Contract is missing",
     "role": "Works for us or decides on its own: not said",
 }
 _PLAIN = ("name", "does", "role", "country", "contract", "signed_on", "ends_on", "contact")
 ENDS_SOON = 60  # days
-WORDS = {  # the facts of a vendor, for its history
-    **{"name": "Name", "does": "What they do", "gets": "Data they get", "country": "Country", "contract": "Contract"},
-    **{
-        "signed_on": "Signed on",
-        "ends_on": "Ends on",
-        "role": "What they are",
-        "terms": "What the contract says",
-        "contact": "Contact",
-    },
-}
+NOT_OURS = ("We do not use it any more", "Only in test code", "It gets no personal data")  # why a service is no vendor
 
 
 def _key(name: str, n: int) -> str:
@@ -131,11 +122,38 @@ def one(vid: str, org_id: str = "default") -> dict | None:
     return next((v for v in every(org_id) if v["id"] == vid), None)
 
 
-def missing(v: dict) -> list[str]:
-    has = {k: bool(v[k]) for k in ("gets", "contract", "role")}
+def contract(v: dict, today: date | None = None) -> list[str]:
+    """What is wrong or open about the contract of a vendor that works for us. Section 8(2) asks for a valid contract, and Rule
+    6(1)(f) for safeguards in it. Empty only while a signed contract is running that somebody has read. Another Data Fiduciary
+    decides on its own, and section 8(2) is not about it."""
+    if v["role"] == "own":
+        return []
+    if v["contract"] != "signed":
+        return [{"none": "No contract", "talks": "Contract not signed yet"}.get(v["contract"], "Contract is missing")]
+    day, safe = declared.read_date(v["ends_on"]), (v["terms"].get("safeguards") or {}).get("said")
+    left = (day - (today or date.today())).days if day else None
+    out = []
+    if left is not None and left < 0:
+        out.append("Contract has ended")
+    elif left is not None and left <= ENDS_SOON:
+        out.append(f"Contract ends in {left} {'day' if left == 1 else 'days'}" if left else "Contract ends today")
+    elif not day and v["words"].get("ends_on"):
+        out.append("When the contract ends is not clear")
+    if not v["signed_on"]:
+        out.append("When the contract was signed is missing")
+    if safe != "yes":
+        out.append("Contract does not ask for safeguards" if safe == "no" else "Contract not read yet")
+    return out
+
+
+SERIOUS = ("No contract", "Contract has ended", "Contract does not ask for safeguards")
+
+
+def missing(v: dict, today: date | None = None) -> list[str]:
+    """Everything that is open about a vendor, the contract first. Empty: complete."""
+    has = {k: bool(v[k]) for k in ("gets", "role")}
     has |= {k: not declared.is_nothing(v[k]) for k in ("name", "does", "country")}
-    has["contract"] |= v["role"] == "own"  # another Data Fiduciary: section 8(2) is not about it
-    return [words for k, words in ASKED.items() if not has[k]]
+    return [*contract(v, today), *(words for k, words in ASKED.items() if not has[k])]
 
 
 def ends(v: dict, today: date | None = None) -> str:
@@ -145,6 +163,26 @@ def ends(v: dict, today: date | None = None) -> str:
         return ""
     left = (day - (today or date.today())).days
     return "over" if left < 0 else "soon" if left <= ENDS_SOON else ""
+
+
+def told(v: dict, types: dict[str, str]) -> dict[str, str]:
+    """A vendor in words, for its history."""
+    from . import activity_form, dates
+
+    day = lambda k: dates.day(v.get(k) or "") if v.get(k) else ""
+    term = lambda t, x: f"{TERMS[t]}: {x['said']}" + (f", {x['page']}" if x.get("page") else "")
+    return {
+        "Name": v.get("name") or "",
+        "What they do": v.get("does") or "",
+        "Data they get": ", ".join(types.get(c, c) for c in activity_form.in_order(v.get("gets") or [])),
+        "Country": v.get("country") or "",
+        "Contract": CONTRACTS.get(v.get("contract") or "", ""),
+        "Signed on": day("signed_on"),
+        "Ends on": day("ends_on"),
+        "What they are": ROLES.get(v.get("role") or "", ""),
+        "What the contract says": "; ".join(term(t, x) for t, x in (v.get("terms") or {}).items() if t in TERMS),
+        "Contact": v.get("contact") or "",
+    }
 
 
 # ---------------------------------------------------------------- what every check reads
@@ -303,7 +341,63 @@ def called(words: str, among: list[dict]) -> dict | None:
     return next((v for v in among if register.is_declared(v["name"], [{"shared_with": words}])), None)
 
 
-def unlisted(services: dict[str, str], among: list[dict]) -> list[dict]:
-    """The services that scans saw and that are not in the list: [{"name", "where"}]."""
-    names = [v["name"] for v in among]
-    return [{"name": n, "where": w} for n, w in services.items() if not register.is_declared(n, [], names)]
+def plain_name(service: str) -> str:
+    """The name of a service as people know it: "Google Analytics", not "Google Analytics (react-ga)"."""
+    return re.sub(r"\s*\([^)]*\)", "", service).strip() or service
+
+
+def services(systems: list[dict]) -> dict[str, list[dict]]:
+    """{plain name of a service: the systems in which the last scan saw it}. systems: activities.seen."""
+    out: dict[str, list[dict]] = {}
+    for s in systems:
+        for name, where in s["services"].items():
+            at = str(where[0] if isinstance(where, list) and where else where or "")
+            line = {"id": s["id"], "name": s["name"], "code": at.lower().startswith("code")}
+            if line not in out.setdefault(plain_name(name), []):
+                out[plain_name(name)].append(line)
+    return out
+
+
+def _where(at: list[dict]) -> str:
+    """ "in the code of Portal and Course app, on Website"."""
+    some = lambda names: " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+    code, web = ([x["name"] for x in at if x["code"] is c] for c in (True, False))
+    return ", ".join([f"in the code of {some(code)}"] * bool(code) + [f"on {some(web)}"] * bool(web))
+
+
+def aside(org_id: str = "default") -> dict[str, dict]:
+    """{service: {"reason", "systems", "updated_by", "updated_at"}} that somebody said is no vendor of ours."""
+    rows = storage._all("SELECT * FROM services_aside WHERE org_id=? ORDER BY service COLLATE NOCASE", (org_id,))
+    return {r["service"]: {**dict(r), "systems": records.load(r["systems"], [])} for r in rows}
+
+
+def unlisted(systems: list[dict], among: list[dict], put_aside: dict[str, dict]) -> list[dict]:
+    """The services that scans saw and that are not in the list: [{"name", "where", "before"}]. One that was put aside stays
+    away, until a scan sees it in another system; "before" then is the earlier answer."""
+    names, out = [v["name"] for v in among], []
+    for name, at in services(systems).items():
+        said = put_aside.get(name)
+        if register.is_declared(name, [], names) or (said and {x["id"] for x in at} <= set(said["systems"])):
+            continue
+        out.append({"name": name, "where": _where(at), "before": said})
+    return sorted(out, key=lambda x: x["name"].lower())
+
+
+def put_aside(name: str, reason: str, systems: list[dict], actor: str, org_id: str = "default") -> None:
+    """Somebody says that a service is no vendor of ours, and why. It holds for the systems where it is seen today."""
+    now = time.time()
+    ids = sorted({x["id"] for x in services(systems).get(name, [])})
+    with storage.together() as conn:
+        was = conn.execute("SELECT * FROM services_aside WHERE org_id=? AND service=?", (org_id, name)).fetchone()
+        row = {"org_id": org_id, "service": name, "reason": reason, "systems": records.text(ids)}
+        records.write(conn, "services_aside", row | {"updated_by": actor, "updated_at": now})
+        old = {"name": name, "reason": was["reason"]} if was else None
+        records.changed(conn, "service", name, old, {"name": name, "reason": reason}, actor, org_id)
+
+
+def take_back(name: str, actor: str, org_id: str = "default") -> None:
+    with storage.together() as conn:
+        was = conn.execute("SELECT * FROM services_aside WHERE org_id=? AND service=?", (org_id, name)).fetchone()
+        if was:
+            conn.execute("DELETE FROM services_aside WHERE org_id=? AND service=?", (org_id, name))
+            records.changed(conn, "service", name, {"name": name, "reason": was["reason"]}, None, actor, org_id)

@@ -5,7 +5,7 @@
 {% set what = 'data register' if part == 'register' else 'DPDP questionnaire' %}
 {% set unit = 'entries' if part == 'register' else 'sections' %}
 {% set kept = ({'entries': 'entry', 'sections': 'section'}[unit] if demo and demo.kept == 1 else unit) %}
-{% if can('register.edit') %}
+{% if can('register.edit') and (demo_on or DR) %}
 <button type="button" class="btn btn-sm demo-btn" id="demo-open" aria-haspopup="dialog" aria-controls="demo">{{ ico('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>', 15) }}Load demo data</button>
 <dialog class="panel demo-dlg" id="demo" aria-labelledby="demo-h">
 <div class="panel-h"><div><h2 id="demo-h">Load demo data</h2><p class="muted small" style="margin:2px 0 0">A complete, fictional organisation. Everything is synthetic: no real person's data.</p></div>

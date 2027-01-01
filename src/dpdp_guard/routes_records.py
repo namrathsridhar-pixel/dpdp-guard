@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -31,21 +32,9 @@ LIST, OLDER = "/records/register", "/records/register/older"
 
 # ---------------------------------------------------------------- what the pages show beside the answers
 def seen_by_scans(user: dict) -> list[dict]:
-    """What the last scan of each system found: [{"id", "name", "kind", "types": {type: [where]}, "services": {name: where}}].
-    Types and names of services only."""
-    from . import app, steps
+    from . import app
 
-    out = []
-    for s in steps.systems(app._visible_sources(user)):
-        x = (issues.of_scan(s["last"]) if s["last"] else None) or {}
-        types: dict[str, list] = {}
-        for k, at in (x.get("types") or {}).items():
-            for c in k.split("|"):
-                types.setdefault(c, []).extend(at if isinstance(at, list) else [])
-        out.append(
-            {"id": s["id"], "name": s["name"], "kind": s["kind"], "types": types, "services": x.get("services") or {}}
-        )
-    return out
+    return activities.seen(app._visible_sources(user))
 
 
 def around(user: dict) -> dict[str, Any]:
@@ -62,8 +51,7 @@ def around(user: dict) -> dict[str, Any]:
         "owners": people,
         "notices": notices.every(org),
         "sectors": profile.get("sectors") or [],
-        "who": {k: v for k, v in org_profile.PEOPLE.items() if k in (profile.get("people") or [])}
-        or org_profile.PEOPLE,
+        "ours": [k for k in org_profile.PEOPLE if k in (profile.get("people") or [])],  # the groups of the profile
     }
 
 
@@ -79,6 +67,15 @@ def _known(x: dict, org: str) -> dict:
 
 def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, status=200, **more) -> HTMLResponse:
     org, chosen = org_of(u), {d["category"] for d in a["data"]}
+    every = activities.every(org)
+    against = activities.against(a, x["systems"], every, vendors.aside(org))
+    asked = {"children", "guardian"} if any(c["about"] == "people" for c in against) else set()
+    shown_first = {
+        *x["ours"],
+        *a["people"],
+        *asked,
+    }  # the groups that stand there first; the others are behind "Show all"
+    first = [k for k in org_profile.PEOPLE if k in shown_first or not x["ours"]]
     found: dict[str, list[str]] = {}  # what the scans of its systems hold comes first
     for s in x["systems"]:
         if s["id"] in a["systems"] or not a["systems"]:
@@ -97,7 +94,12 @@ def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, st
         a=a,
         x=x,
         F=activity_form,
-        who={**x["who"], **{p: org_profile.PEOPLE[p] for p in a["people"] if p in org_profile.PEOPLE}},
+        who=org_profile.PEOPLE,
+        who_first=first,
+        not_ours=[org_profile.PEOPLE[p] for p in a["people"] if x["ours"] and p not in x["ours"]],
+        against=against,
+        apart={k: {**v, "name": activity_form.apart_name(k, x["types"])} for k, v in (a.get("apart") or {}).items()},
+        long=activity_form.asks_for_a_law(a),
         found=found,
         chosen=chosen,
         types=types,
@@ -113,15 +115,15 @@ def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, st
             declared.under_a_year(activities.said(k)) for k in [a["keep"], *[d["keep"] for d in a["data"] if d["keep"]]]
         ),
         YEAR_HINT=declared.YEAR_HINT,
-        history=_history("activity", a["id"], org, activity_form.WORDS) if a.get("id") else [],
+        history=_history("activity", a["id"], org, lambda b: activity_form.told(b, x)) if a.get("id") else [],
         ro=not auth.can(u, "register.edit"),
         status_code=status,
         **more,
     )
 
 
-def _history(kind: str, item: str, org: str, words: dict[str, str]) -> list[dict]:
-    return [{**h, "what": records.what(h, words)} for h in records.history(kind, item, org, 10)]
+def _history(kind: str, item: str, org: str, told: Callable[[dict], dict[str, str]]) -> list[dict]:
+    return [{**h, "what": records.changes(h, told)} for h in records.history(kind, item, org, 10)]
 
 
 def typed(form) -> dict[str, str]:
@@ -156,7 +158,7 @@ def _list(request: Request, u: dict, **more) -> HTMLResponse:
     from . import app
 
     org, x = org_of(u), around(u)
-    rows = activities.every(org)
+    rows, no = activities.every(org), vendors.aside(org)
     waiting = activities.proposals(activities.waiting(org))
     declared = {r["category"] for r in storage.register_rows(org)}
     found = []
@@ -166,8 +168,17 @@ def _list(request: Request, u: dict, **more) -> HTMLResponse:
     return page(
         request,
         "activities.html",
+        title_of=activities.title,
         in_order=activity_form.in_order,
-        rows=[{**a, "missing": activities.missing(a), "why": activity_form.basis_said(a)} for a in rows],
+        rows=[
+            {
+                **a,
+                "missing": activities.missing(a),
+                "why": activity_form.basis_said(a),
+                "against": activities.against(a, x["systems"], rows, no),
+            }
+            for a in rows
+        ],
         older=len(waiting),
         moved=len(activities.moved(org)),
         found=found,
@@ -229,7 +240,7 @@ def template(request: Request):
     x = around(u)
     rows = [a for t in activity_form.typical(x["sectors"]) if (a := activity_form.from_typical(t["key"]))]
     return Response(
-        activity_file.workbook(rows, x),
+        activity_file.workbook(rows, x, to_fill_in=True),
         media_type=XLSX,
         headers={"Content-Disposition": 'attachment; filename="data-register-to-fill-in.xlsx"'},
     )
@@ -297,7 +308,7 @@ def older(request: Request):
     org = org_of(u)
     labels, gone = activity_form.labels(storage.custom_types(org)), activities.moved(org)
     rows = storage.register_rows(org, old=True)
-    names = {a["id"]: a["name"] for a in activities.every(org)}
+    names = {a["id"]: activities.title(a) for a in activities.every(org)}
     done = [
         {**r, "moved": gone[r["id"]], "into": names.get(gone[r["id"]]["activity_id"], "")}
         for r in rows
@@ -432,34 +443,49 @@ async def remove(request: Request, aid: str):
 VENDORS, NOTICES = "/records/vendors", "/records/notices"
 
 
-def _seen_services(systems: list[dict]) -> dict[str, str]:
-    """{name of a service: where a scan saw it}."""
-    out: dict[str, str] = {}
-    for s in systems:
-        for name, where in s["services"].items():
-            at = str(where[0] if isinstance(where, list) and where else where or "").split(" · ")[0].lower()
-            out.setdefault(name, f"in the code of {s['name']}" if at == "code" else f"on {s['name']}")
-    return out
-
-
 @router.get(VENDORS, response_class=HTMLResponse)
 def vendor_list(request: Request):
     u = need(request, "register.view")
     org = org_of(u)
     rows, labels = vendors.every(org), activity_form.labels(storage.custom_types(org))
+    seen, no = seen_by_scans(u), vendors.aside(org)
+    left = vendors.unlisted(seen, rows, no)
     said = storage.policy_get(org)
     return page(
         request,
         "vendors.html",
         in_order=activity_form.in_order,
         rows=[{**v, "missing": vendors.missing(v), "ends": vendors.ends(v)} for v in rows],
-        seen=vendors.unlisted(_seen_services(seen_by_scans(u)), rows),
+        seen=left,
+        aside={k: v for k, v in no.items() if k not in {x["name"] for x in left}},
         labels=labels,
         V=vendors,
         says_none=(said.get("vendor_terms") or {}).get("uses_vendors") == "No",
         none_by=said["_meta"].get("vendor_terms"),
         ro=not auth.can(u, "register.edit"),
     )
+
+
+@router.post(VENDORS + "/not-ours")
+async def not_ours(request: Request):
+    """A service that a scan saw is no vendor: why, and who says so. Or that answer is taken back."""
+    u, form = need(request, "register.edit"), await request.form()
+    org, name = org_of(u), str(form.get("name") or "")
+    seen, no, reason = seen_by_scans(u), vendors.aside(org), " ".join(str(form.get("reason") or "").split())
+    if form.get("undo"):
+        vendors.take_back(name, u.get("name", "user"), org)
+    elif name not in vendors.services(seen) and name not in no:
+        raise HTTPException(404, "No scan saw this service")
+    else:
+        reason = " ".join(str(form.get("other") or "").split()) if reason == "other" else reason
+        if (
+            why := "Say why it is not a vendor of yours."
+            if not reason
+            else ownwords.text_fault(reason, 160, strict=False)
+        ):
+            raise HTTPException(400, why)
+        vendors.put_aside(name, reason, seen, u.get("name", "user"), org)
+    return RedirectResponse(VENDORS, status_code=303)
 
 
 @router.post(VENDORS + "/none")
@@ -490,6 +516,7 @@ def _vendor(request: Request, u: dict, v: dict, *, wrong=None, status=200, **mor
     return page(
         request,
         "vendor.html",
+        title_of=activities.title,
         v=v,
         V=vendors,
         OPENS=ownwords.opens,
@@ -498,9 +525,9 @@ def _vendor(request: Request, u: dict, v: dict, *, wrong=None, status=200, **mor
         far=far,
         other=register_names(org),
         missing=vendors.missing(v),
-        ends=vendors.ends(v),
+        problem=vendors.contract(v),
         used=[a for a in activities.every(org) if vid and vid in {x["id"] for x in a["vendors"]}],
-        history=_history("vendor", vid, org, vendors.WORDS) if vid else [],
+        history=_history("vendor", vid, org, lambda b: vendors.told(b, types)) if vid else [],
         wrong=wrong or {},
         ro=not auth.can(u, "register.edit"),
         status_code=status,
@@ -512,7 +539,7 @@ def _vendor(request: Request, u: dict, v: dict, *, wrong=None, status=200, **mor
 def vendor_new(request: Request, name: str = ""):
     """name: a service that a scan saw. Only its name is known, and the person says the rest."""
     u = need(request, "register.edit")
-    seen = {x["name"] for x in vendors.unlisted(_seen_services(seen_by_scans(u)), vendors.every(org_of(u)))}
+    seen = {x["name"] for x in vendors.unlisted(seen_by_scans(u), vendors.every(org_of(u)), {})}
     return _vendor(request, u, vendors.named(name if name in seen else ""), from_scan=name in seen)
 
 
@@ -589,12 +616,14 @@ def _notice(request: Request, u: dict, n: dict, *, wrong=None, status=200, **mor
     return page(
         request,
         "notice.html",
+        title_of=activities.title,
         n=n,
         N=notices,
+        since=notices.since(),
         parts=notices.shown(n),
         missing=notices.missing(n),
         covers=[a for a in activities.every(org_of(u)) if nid and a.get("notice") == nid],
-        history=_history("notice", nid, org_of(u), notices.FACTS) if nid else [],
+        history=_history("notice", nid, org_of(u), notices.told) if nid else [],
         wrong=wrong or {},
         ro=not auth.can(u, "register.edit"),
         status_code=status,

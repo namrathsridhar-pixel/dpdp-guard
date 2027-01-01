@@ -95,6 +95,12 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("Quick checks are deleted after 30 days", _quick_checks),
     ("Whose number is this", _whose_number),
     ("Activities, vendors and notices", _all_of(*RECORDS)),
+    # a service that a scan saw and that is no vendor: why, who said it, and the systems it was seen in then (vendors.py)
+    (
+        "Services that are no vendors",
+        _all_of(f"""CREATE TABLE IF NOT EXISTS services_aside(
+  org_id TEXT, service TEXT, reason TEXT, systems TEXT, {_WHO}, PRIMARY KEY(org_id, service))"""),
+    ),
 ]
 
 

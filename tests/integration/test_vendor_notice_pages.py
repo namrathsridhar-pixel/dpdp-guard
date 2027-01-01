@@ -105,11 +105,23 @@ def test_a_vendor_is_added_changed_and_deleted(shop):
     assert "An empty list is no answer" in text(shop.c.get(VENDORS).text)
     r = shop.c.post(
         VENDORS + "/new",
-        data=vendor(**{"t-breach": "yes", "p-breach": "clause 7.2", "t-year": "no", "contact": "the data desk"}),
+        data=vendor(
+            **{
+                "t-breach": "yes",
+                "p-breach": "clause 7.2",
+                "t-year": "no",
+                "t-safeguards": "yes",
+                "contact": "the data desk",
+            }
+        ),
     )
     (v,) = vendors.every()
     assert r.status_code == 200 and vendors.missing(v) == [] and "Complete" in text(r.text)
-    assert v["terms"] == {"breach": {"said": "yes", "page": "clause 7.2"}, "year": {"said": "no", "page": ""}}
+    assert v["terms"] == {
+        "safeguards": {"said": "yes", "page": ""},
+        "breach": {"said": "yes", "page": "clause 7.2"},
+        "year": {"said": "no", "page": ""},
+    }
     assert storage.policy_get()["vendor_terms"]["uses_vendors"] == "Yes"
     assert storage.policy_get()["processors"][0]["contract"] == "Signed"
     data = fields(r.text, "vform")
@@ -221,8 +233,8 @@ def test_a_notice_in_a_file_is_read_and_each_point_is_shown(shop, kind):
     (n,) = notices.every()
     assert r.status_code == 200 and n["found"]["state"] == "done", n["found"]
     seen = {p["id"]: p["state"] for p in notices.shown(n)}
-    assert seen["WEB-NOT-002"] == seen["WEB-NOT-003"] == seen["WEB-NOT-004"] == seen["WEB-DPO-001"] == "found"
-    assert seen["WEB-NOT-005"] == "review" and seen["WEB-DPR-004"] == "missing"
+    assert seen["WEB-NOT-002"] == seen["WEB-NOT-003"] == seen["WEB-NOT-004"] == "found"
+    assert seen["WEB-NOT-005"] == seen["WEB-DPO-001"] == "review" and seen["WEB-DPR-004"] == "missing"
     page = text(r.text)
     assert (
         "You may withdraw your consent at any time by writing to [e-mail address]." in page
@@ -238,14 +250,14 @@ def test_a_person_corrects_one_point_and_the_rest_stays_as_it_was_read(shop):
     (n,) = notices.every()
     url = f"{NOTICES}/{n['id']}"
     data = fields(shop.c.get(url).text, "nform")
-    shop.c.post(url, data=data | {"p-WEB-DPR-004": "found"})
+    shop.c.post(url, data=data | {"p-WEB-DPR-004": "found", "w-WEB-DPR-004": "page 2"})
     point = next(p for p in notices.shown(notices.one(n["id"])) if p["id"] == "WEB-DPR-004")
     assert point["state"] == "found" and point["read"]["state"] == "missing" and point["mine"]["by"] == "Priya"
     assert "Said by Priya" in text(shop.c.get(url).text) and "The app read: not found" in text(shop.c.get(url).text)
     shop.c.post(url, data=fields(shop.c.get(url).text, "nform") | {"p-WEB-DPR-004": "read"})
     assert notices.one(n["id"])["answers"] == {}
     # a new text is read anew, and an answer about the old one does not hold for it
-    shop.c.post(url, data=fields(shop.c.get(url).text, "nform") | {"p-WEB-NOT-005": "found"})
+    shop.c.post(url, data=fields(shop.c.get(url).text, "nform") | {"p-WEB-NOT-005": "found", "w-WEB-NOT-005": "page 2"})
     shop.c.post(
         url,
         data=fields(shop.c.get(url).text, "nform"),
@@ -316,7 +328,7 @@ def test_an_address_inside_a_network_is_never_opened(link):
     "more, said",
     [
         ({"name": ""}, "Write a name"),
-        ({"link": "vidya.example"}, "Write a link that starts with"),
+        ({"link": "our website"}, "Write a link that starts with"),
         ({"link": "https://vidya.example/?token=abc"}, "This link holds a password or a key"),
         ({"earlier": "sent", "earlier_on": "2999-01-01"}, "Choose a date that is not in the future"),
     ],
@@ -477,7 +489,8 @@ def test_a_file_of_an_older_version_still_works(shop, csv):
     page = upload(shop, data, "old.csv" if csv else "old.xlsx").text
     assert "2 new, 0 changed" in text(page) and "A file of an older version" in page
     press_save(shop, page)
-    now = {a["name"]: a for a in activities.every()}
+    now = {a["purpose"]: a for a in activities.every()}
+    assert {a["name"] for a in now.values()} == {""}  # nobody has named them yet
     assert (
         set(now) == {"Delivery", "Salaries"}
         and now["Delivery"]["basis"] == CONSENT
