@@ -23,11 +23,12 @@ def demo(env, monkeypatch):
     _repo, _token, _site, url = web._source_job(src)
     r = client.post(f"/sources/{src['id']}/run", follow_redirects=False)
     assert r.status_code in (200, 303), r.text
-    for _ in range(600):
-        row = next((s for s in storage.list_scans(5) if s["status"] == "done"), None)
-        if row:
+    for _ in range(3600):  # a busy computer may need more than half a minute for 340,000 rows
+        row = next(iter(storage.list_scans(5)), None)
+        if row and row["status"] != "running":
             break
         time.sleep(0.05)
+    assert row and row["status"] == "done", row
     return client, row["id"], url.removeprefix("sqlite:///")
 
 
