@@ -14,7 +14,8 @@ import yaml
 
 from . import places_files
 
-STATUS = {"fix": ("Fix", "✕"), "check": ("Check", "?"), "ok": ("OK", "✓"), "wait": ("Your answer", "…")}
+STATUS = {"fix": ("To fix", "✕"), "check": ("Needs review", "?"), "ok": ("No issue", "✓"), "wait": ("Your answer", "…")}
+IN_LISTS = {"fix": "Fix", "check": "Check", "ok": "OK", "wait": "Your answer"}  # the downloads keep their words
 READABLE = ("DB-SEC-001", "DB-SEC-003", "DB-SEC-004")  # the checks about values that can be read
 LEAD = [  # which check gives a place its headline when several noticed it
     *("DB-UID-001", "DB-SEC-003", "DB-SEC-001", "DB-SEC-004", "DB-CON-001", "DB-CHD-001", "DB-RET-002"),
@@ -24,6 +25,8 @@ SEVERITY = ("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO")
 NOUN = {"database": "database", "code": "code", "website": "website", "all": "system"}
 MINE = {"database": "DB-", "code": "CODE-", "website": "WEB-"}  # the checks of each kind of result
 CONTACT = {"NAME", "EMAIL", "PHONE"}
+NO_PART = {"NAME", "EMAIL", "ADDRESS", "DOB"}  # "full" would mean something else here: a full name, a full address
+BARE = "not masked or encrypted"  # never "plain text": a masked number is text too, and it is no problem
 
 
 @lru_cache(maxsize=1)
@@ -74,18 +77,25 @@ def _readable(col, table, label, rid) -> str:
     if len(cats) == 1 and (col["values"][cats[0]] or {}).get("unsaid"):
         kinds = [("number that may be a phone number", "numbers that may be phone numbers")]
     many = _join(k[1] for k in kinds) or "personal values"
+    full = (
+        "full "
+        if len(cats) == 1 and cats[0] not in NO_PART and not kinds[0][0].startswith(("number that", "value ("))
+        else ""
+    )
     about = "About " if how == "estimate" else ""
     if len(kinds) > 1:
         many = " or ".join([", ".join(k[1] for k in kinds[:-1]), kinds[-1][1]])
     if n is None:
-        return f"{many[:1].upper()}{many[1:]} in plain text"
+        many = f"{full}{many}"
+        return f"{many[:1].upper()}{many[1:]}, {BARE}"
     if col.get("inside") or len(kinds) != 1:  # inside longer text, or more than one kind in one column
         where = "log lines" if table.get("place") in ("log", "audit", "error") else "rows"
+        where = "lines" if table.get("document") else where
         if len(kinds) > 1 and not about:
             about = "At least "  # each type was counted by itself, and one row can hold several
-        return f"{about}{num(n)} {where[:-1] if n == 1 else where} show {many}"
+        return f"{about}{num(n)} {where[:-1] if n == 1 else where} {'contains' if n == 1 else 'contain'} {many}"
     inside = " inside the text" if col.get("json") else ""
-    return f"{about}{_count(n, *kinds[0])} in plain text{inside}"
+    return f"{about}{_count(n, *(full + k for k in kinds[0]))}{inside}, {BARE}"
 
 
 def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
@@ -125,7 +135,7 @@ def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
         seen = max((col.get("possible") or {}).values(), default=0)
         if "NAME" in (e.get("categories") or []) and seen:
             return f"{num(seen)} of {num(col.get('sampled'))} texts we read seem to hold a person's name"
-        return "May hold personal data. Someone who knows this table should look"
+        return f"May hold personal data. Someone who knows this {'document' if table.get('document') else 'table'} should look"
     from .findings import words as plain
 
     return (plain()["rules"].get(rid) or {}).get("gap") or finding.get("title") or rid
@@ -201,11 +211,27 @@ def _database(report) -> tuple[list[dict], dict]:
                 "required": (col.get("protection") or {}).get("required") or "",
                 "observed": (col.get("protection") or {}).get("observed") or "",
                 "long": bool(col.get("inside") or col.get("json")),  # the values sit inside longer text
-                "found": sure_words(lead, col, t),
+                "found": _of_lines(sure_words(lead, col, t), t),
+                "people": _people(fs, col, t),
                 "file": places_files.where(files.get(table), column),
             }
         )
     return out, tables
+
+
+def _of_lines(sure: dict, table: dict) -> dict:
+    """The same words about a PDF or Word file, which has lines and no rows."""
+    if not table.get("document"):
+        return sure
+    text = re.sub(r"\brow(s?)\b", r"line\1", sure["text"])
+    return sure | {"text": text.replace("this table", "this document").replace("this log", "this document")}
+
+
+def _people(fs: list[dict], col: dict, table: dict) -> int:
+    """How many people this can be about, at most: one row is one person at most. 0 when nobody counted."""
+    return _counted(fs, col, table) or (
+        table.get("rows_estimate") or 0 if any(f["rule_id"] == "DB-RET-001" for f in fs) else 0
+    )
 
 
 def sure_words(finding: dict, col: dict, table: dict) -> dict:
@@ -566,7 +592,11 @@ def _build_database(report: dict) -> dict:
 def _size(p, tables) -> int:
     t = tables.get(p["group"]) or {}
     col = next((c for c in t.get("columns") or [] if c["name"] == p["name"]), {})
-    return max(_amount(col, t)[0] or 0, *(int((f.get("evidence") or {}).get("count") or 0) for f in p["findings"]))
+    return _counted(p["findings"], col, t)
+
+
+def _counted(fs: list[dict], col: dict, table: dict) -> int:
+    return max(_amount(col, table)[0] or 0, *(int((f.get("evidence") or {}).get("count") or 0) for f in fs))
 
 
 def one(report: dict, key: str) -> dict | None:
@@ -581,6 +611,7 @@ def fixes(place: dict) -> list[dict]:
     known, by_type, lead = words()["fixes"], ("CREDENTIAL", "AADHAAR", "CARD"), place["lead"]
     if place.get("file"):  # nobody encrypts one column of a file: its own ways lie over the ways of a database
         known, by_type = known | words()["files"], ("CREDENTIAL", "CARD")
+        known = known | words()["documents"] if place["file"].get("document") else known
     if lead in ("DB-SEC-001", "DB-SEC-002"):
         return next((known[k] for k in by_type if k in place["types"]), known["protect"])
     plain = findings.words()["rules"].get(lead) or {}
@@ -797,7 +828,7 @@ def plan_rows(screen: dict) -> list[list[str]]:
         out.append(
             [
                 *(
-                    STATUS[p["status"]][0],
+                    IN_LISTS[p["status"]],
                     _in_words(p) or (f"{p['group']}: {p['at']}" if p.get("at") else p["key"]),
                     p["title"],
                     p["what"],
@@ -859,7 +890,7 @@ def column_rows(screen: dict) -> list[list[str]]:
     out[0] += ["File", "Column in the file"] if files else []
     for t in screen["maps"]["database"]["tables"]:
         for c in t["columns"]:
-            status = STATUS[c["status"]][0] if c["status"] else ""
+            status = IN_LISTS[c["status"]] if c["status"] else ""
             built = [c.get("data_type") or "", "yes" if c.get("is_key") else "", (c.get("link") or {}).get("to", "")]
             built.append(c.get("category_label") or "")
             built += [files.get(t["name"], ""), c.get("said", "")] if files else []

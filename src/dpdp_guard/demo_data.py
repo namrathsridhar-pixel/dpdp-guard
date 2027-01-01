@@ -366,7 +366,7 @@ class _Older:
 
 # ---------------------------------------------------------------- the words
 def _titles() -> dict[str, str]:
-    out: dict[str, str] = {}
+    out: dict[str, str] = {"profile": "Organisation profile"}
     for st in policy.STEPS:
         for section in (st["key"], *(q["section"] for q in st["questions"] if q.get("section"))):
             out.setdefault(section, st["title"])

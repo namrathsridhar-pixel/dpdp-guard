@@ -134,7 +134,7 @@ def put(client, retention, category="EMAIL"):
 
 def test_the_register_says_it_beside_the_field_and_saves(client):
     assert put(client, "90 days").status_code == 303 and put(client, "3 years", "PHONE").status_code == 303
-    page = client.get("/register").text
+    page = client.get("/records/register").text
     labels = {k: v for k, v, _ in register.options([])}
     row = lambda key: page[page.index(f"<td><b>{labels[key]}</b>") :].split("</tr>")[0]
     assert HINT in row("EMAIL") and HINT not in row("PHONE")
@@ -148,20 +148,20 @@ def test_the_export_and_the_questionnaire_say_it_too(client):
     put(client, "3 years", "PHONE")
     rows = list(csv.reader(io.StringIO(client.get("/register/export.csv").text.lstrip("\ufeff"))))
     assert [r[-1] for r in rows[1:]] in ([HINT, ""], ["", HINT])
-    page = client.get("/policy?step=retention").text
+    page = client.get("/records/policies?step=retention").text
     assert page.count(HINT) == 1
 
 
 def test_the_report_the_pdf_and_the_files_never_advise_to_delete(client, tmp_path):
-    from dpdp_guard import storage
+    from dpdp_guard import printed, storage
 
     rep = scan(tmp_path / "s.db", 8, 90)
     storage.create_scan("a123456789", "", "", "shop", scan_type="org")
     storage.update_scan("a123456789", status="done", report=rep)
     base = "/scan/a123456789"
-    pages = [client.get(base + x) for x in ("", f"/finding/{RULE}", "/findings.csv", "/print", "/report.html")]
-    texts = [p.text for p in pages if p.status_code == 200] + [report.render_html(rep, printable=True)]
-    assert len(texts) >= 4
+    pages = [client.get(base + x) for x in ("", f"/finding/{RULE}", "/findings.csv", "/plan.csv")]
+    texts = [p.text for p in pages if p.status_code == 200] + [printed.html(rep)]
+    assert len(texts) >= 3
     for t in texts:
         assert "Delete these rows" not in t and "Erase or anonymise rows" not in t
     assert sum("younger than one year" in t for t in texts) >= 3

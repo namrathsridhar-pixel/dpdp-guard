@@ -117,4 +117,89 @@ def cases() -> list[Scenario]:
                 build=_repo({**base_files, **files}),
             )
         )
+    return out + examples() + pilot()
+
+
+SHOWN = [  # numbers that are there for a reader: never "Failed" (owner's find, 31 December 2026)
+    ("src/form.html", '<label>{word}</label><input name="{key}" placeholder="{n}">'),
+    ("src/Form.tsx", "export const F = () => <input name=\"{key}\" placeholder={{'{n}'}} />;"),
+    ("src/schema.py", '{key}: str = Field(..., description="{word}", example="{n}")'),
+    ("src/clean.py", 'def clean(v):\n    """Tidy a {word}, for example {n}."""\n    return v.strip()'),
+    ("src/check.js", "// {word}, e.g. {n}\nconst ok = v => v.length > 9;"),
+    ("src/check.py", "# a {word} looks like {n}\nx = 1"),
+    ("src/locales/en.json", '{{"{key}_hint": "Example: {n}"}}'),
+    ("src/mock{sector}.js", 'export default [{{ {key}: "{n}" }}];'),
+]
+MEANT = [  # nothing says that these are examples: still "Failed"
+    ("src/people.py", 'OWNER = {{"name": "Meena Iyer", "{key}": "{n}"}}'),
+]
+
+
+def examples() -> list[Scenario]:
+    """Eight ways to show an example and one real record, in eight sectors: 64 look-alikes and 8 planted problems."""
+    rng = random.Random(31_12)
+    kinds = [
+        (
+            "mobile",
+            "mobile number",
+            lambda r: f"{r.choice(['98', '97', '94'])}{r.randint(10_000_000, 99_999_999)}",
+        ),  # real series
+        ("aadhaar", "Aadhaar number", aadhaar),
+        ("pan", "PAN of a person", pan),
+    ]
+    out = []
+    for n, sector in enumerate([*SECTORS["dev"], *SECTORS["heldout"]]):
+        for i, (file, line) in enumerate(SHOWN + MEANT):
+            key, word, make = kinds[(n + i) % 3]
+            value = make(rng)
+            text = line.format(key=key, word=word, n=value, sector=sector.title())
+            out.append(
+                Scenario(
+                    f"repo-example-{sector}-{i}",
+                    "repo",
+                    sector,
+                    "CODE-SEC-001",
+                    "Failed" if i >= len(SHOWN) else "Passed",
+                    severity="CRITICAL",
+                    build=_repo({file.format(sector=sector.title()): text + "\n"}),
+                )
+            )
+    return out
+
+
+NODE = "const express = require('express'); const app = express(); app.use(express.json());\n"
+LOGIN = "app.post('/login', (req, res) => { %s; res.end(); });\n"
+LOGGED = [  # a login that ends in a log: never "Passed" (pilot test, 31 December 2026)
+    "console.log(req.body)",
+    "console.log(`login ${JSON.stringify(req.body)}`)",
+    "logger.info({ event: 'login', body: req.body })",
+    "const payload = req.body; console.log('login', payload)",
+    "console.log('pw', req.body.password)",
+    "audit.write('login', req.body)",
+    "activityLog.add(req.body)",
+    "note('login', req.body)",
+]
+OWN_NUMBER = [  # the number of the organisation: never "Failed"
+    'export const BUSINESS_WHATSAPP = "{n}";',
+    'export const companyPhone = "{n}";',
+    'export const SUPPORT_MOBILE = "{n}";',
+    'export const officePhone = "{n}";',
+]
+
+
+def pilot() -> list[Scenario]:
+    rng, sectors = random.Random(31_13), [*SECTORS["dev"], *SECTORS["heldout"]]
+    out = []
+    for n, call in enumerate(LOGGED * 2):
+        own = "function note(what, data) { console.log(what, data); }\n" if call.startswith("note(") else ""
+        name = f"repo-login-log-{n}"
+        limit = "A log call in the syntax tree asks a person"
+        build = _repo({"server.js": NODE + own + LOGIN % call, "package.json": "{}"})
+        out.append(
+            Scenario(name, "repo", sectors[n % 8], "CODE-SEC-002", "Needs Review", limitation=limit, build=build)
+        )
+    for n, line in enumerate(OWN_NUMBER * 4):
+        number = f"{rng.choice(['98', '97', '94'])}{rng.randint(10_000_000, 99_999_999)}"
+        build = _repo({"src/config.js": line.format(n=number) + "\n"})
+        out.append(Scenario(f"repo-own-number-{n}", "repo", sectors[n % 8], "CODE-SEC-001", "Passed", build=build))
     return out

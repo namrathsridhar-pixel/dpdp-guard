@@ -80,7 +80,7 @@ def _setting(name: str, service, server: str) -> str:
 def services() -> list[dict]:
     """The services for the page. sign_in: the servers where our app is registered; elsewhere only a token works."""
     return [
-        {k: getattr(s, k) for k in ("key", "name", "public", "own", "token_help", "token_example")}
+        {k: getattr(s, k) for k in ("key", "name", "public", "own", "token_help")}
         | {"sign_in": [x for x in sorted(allowed_servers()) if client_of(s, x)]}
         for s in repositories.SERVICES.values()
     ]

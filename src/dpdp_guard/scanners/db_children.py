@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from functools import lru_cache
 
 from .. import datatypes
 from . import db_consent, db_dates, dialects
@@ -113,7 +114,14 @@ _TABLE_NOISE = {
 
 
 def _words(name: str) -> list[str]:
-    return split_ident(re.sub(r"[^A-Za-z0-9]+", "_", name or ""))
+    return list(_split(name or ""))
+
+
+@lru_cache(maxsize=50_000)
+def _split(name: str) -> tuple[str, ...]:
+    """The words of the name of a table or a column. Each table is compared with every other one, so the same few names
+    come up hundreds of thousands of times."""
+    return tuple(split_ident(re.sub(r"[^A-Za-z0-9]+", "_", name)))
 
 
 def about_children(table: str, columns: list) -> bool:

@@ -33,7 +33,7 @@ def folder(tmp_path, monkeypatch):
     put(
         root, "locked.xlsx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 1600 + "EncryptedPackage".encode("utf-16-le")
     )
-    put(root, "letter.pdf", b"%PDF-1.7 made up")
+    put(root, "letter.ppt", b"made up")
     monkeypatch.setenv("DPDP_FILE_FOLDERS", str(root))
     return root
 
@@ -83,8 +83,9 @@ def page():
 
 
 def result_of(page):
-    page.wait_for_url(re.compile(r"/scan/\w+"), timeout=WAIT)
-    expect(page.locator("#pl-overview")).to_be_visible(timeout=WAIT)
+    page.wait_for_url(re.compile(r"/systems/\w{6,}"), timeout=WAIT)
+    expect(page.locator(".tabs")).to_be_visible(timeout=WAIT)
+    page.locator(".tabs a", has_text="Data found").click()
 
 
 def fits(page):
@@ -93,19 +94,16 @@ def fits(page):
 
 
 def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
-    page.goto(site)
+    page.goto(site + "/systems/new")
     page.locator("label:has(input[name=mode][value=files])").click()
-    page.locator("label:has(input[name=files_from][value=folder])").click()
     assert str(folder) not in page.content()  # the page names the folder and never its path
     page.locator("#folder").select_option(label="exports")
-    page.locator("details:has(#ours) > summary").click()
-    page.locator("#ours").check()
-    page.locator(".ns-run button[type=submit]").click()
+    page.locator("#go").click()
     result_of(page)
     assert "customers.csv" in page.locator("#fl-read").inner_text()
     closed = page.locator("#fl-closed").inner_text()
     assert (
-        "locked.xlsx" in closed and "password" in closed and "PDF documents" in page.locator("#fl-kinds").inner_text()
+        "locked.xlsx" in closed and "password" in closed and "Presentations" in page.locator("#fl-kinds").inner_text()
     )
     assert fits(page)
     page.set_viewport_size({"width": 390, "height": 844})
@@ -114,35 +112,34 @@ def test_a_folder_from_the_form_to_the_second_look(site, page, folder):
         expect(page.locator(f"#fl-{name} th").first).to_contain_text(WORDS[name])
         expect(page.locator(f"#fl-{name} th").first).to_be_visible()
     page.set_viewport_size({"width": 1280, "height": 900})
-    page.locator("#pl-first a", has_text="customers.csv").first.click()
-    expect(page.locator("h1")).to_contain_text("Aadhaar numbers in plain text")
-    name = page.locator(".pl-view header").inner_text()
+    page.locator(".tabs a", has_text="Issues").click()
+    page.locator("a[href^='/issues/']", has_text="Aadhaar").first.click()
+    expect(page.locator("h1")).to_contain_text("full Aadhaar numbers, not masked or encrypted")
+    name = page.locator("main").inner_text()
     assert "customers.csv" in name and "60 rows" in name
     path = folder / "customers.csv"
     path.write_text(re.sub(r"\b\d{8}(\d{4})\b", r"XXXXXXXX\1", path.read_text("utf-8")), "utf-8")
+    page.locator("details", has=page.locator("form[action$='/place/check']")).locator("summary").first.click()
     page.get_by_role("button", name=WORDS["check_button"]).click()
-    expect(page.locator("#pl-again")).to_contain_text("was not found any more")
-    expect(page.locator("#pl-again")).to_contain_text(WORDS["again_whole"])
+    expect(page.locator("#again")).to_contain_text("not found any more")
+    expect(page.locator("#again")).to_contain_text(WORDS["again_whole"])
     page.set_viewport_size({"width": 390, "height": 844})
     assert fits(page)
 
 
 def test_uploaded_files_from_the_form_to_the_result(site, page, folder):
-    page.goto(site)
-    page.locator("label:has(input[name=mode][value=files])").click()
-    send = page.locator(".ns-run button[type=submit]")
-    send.click()
-    expect(page.locator("#files_err")).to_contain_text("Choose at least one file")  # said here, before anything is sent
-    page.locator("#files").set_input_files([str(folder / n) for n in ("staff.xlsx", "locked.xlsx", "letter.pdf")])
-    expect(page.locator("#files_err")).to_be_empty()
-    send.click()
-    result_of(page)
+    page.goto(site + "/quick?kind=file")
+    page.locator("#files").set_input_files([str(folder / n) for n in ("staff.xlsx", "locked.xlsx", "letter.ppt")])
+    page.wait_for_url(re.compile(r"/quick/\w+"), timeout=WAIT)  # choosing the files starts the check
+    expect(page.locator("#files-read")).to_be_visible(timeout=WAIT)
     read = page.locator("#fl-read").inner_text()
     assert "staff.xlsx" in read and "2 sheets" in read and WORDS["hidden"] in read
-    assert "locked.xlsx" in page.locator("#fl-closed").inner_text()
-    page.locator("#pl-first a", has_text="Old staff").first.click()
+    assert "locked.xlsx" in page.locator("#fl-closed").inner_text() and fits(page)
+    page.locator(".iss a", has_text="Aadhaar").first.click()
     expect(page.locator("article")).to_contain_text(WORDS["upload_again"])
     assert page.get_by_role("button", name=WORDS["check_button"]).count() == 0
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert fits(page)
     page.goto(site + "/sources")
     assert "staff.xlsx" not in page.content()  # an upload is checked once and never saved as a source
 
@@ -151,9 +148,7 @@ def test_an_upload_that_is_too_large_is_stopped_in_the_browser(site, page, tmp_p
     monkeypatch.setenv("DPDP_MAX_UPLOAD_MB", "1")
     big = tmp_path / "big.csv"
     big.write_bytes(b"name,city\n" * 110_000)
-    page.goto(site)
-    page.locator("label:has(input[name=mode][value=files])").click()
+    page.goto(site + "/quick?kind=file")
     page.locator("#files").set_input_files(str(big))
-    page.locator(".ns-run button[type=submit]").click()
-    expect(page.locator("#files_err")).to_contain_text("up to 1 MB together")
-    assert page.url.rstrip("/") == site
+    expect(page.locator("#chosen")).to_contain_text("up to 1 MB together")
+    assert page.url == site + "/quick?kind=file"

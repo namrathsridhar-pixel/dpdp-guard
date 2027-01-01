@@ -19,7 +19,6 @@ class GitHub:
     client_id, slug = "DPDP_GITHUB_CLIENT_ID", "DPDP_GITHUB_APP_SLUG"
     own = "GitHub Enterprise Server"
     token_help = "Make a fine-grained token with two rights: Contents: read, and Metadata: read."
-    token_example = "github_pat_…"
     not_allowed = "An administrator of your organisation at GitHub must allow this app first."
     settings = "/settings/installations"
 

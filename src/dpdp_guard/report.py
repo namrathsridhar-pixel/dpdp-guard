@@ -18,6 +18,7 @@ from . import (
     criteria,
     dashboard,
     datatypes,
+    dates,
     engine,
     file_source,
     modes,
@@ -134,15 +135,39 @@ def cite(ref) -> list[dict]:
     return out
 
 
+_HIDDEN = re.compile(r"\[redacted\]|X{4,}")  # how scanners/repo._location and website.safe_path hide a part of a name
+
+
+def no_link(meta: dict, e: dict) -> str:
+    """Why a place has no link, in plain words, or "". A link that opens "404" looks as if the finding were wrong."""
+    if e.get("history") and not e.get("commit_full"):
+        return "Only in an old version of this file. Scan again for a link to that version."
+    if _HIDDEN.search(e.get("file") or ""):
+        return "A part of the file name is hidden, because it looks like personal data or a secret."
+    if e.get("url") and not e.get("file"):
+        if _HIDDEN.search(e["url"]) or e["url"] in ((meta or {}).get("cut_links") or ()):
+            return "A part of this address is left out for privacy, so a link would open another page."
+    return ""
+
+
+def _cut_links(website: dict | None) -> list[str]:
+    """Addresses that were opened only with something after "?": we do not keep that part, so a link would go wrong."""
+    pages = ((website or {}).get("observations") or {}).get("pages") or []
+    whole = {p["url"] for p in pages if not p.get("cut")}
+    return sorted({p["url"] for p in pages if p.get("cut")} - whole)[:300]
+
+
 def src_link(meta: dict, e: dict):
-    """Clickable location of a finding: GitHub file#line for code, the page URL for websites."""
+    """Clickable location of a finding: GitHub file#line for code, the page URL for websites. None when it cannot work."""
+    if no_link(meta, e):
+        return None
     repo = (meta or {}).get("repo_url") or ""
     if e.get("file", "").startswith("("):
         return None
     service = repositories.service(meta.get("repo_provider") or "") or repositories.by_address(repo)[0]
     if e.get("file") and service and repo.startswith("https://"):
         base = repo.rstrip("/").removesuffix(".git")
-        sha = meta.get("repo_commit") or "HEAD"
+        sha = (e.get("commit_full") if e.get("history") else meta.get("repo_commit")) or "HEAD"
         if not re.fullmatch(r"[a-f0-9]{40}|HEAD", sha) or ".." in e["file"].split("/"):
             return None
         return service.line(base, sha, e["file"], e.get("line"))
@@ -200,9 +225,11 @@ def friendly(message: str) -> str:
 from .criteria import criterion_of as crit_of  # noqa: E402
 
 env.filters["query"] = lambda d: urlencode({k: v for k, v in d.items() if v not in ("", None)})
-env.filters["moment"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b, %H:%M").lstrip("0")
-env.filters["day"] = lambda at: datetime.fromtimestamp(at).strftime("%d %b %Y").lstrip("0")
-env.globals.update(crit_of=crit_of, cite=cite, src_link=src_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY)
+env.filters["day"], env.filters["moment"] = dates.day, dates.moment  # older names of the two below
+env.filters["date"], env.filters["time"] = dates.day, dates.moment
+env.globals.update(
+    crit_of=crit_of, cite=cite, src_link=src_link, no_link=no_link, ui_rule=ui_rule, ui_step=ui_step, ui_copy=UI_COPY
+)
 
 DISCLAIMER = (
     "DPDP Guard reports automated technical indicators mapped to the Digital Personal Data Protection Act, 2023 "
@@ -483,6 +510,9 @@ def _run_scan(
             inventory["database"], stats["database"] = d["inventory"], d["stats"]
             if d["stats"]["tables_scanned"]:
                 results["database"], targets["database"] = d, db_label
+            if notice := d.pop("notice", None):
+                results["website"], targets["website"] = notice, db_label
+                website_section = notice["website"]
     progress("Applying DPDP rules")
     scope.apply(results, left_out)
     ev = engine.evaluate(results, targets, suppressed or {})
@@ -515,6 +545,7 @@ def _run_scan(
             **({"repo_provider": repo_access["provider"]} if repo_access else {}),
             "repo_url": repo_url,
             "site_url": site_url,
+            **({"cut_links": cut} if (cut := _cut_links(website_section)) else {}),
             "db_label": db_label,
             "tool_version": __version__,
             "scanned_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
@@ -613,6 +644,7 @@ def render_html(
     pictures=None,
     since=None,
     plan=None,
+    request=None,
 ) -> str:
     """Render the report page for a scan. plan: {work, again, people_names} for a result shown as places. rows_to_fix: decrypted row locators, for the signed-in page only.
     pictures: {key: page} of the page pictures kept for the scan. since: when each gap was first seen (record.py)."""
@@ -634,7 +666,7 @@ def render_html(
     deadlines = [
         {
             "date": d,
-            "label": _date.fromisoformat(d).strftime("%d %b %Y"),
+            "label": dates.day(d),
             "duties": n,
             "days": (_date.fromisoformat(d) - today).days,
         }
@@ -644,12 +676,14 @@ def render_html(
     summary = None if printable else told
     PL = places.screens(report, summary, since, **(plan or {})) if summary and scan_id else None
     return env.get_template("report.html").render(
+        request=request,
         r=report,
         rtf=rows_to_fix or {},
         summary=summary,
         PL=PL,
         every=every_column_view(report) if PL else None,
         STATUS=places.STATUS,
+        at={},
         kind_of=lambda p: p["kind"],
         today=today.isoformat(),
         since=since or {},
@@ -666,10 +700,10 @@ def render_html(
         obls={o["id"]: o for o in rulepack.load()["obligations"]},
         auth_mode=auth_mode,
         dismiss_reasons=points.DISMISS_REASONS,
-        fix_snippets=fix_examples(),
+        fix_snippets={rid: examples_for(report, rid) for rid in fix_examples()},
         four={i["rule_id"]: i for i in told["items"]} if printable and told else {},
         shown_code=lambda found: findings.shown(report, found),
-        fix_examples=lambda rid, i: _snippets(rid, i["evidence"].get("places") or []),
+        fix_examples=lambda rid, i: examples_for(report, rid, i["evidence"].get("places") or []),
         expand=expand,
     )
 
@@ -681,6 +715,9 @@ def _marked(text: str, names) -> Markup:
         words = "|".join(re.escape(str(escape(n))) for n in sorted(names, key=len, reverse=True))
         out = re.sub(rf"(?<![\w])({words})(?![\w])", r"<mark>\1</mark>", out)
     return Markup(out)
+
+
+env.globals["marked"] = _marked
 
 
 def places_of(report, scan_id, since=None, plan=None) -> dict | None:
@@ -747,13 +784,28 @@ def render_place(report, scan_id, key, name, since=None, plan=None, rows_to_fix=
     )
 
 
-def _snippets(rule_id, places) -> dict:
-    """The fix example in the language of the file the finding is in; every language when that is not known."""
-    known = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
-    known |= {"java": "java", "kt": "java"}
+_LANGUAGE = {"py": "python", "js": "javascript", "ts": "javascript", "jsx": "javascript", "tsx": "javascript"}
+_LANGUAGE |= {"mjs": "javascript", "cjs": "javascript", "java": "java", "kt": "java"}
+_PROGRAMS = {"python", "javascript", "java", "go", "php", "csharp"}  # an example in another one of these helps nobody
+
+
+def languages(report: dict) -> set[str]:
+    """The languages a project is written in: those of at least one file in five."""
+    stats = (report.get("stats") or {}).get("repo") or {}
+    n = {"python": stats.get("python_parsed") or 0}
+    for k, v in (stats.get("syntax_parsed") or {}).items():
+        lang = {"typescript": "javascript", "tsx": "javascript", "c_sharp": "csharp"}.get(k, k)
+        n[lang] = n.get(lang, 0) + (v or 0)
+    return {k for k, v in n.items() if v and v * 5 >= sum(n.values())}
+
+
+def examples_for(report: dict, rule_id: str, places=()) -> dict:
+    """The fix example in the language of the file with the finding; for something that was not found anywhere, in the
+    language of the project. None in that language: no example, the words say it."""
     examples = fix_examples().get(rule_id) or {}
-    files = {known.get((e.get("file") or "").rsplit(".", 1)[-1]) for e in places}
-    return {k: v for k, v in examples.items() if k in files} or examples
+    files = {lang for e in places if (lang := _LANGUAGE.get((e.get("file") or "").rsplit(".", 1)[-1]))}
+    wanted = files or languages(report)
+    return {k: v for k, v in examples.items() if k in wanted or k not in _PROGRAMS}
 
 
 def render_finding(
@@ -783,18 +835,22 @@ def render_finding(
         name=name,
         scan_id=scan_id,
         printable=False,
-        snippets=_snippets(rule_id, s["items"][n]["evidence"].get("places") or []),
+        snippets=examples_for(report, rule_id, s["items"][n]["evidence"].get("places") or []),
         rows_ready=bool(rows_to_fix),
         role_names=ROLES,
         **who,
     )
 
 
-def render_pdf(report: dict) -> bytes:
+def render_pdf(
+    report: dict, title="", organisation="", at: float | None = None, mine: list[dict] | None = None
+) -> bytes:
     """Render the report as a PDF with the bundled Chromium."""
     from playwright.sync_api import sync_playwright
 
-    html = render_html(report, printable=True)
+    from . import printed
+
+    html = printed.html(report, title, organisation, at, mine)
     with sync_playwright() as p:
         b = _launch(p)
         pg = b.new_page()
@@ -1013,6 +1069,8 @@ def scan_summary(report: dict) -> dict:
 def pr_summary(report: dict) -> str:
     """Markdown for a pull-request comment: gate, areas met, issues, failed checks with file and line, and the law.
     Masked only."""
+    from . import issues
+
     p = points.compute(report, report.get("assessment"))
     h = dashboard.areas_and_issues(p)
     st = (report.get("stats") or {}).get("repo") or {}
@@ -1026,7 +1084,7 @@ def pr_summary(report: dict) -> str:
         f"### DPDP Guard · Release gate: **{p['gate']['status']}**",
         "",
         f"{gate_reason(p['gate']['reason'])}  ",
-        f"Scope: {scope} · {areas} · {dashboard.issue_line(h)}",
+        f"Scope: {scope} · {areas} · {issues.in_report(report)['words']}",
         "",
     ]
     if SHOW_SCORE:  # v3 switched the score off; DPDP_SHOW_SCORE=1 brings it back
@@ -1443,19 +1501,6 @@ env.globals["coverage_box"] = coverage_box
 env.globals["pd_view"] = personal_data_view  # the report page renders without the web app too (PDF, CLI)
 
 
-def _dmy(value) -> str:
-    """A stored ISO date (2028-03-31) shown the Indian way: 31 Mar 2028. Anything else is returned as it is."""
-    from datetime import date as _d
-
-    try:
-        if not value:
-            return ""
-        d = _d.fromisoformat(str(value)[:10])
-        return f"{d.day} {d.strftime('%b %Y')}"  # no %-d: it does not exist on Windows
-    except ValueError:
-        return str(value)
-
-
 def _short_where(value: str) -> str:
     """'Website form · host/path/register.html' -> 'Website form · register.html'; keeps it readable in a table."""
     kind, _, rest = str(value or "").partition(" · ")
@@ -1465,7 +1510,7 @@ def _short_where(value: str) -> str:
     return f"{kind} · {tail}"
 
 
-env.filters["dmy"] = _dmy
+env.filters["dmy"] = dates.day
 env.filters["num"] = places.num
 env.filters["tname"] = lambda name: str(name or "").removeprefix("public.")
 env.filters["short_where"] = _short_where

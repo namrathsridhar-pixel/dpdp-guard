@@ -1,0 +1,15 @@
+{% extends "_base.html" %}
+{% block title %}Issues · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Issues</span></div>{% endblock %}
+{% block head %}{% include "_result_css.html" %}<style>
+.flt{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;margin:16px 0 12px}.flt .seg{display:inline-flex;flex-wrap:wrap;grid-template-columns:none}.flt .seg a{border-radius:7px;padding:6px 13px;font-weight:600;font-size:13.5px;color:var(--ink-2)}.flt .seg a:hover{text-decoration:none;color:var(--ink)}.flt .seg a[aria-current]{background:#fff;box-shadow:var(--sh-2);color:var(--ink)}.flt .seg small{color:var(--muted);font-weight:500}.flt select{width:auto;height:40px;max-width:100%}
+.iss .late{color:var(--fail)}.iss td:nth-child(3){max-width:260px}
+</style>{% endblock %}
+{% block content %}{% set link = {'show': show, 'system': system} %}
+<h1>{{ n.open|num }} open {{ 'issue' if n.open == 1 else 'issues' }}</h1><p class="muted">{% if n.open %}{{ n.fix|num }} to fix, {{ n.review|num }} {{ 'needs' if n.review == 1 else 'need' }} review. {% endif %}One problem at one location is one issue.</p>
+{% if not scanned and not total and not show %}<div class="card section"><h2>Nothing was scanned yet</h2><p class="muted" style="margin:6px 0 14px">Connect a website, a code repository, a database or a folder with files. What a scan finds stands here, in one list.</p><a class="btn btn-primary" href="/systems/new">Connect a system</a></div>
+{% else %}<div class="flt"><nav class="seg" aria-label="Which issues">{% for k, label, m in tabs if m or k == show or k in ('', 'fix', 'review') %}<a href="/issues{{ '?' ~ dict(link, show=k)|query if dict(link, show=k)|query }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }} <small>{{ m|num }}</small></a>{% endfor %}</nav>
+{% if systems|length > 1 %}<form method="get" action="/issues"><input type="hidden" name="show" value="{{ show }}"><label class="sr" for="f-sys">System</label><select class="input" id="f-sys" name="system" onchange="this.form.submit()"><option value="">Every system</option>{% for k, label in systems %}<option value="{{ k }}"{{ ' selected' if k == system }}>{{ label }}</option>{% endfor %}</select><noscript><button class="btn btn-sm">Show</button></noscript></form>{% endif %}{% if rows and show != 'closed' and can('report.pdf') %}<a class="btn" id="plan-csv" href="/issues/plan.csv{{ '?' ~ link|query if link|query }}">Download as a plan</a>{% endif %}</div>
+{% if rows %}{% include "_issue_rows.html" %}{% if pages > 1 %}<p style="margin-top:12px" class="small">Page {{ p }} of {{ pages }}{% if p > 1 %} · <a href="/issues?{{ dict(link, p=p - 1)|query }}">Back</a>{% endif %}{% if p < pages %} · <a href="/issues?{{ dict(link, p=p + 1)|query }}">Next page</a>{% endif %}</p>{% endif %}
+{% else %}<div class="card"><p style="margin:0">{{ 'No closed issue yet.' if show == 'closed' else 'No open issue here.' }}</p></div>{% endif %}{% endif %}
+{% endblock %}

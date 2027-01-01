@@ -9,6 +9,7 @@ import json
 
 import pytest
 from every_column_helpers import build, column, md5, person_name, phone, scan, states
+from helpers import whole
 
 seq = ("INTEGER", lambda r, i: i + 1)
 ABOUT = "About a person, type not known"
@@ -234,11 +235,11 @@ def test_an_answer_for_one_column_and_the_columns_that_look_the_same(app_env):
         "seen": ("TEXT", lambda r, i: "ok"),
     }
     sid = seed(storage, app_mod, build(tables))
-    page = client.get("/scan/s1").text
+    page = whole(client, "s1")
     assert "Say what a column is" in page and "look the same" not in page
     data = {"kind": "column", "table": "customers", "column": "print_batch", "answer": "not", "reason": "print job"}
     assert client.post("/scan/s1/columns/answer", data=data, follow_redirects=False).status_code == 303
-    page = client.get("/scan/s1").text
+    page = whole(client, "s1")
     assert "look the same" in page and "order_items_x.print_batch" in page
     assert {(a["table"], a["column"]) for a in storage.column_answers(sid)} == {("customers", "print_batch")}
     pick = {"kind": "similar", "table": "customers", "column": "print_batch", "answer": "not"}

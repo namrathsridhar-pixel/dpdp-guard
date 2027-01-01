@@ -21,7 +21,7 @@ def test_cli_writes_utf8_reports(tmp_path, monkeypatch):
     )
     with pytest.raises(SystemExit):  # the release gate exit code is not what this test checks
         cli.main()
-    assert "\u2192" in (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert "\u00b7" in (tmp_path / "report.html").read_text(encoding="utf-8")
     assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
 
 

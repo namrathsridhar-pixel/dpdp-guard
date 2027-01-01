@@ -9,7 +9,7 @@ import sqlite3
 import time
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, every_issue, member, whole
 
 from bench.corpus import aadhaar, phone
 from dpdp_guard import vault
@@ -105,13 +105,16 @@ def test_stored_encrypted_shown_to_fixers_and_exported(env, source_db):
     save(storage, source_db, "f1")
     dump = "\n".join(storage.db().iterdump())
     assert PREFIX not in dump and "row_locators" in dump and "gmail.in" not in dump  # encrypted, and nowhere else
-    html = fixer.get("/scan/f1").text
-    assert "Rows to fix (CSV)" in html and PREFIX not in html  # on the page of the place, not on the list
-    keys = re.findall(r'href="/scan/f1/place/([^"]+)"', html)
-    pages = "".join(fixer.get(f"/scan/f1/place/{k}").text for k in dict.fromkeys(keys))
-    assert "First 100 rows to fix" in pages and PREFIX + "0001" in pages and "Kept encrypted until" in pages
+    html = whole(fixer, "f1")
+    assert "Rows to fix (CSV)" in html and PREFIX not in html  # on the page of the issue, not on the list
+    pages = every_issue(fixer, "f1")
+    assert (
+        "First 100 rows to fix" in re.sub(r"<[^>]+>", "", pages)
+        and PREFIX + "0001" in pages
+        and "Kept encrypted until" in pages
+    )
     viewer = as_user(env, member(storage, "asha", [])["id"])
-    assert not any(PREFIX in viewer.get(f"/scan/f1/place/{k}").text for k in dict.fromkeys(keys))
+    assert "/issues/" in viewer.get("/scan/f1").text and PREFIX not in every_issue(viewer, "f1")
     res = fixer.get("/scan/f1/fix-list.csv")
     rows = list(csv.DictReader(io.StringIO(res.text.lstrip("\ufeff"))))
     assert list(rows[0]) == ["table", "primary_key", "column", "data_type", "problem", "check", "law"]
@@ -154,9 +157,11 @@ def test_a_reader_sees_no_rows(env, source_db):
     _, _, storage = env
     member(storage, "asha", [])
     save(storage, source_db, "f1")
+    storage.set_shared("f1", True)
     for role in ("viewer", "admin"):
         c = as_user(env, member(storage, role[:3], [role])["id"])
-        assert PREFIX not in c.get("/scan/f1").text and c.get("/scan/f1/fix-list.csv").status_code == 403
+        assert PREFIX not in whole(c, "f1") + every_issue(c, "f1") and "Rows to fix" not in whole(c, "f1")
+        assert c.get("/scan/f1/fix-list.csv").status_code == 403
 
 
 def test_replaced_by_the_next_scan_and_deleted_after_30_days(env, source_db):

@@ -242,6 +242,12 @@ def safe_url(url: str) -> str:
     return f"{u.scheme}://{(u.hostname or '').lower()}{port}{safe_path(u.path)}"
 
 
+def _shortened(url: str) -> bool:
+    """True when safe_url leaves out something that decides which page opens: "?page=3" or "#/privacy"."""
+    u = urlparse(url or "")
+    return bool(u.query) or u.fragment.startswith(("/", "!"))
+
+
 def approved_hosts(url: str) -> set[str]:
     """Hosts the crawler may visit for a starting URL (the site and its www variant)."""
     h = (urlparse(url).hostname or "").lower()
@@ -249,7 +255,8 @@ def approved_hosts(url: str) -> set[str]:
 
 
 # ---------------------------------------------------------------- destination policy (WS-02.2/3)
-_PUBLIC_CACHE: dict[str, bool] = {}
+_PUBLIC_CACHE: dict[str, tuple[bool, float]] = {}
+_PUBLIC_FOR = 60  # seconds: an address can change, and one failed lookup must not block a site until the next start
 
 
 def ip_is_public(ip: str) -> bool:
@@ -261,20 +268,22 @@ def ip_is_public(ip: str) -> bool:
 
 
 def _is_public(host: str) -> bool:
-    """True when every address the host resolves to is public. Cached per host."""
+    """True when every address the host resolves to is public. Kept for a minute; a failed lookup is not kept."""
     if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":  # isolated local testing only; never set on deployed workers
         return True
     host = (host or "").lower().strip("[]")
-    if host not in _PUBLIC_CACHE:
+    kept = _PUBLIC_CACHE.get(host)
+    if kept is None or time.monotonic() - kept[1] > _PUBLIC_FOR:
         try:
             try:
                 ips = {str(ipaddress.ip_address(host))}
             except ValueError:
                 ips = {i[4][0] for i in socket.getaddrinfo(host, None)}
-            _PUBLIC_CACHE[host] = bool(ips) and all(ip_is_public(ip) for ip in ips)
+            kept = _PUBLIC_CACHE[host] = (bool(ips) and all(ip_is_public(ip) for ip in ips), time.monotonic())
         except (socket.gaierror, ValueError, UnicodeError):
-            _PUBLIC_CACHE[host] = False
-    return _PUBLIC_CACHE[host]
+            _PUBLIC_CACHE.pop(host, None)
+            return False
+    return kept[0]
 
 
 # Demo mode (brief §10): the app serves its own demo website under /demo-site/ on the loopback port it runs on.
@@ -326,11 +335,28 @@ def destination_decision(url: str, approved: set[str], main_navigation: bool, de
     return None
 
 
+INSIDE = "This address is inside a network. A scan reads public websites only. Internal websites cannot be scanned yet."
+
+
+def inside_a_network(url: str) -> bool:
+    """True when the address itself says that it is not public: 10.0.0.5, localhost, intranet, portal.internal. Nobody is
+    asked for the address of a name here; the scan does that before it opens a page."""
+    host = (urlparse(url).hostname or "").lower()
+    if os.environ.get("DPDP_ALLOW_PRIVATE") == "1" or is_demo_site(url):
+        return False
+    try:
+        return not ip_is_public(host)
+    except ValueError:
+        return "." not in host or host.endswith(
+            (".local", ".internal", ".intranet", ".lan", ".corp", ".home", ".localhost")
+        )
+
+
 def normalise(url: str) -> str:
     """Compatibility wrapper: prepared URL whose host must be public."""
     url = prepare_url(url)
     if not _is_public(urlparse(url).hostname) and not is_demo_site(url):
-        raise ValueError("Private/internal addresses are not allowed (set DPDP_ALLOW_PRIVATE=1 for local testing)")
+        raise ValueError(INSIDE)
     return url
 
 
@@ -1046,6 +1072,7 @@ class Collector:
         return {
             "url": safe_url(url),
             "path": safe_path(urlparse(url).path),
+            "cut": _shortened(url),  # the kept address is not the whole one: no link to it (report.src_link)
             "kind": kind,
             "link_text": link_text[:80],
             "ok": False,
@@ -1144,7 +1171,7 @@ class Collector:
 
     def _read(self, page, o, resp):
         """What the rules need from a loaded page. Never a value typed into it."""
-        o["url"] = safe_url(page.url)
+        o["url"], o["cut"] = safe_url(page.url), _shortened(page.url)
         o["status"] = resp.status if resp else None
         hops, r = 0, resp.request if resp else None
         while r is not None and r.redirected_from is not None:

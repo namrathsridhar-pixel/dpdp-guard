@@ -1,5 +1,5 @@
-"""v3 left menu: Scans, History, Data sources, Data register, DPDP questionnaire, Audit log. Products, What we check, How we test, Glossary and Users and access are hidden but kept: they answer 404
-until DPDP_SHOW_PRODUCTS, DPDP_SHOW_LEARN or DPDP_SHOW_USERS switches them back on."""
+"""The left menu holds Home, the five steps and the daily work. Products, What we check, How we test, Glossary and
+People are hidden but kept: they answer 404 until DPDP_SHOW_PRODUCTS, DPDP_SHOW_LEARN or DPDP_SHOW_USERS switches them back on."""
 
 import importlib
 import re
@@ -38,24 +38,15 @@ def owner(tmp_path, monkeypatch):
 
 
 def menu(html: str) -> list[str]:
-    nav = re.search(r'<nav class="side-nav">(.*?)</nav>', html, re.S).group(1)
+    nav = re.search(r'<nav class="side-nav"[^>]*>(.*?)</nav>', html, re.S).group(1)
     return [re.sub(r"<[^>]+>", "", a).strip() for a in re.findall(r"<a [^>]*>(.*?)</a>", nav, re.S)]
 
 
-def test_menu_has_the_v3_items_in_order(owner):
+def test_the_menu_of_one_person_on_their_own_computer(owner):
     c, _ = owner
-    html = c.get("/").text
-    assert menu(html) == [
-        "Scans",
-        "History",
-        "Data sources",
-        "DPDP readiness",
-        "Data register",
-        "DPDP questionnaire",
-        "Requests and breaches",
-        "DPDP controls",
-        "Audit log",
-    ]
+    html = c.get("/home").text
+    five = ["1Set up", "2Record", "3Scan", "4Fix", "5Prove"]
+    assert menu(html) == ["Home", *five, "Requests and breaches", "Audit log", "Quick check"]
     for gone in ("/products", "/what-we-check", "/how-we-test", "/glossary", "/admin/users"):
         assert f'href="{gone}"' not in html, gone
 
@@ -68,8 +59,8 @@ def test_hidden_pages_answer_404_until_switched_on(owner, key, monkeypatch):
     monkeypatch.setitem(app_mod.SHOW, key, True)
     method, path = HIDDEN[key][0]
     assert getattr(c, method)(path).status_code == 200, path
-    html = c.get("/").text
-    assert f'href="{path}"' in html  # back in the menu
+    # only People belongs in the menu of the five steps; the others open by their address
+    assert (f'href="{path}"' in c.get("/home").text) == (key == "users")
 
 
 def test_source_page_keeps_the_product_link_when_products_are_hidden(owner):
@@ -78,5 +69,5 @@ def test_source_page_keeps_the_product_link_when_products_are_hidden(owner):
 
     sid = storage.save_source(None, "website", "Shop", "https://shop.example.in/", {}, "Owner")
     storage.source_meta(sid, "Owner", product_id="p1")
-    html = c.get(f"/sources/{sid}").text
+    html = c.get(f"/systems/{sid}").text
     assert 'name="product_id" value="p1"' in html and 'href="/products"' not in html

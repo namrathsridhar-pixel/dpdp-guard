@@ -51,11 +51,16 @@ class ColumnClassifier(Classifier):
         self.exact = pack["columns"]["exact"]
         self.own_exact = {w: k for k, words in own.items() for w in words}  # the owner named it: always wins
         self.person_tables, self.person_name = (set(pack["columns"][k]) for k in ("person_tables", "person_name"))
+        self.thing_tables, self.health_words = (set(pack["columns"][k]) for k in ("thing_tables", "health_words"))
 
     def classify(self, tok: str, table: str = ""):
         """The type a column name shows, or None. table: lets a plain "name" count in a table about people."""
         joined = "_".join(split_ident(re.sub(r"[^A-Za-z0-9]+", "_", tok or "")))
         bare = re.sub(r"_?\d+$", "", joined)  # address1, mobile_2
+        if joined in self.health_words and joined not in self.own_exact:
+            words = {w for p in split_ident(table or "") for w in (p, p.rstrip("s"))}
+            if words & self.thing_tables and not words & self.person_tables:
+                return None  # products.medicines, icd_codes.icd_code
         found = self.own_exact.get(joined) or self.exact.get(joined) or super().classify(joined)
         found = found or self.exact.get(bare) or (super().classify(bare) if bare and bare != joined else None)
         if not found and bare in self.person_name:

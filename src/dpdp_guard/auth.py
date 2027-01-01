@@ -18,6 +18,7 @@ enforced from phase 2 (data sources) and phase 3 (assignments).
 from __future__ import annotations
 
 import os
+import time
 
 ADMIN, CM, EM, CONTRIB, VIEWER = "admin", "compliance_manager", "engineering_manager", "contributor", "viewer"
 
@@ -169,17 +170,18 @@ def is_shared(row: dict | None) -> bool:
 def can_view_scan(user: dict | None, row: dict) -> bool:
     """Who may see a scan, its report and every export of it. The one check for scan visibility.
 
-    Public website checks: only the person who ran them (and an Admin). Organisation scans: Admin, Compliance
+    Quick checks: only the person who ran them, not even an Admin, and only for 30 days. Organisation scans: Admin, Compliance
     Manager and Engineer see all; everyone else sees scans they ran and scans of sources granted to them.
     Viewers also see finished reports a Compliance Manager or Admin shared with viewers, read-only.
     """
     if not user or user.get("status", "active") != "active" or not row:
         return False
+    if row.get("scan_type") == "public":
+        late = row.get("keep_until") and row["keep_until"] < time.time()
+        return not late and (owns_scan(user, row) or bool(user.get("owner")))  # "owner": there is only one person
     roles = set(user.get("roles", []))
     if ADMIN in roles or owns_scan(user, row):
         return True
-    if row.get("scan_type") == "public":
-        return False
     if roles & {CM, EM}:
         return True
     if VIEWER in roles and is_shared(row):

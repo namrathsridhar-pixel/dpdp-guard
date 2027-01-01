@@ -1,13 +1,13 @@
 # How DPDP Guard works
 
 What DPDP Guard checks, how, and how it decides: every stage of a website, code and database scan, where the rules come
-from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.13.0 · DPDP Act 2023 (Act No. 22
+from, how a finding is mapped to the law, and how a report is classified. Rule pack 1.18.0 · DPDP Act 2023 (Act No. 22
 of 2023) · DPDP Rules 2025 (G.S.R. 846(E), 13 November 2025).
 
 | | |
 |---|---|
 | **59** | duties of a Data Fiduciary, taken from the Act and Rules, each with the official quote |
-| **76** | automated checks: 35 website, 27 code, 14 database |
+| **77** | automated checks: 35 website, 28 code, 14 database |
 | **18** | organisation checks from your records: REG-001 to 003 (data register), POL-001 to 015 (DPDP questionnaire) |
 | **10** | DPDP areas every result rolls up into |
 
@@ -33,7 +33,7 @@ indicators mapped to the law, not legal advice and not a certification.
 | Layer | What it is | Source |
 |---|---|---|
 | Duties (59) | Each duty of a Data Fiduciary as one testable sentence, for example "Give a notice at or before requesting consent" | Act sections and Rules, each with the official quote and page |
-| Automated checks (76) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
+| Automated checks (77) | Each tests one or more duties in one place (website, code or database), with a severity and a fix | The rule pack |
 | Organisation checks (18) | REG-001 to 003 compare the data register with the scans; POL-001 to 015 check the DPDP questionnaire answers | Your records, the Act and Rules |
 | 10 DPDP areas | Personal data inventory · Privacy notice · Consent and lawful use · Security safeguards · Breach response · Retention and deletion · User rights and grievance · Children's data · Sharing, vendors and transfers · Governance | Grouping used by compliance teams |
 
@@ -80,7 +80,7 @@ to 2 minutes.
 | Personal data in code | Valid identifiers in source (Aadhaar checksum, card Luhn, PAN, phone), personal data written to logs, weak hashing, data flowing to third parties | CODE-SEC-001, 002, 004, 005, CODE-TP-002, CODE-INV-001 |
 | Libraries | Analytics, advertising and AI SDKs (blocker if combined with children's data) | CODE-TP-001, CODE-CHD-002 |
 | Controls present | Consent records, withdrawal, access and export, delete account, grievance, nomination, retention jobs, audit logging, an age gate | CODE-CON-001/002, CODE-DPR-001 to 004, CODE-RET-001, CODE-SEC-006/007, CODE-CHD-001 |
-| Asked, never passed or failed | A record opened by its number, exports without a log, a message sent before consent is saved, private details in messages, queues without encryption, regions outside India, error reports from the browser, data that needs extra care | CODE-SEC-008 to 011, CODE-CON-003, CODE-XB-001, CODE-TP-003, CODE-INV-002 |
+| Asked, never passed or failed | A page with personal data and no login check, a record opened by its number, exports without a log, a message sent before consent is saved, private details in messages, queues without encryption, regions outside India, error reports from the browser, data that needs extra care | CODE-SEC-008 to 012, CODE-CON-003, CODE-XB-001, CODE-TP-003, CODE-INV-002 |
 
 Each finding links to the exact file and line. A "control present" check finds a code pattern: a lead, not proof that
 it works.
@@ -166,15 +166,15 @@ days at most for a complaint (Rule 14(3)) and 72 hours for the detailed report o
 
 ## 9. How accuracy is measured
 
-A benchmark runs before every detection change. It has 731 different made-up cases (website, code, database), not real clients.
+A benchmark runs before every detection change. It has 835 different made-up cases (website, code, database), not real clients.
 
 | Standard scan | |
 |---|---|
 | Wrongly reported as a problem | 0 false alarms |
-| Found | 155 of 164 planted problems found |
+| Found | 163 of 172 planted problems found |
 | Missed | 9 missed. Each was shown as "Needs review", none as passed |
 
-Measured on 29 December 2026 with rule pack 1.17.0. In-depth gives the same numbers. Quick reads no values, so it finds 94 of 164.
+Measured on 31 December 2026 with rule pack 1.18.0. In-depth gives the same numbers. Quick reads no values, so it finds 102 of 172.
 Real systems are more varied than made-up cases, so expect more misses there. A separate blind set is measured once and never
 tuned against. New data types stay inventory-only until the benchmark proves them. See
 [scanner accuracy](../dev/scanner-accuracy.md) and [scanner limitations](scanner-limitations.md).

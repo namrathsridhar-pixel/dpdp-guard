@@ -1,0 +1,10 @@
+{# "Data found": which personal data the scan saw and where. PL: places.screens(); at: {location: issue} #}
+{% set web = r.inventory.get('website') %}{% set repo = r.inventory.get('repo') %}{% set scan_id = row.id %}{% set live = true %}
+{% if not PL or old %}<div class="card" id="no-map">An older version of the checks made this result, so there is no list of the data. Scan again to get one.</div>
+{% if FO %}<div class="card pl section" id="files-read"><h2>{{ F.heading }}</h2>{% include "_files_read.html" %}</div>{% endif %}
+{% else %}{% if PL.undeclared and can('register.view') %}<div class="callout warn" id="undeclared" style="margin-bottom:14px"><div><b>The scan found:</b> {{ PL.undeclared|join(', ') }}.<br><b>Your data register says:</b> nothing about {{ 'it' if PL.undeclared|length == 1 else 'them' }}. <a href="/records/register">Open the data register</a></div></div>{% endif %}
+{% if FO %}<div class="card pl" id="files-read" style="margin-bottom:14px"><h2>{{ F.heading }}</h2>{% include "_files_read.html" %}</div>{% endif %}
+{% if PL.person and not web and not repo %}<div class="card pl" id="person" style="margin-bottom:14px"><h2>{{ F.person if FO else 'What this ' ~ PL.noun ~ ' knows about a person' }}</h2><table class="pl-t" style="margin-top:8px"><tbody>{% for g in PL.person %}<tr><td><b>{{ g.title }}</b>{% if g.what %}<small>{{ g.what }}</small>{% endif %}</td><td>{% if g.status %}{% from "_places.html" import st with context %}{{ st(g.status) }}{% endif %}</td><td class="why">{% if g.kept %}{{ g.kept }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if web %}{% include "_site_data.html" %}{% endif %}
+{% if repo and PL.maps.code %}<div class="card pl{{ ' section' if web }}">{% include "_code_map.html" %}</div>{% endif %}
+{% if PL.maps.database %}<div class="card pl">{% include "_db_map.html" %}</div>{% endif %}{% endif %}

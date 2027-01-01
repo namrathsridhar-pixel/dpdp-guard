@@ -62,7 +62,7 @@ def look(place: dict, backend: str) -> dict | None:
         by = "1" if backend not in ("mssql", "oracle") else f"{size}({c})"
         return {
             "note": "It shows only how long the stored text is. A hash is long, 60 characters or more. A code of 4 to 8 "
-            "characters is stored in plain text.",
+            "characters is stored as it is, not as a hash.",
             "sql": f"SELECT {size}({c}) AS length, count(*)\nFROM {t}\nGROUP BY {by};",
         }
     if lead == "DB-CHD-001" and c:

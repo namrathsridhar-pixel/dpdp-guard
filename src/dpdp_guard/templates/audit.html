@@ -1,6 +1,6 @@
 {% extends "_base.html" %}
 {% block title %}Audit log · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/">Scans</a><span>›</span><span>Audit log</span></div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><span>Audit log</span></div>{% endblock %}
 {% block content %}
 {% if user and user.owner %}<div class="callout warn small" id="local-note" role="note" style="display:block;margin-bottom:12px"><b>Single-user installation.</b> There is no sign-in: anyone who can reach this server can use DPDP Guard and is recorded here as Administrator. Keep it on a trusted computer, or switch on single sign-on for a team.</div>{% endif %}
 <div class="card"><h1>Audit log</h1><p class="muted small">Every sign-in, scan, profile answer, exclusion and evidence decision, newest first. Entries cannot be edited.</p>

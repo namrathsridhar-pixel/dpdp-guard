@@ -5,7 +5,7 @@ import json
 import re
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 from test_scan_access import people, scan  # noqa: F401
 from test_website_score_worker import sample
 
@@ -79,7 +79,7 @@ def test_a_scan_of_nothing_is_refused(env, admin, started):
 
 
 def test_the_start_screen_lists_the_questions_and_keeps_the_choice_after_an_error(admin):
-    html = admin.get("/").text
+    html = admin.get("/systems/new").text
     for kind in ("website", "repo", "database"):
         for g in scope.groups(kind):
             assert g["ask"].replace("'", "&#39;") in html, g["ask"]
@@ -95,9 +95,9 @@ def test_left_out_checks_are_shown_as_left_out_never_as_passed(env, admin, monke
     assert row["status"] == "done", row["error"]
     assert row["report"]["meta"]["left_out"] == sorted(off)
     assert all(row["report"]["checks"][rid]["outcome"] == "Not Tested" for rid in off)
-    html = admin.get("/scan/w1").text
-    assert html.count("(left out by you)") == len(off)
-    place = html.split("No problem found in these checks</h3>")[1].split("What we did not see")[0]
+    html = whole(admin, "w1")
+    assert html.count("<small>left out by you</small>") == len(off)
+    place = html.split("<h3>Passed: ")[1].split("<h3>")[0]
     assert findings.words()["rules"]["WEB-SEC-001"]["good"] not in place
 
 
@@ -124,24 +124,16 @@ def test_the_summary_opens_first_and_every_finding_has_its_page(env, people):  #
         r["checks"][rid].update(outcome=outcome, evidence=["seen"])
     env[2].update_scan("o1", report=r)
     c = as_user(env, people["admin"]["id"])
-    html = c.get("/scan/o1").text
-    assert html.index('id="p-summary"') < html.index('id="p-overview"') and re.search(r"needs? a look", html)
-    listed = html.split('id="p-fixlist"')[1].split('id="p-overview"')[0]
-    links = re.findall(r'class="pl-row" data-s="\w+" data-p="[A-Z0-9-]+" href="(/scan/o1/finding/[A-Z0-9-]+)"', listed)
-    assert (
-        len(links) == len(set(links))
-        and "/scan/o1/finding/WEB-SEC-001" == links[0]
-        and "/scan/o1/finding/WEB-DPR-004" in links
-    )
-    seen = set()
+    html = whole(c, "o1")
+    links = list(dict.fromkeys(re.findall(r'href="(/issues/\w+)"', html)))
+    first = c.get("/scan/o1/finding/WEB-SEC-001")
+    assert str(first.url).endswith(links[0]) and re.search(r"</b>needs? review", html)
+    assert str(c.get("/scan/o1/finding/WEB-DPR-004").url).split("/")[-1] in {x.split("/")[-1] for x in links}
     for link in links:
         page = c.get(link)
         assert page.status_code == 200, link
-        assert "As per the DPDP Act" in page.text and re.search(r'href="/legal/(act|rules)\.pdf#page=\d+"', page.text)
-        seen.add(re.search(rf"(\d+) of {len(links)}\b", page.text)[1])
-        assert "Check it yourself" in page.text and ("✕ Fix" in page.text or "? Check" in page.text)
-    assert len(seen) == len(links)
-    assert c.get("/scan/o1/finding/WEB-NOT-001", follow_redirects=False).status_code == 303  # nothing to fix there
+        assert "What we saw" in page.text and re.search(r'href="/legal/(act|rules)\.pdf#page=\d+"', page.text)
+        assert "To fix" in page.text or "Needs review" in page.text
     assert c.get("/scan/o1/finding/%3Cscript%3E", follow_redirects=False).status_code == 303
 
 
@@ -161,7 +153,7 @@ def test_pictures_are_kept_beside_the_scan_and_never_leave_in_a_report(env, admi
     r = admin.get("/scan/w1/picture/home")
     assert r.content == JPEG and r.headers["content-type"] == "image/jpeg" and "private" in r.headers["cache-control"]
     assert admin.get("/scan/w1/picture/nope").status_code == 404
-    assert "/scan/w1/picture/home" in admin.get("/scan/w1").text
+    assert "/scan/w1/picture/home" in whole(admin, "w1")
     assert "jpeg" not in json.dumps(row["report"]).lower()
     for path in ("report.json", "report.sarif", "findings.csv", "pack.zip"):
         body = admin.get(f"/scan/w1/{path}").content

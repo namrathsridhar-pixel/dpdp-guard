@@ -21,18 +21,11 @@ pytestmark = pytest.mark.slow  # browser, benchmark or large-report test
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE = {
-    "in_scope": "yes",
-    "sdf": "no",
-    "children": "no",
-    "disability_guardian": "no",
-    "sector": "ecommerce",
-    "users_in_india": "under_50_lakh",
-    "processors": "yes",
-    "consent_manager": "no",
-    "transfers_abroad": "no",
-    "exemptions": "no",
-    "research_only": "no",
-    "state_or_notified": "no",
+    "name": "Made-up Shop",
+    "sectors": ["shop"],
+    "users": "under_50_lakh",
+    "people": ["customers"],
+    **dict.fromkeys(("abroad", "sdf", "body", "benefits", "is_manager", "manager", "exempt"), "no"),
 }
 
 
@@ -60,7 +53,7 @@ def test_synthetic_shop(tmp_path, monkeypatch):
     assert {"CODE-SEC-001", "CODE-SEC-002", "DB-SEC-001", "DB-SEC-003"} <= rules
     storage.create_scan("b1", "https://github.com/acme/shop", "", "shop", db_label="sqlite:///shop.sqlite")
     storage.update_scan("b1", status="done", report=r)
-    c.post("/setup", data=PROFILE)
+    c.post("/profile", data=PROFILE)
 
     # 2. contract without the safeguards clause
     c.post(

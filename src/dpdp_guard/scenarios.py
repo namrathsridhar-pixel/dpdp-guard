@@ -31,13 +31,13 @@ DATA_VERSION = 3  # raise when the tables change, so a database built by an earl
 SCENARIOS = {
     "positive": {
         "label": "Positive: well-protected organisation",
-        "source": "Learner records DB (positive scenario)",
+        "source": "Learner records (without problems)",
         "summary": "Everything declared and protected. The database checks should pass.",
     },
     "negative": {
         "label": "Negative: organisation with gaps",
-        "source": "Learner records DB (negative scenario)",
-        "summary": "Readable identifiers, overdue rows, use after withdrawal and policy gaps. The checks should fail.",
+        "source": "Learner records (with problems)",
+        "summary": "Full numbers, overdue rows, use after withdrawal and policy gaps. The checks should fail.",
     },
 }
 PURPOSE = "Course updates"
@@ -400,13 +400,11 @@ POLICY = {
             "plan": "Breach response plan v3",
             "tested": "2026-10-15",
         },
-        "children": {"processes_children": "No", "method": ""},
         "processors": _PROCESSORS_OK,
         "purposes": [
             {"purpose": "Course updates", "notice_version": "v4 (Nov 2026)", "optional": False},
             {"purpose": "Optional course recommendations", "notice_version": "v4 (Nov 2026)", "optional": True},
         ],
-        "sdf": {"status": "No", "notified_on": ""},
     },
     "negative": {
         "contacts": {
@@ -417,7 +415,6 @@ POLICY = {
             "response_days": 120,
         },
         "breach": {"owner": "", "board_report_hours": 96, "plan": "", "tested": ""},
-        "children": {"processes_children": "No", "method": ""},
         "processors": _PROCESSORS_OK[:3]
         + [
             {
@@ -433,7 +430,6 @@ POLICY = {
             {"purpose": "Course updates", "notice_version": "v2 (2024)", "optional": False},
             {"purpose": "Partner offers", "notice_version": "", "optional": True},
         ],
-        "sdf": {"status": "Not sure", "notified_on": ""},
     },
 }
 
@@ -441,11 +437,10 @@ POLICY = {
 # v5 questionnaire answers: the positive organisation answers every duty Yes; the negative one has the gaps a
 # compliance officer would really report (they match what its database shows: readable identifiers, overdue rows,
 # messages after withdrawal).
-_ORG = {
-    "principals": ["Customers or users", "Employees"],
-    "sector": "Online learning platform",
-    "third_schedule": "No",
-    "consent_manager": "No",
+_PROFILE = {
+    "sectors": ["education"],
+    "people": ["customers", "employees"],
+    **dict.fromkeys(("body", "benefits", "is_manager", "manager", "exempt"), "no"),
 }
 _YES = {
     "notice": [
@@ -499,7 +494,9 @@ _GAPS = {  # negative scenario: anything not listed is Yes
 }
 for _name in ("positive", "negative"):
     _p = POLICY[_name]
-    _p["organisation"] = dict(_ORG)
+    # the unprepared organisation does not know whether the Government has named it
+    _p["profile"] = {**_PROFILE, "name": "Vidya Online Academy"}
+    _p["profile"] |= {"sdf": "no", "abroad": "no"} if _name == "positive" else {"sdf": "unsure", "abroad": "yes"}
     for _sec, _ids in _YES.items():
         _p[_sec] = {q: (_GAPS.get(_sec, {}).get(q, "Yes") if _name == "negative" else "Yes") for q in _ids}
     # the prepared organisation never keeps a readable or hashed PAN; the other one stays with the defaults
@@ -509,7 +506,6 @@ for _name in ("positive", "negative"):
     _p["breach"].update(
         {"board_without_delay": "Yes", "notify_principals": "Yes" if _name == "positive" else "Not sure"}
     )
-    _p["children"].update({"disability": "No"})
 
 
 def register_rows(scenario: str) -> list[dict]:

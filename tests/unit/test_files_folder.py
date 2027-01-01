@@ -122,17 +122,17 @@ def test_kinds_that_are_not_read_are_listed_with_their_number(tmp_path):
     put(tmp_path, "items.csv", ITEMS)
     for i in range(3):
         put(tmp_path, f"scans/{made.name()} {i}.JPG", b"\xff\xd8\xff\xe0")
-    put(tmp_path, "offer.pdf", b"%PDF-1.7")
-    put(tmp_path, "offer 2.pdf", b"%PDF-1.7")
-    put(tmp_path, "letter.docx", b"PK\x03\x04")
+    put(tmp_path, "offer.ppt", b"made up")
+    put(tmp_path, "offer 2.ppt", b"made up")
+    put(tmp_path, "letter.doc", b"made up")
     put(tmp_path, "backup.zip", b"PK\x03\x04")
     put(tmp_path, "thing.xyz", b"\x00\x01\x02\x03" * 50)
     out = scan(tmp_path, made)
     told = {x["kind"]: x["number"] for x in out["inventory"]["files"]["not_read"]}
     assert told == {
         "Photos and pictures": 3,
-        "PDF documents": 2,
-        "Word documents": 1,
+        "Presentations": 2,
+        "Old Word files (.doc) and other texts": 1,
         "Zip and other archives": 1,
         "Files of a kind we do not know": 1,
     }
@@ -145,7 +145,7 @@ def test_kinds_that_are_not_read_are_listed_with_their_number(tmp_path):
 def test_a_real_fault_stays_a_fault_when_something_was_not_read(tmp_path):
     made = Made()
     put(tmp_path, "customers.csv", text(made.people(40)))
-    put(tmp_path, "offer.pdf", b"%PDF-1.7")
+    put(tmp_path, "offer.ppt", b"made up")
     assert outcome(scan(tmp_path, made), "DB-SEC-001") == "Failed"
 
 
@@ -270,7 +270,7 @@ def test_uploaded_files(tmp_path):
     uploads = [
         ("customers.csv", text(made.people(30)).encode()),
         ("..\\..\\crm.xlsx", io.BytesIO(xlsx({"Staff": made.people(30)}))),
-        ("../../offer.pdf", b"%PDF-1.7"),
+        ("../../offer.ppt", b"made up"),
     ]
     out = scan(uploads, made, name="Upload of today")
     assert set(tables(out)) == {"customers", "Staff"} and out["inventory"]["label"] == "files:///Upload of today"
@@ -331,7 +331,7 @@ def test_every_screen_opens(tmp_path):
 
     made = Made()
     put(tmp_path, "customers.csv", text(made.people(60)))
-    put(tmp_path, "offer.pdf", b"%PDF-1.7")
+    put(tmp_path, "offer.ppt", b"made up")
     r = report(scan(tmp_path, made))
     pages = [render_html(r, scan_id="s1"), render_html(r, printable=True)]
     for p in places.build(r)["places"]:

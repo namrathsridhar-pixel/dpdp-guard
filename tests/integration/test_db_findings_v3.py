@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 from dpdp_guard.report import public_json, render_html, run_scan
 
@@ -86,7 +86,7 @@ def test_no_database_value_in_html_json_or_csv(shop, env):
         "pdf page": render_html(r, printable=True),
         "json": json.dumps(public_json(r), default=list),
         "csv": c.get("/scan/d1/findings.csv").content.decode("utf-8-sig"),
-        "live page": c.get("/scan/d1").text,
+        "live page": whole(c, "d1"),
         "json download": c.get("/scan/d1/report.json").text,
     }
     for value in _values(db):
@@ -101,7 +101,9 @@ def test_no_database_value_in_the_pdf(shop):
 
     db, r = shop
     text, _pages, reason = pdf_text(render_pdf(r))
-    assert not reason and "how this was checked" in text.lower()  # the v4 Personal data tab is in the PDF
+    assert (
+        not reason and "data found" in text.lower() and "Not checked:" in text
+    )  # the data and the checks are in the PDF
     flat = re.sub(r"\s+", "", text)
     for value in _values(db):
         assert re.sub(r"\s+", "", value) not in flat

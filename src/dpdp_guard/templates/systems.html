@@ -1,0 +1,23 @@
+{% extends "_base.html" %}
+{% block title %}Systems · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><span>Systems</span></div>{% endblock %}
+{% block head %}{% include "_result_css.html" %}{% include "_system_css.html" %}{% endblock %}
+{% block content %}{% set can_add = can('source.manage') %}
+<div class="hd"><div><h1>{{ rows|length|num if rows else 'No' }} {{ 'system' if rows|length == 1 else 'systems' }}</h1><p class="muted">Each one needs a complete scan every {{ days }} days.</p></div>{% if can_add and rows %}<a class="btn btn-primary" href="/systems/new">Connect a system</a>{% endif %}</div>
+{% if error %}<div class="callout bad section" role="alert">{{ error }}</div>{% endif %}
+{% if rows %}<form method="post" action="/sources/run" id="systems"><div class="table-wrap section"><table class="table iss sys"><thead><tr><th><span class="sr">Choose</span></th><th>System</th><th>Last scan</th><th>Open issues</th><th>Owner</th><th></th></tr></thead><tbody>
+{% for s in rows %}<tr><td class="pick">{% if s.can_run %}<input type="checkbox" name="source" value="{{ s.id }}" aria-label="Choose {{ s.name }}">{% endif %}</td>
+<td><a href="/systems/{{ s.id }}">{{ s.name }}</a><div class="small muted">{{ s.kind_name }}{% if not s.enabled %} · <b>Switched off</b>{% elif s.no_password %} · <b>No password saved</b>{% endif %}</div></td>
+<td data-say="Last scan:">{% if s.running %}<span class="rt none">Running</span>{% elif s.last %}{{ s.last.created_at|date }}{% if s.scan_state != 'current' %}<div class="small late">{{ {'old': 'Older than ' ~ days ~ ' days', 'partly': 'Not everything could be read'}[s.scan_state] }}</div>{% endif %}{% else %}<span class="muted">Never</span>{% endif %}</td>
+<td data-say="Open issues:">{% if s.n %}{% if s.n.open %}<b>{{ s.n.open|num }}</b><div class="small muted">{{ s.n.fix|num }} to fix, {{ s.n.review|num }} to review</div>{% else %}None{% endif %}{% else %}<span class="muted">Not scanned</span>{% endif %}</td>
+<td class="own">{% if s.owner_name or s.owner_team %}{{ s.owner_name or s.owner_team }}{% else %}<span class="muted none">Nobody</span>{% endif %}</td>
+<td class="run">{% if s.can_run and not s.running %}<button class="btn btn-sm" formaction="/sources/{{ s.id }}/run" aria-label="Scan {{ s.name }}">{{ 'Scan again' if s.last else 'Scan' }}</button>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<button class="btn btn-primary" id="bulk" style="margin-top:12px" hidden>Scan the chosen systems</button></form>
+{% if compared %}<details class="card section"><summary>What a scan is compared with</summary>{% include "_compared.html" %}</details>{% endif %}
+{% else %}<div class="card section">{% if can_add %}<h2>Connect the first one</h2><p class="muted" style="margin:6px 0 14px">A scan reads it and changes nothing. Values are never kept.</p><div class="ways">{% for k, t, x in [('website', 'Website', 'Its address is enough'), ('repo', 'Code repository', 'GitHub, GitLab, Azure DevOps or Bitbucket'), ('database', 'Database', 'With an account that may only read'), ('files', 'Files', 'A folder on this server')] %}<a href="/systems/new?kind={{ k }}"><b>{{ t }}</b><small>{{ x }}</small></a>{% endfor %}</div>{% else %}<p style="margin:0">No system is shared with you yet. An Admin or an Engineer can give you access.</p>{% endif %}</div>{% endif %}
+{% if others %}<div class="card section" id="others"><h2>{{ 'Older scans without a system' if can('source.view') else 'Results shared with you' }}</h2><ul style="margin:8px 0 0">{% for x in others %}<li><a href="/systems/scan/{{ x.id }}">{{ x.name }}</a> <span class="small muted">{{ x.kind }}, scanned {{ x.at|date }}</span></li>{% endfor %}</ul></div>{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+(() => { const f = document.getElementById('systems'), b = document.getElementById('bulk'); if (!f) return;
+  const go = () => { const n = f.querySelectorAll('input:checked').length; b.hidden = !n; b.textContent = n === 1 ? 'Scan the chosen system' : 'Scan the ' + n + ' chosen systems'; }; f.addEventListener('change', go); go(); })();
+</script>{% endblock %}

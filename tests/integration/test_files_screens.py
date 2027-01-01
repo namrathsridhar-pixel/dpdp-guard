@@ -11,6 +11,7 @@ import zipfile
 
 import pytest
 from files_helpers import Made, put, text, xlsx, zipped
+from helpers import whole
 from test_files_source import key_of, local, scan_of, send  # noqa: F401  (the fixture of the source tests)
 
 from dpdp_guard.report import UI_COPY
@@ -47,7 +48,7 @@ def folder(tmp_path, made):
         b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 1600 + "EncryptedPackage".encode("utf-16-le"),
     )
     for n in range(3):
-        put(root, f"scans/letter{n}.pdf", b"%PDF-1.7 made up")
+        put(root, f"scans/letter{n}.ppt", b"made up")
     put(root, "scans/photo.png", b"\x89PNG\r\n made up")
     put(root, "empty.csv", b"")
     return root
@@ -93,9 +94,10 @@ def everywhere(c, sid, pdf=True) -> dict[str, str]:
         else:
             out[name] = html.unescape(data.decode("utf-8", "replace"))
 
-    page = c.get(f"/scan/{sid}")
-    add("page", page.content)
-    for url in sorted(set(re.findall(rf'href="(/scan/{sid}/(?:place|finding)/[^"#]+)"', page.text))):
+    page = whole(c, sid)
+    add("page", page.encode())
+    links = sorted(set(re.findall(rf'href="(/(?:issues/\w+|quick/{sid}/issue/\w+))"', page)))
+    for url in links:
         r = c.get(html.unescape(url), follow_redirects=False)
         assert r.status_code == 200, url
         add(url, r.content)
@@ -103,7 +105,7 @@ def everywhere(c, sid, pdf=True) -> dict[str, str]:
         r = c.get(f"/scan/{sid}{url}")
         assert r.status_code == 200, (url, r.text[:200])
         add(url, r.content)
-    for url in ("/", "/history", "/history.csv", "/history?view=gaps", "/sources"):
+    for url in ("/", "/issues", "/history.csv", "/issues?show=closed", "/systems"):
         add(url, c.get(url).content)
     return out
 
@@ -111,7 +113,7 @@ def everywhere(c, sid, pdf=True) -> dict[str, str]:
 # ---------------------------------------------------------------- the Overview
 def test_the_overview_says_what_was_read_and_what_was_not(result):
     c, _, row = result
-    page = c.get(f"/scan/{row['id']}").text
+    page = whole(c, row["id"])
     assert WORDS["heading"] in seen(page)
     read = part(page, "fl-read")
     assert "customers.csv" in read and "hr/staff.xlsx" in read and "60 rows" in read
@@ -119,22 +121,22 @@ def test_the_overview_says_what_was_read_and_what_was_not(result):
     closed = part(page, "fl-closed")
     assert "hr/locked.xlsx" in closed and "password" in closed and WORDS["reasons"][xlsx_reader.PASSWORD] in closed
     kinds = part(page, "fl-kinds")
-    assert re.search(r"PDF documents\W+3 files", kinds) and re.search(r"Photos and pictures\W+1 file\b", kinds)
+    assert re.search(r"Presentations\W+3 files", kinds) and re.search(r"Photos and pictures\W+1 file\b", kinds)
     assert "1 empty file" in seen(page) and WORDS["not_proof"].split("{")[0] in seen(page)
-    assert page.count('class="pl-row" data-s=') >= 3  # the places are listed as for a database
+    assert len(set(re.findall(r'href="(/issues/\w+)"', page))) >= 3  # the issues are listed as for a database
 
 
 def test_the_words_of_the_overview_come_from_one_file(result, monkeypatch):
     c, _, row = result
     for key in ("heading", "read", "closed", "kinds"):
         monkeypatch.setitem(WORDS, key, f"Changed {key}")
-        assert f"Changed {key}" in c.get(f"/scan/{row['id']}").text
+        assert f"Changed {key}" in whole(c, row["id"])
 
 
 def test_a_folder_that_was_read_completely_says_so(local, made):  # noqa: F811
     c, _, storage = local
     row = scan_of(storage, send(c, [("customers.csv", text(made.people(40)).encode())]))
-    page = c.get(f"/scan/{row['id']}").text
+    page = whole(c, row["id"])
     assert WORDS["all_read"] in seen(page) and 'id="fl-closed"' not in page and 'id="fl-kinds"' not in page
 
 
@@ -149,18 +151,18 @@ def test_a_database_result_has_no_files_part(tmp_path):
 def test_what_was_not_read_is_said_once(result):
     """The same files keep several questions open: they are named beside the files, not again beside every question."""
     c, _, row = result
-    page = c.get(f"/scan/{row['id']}").text
-    assert WORDS["unseen"] in seen(page) and "hr/locked.xlsx" in part(page, "fl-closed")
-    open_ = part(page, "sm-unseen")
+    page = whole(c, row["id"])
+    assert "hr/locked.xlsx" in part(page, "fl-closed")
+    open_ = seen(re.search(r"<h3>Not checked: .*?</ul>", page, re.S)[0])
     assert "parental-consent record" in open_ and "were not read" not in open_ and "locked.xlsx" not in open_
 
 
 def test_an_upload_is_never_told_to_rescan(local, made):  # noqa: F811
     """The files are gone after the scan. An area that they could not show stays open, with words that fit."""
     c, _, storage = local
-    row = scan_of(storage, send(c, [("customers.csv", text(made.people(20)).encode()), ("a.pdf", b"%PDF-1.7 made up")]))
-    page = seen(c.get(f"/scan/{row['id']}").text)
-    assert WORDS["area_open"] in page
+    row = scan_of(storage, send(c, [("customers.csv", text(made.people(20)).encode()), ("a.ppt", b"made up")]))
+    page = seen(whole(c, row["id"]))
+    assert WORDS["not_proof"] in page and "Presentations 1 file" in page and WORDS["closed_note"] not in page
     assert "Rescan" not in page
 
 
@@ -180,8 +182,8 @@ def test_every_reason_of_the_scanner_has_words():
 
 def test_schema_only_says_that_no_value_was_read(local, folder):  # noqa: F811
     c, _, storage = local
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_mode="quick"))
-    page = c.get(f"/scan/{row['id']}").text
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_mode="quick", scan_type="org"))
+    page = whole(c, row["id"])
     assert WORDS["names_only"] in seen(page) and WORDS["names_read"] in part(page, "fl-read")
     assert WORDS["all_read"] not in page
 
@@ -203,8 +205,8 @@ def test_the_map_draws_the_files_by_their_names(local, folder, made):  # noqa: F
     c, _, storage = local
     people = xlsx({"Sheet1": made.people(20), "The second list of people here": made.people(20)})
     put(folder, "hr/a file with a rather long name.xlsx", people)
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
-    drawn = re.findall(r'<text x="[^"]+" y="[^"]+">([^<]+)</text>', c.get(f"/scan/{row['id']}").text)
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
+    drawn = re.findall(r'<text x="[^"]+" y="[^"]+">([^<]+)</text>', whole(c, row["id"]))
     assert {"customers.csv", "staff.xlsx: Old staff", "staff.xlsx: Staff"} <= set(drawn), drawn
     assert "a file with a ra…: Sheet1" in drawn and "The second list of peopl…" in drawn, drawn
     assert max(map(len, drawn)) <= 25
@@ -214,15 +216,16 @@ def test_a_duty_uses_the_words_for_files(result):
     c, _, row = result
     page = c.get(f"/scan/{row['id']}/obligation/S1").text.partition("<main")[2].partition("</main>")[0]
     said, rule = seen(page), WORDS["rules"]["DB-SEC-001"]
-    assert rule["title"] in said and rule["fix"] in said and rule["rationale"] in said
-    assert "customers.csv: Aadhaar No." in said and not re.search(r"\b(?:database|TDE)\b", said, re.I)
+    assert "full Aadhaar numbers, not masked or encrypted" in said and "exports" in said and rule["title"] not in said
+    assert "readable" not in said.lower() and not re.search(
+        r"\b(?:database|TDE)\b", said.partition("What a scan looks at")[0], re.I
+    )
 
 
 def test_a_one_time_check_keeps_no_answers(local):  # noqa: F811
     c, _, storage = local
     things = text([["ref", "holder_code"], *([str(n), f"ZX-{n}-Q"] for n in range(30))])
     row = scan_of(storage, send(c, [("things.csv", things.encode())]))
-    assert WORDS["answers_once"] in seen(c.get(f"/scan/{row['id']}").text)
     data = {"kind": "table", "table": "things", "answer": "not"}
     r = c.post(f"/scan/{row['id']}/columns/answer", data=data)
     assert r.status_code == 400 and r.json()["detail"] == WORDS["answers_once"]
@@ -236,7 +239,7 @@ def test_a_name_never_runs_in_a_page_or_a_spreadsheet(local, folder, made, pdf):
     sent = [("=HYPERLINK(1).csv", text(rows).encode()), ("<img src=x onerror=alert(1)>.csv", text(rows).encode())]
     row = scan_of(storage, send(c, sent))
     said, main = everywhere(c, row["id"], pdf), f"/scan/{row['id']}"
-    for url in (main, "/", "/history", *(u for u in said if u.startswith(main))):
+    for url in (main, "/", "/systems", *(u for u in said if u.startswith((main, "/quick/")))):
         assert "<img src=x" not in c.get(url).text, url
     assert "=HYPERLINK(1).csv" in said["page"]
     for name in ("/findings.csv", "/plan.csv", "/columns.csv"):
@@ -248,8 +251,8 @@ def test_a_name_never_runs_in_a_page_or_a_spreadsheet(local, folder, made, pdf):
 def test_a_log_has_lines_and_no_columns(local, folder, made):  # noqa: F811
     c, _, storage = local
     put(folder, "app.log", "\n".join(f"2026-12-01 10:0{n % 6}:11 INFO otp sent to {made.phone()}" for n in range(80)))
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
-    page = seen(c.get(f"/scan/{row['id']}").text)
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
+    page = seen(whole(c, row["id"]))
     assert "logged_at" not in page and WORDS["line_time"] in page and "80 lines" in page
     place = seen(c.get(f"/scan/{row['id']}/place/app_log.line").text)
     assert "app.log" in place and "80 lines" in place and "more column" not in place and "logged_at" not in place
@@ -259,7 +262,7 @@ def test_many_files_make_a_short_list(local, made):  # noqa: F811
     c, _, storage = local
     files = [(f"part{n:03}.csv", text(made.people(3)).encode()) for n in range(120)]
     row = scan_of(storage, send(c, files))
-    page = c.get(f"/scan/{row['id']}").text
+    page = whole(c, row["id"])
     first = page[page.index('id="fl-read"') : page.index("<details", page.index('id="fl-read"'))]
     assert 5 <= first.count("part0") <= 10 and "part119.csv" in page
 
@@ -267,13 +270,9 @@ def test_many_files_make_a_short_list(local, made):  # noqa: F811
 # ---------------------------------------------------------------- one place
 def test_a_place_names_its_file_and_sheet(result):
     c, _, row = result
-    places = {
-        html.unescape(u)
-        for u in re.findall(rf'href="(/scan/{row["id"]}/place/[^"]+)"', c.get(f"/scan/{row['id']}").text)
-    }
-    one = {u.rpartition("/")[2]: seen(c.get(u).text) for u in places}
-    old = next(v for k, v in one.items() if k == "Old_staff.Aadhaar_No")
-    assert "hr/staff.xlsx" in old and "Old staff" in old and WORDS["hidden_sheet"] in old
+    one = {u: seen(c.get(u).text) for u in re.findall(r'href="(/issues/\w+)"', whole(c, row["id"]))}
+    old = seen(c.get(f"/scan/{row['id']}/place/Old_staff.Aadhaar_No").text)
+    assert "hr/staff.xlsx" in old and "Old staff" in old and "is hidden" in old and old in one.values()
     assert any("customers.csv" in v for v in one.values())
     for says in one.values():
         assert "SELECT" not in says and "Primary key" not in says
@@ -282,11 +281,11 @@ def test_a_place_names_its_file_and_sheet(result):
 
 def test_no_screen_calls_the_files_a_database(result):
     c, _, row = result
-    page = c.get(f"/scan/{row['id']}").text
-    main = page[page.index("<main") : page.index("</main>")]
+    page = whole(c, row["id"])
+    main = "".join(re.findall(r"<main.*?</main>", page, re.S))
     pages = {"page": main} | {
         u: c.get(html.unescape(u)).text.partition("<main")[2].partition("</main>")[0]
-        for u in set(re.findall(rf'href="(/scan/{row["id"]}/(?:place|finding)/[^"#]+)"', main))
+        for u in set(re.findall(r'href="(/issues/\w+)"', main))
     }
     for name, p in pages.items():
         said = [m[0] for m in re.finditer(r".{0,60}\bdatabase\b.{0,40}", seen(p), re.I)]
@@ -308,7 +307,7 @@ def test_nothing_is_called_clean_while_a_file_was_not_read(local, folder, left, 
         if any(name.replace("\\", "/").startswith(k) for k in keep):
             put(folder, name, content)
     put(folder, "cities.csv", text([["city", "shops"], ["Pune", "3"], ["Kochi", "5"], ["Surat", "2"], ["Indore", "8"]]))
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     checks = row["report"]["checks"]
     assert not any(x["outcome"] == "Passed" for r, x in checks.items() if r.startswith("DB-SEC")), checks
     for name, said in everywhere(c, row["id"], pdf).items():
@@ -317,7 +316,7 @@ def test_nothing_is_called_clean_while_a_file_was_not_read(local, folder, left, 
         for m in CLAIMS.finditer(said):
             near = said[max(0, m.start() - 80) : m.end() + 60]
             assert re.search(r"[Nn]othing here says|[Nn]ot|never", near), (name, near)
-    assert WORDS["not_proof"].split("{")[0] in seen(c.get(f"/scan/{row['id']}").text)
+    assert WORDS["not_proof"].split("{")[0] in seen(whole(c, row["id"]))
 
 
 def test_a_folder_where_nothing_could_be_read(local, folder):  # noqa: F811
@@ -325,11 +324,11 @@ def test_a_folder_where_nothing_could_be_read(local, folder):  # noqa: F811
     import shutil
 
     shutil.rmtree(folder)
-    put(folder, "letter.pdf", b"%PDF-1.7 made up")
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
+    put(folder, "letter.ppt", b"made up")
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
     assert row["status"] == "done" and row["report"]["meta"]["run_state"] == "failed" and row["score"] is None
-    page = seen(c.get(f"/scan/{row['id']}").text)
-    assert WORDS["read_none"] in page and "PDF documents" in page and not re.search(r"no personal data|No tables", page)
+    page = seen(whole(c, row["id"]))
+    assert WORDS["read_none"] in page and "Presentations" in page and not re.search(r"no personal data|No tables", page)
 
 
 # ---------------------------------------------------------------- a second look
@@ -433,7 +432,8 @@ def test_an_upload_has_no_second_look(local, made):  # noqa: F811
     c, _, storage = local
     row = scan_of(storage, send(c, [("customers.csv", text(made.people(40)).encode())]))
     key = "customers.Aadhaar_No"
-    page = seen(c.get(f"/scan/{row['id']}/place/{key}").text)
+    first = re.search(rf"/quick/{row['id']}/issue/\w+", c.get(f"/quick/{row['id']}").text)[0]
+    page = seen(c.get(first).text)
     assert WORDS["check_button"] not in page and WORDS["upload_again"] in page
     assert c.post(f"/scan/{row['id']}/place/check", data={"place": key}).status_code == 400
 

@@ -68,7 +68,7 @@ def test_a_question_with_the_keyboard_on_a_phone(site, phone):
     url, storage = site
     page = phone()
     for step in ("organisation", "rights", "processors", "purposes", "review"):
-        page.goto(f"{url}/policy?step={step}")
+        page.goto(f"{url}/records/policies?step={step}")
         assert fits(page), step
     page.goto(url + "/policy?step=rights")
     page.focus("#q-access input[value=Yes]")
@@ -126,7 +126,7 @@ def test_the_legal_basis_in_the_dialog(site, phone):
 WIDE = "* { font-family: 'DejaVu Sans' !important; letter-spacing: .09em !important }"
 
 
-@pytest.mark.parametrize("path, tab", [("/", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/sources", ""), ("/history", "")])  # fmt: skip
+@pytest.mark.parametrize("path, tab", [("/systems/new", t) for t in ("website", "repo", "database", "files")] + [("/policy?step=rights", ""), ("/register", ""), ("/systems", ""), ("/issues", "")])  # fmt: skip
 def test_no_page_scrolls_sideways_on_a_phone_with_wide_letters(site, phone, path, tab):
     url, _storage = site
     page = phone()

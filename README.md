@@ -37,8 +37,8 @@ cannot see, and your data register is compared with what the scans find. Everyth
   MySQL/MariaDB, SQL Server, Oracle and MongoDB; Indian identifiers recognised by checksum and format (Microsoft Presidio and Google's phone library,
   no AI model); a **Personal data** tab per table and column; data used after consent is withdrawn; rows kept past the
   declared retention period; children's data without parental consent. Counts only, never values.
-- **Files:** a folder that the owner allows on the server, or uploaded files. Excel, CSV, JSON, text and log files get the
-  checks of a database; all others are counted and named as not read. Nothing is changed, and an upload is never written to
+- **Files:** a folder that the owner allows on the server, or uploaded files. Excel, CSV, JSON, text, log, PDF and Word files get the
+  checks of a database, and a privacy notice in a PDF or Word file the checks of a notice; all others are counted and named as not read. Nothing is changed, and an upload is never written to
   a disk.
 - **Live scans:** a progress page shows each stage, what is happening and the issues found so far.
 - **Results:** the 10 DPDP areas, each Met, Not met, Needs review or Not checked, counted out of the areas that scan
@@ -56,9 +56,9 @@ cannot see, and your data register is compared with what the scans find. Everyth
 - **DPDP controls:** every duty of a Data Fiduciary, with the Gazette text and how DPDP Guard checks it.
 - **Demo scenarios:** a positive and a negative organisation (register, questionnaire and a 340,000-row database) load
   from **Load demo data** on the Data register or DPDP questionnaire, and can be scanned straight away.
-- **Accuracy you can check:** 731 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
-  155 of 164 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
-  29 December 2026 with rule pack 1.17.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
+- **Accuracy you can check:** 835 different made-up cases, not real clients. In the Standard scan: 0 false alarms,
+  163 of 172 planted problems found, 9 missed (each of them was shown as "Needs review", none as passed). Measured on
+  31 December 2026 with rule pack 1.18.0. See [scanner accuracy](docs/dev/scanner-accuracy.md).
 
 ## Quick start
 
@@ -111,7 +111,6 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
-| `DPDP_VIEW` | empty | The simpler view Scan, Fix, Prove: empty = off, `choice` = each person chooses, `guided` = shown first |
 | `DPDP_DEMO_DATABASES` | on, off with a company sign-in | The two made-up databases on the Database tab. `0` hides them, `1` shows them always |
 | `DPDP_DB_ALLOWED_HOSTS` | unset | Database hosts the web app may reach (comma-separated) |
 | `DPDP_CODE_ALLOWED_HOSTS` | unset | Your own GitHub or GitLab servers (comma-separated). github.com and gitlab.com are always allowed |

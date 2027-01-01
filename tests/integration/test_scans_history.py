@@ -58,66 +58,36 @@ def two_sources(app, website):
     add(storage, "acme-old", website(), 1_000, source_id=acme, scan_mode="quick")
     add(storage, "acme-new", website(), 2_000, source_id=acme)
     add(storage, "shop-1", website("https://shop.example/"), 1_500, source_id=shop)
-    add(storage, "adhoc", website("https://other.example/"), 1_200, scan_type="public")
+    add(storage, "adhoc", website("https://other.example/"), 1_200)
+    add(storage, "quick", website("https://third.example/"), 1_300, scan_type="public")  # never in the history
     return c, storage, acme, shop
 
 
-def rows(html, table_id):
-    body = re.search(rf'<table class="table" id="{table_id}">.*?<tbody>(.*?)</tbody>', html, re.S).group(1)
-    return re.findall(r"<tr[^>]*>(.*?)</tr>", body, re.S)
+def test_the_list_has_one_row_for_each_system_with_its_last_scan(two_sources):
+    c, _, acme, shop = two_sources
+    html = c.get("/systems").text
+    table = re.search(r'id="systems".*?</table>', html, re.S)[0]
+    assert re.findall(r'<a href="/systems/(\w+)">', table) == [acme, shop] and "2 systems" in html
+    assert "Scan again" in table and "https://third.example/" not in html  # a quick check is in no list
+    for gone in ("What changed", "Top risks", "% ready", "DPDP readiness", "Get set up", 'class="trend"'):
+        assert gone not in html, gone
 
 
-def test_scans_page_shows_the_form_then_one_row_per_source_with_its_latest_scan(two_sources):
-    c, _, _, _ = two_sources
-    html = c.get("/").text
-    assert html.index('id="scanform"') < html.index('id="latest"')  # New scan first
-    latest = rows(html, "latest")
-    acme = [r for r in latest if "Acme website" in r]
-    assert len(acme) == 1 and "/scan/acme-new" in acme[0] and "/scan/acme-old" not in html
-    assert re.search(r"\d+ of \d+</b>", acme[0])  # areas met out of the areas that scan tests
-    assert 'action="/sources/' in acme[0] and ">Run<" in acme[0]
-    assert any("Shop website" in r for r in latest)
-
-
-def test_scans_page_has_no_change_box_trend_top_risks_or_readiness(two_sources):
-    c, _, _, _ = two_sources
-    html = c.get("/").text
-    text = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", html, flags=re.S))
-    for gone in ("What changed", "Top risks", "% ready", "DPDP readiness</h2>", "Get set up", 'class="trend"'):
-        assert gone not in html and gone not in text, gone
-    # v4: the organisation-wide view has its own page, out of the 10 areas
-    page = c.get("/readiness").text
-    assert "DPDP readiness" in page and re.search(r"\d+ of 10</b>", page)
-
-
-def test_history_lists_every_scan_newest_first_and_opens_each_report(two_sources):
-    c, _, _, _ = two_sources
-    html = c.get("/history").text
-    ids = re.findall(r'data-scan="([^"]+)"', html)
-    assert ids == ["acme-new", "shop-1", "adhoc", "acme-old"]
-    assert "4 scans" in html
-    for sid in ids:  # old reports stay readable exactly as stored
-        assert c.get(f"/scan/{sid}").status_code == 200
-
-
-def test_history_filters_by_source_and_type(two_sources):
+def test_every_kept_scan_can_be_opened(two_sources):
+    """The newest one at the system, the earlier ones under "All scans", and the scan without a system in its own list."""
     c, _, acme, _ = two_sources
-    assert re.findall(r'data-scan="([^"]+)"', c.get(f"/history?source={acme}").text) == ["acme-new", "acme-old"]
-    assert re.findall(r'data-scan="([^"]+)"', c.get("/history?source=none").text) == ["adhoc"]
-    assert re.findall(r'data-scan="([^"]+)"', c.get("/history?kind=repo").text) == []
-    assert len(re.findall(r'data-scan="', c.get("/history?kind=website").text)) == 4
-    page = c.get('/history?source="><script>x</script>').text  # unknown filters are ignored, never echoed
-    assert "<script>x" not in page and len(re.findall(r'data-scan="', page)) == 4
+    assert "All scans (2)" in c.get(f"/systems/{acme}").text and "?scan=acme-old" in c.get(f"/systems/{acme}").text
+    listed = c.get("/systems").text
+    assert "Older scans without a system" in listed and "/systems/scan/adhoc" in listed and "/scan/quick" not in listed
+    for scan in ("acme-new", "acme-old", "shop-1", "adhoc"):
+        assert c.get(f"/scan/{scan}").status_code == 200
+    page = c.get('/history?source="><script>x</script>').text  # an older address with odd words is never echoed
+    assert "<script>x" not in page
 
 
-def test_history_pages_through_many_scans(app, website, monkeypatch):
-    c, storage = app
-    import dpdp_guard.app as app_mod
-
-    monkeypatch.setattr(app_mod, "HISTORY_PAGE", 2)
-    rep = website()
-    for i in range(5):
-        add(storage, f"s{i}", copy.deepcopy(rep), 1_000 + i)
-    first = c.get("/history").text
-    assert re.findall(r'data-scan="([^"]+)"', first) == ["s4", "s3"] and "Page 1 of 3" in first
-    assert re.findall(r'data-scan="([^"]+)"', c.get("/history?p=3").text) == ["s0"]
+def test_the_download_knows_the_filters(two_sources):
+    c, _, acme, _ = two_sources
+    ids = lambda q: re.findall(r"\b(acme-new|acme-old|shop-1|adhoc|quick)\b(?=,)", c.get("/history.csv" + q).text)
+    assert set(ids("")) == {"acme-new", "acme-old", "shop-1", "adhoc"}
+    assert set(ids(f"?source={acme}")) == {"acme-new", "acme-old"} and set(ids("?source=none")) == {"adhoc"}
+    assert ids("?kind=repo") == [] and set(ids("?kind=website")) == {"acme-new", "acme-old", "shop-1", "adhoc"}

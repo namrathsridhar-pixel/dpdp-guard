@@ -68,7 +68,7 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {% if c.stated %}<div class="xs" style="margin-top:3px">Your answers fit the law. They are not proof: keep a document for each.</div>{% elif c.state in ('fix', 'review') %}<div class="xs" style="margin-top:3px"><b style="display:inline">What to do:</b> {{ c.remediation }}</div>{% endif %}</div>{% endif %}{% endfor %}{% endmacro %}
 {% macro meta(sec) %}{% set m = (P._meta or {}).get(sec) %}{% if m %}<span class="xs muted">Last updated by {{ m.by }}</span>{% endif %}{% endmacro %}
 {% macro advised(key) %}{% if advice.get(key) %}<div class="law-box advice" data-advice="{{ key }}"><b>Good to improve</b>{% for x in advice[key] %}<div class="xs">{{ x }}</div>{% endfor %}<div class="xs muted" style="margin-top:3px">Advice only. It does not change any result.</div></div>{% endif %}{% endmacro %}
-{% macro laws(q) %}{% if q.tag %}<span class="law"><span class="q-tag">{{ q.tag }}</span></span>{% endif %}{% if q.ob %}<span class="law">{% for o in q.ob %}<a href="/controls#{{ o }}" title="See this duty on DPDP controls">{{ OB.get(o, o) }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
+{% macro laws(q) %}{% if q.tag %}<span class="law"><span class="q-tag">{{ q.tag }}</span></span>{% endif %}{% if q.ob %}<span class="law">{% for o in q.ob %}<a href="/prove#{{ o }}" title="See this duty on DPDP controls">{{ OB.get(o, o) }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
 
 {% macro question(q, data) %}{% if offered(q, P) %}{% set v = data.get(q.id) or q.default %}{% set show = applies(q, data, P) %}
 {% set attrs %}{% if q.show %} data-show="{{ q.show[0] }}" data-when="{{ q.show[1] }}"{% endif %}{% if not show %} hidden{% endif %}{% endset %}
@@ -99,10 +99,10 @@ form>.q:first-child{border-top:0;padding-top:6px}
 
 <div class="pq">
 <nav class="card pq-nav" aria-label="Questionnaire steps"><ol>
-{% for st in steps %}<li><a href="/policy?step={{ st.key }}" data-step="{{ st.key }}" class="{{ 'on' if st.key == step }}"{% if st.key == step %} aria-current="step"{% endif %}><span class="pq-n">{{ loop.index }}</span><span class="pq-t">{{ st.title }}<span class="pq-s {{ ST[st.state][1] }}">{{ ST[st.state][0] }}</span></span></a></li>{% endfor %}
-<li><a href="/policy?step=review" data-step="review" class="{{ 'on' if step == 'review' }}"><span class="pq-n">✓</span><span class="pq-t">Check your answers<span class="pq-s na">Every answer and result</span></span></a></li>
+{% for st in steps %}<li><a href="/records/policies?step={{ st.key }}" data-step="{{ st.key }}" class="{{ 'on' if st.key == step }}"{% if st.key == step %} aria-current="step"{% endif %}><span class="pq-n">{{ loop.index }}</span><span class="pq-t">{{ st.title }}<span class="pq-s {{ ST[st.state][1] }}">{{ ST[st.state][0] }}</span></span></a></li>{% endfor %}
+<li><a href="/records/policies?step=review" data-step="review" class="{{ 'on' if step == 'review' }}"><span class="pq-n">✓</span><span class="pq-t">Check your answers<span class="pq-s na">Every answer and result</span></span></a></li>
 </ol>
-<div class="divider"></div><a class="xs" href="/register" style="padding:4px 10px;display:block">Retention period of each data type → Data register</a>
+<div class="divider"></div><a class="xs" href="/records/register" style="padding:4px 10px;display:block">Retention period of each data type → Data register</a>
 </nav>
 
 <div>
@@ -111,27 +111,28 @@ form>.q:first-child{border-top:0;padding-top:6px}
 <p class="muted">Every answer, and the check it feeds. Change anything with the link beside the step.</p>
 {% if own %}<div class="rv rv-own" id="explained"><div class="rv-h"><b>{{ OWN.SAID }}: needs review ({{ own|length }})</b></div>
 <p class="xs muted" style="margin:8px 14px">We cannot check a text against the law. Each of these stays open until you choose a fixed answer.</p>
-<ul>{% for x in own %}<li><b>{{ x.title }}</b><div class="said">“{{ x.text }}”</div><div class="xs muted">{% if x.by %}{{ x.by }}, {{ x.when|day }} · {% endif %}<a href="/policy?step={{ x.step }}#q-{{ x.at }}">Open the question<span class="sr">: {{ x.title }}</span></a></div></li>{% endfor %}</ul></div>{% endif %}
+<ul>{% for x in own %}<li><b>{{ x.title }}</b><div class="said">“{{ x.text }}”</div><div class="xs muted">{% if x.by %}{{ x.by }}, {{ x.when|day }} · {% endif %}<a href="/records/policies?step={{ x.step }}#q-{{ x.at }}">Open the question<span class="sr">: {{ x.title }}</span></a></div></li>{% endfor %}</ul></div>{% endif %}
 {% for st in steps %}{% set data = P.get(st.key) or {} %}{% set vt = P.get('vendor_terms') or {} %}
-<div class="rv" id="rv-{{ st.key }}"><div class="rv-h"><b>{{ loop.index }}. {{ st.title }}</b><span style="display:flex;gap:10px;align-items:center"><span class="pq-s {{ ST[st.state][1] }}">{{ ST[st.state][0] }}</span>{% if not ro %}<a class="small" href="/policy?step={{ st.key }}">Change<span class="sr"> {{ st.title }}</span></a>{% endif %}</span></div>
+<div class="rv" id="rv-{{ st.key }}"><div class="rv-h"><b>{{ loop.index }}. {{ st.title }}</b><span style="display:flex;gap:10px;align-items:center"><span class="pq-s {{ ST[st.state][1] }}">{{ ST[st.state][0] }}</span>{% if not ro %}<a class="small" href="/records/policies?step={{ st.key }}">Change<span class="sr"> {{ st.title }}</span></a>{% endif %}</span></div>
 <dl>{% for q in st.questions %}{% set d = vt if q.section == 'vendor_terms' else (data if data is mapping else {}) %}{% if q.kind == 'list' %}
 <dt>{{ 'Vendors' if q.id == 'processors' else 'Consent purposes' }}</dt><dd>{% set items = P.get(q.id) or [] %}{{ items|length }} declared</dd>
 {% elif applies(q, d, P) and not (q.default and not d.get(q.id)) %}<dt>{{ q.short or q.text }}</dt><dd>{{ answer(q, d) }}{{ noted(d, q.id) if not q.own_in }}</dd>{% endif %}{% endfor %}{% if data is mapping and data.stricter == 'Yes' %}<dt>Every other type</dt><dd>Default</dd>{% endif %}</dl>
 {% if st.checks or advice.get(st.key) %}<div style="padding:0 14px 10px">{{ lawbox(st.checks) }}{{ advised(st.key) }}</div>{% endif %}</div>{% endfor %}
-<div class="pq-foot"><a class="btn" href="/policy?step={{ steps[-1].key }}">Back</a><a class="btn btn-primary" href="/">Go to Scans</a></div>
+<div class="pq-foot"><a class="btn" href="/records/policies?step={{ steps[-1].key }}">Back</a><a class="btn btn-primary" href="/home">Go to Scans</a></div>
 </section>
 {% else %}{% set S = steps[n - 1] %}{% set data = P.get(S.key) or {} %}{% set data = data if data is mapping else {} %}{% set vt = P.get('vendor_terms') or {} %}
 <section class="card pq-step" id="{{ S.key }}"><div class="xs lbl">Step {{ n }} of {{ steps|length }}</div>
 <div class="card-h" style="margin-bottom:0"><h2>{{ S.title }}</h2>{{ meta(S.key) }}</div>
 <p class="muted">{{ S.intro }}</p>
 {{ lawbox(S.checks) }}{{ advised(S.key) }}
-{% if wrong %}<div role="alert" style="margin:12px 0;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for w in wrong %}<li>{{ w }}</li>{% endfor %}</ul>{% if changed %}<a class="btn btn-sm" style="margin-top:8px" href="/policy?step={{ S.key }}">Load the page again</a>{% endif %}</div>{% endif %}
+{% if wrong %}<div role="alert" style="margin:12px 0;padding:10px 12px;border:1px solid var(--fail-line);background:var(--fail-bg);border-radius:8px"><b>Not saved yet</b><ul class="small" style="margin:6px 0 0">{% for w in wrong %}<li>{{ w }}</li>{% endfor %}</ul>{% if changed %}<a class="btn btn-sm" style="margin-top:8px" href="/records/policies?step={{ S.key }}">Load the page again</a>{% endif %}</div>{% endif %}
 <form method="post" action="/policy/{{ S.key }}" data-track>{# the first button is the one that the Enter key presses #}
 {% if not ro %}<button class="sr" name="next" value="{{ S.key }}" tabindex="-1" aria-hidden="true">Save</button>{% endif %}<input type="hidden" name="seen_{{ S.key }}" value="{{ marks[S.key] }}">{% if S.key == 'processors' %}<input type="hidden" name="seen_vendor_terms" value="{{ marks.vendor_terms }}">{% endif %}
+{% if said_there.get(S.key) %}<p class="small" id="from-profile">From your organisation profile: {% for what, v in said_there[S.key] %}<b>{{ what }}: {{ v }}</b>{{ '. ' if not loop.last else '.' }}{% endfor %} <a href="/profile">Change it there</a></p>{% endif %}
 {% for q in S.questions %}{{ question(q, vt if q.section == 'vendor_terms' else data) }}{% endfor %}
 {% if S.key == 'retention' and schedule %}<div class="q"><b class="small">Retention periods from your Data register</b><ul class="small" style="margin:6px 0 0 18px">{% for r in schedule %}<li>{{ r.label }}: {{ r.retention or 'not set' }}{% if r.days %} <span class="xs muted">(checked as {{ r.days }} days)</span>{% endif %}{% if r.short %}<div class="xs" style="color:var(--warn)">{{ YEAR_HINT }}</div>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
-<div class="pq-foot">{% if prev %}<a class="btn" href="/policy?step={{ prev }}">Back</a>{% else %}<span></span>{% endif %}
-{% if not ro %}<span class="pq-save"><button class="btn" name="next" value="{{ S.key }}">Save</button><button class="btn btn-primary" name="next" value="{{ next }}">Save and continue</button></span>{% else %}<a class="btn" href="/policy?step={{ next }}">Next</a>{% endif %}</div>
+<div class="pq-foot">{% if prev %}<a class="btn" href="/records/policies?step={{ prev }}">Back</a>{% else %}<span></span>{% endif %}
+{% if not ro %}<span class="pq-save"><button class="btn" name="next" value="{{ S.key }}">Save</button><button class="btn btn-primary" name="next" value="{{ next }}">Save and continue</button></span>{% else %}<a class="btn" href="/records/policies?step={{ next }}">Next</a>{% endif %}</div>
 </form>
 </section>
 {% endif %}

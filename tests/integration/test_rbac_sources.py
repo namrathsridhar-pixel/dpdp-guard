@@ -95,7 +95,7 @@ def test_ac07_em_configures_credentials_hidden(env, org):
     for path in (f"/sources/{org['db']}", "/sources"):
         assert "S3cret" not in em.get(path).text
     admin = as_user(env, org["admin"]["id"])
-    assert "S3cret" not in admin.get(f"/sources/{org['db']}").text
+    assert "S3cret" not in admin.get(f"/systems/{org['db']}").text
     assert st.get_source(org["db"])["has_secret"] and "secret" not in st.get_source(org["db"])
 
 
@@ -127,8 +127,8 @@ def test_ac13_source_scope_does_not_leak(env, org):
     assert auth.can_source(u, "scan.run", org["repo"]) and not auth.can_source(u, "scan.run", org["site"])
     c = as_user(env, u["id"])
     assert c.post(f"/sources/{org['site']}/run").status_code == 403
-    assert c.get(f"/sources/{org['site']}").status_code == 403
-    page = c.get("/sources").text
+    assert c.get(f"/systems/{org['site']}").status_code == 403
+    page = c.get("/systems").text
     assert "Checkout repo" in page and "Shop site" not in page
     st.create_scan("x1", "", "https://shop.example.in", "Shop site")
     st.update_scan("x1", status="done", report={"meta": {}, "findings": [], "obligations": []})

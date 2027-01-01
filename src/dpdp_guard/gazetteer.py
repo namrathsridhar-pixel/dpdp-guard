@@ -52,11 +52,13 @@ def has_name(text: str) -> bool:
 
 def has_address(text: str) -> bool:
     """A PIN code or a house number together with a place or street word."""
+    pin, house = bool(_PIN.search(text[:2000])), bool(_HOUSE.search(text[:2000]))
+    if not (pin or house):
+        return False  # most cells: no need to look for streets and places
     g, low = _lists(), text[:2000].lower()
     words = set(_WORD.findall(low))
     street = bool(words & g["address_words"])
     place = bool(words & g["cities"]) or any(s in low for s in g["states"])
-    pin, house = bool(_PIN.search(text[:2000])), bool(_HOUSE.search(text[:2000]))
     return (pin and place) or (house and (place or street)) or (pin and street and "," in text)
 
 

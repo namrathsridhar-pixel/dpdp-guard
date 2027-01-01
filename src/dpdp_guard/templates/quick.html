@@ -1,0 +1,46 @@
+{% extends "_front.html" %}
+{% block title %}Quick check · DPDP Guard{% endblock %}
+{% set KIND = {'website': 'Website', 'repo': 'Public code repository', 'file': 'File'} %}
+{% block head %}<style>
+.sg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--na-bg);border:1px solid var(--line);border-radius:var(--r);padding:4px}.sg a{padding:8px 16px;border-radius:7px;font-weight:600;color:var(--ink-2)}.sg a:hover{text-decoration:none;background:#fff}.sg a[aria-current]{background:#fff;color:var(--brand-600);box-shadow:var(--sh-2)}
+.one{display:flex;gap:10px;margin-top:6px}.one .input{border-color:var(--field)}.one .btn,.drop .btn{height:44px;padding:0 22px}.q-l{display:block;font-weight:600;margin-top:18px}
+.drop{border:2px dashed #9fb4b0;border-radius:12px;padding:26px;text-align:center;margin-top:18px}.drop.over{background:var(--brand-50);border-color:var(--brand)}.drop p{margin:4px 0 14px}.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.q-err{color:var(--fail);font-weight:600;font-size:13px;margin-top:6px}details.more{margin-top:16px}details.more summary{cursor:pointer;font-weight:600;color:var(--brand-600)}details.more p,details.more ul{margin:8px 0 0;max-width:46em}details.more ul{padding-left:18px}
+.q-m{max-width:420px;margin-top:12px}.q-m label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}.q-m .input{height:40px;border-color:var(--field)}.q-m label.r{font-weight:500;font-size:14px;margin:4px 0}
+.note1{background:var(--brand-50);border-radius:12px;padding:13px 16px;margin-top:16px}.old{margin-top:28px}.old h2{margin-bottom:8px}.old .table-wrap{background:#fff}
+@media(max-width:640px){.one{flex-direction:column}.sg{display:flex}.sg a{flex:1;text-align:center;padding:8px 6px}.old .table thead{display:none}.old .table tr{display:block;border-bottom:1px solid var(--line-2);padding:10px 12px}.old .table td{display:block;border:0;padding:1px 0}}
+</style>{% endblock %}
+{% macro err(k) %}{% if errors.get(k) %}<div class="q-err" id="e-{{ k }}" role="alert">{{ errors[k] }}</div>{% endif %}{% endmacro %}
+{% macro thorough() %}<div class="q-m"><b class="small">How much do you want to read?</b><label class="r"><input type="radio" name="mode" value="standard"{{ ' checked' if form.mode != 'quick' }}> The normal check, {{ times.standard if kind == 'website' else 'usually 1 to 2 minutes' }}</label><label class="r"><input type="radio" name="mode" value="quick"{{ ' checked' if form.mode == 'quick' }}> Only the most important {{ {'website': 'pages', 'repo': 'files', 'file': 'column names'}[kind] }}, {{ times.quick }}</label></div>{% endmacro %}
+{% block content %}
+<h1>What do you want to check?</h1><p class="muted">It is compared with the DPDP Act and Rules only.</p>
+<div class="card" style="margin-top:16px"><nav class="sg" aria-label="Kind of check">{% for k, name in KIND.items() %}<a href="/quick?kind={{ k }}"{% if k == kind %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+{% if kind == 'file' %}<form method="post" action="/quick/file" enctype="multipart/form-data" id="qf"><input type="hidden" name="idem" value="{{ idem }}">
+<div class="drop" id="drop"><b>Drop files here</b><p class="muted">Excel, CSV, PDF, Word, JSON, text or log files. A privacy notice is checked as a notice. Up to {{ most }} files, {{ limit // 1000000 }} MB together.</p><input type="file" name="files" id="files" multiple data-limit="{{ limit }}" data-most="{{ most }}" aria-describedby="chosen"><label class="btn btn-primary" for="files" tabindex="0" id="pick">Choose files</label><p id="chosen" role="status" style="margin:12px 0 0"></p></div>{{ err('files') }}
+<details class="more"{{ ' open' if form.mode == 'quick' }}><summary>More options</summary>{{ thorough() }}</details></form>
+{% else %}<form method="post" action="/quick"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="idem" value="{{ idem }}">
+<label class="q-l" for="url">{{ 'Website address' if kind == 'website' else 'Repository address, at GitHub or GitLab' }}</label><div class="one"><input class="input" id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" value="{{ form.url or '' }}" required{% if errors.url %} aria-invalid="true" aria-describedby="e-url"{% endif %}><button class="btn btn-primary" type="submit">Check now</button></div>{{ err('url') }}
+<p class="small muted" style="margin:8px 0 0">{{ 'This also checks the privacy notice, the cookies and the forms.' if kind == 'website' else 'The files are read. Nothing in them is ever run.' }}</p>
+<details class="more"{{ ' open' if errors.notice_url or errors.exclude_paths or form.mode == 'quick' }}><summary>More options</summary>{{ thorough() }}
+{% if kind == 'website' %}<div class="q-m"><label for="nu">Address of the privacy notice, if the home page has no link to it</label><input class="input" id="nu" name="notice_url" value="{{ form.notice_url or '' }}" maxlength="500">{{ err('notice_url') }}</div>
+<div class="q-m"><label for="ex">Parts to leave out. Each starts with /, with commas between them</label><input class="input" id="ex" name="exclude_paths" value="{{ form.exclude_paths or '' }}" maxlength="500">{{ err('exclude_paths') }}</div>{% endif %}</details></form>{% endif %}
+<details class="more" id="my-data"><summary>What do you do with my data?</summary><ul>
+{% if kind == 'website' %}<li>We open public pages as a visitor does. We never send a form and never sign in.</li><li>We keep the result, and small pictures of public pages with typed text hidden.</li>
+{% elif kind == 'repo' %}<li>We download the code, read it, and delete the copy when the check ends.</li><li>We keep names of files, line numbers and a few lines around an issue. Text and numbers in them are hidden.</li>
+{% else %}<li>Your files stay in the memory of this server. They are never written to a disk, and they are gone when the check ends.</li><li>We keep names of columns and counts, never a value.</li>{% endif %}
+<li>Only you see the result. It is deleted after 30 days.</li><li>Nothing is sent to another company or to an AI service.</li></ul></details></div>
+<div class="note1">A database, private code, or something you want to check again and again belongs to <a href="/home">your organisation</a>.</div>
+{% if mine %}<section class="old" id="mine"><h2>Your quick checks</h2>{% if mine|selectattr("before_update")|list %}<p class="muted">For checks from before this version, the 30 days started on the day of the update.</p>{% endif %}<div class="table-wrap"><table class="table"><thead><tr><th>What</th><th>Checked</th><th>Result</th><th>Deleted on</th></tr></thead><tbody>
+{% for s in mine[:20] %}<tr><td><a href="/quick/{{ s.id }}"><b>{{ s.label|shown_target|replace('https://', '')|trim('/') }}</b></a></td><td>{{ s.created_at|time }}</td><td>{% if s.status == 'running' %}Still running{% elif s.status == 'error' %}Could not finish{% elif s.numbers %}{{ s.numbers.fix|num }} to fix, {{ s.numbers.review|num }} to review{% else %}Open it to see{% endif %}</td><td>{{ s.keep_until|date }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}
+{% block scripts %}{% if kind == 'file' %}<script>
+(() => { const f = document.getElementById('files'), d = document.getElementById('drop'), form = document.getElementById('qf'), say = document.getElementById('chosen'), pick = document.getElementById('pick');
+  const send = () => { if (!f.files.length) return;
+    const size = [...f.files].reduce((n, x) => n + x.size, 0), wrong = f.files.length > +f.dataset.most ? 'Choose at most ' + f.dataset.most + ' files at a time.'
+      : size > +f.dataset.limit ? 'These files are too large: up to ' + f.dataset.limit / 1e6 + ' MB together. Choose fewer or smaller files.' : '';
+    say.className = wrong ? 'q-err' : ''; if (wrong) { say.textContent = wrong; f.value = ''; return; }
+    say.textContent = (f.files.length === 1 ? '1 file' : f.files.length + ' files') + ' chosen. Sending…'; form.submit(); };
+  f.addEventListener('change', send); pick.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f.click(); } });
+  ['dragover', 'dragenter'].forEach(x => d.addEventListener(x, e => { e.preventDefault(); d.classList.add('over'); })); d.addEventListener('dragleave', () => d.classList.remove('over'));
+  d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); f.files = e.dataTransfer.files; send(); }); })();
+</script>{% endif %}{% endblock %}

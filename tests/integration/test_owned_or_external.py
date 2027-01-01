@@ -49,8 +49,8 @@ def test_ticked_website_and_repository_are_saved_and_compared(local):
     )
     src = storage.get_source(row["source_id"])
     assert (src["kind"], src["name"], src["target"]) == ("repo", "Portal API", "https://github.com/acme/portal")
-    # typed again later: the same address is that saved source, not a second one
-    again = scan_of(storage, post(c, mode="repo", repo_url="https://github.com/acme/portal"))
+    # asked for as ours again later: the same address is that saved source, not a second one
+    again = scan_of(storage, post(c, mode="repo", repo_url="https://github.com/acme/portal", scan_type="org"))
     assert again["source_id"] == src["id"] and (again["scan_type"] or "org") == "org"
     assert len(storage.list_sources()) == 2
     assert any(a["action"] == "source.create" for a in storage.audit_log(50))
@@ -124,23 +124,18 @@ def test_ticked_database_is_saved_with_a_sealed_password(local):
     assert r.status_code == 400 and "password" in r.text.lower()
 
 
-def test_new_scan_explains_both_choices(local):
+def test_the_form_saves_and_the_quick_check_does_not(local):
     c, *_ = local
-    html = c.get("/").text
-    assert "Owned by our organisation: add to Data sources (in scope)" in html
-    assert 'data-for="website repo database"' in html  # one tick box for every kind
-    assert "External check · DPDP Act and Rules only" in html
-    assert "Organisation source · in scope: compared with your data register and DPDP questionnaire" in html
-    assert "External check · DPDP Act and Rules only: not compared" in html
+    html = c.get("/systems/new").text
+    assert '<input type="hidden" name="scan_type" value="org">' in html and "It is saved in your list" in html
+    assert "The scan is compared with" in html
+    assert 'name="scan_type"' not in c.get("/quick").text
 
 
 def test_pages_say_what_they_do(local):
     """Found in the v5 label audit: text that promised more than the app does."""
     c, storage, _ = local
-    hosts = c.get("/settings/databases").text
+    hosts = c.get("/systems/servers").text
     assert "typed at scan time" not in hosts and "sealed in the vault" in hosts
-    assert "External checks</option>" in c.get("/history").text
-    reg = c.get("/register").text
+    reg = c.get("/records/register").text
     assert "Every scan is compared" not in reg and "external checks never are" in reg
-    assert "External checks do not count here" in c.get("/readiness").text
-    assert "can be tested in part by a scan" in c.get("/controls").text

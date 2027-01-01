@@ -3,7 +3,7 @@
 {% macro test_copy(v) %}<label class="small" style="display:flex;gap:8px;grid-column:1/-1;align-items:flex-start"><input type="checkbox" name="non_production"{% if (v.settings or v).get('non_production') %} checked{% endif %}><span><b>This is a test or development copy</b><span class="faint" style="display:block">Readable names, phone numbers and emails then fail: test copies need masked data.</span></span></label>{% endmacro %}
 {% macro source_fields(kind, v, can_secret, db_hosts) %}
 {% if kind in ('website', 'repo', None) %}<div data-k="website repo"><label for="url">{% if kind == 'repo' %}Repository link{% elif kind == 'website' %}Website address{% else %}Address or repository link{% endif %}</label>
-<input class="input" id="url" name="url" value="{{ v.get('url') or v.get('target') or '' }}" placeholder="{{ 'https://github.com/owner/repo' if kind == 'repo' else 'https://example.in' }}">{{ fe('url') }}{% if kind != 'website' %}<div class="hint" data-k="repo">GitHub or GitLab. For private repositories, or several at once, <a href="/#connect-account">connect an account</a>.</div>{% endif %}</div>{% endif %}
+<input class="input" id="url" name="url" value="{{ v.get('url') or v.get('target') or '' }}">{{ fe('url') }}{% if kind != 'website' %}<div class="hint" data-k="repo">GitHub or GitLab. For private repositories, or several at once, <a href="/#connect-account">connect an account</a>.</div>{% endif %}</div>{% endif %}
 {% if kind in ('website', None) %}{% set ws = v.settings if v.settings is mapping else v %}<div data-k="website" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:8px">
 <div><label for="page_limit">Pages to inspect <span class="faint">(default {{ website_limit }})</span></label><input class="input" type="number" min="1" max="{{ web_cap }}" id="page_limit" name="page_limit" value="{{ ws.get('page_limit', '') }}">{{ fe('page_limit') }}</div>
 <div><label for="notice_url">Privacy notice address <span class="faint">(optional)</span></label><input class="input" id="notice_url" name="notice_url" value="{{ ws.get('notice_url', '') }}">{{ fe('notice_url') }}</div>
@@ -20,7 +20,7 @@
 {% else %}<div class="callout warn small" style="display:block">No folder is on the list yet. For safety, only the owner of this installation can add one, on the server: set <code>DPDP_FILE_FOLDERS</code> to the full path of the folder and start DPDP Guard again.</div>{% endif %}{{ fe('folder') }}
 <div style="margin-top:10px">{{ test_copy(v) }}</div></div>{% endif %}
 {% if kind not in ("website", "files", "database") %}{% if can_secret %}<div data-k="repo" style="margin-top:8px"><label for="secret">{% if kind == 'repo' %}Access token for a private repository <span class="faint">(optional)</span>{% else %}Access token <span class="faint">(private repositories)</span>{% endif %}</label>
-<input class="input" type="password" id="secret" name="secret" autocomplete="new-password" placeholder="{{ 'Saved — type to replace' if v.has_secret else '' }}">{{ fe('secret') }}
+<input class="input" type="password" id="secret" name="secret" autocomplete="new-password">{{ fe('secret') }}
 <div class="hint">Saved credentials cannot be viewed.{% if v.has_secret %} Leave blank to keep the current value.{% endif %}</div></div>
 {% elif v.has_secret is defined %}<p class="hint">Credential: {{ 'saved (hidden)' if v.has_secret else 'none' }}. Only an Admin can set or change it.</p>{% endif %}{% endif %}
 {% endmacro %}

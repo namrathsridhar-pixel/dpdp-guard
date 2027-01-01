@@ -1,6 +1,6 @@
 """Demo organisation (brief §10): `dpdp-guard demo seed`.
 
-Creates one complete, fictional organisation, "Academy Learning Platform", for a public-sector training provider. It
+Creates one complete, fictional organisation, "Vidya Online Academy", for a public-sector training provider. It
 matches the Academy test dataset. Everything is synthetic: fictional people (example.org-style addresses), no real
 company's branding, no real personal data.
 
@@ -31,7 +31,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-ORG = "Academy Learning Platform"
+ORG = "Vidya Online Academy"
 ROOT = Path(__file__).resolve().parents[2]  # repository root for an editable install
 PEOPLE = [  # fictional people, one per role
     ("demo-admin", "Asha Rao", "asha.rao@academy.example", ["admin"]),
@@ -177,11 +177,13 @@ POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Loa
         "notify_principals": "Yes",
     },
     # v5 questionnaire: a mostly prepared organisation with a few honest gaps
-    "organisation": {
-        "principals": ["Customers or users", "Employees"],
-        "sector": "Online learning platform",
-        "third_schedule": "No",
-        "consent_manager": "No",
+    "profile": {
+        "name": ORG,
+        "sectors": ["education"],
+        "people": ["customers", "employees"],
+        "abroad": "yes",
+        "countries": "United States",
+        **dict.fromkeys(("sdf", "body", "benefits", "is_manager", "manager", "exempt"), "no"),
     },
     "notice": {
         "before_consent": "Yes",
@@ -240,8 +242,6 @@ POLICY = {  # the Academy DPDP questionnaire, section by section (loaded by "Loa
         {"purpose": "Optional course recommendations", "notice_version": "v3 (2026-11)", "optional": True},
         {"purpose": "Diversity reporting survey", "notice_version": "", "optional": True},
     ],
-    "children": {"processes_children": "No", "method": "", "disability": "No"},
-    "sdf": {"status": "No", "notified_on": ""},
 }
 
 
@@ -826,8 +826,8 @@ def seed(*, reset=False, website=True, pg_password_env="DPDP_DEMO_PG_PASSWORD", 
     if reset:
         say(RESET)
         db_file = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db"))
-        if db_file.exists():
-            db_file.unlink()
+        for part in ("", "-wal", "-shm"):  # what was just saved may still stand beside the file
+            db_file.with_name(db_file.name + part).unlink(missing_ok=True)
     import importlib
 
     from . import app as app_mod

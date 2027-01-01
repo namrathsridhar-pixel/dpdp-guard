@@ -147,7 +147,7 @@ OWN_DEVICES = {
 #   extra: beyond the letter of the DPDP Act or for some organisations only. It can stay empty: the step is still
 #          complete, and a profile from before the question existed keeps its results
 #   tag: what an extra question rests on ("Good practice", another law, "Healthcare"); it never fails a DPDP check
-#   also: duties that another question asks for and this one covers as well; first_for: the sector that sees it first
+#   also: duties that another question asks for and this one covers as well
 #   soft: the words for the check when the answer is not Yes: a person looks again, never a failure
 #   advice: {answer: one sentence}; stale: what a date is about, for a reminder after twelve months
 STEPS = [
@@ -208,7 +208,6 @@ STEPS = [
                 "info": True,
                 "extra": True,
                 "tag": "Rule 5",
-                "first_for": "government",
             },
             {
                 "id": "consent_manager",
@@ -223,8 +222,8 @@ STEPS = [
     },
     {
         "key": "contacts",
-        "title": "Privacy contact and grievances",
-        "intro": "Who answers people's questions about their data, and how fast grievances are answered.",
+        "title": "Privacy contact and complaints",
+        "intro": "Who answers people's questions about their data, and how fast complaints are answered.",
         "checks": ["POL-001", "POL-002"],
         "questions": [
             {
@@ -235,18 +234,18 @@ STEPS = [
                 "max": 120,
             },
             {"id": "dpo_email", "kind": "email", "text": "Their business email", "max": 120},
-            {"id": "grievance_email", "kind": "email", "text": "Grievance email", "max": 120, "ob": ["D2"]},
+            {"id": "grievance_email", "kind": "email", "text": "Email for complaints", "max": 120, "ob": ["D2"]},
             {
                 "id": "grievance_url",
                 "kind": "url",
-                "text": "Grievance page",
+                "text": "Complaint page",
                 "max": 200,
                 "placeholder": "https://…/grievance",
             },
             {
                 "id": "response_days",
                 "kind": "number",
-                "text": "Grievances are answered within (days)",
+                "text": "Complaints are answered within (days)",
                 "help": "90 days or less. Rule 14(3).",
                 "ob": ["P3"],
             },
@@ -304,7 +303,7 @@ STEPS = [
                 "id": "rights_link",
                 "kind": "yn",
                 "short": "How to use rights and complain",
-                "text": "Does it explain how to use their rights and raise a grievance, with a link?",
+                "text": "Does it explain how to use their rights and make a complaint, with a link?",
                 "ob": ["N4"],
             },
             {
@@ -897,7 +896,7 @@ STEPS = [
                 "kind": "yn",
                 "short": "DPO based in India",
                 "text": "Have you appointed a Data Protection Officer based in India?",
-                "help": "The officer answers to your Board of Directors and is the contact for grievances (s.10(2)(a)).",
+                "help": "The officer answers to your Board of Directors and is the contact for complaints (s.10(2)(a)).",
                 "ob": ["F1"],
                 "show": ["status", "Yes"],
             },
@@ -1020,15 +1019,39 @@ def own_rows(custom) -> list[dict]:
 
 
 def steps(custom=(), profile: dict | None = None) -> list[dict]:
-    """STEPS as one organisation sees them: with the data types it added, and first what concerns its sector most."""
-    more, own = own_rows(custom), sectors_of(profile)
-    first = lambda qs: sorted(qs, key=lambda q: q.get("first_for") not in own if q.get("first_for") else True)
+    """STEPS as one organisation sees them: with the data types it added and without what the organisation profile
+    asks."""
+    more = own_rows(custom)
+    rest = lambda s: [q for q in s["questions"] if not q.get("profile")]
     return [
-        {**s, "questions": [*s["questions"], *more]}
-        if s["key"] == "protection"
-        else {**s, "questions": first(s["questions"])}
+        {**s, "questions": [*rest(s), *more] if s["key"] == "protection" else rest(s)}
         for s in STEPS
+        if s["key"] != "organisation"
     ]
+
+
+def kept_facts(section: str, value, form, before: dict):
+    """The new answers of a step, with the older answers that its page does not ask any more: they count until the profile is
+    saved."""
+    old = before.get(section)
+    if not isinstance(value, dict) or not isinstance(old, dict):
+        return value
+    return value | {
+        q["id"]: old[q["id"]] for q in questions(section) if q.get("profile") and q["id"] not in form and q["id"] in old
+    }
+
+
+def said_in_profile(profile: dict) -> dict[str, list[tuple[str, str]]]:
+    """{step: [(fact, answer)]}: what the organisation profile says about a step, to show it there with a link."""
+    kids, sdf = profile.get("children") or {}, profile.get("sdf") or {}
+    say = lambda v: {"Not sure": "you do not know yet", "": "not answered yet"}.get(v or "", v or "")
+    return {
+        "children": [
+            ("Children under 18", say(kids.get("processes_children"))),
+            ("People with a lawful guardian", say(kids.get("disability"))),
+        ],
+        "sdf": [("Significant Data Fiduciary", say(sdf.get("status")))],
+    }
 
 
 # What "Other, please explain" may do (ownwords.py). Every question with fixed choices stands in one of these lists; a test
@@ -1139,7 +1162,11 @@ def _add_sectors():
             "options": list(known),
             "labels": {k: label(s) for k, s in known.items()},
             "text": "Which of these are you?",
-            "help": "Tick all that fit. Each one may add a few questions. It never takes a duty away.",
+            "help": "Tick all that fit. It never takes a duty away. Extra questions exist for: "
+            + ", ".join(s["label"] for s in known.values() if s.get("questions"))
+            + ". Not yet for: "
+            + ", ".join(s["label"] for s in known.values() if not s.get("questions") and s["label"][:5] != "Other")
+            + ". There the general duties apply.",
             "extra": True,
             "tag": "Optional",
         },
@@ -1151,27 +1178,40 @@ def _add_sectors():
 
 
 _add_sectors()
+# Facts about the organisation are asked once, in its profile (org_profile.py). They keep their place here because the
+# checks and other questions depend on them; the pages of the questionnaire do not ask them.
+IN_PROFILE = {
+    "organisation": None,  # the whole step
+    "children": ("processes_children", "disability"),
+    "sdf": ("status", "notified_on"),
+}
+for _step in STEPS:
+    for _q in _step["questions"]:
+        if _step["key"] in IN_PROFILE and (
+            IN_PROFILE[_step["key"]] is None or _q["id"] in (IN_PROFILE[_step["key"]] or ())
+        ):
+            _q["profile"] = True
 STEP = {s["key"]: s for s in STEPS}
 SECTIONS = tuple(s["key"] for s in STEPS) + ("vendor_terms",)
 
 CHECKS = {
     "POL-001": {
-        "title": "Grievances are answered within 90 days",
+        "title": "Complaints are answered within 90 days",
         "severity": "MAJOR",
         "criterion": "rights",
-        "issue": "Grievance response time is longer than 90 days or not set",
+        "issue": "Complaint response time is longer than 90 days or not set",
         "ref": ["s.13", "Rule 14(3)"],
-        "remediation": "Set a grievance response time of 90 days or less in the DPDP questionnaire and publish it.",
-        "reason": "Rule 14(3) requires a grievance to be responded to within a period not exceeding 90 days.",
+        "remediation": "Set a complaint response time of 90 days or less in the DPDP questionnaire and publish it.",
+        "reason": "Rule 14(3) requires a complaint to be responded to within a period not exceeding 90 days.",
     },
     "POL-002": {
-        "title": "A Data Protection Officer or privacy contact and a grievance route are named",
+        "title": "A Data Protection Officer or privacy contact and a complaint route are named",
         "severity": "MAJOR",
         "criterion": "rights",
-        "issue": "No privacy contact or grievance route declared",
+        "issue": "No privacy contact or complaint route declared",
         "ref": ["s.8(9)", "s.8(10)", "Rule 9"],
         "remediation": "Name the person who answers privacy questions (the DPO for a Significant Data Fiduciary) "
-        "with a business email, and the grievance contact.",
+        "with a business email, and the complaint contact.",
         "reason": "The business contact information of that person must be published and included in every response.",
     },
     "POL-003": {
@@ -1413,14 +1453,17 @@ def step_state(key: str, profile: dict, by_id: dict) -> str:
     states = ["done" if by_id[c].get("stated") else by_id[c]["state"] for c in step["checks"] if c in by_id]
     data = profile.get(key)
     extra = profile.get("vendor_terms") if key == "processors" else None
-    if not data and not extra:
+    if (not data and not extra) or (isinstance(data, dict) and data.get("untouched") and "Yes" in data.values()):
         return "not_started"
     if "fix" in states:
         return "attention"
     qs = [
         q
         for q in step["questions"]
-        if q["kind"] != "list" and not q.get("extra") and applies(q, data if isinstance(data, dict) else {}, profile)
+        if q["kind"] != "list"
+        and not q.get("extra")
+        and not q.get("profile")
+        and applies(q, data if isinstance(data, dict) else {}, profile)
     ]
     if key == "processors":
         listed = bool(profile.get("processors"))
@@ -1524,7 +1567,11 @@ def problems(section: str, form, now=None, profile: dict | None = None) -> list[
 
 def upgraded(profile: dict) -> dict:
     """The profile with earlier answers in today's form. The way a parent is checked was free text before: the words are
-    kept as the note, and one of the ways of Rule 10(1) still has to be chosen."""
+    kept as the note, and one of the ways of Rule 10(1) still has to be chosen. Facts about the organisation come from its
+    profile and from nowhere else."""
+    from . import org_profile
+
+    profile = org_profile.into(profile)
     if sectors_of(profile) != ((profile.get("organisation") or {}).get("sectors") or []):
         profile = {**profile, "organisation": {**profile["organisation"], "sectors": sectors_of(profile)}}
     kids = profile.get("children") or {}
@@ -1660,6 +1707,17 @@ def _normalise_core(section: str, form, draft: bool = False) -> object:
     raise ValueError(section)
 
 
+class Unanswered(str):
+    """The questions of one check without an answer, in one line. names: each of them, for the list of issues."""
+
+    names: tuple
+
+    def __new__(cls, names):
+        out = super().__new__(cls, f"Not answered or not sure: {', '.join(names)}")
+        out.names = tuple(names)
+        return out
+
+
 def checks(profile: dict, today=None) -> list[dict]:
     """The declared policy against the law, in the shape of points.control items.
 
@@ -1673,7 +1731,7 @@ def checks(profile: dict, today=None) -> list[dict]:
     today, profile = today or date.today(), upgraded(profile)
     out = []
 
-    def item(rid, outcome, evidence, stated=False, own=()):
+    def item(rid, outcome, evidence, stated=False, own=(), wrong=0):
         c = CHECKS[rid]
         it = points.control(
             rid,
@@ -1692,13 +1750,15 @@ def checks(profile: dict, today=None) -> list[dict]:
             it["stated"] = True
         if own:
             it["explained"] = len(own)
+        if wrong:
+            it["wrong"] = wrong
         return it
 
     def judge(rid, wrong=(), open_=(), good=(), own=()):
         """Failed with what is wrong, else Needs Review with what is open, else stated. own: answers in the person's own
         words. They are open, whatever they say: they neither pass nor fail a check."""
         if wrong:
-            out.append(item(rid, "Failed", [*wrong, *open_], own=own))
+            out.append(item(rid, "Failed", [*wrong, *open_], own=own, wrong=len(wrong)))
         elif open_ or own:
             out.append(item(rid, "Needs Review", list(open_), own=own))
         else:
@@ -1716,31 +1776,35 @@ def checks(profile: dict, today=None) -> list[dict]:
         qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
         return [f"No: {q['short']}" for q in qs if data.get(q["id"]) == "No"]
 
-    left = lambda names: [f"Not answered or not sure: {', '.join(names)}"] if names else []
+    left = lambda names: [Unanswered(names)] if names else []
 
     contacts = profile.get("contacts") or {}
     days = contacts.get("response_days")
     if days is None:
-        judge("POL-001", open_=["No grievance response time declared"])
+        judge("POL-001", open_=["No complaint response time declared"])
     elif days < 1:
         judge("POL-001", open_=[f"{days} days is not a reply time"])
     else:
-        said = f"Grievances answered within {days} days (limit {MAX_REPLY_DAYS})"
+        said = f"Complaints answered within {days} days (limit {MAX_REPLY_DAYS})"
         judge("POL-001", wrong=[said] if days > MAX_REPLY_DAYS else (), good=[said])
 
     if not contacts:
         judge("POL-002", open_=["No privacy contact declared"])
     else:
-        has_contact = not (is_nothing(contacts.get("dpo_email")) and is_nothing(contacts.get("dpo_name")))
+        # s.8(9) and Rule 9 ask for contact information. A name alone is a question, not a failure: the e-mail address
+        # for complaints may reach the same person.
+        name_only = is_nothing(contacts.get("dpo_email")) and not is_nothing(contacts.get("dpo_name"))
+        has_contact = name_only or not is_nothing(contacts.get("dpo_email"))
         has_route = not (is_nothing(contacts.get("grievance_email")) and is_nothing(contacts.get("grievance_url")))
         missing = ([] if has_contact else ["Privacy contact: missing"]) + (
-            [] if has_route else ["Grievance route: missing"]
+            [] if has_route else ["Complaint route: missing"]
         )
         judge(
             "POL-002",
             wrong=missing + refused("contacts", contacts),
-            open_=left(unsure("contacts", contacts)),
-            good=["Privacy contact: declared · grievance route: declared"],
+            open_=(["Privacy contact: only a name. Add the e-mail address"] if name_only else [])
+            + left(unsure("contacts", contacts)),
+            good=["Privacy contact: declared · complaint route: declared"],
             own=in_own_words("contacts", contacts),
         )
 
@@ -1767,7 +1831,9 @@ def checks(profile: dict, today=None) -> list[dict]:
     if kids.get("processes_children") == "Yes":
         how = next(q for q in questions("children") if q["id"] == "method")
         own = [_own_words("How the parent is checked", text)] if (text := explained(how, kids)) else []
-        if exemption(profile) and kids.get("method") not in PARENT_CHECK:
+        if kids.get("untouched"):
+            judge("POL-004", open_=["How the parent is checked: not answered yet"])
+        elif exemption(profile) and kids.get("method") not in PARENT_CHECK:
             judge("POL-004", open_=[exemption(profile)["text"]], own=own)
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
@@ -1833,6 +1899,42 @@ def checks(profile: dict, today=None) -> list[dict]:
             continue
         judge(rid, *_answers_of(rid, section, profile))
     return out
+
+
+# which answers belong to a check that has no step of its own
+TOPICS = {
+    "POL-001": ("contacts", "response_days"),
+    "POL-002": ("contacts", ""),
+    "POL-003": ("breach", ""),
+    "POL-004": ("children", "processes_children"),
+    "POL-005": ("processors", ""),
+    "POL-006": ("purposes", ""),
+    "POL-007": ("sdf", "status"),
+}
+
+
+def where_of(rid: str) -> str:
+    """The step of the questionnaire where the answer behind a check stands, or "" when it is about the data register."""
+    section = ANSWER_CHECKS.get(rid) or (TOPICS.get(rid) or ("",))[0]
+    keys = {q.get("section") or step["key"]: step["key"] for step in reversed(STEPS) for q in step["questions"]}
+    return section if section in {s["key"] for s in STEPS} else keys.get(section, "")
+
+
+def topic_started(rid: str, profile: dict) -> bool:
+    """Whether anything was answered about the topic of a check. Without an answer it is an open step, and no issue."""
+    if rid in ANSWER_CHECKS:
+        given = upgraded(profile).get(ANSWER_CHECKS[rid]) or {}
+        asked = [q for q in questions(ANSWER_CHECKS[rid]) if q["kind"] == "yn" and not q.get("extra")]
+        return any(given.get(q["id"]) in ("Yes", "No") or explained(q, given) for q in asked)
+    section, field = TOPICS[rid]
+    given = upgraded(profile).get(section)
+    if rid == "POL-005" and not given:
+        return (profile.get("vendor_terms") or {}).get("uses_vendors") == "Yes"
+    if rid == "POL-004" and (given or {}).get("untouched"):
+        return False
+    if field:
+        return (given or {}).get(field) not in (None, "")
+    return any(v not in (None, "", []) for v in given.values()) if isinstance(given, dict) else bool(given)
 
 
 def row_explained(row: dict, field: str) -> str:
@@ -1948,8 +2050,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase") if p.get(t) == "No"]
     return (
         [f"No: {x}" for x in wrong] + named,
-        ([f"Not answered or not sure: {', '.join(dict.fromkeys(open_))}"] if open_ else [])
-        + [f"Please look: {x}" for x in look],
+        ([Unanswered(dict.fromkeys(open_))] if open_ else []) + [f"Please look: {x}" for x in look],
         [f"All {len(good)} answered Yes"],
         own,
     )

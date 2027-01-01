@@ -150,9 +150,24 @@ def db():
 
 
 def _open():
-    """A new connection with every table and column of this version."""
+    """A new connection with every table and column of this version (migrations.py)."""
+    from . import migrations
+
     c = _conn()
-    c.executescript(SCHEMA)
+    try:
+        c.execute("PRAGMA journal_mode=WAL").fetchone()  # a page can read while a scan saves
+        migrations.bring_up_to_date(c, DB_PATH, tables)
+    except BaseException:
+        c.close()
+        raise
+    return c
+
+
+def tables(c: sqlite3.Connection) -> None:
+    """Step 1: the tables and columns that every version before the numbered steps had. Never changed any more: a new table
+    or column is a new step in migrations.py."""
+    c.rollback()
+    c.executescript("BEGIN IMMEDIATE;" + SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(scans)")}
     if "activity" not in cols:
         c.execute("ALTER TABLE scans ADD COLUMN activity TEXT")
@@ -207,9 +222,18 @@ def _open():
         if "org_id" not in {r[1] for r in c.execute(f"PRAGMA table_info({t})")}:
             c.execute(f"ALTER TABLE {t} ADD COLUMN org_id TEXT DEFAULT 'default'")
     c.execute("INSERT OR IGNORE INTO orgs VALUES('default','My organisation',?)", (time.time(),))
-    c.execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
-    c.commit()
-    return c
+    # lists of scans read these columns; without an index every list reads past all the stored reports
+    c.execute("CREATE INDEX IF NOT EXISTS scans_source ON scans(source_id, created_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS scans_created ON scans(created_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS scans_idem ON scans(idem)")
+
+
+def stopped_by_restart() -> None:
+    """Scans that ran when the app was closed cannot go on. Called by the app when it starts, never when another
+    program only opens the database."""
+    with _lock:
+        db().execute("UPDATE scans SET status='error', error='Interrupted by server restart' WHERE status='running'")
+        db().commit()
 
 
 def _all(sql, args=()) -> list:
@@ -245,6 +269,9 @@ def together():
         conn.commit()
 
 
+QUICK_DAYS = 30  # how long the result of a quick check is kept
+
+
 def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
     """run: source_id, run_kind (run/rescan/retry/scheduled), parent_id, initiated_by, initiator, config_version."""
     db()
@@ -266,6 +293,8 @@ def create_scan(scan_id, repo_url, site_url, label, db_label="", **run):
             "left_out",
         )
     }
+    if extra.get("scan_type") == "public":
+        extra["keep_until"] = str(time.time() + QUICK_DAYS * 86400)  # the column makes a number of it
     cols = ["id", "created_at", "repo_url", "site_url", "label", "status", "step", "db_label", *extra]
     _exec(
         f"INSERT INTO scans({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
@@ -310,7 +339,7 @@ def list_scans(limit=25, offset=0):
             db()
             .execute(
                 "SELECT id, created_at, label, status, score, risk, site_url, repo_url, summary, parent_id, "
-                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers, "
+                "scan_type, source_id, initiated_by, initiator, db_label, error, scan_mode, shared_viewers, keep_until, "
                 "config_version FROM scans ORDER BY created_at DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             )
@@ -1205,12 +1234,30 @@ def source_switch(conn, sid, enabled, actor, org_id="default"):
 _OF_A_SCAN = (
     "row_locators",
     "scan_record",
+    "scan_places",
     "page_pictures",
     "place_checks",
     "missing_places",
     "finding_reviews",
     "resolutions",
 )
+
+
+def quick_purge(now: float) -> int:
+    """Delete the quick checks whose time is over. The audit log says that they ran, and nothing of what they found."""
+    with together() as conn:
+        late = "SELECT id FROM scans WHERE scan_type='public' AND keep_until<? AND status!='running'"
+        ids = [r[0] for r in conn.execute(late, (now,)).fetchall()]
+        for scan in ids:
+            scan_drop(conn, scan)
+    return len(ids)
+
+
+def scan_drop(conn, scan: str) -> None:
+    """Delete one scan and all that hangs on it, inside together()."""
+    for table in _OF_A_SCAN:
+        conn.execute(f"DELETE FROM {table} WHERE scan_id=?", (scan,))
+    conn.execute("DELETE FROM scans WHERE id=?", (scan,))
 
 
 def source_drop(conn, sid: str, org_id="default") -> int:
@@ -1220,11 +1267,13 @@ def source_drop(conn, sid: str, org_id="default") -> int:
         return 0
     scans = [r[0] for r in conn.execute("SELECT id FROM scans WHERE source_id=?", (sid,)).fetchall()]
     for scan in scans:
-        for table in _OF_A_SCAN:
-            conn.execute(f"DELETE FROM {table} WHERE scan_id=?", (scan,))
-        conn.execute("DELETE FROM scans WHERE id=?", (scan,))
+        scan_drop(conn, scan)
     conn.execute("DELETE FROM row_locators WHERE target=?", (sid,))
-    conn.execute("DELETE FROM place_work WHERE org_id=? AND target=?", (org_id, "source:" + sid))  # record.target
+    target = "source:" + sid  # record.target
+    conn.execute("DELETE FROM place_work WHERE org_id=? AND target=?", (org_id, target))
+    gone = "SELECT issue FROM issue_notes WHERE org_id=? AND target=?"
+    conn.execute(f"DELETE FROM issue_events WHERE org_id=? AND issue IN ({gone})", (org_id, org_id, target))
+    conn.execute("DELETE FROM issue_notes WHERE org_id=? AND target=?", (org_id, target))
     for table in ("column_answers", "schedules", "source_versions"):
         conn.execute(f"DELETE FROM {table} WHERE source_id=?", (sid,))
     conn.execute("DELETE FROM grants WHERE scope_type='source' AND scope_id=?", (sid,))
@@ -1707,7 +1756,10 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
 
 # ---------------------------------------------------------------- DPDP questionnaire (brief §9)
 def policy_get(org_id="default") -> dict:
-    """The current DPDP questionnaire."""
+    """The current answers of the organisation, with its profile. Until the profile is saved, it is made from the older
+    answers (org_profile.moved)."""
+    from . import org_profile
+
     rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
     for r in rows:
@@ -1718,6 +1770,8 @@ def policy_get(org_id="default") -> dict:
     out["_meta"] = {
         r["section"]: {"by": r["updated_by"], "at": r["updated_at"], "v": version(r["value"])} for r in rows
     }
+    if not out.get("profile") and (old := org_profile.moved(get_profile(), out)):
+        out["profile"] = old
     return out
 
 
@@ -1892,6 +1946,10 @@ def org_name(org_id="default") -> str:
     return r["name"] if r else "My organisation"
 
 
+def org_rename(org_id: str, name: str):
+    _exec("UPDATE orgs SET name=? WHERE id=? AND name<>?", (name, org_id, name))
+
+
 LIVE_MAX = 200
 
 
@@ -1953,6 +2011,73 @@ def column_answer_save(
     )
     audit(actor, "columns.answer", source_id, f"{table}{'.' + column if column else ''}: {answer}")
     return aid
+
+
+# ---------------------------------------------------------------- the list of issues (issues.py)
+def scan_places_save(scan_id: str, body: dict):
+    """The locations of a finished scan, written once by each version of issues.locations."""
+    _exec("INSERT OR REPLACE INTO scan_places VALUES(?,?,?)", (scan_id, time.time(), json.dumps(body, sort_keys=True)))
+
+
+def scan_places(scan_ids: list[str]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for i in range(0, len(scan_ids), 500):
+        part = scan_ids[i : i + 500]
+        marks = ",".join("?" * len(part))
+        for r in _all(f"SELECT scan_id, body FROM scan_places WHERE scan_id IN ({marks})", part):
+            out[r["scan_id"]] = json.loads(r["body"])
+    return out
+
+
+def issue_notes(issues: list[dict], org_id="default") -> dict[str, dict]:
+    """{issue: what people did with it}. An issue of the records has no scan that says when it began, so the day it was
+    first shown is kept."""
+    have = {r["issue"]: dict(r) for r in _all("SELECT * FROM issue_notes WHERE org_id=?", (org_id,))}
+    now = time.time()
+    for i in issues:
+        if i["target"] == "records" and i["id"] not in have:
+            _exec(
+                "INSERT OR IGNORE INTO issue_notes(org_id, issue, target, first_seen) VALUES(?,?,?,?)",
+                (org_id, i["id"], "records", now),
+            )
+            have[i["id"]] = {"issue": i["id"], "first_seen": now}
+    return have
+
+
+def state_of_data() -> tuple:
+    """Changes with every write to the database, by this program or by another one. For what is worked out once and kept."""
+    with _lock:
+        c = db()
+        return DB_PATH, c.total_changes, c.execute("PRAGMA data_version").fetchone()[0]
+
+
+def issue_note(issue: dict, who_id: str, who: str, what: str, org_id="default", **say):
+    """One step of an issue: what is now true, and a line in its history. Both, or none."""
+    now = time.time()
+    for k in ("repaired", "accepted"):
+        if f"{k}_by" in say:
+            say[f"{k}_at"] = now if say[f"{k}_by"] else None
+    known = ("owner_id", "owner", "due", "repaired_by", "repaired_at", "accepted_by", "accepted_at", "alone")
+    say = {k: v for k, v in say.items() if k in (*known, "decision", "about", "reason", "until")}
+    detail = ", ".join(str(say[k]) for k in ("owner", "due", "reason", "until") if say.get(k))
+    with together() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO issue_notes(org_id, issue, target) VALUES(?,?,?)",
+            (org_id, issue["id"], issue["target"]),
+        )
+        sets = ", ".join(f"{k}=?" for k in say)
+        conn.execute(f"UPDATE issue_notes SET {sets} WHERE org_id=? AND issue=?", (*say.values(), org_id, issue["id"]))
+        conn.execute(
+            "INSERT INTO issue_events(org_id, issue, at, who_id, who, what, detail) VALUES(?,?,?,?,?,?,?)",
+            (org_id, issue["id"], now, who_id, who, what, detail[:500]),
+        )
+        audit_put(conn, who, f"issue.{what}", issue["id"], f"{issue['where']}: {detail}" if detail else issue["where"])
+
+
+def issue_events(issue_id: str, org_id="default") -> list[dict]:
+    return [
+        dict(r) for r in _all("SELECT * FROM issue_events WHERE org_id=? AND issue=? ORDER BY at", (org_id, issue_id))
+    ]
 
 
 def work_save(target: str, group: str, owner: str, due: str, actor: str, org_id="default"):

@@ -4,11 +4,12 @@ Act, never turns a failure into a pass, and says which law it rests on."""
 from datetime import date
 
 import pytest
+from helpers import in_sections
 
 from dpdp_guard import policy, rulepack, scenarios
 
 TODAY = date(2026, 12, 23)
-GOOD = scenarios.POLICY["positive"]
+GOOD = in_sections(scenarios.POLICY["positive"])
 SECTORS = rulepack.load()["sectors"]
 
 
@@ -28,7 +29,7 @@ def test_the_list_is_offered_and_can_stay_empty():
     q = next(x for x in policy.STEP["organisation"]["questions"] if x["id"] == "sectors")
     assert q["kind"] == "multi" and {"health", "banking", "education", "shop", "other"} <= set(q["options"])
     assert all(q["labels"][k] for k in q["options"])
-    assert policy.step_state("organisation", GOOD, by_id(GOOD)) == "done"
+    assert by_id(with_(GOOD, organisation={"sectors": []}))["POL-009"] == by_id(GOOD)["POL-009"]
 
 
 @pytest.mark.parametrize("key, q", every(), ids=lambda x: x if isinstance(x, str) else x["id"])
@@ -44,7 +45,7 @@ def test_an_extra_question_is_marked_and_shown_only_to_its_sector(key, q):
 @pytest.mark.parametrize("key", list(SECTORS))
 def test_choosing_a_sector_never_changes_a_result(key):
     """No answer given in the extras: every DPDP result is what it was."""
-    for profile in scenarios.POLICY.values():
+    for profile in map(in_sections, scenarios.POLICY.values()):
         before = {k: (v["outcome"], v["evidence"]) for k, v in by_id(profile).items()}
         after = {
             k: (v["outcome"], v["evidence"]) for k, v in by_id(with_(profile, organisation={"sectors": [key]})).items()
@@ -77,7 +78,7 @@ def test_banking_extras_give_advice_and_name_rbi():
 
 
 def test_an_answer_given_before_the_list_existed_still_counts():
-    old = with_(GOOD, organisation={"health": "Yes"})
+    old = with_(GOOD, organisation={"health": "Yes", "sectors": []})
     q = next(x for x in policy.STEP["consent"]["questions"] if x["id"] == "emergency_use")
     assert policy.applies(q, {}, old)
     assert policy.upgraded(old)["organisation"]["sectors"] == ["health"]

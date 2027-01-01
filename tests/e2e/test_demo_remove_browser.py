@@ -46,7 +46,7 @@ def test_the_button_works_right_after_a_demo_was_loaded_on_the_database_tab(site
     page = browser.new_page()
     page.set_default_timeout(15000)
     for first in ("no demo yet", "an older dialog on the page"):
-        page.goto(url)
+        page.goto(url + "/systems/new")
         page.locator("input[name=mode][value=database]").check(force=True)
         page.click("[data-demo=negative]")
         page.wait_for_selector("#demo-ok:not([hidden])")

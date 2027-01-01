@@ -89,9 +89,9 @@ def test_register_routes_and_roles(env):
     admin = member(st, "asha", [])
     cm = member(st, "cora", ["compliance_manager"])
     ctb = member(st, "carl", ["contributor"])
-    assert as_user(env, ctb["id"]).get("/register").status_code in (403, 303)
+    assert as_user(env, ctb["id"]).get("/records/register").status_code in (403, 303)
     c = as_user(env, cm["id"])
-    assert c.get("/register").status_code == 200
+    assert c.get("/records/register").status_code == 200
     r = c.post(
         "/register",
         data={"category": "EMAIL", "purpose": "Orders", "basis": "Consent (s.6)", "retention": "2 years"},

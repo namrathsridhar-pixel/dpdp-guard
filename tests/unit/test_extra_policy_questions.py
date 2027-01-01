@@ -4,6 +4,7 @@ advice. They never fail a DPDP check by themselves, and never reopen a step that
 from datetime import date
 
 import pytest
+from helpers import in_sections
 
 from dpdp_guard import policy, scenarios
 
@@ -30,7 +31,7 @@ def with_(profile, **sections):
     return {**profile, **{k: {**(profile.get(k) or {}), **v} for k, v in sections.items()}}
 
 
-GOOD = scenarios.POLICY["positive"]
+GOOD = in_sections(scenarios.POLICY["positive"])
 
 
 def test_every_new_question_says_that_it_is_not_the_dpdp_act_or_names_the_clause():
@@ -44,7 +45,7 @@ def test_every_new_question_says_that_it_is_not_the_dpdp_act_or_names_the_clause
 def test_a_profile_from_before_keeps_its_results_and_its_finished_steps():
     old, new = by_id(GOOD), by_id(with_(GOOD, organisation={"sectors": []}))
     assert {k: v["outcome"] for k, v in old.items()} == {k: v["outcome"] for k, v in new.items()}
-    for step in policy.STEP:
+    for step in (s["key"] for s in policy.steps()):
         assert policy.step_state(step, GOOD, old) == "done", step
 
 

@@ -72,7 +72,7 @@ rules:
     pick: "A privacy notice is easy to find"
     maybe:
       gap: Check that people can find the privacy notice
-      say: The scan did not find a readable privacy notice on the pages it could visit.
+      say: The scan did not find a privacy notice with text on the pages it could visit.
     good: "We found a page or text that looks like a privacy notice"
     check: Whether the site has a privacy notice
     gap: No privacy notice was found
@@ -206,15 +206,15 @@ rules:
     steps: [Open the privacy notice, "Search for “contact”, “officer” and “@”", Check that the address is for privacy questions]
     shows: [contact, top]
   WEB-GRV-001:
-    pick: "The notice says how to raise a grievance"
+    pick: "The notice says how to make a complaint"
     duty: P3
-    good: "The notice has words on raising a grievance. Check the time limit"
-    check: Whether the notice explains how to raise a grievance
-    gap: No grievance process is described
-    say: The scan did not find how a person can raise a grievance, or when they will get an answer.
-    why: People have a right to an easy way to raise a grievance, and to an answer within 90 days at most.
+    good: "The notice has words on making a complaint. Check the time limit"
+    check: Whether the notice explains how to make a complaint
+    gap: No complaint process is described
+    say: The scan did not find how a person can make a complaint, or when they will get an answer.
+    why: People have a right to an easy way to make a complaint, and to an answer within 90 days at most.
     fix: Name the route and the time limit you can keep.
-    ask: [fine, "Does the notice say how to raise a grievance, and by when people get an answer?"]
+    ask: [fine, "Does the notice say how to make a complaint, and by when people get an answer?"]
     wording: "To raise a grievance about your personal data, write to [your grievance email]. We will respond within [your time limit, up to 90 days]."
     steps: [Open the privacy notice, "Search for “grievance”", Check that a contact and a response time are given]
     shows: [contact, rights, top]
@@ -429,6 +429,16 @@ rules:
     fix: "Check that the record belongs to the signed-in person, or that they have the right to see it."
     ask: [fine, "Before the record is returned, does the code check that it belongs to the signed-in person, or that this person has permission for it? Being signed in is not enough."]
     steps: ["Sign in as one test person and open one of their records", "Change the number in the address to a record of another test person", "It must be refused"]
+  CODE-SEC-012:
+    pick: "Pages with personal data ask for a login"
+    good: "Each page that returns personal data asks for a login"
+    check: "Whether pages with personal data ask for a login"
+    gap: "A page with personal data may be open without login"
+    say: "This address returns data about people. We saw no check that somebody is signed in."
+    why: "Whoever knows or guesses the address could read the data of everybody."
+    fix: "Ask for a login before the data is read. If the page shows data about other people, check the role too."
+    ask: [fine, "Does something ask for a login before this address answers, for example a gateway or a rule for the whole app?"]
+    steps: ["Open the address in a private window, without signing in", "It must be refused, with 401 or 403 or the login page", "Sign in as a person without the right role: it must be refused too"]
   CODE-SEC-009:
     pick: "Exports of personal data are logged"
     good: "Each export, print or download of personal data is logged"
@@ -468,7 +478,7 @@ rules:
     check: "Whether queues and streams are encrypted"
     gap: "A queue or stream is not encrypted"
     say: "Your cloud files set up a queue, topic or stream without encryption."
-    why: "Messages with personal data may wait there in readable form."
+    why: "Messages with personal data may wait there without encryption."
     fix: "Turn encryption on in the cloud file. It is one setting."
     ask: [problem, "Can personal data pass through this queue or stream?"]
     steps: ["Open the cloud file named above", "Check in your cloud console whether encryption is on"]
@@ -756,15 +766,15 @@ rules:
     ask: [fine, "Can people have their data corrected or erased in another way, such as through your support team?"]
     confirm: "Does this code really erase the person's data or make it anonymous? Switching the account off or hiding it is not erasing."
   CODE-DPR-003:
-    pick: "People can raise a grievance"
-    good: "We found code that looks like a way to raise a grievance. Check that it works"
-    check: Whether people can raise a grievance
-    gap: No way to raise a grievance was found
-    say: The scan found no route for sending a grievance.
-    why: People have a right to an easy way to raise a grievance.
+    pick: "People can make a complaint"
+    good: "We found code that looks like a way to make a complaint. Check that it works"
+    check: Whether people can make a complaint
+    gap: No way to make a complaint was found
+    say: The scan found no route for sending a complaint.
+    why: People have a right to an easy way to make a complaint.
     fix: Add a form or address that opens a tracked request, answered within 90 days.
-    ask: [fine, "Can people raise a grievance in another way, such as through a help desk?"]
-    confirm: "Does a grievance sent here reach a person who answers it within 90 days?"
+    ask: [fine, "Can people make a complaint in another way, such as through a help desk?"]
+    confirm: "Does a complaint sent here reach a person who answers it within 90 days?"
   CODE-DPR-004:
     pick: "People can nominate someone"
     good: "We found code that looks like a way to nominate someone. Check that it works"
@@ -807,11 +817,11 @@ rules:
   DB-SEC-001:
     pick: "ID, card, bank, UPI and health numbers cannot be read"
     maybe:
-      gap: Check columns that may hold readable ID or payment numbers
-      say: Some values in the columns below look like personal numbers in plain text.
-    good: No ID, card or bank numbers were found readable
+      gap: Check columns that may hold ID or payment numbers in full
+      say: Some values in the columns below look like full personal numbers, not masked or encrypted.
+    good: No ID, card or bank numbers were found in full
     check: Whether ID, card and bank numbers are protected
-    gap: Personal ID or payment numbers can be read in plain text
+    gap: "Full ID or payment numbers are stored, not masked or encrypted"
     say: The columns below hold numbers that anyone with access can read.
     why: One leaked copy of this table is enough to misuse people's identity or money.
     fix: "Protect each column in the way its data needs, or delete it if nobody needs it any more."
@@ -831,7 +841,7 @@ rules:
     ask: [problem, "Does this column hold Aadhaar Virtual IDs?"]
   DB-SEC-002:
     pick: "Passwords, biometrics and other sensitive columns are protected"
-    good: "Sensitive columns are named as protected, or showed no readable value in our sample"
+    good: "Sensitive columns are named as protected, or showed no unprotected value in our sample"
     check: Whether sensitive columns are protected
     gap: Check that a sensitive column is protected
     say: These columns are named like sensitive data. The scan could not see how they are protected.
@@ -845,11 +855,11 @@ rules:
     pick: "No names, phone numbers, emails or IDs can be read in logs"
     maybe:
       gap: Check a log that may hold personal data
-      say: A log, audit trail or analytics list may hold personal data in plain text.
-    good: No personal data was found readable in logs
-    check: Whether logs hold readable personal data
+      say: A log, audit trail or analytics list may hold personal data that is not masked or encrypted.
+    good: No personal data was found in logs, in full
+    check: Whether logs hold personal data in full
     gap: Personal data can be read in logs
-    say: A log, audit trail or analytics list holds personal data in plain text.
+    say: A log, audit trail or analytics list holds personal data that is not masked or encrypted.
     why: Logs are read by many people and kept for a long time.
     fix: "Write a reference to the person instead of their data."
     ask: [problem, "Can data about a person be read in this log?"]
@@ -865,7 +875,7 @@ rules:
       say: This is marked as a test or development copy, and its columns are named like personal data.
     good: "We saw no known kind of personal data in our sample of this test copy"
     check: Whether the test copy holds real data
-    gap: A test copy holds readable personal data
+    gap: A test copy holds personal data in full
     say: This is marked as a test or development copy, and real-looking personal data can be read in it.
     why: More people can open a test copy, and it is rarely protected like the live one.
     fix: "Delete this copy. Make a new one with made-up data, or mask the values when the copy is made."
@@ -961,7 +971,7 @@ rules:
     why: "A vendor may process personal data for you only under a valid contract (s.8(2))."
     fix: Add each service with its contract, or remove it.
     ask: [problem, "Do these services get personal data from you?"]
-  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your grievance time limit is missing or too long, say: The DPDP questionnaire has no response time of 90 days or less.}
+  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your time limit for complaints is missing or too long, say: The DPDP questionnaire has no response time of 90 days or less.}
   POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your DPDP questionnaire, say: The DPDP questionnaire does not name who answers privacy questions.}
   POL-003: {good: "You named a person in charge and a 72-hour report. Stated, not proven", gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}
   POL-004: {good: "You said how you check that a parent is an adult who can be identified. Stated, not proven", gap: No way to verify a parent's consent, say: "You process children's data, but have not said how a parent is verified."}

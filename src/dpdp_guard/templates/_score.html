@@ -104,11 +104,11 @@
 <button class="btn btn-sm">Request independent review</button><span class="xs muted">Approved, it is no longer counted in the results.</span></form></details>{% endif %}
 {% if not q %}<h3 class="fh">Legal reference</h3>{{ the_law(i, R) }}
 {% if R.rationale or i.reason %}<p class="small" style="margin-top:8px"><b>Why it matters:</b> {{ R.rationale or i.reason }}</p>{% endif %}{% endif %}
-{% if i.section == 'register' and live %}<p class="small">{% if i.rule_id == 'REG-001' and i.state == 'fix' and can('register.edit') %}{% for d in i.declare or [] %}<a class="btn btn-sm btn-primary" style="margin:0 6px 6px 0" href="/register?focus={{ d.focus }}#declare-{{ d.key|replace('|','-') }}">Declare {{ d.label }}</a>{% endfor %}{% elif i.rule_id.startswith('POL-') %}<a href="/policy">Open the DPDP questionnaire →</a>{% else %}<a href="/register">Open the data register →</a>{% endif %}</p>{% endif %}
+{% if i.section == 'register' and live %}<p class="small">{% if i.rule_id == 'REG-001' and i.state == 'fix' and can('register.edit') %}{% for d in i.declare or [] %}<a class="btn btn-sm btn-primary" style="margin:0 6px 6px 0" href="/records/register?focus={{ d.focus }}#declare-{{ d.key|replace('|','-') }}">Declare {{ d.label }}</a>{% endfor %}{% elif i.rule_id.startswith('POL-') %}<a href="/records/policies">Open the DPDP questionnaire →</a>{% else %}<a href="/records/register">Open the data register →</a>{% endif %}</p>{% endif %}
 
 {% if q %}{% if q.state == 'review' %}<p class="small why-review"><b>{{ q.ask.text }}</b><br>{% if q.ask.fine %}If yes, it is fine: record that as your answer. If no, change it as part 3 says.{% else %}If yes, change it as part 3 says. If no, it is fine: record that as your answer.{% endif %}</p>{% endif %}{{ instead(q, fix_examples(i.rule_id, q)) }}
 {% elif i.state in ('fix','review') and (i.remediation or R.remediation) %}<h3 class="fh">How to fix</h3><p class="small">{{ i.remediation or R.remediation }}</p>
-{% set fx = (fix_snippets or {}).get(i.rule_id) %}{% if fx and i.section == 'code' %}<details class="xs fixex"{% if printable %} open{% endif %}><summary>Fix example{{ 's' if fx|length > 1 }} ({{ fx.keys()|map('title')|join(', ') }})</summary>{% for lang, code in fx.items() %}<div class="xs muted" style="margin-top:6px">{{ lang|title }}</div><pre class="code">{{ code }}</pre>{% endfor %}</details>{% endif %}
+{% set fx = (fix_snippets or {}).get(i.rule_id) %}{% if fx and i.section == 'code' %}<details class="xs fixex"{% if printable %} open{% endif %}><summary>Fix example{{ 's' if fx|length > 1 }} ({% for k in fx %}{{ {'javascript': 'JavaScript'}.get(k, k|title) }}{{ ', ' if not loop.last }}{% endfor %})</summary>{% for lang, code in fx.items() %}{% if fx|length > 1 %}<div class="xs muted" style="margin-top:6px">{{ {'javascript': 'JavaScript'}.get(lang, lang|title) }}</div>{% endif %}<pre class="code">{{ code }}</pre>{% endfor %}</details>{% endif %}
 {% if ui_rule(i.rule_id, 'review_hint') and i.state == 'review' %}<p class="small"><b>What to check:</b> {{ ui_rule(i.rule_id, 'review_hint') }}</p>{% endif %}
 <p class="small muted"><b>Verify</b> · {{ {'database':'Check the affected columns directly, then repeat the same sampling mode. A missing match alone cannot prove deletion.', 'website':'Repeat the same journey on the affected page and compare the observed behaviour.', 'code':'Rescan the updated branch and check each affected location in the new commit.'}.get(i.section, 'Repeat this check in the same scope.') }}</p>{% endif %}
 
@@ -117,13 +117,13 @@
 {% endmacro %}
 {% if not P.legacy %}{% include "_criteria.html" %}{% endif %}
 {% set SAMP = r.sample_findings or [] %}
-{% if SAMP %}<details class="acc section" id="sample-data"{% if printable %} open{% endif %}><summary><b>Test and sample data ({{ SAMP|length }})</b><span class="muted small">Needs review · not counted in the results</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
-<div class="acc-body"><p class="small why-review" style="margin-top:10px"><b>Why it needs review:</b> {{ SAMP[0].review_reason }}</p>
+{% if SAMP %}<details class="acc section" id="sample-data"{% if printable %} open{% endif %}><summary><b>Not counted: tests, examples and files that are not shared ({{ SAMP|length }})</b><span class="muted small">Needs review · not counted in the results</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></summary>
+<div class="acc-body"><p class="small why-review" style="margin-top:10px"><b>Why they are apart:</b> values in tests and examples are usually made up. We cannot know whether a number belongs to a real person: look at each one, and replace a real one.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Check</th><th>Where</th><th>What was found</th><th>Result</th></tr></thead><tbody>
 {% for f in SAMP[:200] %}{% set e = f.evidence %}<tr><td>{{ ui_rule(f.rule_id, 'title', f.title) }}<div class="muted xs mono">{{ f.rule_id }}</div></td>
 <td>{% if e.file %}{{ where(r.meta, e, printable) }}{% else %}<span class="muted">—</span>{% endif %}</td>
 <td>{% if e.snippet %}<code class="code" style="margin:0">{{ e.snippet }}</code>{% endif %}</td>
-<td><span class="pill pill-warn">Needs review</span><div class="xs muted">Test or sample file: not counted</div></td></tr>{% endfor %}</tbody></table></div>
+<td><span class="pill pill-warn">Needs review</span><div class="xs muted">{{ f.review_reason if e.example or e.apart else "Test or sample file" }} Not counted.</div></td></tr>{% endfor %}</tbody></table></div>
 {% if SAMP|length > 200 %}<p class="xs muted">{{ SAMP|length - 200 }} more in the findings CSV.</p>{% endif %}</div></details>{% endif %}
 <div class="section"><div id="todo">
 {% set decided = (r.review_items or [])|selectattr('decision')|list %}

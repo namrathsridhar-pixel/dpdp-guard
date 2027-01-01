@@ -1,0 +1,22 @@
+{% extends "_front.html" %}
+{% block title %}Start · DPDP Guard{% endblock %}
+{% block bodyclass %}{% endblock %}
+{% block head %}<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:1000px;margin:0 auto;padding:18px 24px 0}.top .brand{font-size:16.5px}
+.doors{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:26px}.front h1{font-size:32px;margin-top:4vh}
+.door{background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;gap:12px;color:var(--ink);--c:var(--brand-600)}.door.q{--c:#0f766e}.door:hover{border-color:var(--c);text-decoration:none;box-shadow:0 10px 30px rgba(24,34,56,.08)}
+.door h2{font-size:21px}.door ul{margin:0;padding:0;list-style:none;display:grid;gap:7px;color:var(--ink-2)}.door li{padding-left:24px;position:relative}.door li::before{content:"✓";position:absolute;left:2px;color:var(--pass);font-weight:700}.door li.x::before{content:"–";color:var(--muted)}
+.door .go{margin-top:auto;padding-top:6px;font-weight:700;color:var(--c)}.tagp{align-self:flex-start;border-radius:99px;padding:2px 11px;font-size:12.5px;font-weight:650;color:var(--c);background:var(--brand-50)}.door.q .tagp{background:#effcf9}
+@media(max-width:760px){.doors{grid-template-columns:minmax(0,1fr)}.front h1{font-size:26px;margin-top:8px}.top{padding:14px 16px 0}}
+</style>{% endblock %}
+{% block bar %}<header class="top"><span class="brand"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--brand)" d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5z"/><path fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>DPDP <b>Guard</b></span></span>
+<span class="muted small">{{ user.name }}{% if auth_mode == 'oidc' or user.persona %} · <a href="/logout">Sign out</a>{% endif %}</span></header>{% endblock %}
+{% block content %}
+<h1>What do you want to do?</h1><p class="muted">Two separate places. Nothing you do in one changes the other.</p>
+<div class="doors">
+{% if can('scan.public_check') %}<a class="door q" href="/quick"><span class="tagp">One time</span><h2>Quick check</h2><span class="muted">Check a public website, a public code repository or a file against the DPDP Act and Rules.</span>
+<ul><li>Result usually in 1 to 2 minutes</li><li>Only you see it</li><li class="x">Not compared with your data register or policies</li><li class="x">Not counted for your organisation</li></ul><span class="go">Start a quick check →</span></a>{% endif %}
+<a class="door" href="/home"><span class="tagp">Your workspace</span><h2>{{ org }}</h2><span class="muted">Get ready for the DPDP Act in five steps: set up, record, scan, fix, prove.</span>
+<ul><li>Your data register, policies and vendors in one place</li><li>Every scan is compared with them</li><li>One list of issues, each with an owner</li><li>Proof that you can show to an auditor</li></ul><span class="go">{{ go }} →</span></a>
+</div>
+{% endblock %}

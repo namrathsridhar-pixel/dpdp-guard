@@ -43,39 +43,23 @@ docker run -p 8000:8000 dpdp-guard
 
 Optional: install [Gitleaks](https://github.com/gitleaks/gitleaks/releases) on the `PATH` to find committed secrets.
 
-## A second, simpler view (off by default)
-
-Set `DPDP_VIEW=choice` before you start the app and each person can choose; `DPDP_VIEW=guided` shows this view first. Without the
-setting only the classic view exists.
-
-**Try the new view** in the menu leads you from one thing to do to the next. **Back to the classic view** returns to the full menu. The
-choice is yours alone and changes no result: both views read the same scans.
-
-| Page | What it is for |
-|---|---|
-| **Scan** | The next problem of your own sources, and the start of a new scan |
-| **Fix** | One problem at a time: as per the DPDP Act and Rules, what we found, what should be there, done when. **Check again** reads a database table or file once more; for the rest, scan again |
-| **Prove** | What you can show today: the 10 areas, and one open question at a time |
-
-The Journey of your data shows what each kind of data does: collected, stored, sent out, deleted. What's new compares the last two scans
-of each source. Problems of a check that is not marked **Owned by our organisation** stay on its own page.
-
 To let other people test, see [Let other people test it](hosting.md).
 
 ## The menu
 
 | Menu | What it is for |
 |---|---|
-| **Scans** | Start a scan; the latest scan of each source |
-| **History** | What every scan found at that time, and the life of every gap: first seen, fixed, came back |
-| **Data sources** | Your organisation's saved websites, repositories and databases, with owner, settings and consent links |
-| **Database hosts** | The only database servers scans may connect to, and below them the only code servers where an account can be connected. Shown only when several people sign in |
-| **DPDP readiness** | Your whole organisation across the 10 DPDP areas: every organisation source plus your records |
-| **Data register** | Your record of processing: what personal data you hold, why, on what basis, how long, who receives it |
-| **DPDP questionnaire** | 13 steps with questions about the duties a scan cannot see. No place for your own policies |
-| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock. For the Compliance manager; an Admin can look |
-| **DPDP controls** | Every duty of a Data Fiduciary, the Gazette text, and how DPDP Guard checks it |
-| **Audit log** | Every scan, save, export and access change, newest first |
+| **Home** | Where your organisation stands, the five steps, and the next thing to do |
+| **1 Set up** | The profile of your organisation: each fact is asked once and decides which duties apply |
+| **2 Record** | The data register (what you hold, why, how long, who receives it), and your policies and vendors |
+| **3 Scan** | Your systems: websites, code repositories, databases and folders. Each has one page with its issues, the data found and the checks |
+| **4 Fix** | One list of all open issues. Each issue has one page, an owner and a date |
+| **5 Prove** | Every duty with its proof, and the evidence pack |
+| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock |
+| **People**, **Audit log** | Who may do what, and every scan, save, export and access change |
+| **Quick check** | A one-time check of a website, a public code repository or files. It never counts for your organisation and is deleted after 30 days |
+
+Addresses of older versions, also saved links, lead to the new pages.
 
 ## Run a scan
 
@@ -94,7 +78,8 @@ Under **More options**:
   data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
 - **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
-- A typed address that matches a saved source runs as that source.
+- A quick check stays a quick check, also for the address of a saved source. Tick "Owned by our organisation" to scan it as
+  that source and compare it with your register.
 
 | Kind | Modes |
 |---|---|
@@ -127,6 +112,11 @@ many checks noticed it, so the numbers are the same on every screen.
   repository or a tool you use.
 - **Fix list**: every place, by table, file or part of the site, or by problem. Choose an **owner** and a **date** for each
   group. They stay for the next scan. **Download as a plan (CSV)** gives the list as a plan of work.
+- **Each issue** says **Required by law**, with the section, or **Good practice**; how much work it is (Small, Medium or Large, with
+  the reason); and how many people it can be about, at most. Lists and plans are sorted by result, severity, people and effort.
+- **Whose number is this?** is asked about a phone number in the code. **Our business number** closes the issue, with your name and
+  the date. **A person's number** makes it a problem to fix. The answer holds for that file and that name. When the number there
+  changes, or when it has no name in the code, the next scan asks again.
 - **Data map**: for a database, every table and column (open **Say what a column is** to answer for one; columns that look
   the same are then suggested, and you tick them); for code, which data is where and which company receives it; for a
   website, the forms, trackers and cookies.
@@ -327,13 +317,14 @@ Many copies of personal data are in exports and lists. Choose **Files** on **Sca
   to save the folder as a source: then it is compared with your data register, scanned again when you like, and each file can
   be checked again after a fix.
 
-We read Excel (`.xlsx`, also hidden sheets), `.csv`, `.json`, text and log files, with the checks of a database. The
+We read Excel (`.xlsx`, also hidden sheets), `.csv`, `.json`, text and log files, PDF and Word (`.docx`), with the checks of a
+database. A PDF or Word file that is a privacy notice also gets the checks of a notice. The
 **Overview** shows under **What we read**:
 
 - the files that were read, with their rows and sheets,
 - the files that could not be opened, why, and what you can do. For example a workbook with a password: save a copy without
   it, or look at it yourself,
-- how many files of each other kind were not read: PDF, Word, pictures, e-mails, archives and more.
+- how many files of each other kind were not read: pictures, e-mails, presentations, old Word files (`.doc`), archives and more.
 
 A file that was not read can hold personal data too. So the result never says that there is none, and the checks stay open.
 The best fix for an export is often to delete it. DPDP Guard never changes, moves or deletes your files.

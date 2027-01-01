@@ -4,9 +4,10 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
-from .report import exit_code, pr_summary, public_json, render_html, render_pdf, run_scan, to_sarif
+from .report import exit_code, pr_summary, public_json, render_pdf, run_scan, to_sarif
 from .scanners.repo import read_alone
 
 
@@ -60,6 +61,31 @@ def _demo_clear(yes: bool) -> int:
         print("The address 127.0.0.1 stays allowed, because a source of yours uses it.")
     if done["files_left"]:
         print("These demo files could not be deleted: " + ", ".join(done["files_left"]) + ".")
+    return 0
+
+
+def _backup(a) -> int:
+    from . import backup, migrations, storage
+
+    _printable_stdout()
+    try:
+        if a.cmd == "backup":
+            made = backup.backup(storage.DB_PATH, Path(a.to) if a.to else None, a.with_key)
+            print(f"Backup written: {made}")
+            print(
+                "It holds the key to your saved passwords. Keep it safe."
+                if a.with_key
+                else "Saved database passwords cannot be opened from it. After a restore on another computer you enter them again."
+            )
+        else:
+            done = backup.restore(storage.DB_PATH, Path(a.file))
+            made_at = time.strftime("%d %B %Y, %H:%M", time.localtime(done["made_at"])).lstrip("0")
+            print(f"Restored the backup of {made_at}.")
+            if done["copy"]:
+                print(f"What was there before: {done['copy']}")
+    except (backup.Refused, migrations.NotOpened) as e:
+        print(e)
+        return 1
     return 0
 
 
@@ -117,11 +143,18 @@ def main():
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8000)
     sub.add_parser("validate-pack", help="Check the rule pack (IDs, references, citations, enums, review status)")
+    bk = sub.add_parser("backup", help="Write the whole database into one file. The app may keep running")
+    bk.add_argument("--to", metavar="FILE", help="File or folder for the backup (default: this folder)")
+    bk.add_argument(
+        "--with-key",
+        action="store_true",
+        help="Also put in the key that opens saved database passwords. Keep such a file as safe as the passwords",
+    )
+    rs = sub.add_parser("restore", help="Put a backup back. Stop the app first; what is there now is copied before")
+    rs.add_argument("file")
     dm = sub.add_parser("demo", help="Demo organisation")
     dms = dm.add_subparsers(dest="demo_cmd", required=True)
-    sd = dms.add_parser(
-        "seed", help="Create the fictional Academy Learning Platform with sources, policy and scan history"
-    )
+    sd = dms.add_parser("seed", help="Create the fictional Vidya Online Academy with sources, policy and scan history")
     sd.add_argument(
         "--reset",
         action="store_true",
@@ -177,9 +210,18 @@ def main():
                 + ("" if res["trusted_key"] else " (integrity only: pass --public-key to check who signed it)")
             )
         sys.exit(0 if res["ok"] else 1)
+    if a.cmd in ("backup", "restore"):
+        sys.exit(_backup(a))
     if a.cmd == "web":
         import uvicorn
 
+        from . import migrations, storage
+
+        try:
+            storage.db()
+        except migrations.NotOpened as e:  # a sentence, not a page of code
+            print(e)
+            sys.exit(1)
         uvicorn.run("dpdp_guard.app:app", host=a.host, port=a.port)
         return
     if not a.repo and not a.url and not a.db:
@@ -212,14 +254,14 @@ def main():
     from .assurance import assess
 
     r["assessment"] = assess(r, answers)
-    from . import points
+    from . import points, printed
 
     points.snapshot(r, r["assessment"])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(public_json(r), indent=2, default=list), encoding="utf-8")
     (out / "report.sarif").write_text(json.dumps(to_sarif(r), indent=2), encoding="utf-8")
-    (out / "report.html").write_text(render_html(r, printable=True), encoding="utf-8")
+    (out / "report.html").write_text(printed.html(r), encoding="utf-8")
     (out / "summary.md").write_text(pr_summary(r), encoding="utf-8")  # for a pull-request comment
     if not a.no_pdf:
         (out / "report.pdf").write_bytes(render_pdf(r))
@@ -231,7 +273,7 @@ def main():
             f"\nEvidence coverage: {cv['proved_all']} of {cv['applicable']} applicable duties proved"
             f" ({cv['upcoming']} start later). Failing duties: {r['assessment']['counts']['Failing']}"
         )
-    from . import dashboard, points
+    from . import dashboard, issues, points
     from .report import SHOW_SCORE, gate_reason
 
     p = points.compute(r, r.get("assessment"))
@@ -250,7 +292,7 @@ def main():
         )
     h = dashboard.areas_and_issues(p)
     print("Older scan: scan again for a current result" if h["older"] else dashboard.areas_line(h))
-    print(dashboard.issue_line(h))
+    print(issues.in_report(r)["words"])
     if p["known"]:
         print(
             f"{h['checks_clear']} of {h['checks_known']} checks gave a clear result; {h['checks_review']} need a person to review"

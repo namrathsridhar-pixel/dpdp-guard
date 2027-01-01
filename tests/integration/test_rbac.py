@@ -43,13 +43,14 @@ def test_ac04_viewer_read_only_no_side_effects(env):
     storage.create_scan("s1", "https://github.com/a/b", "", "demo")
     storage.update_scan("s1", status="done", report={"meta": {}, "findings": [], "obligations": []})
     c = as_user(env, v["id"])
-    home = c.get("/").text
-    assert 'id="scanform"' not in home and ">Scans</a>" in home  # v3: the home page is Scans
+    r = c.get("/systems/new", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/systems"  # nothing to connect, only to read
+    assert 'id="scanform"' not in c.get("/systems").text
     n = len(storage.list_scans())
     for path, data in [
         ("/scan", {"mode": "website", "site_url": "example.in"}),
         ("/scan/s1/schedule", {"every_days": "7"}),
-        ("/setup", {"sdf": "yes"}),
+        ("/profile", {"sdf": "yes"}),
         ("/scan/s1/exclude", {"rule_id": "X", "reason": "because"}),
         ("/admin/users/invite", {"email": "a@b.in", "role__admin": "on"}),
     ]:
@@ -79,12 +80,12 @@ def test_ac14_suspension_and_role_change_apply_immediately(env):
     a = member(storage, "asha", [])
     e = member(storage, "eshan", ["engineering_manager"])
     c = as_user(env, e["id"])
-    assert c.get("/settings/databases").status_code == 200
+    assert c.get("/systems/servers").status_code == 200
     assert c.post("/settings/databases", data={"host": "db.internal"}, follow_redirects=False).status_code == 303
     storage.set_user_roles(e["id"], ["viewer"], a)
     assert c.post("/settings/databases", data={"host": "db2.internal"}).status_code == 403
     storage.set_user_status(e["id"], "suspended", a)
-    assert c.get("/").status_code == 403
+    assert c.get("/systems/new").status_code == 403
     with pytest.raises(storage.AccessError, match="suspended"):
         storage.sign_in("eshan", "eshan@x.in", "Eshan", ["engineering_manager"])
 

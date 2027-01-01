@@ -1,0 +1,9 @@
+{% extends "_front.html" %}
+{% from "_issue_parts.html" import head, saw, should, why with context %}
+{% set name = row.label|shown_target|replace('https://', '')|trim('/') %}
+{% block title %}{{ i.title }} · Quick check{% endblock %}
+{% block head %}{% include "_result_css.html" %}{% include "_issue_css.html" %}{% endblock %}
+{% block content %}<article class="is"><p style="margin-bottom:14px"><a href="/quick/{{ row.id }}">← {{ name }}</a></p>
+{{ head(i, src_link(r.meta, i.source) or '' if i.source else '') }}
+{% if i.phone or i.ask %}<p style="margin-top:10px"><b>Somebody who knows it has to look:</b> {{ "Whose number is this? A business number may stand in the code. A person's number may not." if i.phone else i.ask.text }}</p>{% endif %}
+<div class="is-g"><div class="col">{{ saw(i, row.id, r) }}</div><div class="col">{{ should(i) }}{{ why(i) }}</div></div>{% if row.db_label %}<p class="muted" style="margin-top:16px">{{ ui_copy.files.upload_again }}</p>{% endif %}</article>{% endblock %}

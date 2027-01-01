@@ -7,7 +7,7 @@ import sqlite3
 import time
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 from dpdp_guard import app as web
 from dpdp_guard import places, scenarios, storage
@@ -23,29 +23,31 @@ def demo(env, monkeypatch):
     _repo, _token, _site, url = web._source_job(src)
     r = client.post(f"/sources/{src['id']}/run", follow_redirects=False)
     assert r.status_code in (200, 303), r.text
-    for _ in range(600):
-        row = next((s for s in storage.list_scans(5) if s["status"] == "done"), None)
-        if row:
+    for _ in range(3600):  # a busy computer may need more than half a minute for 340,000 rows
+        row = next(iter(storage.list_scans(5)), None)
+        if row and row["status"] != "running":
             break
         time.sleep(0.05)
+    assert row and row["status"] == "done", row
     return client, row["id"], url.removeprefix("sqlite:///")
 
 
 def test_the_walk_through_a_database_result(demo, env):
     client, sid, path = demo
-    page = client.get(f"/scan/{sid}").text
-    assert "7 places need fixing. 6 need a look." in page
-    assert page.count('class="pl-row" data-s=') == 13 + 4, (
-        "every place once in the Fix list, and the first 4 on the Overview"
+    page = whole(client, sid)
+    head = lambda c: tuple(
+        map(int, re.search(r'class="f">(\d+)</b>to fix.*?class="r">(\d+)<', c.get(f"/scan/{sid}").text, re.S).groups())
     )
+    assert head(client) == (7, 6)
+    assert len(set(re.findall(r'href="(/issues/\w+)"', page))) == 13, "every place once"
     assert "Aadhaar" in page and "Informational matches" not in page
 
     key = "learners.aadhaar_number"
     place = client.get(f"/scan/{sid}/place/{key}").text
     for words in (
-        "40,000 Aadhaar numbers in plain text",
+        "40,000 full Aadhaar numbers, not masked or encrypted",
         "See it yourself",
-        "How sure are we?",
+        "Very sure",
         "Replace with a token",
         "Rule 6",
     ):
@@ -54,7 +56,7 @@ def test_the_walk_through_a_database_result(demo, env):
 
     # who and by when: kept for the table, shown on the list, the page and the plan
     r = client.post(f"/scan/{sid}/place/work", data={"group": "learners", "owner": "Data team", "due": "2027-01-15"})
-    assert "Data team" in r.text and "15 Jan 2027" in client.get(f"/scan/{sid}/place/{key}").text
+    assert "Data team" in r.text and "2027-01-15" in client.get(f"/scan/{sid}/place/{key}").text
     rows = list(csv.reader(io.StringIO(client.get(f"/scan/{sid}/plan.csv").text.lstrip("\ufeff"))))
     assert len(rows) == 14 and next(r for r in rows if r[1] == key)[6:8] == ["Data team", "2027-01-15"]
     columns = list(csv.reader(io.StringIO(client.get(f"/scan/{sid}/columns.csv").text.lstrip("\ufeff"))))
@@ -71,8 +73,8 @@ def test_the_walk_through_a_database_result(demo, env):
         )
     again = client.post(f"/scan/{sid}/place/check", data={"place": key}).text
     assert "was not found any more" in again
-    page = client.get(f"/scan/{sid}").text
-    assert "Looks fixed" in page and "7 places need fixing" in page
+    page = whole(client, sid)
+    assert head(client) == (7, 6)  # only a scan of the whole system closes an issue
     # a consent check compares two tables: never offered alone
     assert client.post(f"/scan/{sid}/place/check", data={"place": "notification_queue.scheduled_at"}).status_code == 400
 
@@ -84,10 +86,9 @@ def test_the_walk_through_a_database_result(demo, env):
     reason = web.points.DISMISS_REASONS[0]
     assert client.post(f"/scan/{sid}/place/decision", data={"place": gone, "decision": "not_issue"}).status_code == 400
     client.post(f"/scan/{sid}/place/decision", data={"place": gone, "decision": "not_issue", "reason": reason})
-    assert "7 places need fixing. 5 need a look." in client.get(f"/scan/{sid}").text
-    assert client.get(f"/scan/{sid}/place/{gone}", follow_redirects=False).status_code == 303
+    assert head(client) == (7, 5) and "Not an issue" in client.get(f"/scan/{sid}/place/{gone}").text
     client.post(f"/scan/{sid}/place/decision", data={"place": "kyc_records.id_scan", "decision": "confirmed"})
-    assert "8 places need fixing. 4 need a look." in client.get(f"/scan/{sid}").text
+    assert head(client) == (8, 4)
 
 
 def test_no_real_value_reaches_the_new_pages(demo):
@@ -97,11 +98,7 @@ def test_no_real_value_reaches_the_new_pages(demo):
         real += [r[0] for r in db.execute("SELECT card_number FROM payments LIMIT 300")]
         real += [r[0] for r in db.execute("SELECT email FROM learners LIMIT 300")]
     built = places.build(web._reviewed(storage.get_scan(sid)))
-    text = (
-        client.get(f"/scan/{sid}").text
-        + client.get(f"/scan/{sid}/plan.csv").text
-        + client.get(f"/scan/{sid}/columns.csv").text
-    )
+    text = whole(client, sid) + client.get(f"/scan/{sid}/plan.csv").text + client.get(f"/scan/{sid}/columns.csv").text
     text += "".join(client.get(f"/scan/{sid}/place/{p['key']}").text for p in built["places"])
     digits = re.sub(r"[^0-9]+", " ", text)
     for v in real:

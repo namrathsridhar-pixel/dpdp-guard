@@ -142,4 +142,6 @@ def test_approved_decision_is_revalidated_when_the_observation_changes(app, scan
     view = mod._reviewed(storage.get_scan("w"))
     assert rid in view["stale_resolutions"]  # observation fingerprint differs: not applied
     assert any(i["rule_id"] == "WEB-CON-003" for i in points.compute(view)["fixes"])
-    assert "need revalidation" in c.get("/scan/w").text
+    from dpdp_guard import issues
+
+    assert any("WEB-CON-003" in i["rules"] and i["open"] for i in issues.every())  # so the issue is open again

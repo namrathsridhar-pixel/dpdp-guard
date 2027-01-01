@@ -18,16 +18,16 @@ def owner(env):
 
 def test_protection_policy_can_be_tightened_but_not_loosened(owner):
     c, storage = owner
-    html = c.get("/policy?step=protection").text
-    assert "Step 8 of 13" in html and "Protection by data type" in html and "You can make a type stricter" in html
+    html = c.get("/records/policies?step=protection").text
+    assert "Step 7 of 12" in html and "Protection by data type" in html and "You can make a type stricter" in html
     assert 'name="tier_PHONE"' in html and 'name="tier_AADHAAR"' not in html  # Aadhaar is already the strictest
     assert 'data-show="stricter" data-when="Yes" hidden' in html  # the list opens only after Yes
     answers = {"stricter": "Yes", "tier_PHONE": "B", "tier_PAN": "C", "tier_EMAIL": "C", "tier_AADHAAR": "C"}
     r = c.post("/policy/protection", data={**answers, "next": "breach"}, follow_redirects=False)
-    assert r.headers["location"] == "/policy?step=breach&saved=protection"
+    assert r.headers["location"] == "/records/policies?step=breach&saved=protection"
     assert storage.policy_get("default")["protection"] == {"stricter": "Yes", "tier_PHONE": "B"}
     assert policy.database_policy({"settings": {"non_production": True}})["protection"] == {"PHONE": "B"}
-    review = c.get("/policy?step=review").text.split('id="rv-protection"')[1].split('id="rv-breach"')[0]
+    review = c.get("/records/policies?step=review").text.split('id="rv-protection"')[1].split('id="rv-breach"')[0]
     assert "Complete" in review and "<dt>Phone number</dt><dd>Protect</dd>" in review
     assert "<dt>Every other type</dt><dd>Default</dd>" in review and "<dt>Email</dt>" not in review
     c.post("/policy/protection", data={**answers, "stricter": "No"})  # back to the default for every type
@@ -108,7 +108,10 @@ def test_personal_data_tab_shows_required_observed_and_a_verdict(tmp_path):
     assert "Log table" in html and "Rule 6(1)(a)" in html
     assert "Required → Observed" in render_html(r, printable=True)
     page = render_place(r, "x", "people.pan_number", "x", user=None, can=lambda _p: True)
-    assert "Needed: encrypted, masked or tokenised. We saw: readable." in page and "30 PANs in plain text" in page
+    assert (
+        "Needed: encrypted, masked or tokenised. We saw: readable." in page
+        and "30 full PANs, not masked or encrypted" in page
+    )
     html += page
     for value in ("ABCPE1234F", "9845012345", "Learner One"):
         assert value not in html and value not in str(r)

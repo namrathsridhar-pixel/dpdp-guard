@@ -80,7 +80,7 @@
    "id": "files_read",
    "label": "Read the files",
    "heading": "Reading {db}",
-   "description": "We copy the rows of every Excel, CSV, JSON, text and log file into memory. Nothing is written to a disk."
+   "description": "We copy the rows and lines of every Excel, CSV, JSON, text, log, PDF and Word file into memory. Nothing is written to a disk."
   },
   "Checking the values": {
    "id": "files_check",
@@ -151,9 +151,9 @@
    "review_reason": "No correction or deletion route was found; it may exist in another service or as a manual process."
   },
   "CODE-DPR-003": {
-   "title": "No grievance submission route found",
-   "review_hint": "Check whether a help desk or separate service accepts grievances.",
-   "review_reason": "No grievance route was found; a help desk or separate service may accept grievances."
+   "title": "No complaint submission route found",
+   "review_hint": "Check whether a help desk or separate service accepts complaints.",
+   "review_reason": "No complaint route was found; a help desk or separate service may accept complaints."
   },
   "CODE-DPR-004": {
    "title": "No nomination route found",
@@ -281,9 +281,9 @@
    "review_reason": "No privacy contact was recognised; it may be on a page the scan did not reach or worded differently."
   },
   "WEB-GRV-001": {
-   "title": "Grievance instructions not found on visited pages",
-   "review_hint": "Check the support flow and look for alternate wording or a linked grievance form.",
-   "review_reason": "No grievance wording was recognised; it may be on a support page the scan did not reach."
+   "title": "Complaint instructions not found on visited pages",
+   "review_hint": "Check the support flow and look for alternate wording or a linked complaint form.",
+   "review_reason": "No complaint wording was recognised; it may be on a support page the scan did not reach."
   },
   "WEB-DPR-004": {
    "title": "Nomination instructions not found in the notice",
@@ -390,6 +390,11 @@
    "review_hint": "Is there a check on the owner or a permission somewhere else, such as in a gateway?",
    "review_reason": "Reading code cannot show every place where access is checked."
   },
+  "CODE-SEC-012": {
+   "title": "A page with personal data may be open without login",
+   "review_hint": "Does a gateway, a proxy or a rule for the whole app ask for the login?",
+   "review_reason": "Reading code cannot show every place where a login is checked."
+  },
   "CODE-SEC-009": {
    "title": "An export of personal data leaves no trace",
    "review_hint": "Is the export logged somewhere else, for example by a gateway?",
@@ -491,9 +496,9 @@
    "check": "Trace a sample record back to its source. Check completeness, accuracy and consistency."
   },
   "P3": {
-   "question": "How do you respond to a grievance?",
+   "question": "How do you respond to a complaint?",
    "suggested_evidence": "A dated request and the response",
-   "when": "Your organisation receives grievances.",
+   "when": "Your organisation receives complaints.",
    "check": "Compare receipt and response times with the published process. Review unresolved cases."
   },
   "N8": {
@@ -693,7 +698,7 @@
   "N1": "Notice timing",
   "N2": "Data collected and its purposes",
   "N3": "Instructions for withdrawing consent",
-  "N4": "Rights and grievance instructions",
+  "N4": "Rights and complaint instructions",
   "N5": "Complaints to the Data Protection Board",
   "N6": "Notice language options",
   "N7": "Clarity of the standalone notice",
@@ -708,7 +713,7 @@
   "R1": "Erasure by the organisation and its vendors",
   "R4": "Retention of processing records",
   "D1": "Privacy contact details",
-  "D2": "Grievance handling",
+  "D2": "Complaint handling",
   "K1": "Verification of parental consent",
   "K4": "Tracking and advertising involving children",
   "P1": "Access to a summary of personal data and its use",
@@ -785,13 +790,17 @@
    "it is protected with a password": "Save a copy without the password.",
    "the file is broken": "Open it in the program that made it and save it again.",
    "it is not a usual Excel file": "Open it in Excel and save it again as .xlsx.",
+   "it is not a usual Word file": "Open it in Word and save it again as .docx.",
    "it is too large when unpacked": "Split it into smaller files.",
    "this account may not read it, or it is gone": "Allow the account of DPDP Guard to read this file.",
    "it was changed while the folder was read": "Scan again when nobody is working on the file.",
    "it is not a text file": "Its name says that it is a text file, but it is not one. Ask who made it.",
    "it is not valid JSON": "Ask who made it for a correct copy.",
    "it holds a JSON value that is too large to read in one piece": "Split it into smaller files.",
-   "it needs too much memory": "Split it into smaller files."
+   "it needs too much memory": "Split it into smaller files.",
+   "it holds no text, so it may be a scanned picture": "We do not read pictures. Open it and look at what it holds.",
+   "it took too long to read": "Split it into smaller files, or save it again.",
+   "it is larger than 50 MB": "Split it into smaller files."
   },
   "reason_other": "Open this file yourself and look at what it holds.",
   "reader_failed": "we could not read this file",
@@ -805,7 +814,9 @@
    "Excel": "Excel sheet",
    "JSON": "JSON file",
    "log": "Log file",
-   "text": "Text file"
+   "text": "Text file",
+   "PDF": "PDF document",
+   "Word": "Word document"
   },
   "above_name": "the lines above the table",
   "whole_line": "the whole line",
@@ -817,7 +828,8 @@
    "sheet": "Go to the sheet {sheet}.",
    "hidden_sheet": "The sheet {sheet} is hidden. In Excel, click with the right mouse button on a sheet name at the bottom, choose Unhide, and open it.",
    "letter": "Look at column {letter}: {column}.",
-   "column": "Look at the column {column}."
+   "column": "Look at the column {column}.",
+   "document": "Go to {column}."
   },
   "dashed": "A dashed arrow is a guess: we found it by the column's name or by the same values.",
   "blind": [
@@ -865,7 +877,7 @@
     "fix": "Delete the file if nobody needs it, or take the column out. If the file must stay, keep it where only the right people can open it, and encrypt it.",
     "rationale": "These types need protection wherever they are stored. A readable Aadhaar or card number is critical; a readable PAN, passport or voter ID is major. Phone numbers, names and emails may be readable in an ordinary list and are checked in logs and test copies instead.",
     "review_hint": "Ask the owner of the file whether the column holds real people's data, and who can open the file.",
-    "review_reason": "Readable identifiers were found. The file alone does not show whether they belong to real people."
+    "review_reason": "Full numbers were found. The file alone does not show whether they belong to real people."
    },
    "DB-SEC-002": {
     "title": "Check a sensitive column",

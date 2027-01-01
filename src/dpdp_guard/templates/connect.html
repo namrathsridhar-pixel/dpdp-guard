@@ -1,0 +1,248 @@
+{% extends "_base.html" %}
+{% from "_accounts.html" import accounts with context %}
+{% from "_connect.html" import connect with context %}
+{% block title %}Connect a system · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/systems">Systems</a></div>{% endblock %}
+{% block head %}{% include "_system_css.html" %}<style>
+.ferr{color:var(--fail);font-size:13.5px;margin-top:4px}.ferr:empty{display:none}
+.kinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border:0;padding:0;margin:0 0 20px}.kinds label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-weight:650;cursor:pointer;margin:0;background:#fff}.kinds label:has(input:checked){border-color:var(--brand);background:var(--brand-50);color:var(--brand)}.kinds label:has(input:focus-visible){outline:3px solid #a5a0ff}.kinds input{position:absolute;opacity:0;pointer-events:none}
+#scanform .field{margin:0 0 16px}#scanform .field label{font-weight:600}.wide{max-width:640px}
+.run{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-top:18px}.run p{margin:0;color:var(--muted);font-size:13.5px}.run p b{color:var(--ink-2)}
+.more-b{padding-top:6px}.scope-h{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;align-items:flex-end;margin:22px 0 12px}
+.spin{display:inline-block;width:15px;height:15px;border:2.5px solid #c7c9ee;border-top-color:var(--brand);border-radius:50%;vertical-align:-2px;margin-right:6px;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+.mode-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:8px}.mode-opt[aria-disabled=true]{background:var(--surface-2);pointer-events:none}
+.plan{margin-top:10px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface-2)}.plan ul{margin:4px 0 0;padding-left:18px}.plan li{margin:2px 0}
+.demo-db{border:1px solid #c7c9ee;background:#eef0ff;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:14.5px}.demo-db p{margin:3px 0 0;color:var(--ink-2)}.demo-db b{font-size:15.5px}.demo-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.demo-b .btn{white-space:normal;height:auto;min-height:38px;padding-block:7px;max-width:100%;border-color:#c7c9ee;color:#3730a3;box-shadow:none}
+#dbbox .filled{background:#f3fbf6;border-color:var(--pass-line);color:var(--ink);font-weight:600}
+.demo-db.ready{background:var(--pass-bg);border-color:var(--pass-line)}.spin{display:inline-block;width:15px;height:15px;border:2.5px solid #c7c9ee;border-top-color:var(--brand);border-radius:50%;vertical-align:-2px;margin-right:6px;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.picks{display:flex;flex-wrap:wrap;gap:8px}.picks button{height:42px;padding:0 16px;border-radius:99px;border:1px solid #c7c9ee;background:#fff;color:#3730a3;font:600 14.5px var(--font);cursor:pointer}.picks button:hover{background:#eef0ff}.picks button[aria-pressed=true]{background:#3730a3;color:#fff;border-color:#3730a3}
+.also{grid-column:1/-1;margin:2px 2px 0;color:var(--muted);font-size:14.5px;line-height:1.6}.also b{color:var(--ink-2)}
+.look{border:1px solid var(--line);border-radius:16px;background:#fff;padding:16px 20px;margin-bottom:12px}.look h3,.look summary{font-size:16.5px;font-weight:650;line-height:1.4}.look summary{cursor:pointer;color:var(--ink)!important}.look .on{display:inline-block;font-size:12.5px;font-weight:650;background:var(--pass-bg);color:var(--pass);border-radius:6px;padding:2px 8px;margin-left:6px;vertical-align:1px}
+.look dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 26px;margin:14px 0 10px}.look dt{font-weight:650;font-size:14px;color:#3730a3}.look dd{margin:3px 0 0;line-height:1.6}.look p{margin:8px 0 0;color:var(--muted);line-height:1.6}
+.asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
+.ask{border:1px solid #c7c9ee;border-radius:16px;background:#fff;padding:16px 18px}.ask.off{background:var(--surface-2);border-color:var(--line)}.ask.off h3{color:var(--muted)}
+.ask-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}.ask-h h3{font-size:16.5px;line-height:1.35}
+.sw{appearance:none;width:46px;height:27px;border-radius:99px;background:#8d97aa;position:relative;cursor:pointer;margin:0;flex:none}.sw::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw:checked{background:var(--brand)}.sw:checked::after{transform:translateX(19px)}.sw:indeterminate{background:#8f8ae6}.sw:indeterminate::after{transform:translateX(10px)}
+.ask summary{cursor:pointer;font-weight:600;font-size:14.5px;padding-top:8px}.ask ul{list-style:none;margin:6px 0 0;padding:0}.ask li label{display:flex;gap:10px;padding:7px 0;cursor:pointer;line-height:1.4}.ask li input{width:17px;height:17px;margin:2px 0 0;accent-color:var(--brand);flex:none}
+.plan{border:0;background:none;padding:0;margin:18px 0 0}.plan>summary{cursor:pointer;font-weight:600}
+@media(prefers-reduced-motion:reduce){.sw::after{transition:none}.spin{animation-duration:3s}}
+@media(max-width:640px){.mode-opts,.kinds{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mode-opts{grid-template-columns:minmax(0,1fr)}.kinds label{padding:12px 10px;gap:8px}.run .btn{width:100%}}
+</style>{% endblock %}
+{% block content %}{% from "_ico.html" import ico %}
+{% with show = 'message' %}{% include "_demo_remove.html" %}{% endwith %}{% with show = 'dialog' %}{% include "_demo_remove.html" %}{% endwith %}
+{% set KINDS = [
+('website', 'Website', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+('repo', 'Code', '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>'),
+('database', 'Database', '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
+('files', 'Files', '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>')] %}
+{% set QUICK = {'website':[('Cookies only',['consent']),('Privacy notice only',['notice','rights'])],'repo':[('Security only',['security'])],'database':[('Protection only',['security'])],'files':[('Protection only',['security'])]} %}
+<h1>Connect a system</h1><p class="muted">It is saved in your list and scanned now. A scan changes nothing in it.</p>
+{% for k, x in errors.items() if x and k not in ('site_url', 'repo_url', 'folder', 'files', 'source_name', 'notice_url', 'exclude_paths', 'page_limit', 'db_host', 'db_password', 'db_ca') %}{% if loop.first %}<div class="callout bad section" role="alert" id="wrong"><div>{% endif %}{{ x }}{{ ' ' if not loop.last }}{% if loop.last %}</div></div>{% endif %}{% endfor %}
+<form method="post" action="/scan" id="scanform" class="section" novalidate>
+<input type="hidden" name="idem" value="{{ idem }}"><input type="hidden" name="scoped" value="1"><input type="hidden" name="scan_type" value="org">
+<div class="card">
+<fieldset class="kinds"><legend class="sr">What do you want to connect?</legend>{% for k, name, icon in KINDS if k in ('website', 'repo') or can('scan.database') %}<label><input type="radio" name="mode" value="{{ k }}"{% if (form.mode or 'website') == k %} checked{% endif %}>{{ ico(icon, 18) }}{{ name }}</label>{% endfor %}</fieldset>
+<div data-for="website" class="field wide"><label for="site_url">Website address</label>
+<input class="input" type="text" id="site_url" name="site_url" value="{{ form.site_url or '' }}" autocomplete="url" inputmode="url" aria-describedby="site_err site_h">
+<div class="ferr" id="site_err" role="alert">{{ errors.get('site_url', '') }}</div><p class="hint" id="site_h">For example www.example.in. Only public pages are read, and no form is sent.</p></div>
+<div data-for="repo" class="field wide"><label for="repo_url">Link to the repository</label>
+<input class="input" type="text" id="repo_url" name="repo_url" value="{{ form.repo_url or '' }}" inputmode="url" aria-describedby="repo_err repo_h">
+<div class="ferr" id="repo_err" role="alert">{{ errors.get('repo_url', '') }}</div><p class="hint" id="repo_h">For example https://github.com/owner/repository. The code is read and never run.</p>
+{% if can('source.credentials') %}<details id="priv" style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:600">It is private: add an access token</summary><label for="token" style="margin-top:8px">Token that may only read</label>
+<input class="input" type="password" id="token" name="token" autocomplete="off"><p class="hint">It is kept encrypted for the next scans and never shown again.</p></details>{% endif %}</div>
+<div data-for="repo" class="field" id="accbox">{{ accounts(code_services(), connected, can('source.credentials')) }}</div>
+{% if can('scan.database') %}<div data-for="database" class="field" id="dbbox">
+{% if demo_databases is defined and demo_databases() %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Connect and scan. It also fills your data register and DPDP questionnaire, but only while they are empty.</p>
+<div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo database: with problems</button><button type="button" class="btn" data-demo="positive">Load demo database: without problems</button></div></div>
+<div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
+<div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div>
+{% if can('register.edit') and can('source.manage') %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/systems/new?remove=1" aria-haspopup="dialog">{% if DR %}Remove demo data{% endif %}</a></p>{% endif %}</div>{% endif %}
+<div id="db-own">
+{% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
+{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
+{% else %}<div class="hint" style="margin-bottom:8px">Allowed servers: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/systems/servers">Manage</a>{% endif %}</div>{% endif %}
+{{ connect({'input': 'db_input', 'box': 'db_fields', 'kind': 'db_kind', 'host': 'db_host', 'port': 'db_port', 'db': 'db_name', 'user': 'db_user', 'pw': 'db_password'}, form, errors, db_hosts) }}
+<p class="hint">Use a read-only account. Samples can miss personal data.</p>
+</div>
+</div>
+<div data-for="files" class="field wide" id="filebox"><label for="folder">Folder on this server</label>
+{% if folders %}<select class="input" id="folder" name="folder" aria-describedby="folder_err"><option value="">Choose a folder</option>{% for x in folders %}<option value="{{ x.id }}"{% if form.folder == x.id %} selected{% endif %}>{{ x.name }}</option>{% endfor %}</select><input type="hidden" name="files_from" value="folder">
+{% else %}<div class="callout warn small" style="display:block">No folder is on the list yet. For safety, only the owner of this installation can add one, on the server: set <code>DPDP_FILE_FOLDERS</code> to the full path of the folder and start DPDP Guard again.</div>{% endif %}
+<div class="ferr" id="folder_err" role="alert">{{ errors.get('folder', '') }}{{ errors.get('files', '') }}</div><p class="hint">For files on your own computer, use the <a href="/quick">quick check</a>. It keeps nothing.</p></div>{% endif %}
+<div class="field wide" style="margin-bottom:0"><label for="source_name">Name in your list <span class="faint">(optional)</span></label><input class="input" id="source_name" name="source_name" maxlength="120" value="{{ form.source_name or '' }}"><div class="ferr" role="alert">{{ errors.get('name', '') }}{{ errors.get('source_name', '') }}</div></div>
+<div class="run"><button class="btn btn-primary btn-lg" type="submit" id="go">Connect and scan</button><p><b id="sum-n">Everything</b> <span id="sum-t"></span></p></div></div>
+<div class="card section" id="compared"><h2>The scan is compared with</h2>{% include "_compared.html" %}</div>
+{% set opened = errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') or form.left_out %}
+<details class="card section" id="more"{% if opened %} open{% endif %}><summary>More options</summary><div class="more-b">
+<fieldset class="field modes" style="border:0;padding:0;margin:16px 0"><legend style="font-weight:650;margin-bottom:6px">Depth</legend>
+{# Website and code: Quick and In-depth (In-depth runs the engine's standard mode). Database keeps its own three. #}
+<div class="mode-opts">{% for key, label, hint in [('quick','Quick','About 30 seconds'),('standard','In-depth','Usually 1 to 2 minutes, up to 5'),('deep','In-depth','')] %}
+<label class="owner-opt mode-opt" data-mode="{{ key }}" {% if key == 'deep' %}hidden{% endif %}>
+<input type="radio" name="scan_mode" value="{{ key }}" {% if (form.scan_mode or 'standard') == key %}checked{% endif %}>
+<span><b data-label>{{ label }}</b><span class="xs muted" data-budget>{{ hint }}</span></span></label>{% endfor %}</div>
+<label class="small" id="deepconfirm" hidden><input type="checkbox" name="confirm_deep"> I allow this longer scan of our own system.</label>
+</fieldset>
+<div data-for="website">
+
+<details id="webopts" style="margin-top:14px"{% if errors.get('notice_url') or errors.get('exclude_paths') or errors.get('page_limit') %} open{% endif %}><summary class="small" style="cursor:pointer;font-weight:600">More about the website</summary>
+{% if errors.get('page_limit') %}<div class="ferr" id="page_limit_err" role="alert">{{ errors.page_limit }}</div>{% endif %}
+<p class="xs muted" style="margin:8px 0 0">We open public pages over HTTPS like a first-time visitor and test the cookie banner in separate, clean browser sessions. Private and internal addresses are refused.</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:4px">
+<div class="field"><label for="notice_url">Privacy notice address (optional)</label>
+<input class="input" type="text" id="notice_url" name="notice_url" value="{{ form.notice_url or '' }}" aria-describedby="notice_url_err">
+<div class="ferr" id="notice_url_err" role="alert">{{ errors.get('notice_url', '') }}</div><div class="hint">Use when the site does not link its notice clearly.</div></div>
+<div class="field"><label for="exclude_paths">Paths to skip (optional)</label>
+<input class="input" type="text" id="exclude_paths" name="exclude_paths" value="{{ form.exclude_paths or '' }}" aria-describedby="exclude_paths_err">
+<div class="ferr" id="exclude_paths_err" role="alert">{{ errors.get('exclude_paths', '') }}</div><div class="hint">For example /checkout, /account. The result lists them.</div></div>
+</div>
+<label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="accept_journey"{% if form.accept_journey %} checked{% endif %}> Also click Accept, in a separate session. The site may count it as a consent</label>
+<label class="small" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" name="skip_preferences"{% if form.skip_preferences %} checked{% endif %}> Skip the preferences panel test</label>
+</details></div>
+<div class="scope-h"><h2>What is checked</h2>
+{% for k, picks in QUICK.items() %}<div class="picks" role="group" aria-label="Quick choices" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}><button type="button" data-pick="*">Everything</button>{% for name, keys in picks %}<button type="button" data-pick="{{ keys|join(' ') }}">{{ name }}</button>{% endfor %}</div>{% endfor %}</div>
+{% set N = looked_for|map(attribute='types')|map('length')|sum %}{% set own_types %}{% if can and can('register.edit') %} <a href="/records/register#new-type">Not in the list? Add a data type</a>.{% elif can and can('register.view') %} The data types you added are in the <a href="/records/register#own-types">Data register</a>.{% endif %}{% endset %}{% for k, place in {'website':'every form','repo':'your code and logs','database':'every table and column','files':'every file we can read'}.items() %}<div class="look" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% if k in ('database', 'files') %}<h3>We look for {{ N }} built-in data types, plus the ones you added, in {{ place }} <span class="on">Always on</span></h3>
+<dl>{% for g in looked_for %}<div><dt>{{ g.rule }}</dt><dd>{{ g.types|join(' · ') }}</dd></div>{% endfor %}</dl><p>The report lists every column where one was found.{{ own_types }}</p>
+{% else %}<details><summary>We look for {{ N }} built-in data types, plus the ones you added, in {{ place }} <span class="on">Always on</span></summary><p>{% for g in looked_for %}{{ g.types|join(' · ') }}{{ ' · ' if not loop.last }}{% endfor %}.{{ own_types }}</p></details>{% endif %}</div>{% endfor %}
+{% for k, groups in scopes.items() %}<div class="asks" data-scope="{{ k }}"{% if k != 'website' %} hidden{% endif %}>
+{% for g in groups %}<div class="ask" data-key="{{ g.key }}"><div class="ask-h"><h3 id="ask-{{ k }}-{{ g.key }}">{{ g.ask }}</h3><input type="checkbox" role="switch" class="sw" checked aria-labelledby="ask-{{ k }}-{{ g.key }}"></div>
+<details><summary><span data-count>{{ g.checks|length }} check{{ 's' if g.checks|length != 1 }}</span></summary><ul>{% for c in g.checks %}<li><label><input type="checkbox" name="check" value="{{ c.id }}"{% if c.id not in (form.left_out or []) %} checked{% endif %}><span>{{ c.label }}</span></label></li>{% endfor %}</ul></details></div>{% endfor %}
+<p class="also"><b>Also listed, for information only:</b> {{ also[k]|join('; ') }}.</p></div>{% endfor %}
+<details class="plan" id="plan"><summary >What this scan can and cannot see</summary>
+{% for mkey, byk in plans.items() %}{% for kkey, P in byk.items() %}<div class="plan-b" data-plan="{{ mkey }}:{{ kkey }}" hidden>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">
+<div><b class="xs lbl">Reads</b><ul class="small">{% for x in P.read %}<li>{{ x }}</li>{% endfor %}</ul></div>
+<div><b class="xs lbl">Never does</b><ul class="small">{% for x in P.skip %}<li>{{ x }}</li>{% endfor %}</ul></div>
+<div><b class="xs lbl">Keeps and shows</b><ul class="small"><li>{{ P.compared }}</li><li>{{ P.kept }}</li><li>Visible to: {{ P.who }}</li><li>{{ P.credentials }}</li>{% if not P.gate %}<li>Quick reads less, so more is “Not checked”</li>{% endif %}</ul></div>
+</div></div>{% endfor %}{% endfor %}</details></div></details>
+</form>
+{% endblock %}
+{% block scripts %}{% if can('scan.database') %}{% include "_connect_js.html" %}{% endif %}<script>
+(() => {
+  const f = document.getElementById('scanform');
+  if (!f) return;
+  const codeHost = /^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|gist\.github\.com|raw\.githubusercontent\.com)(\/|$)/i;
+  const repoOk = /^https:\/\/(github\.com\/[\w.-]+\/[\w.-]+|gitlab\.com\/[\w.-]+(\/[\w.-]+)+?)(\.git)?\/?$/;
+  const sync = () => {
+    const m = f.mode.value, now = [m];
+    f.querySelectorAll('[data-for]').forEach(d => {
+      const on = d.dataset.for.split(' ').some(x => now.includes(x));
+      d.hidden = !on;
+      d.querySelectorAll('input[name=site_url],input[name=repo_url]').forEach(i => { i.required = on; });
+      if (d.id === 'dbbox' && !on) d.querySelectorAll('input[type=password]').forEach(i => i.value = '');
+    });
+    const priv = document.getElementById('priv'); if (m !== 'repo' && priv) { f.token.value = ''; priv.open = false; }
+    f.action = m === 'files' ? '/scan/files' : '/scan'; f.enctype = m === 'files' ? 'multipart/form-data' : 'application/x-www-form-urlencoded';
+    if (f.elements.folder) f.elements.folder.disabled = m !== 'files';
+  };
+  const check = () => {
+    const s = f.site_url, r = f.repo_url, sv = s.value.trim(), rv = r.value.trim();
+    s.setCustomValidity(s.required && !sv ? 'Enter the website address.' : (s.required && codeHost.test(sv) ? "This is a code repository link. Choose 'Code repository' and paste it there, or enter a website address." : ''));
+    const dir = f.elements.folder; dir?.setCustomValidity(dir.disabled || dir.value ? '' : 'Choose a folder from the list.');
+    r.setCustomValidity(r.required && !rv ? 'Enter the link of the repository.' : (r.required && !repoOk.test(rv) ? "Not a link to a GitHub repository or a GitLab project. Use https://github.com/owner/repo, or choose 'Website'." : ''));
+  };
+  const show = () => [[f.site_url, 'site_err'], [f.repo_url, 'repo_err'], [f.elements.folder, 'folder_err']].filter(([i]) => i).forEach(([i, id]) => {
+    const msg = i.required || i.name === 'folder' && !i.disabled ? i.validationMessage : ''; document.getElementById(id).textContent = msg; i.setAttribute('aria-invalid', !!msg); });
+  let tried = false;
+  [f.site_url, f.repo_url].forEach(i => i.addEventListener('input', () => { check(); if (tried) show(); }));
+  [f.elements.folder].forEach(i => i?.addEventListener('change', () => { check(); show(); }));
+  document.getElementById('priv')?.addEventListener('toggle', e => { if (!e.target.open) f.token.value = ''; });
+  f.addEventListener('submit', e => { sync(); check(); tried = true; show(); if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
+    else { scopeOff(); f.querySelectorAll('button[type=submit]').forEach(b => { b.disabled = true; b.textContent = 'Starting…'; }); } });
+  f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { sync(); check(); }));
+  // "Connect and scan 13 tables": what was ticked in step 4
+  let picked = null;
+  const goText = () => { const n = f.mode.value === 'database' && !f.demo_source?.value ? picked : null, go = document.getElementById('go');
+    go.textContent = n === null || n === undefined ? 'Connect and scan' : 'Connect and scan ' + n.toLocaleString('en-IN') + (n === 1 ? ' table' : ' tables');
+    f.db_kind?.setCustomValidity(n === 0 ? 'Tick at least one table.' : ''); };
+  f.addEventListener('tables', e => { picked = e.detail.count; goText(); });
+  f.addEventListener('change', () => setTimeout(goText, 0));
+  const cx = f.querySelector('[data-connect]');
+  const resetTest = () => cx?.fresh?.();
+  // v3: website and code offer Quick and In-depth only, with no page or file counts; a database keeps its own options.
+  const LABELS = {
+    website: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Usually 1 to 2 minutes, up to 5']},
+    repo: {quick: ['Quick', 'About 30 seconds'], standard: ['In-depth', 'Up to 2 minutes']},
+    database: {standard: ['Standard', 'Samples values, the most personal tables first · stops at 5 minutes'],
+               deep: ['In-depth', 'Samples more of each column · stops at 30 minutes · asks you to confirm'],
+               quick: ['Schema only', 'Names and types only · under 1 minute']},
+    files: {standard: ['Standard', 'Reads every row and looks closely at a sample · stops at 5 minutes'],
+            deep: ['In-depth', 'Looks closely at more values · stops at 30 minutes · asks you to confirm'],
+            quick: ['Schema only', 'Names of columns only, no value · under 1 minute']},
+  };
+  const kindNow = () => f.mode.value;
+  const plan = () => { const kind = kindNow(), set = LABELS[kind] || LABELS.website;
+    f.querySelectorAll('.mode-opt').forEach(o => { const key = o.dataset.mode, on = key in set; o.hidden = !on;
+      o.querySelector('input').disabled = !on;
+      if (on) { o.querySelector('[data-label]').textContent = set[key][0]; o.querySelector('[data-budget]').textContent = set[key][1]; } });
+    let m = f.querySelector('input[name=scan_mode]:checked:not(:disabled)')?.value;
+    if (!m) { f.querySelector('input[name=scan_mode][value=standard]').checked = true; m = 'standard'; }
+    document.getElementById('deepconfirm').hidden = m !== 'deep';
+    f.confirm_deep.required = m === 'deep';
+    if (m !== 'deep') f.confirm_deep.checked = false;
+    document.querySelectorAll('[data-plan]').forEach(p => p.hidden = p.dataset.plan !== m + ':' + kind); };
+  f.querySelectorAll('input[name=scan_mode],input[name=mode]').forEach(r => r.addEventListener('change', plan));
+  f.querySelectorAll('input[name=mode]').forEach(el => el.addEventListener('change', () => {
+    f.confirm_deep.checked = false;
+    f.querySelector('[name=scan_mode][value=standard]').checked = true;
+    plan();
+  }));
+  // What to check: one switch per group, single checks inside, quick choices and a line that always says what is on.
+  const boxes = d => [...d.querySelectorAll('input[name=check]')];
+  const block = () => f.querySelector('.asks[data-scope="' + kindNow() + '"]');
+  const scopeOff = () => f.querySelectorAll('.asks').forEach(d => { if (d !== block()) boxes(d).forEach(b => b.disabled = true); });
+  const count = () => { const kind = kindNow(), now = block(); if (!now) return;
+    f.querySelectorAll('[data-scope]').forEach(d => d.hidden = d.dataset.scope !== kind);
+    now.querySelectorAll('.ask').forEach(g => { const all = boxes(g), n = all.filter(b => b.checked).length, sw = g.querySelector('.sw');
+      sw.checked = n === all.length; sw.indeterminate = n > 0 && n < all.length; g.classList.toggle('off', !n);
+      g.querySelector('[data-count]').textContent = n === all.length ? n + (n === 1 ? ' check' : ' checks') : n ? n + ' of ' + all.length + ' checks' : 'Left out'; });
+    const all = boxes(now), n = all.filter(b => b.checked).length, off = all.length - n;
+    const picked = [...now.querySelectorAll('.ask')].filter(g => boxes(g).every(b => b.checked)).map(g => g.dataset.key).join(' ');
+    f.querySelectorAll('.picks[data-scope="' + kind + '"] button').forEach(b => b.setAttribute('aria-pressed',
+      b.dataset.pick === '*' ? !off : !!off && picked === b.dataset.pick && n === [...now.querySelectorAll('.ask')].filter(g => b.dataset.pick.split(' ').includes(g.dataset.key)).reduce((t, g) => t + boxes(g).length, 0)));
+    document.getElementById('sum-n').textContent = !n ? 'Nothing selected' : off ? n + ' of ' + all.length + ' checks' : 'Everything: ' + n + ' checks';
+    const time = f.querySelector('.mode-opt:not([hidden]) input[name=scan_mode]:checked')?.closest('.mode-opt').querySelector('[data-budget]').textContent || '';
+    document.getElementById('sum-t').textContent = !n ? 'Switch on at least one question' : off ? off + ' will show as “Left out by you”, never as passed' : 'DPDP Act and Rules' + (time ? ' · ' + time.split(' · ').pop().replace('stops at', 'up to').replace('asks you to confirm', 'up to 30 minutes') : '');
+    f.querySelectorAll('button[type=submit]').forEach(b => b.disabled = !n); };
+  f.addEventListener('change', e => { if (e.target.classList.contains('sw')) boxes(e.target.closest('.ask')).forEach(b => b.checked = e.target.checked); setTimeout(count, 0); });
+  f.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (!b) return; const want = b.dataset.pick;
+    block().querySelectorAll('.ask').forEach(g => boxes(g).forEach(x => x.checked = want === '*' || want.split(' ').includes(g.dataset.key))); count(); });
+  // The demo database: prepared on the server, then scanned like any saved source. The password never reaches this page.
+  const demo = document.getElementById('demo-db');
+  if (demo) {
+    const el = id => document.getElementById(id), field = el('demo_source'), DOTS = '•'.repeat(14);
+    const inputs = {db_kind: 'db_kind', host: 'db_host', port: 'db_port', database: 'db_name', user: 'db_user'};
+    let ready = null;
+    // The connection is shown in the form so people can see what is scanned. The dots stand for the saved password.
+    const fill = s => { ready = s;
+      if (s && f.db_input.value === 'url') el('db_toggle').click();
+      if (s && s.fields.db_kind === 'sqlite' && !f.db_kind.querySelector('[value=sqlite]')) f.db_kind.add(new Option('Built-in database file', 'sqlite'));
+      for (const [k, n] of [...Object.entries(inputs), ['', 'db_password']]) { const i = f.elements[n];
+        i.value = s ? (k ? s.fields[k] : DOTS) : (n === 'db_kind' ? 'postgresql' : '');
+        if (n === 'db_kind') i.style.pointerEvents = s ? 'none' : ''; else i.readOnly = !!s;
+        i.classList.toggle('filled', !!s); }
+      el('db_toggle').hidden = !!s; field.value = s ? s.source_id : ''; demo.classList.toggle('ready', !!s); plan(); count(); };
+    const part = p => ['demo-ask', 'demo-run', 'demo-ok'].forEach(x => el(x).hidden = x !== p);
+    const show = s => {
+      if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }
+      if (s.state === 'ready') { part('demo-ok'); fill(s);
+        el('demo-name').textContent = '✓ ' + s.name + ' is ready and filled in below. Press Connect and scan.';
+        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and DPDP questionnaire filled to match' : '');
+        el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note;
+        // the dialog of this page was written before this load, so the button now asks the server for a new one
+        const rm = el('demo-rm-open'); if (rm) { rm.textContent = s.remove; rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }
+      part('demo-ask'); if (s.state === 'failed') alert(s.step); };
+    const poll = () => fetch('/demo/database').then(r => r.json()).then(show).catch(() => setTimeout(poll, 1500));
+    demo.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => { part('demo-run'); el('demo-step').textContent = 'Preparing…';
+      const d = new FormData(); d.append('scenario', b.dataset.demo);
+      fetch('/demo/database', {method: 'POST', body: d}).then(r => r.ok ? r.json() : Promise.reject()).then(show).catch(() => part('demo-ask')); }));
+    el('demo-own').addEventListener('click', () => { fill(null); resetTest(); part('demo-ask'); });
+    f.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { if (ready && f.mode.value === 'database') fill(ready); }));
+    addEventListener('pageshow', () => { if (!ready && f.db_password.value === DOTS) fill(null); });  // the browser kept the dots, not the demo
+  }
+  addEventListener('pageshow', count);  // coming back with the browser's Back button
+  sync(); plan(); count();
+})();
+</script>
+{% include "_accounts_js.html" %}{% endblock %}

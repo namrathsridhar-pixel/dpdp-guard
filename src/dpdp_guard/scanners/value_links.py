@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+from functools import lru_cache
 
 from . import dialects, linkage
 from .db_secrets import is_secret
@@ -33,6 +34,7 @@ def kind_of(coltype: str) -> str:
     return "text" if re.match(r"(N?VAR)?CHAR|N?CHAR|TEXT|STRING|CITEXT", ty) else ""
 
 
+@lru_cache(maxsize=200_000)
 def names_agree(column: str, table: str, key: str) -> bool:
     """cust_ref and customers: a word of the column is the start of a word of the table or of its key."""
     noise = linkage._KEY_WORDS | linkage._TABLE_NOISE | {"id", "uuid", "fk", "pk"}
@@ -111,6 +113,7 @@ def find(
     steps = {k: t["about"] for k, t in tables.items() if t["about"] is not None}
     open_ = {k for k, t in tables.items() if t["about"] is None and not t["settled"]}
     fresh = [k for k in steps if steps[k] < linkage.MAX_HOPS]
+    may_point: dict = {}  # {(table, kind): its columns that can hold somebody else's key}, the same for every parent
     while fresh:
         todo = []
         for parent in fresh:
@@ -120,10 +123,14 @@ def find(
                 kind = kind_of(dict(cols[parent]).get(key, ""))
                 theirs = (found.get(parent) or {}).get(key) or {}
                 for child in open_ if kind else ():
-                    for column, ty in cols[child]:
-                        f = (found.get(child) or {}).get(column) or {}
-                        if kind_of(ty) != kind or not _is_key_like(column, f, kind):
-                            continue
+                    if (child, kind) not in may_point:
+                        read = found.get(child) or {}
+                        may_point[child, kind] = [
+                            (c, read.get(c) or {})
+                            for c, ty in cols[child]
+                            if kind_of(ty) == kind and _is_key_like(c, read.get(c) or {}, kind)
+                        ]
+                    for column, f in may_point[child, kind]:
                         agree = names_agree(column, parent[1], key)
                         longest = ((f.get("profile") or {}).get("length") or [0, 0])[1]
                         if kind == "number" and longest <= 5 and not agree:

@@ -85,11 +85,11 @@ fixes:
   DB-INV-003:
     - name: Look once and tell us
       best: ""
-      steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+      steps: [Open a few rows with someone who knows this table., "If it holds personal data, declare it in your data register.", "If it does not, say so on the page of this issue."]
   CODE-SEC-001:
     - name: Take the number out
       best: ""
-      steps: ["Delete it from the file. In a test, use a made-up number that fails the check digit.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
+      steps: ["Delete it from the file. In a test, use a made-up number that cannot belong to anybody.", "It stays in the history of the repository: treat it as known, and clean the history if the repository is shared."]
   CODE-SEC-003:
     - name: Replace it and move it out
       best: ""
@@ -140,14 +140,24 @@ files:
       steps: ["Write down until when you need this file, and who deletes it then.", "If it is an export, delete it as soon as the work is done.", "If the list stays in use, add a date to each row."]
   DB-INV-003:
     - name: Look once and tell us
-      steps: [Open the file and look at a few rows with someone who knows it., "If it holds personal data, declare it in your data register.", "If it does not, choose Not right? on this page. We remember it for this report."]
+      steps: [Open the file and look at a few rows with someone who knows it., "If it holds personal data, declare it in your data register.", "If it does not, say so on the page of this issue."]
+# For a PDF or Word file: it has no columns.
+documents:
+  protect:
+    - name: Delete the file
+      best: best when the work is done
+      steps: ["Ask who still needs this file.", "Delete it here, and also the copies in mails, downloads and shared folders."]
+    - name: Take the numbers out
+      steps: ["Save a copy that shows only the last 4 digits of each number. In a PDF, a black bar on top is not enough: the text stays below it.", "Work with the copy, and delete the file that holds the full values."]
+    - name: Lock it
+      steps: ["Keep the file in a folder that only the people who need it can open.", "Encrypt it with a strong password, and never send the password together with the file."]
 # What the law expects to find in the code of an app that holds personal data: one checklist, not one gap for each.
 expected:
   - [CODE-CON-001, Consent is recorded]
   - [CODE-CON-002, Consent can be taken back]
   - [CODE-DPR-001, People can get a summary of their data]
   - [CODE-DPR-002, People can correct or delete their data]
-  - [CODE-DPR-003, People can raise a grievance]
+  - [CODE-DPR-003, People can make a complaint]
   - [CODE-DPR-004, People can nominate someone]
   - [CODE-RET-001, Old data is deleted]
   - [CODE-SEC-005, Sensitive data is masked or encrypted]

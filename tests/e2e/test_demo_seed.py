@@ -4,6 +4,7 @@ import importlib
 import socket
 
 import pytest
+from helpers import whole
 
 pytestmark = pytest.mark.slow  # browser, benchmark or large-report test
 
@@ -99,16 +100,16 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     for p in pages:
         r = c.get(p)
         assert r.status_code == 200, p
-        for word in ("Traceback", "TODO", "lorem", "coming soon", "To fix", " pts"):
+        for word in ("Traceback", "TODO", "lorem", "coming soon", " pts"):
             assert word not in r.text, (p, word)
-    home = c.get("/").text
+    home = c.get("/systems").text
     assert "Academy" in home
     prods = c.get("/products").text
     assert "Learner portal" in prods and "Training records" in prods and " ready · " in prods
-    reg = c.get("/register").text
+    reg = c.get("/records/register").text
     assert "Identifier you issue" in reg or "Device / online identifier" in reg  # left undeclared on purpose
     assert "Website history" not in " ".join(lines)  # skipped here; covered by test_demo_website_scan
-    pol = c.get("/policy").text
+    pol = c.get("/records/policies").text
     assert "HelpDesk Cloud: No contract" in pol and "Diversity reporting survey: no notice version" in pol
 
 
@@ -126,17 +127,15 @@ def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):
     monkeypatch.setattr(app_mod, "LOCAL_ROLES", {"viewer": "Viewer"})
     c.get("/logout")
     assert c.post("/login/local", data={"role": "viewer"}, follow_redirects=False).status_code == 303
-    home = c.get("/").text
+    home = c.get("/systems").text
     for s in storage.list_scans(100):
         if s["id"] not in shared:
             assert f"/scan/{s['id']}" not in home
         assert c.get(f"/scan/{s['id']}").status_code == (200 if s["id"] in shared else 404)
     assert any(f"/scan/{sid}" in home for sid in shared)
     for sid in shared:
-        page = c.get(f"/scan/{sid}").text
-        assert "Shared with viewers (read-only)" in page and "Share with viewers" not in page.replace(
-            "Shared with viewers", ""
-        )
+        page = whole(c, sid)
+        assert "Shared with viewers. They can read it and change nothing." in page and "Share with viewers" not in page
         assert c.post(f"/scan/{sid}/rescan").status_code == 403
 
 

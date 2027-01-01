@@ -1,0 +1,4 @@
+{# A target that could not be opened: nothing was checked, so there are no numbers. #}
+{% set WF = (((r.website or {}).get('observations') or {}).get('start') or {})|whyfailed %}
+<div class="callout bad" role="alert" id="why-failed"><div>{% if WF %}<b>It could not be opened, so nothing was checked.</b><p style="margin:8px 0 0">What happened: {{ WF.what }}.{% if WF.tries > 1 %} We tried twice.{% endif %}</p><p style="margin:6px 0 0">Most likely why: {{ WF.why }}</p><ul style="margin:6px 0 0;padding-left:18px">{% for x in WF.do %}<li>{{ x }}</li>{% endfor %}</ul>
+{% else %}<b>Nothing was checked.</b>{% for k, s in (r.meta.target_status or {}).items() if s.reason %}<p style="margin:8px 0 0">{{ s.reason }}</p>{% endfor %}{% endif %}</div></div>

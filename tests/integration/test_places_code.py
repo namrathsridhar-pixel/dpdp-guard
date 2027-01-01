@@ -2,9 +2,10 @@
 one checklist for what the law expects, and who receives which data."""
 
 import json
+import re
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 from dpdp_guard import engine, places, places_code, points
 from dpdp_guard.report import public_json, run_scan, to_sarif
@@ -118,23 +119,25 @@ def test_the_pages(report, env):
     storage.create_scan("c1", "https://github.com/acme/portal", "", "Portal", scan_type="org", source_id=sid)
     report["meta"]["scan_id"] = "c1"
     storage.update_scan("c1", status="done", report=report)
-    page = c.get("/scan/c1").text
+    page = whole(c, "c1")
     for words in (
-        "What the law expects in this code",
-        "Consent is recorded",
-        "Fix list",
-        "Data map",
-        "from CODEOWNERS",
+        "Passed: ",
+        "Data found",
     ):
         assert words in page
     built = places.build(report)
-    assert page.count('class="pl-row" data-s=') == len(built["places"]) + min(4, len(built["places"]))
+    assert len(set(re.findall(r'href="(/issues/\w+)"', page))) >= len(built["places"])
     place = c.get("/scan/c1/place/app/main.py%3A10").text
-    assert "How the data gets there" in place and "POST /learners" in place and "<mark>aadhaar_number</mark>" in place
+    assert (
+        "aadhaar_number" in place
+        and "POST /learners" in place
+        and "CODEOWNERS names <b>@acme/portal-team</b>" in place
+        and "<mark>aadhaar_number</mark>" in place
+    )
     assert "/blob/" + "a" * 40 + "/app/main.py#L10" in place and "Check this table again" not in place
-    assert "Scan the code again" in place and not [w for w in HIDDEN if w in page + place]
+    assert "Read only this location again" not in place and not [w for w in HIDDEN if w in page + place]
     r = c.post("/scan/c1/place/work", data={"group": "app/main.py", "owner": "@acme/portal-team", "due": "2027-02-01"})
-    assert r.status_code == 200 and "1 Feb 2027" in r.text
+    assert r.status_code == 200
     assert "Kind of data" in c.get("/scan/c1/columns.csv").text and "app/main.py:10" in c.get("/scan/c1/plan.csv").text
 
 

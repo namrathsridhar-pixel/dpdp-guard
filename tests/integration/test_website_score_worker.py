@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from helpers import whole
+
 from dpdp_guard import report
 from dpdp_guard.scanners.website import build_result
 
@@ -35,13 +37,7 @@ def test_worker_combines_v1_evidence_score_and_activity(env, monkeypatch):
     assert events[0]["detail"] == "Testing cookie consent: Reject"  # standard wording (friendly())
     assert row["status"] == "done" and row["score"] == 100
     assert "website_readiness" not in row["report"] and len(row["report"]["website"]["rules"]) == 35
-    html = client.get("/scan/joined").text
+    html = whole(client, "joined")
     assert (
-        ">Overview</button>" in html
-        and ">Fix list" in html
-        and ">Data map</button>" in html
-        and ">All checks</button>" in html
-        and "areas met" in html
-        and "checks gave a clear result" in html
+        ">Issues<" in html and ">Data found</a>" in html and ">Checks</a>" in html and "checks passed" in html
     )  # v3: no score
-    assert ">Scans</a>" in client.get("/").text  # v3: the home page is Scans

@@ -70,6 +70,5 @@ def test_controls_page_lists_every_requirement_with_its_section(env):
     _, _, storage = env
     member(storage, "asha", [])
     cm = member(storage, "cara", ["compliance_manager"])
-    html = as_user(env, cm["id"]).get("/controls").text
-    assert "DPDP controls" in html and "G.S.R. 846(E)" in html and "59 duties" in html
-    assert html.count('class="req"') == 59 and "Read the law" in html
+    html = as_user(env, cm["id"]).get("/prove").text
+    assert html.count('href="/prove/') == 59 and "/legal/act.pdf" in html and "/legal/rules.pdf" in html

@@ -1,0 +1,22 @@
+{% extends "_front.html" %}
+{% set name = row.label|shown_target|replace('https://', '')|trim('/') %}
+{% block title %}{{ name }} · Quick check{% endblock %}
+{% block head %}{% include "_result_css.html" %}{% include "_places_css.html" %}<style>.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.hd h1{overflow-wrap:anywhere}.hd .row{display:flex;gap:8px;flex-wrap:wrap}.front .card,.front .table-wrap,.front .callout{margin-top:16px}.own{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--brand-50);border-radius:12px;padding:13px 16px;margin-top:16px}details.card summary{cursor:pointer;font-weight:650}details.card h3{margin-top:16px}</style>{% endblock %}
+{% block content %}{% set FO = files_overview(r) %}{% set F = ui_copy.files %}{% set bare = true %}
+<div class="hd"><div><h1>{{ name }}</h1><p class="muted">{% if FO %}{{ FO.read|length|num }} {{ 'file' if FO.read|length == 1 else 'files' }} read, and already removed here. {% endif %}Checked {{ row.created_at|time }} against the DPDP Act and Rules only</p></div>
+<div class="row"><a class="btn" href="/quick?kind={{ 'file' if kind == 'file' else kind if kind != 'database' else 'website' }}">New quick check</a>{% if not failed %}<a class="btn btn-primary" href="/scan/{{ row.id }}/report.pdf">Download the PDF</a>{% endif %}</div></div>
+{% if FO and FO.missed %}<div class="callout warn" role="status" id="unread"><div>{{ FO.says|join(' ') }}{% if FO.read and files_unread(r) %} <b>{{ files_unread(r) }}</b>{% endif %}</div></div>{% endif %}
+{% if failed %}{% if not FO %}{% include "_failed.html" %}{% endif %}{% if not row.db_label %}<form method="post" action="/quick/{{ row.id }}/again" style="margin-top:14px"><button class="btn btn-primary">Try again</button></form>{% endif %}
+{% else %}
+{% if checks.old %}<div class="callout warn" role="status" id="older"><div><b>This result was made by an older version of the checks.</b> {{ F.older_upload if row.db_label else 'Check it again for a current result.' }}</div></div>
+{% elif partly and not (FO and FO.missed) %}<div class="callout warn" role="status" id="partly"><div><b>Not everything could be read.</b> The result covers only what was checked.{% for k, s in (r.meta.target_status or {}).items() if s.reason %} {{ s.reason }}.{% endfor %}</div></div>{% endif %}
+<div class="card nums"><div><b class="f">{{ numbers.fix|num }}</b>to fix</div><div><b class="r">{{ numbers.review|num }}</b>{{ 'needs' if numbers.review == 1 else 'need' }} review</div>{% if not checks.old %}<div><b class="p">{{ numbers.passed|num }}</b>{{ 'check' if numbers.passed == 1 else 'checks' }} passed</div><div><b class="n">{{ numbers.unchecked|num }}</b>not checked</div>{% endif %}</div>
+{% if rows %}{% set href = '/quick/' ~ row.id ~ '/issue' %}{% include "_issue_table.html" %}{% else %}<div class="card" id="nothing">{% if checks.old %}That version of the checks found no issue in what it could see.{% else %}No issue was found in what this check could see.{% endif %} That is not proof that there is none.</div>{% endif %}
+{% if ours %}<div class="own" id="ours"><span>This address is also one of your systems: <b>{{ ours.name }}</b>.</span><a class="btn" href="/systems/{{ ours.id }}">Open the system</a></div>
+{% elif kind in ('website', 'repo') %}<div class="own" id="add"><span><b>Is this yours?</b> In your organisation it is compared with your records and scanned again.</span>{% if can('source.manage') %}<a class="btn" href="/systems/new?quick={{ row.id }}">Add to my organisation</a>{% else %}<span class="small muted">An Admin can add it.</span>{% endif %}</div>{% endif %}
+{% if FO %}<div class="card pl" id="files-read"><h2>{{ F.heading }}</h2>{% include "_files_read.html" %}</div>{% endif %}
+<details class="card" id="checks"><summary>What was checked</summary>{% include "_checks.html" %}</details>
+{% endif %}
+{% if failed and FO %}<div class="card pl" id="files-read"><h2>{{ F.heading }}</h2>{% include "_files_read.html" %}</div>{% endif %}
+<p class="small muted" style="margin-top:14px">This result is deleted on {{ row.keep_until|date }}. Download the PDF if you need it longer.</p>
+{% endblock %}

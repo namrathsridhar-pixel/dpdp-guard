@@ -5,6 +5,7 @@ import copy
 from datetime import date
 
 import pytest
+from helpers import in_sections
 
 from dpdp_guard import criteria, ownwords, policy, register, scenarios
 
@@ -26,7 +27,7 @@ def made_up_aadhaar() -> str:
 
 def everything() -> dict:
     """An organisation to which every question applies, and which answered all of them well."""
-    p = copy.deepcopy(scenarios.POLICY["positive"])
+    p = copy.deepcopy(in_sections(scenarios.POLICY["positive"]))
     p["organisation"] |= {"third_schedule": "Yes", "special_class": "No"}
     p["organisation"]["sectors"] = [
         k for q in policy.questions("organisation") if q["id"] == "sectors" for k in q["options"]

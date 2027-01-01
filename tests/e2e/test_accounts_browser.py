@@ -76,7 +76,7 @@ def go_to(page, what, most=110):
 
 
 def to_own_server(site, page):
-    page.goto(site.at + "/#connect-account")
+    page.goto(site.at + "/systems/new#connect-account")
     assert not page.faults
     expect(page.locator("#accbox")).to_be_visible()
     go_to(page, page.locator(".ac-own summary"))
@@ -123,7 +123,7 @@ def test_a_token_and_two_repositories_with_the_keyboard_alone(site, page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     go_to(page, go)
     page.keyboard.press("Enter")
-    page.wait_for_url(re.compile("/history"))
+    page.wait_for_url(re.compile(r"/systems$"))
     assert sorted((a[3].rsplit("/", 1)[1], a[4]) for a in site.started) == [
         ("dealer-portal", ""),
         ("rider-app", "release"),
@@ -175,14 +175,9 @@ def test_start_scan_at_the_bottom_means_the_ticked_repositories(site, page):
 
     storage.add_code_host(site.host.name, "", "Asha")
     connections.connect("default", "github", site.host.name, site.host.secret, "token", "Asha")
-    page.goto(site.at + "/#connect-account")
+    page.goto(site.at + "/systems/new#connect-account")
     page.locator("#accbox [data-open]").click()
     page.locator("[data-repos] label", has_text="website").click()
     page.locator("#go").click()
-    page.wait_for_url(re.compile(r"/scan/\w+"))
+    page.wait_for_url(re.compile(r"/scan/\w{6,}"))
     assert [a[3].rsplit("/", 1)[1] for a in site.started] == ["website"] and not page.faults
-
-
-def test_the_line_above_the_link_can_be_read(site, page):
-    page.goto(site.at + "/#connect-account")
-    assert page.locator("label.hero-l").evaluate("e => getComputedStyle(e).color") == "rgb(255, 255, 255)"

@@ -11,7 +11,7 @@ import tempfile
 
 import pytest
 from files_helpers import Made, put, text, xlsx
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 ID = re.compile(r'<option value="([0-9a-f]{12})"[^>]*>([^<]+)</option>')
 
@@ -25,7 +25,7 @@ def made():
 def folder(tmp_path, made):
     """A folder on the owner's list, with one file that is read and two that are not."""
     put(tmp_path / "exports", "customers.csv", text(made.people(40)))
-    put(tmp_path / "exports", "notes/letter.pdf", b"%PDF-1.7 made up")
+    put(tmp_path / "exports", "notes/letter.ppt", b"made up")
     put(tmp_path / "exports", "notes/photo.png", b"\x89PNG\r\n made up")
     return tmp_path / "exports"
 
@@ -65,7 +65,7 @@ def scan_of(storage, r):
 
 
 def key_of(c):
-    return ID.search(c.get("/").text)[1]
+    return ID.search(c.get("/systems/new").text)[1]
 
 
 @pytest.fixture
@@ -96,20 +96,22 @@ def gone(kept) -> bool:
 # ---------------------------------------------------------------- the form
 def test_the_start_page_offers_files(local, folder):
     c, _, _ = local
-    page = c.get("/").text
-    assert 'name="mode" value="files"' in page and 'type="file"' in page and "multiple" in page
+    page = c.get("/systems/new").text
+    assert (
+        'name="mode" value="files"' in page and 'type="file"' not in page
+    )  # files of one's own computer: the quick check
     assert ID.search(page)[2] == "exports" and str(folder) not in page  # its name, never its path
-    for says in ("Up to 100 MB", ".xlsx", ".csv", "What do the files hold about people?"):
+    for says in ("quick check", "Folder on this server"):
         assert says in html.unescape(page), says
-    assert 'data-plan="standard:files-once"' in page and 'data-plan="standard:files"' in page
+    assert 'data-plan="standard:files"' in page and "files-once" not in page
     assert re.search(r'<div class="asks" data-scope="files"', page)
 
 
 def test_without_a_list_the_page_says_how_the_owner_makes_one(local, monkeypatch):
     c, _, _ = local
     monkeypatch.setenv("DPDP_FILE_FOLDERS", "")
-    page = c.get("/").text
-    assert 'type="file"' in page and "DPDP_FILE_FOLDERS" in page and not ID.search(page)
+    page = c.get("/systems/new").text
+    assert "DPDP_FILE_FOLDERS" in page and not ID.search(page)
 
 
 # ---------------------------------------------------------------- an upload
@@ -157,7 +159,7 @@ def test_the_files_are_gone_after_an_error_in_the_scan(local, made, kept, monkey
     monkeypatch.setattr(files, "scan_files", broken)
     with caplog.at_level(logging.DEBUG):
         row = scan_of(storage, send(c, [("a.csv", f"n\n{secret}\n".encode())]))
-    said = json.dumps(row, default=str) + c.get(f"/scan/{row['id']}").text + caplog.text
+    said = json.dumps(row, default=str) + whole(c, row["id"]) + caplog.text
     assert secret not in said and "RuntimeError" in said and gone(kept) and len(kept) == 1
     assert row["report"]["meta"]["run_state"] == "failed" and row["report"]["score"] is None
 
@@ -241,7 +243,7 @@ def test_schema_only_reads_no_value(local, made):
     row = scan_of(storage, send(c, [("a.csv", text(made.people(30)).encode())], scan_mode="quick"))
     st = row["report"]["stats"]["database"]
     assert st["values_sampled"] == 0 and st["mode_values_per_column"] == 0
-    assert "Schema only" in c.get(f"/scan/{row['id']}").text
+    assert "We read only the names of the columns" in whole(c, row["id"])
 
 
 # ---------------------------------------------------------------- too large, too many, too much at once
@@ -365,7 +367,7 @@ def test_only_people_who_may_choose_a_database_may_send_files(env, kept):
     ):
         who = as_user(env, member(storage, role[:5], [role])["id"])
         assert send(who).status_code == code, role
-        shown = 'name="mode" value="files"' in who.get("/").text
+        shown = 'name="mode" value="files"' in who.get("/systems/new").text
         assert shown == (code == 400), role
     assert send(c(env[1])).status_code == 401
     assert gone(kept)
@@ -378,7 +380,7 @@ def test_a_folder_from_the_list_is_read_once(local, kept):
     assert (row["status"], row["scan_type"], row["label"]) == ("done", "public", "exports") and not row["source_id"]
     files = row["report"]["inventory"]["database"]["files"]
     assert [x["file"] for x in files["read"]] == ["customers.csv"]
-    assert {x["kind"]: x["number"] for x in files["not_read"]} == {"PDF documents": 1, "Photos and pictures": 1}
+    assert {x["kind"]: x["number"] for x in files["not_read"]} == {"Presentations": 1, "Photos and pictures": 1}
     # it can be scanned again: the folder is still there
     again = c.post(f"/scan/{row['id']}/rescan", follow_redirects=False)
     assert scan_of(storage, again)["parent_id"] == row["id"]
@@ -437,7 +439,7 @@ def test_an_upload_cannot_be_run_again_and_the_app_says_what_to_do(local, kept):
     row = scan_of(storage, send(c, [("a.csv", b"a,b\n1,2\n")]))
     r = c.post(f"/scan/{row['id']}/rescan", follow_redirects=False)
     assert r.status_code == 409 and "Upload them again" in r.json()["detail"]
-    for page in (c.get("/").text, c.get(f"/scan/{row['id']}").text, c.get("/history").text):
+    for page in (c.get("/systems/new").text, whole(c, row["id"]), c.get("/history").text):
         assert f"/scan/{row['id']}/rescan" not in page
 
 
@@ -457,8 +459,8 @@ def test_two_uploads_with_the_same_name_are_never_compared(local, made):
 # ---------------------------------------------------------------- saved sources
 def test_a_folder_is_added_edited_and_run_in_data_sources(local, folder, tmp_path, monkeypatch):
     c, _, storage = local
-    page = c.get("/sources").text
-    assert '<option value="files"' in page and str(tmp_path) not in page
+    page = c.get("/systems/new?kind=files").text
+    assert 'value="files" checked' in page and str(tmp_path) not in page
     r = c.post("/sources", data={"kind": "files", "name": "Exports", "folder": "/etc"}, follow_redirects=False)
     assert r.status_code == 400 and "Choose a folder from the list" in html.unescape(r.text)
     key = key_of(c)
@@ -472,7 +474,7 @@ def test_a_folder_is_added_edited_and_run_in_data_sources(local, folder, tmp_pat
     r = c.post(f"/sources/{src['id']}/edit", data={"name": "Exports 2", "folder": key}, follow_redirects=False)
     assert storage.get_source(src["id"])["name"] == "Exports 2" and "error" not in r.headers["location"]
     assert scan_of(storage, c.post(f"/sources/{src['id']}/run", follow_redirects=False))["status"] == "done"
-    assert "Run" in c.get("/sources").text
+    assert "Scan again" in c.get("/systems").text
     assert c.post(f"/sources/{src['id']}/test").status_code == 400
 
 
@@ -505,10 +507,10 @@ def test_no_name_of_a_person_and_no_path_is_kept_or_shown(local, tmp_path, made,
 
 def test_the_history_and_its_filter_know_files(local):
     c, _, storage = local
-    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c)))
-    page = c.get("/history", params={"kind": "files"}).text
-    assert f"/scan/{row['id']}" in page and "Files" in page
-    assert f"/scan/{row['id']}" not in c.get("/history", params={"kind": "database"}).text
+    row = scan_of(storage, send(c, files_from="folder", folder=key_of(c), scan_type="org"))
+    page = c.get("/systems").text
+    assert f"/systems/{row['source_id']}" in page and "Files" in page
+    assert "All scans" not in c.get(f"/systems/{row['source_id']}").text  # one scan is no history
     csv = c.get("/history.csv").text
     assert "Files" in csv and "exports" in csv and "files:///" not in csv
     assert os.sep + "exports" not in csv

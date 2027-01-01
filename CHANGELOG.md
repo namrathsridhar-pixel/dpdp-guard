@@ -9,7 +9,24 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Removed
+- The guided view (`DPDP_VIEW`) and the pages Journey, What's new, Scan, Fix and Ask. The five steps and the list of issues took their
+  place, and every old address leads there. An issue whose table was not found again says "Not checked again" in the list too.
+
 ### Added
+- **The whole demo can be shown, from the first page to the evidence pack.** In the made-up database one press repairs an issue, so that the
+  next scan finds it fixed and a second person accepts it. The button reaches the app's own demo data only. **Prove** now offers the
+  evidence pack of each system. A browser test walks the 12 steps on a computer and on a phone.
+- **PDF and Word files** (`.docx`), in a folder or uploaded: searched for personal data, with the page, the paragraph or the row of a
+  table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
+  of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.
+  Comments and the answers of a form are read as well. A contact in a file is a question, because the Act asks for a published one.
+- **Each issue says "Required by law", with the section, or "Good practice".** It also says how much work the repair is (Small, Medium or
+  Large, with the reason, never in hours) and how many people it can be about. The lists are sorted by result, severity, people and
+  effort. **Download as a plan** gives the list of issues with the same facts; the plan of one system has the same columns.
+- **Whose number is this?** For a phone number in the code, a person answers "Our business number", which closes the issue with name and
+  date, or "A person's number", which makes it a problem to fix. The answer holds for that file and that name, until the number there
+  changes. The number is never kept, and no hash of it.
 - **Connect an account at GitHub or GitLab**, also on a company's own server: sign in with a code or an access token, see the list of
   repositories, tick several, choose the branch, and scan them again later without typing. The access is kept encrypted and goes only to
   the server it was made for. Links to gitlab.com can be pasted too. Tested against a stand-in, not against the real services.
@@ -46,6 +63,36 @@ so the dates below are the dates the work landed, not release dates.
   save. "Should scans search for it?" starts on No; such a type says "Not searched by scans" and never "not found".
 - An import of the register asks for each type that is not in the list, and adds none by itself.
 - An added data type can be made stricter under "Protection by data type". It still never fails a check.
+
+### Changed on 31 December 2026
+- A scan of a database with hundreds of tables takes about a fifth less time. The results are the same.
+- **After the first pilot test by a developer** (rule pack 1.18.0, 77 checks):
+  - **New question: a page with personal data that may be open without login** (CODE-SEC-012). An address that reads and returns data about
+    people, with no login check in the handler, before it or for the whole app. It asks; it never fails and never passes. When a login
+    may be checked elsewhere it says "could not confirm". Tested with 14 open pages and 54 look-alikes.
+  - **A login that ends in a log is no longer "Passed"** when it goes through a function of your own, an audit or activity log, or the
+    format of a log library.
+  - **"Committed" now means that Git holds the file.** A password in a file that Git ignores is listed, not counted. One in a file that is
+    new and not ignored is a question: the next commit could share it.
+  - A number named as the number of the business is no find. A WhatsApp or contact number in the settings is a question, not "Failed".
+  - Fix examples are only shown in the language of the project. Nine checks got a JavaScript example; they had only Python.
+  - Column names about medicines, treatment, laboratory results and family history count as health data. Only as whole names, and not in
+    a table of products or codes. Tested with 63 look-alikes.
+  - The address of an internal website is refused in the form, with the reason. Before, the scan started and then failed.
+  - The sector question names the sectors that have no extra questions yet.
+- **A number that is only an example is no longer "Failed".** The hint of a form field, "for example 98...", the example of an API, a file of
+  made-up data and a number that visitors can call are listed as "Looks like an example": seen, not counted. We cannot know whether a
+  number belongs to a real person, so the page asks to look at each. 72 new cases in the accuracy test (now 803).
+- **No link that ends in "404".** A find in an old version opens that version. Where a part of the file name or address is hidden, there is no
+  link, and the page says why. A private repository opens only for people who are signed in there.
+- **A quick check stays apart from your organisation.** It never becomes an organisation scan by itself, and it is not judged with your
+  profile or documents. Its evidence pack holds nothing of the organisation. This replaces the rule of 20 December.
+- **A complaint or request counts from the day you received it** (section 13(2)), not from the day it was typed in.
+- "40,000 full Aadhaar numbers, not masked or encrypted" instead of "in plain text": a masked number is text too, and it is no problem.
+- A privacy contact that is only a name is a question. Good practice in the document checklists is no longer called law.
+- Evidence documents open only for the people who work with evidence. A request without a person has no rights. "Back" never leaves the app.
+- The command line beside the app no longer stops a running scan. Lists of scans use an index. One failed name lookup no longer blocks a
+  website until the next start.
 
 ### Fixed
 - An Aadhaar or card number without its last digit is not repaired: anyone can work that digit out again. History and "check again" no

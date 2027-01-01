@@ -11,9 +11,9 @@ import re
 import sqlite3
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
-from dpdp_guard import diff, journey, record, scenarios
+from dpdp_guard import diff, issues, journey, record, scenarios
 from dpdp_guard.scanners import dialects
 
 RULE = "DB-SEC-001"
@@ -64,10 +64,14 @@ class Shop:
     def report(self, name):
         return self.storage.get_scan(name)["report"]
 
-    def gaps(self, client=None, **more):
-        said = (client or self.officer).get("/history", params={"view": "gaps", "source": self.sid, **more}).text
-        rows = re.findall(r'data-gap="([\w-]+)" data-status="(\w+)">(.*?)<!-- gap -->', said, re.S)
-        return {rid: (status, words(text)) for rid, status, text in rows}, words(said)
+    def gaps(self, client=None):
+        """{check: (its life, the words of the page of its issue)} for the Aadhaar column, and the words of the list."""
+        out, client = {}, client or self.officer
+        for i in issues.every("default", None):
+            if i["place"].endswith(".aadhaar_number"):
+                page = words(client.get(f"/issues/{i['id']}").text)
+                out |= dict.fromkeys(i["rules"], (i["life"], page))
+        return out, words(client.get("/issues", params={"system": self.sid}).text)
 
 
 def words(page):
@@ -90,26 +94,24 @@ def lost(shop):
 
 def test_the_result_says_at_the_top_which_tables_were_not_there(lost):
     said = "1 table of the last scan was not there this time: dealers."
-    page = words(lost.admin.get("/scan/s2").text)
+    page = words(whole(lost.admin, "s2"))
     assert said in page and "A check that passed says nothing about it." in page
-    assert "was not there this time" not in words(lost.admin.get("/scan/s1").text)
+    assert "was not there this time" not in words(whole(lost.admin, "s1"))
     assert lost.report("s2")["lost_tables"] == {"tables": ["dealers"], "earlier": False}
     from dpdp_guard.report import render_html
 
     assert said in words(render_html(lost.report("s2"), printable=True))  # the PDF and the evidence pack
     lost.scan()
-    assert "1 table of earlier scans was not there this time: dealers." in words(lost.admin.get("/scan/s3").text)
+    assert "1 table of earlier scans was not there this time: dealers." in words(whole(lost.admin, "s3"))
 
 
-def test_history_says_not_checked_again_and_asks_what_happened(lost):
+def test_the_issue_says_not_checked_again_and_asks_what_happened(lost):
     rows, page = lost.gaps()
     status, text = rows[RULE]
-    assert status == "unchecked" and "Not checked again since 22 Sep 2026" in text
+    assert status == "unchecked" and "stays open until somebody says what happened" in text
     assert "The table dealers was not there in the last scan." in text
     assert "It was deleted on purpose" in text and "We lost the right to read it" in text
-    assert "0 fixed, and confirmed by a scan" in page and RULE not in lost.gaps(status="fixed")[0]
-    scans = words(lost.officer.get(f"/history?source={lost.sid}").text)
-    assert "1 table was not there" in scans and "1 fixed" not in scans
+    assert "dealers" in page and "dealers" not in words(lost.officer.get("/issues?show=closed").text)
     assert "Tables that were not there" in lost.officer.get(f"/history.csv?source={lost.sid}").text
 
 
@@ -124,11 +126,13 @@ def test_deleted_on_purpose_is_said_by_a_person_and_is_never_a_repair(lost):
     for bad in ({"table": "orders"}, {"table": "no_such_table"}, {"said": "fixed"}, {"scan": "s1"}):
         assert answer(lost.officer, **{"said": "deleted", **bad}).status_code == 400
     r = answer(lost.officer, "deleted")
-    assert r.status_code == 303 and r.headers["location"].startswith("/history?view=gaps")
+    assert r.status_code == 303 and r.headers["location"] == f"/issues?system={lost.sid}"
     rows, page = lost.gaps()
-    assert rows[RULE][0] == "gone" and "No longer applies" in rows[RULE][1]
-    assert re.search(r"Meera said on \d\d \w+ \d{4} that this table was deleted on purpose\.", rows[RULE][1])
-    assert "0 fixed, and confirmed by a scan" in page
+    assert (
+        rows[RULE][0] == "gone" and "Not there any more" in rows[RULE][1] and "Accept the repair" not in rows[RULE][1]
+    )
+    assert re.search(r"Meera said on \d{1,2} \w+ \d{4} that this table was deleted on purpose\.", rows[RULE][1])
+    assert "dealers" not in page
     text = lost.officer.get(f"/history.csv?view=gaps&source={lost.sid}").content.decode("utf-8-sig")
     row = next(r for r in csv.DictReader(io.StringIO(text)) if r["Check"] == RULE)
     assert row["Status"] == "No longer applies" and not row["Fixed on"] and "Meera said" in row["Said by a person"]
@@ -169,8 +173,8 @@ def test_what_changed_never_calls_a_lost_table_better(lost):
 def test_whats_new_does_not_say_no_longer_seen(lost):
     n = journey.news(lost.report("s1"), lost.report("s2"))
     assert not n["gone"] and n["unread"] and "dealers.aadhaar_number" in str(n["unread"])
-    page = words(lost.officer.get("/whats-new").text)
-    assert "Not read again: Aadhaar" in page and "No longer seen" not in page
+    page = words(lost.officer.get("/issues").text)
+    assert "Not checked again" in page and "Not there any more" not in page
     lost.bad("dealers")
     lost.do("UPDATE dealers SET aadhaar_number = 'none'")
     lost.scan()
@@ -178,11 +182,11 @@ def test_whats_new_does_not_say_no_longer_seen(lost):
     assert not any("dealers.aadhaar_number" in str(x) for x in n["unread"])
 
 
-def test_the_guided_view_does_not_say_that_nothing_is_open(lost, monkeypatch):
-    monkeypatch.setenv("DPDP_VIEW", "choice")  # the view is off by default
-    lost.officer.cookies.set("dpdp_view", "guided")
-    page = words(lost.officer.get("/").text)
-    assert "1 table of the last scan of Shop was not there: dealers" in page
+def test_the_pages_of_the_organisation_do_not_say_that_nothing_is_open(lost):
+    for url in ("/home", "/issues"):
+        page = words(lost.officer.get(url).text)
+        assert not re.search(r"nothing is open|no open issues|0 open issues", page, re.I), url
+    assert "dealers" in words(lost.officer.get("/issues").text)
 
 
 @pytest.mark.parametrize("change", ["column", "table", "rows"])
@@ -218,7 +222,7 @@ def test_scans_before_this_change_still_open(shop):
     shop.scan()
     status, text = shop.gaps()[0][RULE]
     assert status == "unchecked" and "The table dealers was not there in the last scan." in text
-    assert "1 table of the last scan was not there this time: dealers." in words(shop.admin.get("/scan/s2").text)
+    assert "1 table of the last scan was not there this time: dealers." in words(whole(shop.admin, "s2"))
     assert answer(shop.officer, "deleted").status_code == 303 and shop.gaps()[0][RULE][0] == "gone"
 
 
@@ -248,7 +252,7 @@ def check_again(shop, monkeypatch):
 
     monkeypatch.setattr(app, "_demo_path", lambda _name: shop.path)  # SQLite is open only for the sample databases
     page = shop.admin.post("/scan/s1/place/check", data={"place": "dealers.aadhaar_number"})
-    said = re.search(r'id="pl-again">(.*?)</div>', page.text, re.S)
+    said = re.search(r'id="again">(.*?)</p>', page.text, re.S)
     assert page.status_code == 200 and said, page.text[:300]
     return words(said[1])
 
@@ -266,7 +270,7 @@ def test_every_page_says_fixed_and_how_we_know(shop, monkeypatch):
     d = diff.changes(shop.report("s2"), shop.report("s1"))
     assert any("fixed where it was open" in x for x in d["better"])
     assert not journey.news(shop.report("s1"), shop.report("s2"))["unread"]
-    assert "this problem was not found any more" in check_again(shop, monkeypatch)
+    assert "the problem was not found any more" in check_again(shop, monkeypatch)
 
 
 def test_every_page_says_that_one_hidden_value_is_no_repair(shop, monkeypatch):
@@ -279,16 +283,15 @@ def test_every_page_says_that_one_hidden_value_is_no_repair(shop, monkeypatch):
     d = diff.changes(shop.report("s2"), shop.report("s1"))
     assert not any("fixed" in x or "no longer holding" in x for x in d["better"]), d["better"]
     assert not journey.news(shop.report("s1"), shop.report("s2"))["gone"]
-    assert "this problem was not found any more" not in check_again(shop, monkeypatch)
+    assert "the problem was not found any more" not in check_again(shop, monkeypatch)
 
 
-def test_history_says_where_the_values_went(shop, monkeypatch):
+def test_the_issue_says_where_the_values_went(shop, monkeypatch):
     large(shop)
     shop.do("UPDATE dealers SET note = '2341 2341 2346' WHERE id < 900")
     shop.scan()
-    page = shop.gaps()[1]
-    assert "The same type of data is now in dealers.note. That is a new gap." in page
-    assert "Until this scan the same type of data was in dealers.aadhaar_number." in page
+    page = shop.gaps()[0][RULE][1]
+    assert "The same type of data is now in dealers.note. That is a new issue." in page
     assert "the same type of data is in the column note now. That is a new problem." in check_again(shop, monkeypatch)
 
 

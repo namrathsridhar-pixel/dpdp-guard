@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
-from helpers import as_user, member
+from helpers import as_user, member, whole
 
 from dpdp_guard import points
 from dpdp_guard.scanners.website import build_result
@@ -107,8 +107,12 @@ def test_a_report_with_a_not_met_area_never_shows_100_or_grade_a(case, app, webs
     assert P["score"] != 100 and X["grade"] != "A" and P["rating"] != "Strong", (P["score"], X["grade"], P["rating"])
     assert not (X["headline"] or "").endswith("100")
     as_role(monkeypatch, app_mod, "compliance_manager")
-    html = c.get(f"/scan/{case}").text
-    assert "Not met in" in html  # v3 wording
+    html = whole(c, case)
+    found = int(re.search(r'<b class="f">([\d,]+)</b>to fix', html)[1])
+    assert found or case in (
+        "own_clean_site",
+        "own_with_policy_gaps",
+    )  # an answer in your records is no result of a scan
     assert not re.search(r"<b>A</b><span><em>\d+</em>/100", html) and "<em>100</em>/100" not in html
 
 
@@ -228,9 +232,9 @@ def new_scan(env, user, **form):
 
 def test_a_typed_address_of_a_saved_source_runs_as_that_source(env, people):
     _, _, storage = env
-    # a "just check it" of our own website host, typed differently
+    # asked for as ours: our own website host, typed differently, is that source
     c, r, sid = new_scan(
-        env, people["compliance_manager"], mode="website", site_url="www.example.in/pricing", scan_type="public"
+        env, people["compliance_manager"], mode="website", site_url="www.example.in/pricing", scan_type="org"
     )
     row = storage.get_scan(sid)
     assert (row["source_id"], row["scan_type"], row["matched_source"]) == (
@@ -238,10 +242,12 @@ def test_a_typed_address_of_a_saved_source_runs_as_that_source(env, people):
         "org",
         "Acme website",
     )
-    assert "Matched to saved source: <b>Acme website</b>" in c.get(f"/scan/{sid}").text
+    assert "Matched to saved source: <b>Acme website</b>" in whole(c, sid)
     assert any("matched to saved source Acme website" in a["target"] for a in storage.audit_log())
     # the same repository with other case and .git
-    c, r, sid = new_scan(env, people["engineering_manager"], mode="repo", repo_url="https://github.com/ACME/Portal.git")
+    c, r, sid = new_scan(
+        env, people["engineering_manager"], mode="repo", repo_url="https://github.com/ACME/Portal.git", scan_type="org"
+    )
     row = storage.get_scan(sid)
     assert (row["source_id"], row["scan_type"], row["matched_source"]) == (
         people["sources"]["repo"],
@@ -250,13 +256,25 @@ def test_a_typed_address_of_a_saved_source_runs_as_that_source(env, people):
     )
     # several sources on one host: the longest path prefix wins; no prefix, no match
     _, _, sid = new_scan(
-        env, people["compliance_manager"], mode="website", site_url="https://shop.example.in/b/cart", scan_type="public"
+        env, people["compliance_manager"], mode="website", site_url="https://shop.example.in/b/cart", scan_type="org"
     )
     assert storage.get_scan(sid)["source_id"] == people["sources"]["b"]
     _, _, sid = new_scan(
         env, people["compliance_manager"], mode="website", site_url="https://shop.example.in/", scan_type="public"
     )
     assert (storage.get_scan(sid)["source_id"], storage.get_scan(sid)["scan_type"]) == ("", "public")
+
+
+def test_a_quick_check_of_a_saved_address_stays_a_quick_check(env, people):
+    """Owner decision of 31 December 2026, instead of the rule of 20 December: nothing changes sides by itself."""
+    _, _, storage = env
+    for form in (
+        {"mode": "website", "site_url": "www.example.in/pricing", "scan_type": "public"},
+        {"mode": "repo", "repo_url": "https://github.com/ACME/Portal.git"},
+    ):
+        _, r, sid = new_scan(env, people["engineering_manager"], **form)
+        row = storage.get_scan(sid)
+        assert (row["source_id"], row["scan_type"], row["matched_source"]) == ("", "public", "")
 
 
 def test_an_unknown_address_or_a_person_who_cannot_run_the_source_stays_a_public_check(env, people):

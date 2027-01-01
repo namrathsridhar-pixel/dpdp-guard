@@ -54,7 +54,7 @@ def result(request):
 def test_places_access_and_queries(result):
     url, eng, d, built, rows = result
     keys = {p["key"].rpartition("learners")[2]: p for p in built["places"]}
-    assert keys[".aadhaar_number"]["title"] == "60 Aadhaar numbers in plain text"
+    assert keys[".aadhaar_number"]["title"] == "60 full Aadhaar numbers, not masked or encrypted"
     assert "older than the period" in keys[".last_active_at"]["title"]
     groups = {p["group"] for p in built["places"]}
     assert len(groups) == 1, f"one table under one name: {groups}"

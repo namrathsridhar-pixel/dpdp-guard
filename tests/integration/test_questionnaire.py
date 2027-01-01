@@ -79,21 +79,25 @@ def test_follow_up_questions_and_not_applicable():
 
 def test_policy_steps_save_and_continue_and_review(local):
     c, storage = local
-    html = c.get("/policy").text
-    assert "Step 1 of 13" in html and "About your organisation" in html and 'id="demo-open"' in html
+    html = c.get("/records/policies").text
+    assert "Step 1 of 12" in html and "About your organisation" not in html and 'id="demo-open"' in html
     r = c.post(
         "/policy/security",
         data={"encryption": "Yes", "access_control": "No", "monitoring": "Maybe", "next": "breach"},
         follow_redirects=False,
     )
-    assert r.headers["location"] == "/policy?step=breach&saved=security"
+    assert r.headers["location"] == "/records/policies?step=breach&saved=security"
     saved = storage.policy_get()["security"]
     assert saved["encryption"] == "Yes" and saved["access_control"] == "No" and saved["monitoring"] == ""
-    page = c.get("/policy?step=security").text
-    assert "No: Access control" in page and "Needs attention" in page and 'href="/controls#S2"' in page
-    review = c.get("/policy?step=review").text
-    assert "Check your answers" in review and 'href="/policy?step=security"' in review and "Not answered" in review
-    assert "DPDP questionnaire, step 7" in c.get("/controls").text  # every duty says where it is answered
+    page = c.get("/records/policies?step=security").text
+    assert "No: Access control" in page and "Needs attention" in page and 'href="/prove#S2"' in page
+    review = c.get("/records/policies?step=review").text
+    assert (
+        "Check your answers" in review
+        and 'href="/records/policies?step=security"' in review
+        and "Not answered" in review
+    )
+    assert "/records/policies?step=security" in c.get("/prove/S2").text  # every duty says where it is answered
 
 
 def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch):
@@ -103,16 +107,16 @@ def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch)
         html = c.get(page).text
         head = html.split('class="guide"')[0] if page == "/register" else html.split('class="pq"')[0]
         assert 'id="demo-open"' in head  # in the page header, not further down
-    r = c.post("/demo/scenario", data={"scenario": "negative", "back": "/policy"}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("/policy?scenario=negative")
+    r = c.post("/demo/scenario", data={"scenario": "negative", "back": "/records/policies"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/records/policies?scenario=negative")
     prof = storage.policy_get()
-    assert prof["security"]["encryption"] == "No" and prof["organisation"]["sector"] == "Online learning platform"
+    assert prof["security"]["encryption"] == "No" and prof["profile"]["sectors"] == ["education"]
     assert "Negative scenario loaded" in c.get(r.headers["location"]).text
 
 
 def test_register_is_guided(local):
     c, _ = local
-    html = c.get("/register").text
+    html = c.get("/records/register").text
     assert "Declare what scans found" in html and "Complete every entry" in html and "Add what scans cannot see" in html
     assert (
         "Step 1 of 4" in html and "Step 4 of 4" in html and "data-wz-next" in html

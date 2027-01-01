@@ -113,9 +113,10 @@ def test_scheduling_is_retired_and_old_rows_never_run(client, demo, monkeypatch)
     import threading
 
     assert not any(t.name == "dpdp-scheduler" for t in threading.enumerate())
-    c.get("/")  # loading pages never starts a scan
+    c.get("/systems/new")  # loading pages never starts a scan
     assert not started and len(storage.list_scans()) == n
-    assert "Scheduled scans are switched off" in c.get("/").text
+    web = storage.save_source(None, "website", "Shop", "https://shop.example/", {}, "Owner")
+    assert "Only when someone starts it" in c.get(f"/systems/{web}").text
     sid = storage.list_schedules()[0]["id"]
     assert (
         c.post(f"/schedules/{sid}/delete", follow_redirects=False).status_code == 303 and storage.list_schedules() == []
@@ -155,7 +156,7 @@ def test_breach_clock_and_checklist(client):
     assert (
         c.post(f"/cases/{cid}/milestone", data={"milestone": "inform_people"}).status_code == 400
     )  # checklist not confirmed
-    page = c.get(f"/cases/{cid}").text
+    page = c.get(f"/requests/{cid}").text
     assert "71 hours left" in page or "70 hours left" in page
     for m in ("contain", "inform_people", "intimate_board"):
         c.post(f"/cases/{cid}/milestone", data={"milestone": m, **{f"check__{i}": "on" for i in range(1, 7)}})

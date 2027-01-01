@@ -28,7 +28,7 @@ obligations:
 - id: N4
   theme: Notice
   ref: s.5(1)(ii), Rule 3(c)(ii)
-  summary: Say how to use the rights and raise a grievance, with a direct link
+  summary: Say how to use the rights and make a complaint, with a direct link
   check: website
   effective: '2027-05-13'
   quote: the particular communication link for accessing the website or app, or both, of such Data Fiduciary, and a description of other means, if any, using which such Data Principal may ... (ii) exercise her rights under the Act
@@ -400,7 +400,7 @@ obligations:
 - id: D2
   theme: Contact & grievance
   ref: s.8(10), s.13
-  summary: Establish an effective grievance redressal mechanism
+  summary: Establish an effective way to deal with complaints
   check: code+website
   effective: '2027-05-13'
   quote: A Data Fiduciary shall establish an effective mechanism to redress the grievances of Data Principals.
@@ -466,10 +466,10 @@ obligations:
 - id: P3
   evidence_weight: 6
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
-  evidence_reason: Delayed resolution prolongs the effects of a grievance.
+  evidence_reason: Delayed resolution prolongs the effects of a complaint.
   theme: Data principal rights
   ref: s.13, Rule 14(3)
-  summary: Publish the time for answering grievances, 90 days at most, and keep to it
+  summary: Publish the time for answering complaints, 90 days at most, and keep to it
   check: manual
   effective: '2027-05-13'
   quote: Every Data Fiduciary and Consent Manager shall prominently publish on its website or app, or both, ... within a reasonable period not exceeding ninety days under its grievance redressal system for responding to the grievances of Data Principals
@@ -496,7 +496,7 @@ obligations:
   evidence_reason: Named accountability supports escalation.
   theme: Significant Data Fiduciary
   ref: s.10(2)(a)
-  summary: Appoint a Data Protection Officer who is based in India, represents you, answers to the board and handles grievances
+  summary: Appoint a Data Protection Officer who is based in India, represents you, answers to the board and handles complaints
   check: manual
   effective: '2027-05-13'
   quote: appoint a Data Protection Officer who shall ... (ii) be based in India; (iii) be an individual responsible to the Board of Directors ...; and (iv) be the point of contact for the grievance redressal mechanism

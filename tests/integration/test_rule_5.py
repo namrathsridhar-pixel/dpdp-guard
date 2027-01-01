@@ -48,8 +48,8 @@ CORRECTED = ("of this Gazette", "given in such", "everybody corporate", "18 or 2
 def test_the_correction_opens_and_stands_beside_the_act_and_the_rules(client):
     pdf = client.get("/legal/corrigenda.pdf")
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF" and "gsr892e" in words("corrigenda")
-    page = client.get("/controls").text
-    assert "Correction of 10 December 2025: only words change. No duty and no date changes." in page
+    page = client.get("/prove").text
+    assert "Correction of 10 December 2025</a> (only words change, no duty and no date)" in page
     assert all(f'href="/legal/{n}.pdf"' in page for n in ("act", "rules", "order", "corrigenda"))
 
 
@@ -78,10 +78,10 @@ def test_the_older_question_about_a_state_body_does_not_answer_it():
     assert assurance.applicability(DUTY, base)["state"] == "unknown"
 
 
-def test_the_profile_of_other_companies_stays_complete():
-    done = {q["id"]: "no" for q in assurance.questions() if q["id"] != "state_benefits"}
+def test_a_profile_without_this_answer_is_not_complete():
+    done = {q["id"]: "no" for q in assurance.questions()} | {"in_scope": "yes", "sector": "other"}
     full = lambda a: assurance.assess({}, a)["coverage"]["profile_complete"]  # noqa: E731
-    assert full({**done, "sector": "health"}) and not full({**done, "sector": "government"})
+    assert full(done) and not full({k: v for k, v in done.items() if k != "state_benefits"})
 
 
 def test_a_page_of_the_rules_is_linked(pack):
@@ -109,10 +109,8 @@ def test_the_standards_are_asked_only_when_it_applies():
 
 
 def test_what_other_questions_cover_is_linked_and_not_asked_twice(client):
-    page = client.get("/controls").text
-    part = page[page.index(f'<div class="req" id="{DUTY}"') :]
-    part = part[: part.find('<div class="req"', 10)]
-    assert all(f"/policy?step={s}" in part for s in ("consent", "security", "retention"))
+    part = client.get(f"/prove/{DUTY}").text
+    assert all(f"/records/policies?step={s}" in part for s in ("consent", "security", "retention"))
 
 
 def answered(**more):
@@ -142,8 +140,8 @@ def test_a_missing_answer_keeps_it_open_and_a_no_is_named():
     assert c["outcome"] == "Failed" and "Second Schedule" in str(c["evidence"])
 
 
-def test_the_questionnaire_and_the_profile_ask_once(client):
-    """An answer in the questionnaire also decides whether the duty applies. "Yes" in one of the two places counts."""
+def test_the_question_is_asked_once(client):
+    """It stands in the organisation profile. Two older answers that differ are both shown, and none is chosen."""
     from dpdp_guard import app as app_mod
     from dpdp_guard import storage
 
@@ -151,28 +149,10 @@ def test_the_questionnaire_and_the_profile_ask_once(client):
     storage.policy_save("organisation", {"state_benefits": "No"}, "Meera")
     assert app_mod._facts()["state_benefits"] == "no"
     storage.set_answer("state_benefits", "yes", "", "Meera")
-    assert app_mod._facts()["state_benefits"] == "yes"
-    storage.set_answer("state_benefits", "no", "", "Meera")
-    storage.policy_save("organisation", {"state_benefits": "Yes"}, "Meera")
-    assert app_mod._facts()["state_benefits"] == "yes"
-
-
-def test_a_government_body_sees_the_question_first(client):
-    from dpdp_guard import storage
-
-    first = lambda: re.findall(r'<label for="(\w+)"', client.get("/setup").text)[0]  # noqa: E731
-    ask = lambda: re.findall(r'name="(\w+)"', client.get("/policy?step=organisation").text)  # noqa: E731
-    text = "Does a government body, or somebody for it, use this data to give a subsidy, benefit, service, certificate, licence or permit?"
-    assert (
-        first() == "in_scope"
-        and text in client.get("/setup").text
-        and text in client.get("/policy?step=organisation").text
-    )
-    assert ask().index("state_benefits") > ask().index("principals")
-    storage.set_answer("sector", "government", "", "Meera")
-    assert first() == "state_benefits"
-    storage.policy_save("organisation", {"sectors": ["government"]}, "Meera")
-    assert ask().index("state_benefits") < ask().index("principals")
+    assert "state_benefits" not in app_mod._facts() and 'data-two="benefits"' in client.get("/profile").text
+    client.post("/profile", data={"benefits": "yes"})
+    assert app_mod._facts()["state_benefits"] == "yes" and 'data-two="benefits"' not in client.get("/profile").text
+    assert client.get("/records/policies?step=organisation", follow_redirects=False).headers["location"] == "/profile"
 
 
 # ---------------------------------------------------------------- older scans
@@ -190,8 +170,9 @@ def test_a_scan_of_the_older_pack_still_opens_and_nothing_is_fixed_by_the_new_ve
     rep["rulepack_version"] = "1.16.2"
     storage.create_scan("a123456789", "", "", "people", scan_type="org")
     storage.update_scan("a123456789", status="done", report=rep)
-    assert len(rep["obligations"]) == 58 and client.get("/scan/a123456789").status_code == 200
-    assert client.get("/readiness").status_code == 200 and client.get("/history").status_code == 200
+    page = client.get("/scan/a123456789", follow_redirects=True)
+    assert len(rep["obligations"]) == 58 and page.status_code == 200, page.url
+    assert client.get("/prove").status_code == 200 and client.get("/issues").status_code == 200
 
     def entry(n, pack, state):
         found = {"CODE-SEC-001": {"s": state, "v": "MAJOR", "n": 1, "w": ["a.py:1"]}}
