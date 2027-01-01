@@ -110,6 +110,8 @@ WHO = {
     "GET /systems/servers": "member",
     "POST /settings/databases": "settings.databases",
     "POST /settings/databases/remove": "settings.databases",
+    "POST /settings/inside": "settings.inside",
+    "POST /settings/inside/remove": "settings.inside",
     "GET /profile": "register.view",
     "POST /profile": "profile.edit",
     "POST /profile/duties": "register.view",

@@ -1395,7 +1395,8 @@ def grant_on_source(user_id, role, source_id, actor, org_id="default"):
             "VALUES(?,?,?,'source',?,1,?,?)",
             (user_id, org_id, role, source_id, actor["name"], time.time()),
         )
-        audit_put(db(), actor["name"], "grant.source", source_id, f"{user_id}: {role}")
+        who = db().execute("SELECT name FROM users WHERE id=?", (user_id,)).fetchone()
+        audit_put(db(), actor["name"], "grant.source", source_id, f"with {who[0] if who else user_id}")
         db().commit()
 
 
@@ -1416,11 +1417,15 @@ def share_systems(user_id, wanted, actor, org_id="default"):
 
 def revoke_grant(grant_id, actor, org_id="default"):
     """Remove a source role grant."""
-    _exec(
-        "UPDATE grants SET active=0 WHERE id=? AND org_id=? AND scope_type!='org'",
-        (grant_id, org_id),
-        said=(actor["name"], "grant.revoked", str(grant_id)),
-    )
+    with together() as conn:
+        g = conn.execute(
+            "SELECT g.scope_id, u.name FROM grants g LEFT JOIN users u ON u.id=g.user_id "
+            "WHERE g.id=? AND g.org_id=? AND g.scope_type!='org' AND g.active=1",
+            (grant_id, org_id),
+        ).fetchone()
+        if g:
+            conn.execute("UPDATE grants SET active=0 WHERE id=?", (grant_id,))
+            audit_put(conn, actor["name"], "grant.revoked", g["scope_id"], f"with {g['name'] or 'a person who left'}")
 
 
 def systems_shared(org_id="default") -> dict[str, dict[str, int]]:

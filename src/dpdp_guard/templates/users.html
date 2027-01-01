@@ -3,7 +3,7 @@
 {% block crumbs %}<div class="crumbs"><span>People</span></div>{% endblock %}
 {% block head %}<style>
 .rl{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 10px;padding:9px 0;border-top:1px solid var(--line-2);cursor:pointer}.rl:first-of-type{border-top:0}.rl input{margin-top:4px}.rl small{grid-column:2;color:var(--muted)}
-fieldset.pf{border:0;padding:0;margin:0 0 14px;min-width:0}fieldset.pf legend{font-weight:650;padding:0}dialog .sys{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:2px 12px}dialog .sys label{display:flex;gap:9px;padding:7px 0;align-items:baseline}dialog hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+fieldset.pf{border:0;padding:0;margin:0 0 14px;min-width:0}fieldset.pf legend{font-weight:650;padding:0}dialog .sys{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:2px 12px}dialog .sys label{display:flex;gap:9px;padding:7px 0;align-items:baseline}@media (min-width:900px){.table td.p-name{min-width:225px}.table td.p-seen{min-width:96px;overflow-wrap:normal}}dialog hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </style>{% endblock %}
 {% macro roles(selected) %}<fieldset class="pf"><legend>What may this person do?</legend>
 {% for key in offered %}<label class="rl"><input type="checkbox" name="role__{{ key }}"{{ ' checked' if key in selected }}><b>{{ role_names[key] }}</b><small>{{ about[key] }}</small></label>{% endfor %}
@@ -17,11 +17,11 @@ fieldset.pf{border:0;padding:0;margin:0 0 14px;min-width:0}fieldset.pf legend{fo
 <section class="card section">
 <div class="card-h"><h2>{{ users|length }} {{ 'person' if users|length == 1 else 'people' }}</h2>{% if users|length > 5 %}<input class="input search-users" type="search" aria-label="Search by name or e-mail" placeholder="Search by name or e-mail">{% endif %}</div>
 <div class="table-wrap"><table class="table compact"><thead><tr><th>Name</th><th>Role</th><th>Systems</th><th>Access</th><th>Last seen</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-{% for u in users %}{% set mine = shared.get(u.id) or {} %}<tr data-member><td class="wrap"><b>{{ u.name }}</b>{% if u.id == user.id %} <span class="muted small">(you)</span>{% endif %}<div class="muted small">{{ u.email or '' }}</div></td>
+{% for u in users %}{% set mine = shared.get(u.id) or {} %}<tr data-member><td class="wrap p-name"><b>{{ u.name }}</b>{% if u.id == user.id %} <span class="muted small">(you)</span>{% endif %}<div class="muted small">{{ u.email or '' }}</div></td>
 <td>{% for r in u.roles %}<span class="role-chip">{{ role_names[r] }}</span>{% else %}No role{% endfor %}</td>
 <td class="small">{% if u.roles|select('in', ['admin', 'compliance_manager', 'engineering_manager'])|list %}All{% elif mine %}{% for s in systems if s.id in mine %}{{ s.name }}{{ ', ' if not loop.last }}{% endfor %}{% elif 'team_member' in u.roles %}<b>None yet</b>{% else %}None{% endif %}</td>
 <td>{% if u.status == 'active' %}<span class="badge st-PASS">Active</span>{% if u.ends_on %}<div class="small muted">until {{ u.ends_on|date }}</div>{% endif %}{% elif u.status == 'ended' %}<span class="badge st-FAIL">Ended</span><div class="small muted">{{ u.ends_on|date }}</div>{% else %}<span class="badge st-FAIL">Suspended</span>{% endif %}</td>
-<td class="small muted">{{ u.seen }}</td><td>{% if u.id != user.id %}<button class="btn btn-sm" data-open="member-{{ u.id }}" aria-label="Change {{ u.name }}">Change</button>{% else %}<span class="small muted">You cannot change your own roles</span>{% endif %}</td></tr>
+<td class="small muted p-seen">{{ u.seen }}</td><td>{% if u.id != user.id %}<button class="btn btn-sm" data-open="member-{{ u.id }}" aria-label="Change {{ u.name }}">Change</button>{% else %}<span class="small muted">You cannot change your own roles</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6">Nobody has signed in yet.</td></tr>{% endfor %}</tbody></table></div>
 <p class="muted section" id="no-match" role="status" hidden>Nobody has this name or e-mail.</p></section>
 {% if invitations %}<section class="card section"><h2>Invited, not here yet</h2>

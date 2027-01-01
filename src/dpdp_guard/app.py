@@ -95,7 +95,7 @@ HOST_RE = __import__("re").compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
 def allowed_db_hosts() -> set[str]:
-    """Hosts from DPDP_DB_ALLOWED_HOSTS, those allowed on the Database hosts page and, for a single user on their own
+    """Hosts from DPDP_DB_ALLOWED_HOSTS, those on the page Allowed servers and, for a single user on their own
     computer, that computer. Any other server still has to be allowed once."""
     own = {"127.0.0.1", "localhost"} if SINGLE_USER else set()
     return DB_ALLOWED_HOSTS | own | {h["host"] for h in storage.list_db_hosts()}
@@ -253,6 +253,10 @@ async def authenticate(request: Request, call_next):
 
 async def _authenticate(request: Request, call_next):
     path = request.url.path
+    if here := request.scope.get("server"):  # our own door: no scan may knock on it
+        from . import inside
+
+        inside.OWN_PORTS.add(here[1])
     if hidden_page(path):
         return Response("Not Found", status_code=404)
     if _demo_on() and (path.startswith("/demo-site/") or path in ("/analytics.js", "/en_US/fbevents.js")):
@@ -440,7 +444,7 @@ def db_url_error(url: str) -> str | None:
         return f"The host {u.host or '(none)'} is not on the allowed list. " + (
             "Allow it once with the link below the host."
             if SINGLE_USER
-            else "An Admin or Engineer can allow it on the Database hosts page."
+            else "An Admin can allow it under Allowed servers."
         )
     return None
 
@@ -566,7 +570,7 @@ def _five_points(user, url: str, how: dict):
             "detail": err
             if not new
             else f"{host} is not on the list of allowed servers yet. We have not contacted it."
-            + ("" if may else " Ask an Admin or Engineer to allow it.")
+            + ("" if may else " Ask an Admin to allow it.")
         }
         return JSONResponse(said | ({"host": host, "may_allow": may} if new else {}), 400)
     return connect.test(url, how)
@@ -645,6 +649,16 @@ def _work(
 
     row = storage.get_scan(scan_id) or {}
     mode = mode or row.get("scan_mode") or None
+    if site_url:  # the list of an Admin decides at the start of each scan, and never for a quick check
+        from . import inside
+
+        site_settings = {k: v for k, v in (site_settings or {}).items() if k != "inside"}
+        if row.get("scan_type") != "public" and (
+            allowed := inside.for_website(site_url, row.get("org_id") or "default")
+        ):
+            site_settings["inside"] = allowed
+            at = f"{allowed['host']}:{allowed['port']}"
+            storage.audit(row.get("initiator") or "", "inside.scanned", at, scan_id)
     if db_policy is None and row.get("scan_type") != "public":
         db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
     off = scope.parse(row.get("left_out"))
@@ -1175,7 +1189,9 @@ def start(
     errors = {}
     if mode in ("website", "both"):
         errors["site_url"] = (
-            website_url_error(site_url) if site_url else "Enter the website address, for example example.com"
+            website_url_error(site_url, ours=scan_type == "org")
+            if site_url
+            else "Enter the website address, for example example.com"
         )
     if mode in ("repo", "both"):
         errors["repo_url"] = repo_url_error(repo_url) if repo_url else "Enter the link of the repository"
@@ -2755,8 +2771,8 @@ def _source_from_form(form, can_secret):
     if kind == "website":
         target = (form.get("url") or "").strip()
         errors.update(
-            {"url": website_url_error(target)}
-            if target and website_url_error(target)
+            {"url": website_url_error(target, ours=True)}
+            if target and website_url_error(target, ours=True)
             else {}
             if target
             else {"url": "Enter the website address"}
@@ -2886,6 +2902,8 @@ async def source_create(request: Request):
 
 @app.get("/systems/servers", response_class=HTMLResponse)
 def db_settings(request: Request):
+    from . import inside
+
     hosts, code = storage.list_db_hosts(), storage.list_code_hosts()
     for h in hosts + code:
         h["when"] = dates.day(h["added_at"])
@@ -2896,6 +2914,9 @@ def db_settings(request: Request):
         code_hosts=code,
         code_env=sorted(connections.public_servers() | connections._from_settings()),
         env_hosts=sorted(DB_ALLOWED_HOSTS),
+        inside_sites=inside.every(),
+        today=date.today().isoformat(),
+        inside_error=request.query_params.get("inside_error", "")[:200],
         error=request.query_params.get("error"),
     )
 
@@ -3308,6 +3329,28 @@ def db_settings_add(request: Request, host: str = Form(""), note: str = Form("")
         return RedirectResponse("/systems/servers?error=host", status_code=303)
     storage.add_db_host(h, note.strip()[:200], user["name"])
     return RedirectResponse("/systems/servers", status_code=303)
+
+
+@app.post("/settings/inside")
+def inside_add(request: Request, address: str = Form(""), reason: str = Form(""), until: str = Form("")):
+    """An Admin allows one internal website for a time."""
+    from . import inside
+
+    user = _need(request, "settings.inside")
+    try:
+        inside.add(address, reason, until, user, user.get("org_id", "default"))
+    except inside.Refused as e:
+        return RedirectResponse("/systems/servers?" + urlencode({"inside_error": str(e)}) + "#inside", status_code=303)
+    return RedirectResponse("/systems/servers#inside", status_code=303)
+
+
+@app.post("/settings/inside/remove")
+def inside_remove(request: Request, n: int = Form(...)):
+    from . import inside
+
+    user = _need(request, "settings.inside")
+    inside.remove(n, user, user.get("org_id", "default"))
+    return RedirectResponse("/systems/servers#inside", status_code=303)
 
 
 @app.post("/settings/databases/remove")

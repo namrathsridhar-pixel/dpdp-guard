@@ -22,6 +22,10 @@ so the dates below are the dates the work landed, not release dates.
   number. Each evidence pack names the last line. A change and its line in the log are one save now.
 - A save that broke off in the middle left its first half for the next save. It is taken back at once now.
 
+### Added
+- **Internal websites can be scanned** when an Admin allows the exact address, with a reason and a last day, under Allowed servers. Only in My
+  organisation, never in a quick check. Each use is in the audit log.
+
 ### Changed
 - **Three roles: Admin, Privacy officer, Team member.** A team member sees the systems that an Admin shared with them and the single issues
   that somebody gave to them, and may run quick checks. Compliance Manager is now called Privacy officer. Engineer, Contributor and Viewer

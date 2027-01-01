@@ -60,7 +60,7 @@
 {% if can('register.edit') and can('source.manage') %}<p style="margin-top:10px"{% if not DR %} hidden{% endif %}><a class="btn btn-sm" id="demo-rm-open" href="/systems/new?remove=1" aria-haspopup="dialog">{% if DR %}Remove demo data{% endif %}</a></p>{% endif %}</div>{% endif %}
 <div id="db-own">
 {% if one_owner %}{# one user on their own computer: nothing to allow for a database that runs here #}
-{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin or Engineer to allow one on the Database hosts page.{% endif %}</div>
+{% elif not db_hosts %}<div class="callout warn small" style="display:block;margin-bottom:10px">No database hosts are allowed yet. {% if can('settings.databases') %}Test the connection below: you can allow the server there with one click.{% else %}Ask an Admin to allow one on the Database hosts page.{% endif %}</div>
 {% else %}<div class="hint" style="margin-bottom:8px">Allowed servers: {{ db_hosts|join(', ') }}{% if can('settings.databases') %} · <a href="/systems/servers">Manage</a>{% endif %}</div>{% endif %}
 {{ connect({'input': 'db_input', 'box': 'db_fields', 'kind': 'db_kind', 'host': 'db_host', 'port': 'db_port', 'db': 'db_name', 'user': 'db_user', 'pw': 'db_password'}, form, errors, db_hosts) }}
 <p class="hint">Use a read-only account. Samples can miss personal data.</p>

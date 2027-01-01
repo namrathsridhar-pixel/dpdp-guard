@@ -308,8 +308,11 @@ def is_demo_site(url: str) -> bool:
     )
 
 
-def destination_decision(url: str, approved: set[str], main_navigation: bool, demo: bool = False) -> str | None:
-    """None when allowed, otherwise the reason it is blocked. demo: this scan targets the app's own demo site."""
+def destination_decision(
+    url: str, approved: set[str], main_navigation: bool, demo: bool = False, inside: dict | None = None
+) -> str | None:
+    """None when allowed, otherwise the reason it is blocked. demo: this scan targets the app's own demo site. inside: the
+    one internal website that an Admin allowed for this scan."""
     u = urlparse(url)
     if u.scheme in ("data", "blob", "about"):
         return None
@@ -321,14 +324,25 @@ def destination_decision(url: str, approved: set[str], main_navigation: bool, de
             if not main_navigation or (u.hostname or "").lower() in approved
             else f"navigation outside approved hosts ({(u.hostname or '').lower()})"
         )
-    if not _is_public(u.hostname or ""):
+    if not _listed(u, inside) and not _is_public(u.hostname or ""):
         return "private, local or reserved destination"
     if main_navigation and (u.hostname or "").lower() not in approved:
         return f"navigation outside approved hosts ({(u.hostname or '').lower()})"
     return None
 
 
-INSIDE = "This address is inside a network. A scan reads public websites only. Internal websites cannot be scanned yet."
+def _listed(u, inside: dict | None) -> bool:
+    try:
+        port = u.port or (443 if u.scheme == "https" else 80)
+    except ValueError:
+        return False
+    return bool(inside) and ((u.hostname or "").lower(), port) == (inside["host"], inside["port"])
+
+
+INSIDE = (
+    "This address is inside a network. The quick check reads public websites only. In My organisation an Admin can allow an "
+    "internal website under Allowed servers."
+)
 
 
 def inside_a_network(url: str) -> bool:
@@ -378,8 +392,8 @@ def _maps(demo: bool) -> dict:
     return here
 
 
-def _gate(demo=False) -> gate.Gate:
-    return gate.Gate(_maps(demo), is_demo_site, everything=os.environ.get("DPDP_ALLOW_PRIVATE") == "1")
+def _gate(demo=False, inside=None) -> gate.Gate:
+    return gate.Gate(_maps(demo), is_demo_site, os.environ.get("DPDP_ALLOW_PRIVATE") == "1", inside)
 
 
 # With a gate the browser has one way out. It looks up no name itself, and a call between browsers (WebRTC), which would go
@@ -849,6 +863,7 @@ class Collector:
         self.url = prepare_url(url)
         self.approved = approved_hosts(self.url)
         self.demo = is_demo_site(self.url)
+        self.inside = s.get("inside")  # set by the app itself (inside.py), never by a form
         self.gate = gate.Gate()  # the open one comes with the browser (scan_website)
         self.progress = progress
         budget = s.get("time_budget_s") or self.lim["time_budget_s"]
@@ -885,7 +900,7 @@ class Collector:
         cur = url
         try:
             for _ in range(6):
-                why = destination_decision(cur, self.approved, True, self.demo)
+                why = destination_decision(cur, self.approved, True, self.demo, self.inside)
                 if why:
                     doc["reason"] = f"Blocked: {why}"
                     return doc
@@ -939,7 +954,7 @@ class Collector:
                 tab = rec["tabs"].get(req.frame.page, rec["page"])
             except Exception:  # a service worker has no tab
                 tab = rec["page"]
-            why = destination_decision(req.url, self.approved, nav, self.demo)
+            why = destination_decision(req.url, self.approved, nav, self.demo, self.inside)
             rec["count"] += 1
             if why is None and rec["count"] > self.max_requests:
                 why = "request limit reached"
@@ -1338,7 +1353,7 @@ class Collector:
             if not todo or len(out) >= self.lim["sitemap_urls"]:
                 break
             nxt = todo.pop(0)
-            if destination_decision(nxt, self.approved, True, self.demo):
+            if destination_decision(nxt, self.approved, True, self.demo, self.inside):
                 self.obs["blocked"].append(
                     {"url": safe_url(nxt), "reason": "sitemap outside scope", "journey": "discovery"}
                 )
@@ -2124,7 +2139,7 @@ def scan_website(url: str, progress=lambda m: None, settings: dict | None = None
     from playwright.sync_api import sync_playwright
 
     col = Collector(url, settings, progress, picture)
-    with _gate(col.demo) as col.gate, sync_playwright() as p:
+    with _gate(col.demo, col.inside) as col.gate, sync_playwright() as p:
         browser = _launch(p, col.gate)
         try:
             obs = col.run(browser)

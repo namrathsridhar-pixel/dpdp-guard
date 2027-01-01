@@ -71,7 +71,9 @@ def shop(inside, monkeypatch):
     # moving.test: the first look says public, the name server then says 127.0.0.1
     look = website._is_public
     monkeypatch.setattr(website, "_is_public", lambda h: h in ("shop.test", "moving.test") or look(h))
-    monkeypatch.setattr(website, "_gate", lambda demo=False: gate.Gate({"shop.test": ("127.0.0.1", w.port)}))
+    monkeypatch.setattr(
+        website, "_gate", lambda demo=False, inside=None: gate.Gate({"shop.test": ("127.0.0.1", w.port)})
+    )
     ask = socket.getaddrinfo
     monkeypatch.setattr(
         gate.socket, "getaddrinfo", lambda h, *a, **k: ask("127.0.0.1" if h == "moving.test" else h, *a, **k)
@@ -95,7 +97,9 @@ def test_the_first_page_that_leads_inside_is_said_so(inside, monkeypatch):
     monkeypatch.delenv("DPDP_ALLOW_PRIVATE", raising=False)
     look = website._is_public
     monkeypatch.setattr(website, "_is_public", lambda h: h == "shop.test" or look(h))
-    monkeypatch.setattr(website, "_gate", lambda demo=False: gate.Gate({"shop.test": ("127.0.0.1", w.port)}))
+    monkeypatch.setattr(
+        website, "_gate", lambda demo=False, inside=None: gate.Gate({"shop.test": ("127.0.0.1", w.port)})
+    )
     r = website.scan_website("http://shop.test/", settings={"page_limit": 1})
     assert inside.paths == [] and r["website"]["run_state"] == "Failed"
     assert "private, local or reserved" in str(r["website"]["run_reason"])

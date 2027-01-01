@@ -18,6 +18,9 @@ from pathlib import Path
 
 from . import auditlog
 
+INSIDE_SITES = """CREATE TABLE IF NOT EXISTS inside_sites(
+  id INTEGER PRIMARY KEY, org_id TEXT, host TEXT, port INTEGER, reason TEXT, until TEXT,
+  added_by TEXT, added_by_id TEXT, added_at REAL, UNIQUE(org_id, host, port))"""  # inside.py
 KEPT = 3  # copies made before a change
 
 
@@ -86,6 +89,7 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("People can have a last day", _end_date),
     ("Who handed in a document or a ticket, by ID", _who_it_was),
     ("The lines of the audit log are numbered and sealed", auditlog.start),
+    ("Internal websites that an Admin allowed", _all_of(INSIDE_SITES)),
 ]
 
 

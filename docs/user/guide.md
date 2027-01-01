@@ -75,7 +75,7 @@ Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
-  data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+  data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin can add a source.
 - **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A quick check stays a quick check, also for the address of a saved source. Tick "Owned by our organisation" to scan it as
@@ -252,7 +252,7 @@ On **Scans**, choose **Code repository**. There are two ways:
 
 - **Paste a link** to a public repository at GitHub or GitLab.
 - **Connect an account** once. Then you see its repositories, tick up to 20, choose the branch of each, and scan them. An Admin
-  connects the account; an Engineer can use it.
+  connects the account; a privacy officer can use it.
 
 To connect, choose GitHub or GitLab. For a server of your own company, open **On your own server?** and type its name.
 
@@ -286,7 +286,7 @@ Every table is ticked at first. A table you leave out is not read, and the resul
 scanned and named as new, unless you switch that off.
 
 Use a **read-only** user, ideally on a replica. The page has the commands for PostgreSQL,
-MySQL, SQL Server, Oracle and MongoDB. An Admin or Engineer allows the server first, with one press on the same page or under **Database hosts**. On a saved database source, **Consent links** say which
+MySQL, SQL Server, Oracle and MongoDB. An Admin allows the server first, with one press on the same page or under **Allowed servers**. On a saved database source, **Consent links** say which
 table records withdrawals and which holds later processing: with a confirmed link, data used after withdrawal is
 reported as Failed. Retention periods come from the data register.
 
@@ -404,6 +404,11 @@ of the service, never by the e-mail address. An invitation is found only with an
 sign-in name at Microsoft, a verified address at Google. Somebody from another organisation is refused. Roles of the
 service count at the first sign-in; after that they are changed under **People**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
 `DPDP_PASSWORD` sets one shared password. Every setting is listed in the README.
+
+**Internal websites.** A scan reads public websites. For a website inside your network an Admin opens **Systems**, **Allowed
+servers**, **Internal websites** and enters one address with its port, a reason and a last day. Then it can be saved as a
+system and scanned. The quick check never reads it. Other internal addresses that its pages ask for stay closed, and the
+addresses where a cloud hands out keys can never be allowed.
 
 ## Accuracy and performance
 

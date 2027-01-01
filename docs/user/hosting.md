@@ -81,7 +81,7 @@ make one.
 | `DPDP_GITHUB_CLIENT_ID` | The Client ID of a GitHub App with "Contents: Read-only", with "Enable Device Flow" on and the webhook off |
 | `DPDP_GITHUB_APP_SLUG` | The name in the address of that app. It gives people the link to choose more repositories |
 | `DPDP_GITLAB_CLIENT_ID` | The Application ID of a GitLab application that is not "Confidential", with `read_api` and `read_repository` |
-| `DPDP_CODE_ALLOWED_HOSTS` | Names of your own GitHub or GitLab servers, separated by commas. An Admin or Engineer can also allow one on the page |
+| `DPDP_CODE_ALLOWED_HOSTS` | Names of your own GitHub or GitLab servers, separated by commas. An Admin can also allow one on the page |
 
 For a server of your own, write `name=number`, for example `DPDP_GITLAB_CLIENT_ID=git.example.in=abc123`. Several are separated by
 commas. DPDP Guard must reach these addresses with https: `github.com` and `api.github.com`, `gitlab.com`, or your own server.

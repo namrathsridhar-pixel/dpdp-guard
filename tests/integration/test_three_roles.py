@@ -25,7 +25,8 @@ BEFORE = {
 @pytest.mark.parametrize("role", BEFORE)
 def test_nobody_gets_more_or_less_by_the_update(role):
     now = {p for p, who in auth.PERMISSIONS.items() if role in who}
-    assert now == set(BEFORE[role].split())
+    new = {"settings.inside"} if role == "admin" else set()  # a right that did not exist before
+    assert now - new == set(BEFORE[role].split()) and new <= now
 
 
 def test_a_team_member_has_one_right_everywhere_and_the_rest_by_sharing():

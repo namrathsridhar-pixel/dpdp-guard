@@ -66,6 +66,7 @@ PERMISSIONS = {
     "scan.database": EXEC,
     "scan.schedule": {ADMIN, EM},
     "settings.databases": {ADMIN, EM},  # allowed database hosts
+    "settings.inside": {ADMIN},  # internal websites that may be scanned
     "source.view": {ADMIN, CM, EM},  # Contributors see only sources granted to them
     "source.manage": {ADMIN, EM},  # register, edit, test, disable; free-form scans of new targets
     "source.credentials": {ADMIN},  # set or rotate saved credentials (write-only)

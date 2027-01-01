@@ -1,33 +1,46 @@
 {% extends "_base.html" %}
-{% block title %}Databases · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/home">Scans</a><span>›</span><span>Databases</span></div>{% endblock %}
+{% block title %}Allowed servers · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/systems">Systems</a><span>›</span><span>Allowed servers</span></div>{% endblock %}
+{% block head %}<style>.al{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px;align-items:end}.al .btn{justify-self:start}.al label{display:block;margin-bottom:4px}</style>{% endblock %}
 {% block content %}
-<div class="card"><h1>Database hosts</h1>
-<p class="muted small">Scans can connect only to hosts on this list. This stops anyone from pointing the scanner at other machines on your network. No password is saved on this page. A password typed for an external check is discarded when the run ends; an organisation source's password is sealed in the vault and never shown again.</p>
+<h1>Allowed servers</h1><p class="muted" style="margin-bottom:14px">Where a scan may connect to. Nobody can point the scanner at another machine in your network.</p>
+<div class="card"><h2>Databases</h2>
 {% if error and error != 'code' %}<div class="callout bad small" style="margin-top:10px">Enter a host name or IP address only, without http://, a port or a path.</div>{% endif %}
-<div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Host</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
+<div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th>Host</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
 {% for h in env_hosts %}<tr><td class="mono">{{ h }}</td><td class="muted small">Set in the server configuration</td><td></td><td></td></tr>{% endfor %}
 {% for h in hosts %}<tr><td class="mono">{{ h.host }}</td><td class="small wrap">{{ h.note or '' }}</td><td class="small nowrap">{{ h.when }} · {{ h.added_by }}</td>
 <td>{% if can('settings.databases') %}<form method="post" action="/settings/databases/remove"><input type="hidden" name="host" value="{{ h.host }}"><button class="btn-link">Remove</button></form>{% endif %}</td></tr>{% endfor %}
 {% if not hosts and not env_hosts %}<tr><td colspan="4" class="muted">No hosts allowed yet.</td></tr>{% endif %}
 </tbody></table></div>
-{% if can('settings.databases') %}<form method="post" action="/settings/databases" class="grid" style="grid-template-columns:1fr 2fr auto;gap:10px;margin-top:16px;align-items:end">
+{% if can('settings.databases') %}<form method="post" action="/settings/databases" class="al">
 <div><label for="host">Host</label><input class="input" id="host" name="host" placeholder="db-replica.internal" required></div>
 <div><label for="note">Note <span class="faint">(optional)</span></label><input class="input" id="note" name="note" placeholder="Orders replica, owned by Platform team"></div>
 <button class="btn btn-primary">Allow host</button></form>
-{% else %}<p class="muted small" style="margin-top:12px">Only an Admin or Engineer can change this list.</p>{% endif %}
+{% else %}<p class="muted small" style="margin-top:12px">Only an Admin can change this list.</p>{% endif %}
 </div>
-<div class="card section" id="code"><h1>Code servers</h1>
+<div class="card section" id="code"><h2>Code servers</h2>
 <p class="muted small">Accounts can be connected only at servers on this list. An access token goes only to the server it was made for.</p>
 {% if error == 'code' %}<div class="callout bad small" style="margin-top:10px" role="alert">Enter the name of the server only, for example git.example.in</div>{% endif %}
-<div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Server</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
+<div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th>Server</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
 {% for h in code_env %}<tr><td class="mono">{{ h }}</td><td class="muted small">{{ 'Always allowed' if h in ('github.com', 'gitlab.com') else 'Set in the server configuration' }}</td><td></td><td></td></tr>{% endfor %}
 {% for h in code_hosts %}<tr><td class="mono">{{ h.host }}</td><td class="small wrap">{{ h.note or '' }}</td><td class="small nowrap">{{ h.when }} · {{ h.added_by }}</td>
 <td>{% if can('settings.databases') %}<form method="post" action="/settings/code-servers/remove"><input type="hidden" name="host" value="{{ h.host }}"><button class="btn-link">Remove</button></form>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
-{% if can('settings.databases') %}<form method="post" action="/settings/code-servers" class="grid" style="grid-template-columns:1fr 2fr auto;gap:10px;margin-top:16px;align-items:end">
+{% if can('settings.databases') %}<form method="post" action="/settings/code-servers" class="al">
 <div><label for="code-host">Server</label><input class="input" id="code-host" name="host" placeholder="git.example.in" required></div>
 <div><label for="code-note">Note <span class="faint">(optional)</span></label><input class="input" id="code-note" name="note" placeholder="Our own GitLab"></div>
 <button class="btn btn-primary">Allow server</button></form>{% endif %}
+</div>
+<div class="card section" id="inside"><h2>Internal websites</h2>
+<p class="muted small">A scan reads public websites. An Admin can allow one internal website at a time, until a last day. It counts only in My organisation, never for a quick check.</p>
+{% if inside_error %}<div class="callout bad small" style="margin-top:10px" role="alert">{{ inside_error }}.</div>{% endif %}
+{% if inside_sites %}<div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th>Address</th><th>Why</th><th>Until</th><th>Allowed by</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+{% for h in inside_sites %}<tr><td class="mono">{{ h.host }}:{{ h.port }}</td><td class="small wrap">{{ h.reason }}</td><td class="small nowrap">{{ h.until|date }}{% if h.over %} <span class="badge st-FAIL">Ended</span>{% endif %}</td><td class="small">{{ h.added_by }}</td>
+<td>{% if can('settings.inside') %}<form method="post" action="/settings/inside/remove"><input type="hidden" name="n" value="{{ h.id }}"><button class="btn-link" aria-label="Remove {{ h.host }}">Remove</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if can('settings.inside') %}<form method="post" action="/settings/inside" class="al">
+<div><label for="in-a">Address, as you open it</label><input class="input" id="in-a" name="address" placeholder="http://portal.example.internal:8080" required maxlength="200"></div>
+<div><label for="in-r">Why it is scanned</label><input class="input" id="in-r" name="reason" placeholder="Employee portal, asked for by HR" required minlength="5" maxlength="200"></div>
+<div><label for="in-u">Last day</label><input class="input" id="in-u" type="date" name="until" min="{{ today }}" required></div>
+<div><button class="btn btn-primary">Allow this website</button></div></form>{% else %}<p class="muted small" style="margin-top:12px">Only an Admin can change this list.</p>{% endif %}
 </div>
 {% endblock %}

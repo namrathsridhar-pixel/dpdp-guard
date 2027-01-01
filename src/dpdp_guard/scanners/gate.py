@@ -43,6 +43,42 @@ def ip_is_public(ip: str) -> bool:
     return a.is_global and not (a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast)
 
 
+METADATA = {"metadata", "metadata.google.internal", "instance-data", "instance-data.ec2.internal"}
+_NEVER = [ipaddress.ip_network(n) for n in ("169.254.0.0/16", "fe80::/10", "100.100.100.200/32", "fd00:ec2::254/128")]
+_INSIDE = [
+    ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
+]
+
+
+def never(ip: str, port: int, laptop: bool, own_ports) -> str:
+    """Why this address may not be scanned although an Admin put its name on the list, or "". laptop: one person uses the
+    app on their own computer; then their own websites on it may be scanned, but never this app itself."""
+    a = ipaddress.ip_address(ip.split("%")[0])
+    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    if any(a in n for n in _NEVER if n.version == a.version):
+        return "servers in a cloud get their keys there"
+    if a.is_unspecified or a.is_multicast:
+        return "it is a reserved address"
+    if a.is_loopback or _this_computer(str(a)):
+        if port in own_ports:
+            return "this is DPDP Guard itself"
+        return "" if laptop else "it is on the server of DPDP Guard itself"
+    if ip_is_public(str(a)) or any(a in n for n in _INSIDE if n.version == a.version):
+        return ""
+    return "it is a reserved address"
+
+
+def _this_computer(ip: str) -> bool:
+    """Only an address of this computer can be taken for a connection of our own."""
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((ip, 0))
+        return True
+    except OSError:
+        return False
+
+
 class Refused(Exception):
     """This connection is not made. The text says why."""
 
@@ -52,15 +88,19 @@ class Gate:
 
     maps: {host: (address, port)} for the demo and for tests, where a known host is answered on this computer.
     also: address of a plain request that may go to this computer, asked with the whole address (the demo site).
-    everything: no check at all. Only for tests with local pages (DPDP_ALLOW_PRIVATE=1)."""
+    everything: no check at all. Only for tests with local pages (DPDP_ALLOW_PRIVATE=1).
+    inside: the one internal website that an Admin allowed for this scan (inside.for_website). Its address is looked up
+    once and kept for the whole scan."""
 
     def __init__(
         self,
         maps: dict[str, tuple[str, int] | None] | None = None,
         also: Callable[[str], bool] = lambda url: False,
         everything: bool = False,
+        inside: dict | None = None,
     ):
-        self.maps, self.also, self.everything = maps or {}, also, everything
+        self.maps, self.also, self.everything, self.inside = maps or {}, also, everything, inside
+        self._kept: list[tuple[str, int]] = []  # the checked addresses of the internal website
         self.refused: dict[str, str] = {}  # host -> why, for the result of the scan
         self.failed: dict[str, str] = {}  # host -> the browser's own word for it, so that the reason can be explained
         self._open: set[socket.socket] = set()
@@ -96,6 +136,10 @@ class Gate:
                     self.failed[host] = "NAME_NOT_RESOLVED"
                     raise Refused("no such host")
                 return [to]
+        here = self.inside
+        ours = bool(here) and (host, port) == (here["host"], here["port"])
+        if ours and self._kept:
+            return self._kept
         try:
             found = [str(ipaddress.ip_address(host))]
         except ValueError:
@@ -105,6 +149,15 @@ class Gate:
                 self.failed[host] = "NAME_NOT_RESOLVED"
                 raise Refused("no such host") from None
             found = list(dict.fromkeys(str(a[4][0]) for a in asked))
+        if ours and here:
+            why = "" if found else "no address"
+            for a in found:
+                why = why or never(a, port, here["laptop"], here["own_ports"])
+            if why:
+                self.refused[host] = f"this address can never be scanned: {why}"
+                raise Refused(self.refused[host])
+            self._kept = [(a, port) for a in found]
+            return self._kept
         if not (self.everything or (url and self.also(url)) or (found and all(map(ip_is_public, found)))):
             self.refused[host] = INSIDE
             raise Refused(INSIDE)
@@ -113,7 +166,9 @@ class Gate:
     def reach(self, host: str, port: int, secure: bool, url: str = "") -> tuple[socket.socket, str]:
         """A connection to the host, and the login for a company proxy that answers plain requests ("" without one)."""
         to = self._addresses(host, port, url)
-        office = None if host in self.maps or "*" in self.maps or url and self.also(url) else _office(host, secure)
+        direct = host in self.maps or "*" in self.maps or bool(url and self.also(url))
+        direct = direct or bool(self.inside and (host, port) == (self.inside["host"], self.inside["port"]))
+        office = None if direct else _office(host, secure)
         if office:
             s = self._connect(host, [(str(office.hostname), office.port or 80)])
             login = _login(office)
