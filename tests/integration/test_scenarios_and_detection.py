@@ -71,4 +71,4 @@ def test_controls_page_lists_every_requirement_with_its_section(env):
     member(storage, "asha", [])
     cm = member(storage, "cara", ["compliance_manager"])
     html = as_user(env, cm["id"]).get("/prove").text
-    assert html.count('href="/prove/') == 59 and "/legal/act.pdf" in html and "/legal/rules.pdf" in html
+    assert html.count('href="/prove/') == 62 and "/legal/act.pdf" in html and "/legal/rules.pdf" in html
