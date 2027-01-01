@@ -123,3 +123,9 @@ def test_an_answer_about_transfers_counts_without_a_vendor(shop):
 def test_a_consent_manager_is_told_what_is_not_covered(shop):
     storage.policy_save("profile", PROFILE | {"is_manager": "yes"}, "Asha")
     assert "The duties of a Consent Manager are not covered here." in text(shop.c.get("/profile").text)
+
+
+def test_research_counts_before_the_profile_is_saved(env):
+    assert topics.applies(storage.policy_get())["benefits"] == "ask"
+    activity("Count visits", basis=RESEARCH, clause="17(2)(b)")
+    assert topics.applies(storage.policy_get())["benefits"] == "yes"
