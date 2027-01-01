@@ -14,6 +14,14 @@ so the dates below are the dates the work landed, not release dates.
   place, and every old address leads there. An issue whose table was not found again says "Not checked again" in the list too.
 
 ### Added
+- **The data register says what you do.** An activity such as "Enrol learners" has its data, its people, its legal reason, its period and
+  its vendors. Older entries become proposals, one for each purpose and legal basis. They count as before until a person confirms,
+  changes, splits or joins them. Nothing is converted by itself, and nothing is made up.
+- **Vendors and notices are lists of their own.** One list of vendors with the data they get, the country, the contract and its dates.
+  Services that a scan saw stand on top. A notice has a version, a date and its text as a link or a file, and the app shows which points
+  of section 5 and Rule 3 are in it.
+- **The register as Excel, out and in again**, with one row for each activity. Files of older versions still work, and every change is
+  shown before it is saved.
 - **PDF and Word files** (`.docx`), in a folder or uploaded: searched for personal data, with the page, the paragraph or the row of a
   table as the location. A privacy notice in such a file gets the checks of a notice. Each file is read by a separate process with limits
   of time, memory, pages and text. A scanned, protected or broken file is "Not checked", with the reason.
