@@ -60,6 +60,14 @@ def history(kind: str, item: str = "", org_id: str = "default", limit: int = 30)
     ]
 
 
+def what(h: dict, words: dict[str, str]) -> list[str]:
+    """The names of the facts that one change was about. words: {field: its name}."""
+    was, became = h["was"] or {}, h["became"] or {}
+    if not was or not became:
+        return []
+    return list(dict.fromkeys(name for k, name in words.items() if was.get(k) != became.get(k)))
+
+
 def write(conn, table: str, row: dict) -> None:
     """One whole row. The names of the table and of its columns come from this program, never from a form."""
     marks = ",".join("?" * len(row))

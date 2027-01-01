@@ -51,7 +51,7 @@ To let other people test, see [Let other people test it](hosting.md).
 |---|---|
 | **Home** | Where your organisation stands, the five steps, and the next thing to do |
 | **1 Set up** | The profile of your organisation: each fact is asked once and decides which duties apply |
-| **2 Record** | The data register (what you hold, why, how long, who receives it), and your policies and vendors |
+| **2 Record** | The data register (what you do with personal data), your vendors, your privacy notices and your policies |
 | **3 Scan** | Your systems: websites, code repositories, databases and folders. Each has one page with its issues, the data found and the checks |
 | **4 Fix** | One list of all open issues. Each issue has one page, an owner and a date |
 | **5 Prove** | Every duty with its proof, and the evidence pack |
@@ -170,11 +170,31 @@ dates, results and places, never a value. You see only the record of scans you m
 
 ## Your organisation's records
 
-**Data register.** Three steps at the top guide you: declare what scans found, complete every entry (purpose, legal
-basis, retention), and add what scans cannot see (paper forms, call centres, HR). **Record data we hold** asks four short
-questions: what, why and on what legal basis, how long, who receives it. Write retention as a number and unit ("3 years")
-so scans can check it. If none of the legal bases fits, choose **Other, please explain** and say it in your own words: the entry
-then stays on Needs review.
+The tabs **Data register**, **Vendors**, **Notices** and **Policies** hold what you say about yourself.
+
+**Data register.** One entry for each thing you do with personal data, such as "Enrol learners". Seven questions: what you do, why
+you need the data, whose data, which data, why it is allowed, how long you keep it, and who else gets it. Eight further facts stand
+under **More details**, for example the systems, the notice and the law behind a longer period. An entry says **Complete**, or
+exactly what is missing. Write a period as a number, a unit and what it counts from: "3 years after the last sign-in". One type of
+data can have a period of its own.
+
+Three ways to start: typical activities of your sector, what a scan found in a system, or an Excel file. Typical activities are
+suggestions. None of them counts before you saved it, and why it is allowed and how long always stay open for you to say.
+
+*Older entries.* Before, the register had one entry for each type of data. Entries with the same purpose and the same legal basis now
+make one proposed activity. Open **Look at them**, compare it with your older entries, and save it. Take a type of data out to split a
+proposal, or tick several to put them together. Until you save, everything counts as before. Afterwards the older entries can be read
+and deleted, and **Back to the older entries** takes your decision back.
+
+**Vendors.** Everybody who gets data from you, in one list. Services that your scans saw stand on top until you add them. Vendors from
+the questionnaire are in the list as you wrote them, marked "Taken over, not looked at yet". "We have no vendors" is an answer of its
+own; an empty list is not. A contract that ends within 60 days stands on Home under "Due soon".
+
+**Notices.** Each version of a privacy notice, with a link or a file (PDF, Word or text, up to 10 MB). The app reads the text and shows
+for each point of section 5 and Rule 3: Found, Not found or Needs review, with the sentence. Correct only what is wrong. A link is
+opened only when you press **Open and read it**.
+
+**Data types.** Under **More**, **Data types you added**:
 
 *Not in the list?* The search in the first step also finds usual other names ("mobile", "employee number"). If your data is
 really not there, choose **Not in the list? Add a data type**. One save makes the type and its entry. **Should scans search
@@ -193,9 +213,9 @@ never a pass. Adding a use never makes a result better.
 Schedule. The register then shows a hint. You can still save. Rows that are older than your own limit but younger than one year
 are a question for you and your lawyer; the scanner does not advise to delete them.
 
-Import or export the register as CSV or Excel. An entry is known by its type and its purpose. You see every change before it is
-saved. When a row has another purpose than your entry, the page asks whether it is a change or another use. For each row whose
-type is not in the list the page asks whether to add it; without your answer it is left out.
+Under **More** you download the register as Excel or read an Excel or CSV file. One row is one activity, and several entries in one cell
+are separated by a semicolon. A file of an older version, with one row for each type of data, works as well. You see every change
+before it is saved. A name that we do not know is listed and never guessed, and an empty cell changes nothing.
 
 **DPDP questionnaire.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
 consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,

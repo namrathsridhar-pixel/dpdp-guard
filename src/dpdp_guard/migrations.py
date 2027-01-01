@@ -52,9 +52,10 @@ RECORDS = (
   gets TEXT, terms TEXT, contact TEXT, old_words TEXT, came_from TEXT, looked_at REAL, {_WHO})""",
     f"""CREATE TABLE IF NOT EXISTS activity_vendors(
   org_id TEXT, activity_id TEXT, vendor_id TEXT, gets TEXT, {_WHO}, PRIMARY KEY(org_id, activity_id, vendor_id))""",
+    # found: what the checks of a notice saw in its text; answers: what a person corrected
     f"""CREATE TABLE IF NOT EXISTS notices(
-  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, version TEXT, valid_from TEXT, link TEXT, file_name TEXT, file_path TEXT,
-  file_hash TEXT, found TEXT, answers TEXT, read_at REAL, languages TEXT, earlier TEXT, earlier_on TEXT, {_WHO})""",
+  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, version TEXT, valid_from TEXT, link TEXT, file_name TEXT, file_type TEXT,
+  file_hash TEXT, content BLOB, found TEXT, answers TEXT, earlier TEXT, earlier_on TEXT, {_WHO})""",
     f"""CREATE TABLE IF NOT EXISTS activity_systems(
   org_id TEXT, activity_id TEXT, source_id TEXT, {_WHO}, PRIMARY KEY(org_id, activity_id, source_id))""",
     # an older entry of the register that a person put into an activity. It can be read and deleted, and counts no more

@@ -116,7 +116,7 @@ def test_scenario_fills_both_pages_from_the_top_right_button(local, monkeypatch)
 
 def test_register_is_guided(local):
     c, _ = local
-    html = c.get("/records/register").text
+    html = c.get("/records/register/entries").text
     assert "Declare what scans found" in html and "Complete every entry" in html and "Add what scans cannot see" in html
     assert (
         "Step 1 of 4" in html and "Step 4 of 4" in html and "data-wz-next" in html

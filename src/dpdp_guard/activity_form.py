@@ -10,6 +10,29 @@ import yaml
 
 from . import activities, org_profile, ownwords, register, vendors
 
+USUAL = (
+    "NAME",
+    "EMAIL",
+    "PHONE",
+    "ADDRESS",
+    "DOB",
+    "GENDER",
+    "BANK",
+    "UPI",
+    "PAN",
+    "ISSUED_ID",
+)  # most forms ask for these
+WORDS = {  # the facts of an activity, for its history
+    **{"name": "What you do", "purpose": "Why you need it", "people": "Whose data", "data": "Which data"},
+    **{"basis": "Why it is allowed", "clause": "Why it is allowed", "keep": "How long", "nobody": "Who else gets it"},
+    **{"vendors": "Who else gets it", "systems": "Systems", "notice": "Notice", "agree_at": "Where people agree"},
+    **{
+        "withdraw_at": "Where they can take it back",
+        "longer": "Longer because of a law",
+        "decides": "What else it is used for",
+    },
+    **{"exempt": "Exemption for children's data", "owner_id": "Who looks after it"},
+}
 DECIDES = {
     "decide": "To decide something about a person",
     "pass": "Passed on to somebody who decides on its own",
@@ -265,6 +288,19 @@ def old_names(a: dict, among: list[dict]) -> list[dict]:
 def filled(a: dict) -> int:
     """How many of the further details are filled in."""
     return sum(bool(a.get(k)) for k in MORE)
+
+
+def in_order(categories) -> list[str]:
+    """Types of data as people list them: name, e-mail and phone before the rare ones."""
+    place = {c: n for n, c in enumerate(USUAL)}
+    return sorted(categories, key=lambda c: (place.get(c, len(USUAL)), c))
+
+
+def split(types: dict, first) -> tuple[list[str], list[str]]:
+    """(the types that stand first in a form, all others): those of `first`, then the usual ones."""
+    near = list(dict.fromkeys([*in_order(first), *USUAL]))
+    near = [c for c in near if c in types]
+    return near, [c for c in types if c not in near]
 
 
 def labels(custom=()) -> dict[str, str]:

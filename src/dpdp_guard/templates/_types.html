@@ -1,0 +1,16 @@
+{# The list of types of data to tick: the chosen and the seen ones first, then the usual ones, and all others behind a button.
+   name: of the field; near, far: types in order; chosen; small: {type: words beside it}. #}
+{% macro types_list(name, near, far, chosen, types, other, head='', small={}, ro=False) %}{% set off = ' disabled' if ro else '' %}
+{% macro one(k) %}<label data-w="{{ (types[k] ~ ' ' ~ other.get(k, ''))|lower }}"><input type="checkbox" name="{{ name }}" value="{{ k }}"{{ ' checked' if k in chosen }}{{ off }}>{{ types[k] }}{% if small.get(k) %} <small>{{ small[k] }}</small>{% endif %}</label>{% endmacro %}
+<div class="tl"><input class="input wide" type="search" data-find aria-label="Search a type of data" hidden style="margin-bottom:8px"><p class="ex" data-find-ex hidden style="margin:-3px 0 8px">Search, for example: salary</p>
+{% if head %}<div class="grp">{{ head }}</div>{% endif %}<div class="opts">{% for k in near %}{{ one(k) }}{% endfor %}</div>
+<button class="btn-link" type="button" data-all hidden style="margin:10px 0 0">Show all types</button><div class="opts" data-far>{% for k in far %}{{ one(k) }}{% endfor %}</div></div>{% endmacro %}
+{% macro types_js() %}for (const box of document.querySelectorAll('.tl')) {
+  const find = box.querySelector('[data-find]'), all = box.querySelector('[data-all]'), far = [...box.querySelector('[data-far]').children], labels = [...box.querySelectorAll('.opts label')];
+  if (!labels.length || labels[0].firstElementChild.disabled) continue;
+  let every = false; const on = l => l.firstElementChild.checked;
+  const show = () => { const q = find.value.trim().toLowerCase(); for (const l of labels) l.hidden = q ? !l.dataset.w.includes(q) && !on(l) : !every && far.includes(l) && !on(l); };
+  find.hidden = box.querySelector('[data-find-ex]').hidden = all.hidden = false;
+  all.addEventListener('click', () => { every = true; all.hidden = true; show(); });
+  find.addEventListener('input', show); find.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); }); show();
+}{% endmacro %}

@@ -10,7 +10,7 @@ def test_record_a_new_type_and_remove_it(site, phone):  # noqa: F811
     url, storage = site
     page, errors = phone(), []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(url + "/register")
+    page.goto(url + "/records/register/entries")
     page.click(".reg-actions [data-open=p-new]")
     box = page.locator("#p-new")
     find, options = box.locator("[data-find]"), box.locator("select[name=category] option")

@@ -137,5 +137,5 @@ def test_pages_say_what_they_do(local):
     c, storage, _ = local
     hosts = c.get("/systems/servers").text
     assert "typed at scan time" not in hosts and "sealed in the vault" in hosts
-    reg = c.get("/records/register").text
+    reg = c.get("/records/register/entries").text
     assert "Every scan is compared" not in reg and "external checks never are" in reg

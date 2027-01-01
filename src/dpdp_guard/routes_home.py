@@ -108,6 +108,8 @@ def _records(i: dict) -> dict:
     text = [s for s in (words.get("fix") if isinstance(words.get("fix"), str) else "",) if s]
     parts = policy.where_of(i["lead"])
     link = f"/records/policies?step={parts}" if parts else "/records/register"
+    if i["lead"] in ("POL-005", "REG-003"):
+        link = "/records/vendors"
     return {
         **dict.fromkeys(("say", "should", "wording", "advice", "file"), ""),
         **{k: [] for k in ("facts", "code", "path", "pages", "also", "columns", "at")},

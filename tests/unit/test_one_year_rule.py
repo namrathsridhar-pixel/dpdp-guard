@@ -134,7 +134,7 @@ def put(client, retention, category="EMAIL"):
 
 def test_the_register_says_it_beside_the_field_and_saves(client):
     assert put(client, "90 days").status_code == 303 and put(client, "3 years", "PHONE").status_code == 303
-    page = client.get("/records/register").text
+    page = client.get("/records/register/entries").text
     labels = {k: v for k, v, _ in register.options([])}
     row = lambda key: page[page.index(f"<td><b>{labels[key]}</b>") :].split("</tr>")[0]
     assert HINT in row("EMAIL") and HINT not in row("PHONE")

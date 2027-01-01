@@ -6,9 +6,23 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from . import activities, activity_form, auth, issues, org_profile, policy, records, storage, vendors
+from . import (
+    activities,
+    activity_file,
+    activity_form,
+    auth,
+    declared,
+    issues,
+    notices,
+    org_profile,
+    ownwords,
+    policy,
+    records,
+    storage,
+    vendors,
+)
 from .web.deps import need, org_of, page
 
 router = APIRouter()
@@ -46,7 +60,7 @@ def around(user: dict) -> dict[str, Any]:
         "vendors": vendors.every(org),
         "systems": seen_by_scans(user),
         "owners": people,
-        "notices": [],
+        "notices": notices.every(org),
         "sectors": profile.get("sectors") or [],
         "who": {k: v for k, v in org_profile.PEOPLE.items() if k in (profile.get("people") or [])}
         or org_profile.PEOPLE,
@@ -71,16 +85,22 @@ def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, st
             for c in s["types"]:
                 if c in x["types"]:
                     found.setdefault(c, []).append(s["name"])
+    types = {**x["types"], **{c: type_name(c, x["types"]) for c in chosen}}
+    near, far = activity_form.split(types, [*chosen, *found])
+    near = [*[c for c in near if c in chosen], *[c for c in near if c not in chosen]]
     return page(
         request,
         "activity.html",
+        near=near,
+        far=far,
+        small={c: f"in {', '.join(names)}" for c, names in found.items() if a["systems"]},
         a=a,
         x=x,
         F=activity_form,
         who={**x["who"], **{p: org_profile.PEOPLE[p] for p in a["people"] if p in org_profile.PEOPLE}},
         found=found,
         chosen=chosen,
-        types={**x["types"], **{c: type_name(c, x["types"]) for c in chosen}},
+        types=types,
         other=register_names(org),
         basis=activity_form.basis_choices(),
         picked=activity_form.basis_key(a),
@@ -89,11 +109,27 @@ def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, st
         missing=activities.missing(a),
         wrong=wrong or {},
         said=activities.said,
-        history=records.history("activity", a["id"], org, 10) if a.get("id") else [],
+        short=any(
+            declared.under_a_year(activities.said(k)) for k in [a["keep"], *[d["keep"] for d in a["data"] if d["keep"]]]
+        ),
+        YEAR_HINT=declared.YEAR_HINT,
+        history=_history("activity", a["id"], org, activity_form.WORDS) if a.get("id") else [],
         ro=not auth.can(u, "register.edit"),
         status_code=status,
         **more,
     )
+
+
+def _history(kind: str, item: str, org: str, words: dict[str, str]) -> list[dict]:
+    return [{**h, "what": records.what(h, words)} for h in records.history(kind, item, org, 10)]
+
+
+def typed(form) -> dict[str, str]:
+    """What a person typed in the two fields that are read into something else, for the page that asks to correct it."""
+    from . import ownwords
+
+    one = lambda k: str(form.get(k) or "").strip()[:120]
+    return {k: "" if ownwords.personal(one(k), strict=False) else one(k) for k in ("keep_n", "new_vendor")}
 
 
 def type_name(category: str, labels: dict[str, str]) -> str:
@@ -107,6 +143,150 @@ def register_names(org: str) -> dict[str, str]:
     from . import register
 
     return {k: " ".join(v) for k, v in register.other_names(storage.custom_types(org)).items()}
+
+
+# ---------------------------------------------------------------- the register
+@router.get(LIST, response_class=HTMLResponse)
+def register_list(request: Request):
+    u, n = need(request, "register.view"), request.query_params.get("imported", "")
+    return _list(request, u, imported=int(n) if n.isascii() and n.isdigit() else None)
+
+
+def _list(request: Request, u: dict, **more) -> HTMLResponse:
+    from . import app
+
+    org, x = org_of(u), around(u)
+    rows = activities.every(org)
+    waiting = activities.proposals(activities.waiting(org))
+    declared = {r["category"] for r in storage.register_rows(org)}
+    found = []
+    for s in x["systems"]:
+        if left := sorted(c for c in s["types"] if c in x["types"] and c not in declared):
+            found.append({"id": s["id"], "name": s["name"], "types": left})
+    return page(
+        request,
+        "activities.html",
+        in_order=activity_form.in_order,
+        rows=[{**a, "missing": activities.missing(a), "why": activity_form.basis_said(a)} for a in rows],
+        older=len(waiting),
+        moved=len(activities.moved(org)),
+        found=found,
+        types={**x["types"], **{d["category"]: type_name(d["category"], x["types"]) for a in rows for d in a["data"]}},
+        people=org_profile.PEOPLE,
+        named={v["id"]: v["name"] for v in x["vendors"]},
+        said=activities.said,
+        typical_of=activity_form.typical_of(x["sectors"]),
+        scanned=[s for s in x["systems"] if s["types"]],
+        ro=not auth.can(u, "register.edit"),
+        demo=app._demo_loaded(request),
+        **app._demo_here(request, u, "register"),
+        **more,
+    )
+
+
+@router.get(LIST + "/typical", response_class=HTMLResponse)
+def typical_list(request: Request):
+    """Typical activities of the own sector. They are suggestions: nothing is kept before a person saves one."""
+    u = need(request, "register.edit")
+    org = org_of(u)
+    sectors = org_profile.of(policy.upgraded(storage.policy_get(org))).get("sectors") or []
+    there = {" ".join(a["name"].lower().split()): a["id"] for a in activities.every(org)}
+    rows = [{**a, "there": there.get(a["name"].lower())} for a in activity_form.typical(sectors)]
+    labels = activity_form.labels(storage.custom_types(org))
+    return page(
+        request, "typical.html", rows=rows, of=activity_form.typical_of(sectors), labels=labels, sectors=sectors
+    )
+
+
+# ---------------------------------------------------------------- Excel
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+MOST = 5_000_000  # bytes of a file with the register
+
+
+@router.get(LIST + "/export.xlsx")
+def export(request: Request):
+    """The register as an Excel file. Older entries that wait are in it as the activities they would become."""
+    u = need(request, "register.view")
+    org, x = org_of(u), around(u)
+    rows = [*activities.every(org), *activities.proposals(activities.waiting(org))]
+    return Response(
+        activity_file.workbook(rows, x),
+        media_type=XLSX,
+        headers={"Content-Disposition": 'attachment; filename="data-register.xlsx"'},
+    )
+
+
+@router.get(LIST + "/import", response_class=HTMLResponse)
+def import_page(request: Request):
+    need(request, "register.edit")
+    return page(request, "import.html", plan=None, heads=[h for h, _ in activity_file.HEADS.values()], wrong="")
+
+
+@router.get(LIST + "/template.xlsx")
+def template(request: Request):
+    """An Excel file with the headings and the typical activities of the own sector, to fill in."""
+    u = need(request, "register.view")
+    x = around(u)
+    rows = [a for t in activity_form.typical(x["sectors"]) if (a := activity_form.from_typical(t["key"]))]
+    return Response(
+        activity_file.workbook(rows, x),
+        media_type=XLSX,
+        headers={"Content-Disposition": 'attachment; filename="data-register-to-fill-in.xlsx"'},
+    )
+
+
+@router.post(LIST + "/import", response_class=HTMLResponse)
+async def import_plan(request: Request):
+    """What a file would change. Nothing is saved here."""
+    from starlette.concurrency import run_in_threadpool
+
+    from . import register
+
+    u, form = need(request, "register.edit"), await request.form()
+    up, table, wrong = form.get("file"), [], ""
+    if not up or not getattr(up, "filename", ""):
+        wrong = "Choose a file"
+    elif len(data := await up.read(MOST + 1)) > MOST:
+        wrong = "A file can have up to 5 MB"
+    else:
+        try:
+            table = activity_file.readable(await run_in_threadpool(register.read_table, up.filename, data))
+        except Exception:  # a damaged file, or one that is no table: its content is not repeated
+            wrong = "This file could not be read. Save it as Excel (.xlsx) or CSV and try again"
+    plan = None if wrong else activity_file.plan(table, around(u), org_of(u))
+    return _import(request, plan, table, wrong, up.filename if plan else "")
+
+
+def _import(request: Request, plan: dict | None, table: list, wrong: str, name: str, status: int = 0) -> HTMLResponse:
+    import json
+
+    heads = [h for h, _ in activity_file.HEADS.values()]
+    return page(request, "import.html", plan=plan, table=json.dumps(table, ensure_ascii=False), heads=heads, wrong=wrong, file=name[:120], marks=",".join(i["mark"] for i in plan["items"]) if plan else "", status_code=status or (400 if wrong else 200))  # fmt: skip
+
+
+@router.post(LIST + "/import/save")
+async def import_save(request: Request):
+    """Save what the person has just seen. The file is read again, and when the register changed meanwhile, the page shows
+    the new comparison instead."""
+    import json
+
+    u, form = need(request, "register.edit"), await request.form()
+    try:
+        table = activity_file.readable([r for r in json.loads(str(form.get("table") or "[]")) if isinstance(r, list)])
+    except (ValueError, TypeError):
+        raise HTTPException(400, "This page is not complete. Choose the file again") from None
+    plan, name = activity_file.plan(table, around(u), org_of(u)), str(form.get("name") or "")
+    if ",".join(i["mark"] for i in plan["items"]) != form.get("marks"):
+        return _import(
+            request, plan, table, "Somebody changed the register meanwhile. Look at the comparison again", name, 409
+        )
+    try:
+        n = activity_file.save(plan["items"], u.get("name", "user"), org_of(u))
+    except storage.Changed:
+        return _import(
+            request, plan, table, "Somebody changed the register meanwhile. Look at the comparison again", name, 409
+        )
+    return RedirectResponse(f"{LIST}?imported={n}", status_code=303)
 
 
 # ---------------------------------------------------------------- older entries
@@ -126,6 +306,7 @@ def older(request: Request):
     return page(
         request,
         "older.html",
+        in_order=activity_form.in_order,
         proposals=activities.proposals([r for r in rows if r["id"] not in gone]),
         done=done,
         labels={r["category"]: type_name(r["category"], labels) for r in rows},
@@ -167,7 +348,7 @@ async def confirm(request: Request):
     if not ids and not wrong:
         wrong["data"] = "Keep at least one of the older entries, or go back and leave them as they are"
     if wrong:
-        return _form(request, u, a, x, old=old, wrong=wrong, status=400)
+        return _form(request, u, a, x, old=old, wrong=wrong, status=400, typed=typed(form))
     try:
         aid = activities.confirm(ids, a, u.get("name", "user"), org)
     except storage.Changed:
@@ -185,7 +366,10 @@ def new(request: Request, typical: str = "", system: str = ""):
     x = around(u)
     a = (activity_form.from_typical(typical) if typical else None) or activity_form.empty()
     if s := next((s for s in x["systems"] if s["id"] == system), None):
-        a = activity_form.empty(systems=[system], data=[activity_form.item(c) for c in s["types"] if c in x["types"]])
+        declared = {r["category"] for r in storage.register_rows(org_of(u))}
+        left = [c for c in s["types"] if c in x["types"]]
+        left = [c for c in left if c not in declared] or left
+        a = activity_form.empty(systems=[system], data=[activity_form.item(c) for c in left])
     return _form(request, u, a, x, suggested=bool(typical and a["name"]), taken=(s or {}).get("name", ""))
 
 
@@ -195,7 +379,7 @@ async def add(request: Request):
     org, x = org_of(u), around(u)
     a, wrong = activity_form.read(form, activity_form.empty(), _known(x, org))
     if wrong:
-        return _form(request, u, a, x, wrong=wrong, status=400)
+        return _form(request, u, a, x, wrong=wrong, status=400, typed=typed(form))
     aid = activities.save(a, u.get("name", "user"), org)
     return RedirectResponse(f"{LIST}/{aid}?saved=1", status_code=303)
 
@@ -221,7 +405,7 @@ async def change(request: Request, aid: str):
     a, wrong = activity_form.read(form, now, _known(x, org))
     seen = str(form.get("seen") or "")
     if wrong:
-        return _form(request, u, {**a, "mark": seen}, x, wrong=wrong, status=400)
+        return _form(request, u, {**a, "mark": seen}, x, wrong=wrong, status=400, typed=typed(form))
     try:
         activities.save(a, u.get("name", "user"), org, aid, seen)
     except storage.Changed:
@@ -242,3 +426,292 @@ async def remove(request: Request, aid: str):
     except storage.NotYours:
         raise HTTPException(404, "This activity is not in your register") from None
     return RedirectResponse(LIST, status_code=303)
+
+
+# ---------------------------------------------------------------- vendors
+VENDORS, NOTICES = "/records/vendors", "/records/notices"
+
+
+def _seen_services(systems: list[dict]) -> dict[str, str]:
+    """{name of a service: where a scan saw it}."""
+    out: dict[str, str] = {}
+    for s in systems:
+        for name, where in s["services"].items():
+            at = str(where[0] if isinstance(where, list) and where else where or "").split(" · ")[0].lower()
+            out.setdefault(name, f"in the code of {s['name']}" if at == "code" else f"on {s['name']}")
+    return out
+
+
+@router.get(VENDORS, response_class=HTMLResponse)
+def vendor_list(request: Request):
+    u = need(request, "register.view")
+    org = org_of(u)
+    rows, labels = vendors.every(org), activity_form.labels(storage.custom_types(org))
+    said = storage.policy_get(org)
+    return page(
+        request,
+        "vendors.html",
+        in_order=activity_form.in_order,
+        rows=[{**v, "missing": vendors.missing(v), "ends": vendors.ends(v)} for v in rows],
+        seen=vendors.unlisted(_seen_services(seen_by_scans(u)), rows),
+        labels=labels,
+        V=vendors,
+        says_none=(said.get("vendor_terms") or {}).get("uses_vendors") == "No",
+        none_by=said["_meta"].get("vendor_terms"),
+        ro=not auth.can(u, "register.edit"),
+    )
+
+
+@router.post(VENDORS + "/none")
+async def no_vendors(request: Request):
+    """ "We have no vendors" is an answer. An empty list is not."""
+    u, form = need(request, "register.edit"), await request.form()
+    org = org_of(u)
+    if vendors.every(org):
+        raise HTTPException(409, "There are vendors in your list. Delete them first.")
+    _uses(org, "" if form.get("undo") else "No", u)
+    return RedirectResponse(VENDORS, status_code=303)
+
+
+def _uses(org: str, said: str, u: dict) -> None:
+    terms = storage.policy_get(org).get("vendor_terms") or {}
+    if terms.get("uses_vendors", "") != said:
+        storage.policy_save("vendor_terms", {**terms, "uses_vendors": said}, u.get("name", "user"), org)
+
+
+def _vendor(request: Request, u: dict, v: dict, *, wrong=None, status=200, **more) -> HTMLResponse:
+    org = org_of(u)
+    vid = v.get("id", "")
+    types = {
+        **activity_form.labels(storage.custom_types(org)),
+        **{c: type_name(c, {}) for c in v["gets"] if c.startswith("TEXT:")},
+    }
+    near, far = activity_form.split(types, v["gets"])
+    return page(
+        request,
+        "vendor.html",
+        v=v,
+        V=vendors,
+        OPENS=ownwords.opens,
+        types=types,
+        near=near,
+        far=far,
+        other=register_names(org),
+        missing=vendors.missing(v),
+        ends=vendors.ends(v),
+        used=[a for a in activities.every(org) if vid and vid in {x["id"] for x in a["vendors"]}],
+        history=_history("vendor", vid, org, vendors.WORDS) if vid else [],
+        wrong=wrong or {},
+        ro=not auth.can(u, "register.edit"),
+        status_code=status,
+        **more,
+    )
+
+
+@router.get(VENDORS + "/new", response_class=HTMLResponse)
+def vendor_new(request: Request, name: str = ""):
+    """name: a service that a scan saw. Only its name is known, and the person says the rest."""
+    u = need(request, "register.edit")
+    seen = {x["name"] for x in vendors.unlisted(_seen_services(seen_by_scans(u)), vendors.every(org_of(u)))}
+    return _vendor(request, u, vendors.named(name if name in seen else ""), from_scan=name in seen)
+
+
+@router.post(VENDORS + "/new")
+async def vendor_add(request: Request):
+    u, form = need(request, "register.edit"), await request.form()
+    org = org_of(u)
+    v, wrong = vendors.read(form, vendors.named(""), activity_form.labels(storage.custom_types(org)))
+    if (
+        any(" ".join(x["name"].lower().split()) == v["name"].lower() for x in vendors.every(org))
+        and "name" not in wrong
+    ):
+        wrong["name"] = "This vendor is in your list already"
+    if wrong:
+        return _vendor(request, u, v, wrong=wrong, status=400)
+    vid = vendors.save(v, u.get("name", "user"), org)
+    _uses(org, "Yes", u)
+    return RedirectResponse(f"{VENDORS}/{vid}?saved=1", status_code=303)
+
+
+def _the_vendor(org: str, vid: str) -> dict:
+    v = vendors.one(vid, org)
+    if not v:
+        raise HTTPException(404, "This vendor is not in your list")
+    return v
+
+
+@router.get(VENDORS + "/{vid}", response_class=HTMLResponse)
+def vendor_show(request: Request, vid: str):
+    u = need(request, "register.view")
+    return _vendor(request, u, _the_vendor(org_of(u), vid), saved=request.query_params.get("saved"))
+
+
+@router.post(VENDORS + "/{vid}")
+async def vendor_change(request: Request, vid: str):
+    from .app import CHANGED
+
+    u, form = need(request, "register.edit"), await request.form()
+    org = org_of(u)
+    now, seen = _the_vendor(org, vid), str(form.get("seen") or "")
+    v, wrong = vendors.read(form, now, activity_form.labels(storage.custom_types(org)))
+    if wrong:
+        return _vendor(request, u, {**v, "mark": seen}, wrong=wrong, status=400)
+    try:
+        vendors.save(v, u.get("name", "user"), org, vid, seen)
+    except storage.Changed:
+        return _vendor(request, u, {**v, "mark": seen}, wrong={"": CHANGED}, status=409)
+    return RedirectResponse(f"{VENDORS}/{vid}?saved=1", status_code=303)
+
+
+@router.post(VENDORS + "/{vid}/delete")
+def vendor_remove(request: Request, vid: str):
+    u = need(request, "register.edit")
+    _the_vendor(org_of(u), vid)
+    vendors.delete(vid, u.get("name", "user"), org_of(u))
+    return RedirectResponse(VENDORS, status_code=303)
+
+
+# ---------------------------------------------------------------- notices
+@router.get(NOTICES, response_class=HTMLResponse)
+def notice_list(request: Request):
+    u = need(request, "register.view")
+    rows = notices.every(org_of(u))
+    return page(
+        request,
+        "notices.html",
+        rows=[{**n, "missing": notices.missing(n), "n": notices.counted(n)} for n in rows],
+        ro=not auth.can(u, "register.edit"),
+    )
+
+
+def _notice(request: Request, u: dict, n: dict, *, wrong=None, status=200, **more) -> HTMLResponse:
+    nid = n.get("id", "")
+    return page(
+        request,
+        "notice.html",
+        n=n,
+        N=notices,
+        points=notices.shown(n),
+        missing=notices.missing(n),
+        covers=[a for a in activities.every(org_of(u)) if nid and a.get("notice") == nid],
+        history=_history("notice", nid, org_of(u), notices.FACTS) if nid else [],
+        wrong=wrong or {},
+        ro=not auth.can(u, "register.edit"),
+        status_code=status,
+        **more,
+    )
+
+
+def _no_notice() -> dict:
+    return {**dict.fromkeys(notices._PLAIN, ""), "answers": {}, "found": {}}
+
+
+@router.get(NOTICES + "/new", response_class=HTMLResponse)
+def notice_new(request: Request):
+    return _notice(request, need(request, "register.edit"), _no_notice())
+
+
+async def _file(form, wrong: dict) -> tuple[str, str, bytes] | None:
+    """The uploaded file of a notice: a PDF, Word or text file up to 10 MB, like the documents of a duty."""
+    from .app import _sniff
+
+    up = form.get("file")
+    if not up or not getattr(up, "filename", ""):
+        return None
+    data = await up.read(notices.MOST + 1)
+    if len(data) > notices.MOST:
+        wrong["file"] = "A file can have up to 10 MB"
+    elif (media := _sniff(data, up.content_type or "")) not in notices.TYPES:
+        wrong["file"] = "Choose a PDF, a Word file (.docx) or a text file"
+    elif not data.strip():
+        wrong["file"] = "This file is empty"
+    else:
+        return up.filename.replace("\\", "/").rsplit("/", 1)[-1], media, data
+    return None
+
+
+async def _save_notice(request: Request, nid: str = ""):
+    from starlette.concurrency import run_in_threadpool
+
+    from .app import CHANGED
+
+    u, form = need(request, "register.edit"), await request.form()
+    org, who = org_of(u), u.get("name", "user")
+    now = notices.one(nid, org) if nid else _no_notice()
+    if not now:
+        raise HTTPException(404, "This notice is not in your list")
+    n, wrong = notices.read(form, now)
+    file, seen = await _file(form, wrong), str(form.get("seen") or "")
+    if wrong:
+        return _notice(request, u, {**n, "mark": seen}, wrong=wrong, status=400)
+    try:
+        nid = notices.save(n, who, org, nid, seen if nid else None, file)
+    except storage.Changed:
+        return _notice(request, u, {**n, "mark": seen}, wrong={"": CHANGED}, status=409)
+    if file:
+        notices.found(nid, await run_in_threadpool(notices.read_file, file[0], file[2], file[1]), org)
+    return RedirectResponse(f"{NOTICES}/{nid}?saved=1", status_code=303)
+
+
+@router.post(NOTICES + "/new")
+async def notice_add(request: Request):
+    return await _save_notice(request)
+
+
+@router.get(NOTICES + "/{nid}", response_class=HTMLResponse)
+def notice_show(request: Request, nid: str):
+    u = need(request, "register.view")
+    n = notices.one(nid, org_of(u))
+    if not n:
+        raise HTTPException(404, "This notice is not in your list")
+    return _notice(request, u, n, saved=request.query_params.get("saved"))
+
+
+@router.post(NOTICES + "/{nid}")
+async def notice_change(request: Request, nid: str):
+    return await _save_notice(request, nid)
+
+
+@router.post(NOTICES + "/{nid}/read")
+def notice_read(request: Request, nid: str):
+    """Open the link of a notice once and read it. Only when a person presses the button."""
+    import time
+
+    from .web.deps import not_too_often, pool
+
+    u = need(request, "register.edit")
+    org = org_of(u)
+    n = notices.one(nid, org)
+    if not n or not n["link"]:
+        raise HTTPException(404, "This notice has no link")
+    if n["found"].get("state") == "reading" and time.time() - n["found"]["at"] < 120:
+        return RedirectResponse(f"{NOTICES}/{nid}", status_code=303)
+    not_too_often(request)
+    notices.found(nid, {"state": "reading", "at": time.time(), "from": "link"}, org)
+    pool().submit(lambda: notices.found(nid, notices.read_link(n["link"]), org))
+    storage.audit(u.get("name", "user"), "notice.read", nid, n["name"][:120])
+    return RedirectResponse(f"{NOTICES}/{nid}", status_code=303)
+
+
+@router.get(NOTICES + "/{nid}/file")
+def notice_file(request: Request, nid: str):
+    u = need(request, "register.view")
+    f = notices.file_of(nid, org_of(u))
+    if not f:
+        raise HTTPException(404, "This notice has no file")
+    name = re.sub(r"[^\w .()-]+", "_", f[0], flags=re.ASCII) or "notice"
+    return Response(
+        f[2],
+        media_type=f[1],
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post(NOTICES + "/{nid}/delete")
+def notice_remove(request: Request, nid: str):
+    u = need(request, "register.edit")
+    try:
+        notices.delete(nid, u.get("name", "user"), org_of(u))
+    except storage.NotYours:
+        raise HTTPException(404, "This notice is not in your list") from None
+    return RedirectResponse(NOTICES, status_code=303)

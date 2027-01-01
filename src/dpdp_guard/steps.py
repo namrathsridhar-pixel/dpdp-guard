@@ -6,7 +6,7 @@ import time
 from datetime import date, timedelta
 from typing import Any
 
-from . import auth, issues, org_profile, places, policy, proof, storage
+from . import activities, auth, issues, org_profile, places, policy, proof, storage, vendors
 
 SCAN_DAYS = 90  # a scan older than this no longer shows how a system is
 SOON = 30  # days
@@ -53,7 +53,8 @@ def records(org: str, sections: dict) -> dict[str, Any]:
         {"key": s["key"], "title": s["title"], "done": policy.step_state(s["key"], sections, checks) == "done"}
         for s in policy.steps(storage.custom_types(org), sections)
     ]
-    register = bool(storage.register_rows(org))
+    rows = activities.every(org)
+    register = bool(rows) and not any(map(activities.missing, rows)) and not activities.waiting(org)
     parts = [{"key": "register", "title": "The data register", "done": register}, *parts]
     return {"parts": parts, "done": sum(p["done"] for p in parts), "all": len(parts)}
 
@@ -79,10 +80,10 @@ def due_soon(org: str, user: dict, sections: dict, today: date | None = None) ->
             data = sections.get(section)
             if last := _day((data if isinstance(data, dict) else {}).get(field)):
                 add(what, f"Last done on {_words(last)}", _year_later(last), f"/records/policies?step={section}")
-        for v in sections.get("processors") or []:
-            if isinstance(v, dict) and (end := _day(v.get("ends") or v.get("contract_end"))):
-                add(f"Contract with {v.get('name') or 'a vendor'} ends", "Section 8(2) asks for a contract", end,
-                    "/records/policies?step=processors")  # fmt: skip
+        for v in vendors.every(org):
+            if vendors.ends(v, today):
+                add(f"Contract with {v['name']} ends", "Section 8(2) asks for a contract", _day(v["ends_on"]),
+                    f"/records/vendors/{v['id']}", always=True)  # fmt: skip
         if at := ((sections.get("_meta") or {}).get("profile") or {}).get("at"):
             add("Look at your profile again", "Once a year", _year_later(date.fromtimestamp(at)), "/profile")
     if any(auth.can(user, p) for p in ("evidence.submit", "evidence.review", "audit.view")):

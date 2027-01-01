@@ -17,7 +17,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from . import demo, demo_db, policy, records, register, scenarios, storage
+from . import demo, demo_db, policy, records, register, scenarios, storage, vendors
 
 HOST = "127.0.0.1"
 PARTS = ("all", "register", "policy")
@@ -80,15 +80,31 @@ def remember(conn, kind: str, item: str, body: dict, actor: str, org_id: str):
 
 def _records(conn, org_id: str) -> dict[str, dict]:
     """{kind: {ID: what a person said}} of the records, as the demo compares them."""
-    from . import activities
+    from . import activities, notices
 
-    return {"activity": {a["id"]: activities.said_only(a) for a in activities._read(conn, org_id)}}
+    return {
+        "activity": {a["id"]: activities.said_only(a) for a in activities._read(conn, org_id)},
+        "vendor": {v["id"]: vendors.said_only(v) for v in vendors._read(conn, org_id)},
+        "notice": {n["id"]: notices.said_only(n) for n in notices._read(conn, org_id)},
+    }
 
 
 def _drop(conn, kind: str, item: str, actor: str, org_id: str):
-    from . import activities
+    from . import activities, notices
 
-    {"activity": activities.drop}[kind](conn, item, actor, org_id)
+    {"activity": activities.drop, "vendor": vendors.drop, "notice": notices.drop}[kind](conn, item, actor, org_id)
+    if kind == "activity":  # what stands in the place of its demo entries afterwards is the owner's, and counts
+        conn.execute("DELETE FROM register_moved WHERE org_id=? AND activity_id=?", (org_id, item))
+
+
+def _make_way(conn, actor: str, org_id: str):
+    """Another demo comes: the records of the one before go, when nobody changed them. The owner's own ones stay."""
+    own = _records(conn, org_id)
+    for x in storage.demo_loads(conn, org_id):
+        if x["kind"] in RECORDS:
+            if (now := own[x["kind"]].get(x["item"])) and _same(x["kind"], now, x["loaded"]):
+                _drop(conn, x["kind"], x["item"], actor, org_id)
+            storage.demo_load_close(conn, x["id"])
 
 
 def put_answer(conn, section: str, value, actor: str, org_id: str):
@@ -99,11 +115,14 @@ def put_answer(conn, section: str, value, actor: str, org_id: str):
         before = _first(conn, storage.demo_loads(conn, org_id), "policy", section, now)
         loaded = {"value": json.dumps(value, sort_keys=True)}
         storage.demo_load_add(conn, "policy", section, loaded, before, actor, org_id)
+        if section == "processors":
+            vendors.forget(conn, org_id)
 
 
 def fill(conn, rows: list[dict], answers: dict, actor: str, org_id: str):
     """Load a whole register and the answers. The rows that make way are kept in the list, each with the new entry of
     the same type; one without such an entry gets a line of its own."""
+    _make_way(conn, actor, org_id)
     loads, waiting = storage.demo_loads(conn, org_id), []
     for r in storage.as_it_stands(conn, "data_register", org_id):
         if first := _first(conn, loads, "register", r["id"], _entry(r)):
@@ -488,6 +507,7 @@ def remove(actor: str, org_id: str = "default", what: str = "all", changed=(), l
                 _drop(conn, x["kind"], x["item"], actor, org_id)
             for section, row in w["put_policy"].items():
                 storage.policy_restore(conn, section, row, org_id)
+            vendors.forget(conn, org_id)
             for host in w["hosts"]:
                 conn.execute("DELETE FROM db_hosts WHERE host=?", (host,))
             for load_id in w["close"]:

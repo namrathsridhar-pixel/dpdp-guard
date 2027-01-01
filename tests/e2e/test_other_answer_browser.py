@@ -88,7 +88,7 @@ def test_a_question_with_the_keyboard_on_a_phone(site, phone):
 def test_the_legal_basis_in_the_dialog(site, phone):
     url, storage = site
     page = phone()
-    page.goto(url + "/register")
+    page.goto(url + "/records/register/entries")
     page.locator(".reg-actions [data-open=p-new]").click()
     d = page.locator("#p-new")
     d.locator("select[name=category]").select_option("EMAIL")

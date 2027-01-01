@@ -165,11 +165,11 @@ form>.q:first-child{border-top:0;padding-top:6px}
 {{ O.js() }}
 {% endblock %}
 
-{% macro vendors() %}<div class="q"><b class="small">Vendors that process personal data for you</b><div class="help">A service seen by a scan and named here counts as declared.</div>
+{% macro vendors() %}{% if not wrong %}<div class="q" id="vendor-list"><b>{{ (P.processors or [])|length }} {{ 'vendor' if (P.processors or [])|length == 1 else 'vendors' }} in your list</b>{% if P.processors %}<div class="help">{{ P.processors|map(attribute='name')|join(', ') }}</div>{% endif %}{% if transfers %}<p class="small" style="margin:6px 0 0"><b>Outside India:</b> {% for t in transfers %}{{ t.name }} ({{ t.country }}){{ ', ' if not loop.last }}{% endfor %}. No country is restricted yet (s.16, Rule 15).</p>{% endif %}<p style="margin:10px 0 0"><a class="btn btn-sm" href="/records/vendors">Open the list</a></p></div>{% else %}<div class="q"><b class="small">Vendors that process personal data for you</b><div class="help">A service seen by a scan and named here counts as declared.</div>
 <div id="vlist">{% for p in (P.processors or []) %}{{ vendor(p, loop.index0) }}{% endfor %}</div>
 {% if not P.processors %}<div class="empty" id="vempty"><div class="big">No vendors yet</div>Add each service that receives personal data from you.</div>{% endif %}
 {% if not ro %}<button type="button" class="btn btn-sm" id="vadd" style="margin-top:10px">+ Add vendor</button><template id="vtpl">{{ vendor({}) }}</template>{% endif %}
-{% if transfers %}<p class="small" style="margin-top:12px"><b>Outside India:</b> {% for t in transfers %}{{ t.name }} ({{ t.country }}){{ ', ' if not loop.last }}{% endfor %}. No country is restricted yet (s.16, Rule 15); DPDP Guard will flag any that is notified.</p>{% endif %}</div>{% endmacro %}
+{% if transfers %}<p class="small" style="margin-top:12px"><b>Outside India:</b> {% for t in transfers %}{{ t.name }} ({{ t.country }}){{ ', ' if not loop.last }}{% endfor %}. No country is restricted yet (s.16, Rule 15); DPDP Guard will flag any that is notified.</p>{% endif %}</div>{% endif %}{% endmacro %}
 
 {% macro purposes() %}<div class="q"><div id="plist">{% for p in (P.purposes or []) %}{{ purpose(p, loop.index0) }}{% endfor %}</div>
 {% if not P.purposes %}<div class="empty" id="pempty"><div class="big">No consent purposes yet</div>Add each purpose you ask people to agree to.</div>{% endif %}

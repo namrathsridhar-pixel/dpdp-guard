@@ -8,7 +8,7 @@
 {% if saved %}<div class="callout info" role="status" style="margin-top:12px"><div>Saved: <a href="/records/register/{{ saved_id }}">{{ saved }}</a>.</div></div>{% endif %}
 {% if n %}<form method="get" action="/records/register/older/look">
 <div class="card pr">{% for p in proposals %}<section>{% if n > 1 and not ro %}<input type="checkbox" name="ids" value="{{ p.ids|join(',') }}" aria-label="Put together: {{ p.name or 'no purpose' }}" style="flex:none;accent-color:var(--brand);width:17px;height:17px">{% endif %}
-<div><h2>{{ p.name or 'No purpose written' }}</h2><p>{{ p.data|map(attribute='category')|map('typed', labels)|join(', ') }} <span class="muted">· {{ basis(p).text or p.basis_note or 'No legal basis' }} · {{ said(p.keep) or 'No period' }}</span></p></div>
+<div><h2>{{ p.name or 'No purpose written' }}</h2><p>{{ in_order(p.data|map(attribute='category'))|map('typed', labels)|join(', ') }} <span class="muted">· {{ basis(p).text or p.basis_note or 'No legal basis' }} · {{ said(p.keep) or 'No period' }}</span></p></div>
 <a class="btn{{ ' btn-primary' if loop.first }}" href="/records/register/older/look?ids={{ p.ids|join(',') }}">Look at it</a></section>{% endfor %}</div>
 {% if n > 1 and not ro %}<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px"><button class="btn">Put the ticked ones together</button><span class="small muted">When two purposes belong to one activity.</span></div>{% endif %}</form>{% endif %}
 {% if done %}<details class="card section" id="done"{{ ' open' if not n }}><summary style="cursor:pointer;font-weight:600">{{ done|length }} older {{ 'entry' if done|length == 1 else 'entries' }}, only to read</summary>

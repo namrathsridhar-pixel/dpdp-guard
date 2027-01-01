@@ -33,23 +33,23 @@ class Shop:
         return fields(self.c.get(url).text)
 
 
-def fields(page: str) -> dict:
-    """What the form of an activity sends: lists for the names that stand there more than once."""
-    form = re.search(r'<form class="card" method="post" id="aform">(.*?)</form>', page, re.S)[1]
+def fields(page: str, name: str = "aform") -> dict:
+    """What a form sends without a change: lists for the names that stand there more than once."""
+    form = re.search(rf'<form class="card" method="post"[^>]*id="{name}">(.*?)</form>', page, re.S)[1]
     form = re.sub(r"<template.*?</template>", "", form, flags=re.S)
     out: dict[str, list] = {}
-    for tag in re.findall(r"<input[^>]*>|<select.*?</select>", form, re.S):
-        name = re.search(r'name="([^"]*)"', tag)
-        if not name:
+    for tag in re.findall(r"<input[^>]*>|<select.*?</select>|<textarea.*?</textarea>", form, re.S):
+        key = re.search(r' name="([^"]*)"', tag)
+        if not key or 'type="file"' in tag or re.search(r'type="(checkbox|radio)"', tag) and " checked" not in tag:
             continue
         if tag.startswith("<select"):
             options = re.findall(r'<option value="([^"]*)"( selected)?', tag)
             value = next((v for v, on in options if on), options[0][0])
+        elif tag.startswith("<textarea"):
+            value = re.search(r">(.*?)</textarea>", tag, re.S)[1]
         else:
-            if re.search(r'type="(checkbox|radio)"', tag) and " checked" not in tag:
-                continue
-            value = (re.search(r'value="([^"]*)"', tag) or ["", ""])[1]
-        out.setdefault(name[1], []).append(html.unescape(value))
+            value = (re.search(r' value="([^"]*)"', tag) or ["", ""])[1]
+        out.setdefault(key[1], []).append(html.unescape(value))
     return out
 
 
@@ -78,7 +78,7 @@ def proposals(shop):
 
 # ---------------------------------------------------------------- older entries
 def test_the_register_says_that_there_is_something_to_confirm(old):
-    assert "3 to confirm" in text(old.c.get("/records/register").text)
+    assert "Your older entries make 3 activities." in text(old.c.get("/records/register").text)
     page = text(old.c.get(OLDER).text)
     assert "3 activities to confirm" in page and "Delivery" in page and "Phone number" in page
     assert "Now part of" not in page
@@ -228,7 +228,7 @@ def test_an_activity_is_added_read_and_changed(shop):
     shop.c.post(f"/records/register/{a['id']}", data=data | {"basis": "employment"})
     (b,) = activities.every()
     assert (b["basis"], b["clause"]) == (WORK, "7(i)")
-    assert "Changed by Priya" in text(shop.c.get(f"/records/register/{a['id']}").text)
+    assert "Changed by Priya Why it is allowed" in text(shop.c.get(f"/records/register/{a['id']}").text)
     assert (
         shop.c.post(f"/records/register/{a['id']}", data=data).status_code == 409
     )  # the page is older than that change
@@ -253,7 +253,13 @@ def test_a_fault_says_what_to_correct_and_saves_nothing(shop, more, said):
     assert r.status_code == 400 and said in text(r.text) and "Not saved yet" in r.text
     assert activities.every() == []
     if "name" not in more:
-        assert 'value="Enrol learners"' in r.text  # what was typed is still there
+        now = fields(r.text)  # what was typed is still there, also what we could not read
+        sent = {**good(**more), "own_cat": "", "vendor": ""}
+        assert (
+            now["name"] == ["Enrol learners"]
+            and now["keep_n"] == [sent["keep_n"]]
+            and now["new_vendor"] == [sent.get("new_vendor", "")]
+        )
 
 
 def test_a_real_number_is_refused_and_never_shown_again(shop):
@@ -280,6 +286,14 @@ def test_a_typical_activity_leaves_the_legal_reason_and_the_period_open(shop):
                 data["basis"] == [""] and data["keep_n"] == [""] and data["keep_start"] == [""] and "nobody" not in data
             )
     assert activities.every() == [] and storage.register_rows() == []  # looking at one keeps nothing
+
+
+def test_a_period_shorter_than_one_year_gets_the_hint_of_rule_8(shop):
+    for n, unit, hint in (("90", "day", True), ("12", "month", False), ("1", "year", False)):
+        r = shop.c.post("/records/register/new", data=good(name=f"Activity {n}", keep_n=n, keep_unit=unit))
+        assert ("Shorter than one year. Rule 8(3)" in r.text) is hint and "Saved." in r.text, n
+    own = {"own_cat": ["BANK"], "own_n": ["30"], "own_unit": ["day"], "own_start": ["the payment"]}
+    assert "Shorter than one year" in shop.c.post("/records/register/new", data=good(name="Own", **own)).text
 
 
 def test_every_reason_of_the_law_can_be_chosen_and_comes_back(shop):

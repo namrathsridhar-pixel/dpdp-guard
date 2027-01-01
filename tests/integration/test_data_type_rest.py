@@ -43,12 +43,12 @@ def test_the_dialog_says_before_what_happens_to_the_entry(cm):
     c.post("/register", data=NEW)
     c.post("/register/types", data={"name": "Shoe size", "words": "shoe_size"})
     loan, shoe = storage.custom_types()
-    said = shown(dialog(c.get("/records/register"), loan))
+    said = shown(dialog(c.get("/records/register/entries"), loan))
     assert "Its entry in the register is removed too." in said and "Keep the entry as text" in said
     for text in ("Repayments", "Consent (s.6)", "5 years", "Bank partner"):
         assert text in said
     assert "entry" not in shown(
-        dialog(c.get("/records/register"), shoe)
+        dialog(c.get("/records/register/entries"), shoe)
     )  # nothing is recorded, so nothing is said about it
 
 
@@ -59,7 +59,7 @@ def test_remove_without_keeping_the_entry(cm):
     assert not storage.custom_types() and not storage.register_rows()
     last = storage.register_history()[0]
     assert last["was"]["purpose"] == "Repayments" and last["became"] is None  # the history keeps it
-    page = shown(c.get("/records/register").text)
+    page = shown(c.get("/records/register/entries").text)
     assert "Loan reference removed by" in page and "CUSTOM_" not in page
 
 
@@ -71,7 +71,7 @@ def test_remove_and_keep_the_entry_as_text(cm):
     (row,) = storage.register_rows()
     assert not storage.custom_types() and row["id"] == before["id"]
     assert {k: row[k] for k in ENTRY} == ENTRY
-    page = c.get("/records/register")
+    page = c.get("/records/register/entries")
     assert "TEXT:" not in shown(page.text) and "CUSTOM_" not in shown(page.text)
     line = shown(page.text.split(f'id="r-{row["id"]}"')[1].split("</tr>")[0])
     assert "Loan reference" in line and "Not searched by scans" in line
@@ -109,7 +109,7 @@ def test_somebody_changed_the_entry_before_it_was_removed(cm):
     c, storage = cm
     c.post("/register", data=NEW)
     kind, row = storage.custom_types()[0], storage.register_rows()[0]
-    seen = re.search(r'name="seen" value="([^"]+)"', dialog(c.get("/records/register"), kind))[1]
+    seen = re.search(r'name="seen" value="([^"]+)"', dialog(c.get("/records/register/entries"), kind))[1]
     storage.register_save({**row, "purpose": "Collections"}, "ravi", rid=row["id"])
     r = c.post(f"/register/types/{kind['id']}/delete", data={"seen": seen})
     assert r.status_code == 409 and "Somebody changed this meanwhile" in r.text
@@ -234,7 +234,7 @@ def test_what_an_import_must_refuse(cm, tmp_path, caplog):
     page = read(c, "<b>Loan</b> x,Repayments,Consent (s.6),5 years\n=1+cmd ref,Two,Consent (s.6),5 years\n")
     assert "<b>Loan</b>" not in page.text
     save(c, page, add_0="yes", add_1="yes")
-    assert "<b>Loan</b>" not in c.get("/records/register").text and len(storage.custom_types()) == 2
+    assert "<b>Loan</b>" not in c.get("/records/register/entries").text and len(storage.custom_types()) == 2
     assert "\n=1" not in c.get("/register/export.csv").text
 
 

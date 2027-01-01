@@ -1,0 +1,8 @@
+{% extends "_base.html" %}
+{% block title %}Typical activities · DPDP Guard{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/records/register">Data register</a><span>›</span><span>Typical activities</span></div>{% endblock %}
+{% block head %}{% include "_records_css.html" %}{% endblock %}
+{% block content %}
+<h1>Typical activities of {{ of }}</h1><p class="muted">Suggestions. None of them counts before you have looked at it and saved it.{% if not sectors %} <a href="/profile">Your profile</a> does not say yet what kind of organisation you are.{% endif %}</p>
+<div class="card pr">{% for a in rows %}<section><div><h2>{{ a.name }} {% if not a.there %}<span class="st sug" style="margin-left:6px">Suggested</span>{% endif %}</h2><p>{{ a.purpose }} <span class="muted">· {{ a.data|map('typed', labels)|join(', ') }}</span></p></div>{% if a.there %}<a class="btn" href="/records/register/{{ a.there }}">In your register</a>{% else %}<a class="btn" href="/records/register/new?typical={{ a.key }}">Look at it</a>{% endif %}</section>{% endfor %}</div>
+{% endblock %}

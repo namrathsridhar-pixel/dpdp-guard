@@ -41,6 +41,7 @@ from . import (
     rulepack,
     storage,
     vault,
+    vendors,
 )
 from . import steps as _steps_of
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
@@ -3579,7 +3580,7 @@ def _register_found(user):
     return cats, services
 
 
-@app.get("/records/register", response_class=HTMLResponse)
+@app.get("/records/register/entries", response_class=HTMLResponse)
 def register_page(request: Request, edit: str = ""):
     return _register_page(request, edit)
 
@@ -3854,7 +3855,7 @@ def register_save(
         return _register_page(request, typed=rec, status_code=409)
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
-    return RedirectResponse("/records/register#saved", status_code=303)
+    return RedirectResponse("/records/register/entries#saved", status_code=303)
 
 
 SAME_USE = "Write another purpose, or change that entry."
@@ -3919,7 +3920,7 @@ def _save_new_type(request, kind: dict, sure: str, rec: dict, bad: dict, who: st
         storage.type_with_entry(new, None if only else rec, who, org)
     except storage.Changed:
         return _register_page(request, message=f"Nothing was saved. {CHANGED}", status_code=409)
-    return RedirectResponse("/records/register#saved", status_code=303)
+    return RedirectResponse("/records/register/entries#saved", status_code=303)
 
 
 @app.post("/register/import", response_class=HTMLResponse)
@@ -4006,7 +4007,7 @@ async def register_import_save(request: Request, rows: str = Form(...), file: st
             request, message=f"Nothing was saved. {CHANGED} Then choose the file again.", status_code=409
         )
     storage.audit(who, "register.import", file[:80], f"{len(given)} entries")
-    return RedirectResponse(f"/records/register?imported={len(given)}", status_code=303)
+    return RedirectResponse(f"/records/register/entries?imported={len(given)}", status_code=303)
 
 
 @app.post("/register/types", response_class=HTMLResponse)
@@ -4038,7 +4039,7 @@ async def own_type_save(request: Request):
     except storage.Changed:
         wrong = {"name": ("data type", CHANGED)}
         return _register_page(request, own_entry={**again, "wrong": wrong}, status_code=409)
-    return RedirectResponse("/records/register#saved", status_code=303)
+    return RedirectResponse("/records/register/entries#saved", status_code=303)
 
 
 @app.post("/register/types/{tid}/delete")
@@ -4051,7 +4052,7 @@ def own_type_delete(request: Request, tid: str, keep: str = Form(""), seen: str 
         raise HTTPException(404, "This type is not in your register") from None
     except storage.Changed:
         return _register_page(request, message=f"Nothing was removed. {CHANGED}", status_code=409)
-    return RedirectResponse("/records/register#saved", status_code=303)
+    return RedirectResponse("/records/register/entries#saved", status_code=303)
 
 
 @app.get("/register/template.csv")
@@ -4294,7 +4295,7 @@ async def policy_save(request: Request, section: str):
         raise HTTPException(404)  # asked on the page Organisation profile, and only there
     form = await request.form()
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    parts = [section]
+    parts = [section] if section != "processors" or "name" in form else []  # the vendors have a list of their own
     terms = [q["id"] for q in policy.questions("vendor_terms")]  # asked on the same page as the vendors
     if section == "processors" and any(k in form for k in ("seen_vendor_terms", *terms)):
         parts.append("vendor_terms")
@@ -4308,6 +4309,9 @@ async def policy_save(request: Request, section: str):
         wrong = [w for p in parts for w in policy.problems(p, form, now.get(p), now)]
         return _policy_page(request, typed(), wrong, section, bad, marks)
     values = {p: policy.kept_facts(p, policy.normalise(p, form, custom=added), form, raw) for p in parts}
+    if "processors" in values:  # one that has its own entry in the list is not written down a second time
+        mine = {v["name"].lower() for v in vendors.every(org) if v["looked_at"]}
+        values["processors"] = [v for v in values["processors"] if v["name"].lower() not in mine]
     try:
         storage.policy_save_all(values, who, org, marks)
     except storage.Changed:
@@ -4325,7 +4329,9 @@ def register_delete(request: Request, rid: str, to: str = Form("")):
         storage.register_delete(rid, u.get("name", "user"), u.get("org_id", "default"))
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
-    return RedirectResponse("/records/register/older" if to == "older" else "/records/register", status_code=303)
+    return RedirectResponse(
+        "/records/register/older" if to == "older" else "/records/register/entries", status_code=303
+    )
 
 
 from . import schedule as _schedule  # noqa: E402  (daily and weekly rescans, opt-in: DPDP_SCHEDULES=1)

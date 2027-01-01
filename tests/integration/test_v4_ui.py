@@ -46,7 +46,7 @@ def test_register_page_to_do_panels_and_export(env):
     member(storage, "asha", [])  # the first person to sign in becomes Admin
     cm = member(storage, "cara", ["compliance_manager"])
     c = as_user(env, cm["id"])
-    html = c.get("/records/register").text
+    html = c.get("/records/register/entries").text
     assert (
         "Record data we hold" in html and 'dialog class="panel" id="p-new"' in html and "Nothing declared yet" in html
     )
@@ -55,7 +55,7 @@ def test_register_page_to_do_panels_and_export(env):
         data={"category": "EMAIL", "purpose": "Order updates", "basis": "Consent (s.6)", "retention": "3 years"},
     )
     c.post("/register", data={"category": "PHONE", "purpose": "OTP", "basis": "Consent (s.6)", "retention": ""})
-    html = c.get("/records/register").text
+    html = c.get("/records/register/entries").text
     assert "checked as 1095 days" in html  # how the scan checks the retention period
     assert "Retention missing" in html and ">To do <" in html and "missing how long you keep it" in html
     assert 'id="p-r' in html and "Save changes" in html  # each row edits in its own side panel
@@ -89,7 +89,7 @@ def test_policy_page_sections_status_and_save_bar(env):
         assert f'data-step="{sec}"' in html
     assert "steps complete" in html and "Step 1 of 12" in html and "Not started" in html
     assert "Retention schedule" not in html.split("<nav")[0]  # the schedule lives on the register page now
-    assert "No vendors yet" in c.get("/records/policies?step=processors").text
+    assert "0 vendors in your list" in c.get("/records/policies?step=processors").text
     r = c.post(
         "/policy/processors",
         data={
@@ -111,7 +111,7 @@ def test_policy_page_sections_status_and_save_bar(env):
         data={"owner": "CISO", "board_report_hours": "72", "plan": "BR v1", "tested": "2026-03-09", "next": "breach"},
     )
     html = c.get("/records/policies?step=processors").text
-    assert "Mailer: No contract" in html and 'chip bad">No contract' in html and "What to do:" in html
+    assert "Mailer: No contract" in html and "What to do:" in html
     assert "No: Contracts require the security safeguards" in html  # the honest No fails POL-014
     html = c.get("/records/policies?step=breach").text
     assert "9 March 2026" in html  # dates shown the Indian way

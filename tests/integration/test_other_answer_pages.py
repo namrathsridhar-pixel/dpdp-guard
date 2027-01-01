@@ -163,7 +163,7 @@ def entry(**more):
 
 def test_the_register_offers_other_and_shows_it_as_needs_review(cm):
     c, storage = cm
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     assert '<option value="other"' in page and "Other, please explain" in page and 'name="basis_note"' in page
     r = c.post("/register", data=entry(basis_note="n/a"))
     assert r.status_code == 200 and ownwords.EXPLAIN in r.text and not storage.register_rows()
@@ -171,7 +171,7 @@ def test_the_register_offers_other_and_shows_it_as_needs_review(cm):
     assert c.post("/register", data=entry(), follow_redirects=False).status_code == 303
     (row,) = storage.register_rows()
     assert row["basis"] == "" and row["basis_note"] == BASIS
-    page = text(c.get("/records/register"))
+    page = text(c.get("/records/register/entries"))
     assert "Basis missing" not in page and "missing legal basis" not in page and "Needs review" in page
     assert f"“{BASIS}”" in page and NOTE in page and "0 of 1" in page  # not complete, and not missing
 
@@ -193,14 +193,14 @@ def test_a_basis_sent_by_hand_never_counts(cm):
     rid = storage.register_rows()[0]["id"]
     c.post("/register", data=entry(rid=rid, basis="Consent (s.6)"))
     assert storage.register_rows()[0]["basis_note"] == ""  # a fixed basis takes the text away
-    assert BASIS in text(c.get("/records/register"))  # and the history keeps it
+    assert BASIS in text(c.get("/records/register/entries"))  # and the history keeps it
 
 
 def test_two_people_save_the_same_entry(people):
     who, storage = people
     a, b = who["compliance_manager"], who["engineering_manager"]
     a.post("/register", data=entry())
-    rid, seen = storage.register_rows()[0]["id"], field(a.get("/records/register"), "seen")
+    rid, seen = storage.register_rows()[0]["id"], field(a.get("/records/register/entries"), "seen")
     b.post("/register", data=entry(rid=rid, purpose="Newsletters", seen=seen))
     r = a.post("/register", data=entry(rid=rid, purpose="Invoices", seen=seen))
     assert r.status_code == 409 and GONE in r.text and "Newsletters" in r.text and "Invoices" in r.text
@@ -213,7 +213,7 @@ def test_two_people_save_the_same_entry(people):
 
 def test_a_text_that_is_too_long_is_refused_and_never_cut(cm):
     c, storage = cm
-    page = c.get("/records/register").text
+    page = c.get("/records/register/entries").text
     assert "maxlength" not in page[page.index('id="p-new"') : page.index("</dialog>", page.index('id="p-new"'))]
     long = "many different words " * 20
     for name in ("purpose", "retention", "shared_with", "collected_at", "basis_note"):
@@ -366,7 +366,7 @@ def test_a_planted_number_is_refused_in_every_field_and_is_nowhere(cm, tmp_path,
         seen = c.post("/register/import", files={"file": ("r.csv", rows.encode())})
         pages += [
             seen.text,
-            c.get("/records/register").text,
+            c.get("/records/register/entries").text,
             c.get("/register/export.csv").text,
             c.get("/records/policies?step=review").text,
         ]
@@ -390,9 +390,9 @@ def test_html_is_shown_as_text(cm, people, tmp_path):
     admin = people[0]["admin"]
     for page in (
         "/policy?step=rights",
-        "/policy?step=processors",
+        re.search(r"/records/vendors/q\w+", c.get("/records/vendors").text)[0],
         "/policy?step=review",
-        "/register",
+        "/records/register/entries",
     ):
         r = c.get(page)
         assert "<script>alert(" not in r.text and "&lt;script&gt;alert(" in r.text, page

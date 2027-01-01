@@ -11,7 +11,7 @@ import uuid
 from datetime import date
 from typing import Any
 
-from . import declared, records, register, storage
+from . import declared, ownwords, records, register, storage
 
 ROLES = {"handles": "Works for us", "own": "Decides on its own"}
 CONTRACTS = {"signed": "Signed", "talks": "Being agreed", "none": "None"}
@@ -34,6 +34,16 @@ ASKED = {
 }
 _PLAIN = ("name", "does", "role", "country", "contract", "signed_on", "ends_on", "contact")
 ENDS_SOON = 60  # days
+WORDS = {  # the facts of a vendor, for its history
+    **{"name": "Name", "does": "What they do", "gets": "Data they get", "country": "Country", "contract": "Contract"},
+    **{
+        "signed_on": "Signed on",
+        "ends_on": "Ends on",
+        "role": "What they are",
+        "terms": "What the contract says",
+        "contact": "Contact",
+    },
+}
 
 
 def _key(name: str, n: int) -> str:
@@ -184,6 +194,10 @@ def put(conn, body: dict, actor: str, org_id: str = "default", vid: str = "", ca
     if old:
         line = {"org_id": org_id, "entry_id": "vendor:" + vid, "activity_id": vid, "moved_by": actor, "moved_at": now}
         records.write(conn, "register_moved", line)
+        from . import demo_data
+
+        if any(x["item"] == "processors" and x["loaded"] for x in storage.demo_loads(conn, org_id)):
+            demo_data.remember(conn, "vendor", vid, said_only(old), actor, org_id)
     new = next(v for v in _read(conn, org_id) if v["id"] == vid)
     if not was or was["mark"] != new["mark"]:
         records.changed(conn, "vendor", vid, before and said_only(before), said_only(new), actor, org_id)
@@ -221,6 +235,65 @@ def drop(conn, vid: str, actor: str, org_id: str = "default") -> None:
 def delete(vid: str, actor: str, org_id: str = "default") -> None:
     with storage.together() as conn:
         drop(conn, vid, actor, org_id)
+
+
+def forget(conn, org_id: str = "default") -> None:
+    """The vendors of the questionnaire were replaced as a whole (demo data comes or goes): one that somebody had deleted
+    before may be in them again, and then it counts."""
+    sql = "DELETE FROM register_moved WHERE org_id=? AND entry_id LIKE 'vendor:%' AND substr(entry_id, 8) NOT IN (SELECT id FROM vendors WHERE org_id=?)"
+    conn.execute(sql, (org_id, org_id))
+
+
+# ---------------------------------------------------------------- what a person sent
+def read(form, now: dict, types: dict[str, str]) -> tuple[dict, dict[str, str]]:
+    """(the vendor as the person wants it, {field: what to correct})."""
+    wrong: dict[str, str] = {}
+    one_ = lambda k: " ".join(x.split()) if isinstance(x := form.get(k), str) else ""
+    v = {**now}
+    for k in ("name", "does", "country", "contact"):
+        v[k] = one_(k)
+        # the contact is a place of work to write to, so an address may stand there; a number of a person may not
+        if why := ownwords.text_fault(v[k], SIZE[k], strict=False):
+            wrong[k], v[k] = why, "" if ownwords.holds_value(why) else v[k]
+    if not v["name"] and "name" not in wrong:
+        wrong["name"] = "Write the name of the vendor"
+    v["role"] = x if (x := one_("role")) in ROLES else ""
+    v["contract"] = x if (x := one_("contract")) in CONTRACTS else ""
+    for k in ("signed_on", "ends_on"):
+        v[k] = one_(k) if v["contract"] == "signed" else ""
+        try:
+            day = date.fromisoformat(v[k]) if v[k] else None
+        except ValueError:
+            wrong[k] = "Choose a date"
+            continue
+        if day and k == "signed_on" and day > date.today():
+            wrong[k] = "Choose a date that is not in the future"
+    if (
+        v["signed_on"]
+        and v["ends_on"]
+        and not wrong.keys() & {"signed_on", "ends_on"}
+        and v["ends_on"] < v["signed_on"]
+    ):
+        wrong["ends_on"] = "The contract ends before it was signed"
+    v["gets"] = [c for c in types if c in form.getlist("gets")] + [c for c in now["gets"] if c not in types]
+    v["terms"] = {}
+    for t in TERMS:
+        said, where = one_("t-" + t), one_("p-" + t)
+        if why := ownwords.text_fault(where, SIZE["page"], strict=False):
+            wrong["p-" + t], where = why, "" if ownwords.holds_value(why) else where
+        if said in ("yes", "no"):
+            v["terms"][t] = {"said": said, "page": where if said == "yes" else ""}
+    words = dict(now["words"])
+    if v["gets"]:
+        words.pop("gets", None)  # the choice takes the place of the older text; the history keeps it
+    if v["ends_on"] or v["contract"] != "signed":
+        words.pop("ends_on", None)
+    if v["contract"]:
+        words.pop("contract_other", None)
+    if v["role"]:
+        words.pop("role_other", None)
+    v["words"] = words
+    return v, wrong
 
 
 # ---------------------------------------------------------------- a name in a text, or a service that a scan saw
