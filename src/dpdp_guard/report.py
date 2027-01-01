@@ -1514,6 +1514,7 @@ env.filters["dmy"] = dates.day
 env.filters["num"] = places.num
 env.filters["tname"] = lambda name: str(name or "").removeprefix("public.")
 env.filters["short_where"] = _short_where
+env.filters["typed"] = lambda category, labels: labels.get(category, category)
 ACTION_LABELS = {  # the audit log in plain words; the code stays in the row's tooltip
     "scan.start": "Scan started",
     "scan.shared": "Report shared",

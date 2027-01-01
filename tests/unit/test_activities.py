@@ -199,14 +199,6 @@ def test_an_open_issue_stays_the_same_issue(db):
     assert before and numbers() == before
 
 
-def test_a_suggestion_counts_for_nothing(db):
-    fill(db, ROWS[:1])
-    before = results()
-    body = activities.proposal(activities.waiting()) | {"name": "Send a newsletter", "purpose": "News"}
-    activities.save(activities._only_old(body), "Asha", state="suggested")
-    assert results() == before
-
-
 def test_splitting_and_joining(db):
     fill(db, ROWS)
     old = {(r["category"], r["purpose"]): r for r in activities.waiting()}

@@ -43,7 +43,7 @@ RECORDS = (
     # older period in the words of the person, as long as nobody made a number, a unit and a start of it
     f"""CREATE TABLE IF NOT EXISTS activities(
   id TEXT PRIMARY KEY, org_id TEXT, name TEXT, purpose TEXT, people TEXT, basis TEXT, clause TEXT, basis_note TEXT, {_KEEP},
-  nobody INTEGER, more TEXT, owner_id TEXT, looked_at REAL, state TEXT, came_from TEXT, made_at REAL, {_WHO})""",
+  nobody INTEGER, more TEXT, owner_id TEXT, looked_at REAL, came_from TEXT, made_at REAL, {_WHO})""",
     f"""CREATE TABLE IF NOT EXISTS activity_data(
   org_id TEXT, activity_id TEXT, category TEXT, {_KEEP}, why TEXT, collected_at TEXT, shared_words TEXT, old_id TEXT, {_WHO},
   PRIMARY KEY(org_id, activity_id, category))""",

@@ -1663,7 +1663,13 @@ def register_history(org_id="default", limit=50) -> list[dict]:
 def custom_types(org_id="default") -> list[dict]:
     """The organisation's own data types: name, column names, pattern, and whether scans search for them. Example values are
     never stored."""
-    return [_type(r) for r in _all("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))]
+    with together() as conn:
+        return _types(conn, org_id)
+
+
+def _types(conn, org_id: str) -> list[dict]:
+    """custom_types() inside together()."""
+    return [_type(r) for r in conn.execute("SELECT * FROM custom_types WHERE org_id=? ORDER BY name", (org_id,))]
 
 
 def _type(row) -> dict:
@@ -1771,7 +1777,7 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
 def policy_get(org_id="default") -> dict:
     """The current answers of the organisation, with its profile. Until the profile is saved, it is made from the older
     answers (org_profile.moved)."""
-    from . import org_profile
+    from . import org_profile, vendors
 
     rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
@@ -1783,6 +1789,7 @@ def policy_get(org_id="default") -> dict:
     out["_meta"] = {
         r["section"]: {"by": r["updated_by"], "at": r["updated_at"], "v": version(r["value"])} for r in rows
     }
+    vendors.into(out, org_id)
     if not out.get("profile") and (old := org_profile.moved(get_profile(), out)):
         out["profile"] = old
     return out

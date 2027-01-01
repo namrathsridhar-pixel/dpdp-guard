@@ -25,6 +25,7 @@ from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (
+    activities,
     assurance,
     auth,
     connections,
@@ -3602,9 +3603,10 @@ def _register_page(
 
     u = _need(request, "register.view")
     org = u.get("org_id", "default")
-    rows, own = storage.register_rows(org), storage.custom_types(org)
+    rows, own = activities.waiting(org), storage.custom_types(org)
     cats, services = _register_found(u)
-    declared = {r["category"] for r in rows}
+    every = storage.register_rows(org)  # with the activities: what they say is declared as well
+    declared = {r["category"] for r in every}
     from . import policy
     from .declared import is_nothing
 
@@ -3627,7 +3629,7 @@ def _register_page(
         for k, w in cats.items()
         if not set(k.split("|")) & declared
     ]
-    svc_todo = [{"name": n, "where": w} for n, w in services.items() if not register.is_declared(n, rows, vendors)]
+    svc_todo = [{"name": n, "where": w} for n, w in services.items() if not register.is_declared(n, every, vendors)]
     several = policy.uses_with_limits(rows)
     for r, title in zip(rows, register.names_of_uses(rows, labels), strict=True):
         r["label"], r["title"] = register.name_of(r["category"], labels), title
@@ -3707,6 +3709,8 @@ def _register_page(
         ],
         own_entry=own_entry,
         names={k: "|".join(v) for k, v in register.other_names(own).items()},
+        activities=activities.every(org),
+        older=len(activities.proposals(rows)),
         limits=datatypes,
         demo=_demo_loaded(request),
         **_demo_here(request, u, "register"),
@@ -3806,7 +3810,7 @@ def register_save(
         kind = {"name": type_name, "sensitive": type_sensitive, "search": type_search}
         kind |= {"words": type_words, "pattern": type_pattern, "examples": type_examples}
     known = {k for k, _, _ in register.options(storage.custom_types(org))}
-    known |= {r["category"] for r in storage.register_rows(org) if r["id"] == rid}  # also one that was kept as text
+    known |= {r["category"] for r in activities.waiting(org) if r["id"] == rid}  # also one that was kept as text
     if not kind and category not in known:
         raise HTTPException(400, "Choose a data type from the list")
     rec = {
@@ -3825,7 +3829,7 @@ def register_save(
         bad["purpose"] = ("purpose", "Scans search for it already. To record it, write why you collect it.")
     if kind:
         return _save_new_type(request, kind, type_sure, rec, bad, who, org)
-    rows = storage.register_rows(org)
+    rows = activities.waiting(org)
     others, now = [r for r in rows if r["category"] == category and r["id"] != rid], rid and _by_id(rows, rid)
     twin = register.same_use(others, category, purpose)
     moved = not now or register.plain(now["purpose"]) != register.plain(purpose)
@@ -3891,7 +3895,7 @@ def _save_new_type(request, kind: dict, sure: str, rec: dict, bad: dict, who: st
     sure = sure if sure.strip().lower() == new["name"].lower() else ""  # "No, add it" was said about this name only
     if near := None if sure else register.near(new["name"], own):
         bad["type_name"] = ("name", f"Do you mean {near[1]}?")
-    if not near and "type_name" not in bad and register.kept_as_text(storage.register_rows(org), new["name"]):
+    if not near and "type_name" not in bad and register.kept_as_text(activities.waiting(org), new["name"]):
         only_type = new["search"] and not any(rec[k].strip() for k in register.FIELD_SIZE)
         if not only_type:  # its entry is never written over
             bad["type_name"] = (
@@ -3932,7 +3936,7 @@ async def register_import(request: Request):
     data = await f.read()
     if len(data) > 2_000_000:
         raise HTTPException(413, "The file is larger than 2 MB")
-    own, now, unknown = storage.custom_types(org), storage.register_rows(org), []
+    own, now, unknown = storage.custom_types(org), activities.waiting(org), []
     try:
         rows, problems = register.parse_rows(register.read_table(f.filename, data), own, now, unknown)
     except Exception:
@@ -3955,7 +3959,7 @@ async def register_import_save(request: Request, rows: str = Form(...), file: st
 
     u = _need(request, "register.edit")
     org, who = u.get("org_id", "default"), u.get("name", "user")
-    own, now, form = storage.custom_types(org), storage.register_rows(org), await request.form()
+    own, now, form = storage.custom_types(org), activities.waiting(org), await request.form()
     known = {k for k, _, _ in register.options(own)} | set(register.kept_as_text(now).values())
     types, wrong = [], []
     try:
@@ -4315,13 +4319,13 @@ async def policy_save(request: Request, section: str):
 
 
 @app.post("/register/{rid}/delete")
-def register_delete(request: Request, rid: str):
+def register_delete(request: Request, rid: str, to: str = Form("")):
     u = _need(request, "register.edit")
     try:
         storage.register_delete(rid, u.get("name", "user"), u.get("org_id", "default"))
     except storage.NotYours:
         raise HTTPException(404, "This entry is not in your register") from None
-    return RedirectResponse("/records/register", status_code=303)
+    return RedirectResponse("/records/register/older" if to == "older" else "/records/register", status_code=303)
 
 
 from . import schedule as _schedule  # noqa: E402  (daily and weekly rescans, opt-in: DPDP_SCHEDULES=1)
@@ -4353,6 +4357,10 @@ app.include_router(_connections_router)
 from .routes_profile import router as _profile_router  # noqa: E402  (step 1: the organisation profile)
 
 app.include_router(_profile_router)
+
+from .routes_records import router as _records_router  # noqa: E402  (step 2: the data register, vendors, notices)
+
+app.include_router(_records_router)
 
 from .quick.routes import router as _quick_router  # noqa: E402  (the quick check, a place of its own)
 

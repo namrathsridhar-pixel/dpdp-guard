@@ -18,7 +18,7 @@ import uuid
 from collections import Counter
 from typing import Any
 
-from . import declared, records, register, storage
+from . import declared, records, register, storage, vendors
 from .datatypes import CUSTOM, TEXT
 
 ASKED = {  # the seven facts that make an entry complete, in the order of the form, and what is said when one is missing
@@ -98,6 +98,9 @@ def _content(a, data, vendors, systems) -> dict:
     ]
     out["vendors"] = [{"id": v["vendor_id"], "gets": records.load(v["gets"], [])} for v in vendors]
     out["systems"] = [s["source_id"] for s in systems]
+    out["data"].sort(key=lambda d: d["category"])  # the order says nothing: another order is no change
+    out["vendors"].sort(key=lambda v: v["id"])
+    out["systems"].sort()
     return out | {k: more[k] for k in MORE if more.get(k)}
 
 
@@ -116,13 +119,13 @@ def _read(conn, org_id: str, aid: str = "") -> list[dict]:
     for a in rows:
         part = of.get(a["id"], {})
         body = _content(*(a, *(part.get(t, []) for t in ("activity_data", "activity_vendors", "activity_systems"))))
-        about = {k: a[k] for k in ("id", "state", "came_from", "looked_at", "made_at", "updated_by", "updated_at")}
+        about = {k: a[k] for k in ("id", "came_from", "looked_at", "made_at", "updated_by", "updated_at")}
         out.append({**body, **about, "mark": records.mark(body)})
     return out
 
 
 def every(org_id: str = "default") -> list[dict]:
-    """The activities of the organisation by name. state "confirmed" counts; "suggested" counts for nothing."""
+    """The activities of the organisation by name."""
     with storage.together() as conn:
         return _read(conn, org_id)
 
@@ -153,8 +156,10 @@ def rows(old: list[dict], org_id: str = "default") -> list[dict]:
     line for each type of data. old: every older entry."""
     with storage.together() as conn:
         gone = _moved(conn, org_id)
-        now = [a for a in _read(conn, org_id) if a["state"] == "confirmed"]
-        names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM vendors WHERE org_id=?", (org_id,))}
+        now = _read(conn, org_id)
+        names = (
+            {v["id"]: v["name"] for v in [*vendors._read(conn, org_id), *vendors._waiting(conn, org_id)]} if now else {}
+        )
     if not gone and not now:
         return old
     out = [r for r in old if r["id"] not in gone] + [x for a in now for x in as_entries(a, names, org_id)]
@@ -166,14 +171,12 @@ def _nocase(t: str) -> str:
     return re.sub(r"[A-Z]", lambda m: m[0].lower(), t)
 
 
-def as_entries(a: dict, vendors: dict[str, str], org_id: str = "default") -> list[dict]:
-    """One line for each type of data of an activity. vendors: {ID: name}."""
+def as_entries(a: dict, named: dict[str, str], org_id: str = "default") -> list[dict]:
+    """One line for each type of data of an activity. named: {ID of a vendor: its name}."""
     out = []
     for d in a["data"]:
         who = [
-            vendors[v["id"]]
-            for v in a["vendors"]
-            if v["id"] in vendors and (not v["gets"] or d["category"] in v["gets"])
+            named[v["id"]] for v in a["vendors"] if v["id"] in named and (not v["gets"] or d["category"] in v["gets"])
         ]
         out.append(
             {
@@ -228,27 +231,30 @@ def _write(conn, org_id: str, aid: str, body: dict, about: dict, actor: str, now
         records.write(conn, "activity_systems", {**at, "source_id": s, **who})
 
 
-def put(conn, body: dict, actor: str, org_id: str = "default", aid: str = "", state="confirmed", came_from="") -> str:
+def put(conn, body: dict, actor: str, org_id: str = "default", aid: str = "", came_from="") -> str:
     """Save one activity inside storage.together() and return its ID. A save that changes nothing leaves no trace."""
     was = next(iter(_read(conn, org_id, aid)), None) if aid else None
     if aid and not was:
         raise storage.NotYours(aid)
+    links = list(body.get("vendors") or [])
+    for v in body.get("new_vendors") or []:  # a name that the person gave here: the rest of it is asked on its own page
+        links.append({"id": vendors.put(conn, vendors.named(v["name"]), actor, org_id), "gets": v.get("gets") or []})
+    body = {**body, "vendors": links}
     now = time.time()
     about = {
-        "state": state,
         "came_from": was["came_from"] if was else came_from,
-        "looked_at": now if state == "confirmed" else None,
+        "looked_at": now,
         "made_at": was["made_at"] if was else now,
     }
     aid = aid or uuid.uuid4().hex[:12]
     _write(conn, org_id, aid, body, about, actor, now)
     (new,) = _read(conn, org_id, aid)
-    if not was or was["mark"] != new["mark"] or was["state"] != state:
-        records.changed(conn, "activity", aid, _body(was), _body(new), actor, org_id)
+    if not was or was["mark"] != new["mark"]:
+        records.changed(conn, "activity", aid, was and said_only(was), said_only(new), actor, org_id)
     return aid
 
 
-NOT_SAID = ("id", "mark", "state", "came_from", "looked_at", "made_at", "updated_by", "updated_at")
+NOT_SAID = ("id", "mark", "came_from", "looked_at", "made_at", "updated_by", "updated_at")
 
 
 def said_only(a: dict) -> dict:
@@ -256,19 +262,12 @@ def said_only(a: dict) -> dict:
     return {k: v for k, v in a.items() if k not in NOT_SAID}
 
 
-def _body(a: dict | None) -> dict | None:
-    """What the history keeps: what a person said, and whether it counts."""
-    return said_only(a) | {"state": a["state"]} if a else None
-
-
-def save(
-    body: dict, actor: str, org_id: str = "default", aid: str = "", seen: str | None = None, state="confirmed"
-) -> str:
+def save(body: dict, actor: str, org_id: str = "default", aid: str = "", seen: str | None = None) -> str:
     """seen: the mark of what the person had on the page; storage.Changed when it is something else by now."""
     with storage.together() as conn:
         if aid and seen is not None and (now := next(iter(_read(conn, org_id, aid)), None)) and now["mark"] != seen:
             raise storage.Changed(aid)
-        return put(conn, body, actor, org_id, aid, state)
+        return put(conn, body, actor, org_id, aid)
 
 
 def drop(conn, aid: str, actor: str, org_id: str = "default") -> None:
@@ -280,7 +279,7 @@ def drop(conn, aid: str, actor: str, org_id: str = "default") -> None:
     conn.execute("DELETE FROM activities WHERE org_id=? AND id=?", (org_id, aid))
     for table in ("activity_data", "activity_vendors", "activity_systems"):
         conn.execute(f"DELETE FROM {table} WHERE org_id=? AND activity_id=?", (org_id, aid))
-    records.changed(conn, "activity", aid, _body(was), None, actor, org_id)
+    records.changed(conn, "activity", aid, said_only(was), None, actor, org_id)
 
 
 def delete(aid: str, actor: str, org_id: str = "default") -> None:
@@ -428,7 +427,7 @@ def rename_type(conn, was: str, now: str, actor: str, org_id: str = "default") -
             swap = lambda c: now if c.lower() == was.lower() else c  # noqa: E731
             data = [{**d, "category": swap(d["category"])} for d in a["data"]]
             vendors = [{**v, "gets": [swap(c) for c in v["gets"]]} for v in a["vendors"]]
-            put(conn, {**a, "data": data, "vendors": vendors}, actor, org_id, a["id"], a["state"])
+            put(conn, {**a, "data": data, "vendors": vendors}, actor, org_id, a["id"])
 
 
 def without_type(conn, key: str, actor: str, org_id: str = "default") -> None:
@@ -436,7 +435,7 @@ def without_type(conn, key: str, actor: str, org_id: str = "default") -> None:
     for a in _read(conn, org_id):
         if any(d["category"] == key for d in a["data"]):
             left = [d for d in a["data"] if d["category"] != key]
-            put(conn, {**a, "data": left}, actor, org_id, a["id"], a["state"])
+            put(conn, {**a, "data": left}, actor, org_id, a["id"])
 
 
 def is_text(category: str) -> bool:

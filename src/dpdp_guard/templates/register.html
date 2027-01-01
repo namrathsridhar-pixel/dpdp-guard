@@ -141,6 +141,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 
 {% block content %}
 {% with show = 'message' %}{% include "_demo_remove.html" %}{% endwith %}{% with show = 'dialog' %}{% include "_demo_remove.html" %}{% endwith %}
+{% if older or activities %}<div class="callout info" id="activities" style="margin-bottom:14px"><div>{% if older %}<b>Your entries can become activities.</b> One activity says what you do with several types of data. <a href="/records/register/older">{{ '1 to confirm' if older == 1 else older ~ ' to confirm' }}</a>{% endif %}{% for a in activities %}{% if loop.first %}{% if older %}<br>{% endif %}<b>Activities:</b> {% endif %}<a href="/records/register/{{ a.id }}">{{ a.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</div></div>{% endif %}
 {% if message %}<div class="card reg-first" role="alert"><b>{{ message }}</b></div>{% endif %}
 {% set FIELD = {'purpose': 'Purpose', 'basis': 'Legal basis', 'basis_note': 'Legal basis: note', 'retention': 'How long', 'shared_with': 'Shared with', 'collected_at': 'Where collected'} %}
 {% macro as_typed() %}{% for k in ['category', 'purpose', 'basis', 'basis_note', 'retention', 'shared_with', 'collected_at'] %}<input type="hidden" name="{{ k }}" value="{{ typed[k] or '' }}">{% endfor %}{% endmacro %}
