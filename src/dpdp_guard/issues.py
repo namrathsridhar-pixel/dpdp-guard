@@ -58,6 +58,8 @@ def locations(report: dict) -> dict:
     out = result.found(report)
     types, services = register.observed(report)
     body = {"v": VERSION, "at": out[:MOST], "n": len(out), "types": types, "services": services}
+    if beside := ((report.get("inventory") or {}).get("website") or {}).get("published"):
+        body["published"] = beside  # what the notice says beside the records (joined.py)
     if looked := ((report.get("inventory") or {}).get("repo") or {}).get("looked"):
         body["files"] = looked
     return body
@@ -264,10 +266,10 @@ def _issue(target: str, key: str, last: tuple, status, first, end, times, gaps=(
 
 
 # ---------------------------------------------------------------- your own records
-def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict]:
+def of_records(rows: list[dict], profile: dict, custom=(), seen=(), aside=()) -> list[dict]:
     """The issues in the register and in the answers, each of them once, however many scans there are. seen: (system, its
     locations) of the latest scan of each system. A topic without any answer is not an issue: it is a step that is open."""
-    from . import policy, register
+    from . import joined, policy, register
 
     out: list[dict] = []
 
@@ -298,7 +300,7 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict
             services.setdefault(name, []).append(system)
     labels = {k: v for k, v, _ in register.options(custom)}
     declared = {r["category"] for r in rows}
-    check = lambda rid: {"rule_id": rid, **register.CHECKS[rid]}  # noqa: E731
+    check = lambda rid: {"rule_id": rid, **(register.CHECKS.get(rid) or joined.CHECKS[rid])}  # noqa: E731
     if rows:  # an empty register was not compared: that is a step, and no issue
         for kind, at in sorted(types.items()):
             names, have = set(kind.split("|")), set(kind.split("|")) & declared
@@ -315,6 +317,13 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict
                 for line in item["evidence"]:
                     missing = ": missing " in line
                     add(item, _key(line), line, "fix" if missing else "review", line.split(":")[0])
+    for system, x in seen:
+        for rid, key, text in joined.notice_lines(x.get("published") or {}, profile):
+            add(check(rid), f"{system}: {key}", text, "review", at=[system])
+    for rid, key, text in joined.vendor_lines(services, rows, profile, aside):
+        add(
+            check(rid), key, text, "review", at=services.get(key) or sorted({s for at in services.values() for s in at})
+        )
     for item in policy.checks(profile):
         if item["outcome"] not in ("Failed", "Needs Review") or item.get("stated") or not started(item, profile):
             continue
@@ -324,7 +333,8 @@ def of_records(rows: list[dict], profile: dict, custom=(), seen=()) -> list[dict
                     add(item, _key(name), f"{name}: not answered", "review")
             else:
                 sure = item["outcome"] == "Failed" and n < item.get("wrong", 0)
-                add(item, _key(line), _answer(line), "fix" if sure else "review")
+                at = joined.seen_in(line, services) if item["rule_id"] == "POL-005" else ()
+                add(item, _key(line), _answer(line), "fix" if sure else "review", at=at)
     return list({i["id"]: i for i in out}.values())
 
 
@@ -541,7 +551,7 @@ def every(org: str = "default", user: dict | None = None) -> list[dict]:
     checks never count."""
     from datetime import date
 
-    from . import dashboard
+    from . import dashboard, vendors
 
     may = lambda s: user is None or auth.can_view_scan(user, s)  # noqa: E731
     systems: dict[str, list] = {}
@@ -559,7 +569,9 @@ def every(org: str = "default", user: dict | None = None) -> list[dict]:
         if rows[-1].get("source_id") in names and (x := of_scan(rows[-1])):
             latest.append((name, x))
     if user is None or auth.can(user, "register.view"):
-        out += of_records(storage.register_rows(org), storage.policy_get(org), storage.custom_types(org), latest)
+        out += of_records(
+            storage.register_rows(org), storage.policy_get(org), storage.custom_types(org), latest, vendors.aside(org)
+        )
     notes, today = storage.issue_notes(out, org), date.today().isoformat()
     plans = {t: storage.work_list(t, org) for t in systems}
     for i in out:

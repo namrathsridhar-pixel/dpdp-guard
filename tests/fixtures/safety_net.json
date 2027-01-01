@@ -12,6 +12,7 @@
    "DB-SEC-003": "Failed, CRITICAL",
    "DB-SEC-004": "Not Applicable, MAJOR",
    "DB-SEC-005": "Not Tested, MAJOR",
+   "DB-SEC-006": "Not Tested, MAJOR",
    "DB-UID-001": "Not Applicable, MAJOR"
   },
   "records": {
@@ -62,6 +63,7 @@
    "DB-SEC-003": "Not Tested, CRITICAL",
    "DB-SEC-004": "Not Applicable, MAJOR",
    "DB-SEC-005": "Not Tested, MAJOR",
+   "DB-SEC-006": "Not Tested, MAJOR",
    "DB-UID-001": "Not Applicable, MAJOR"
   },
   "records": {
@@ -214,6 +216,7 @@
    "DB-SEC-003": "Failed, CRITICAL",
    "DB-SEC-004": "Not Applicable, MAJOR",
    "DB-SEC-005": "Not Tested, MAJOR",
+   "DB-SEC-006": "Not Applicable, MAJOR",
    "DB-UID-001": "Not Applicable, MAJOR"
   },
   "records": {

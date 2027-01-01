@@ -1456,6 +1456,11 @@ def _with_files(out: dict, source: Source, policy: dict) -> dict:
                         },
                     }
                 )
+    out["unproven"].pop("DB-SEC-006", None)  # a file knows no accounts
+    out["nothing_to_ask"] = [r for r in out.get("nothing_to_ask", ()) if r != "DB-SEC-006"]
+    out["skipped"].add("DB-SEC-006")
+    out["inapplicable"].add("DB-SEC-006")
+    out["inapplicable_reasons"]["DB-SEC-006"] = "A file has no accounts. Who may open it is decided where it lies."
     meta = datatypes.categories(policy.get("custom_types") or [])
     out["signals"] += database.explain(more, label, inventory["tables"], meta)
     for s in out["signals"]:

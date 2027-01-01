@@ -1666,6 +1666,24 @@ def _scan(
             }
         )
         where = {"file": f"{label}/{name}", "table": name}
+        kinds = sorted({c["category"] for c in columns if c.get("category")} - {"ISSUED_ID", "DEVICE_ID"})
+        if (readers.get(key) or {}).get("everyone") and (len(kinds) > 1 or set(kinds) - {"NAME", "LOCATION", "DOB"}):
+            signals.append(
+                {
+                    "rule_id": "DB-SEC-006",
+                    "confidence": "Possible",
+                    "evidence": {
+                        **where,
+                        "column": next(c["name"] for c in columns if c.get("category") in kinds),
+                        "categories": kinds,
+                        "where": [name],
+                        "snippet": f"{name}: the right to read was given to every account (PUBLIC)",
+                        "weak": True,
+                        "reason": "The right is a fact. Whether the database has accounts that should not read it, a person "
+                        "knows.",
+                    },
+                }
+            )
         issued = [c["name"] for c in columns if c["category"] == "ISSUED_ID"]
         if issued:
             signals.append(
@@ -2289,6 +2307,13 @@ def _scan(
             else "Values are not read in this mode, so message templates were not looked at."
         )
         nothing_to_ask.append("DB-SEC-005")
+    if "DB-SEC-006" not in {s["rule_id"] for s in signals}:
+        unproven["DB-SEC-006"] = (
+            "No table with personal data is open to every account."
+            if readers
+            else "This account may not see who can read the tables."
+        )
+        nothing_to_ask.append("DB-SEC-006")
     if part or refused:  # these rows can hold anything: nothing passes or "does not apply". What failed stays failed
         asked = {"DB-SEC-004": test_copy, "DB-RET-002": bool(policy.get("retention_days"))}
         asked["DB-CON-001"] = "DB-CON-001" not in skipped

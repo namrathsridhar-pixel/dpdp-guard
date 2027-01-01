@@ -415,6 +415,11 @@
    "review_hint": "Does the person need this detail in the message itself?",
    "review_reason": "Only the names of fields in the template were read; whether the message needs them is for a person."
   },
+  "DB-SEC-006": {
+   "title": "Every account of the database may read a table with personal data",
+   "review_hint": "Is there a reason why every account must read this table?",
+   "review_reason": "The right is a fact. Whether the database has accounts that should not read it, a person knows."
+  },
   "CODE-SEC-011": {
    "title": "A queue or stream is not encrypted",
    "review_hint": "Do messages on it carry personal data?",

@@ -107,7 +107,7 @@ def _records(i: dict) -> dict:
     words = findings.words()["rules"].get(i["lead"]) or {}
     text = [s for s in (words.get("fix") if isinstance(words.get("fix"), str) else "",) if s]
     link = topics.place_of(i["lead"], i["title"])[1]
-    if i["lead"] in ("POL-005", "REG-003"):
+    if i["lead"] in ("POL-005", "REG-003", "REG-006"):
         link = "/records/vendors"
     return {
         **dict.fromkeys(("say", "should", "wording", "advice", "file"), ""),

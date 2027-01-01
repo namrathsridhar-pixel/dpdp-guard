@@ -29,7 +29,7 @@ import time
 from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
 from .. import datatypes, rulepack, whyfailed
-from . import website_rules
+from . import published, website_rules
 from .repo import split_ident
 
 log = logging.getLogger("dpdp_guard.website")
@@ -2079,10 +2079,10 @@ def scan_website(url: str, progress=lambda m: None, settings: dict | None = None
         finally:
             browser.close()
     progress("Preparing findings")
-    return build_result(obs, browser_version=version)
+    return build_result(obs, browser_version=version, own=(settings or {}).get("own"))
 
 
-def build_result(obs: dict, browser_version: str = "") -> dict:
+def build_result(obs: dict, browser_version: str = "", own: dict | None = None) -> dict:
     """Evaluate observations into the website section, engine signals and legacy inventory."""
     rp = rulepack.load()
     obs = _safe_observations(obs)
@@ -2141,6 +2141,10 @@ def build_result(obs: dict, browser_version: str = "") -> dict:
         "indian_languages": sorted({v for p in obs.get("pages", []) for v in p.get("language_variants", [])}),
         "scope": {k: (len(v) if isinstance(v, list) else v) for k, v in sc.items()},
     }
+    if own and state != "Failed":  # the contacts of the records: compared here, and not kept
+        mine = website_rules._Eval(obs).notices()
+        if beside := published.compare(mine, own, rp["website_v1"]):
+            inventory["published"] = beside
     errors = [f"Could not open {p['url']}: {p['error']}" for p in obs.get("pages", []) if not p["ok"]]
     errors += [
         f"{n.replace('_', ' ').title()} journey: {x.get('reason')}" for n, x in j.items() if x.get("state") == "error"

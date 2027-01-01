@@ -68,6 +68,7 @@ CANNOT_PROVE = {
     "Ask the person who looks after this database to confirm that they were deleted. Then remove or rename the column.",
     "DB-INV-003": "Names and facts in a text have no form that a search could look for. Someone who knows this table should "
     "look at the column and say in the Data map what it holds.",
+    "DB-SEC-006": "The rights of this table can no longer be seen with this account. Ask the person who looks after the database.",
     "DB-SEC-005": "A scan reads only some of the texts, and a private detail can be written in many ways. Someone who knows "
     "the messages should read the templates again.",
     "": "What was found there has no form that a search of every row could look for. Someone who knows this table should look "

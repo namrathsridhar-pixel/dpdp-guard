@@ -673,6 +673,11 @@ def _work(
     mode = mode or row.get("scan_mode") or None
     if db_policy is None and row.get("scan_type") != "public":
         db_policy = {"custom_types": policy.own_types()}  # code and website scans use the organisation's own types too
+    if site_url and own_source(row):  # the notice is compared with the contacts in the records, while it is read
+        from . import joined
+
+        own = joined.own_contacts(policy.upgraded(storage.policy_get(row.get("org_id") or "default")))
+        site_settings = {**(site_settings or {}), "own": own}
     off = scope.parse(row.get("left_out"))
     to_fix: list = []  # primary keys only; stored encrypted, never in the report
     pictures: list = []  # masked pictures of public pages; stored apart, never in the report
@@ -871,9 +876,9 @@ def _history(request: Request, view, source, kind, status, since, until) -> dict
 
 
 def _own_refs(rule_id: str) -> list[str]:
-    from . import register
+    from . import joined, register
 
-    return (register.CHECKS.get(rule_id) or {}).get("ref") or []
+    return (register.CHECKS.get(rule_id) or joined.CHECKS.get(rule_id) or {}).get("ref") or []
 
 
 def _decided(scan_id: str, u: dict) -> set[str]:
@@ -1703,6 +1708,9 @@ def org_checks(row, report):
         had = meta.get("own_types") or {}  # what this scan did search for
         meta["not_searched"] = [t["name"] for t in own if not t["search"] and t["key"] not in had]
         report["register_checks"] += policy.checks(profile)
+        from . import joined, vendors
+
+        report["register_checks"] += joined.of_report(report, storage.register_rows(org), profile, vendors.aside(org))
         meta.pop("public_check", None)
     else:  # third-party code or a site we do not own: never this organisation's register or policy
         report["register_checks"] = []

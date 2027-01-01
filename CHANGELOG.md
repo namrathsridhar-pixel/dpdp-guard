@@ -9,6 +9,12 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Added
+- **A scan and your records side by side** (rule pack 1.19.0, 78 checks). Each of these only asks, it never says "wrong": the notice names
+  another time to answer a complaint than your records; the notice names another e-mail address; a service gets personal data, and your
+  list of vendors does not fit; every account of the database may read a table with personal data. The addresses are compared while the
+  scan runs and are not kept. A vendor without a valid contract now also shows in which system a scan saw it.
+
 ### Removed
 - The guided view (`DPDP_VIEW`) and the pages Journey, What's new, Scan, Fix and Ask. The five steps and the list of issues took their
   place, and every old address leads there. An issue whose table was not found again says "Not checked again" in the list too.
