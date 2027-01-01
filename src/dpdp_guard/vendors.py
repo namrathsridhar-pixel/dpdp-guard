@@ -140,7 +140,7 @@ def contract(v: dict, today: date | None = None) -> list[str]:
     elif not day and v["words"].get("ends_on"):
         out.append("When the contract ends is not clear")
     if not v["signed_on"]:
-        out.append("When the contract was signed is missing")
+        out.append("Signing date missing")
     if safe != "yes":
         out.append("Contract does not ask for safeguards" if safe == "no" else "Contract not read yet")
     return out
@@ -150,10 +150,14 @@ SERIOUS = ("No contract", "Contract has ended", "Contract does not ask for safeg
 
 
 def missing(v: dict, today: date | None = None) -> list[str]:
-    """Everything that is open about a vendor, the contract first. Empty: complete."""
+    """Everything that is open about a vendor, the most important first: what is wrong about the contract, what is open about
+    it, then the rest. Empty: complete."""
     has = {k: bool(v[k]) for k in ("gets", "role")}
     has |= {k: not declared.is_nothing(v[k]) for k in ("name", "does", "country")}
-    return [*contract(v, today), *(words for k, words in ASKED.items() if not has[k])]
+    return [
+        *sorted(contract(v, today), key=lambda m: m not in SERIOUS),
+        *(words for k, words in ASKED.items() if not has[k]),
+    ]
 
 
 def ends(v: dict, today: date | None = None) -> str:

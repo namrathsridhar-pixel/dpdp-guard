@@ -69,12 +69,10 @@ def vendor(**more):
 # ---------------------------------------------------------------- vendors
 def test_vendors_of_the_questionnaire_are_in_the_list_as_they_are(three):
     page = text(three.c.get(VENDORS).text)
-    assert (
-        page.count("Taken over, not looked at yet") == 3
-        and "ends 31 March 2029" in page
-        and "“All learner data”" in page
-    )
+    assert page.count(" more ") == 3 and "ends 31 March 2029" in page and "“All learner data”" in page
     cloud, desk, sms = vendors.every()
+    for v in (cloud, desk, sms):
+        assert "Taken over, not looked at yet" in text(three.c.get(f"{VENDORS}/{v['id']}").text)
     assert cloud["ends_on"] == "2029-03-31" and not cloud["signed_on"] and not cloud["gets"] and not cloud["role"]
     assert cloud["terms"] == {"breach": {"said": "yes", "page": ""}, "erase": {"said": "no", "page": ""}}
     assert desk["role"] == "own" and not desk["country"]
@@ -274,6 +272,7 @@ def test_a_person_corrects_one_point_and_the_rest_stays_as_it_was_read(shop):
         ("program.exe", b"MZ\x90\x00\xff\xfe", "Choose a PDF, a Word file (.docx) or a text file"),
         ("empty.txt", b"  \n", "This file is empty"),
     ],
+    ids=["too-big", "picture", "program", "empty"],  # without names the content itself gets into the name of the test
 )
 def test_other_files_are_refused(shop, name, body, said):
     r = shop.c.post(NOTICES + "/new", data=notice(), files={"file": (name, body, "application/octet-stream")})

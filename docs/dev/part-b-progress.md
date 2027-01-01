@@ -60,6 +60,10 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
   `with website._gate(col.demo) as col.gate, sync_playwright() as p: browser = website._launch(p, col.gate)`.
   `notices._leads_to` opens the address once by itself to look for redirects. This must go through the gate too, or go away when the
   gate refuses redirects into a network. The tests `test_7_...` in `test_records_second_look.py` must stay green.
+- **Later, when part C is in `main` (said by the owner):** remove `notices._leads_to`, because it looks the name up a second time, and a
+  name that changes its answer could still lead inside. The guard of part C checks every connection and each redirect. Take the reason
+  from `col.gate.refused`. Use `website._gate` and `website._launch(p, col.gate)`. Part C adds 4 steps to `migrations.STEPS`; the steps of
+  part B go behind them.
 - **Migrations:** part B added two steps at the end of `STEPS`: "Activities, vendors and notices" and "Services that are no vendors".
   Whoever joins `main` second moves the own steps behind.
 - **Roles:** two empty lists say "Your privacy officer ...", which is the new name. No other role is named, and the code asks only for
@@ -80,6 +84,8 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | Changes of 2 January: `test_activities.py`, `test_activity_pages.py`, an import of an older file | A proposal has no name any more; the tests find it by its purpose, and a person writes the name |
 | Changes of 2 January: `test_vendor_notice_pages.py` | A vendor needs a contract that was read; a grievance officer alone is "Needs review"; "It is in the text" needs the place; an address without `https://` is accepted |
 | Changes of 2 January: `test_demo_data.py`, `test_questionnaire.py` | "Load demo data" is there only where the demo is switched on |
+| `test_vendor_notice_pages.py`, the refused files | The cases have short names. A test name with 10 MB in it stopped the runs on Windows |
+| `test_vendor_notice_pages.py`, `test_records_second_look.py`, the states of a vendor | The list shows the most important state and "and 3 more". The page shows all |
 
 ## Open question for the owner
 - The check `WEB-DPO-001` of the website scan takes a grievance officer with an address as the privacy contact. Section 8(9) asks for

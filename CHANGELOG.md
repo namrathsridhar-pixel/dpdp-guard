@@ -22,6 +22,8 @@ so the dates below are the dates the work landed, not release dates.
   of section 5 and Rule 3 are in it, why a point is open, and what to write.
 - **The register as Excel, out and in again**, with one row for each activity. Files of older versions still work, and every change is
   shown before it is saved. The file to fill in has a sheet "Choices" with every allowed word, and lists to choose from.
+- **The list of vendors shows one state**, the most important one, and "and 4 more". The page of the vendor shows all of them.
+  "When the contract was signed is missing" is now "Signing date missing".
 - **"Complete" means complete.** A vendor that works for you is complete only while a signed contract is running and somebody has read
   that it asks for safeguards. An activity is complete only when no scan of its systems says something else, for example "Email was found
   in Course app and is not in this activity". A person can say that it is not part of it, with name and date.

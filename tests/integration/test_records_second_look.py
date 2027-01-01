@@ -93,7 +93,7 @@ WHOLE |= {
         ({"terms": {"breach": {"said": "yes", "page": ""}}}, "Contract not read yet"),
         ({"terms": {"safeguards": {"said": "no", "page": ""}}}, "Contract does not ask for safeguards"),
         ({"ends_on": "", "words": {"ends_on": "in spring"}}, "When the contract ends is not clear"),
-        ({"signed_on": ""}, "When the contract was signed is missing"),
+        ({"signed_on": ""}, "Signing date missing"),
         ({"contract": ""}, "Contract is missing"),
     ],
 )
@@ -114,9 +114,25 @@ def test_1_taken_over_does_not_hide_that_there_is_no_contract(shop):
         "Asha",
     )
     page = text(shop.c.get(VENDORS).text)
-    assert "No contract" in page and "Taken over, not looked at yet" in page
+    assert "No contract and 3 more" in page and "Taken over" not in page  # one state in the list, the worst one
     page = text(shop.c.get(f"{VENDORS}/{vendors.every()[0]['id']}").text)
     assert "No contract" in page and "not looked at yet" in page
+
+
+def test_1_the_list_shows_the_most_important_state_and_the_page_shows_all(shop):
+    bad = {"ends_on": "2027-02-20", "signed_on": "", "terms": {"safeguards": {"said": "no", "page": ""}}, "gets": []}
+    assert vendors.missing(WHOLE | bad, TODAY) == [
+        "Contract does not ask for safeguards",
+        "Contract ends in 49 days",
+        "Signing date missing",
+        "Which data they get is missing",
+    ]
+    shop.c.post(VENDORS + "/new", data=vendor(name="Mail Co", contract="talks", country="", gets=[], role=""))
+    page = text(shop.c.get(VENDORS).text)
+    assert "Contract not signed yet and 3 more" in page and "Country is missing" not in page
+    page = text(shop.c.get(f"{VENDORS}/{vendors.every()[0]['id']}").text)
+    for m in ("Contract not signed yet", "Which data they get is missing", "Country is missing", "not said"):
+        assert m in page.split("Still open")[1]
 
 
 # ---------------------------------------------------------------- 2. whose data
