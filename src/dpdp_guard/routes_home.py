@@ -105,10 +105,12 @@ def _seen(i: dict) -> tuple[dict | None, dict | None]:
 def _records(i: dict) -> dict:
     """An issue of your own records in the parts of the same page."""
     words = findings.words()["rules"].get(i["lead"]) or {}
+    words = {**words, **(words.get("maybe") or {})} if i.get("say") else words  # recorded, but not for this system
     text = [s for s in (words.get("fix") if isinstance(words.get("fix"), str) else "",) if s]
     link = topics.place_of(i["lead"], i["title"])[1]
     if i["lead"] in ("POL-005", "REG-003"):
         link = "/records/vendors"
+    link = i.get("link") or link
     return {
         **dict.fromkeys(("say", "should", "wording", "advice", "file"), ""),
         **{k: [] for k in ("facts", "code", "path", "pages", "also", "columns", "at")},
@@ -119,7 +121,7 @@ def _records(i: dict) -> dict:
         "kind": "records",
         "line": 0,
         "names": [],
-        "say": f"Seen in {', '.join(i['seen_in'])}." if i["seen_in"] else "Your own answer says it.",
+        "say": i.get("say") or (f"Seen in {', '.join(i['seen_in'])}." if i["seen_in"] else "Your own answer says it."),
         "ways": [{"name": "", "best": "", "steps": text or ["Correct the answer, or add what is missing."]}],
         "why": words.get("why") or "",
         "law_of": findings.law(i["lead"], i["refs"]) if i["basis"]["required"] else None,
@@ -248,7 +250,9 @@ def _compared(i: dict, user: dict, org: str) -> list[dict]:
     for kind in i["types"]:
         names = set(kind.split("|"))
         mine = [r for r in rows if r["category"] in names]
-        out.append({"type": issues.type_name(kind, labels), "rows": mine})
+        here = [r for r in mine if i["source_id"] in r.get("systems", ()) or not register.says_where(r)]
+        # where entries say their systems, only those of this system speak about it
+        out.append({"type": issues.type_name(kind, labels), "rows": here, "elsewhere": bool(mine and not here)})
     return out
 
 

@@ -110,8 +110,12 @@ def _title(rid: str, finding: dict, col: dict, table: dict, label: str) -> str:
     if rid == "DB-CON-001":
         return f"{_count(n, 'row was', 'rows were')} used after the person took consent back"
     if rid == "DB-RET-002":
+        if e.get("hold"):
+            return f"{_count(n, 'row is', 'rows are')} older than your limit, and under a legal hold"
         if e.get("under_a_year"):
             return f"{_count(n, 'row is', 'rows are')} older than your own limit, but younger than one year"
+        if e.get("for_law"):
+            return f"{_count(n, 'row is', 'rows are')} older than your own limit, and only a law still keeps {'it' if n == 1 else 'them'}"
         if e.get("several_uses"):
             return f"{_count(n, 'row is', 'rows are')} older than the limit of one use, but not of another"
         return f"{_count(n, 'row is', 'rows are')} older than the period you declared"
@@ -236,6 +240,8 @@ def _people(fs: list[dict], col: dict, table: dict) -> int:
 
 def sure_words(finding: dict, col: dict, table: dict) -> dict:
     """How sure we are, from what was read and counted: {"level", "text"}."""
+    from . import findings
+
     rid, e = finding["rule_id"], finding.get("evidence") or {}
     values = {k: v for k, v in (col.get("values") or {}).items() if (v or {}).get("count")}
     if rid not in READABLE or not values:
@@ -243,7 +249,8 @@ def sure_words(finding: dict, col: dict, table: dict) -> dict:
             return {"level": "Sure", "text": "These rows were counted, not estimated. " + (e.get("why") or "")}
         return {
             "level": "Not sure",
-            "text": e.get("reason")
+            "text": (e.get("why") if findings.told_apart([e]) else "")
+            or e.get("reason")
             or finding.get("reason")
             or "A sign, not proof. Someone who knows this table should look.",
         }

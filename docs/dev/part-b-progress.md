@@ -6,8 +6,8 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 |---|---|
 | B1 Tables, older entries become activities | Done |
 | B2 The forms, Excel | Done, with the changes of 2 January 2027. The owner looks at it again |
-| B3 Policies with facts | Done. The owner looks at it |
-| B4 Compare by activity and system | Missing |
+| B3 Policies with facts | Done |
+| B4 Compare by activity and system | Done. The owner looks at it |
 | B5 Missing law | Missing |
 | B6 Five new checks | Missing |
 | B7 Linked repositories as one product | Missing |
@@ -26,6 +26,9 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 - `topics.py`: the topics, their fields and their state. `policy_facts` holds one row for each topic. **Every check still reads
   `storage.policy_get()`.** `topics.into()` puts the facts where the older questions stood, so no check had to change. An organisation that
   saved no fact gets exactly the results of before.
+- **Since B4 a scan is compared with the activities of its system.** `register.recorded()` says "no", "which", "here", "open" or
+  "elsewhere" for a type of data, `register.for_system()` gives the entries whose period counts, and `activities.as_entries()` gives each
+  line its systems, its other law and its legal hold. Without the ID of a system (the command line) the type alone is compared, as before.
 - A field that nobody touched is not stored. So an older Yes never becomes a fact by pressing Save.
 
 ## Decisions
@@ -70,6 +73,18 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B3: a topic that the profile does not decide yet | It says "Missing: whether it applies to you" and links to the profile. Its questions can be answered, but they are not listed as missing |
 | B3: good practice (second step at sign-in, own phones, test of the plan, CERT-In) | Marked as good practice or as another law, and never an open point |
 | B3: a demo loaded over own facts | The demo says that it replaces the policies, so its answers count while it is loaded. The facts sleep, and count again after "Remove demo data". A fact that a person adds meanwhile stays |
+| B4: a type that is recorded for other systems only | "Needs review", and the same issue as before (the same number), with other words |
+| B4: an activity that names no system | One question for the activity, and only when a scan found one of its types in a system that no activity names for it. Older entries get one question together. It can never be "Passed" until it is answered |
+| B4: "None of these" | A new answer to "Which systems is this used in?", for example for paper files. It counts as an answer |
+| B4: a system that was deleted | It counts as not said. An activity whose systems are all gone is asked again |
+| B4: services (REG-003) | Still compared by name only. Nobody asked for more |
+| B4: a period, when only other systems have the type | Every period stays in the comparison, so old rows are still found. Nothing can pass: "recorded for other systems only" |
+| B4: an activity without a system, and the periods | Its period counts beside those of the system, as a further use. So rows between the two are a question |
+| B4: another law | It needs the law and its period. Without the period it is a question at the activity. A law that ends earlier than your own period changes nothing |
+| B4: a legal hold without an end | It lasts until somebody writes an end. When the end is over, the app says so and the usual advice is back |
+| B4: a legal hold of an activity | It holds for every type of this activity in its systems. Old rows stay "Needs review", and the advice is not to delete |
+| B4: who decided on a legal hold | A role or a name. A phone number or an e-mail address is refused, also in the Excel file |
+| B4: a hold in the Excel file that is not understood | It is not read, and the page says how to write it. Nothing is guessed |
 
 ## For the session that builds part C
 - **Reading a link:** after the join, `notices.read_link` must use the gate as `scan_website` does:
@@ -108,8 +123,11 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B3: `test_page_words.py` | The page is called "Policies" |
 | B3: `test_records_browser.py` | The words "Income or salary" are on the page twice now. The test looks at the tick box, and also fills in the new question |
 | B3: `test_several_uses.py`, `test_one_year_rule.py`, `test_vendor_notice_pages.py`, `test_rule_5.py`, `test_add_data_type.py`, `test_demo_seed.py`, `test_other_answer_browser.py` | Only the page where they look changed |
+| B4: `test_score_match.py`, a type that is declared | An older entry alone is a question now. The test confirms it as an activity of the system, and then it passes |
+| B4: `test_policy_topics.py`, no fact is asked twice | The list got the seven new fields of the activity |
 
 ## Still to do at the End
+- The activities of the demo need their systems. Until then the demo asks in which systems the data of its older entries is.
 - The demo still loads answers in the shape of the thirteen steps. It gets facts with the new demo organisation.
 - `policy.py` still holds the code that read and checked the old form (`normalise`, `problems`, `step_state`, `OWN_HINT`). Only tests use it, to
   store older answers. It goes with the new demo.

@@ -173,7 +173,7 @@ dates, results and places, never a value. You see only the record of scans you m
 The tabs **Data register**, **Vendors**, **Notices** and **Policies** hold what you say about yourself.
 
 **Data register.** One entry for each thing you do with personal data, such as "Enrol learners". Seven questions: what you do, why
-you need the data, whose data, which data, why it is allowed, how long you keep it, and who else gets it. Eight further facts stand
+you need the data, whose data, which data, why it is allowed, how long you keep it, and who else gets it. Nine further facts stand
 under **More details**, for example the systems, the notice and the law behind a longer period. An entry says **Complete**, or
 exactly what is missing. Write a period as a number, a unit and what it counts from: "3 years after the last sign-in". One type of
 data can have a period of its own.
@@ -219,6 +219,20 @@ never a pass. Adding a use never makes a result better.
 *Shorter than one year?* Rule 8(3) asks you to keep personal data and logs for at least one year for the purposes in the Seventh
 Schedule. The register then shows a hint. You can still save. Rows that are older than your own limit but younger than one year
 are a question for you and your lawyer; the scanner does not advise to delete them.
+
+*For which system?* A scan of a system is compared with the activities that name this system under **More details**. A phone number that is
+recorded for the delivery in your shop says nothing about a newsletter form on your website. The result is then "recorded, but not for
+this system", and it is a question. When an activity names no system, the app asks once: "Which systems is this used in?" Choose the
+systems, or **None of these**, for example for paper files. Older entries cannot name a system. Look at them and save them as
+activities first.
+
+*A period for each system.* A database for marketing is compared with the period of your marketing, and a database for invoices with the
+period of your invoices. When one database serves both, nobody can tell which use a row belongs to, so it is a question.
+
+*Another law, or a legal hold.* Under **More details** you write which other law wants the data longer, with its section and its period.
+It keeps the data for its own purpose only: rows that are older than your own period are then a question, and the advice is to stop
+using them for anything else. For an order or a legal claim you write since when, until when and who decided it. While it lasts, nobody
+is told to delete these rows. When it is over, the app says so.
 
 Under **Import or export** you download the register as Excel or read an Excel or CSV file. One row is one activity, and several entries in one cell
 are separated by a semicolon. A file of an older version, with one row for each type of data, works as well. You see every change

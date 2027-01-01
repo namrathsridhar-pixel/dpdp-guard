@@ -1698,7 +1698,7 @@ def org_checks(row, report):
         profile, own = policy.upgraded(storage.policy_get(org)), storage.custom_types(org)
         report["answers"] = claims.answers(profile)
         report["register_checks"] = register.compare(
-            report, storage.register_rows(org), policy.processor_names(profile), own
+            report, storage.register_rows(org), policy.processor_names(profile), own, row["source_id"]
         )
         had = meta.get("own_types") or {}  # what this scan did search for
         meta["not_searched"] = [t["name"] for t in own if not t["search"] and t["key"] not in had]
