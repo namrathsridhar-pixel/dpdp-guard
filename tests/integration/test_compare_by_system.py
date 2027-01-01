@@ -315,7 +315,7 @@ def test_the_form_keeps_the_law_the_hold_and_none_of_these(shop):
     assert a["hold"] == {"why": "order", "since": "2026-03-03", "until": "2028-03-03", "who": "Head of legal"}
     page = text(shop.c.get(f"/records/register/{aid}").text)
     assert "An order of a court or an authority, since 3 March 2026, until 3 March 2028, Head of legal" in page
-    assert "None of these systems" in page and "of 9 filled in" in page
+    assert "None of these systems" in page and "of 10 filled in" in page
     assert send(shop, aid).status_code == 303 and activities.one(aid)["mark"] == a["mark"]  # nothing is lost on the way
     assert send(shop, aid, hold="").status_code == 303 and not activities.one(aid).get("hold")
 
