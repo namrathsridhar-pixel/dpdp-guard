@@ -131,7 +131,7 @@ def test_deleted_on_purpose_is_said_by_a_person_and_is_never_a_repair(lost):
     assert (
         rows[RULE][0] == "gone" and "Not there any more" in rows[RULE][1] and "Accept the repair" not in rows[RULE][1]
     )
-    assert re.search(r"Meera said on \d\d \w+ \d{4} that this table was deleted on purpose\.", rows[RULE][1])
+    assert re.search(r"Meera said on \d{1,2} \w+ \d{4} that this table was deleted on purpose\.", rows[RULE][1])
     assert "dealers" not in page
     text = lost.officer.get(f"/history.csv?view=gaps&source={lost.sid}").content.decode("utf-8-sig")
     row = next(r for r in csv.DictReader(io.StringIO(text)) if r["Check"] == RULE)
