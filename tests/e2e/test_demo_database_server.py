@@ -54,11 +54,18 @@ def test_both_demo_databases_are_served_read_only_and_the_server_stops(tmp_path,
         state = lambda: next(
             c["protection"]["state"]
             for t in check()
-            if t["name"] == "payments"
+            if t["name"] == "public.payments"  # as the scan names it on PostgreSQL
             for c in t["columns"]
             if c["name"] == "card_number"
         )  # noqa: E731
-        assert state() == "failed" and demo_repair.repair(src, "payments.card_number") == 60 and state() == "ok"
+        from dpdp_guard import issues
+
+        found = {i["k"] for i in issues.locations(report.run_scan(db_url=app._source_job(src)[3]))["at"]}
+        can = {
+            p.removeprefix("public.") for p in found if demo_repair.can(src, p)
+        }  # the places as the issues name them
+        assert can == {"learners.aadhaar_number", "payments.card_number", "kyc_records.bank_account_no"}
+        assert state() == "failed" and demo_repair.repair(src, "public.payments.card_number") == 60 and state() == "ok"
         demo_db.prepare("negative", "tester")
         assert state() == "failed"
     finally:

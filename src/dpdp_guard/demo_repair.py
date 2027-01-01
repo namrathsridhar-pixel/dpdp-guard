@@ -33,16 +33,21 @@ def _where(src: dict | None) -> str:
     return "server" if ours and st.get("host") == "127.0.0.1" and st.get("user") == demo_db.READER else ""
 
 
+def _column(place: str) -> tuple[str, ...]:
+    """(table, column). On the server the scan writes the schema in front of a table: public.payments."""
+    return tuple(place.removeprefix("public.").split("."))
+
+
 def can(src: dict | None, place: str) -> bool:
     """Can this issue be repaired with one press? place: table.column."""
-    return tuple(place.split(".")) in COLUMNS and bool(_where(src))
+    return _column(place) in COLUMNS and bool(_where(src))
 
 
 def repair(src: dict, place: str) -> int:
     """Mask all but the last four digits in this column. Returns the number of rows that were changed."""
     if not can(src, place):
         raise ValueError("not the demo database")
-    table, column = place.split(".")
+    table, column = _column(place)
     begins = COLUMNS[table, column]
     many = f"{column} IS NOT NULL AND {column} <> '' AND {column} NOT LIKE 'X%'"
     if _where(src) == "file":
