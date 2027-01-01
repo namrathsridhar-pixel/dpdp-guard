@@ -163,8 +163,8 @@ WHO = {
     "GET /login": "anyone",
     "GET /login/sso": "anyone",
     "GET /auth/callback": "anyone",
-    "GET /setup": "anyone",
-    "POST /setup": "anyone",
+    "GET /login/code": "anyone",
+    "POST /login/code": "anyone",
     "GET /logout": "anyone",
 }
 

@@ -21,6 +21,7 @@ def site(tmp_path, monkeypatch):
         "DPDP_DB": str(tmp_path / "t.db"),
         "DPDP_DEMO_SITE": "1",
         "DPDP_SCHEDULER": "0",
+        "DPDP_SCAN_PROCESS": "1",  # as in real use
         "DPDP_OIDC_ISSUER": "https://sso.example.in/realms/dpdp",
         "DPDP_OIDC_CLIENT_ID": "dpdp-guard",
         "DPDP_OIDC_CLIENT_SECRET": "test-secret",

@@ -307,11 +307,11 @@ def test_the_first_person_needs_the_code_from_the_log(start, caplog):
         pass
     code = code_in(caplog)
     c, r = sign_in(m, **MS)
-    assert r.status_code == 303 and r.headers["location"] == "/setup" and m.storage.nobody_yet()
-    assert "You are the first one here" in c.get("/setup").text and c.get("/home").status_code == 401
-    assert c.post("/setup", data={"code": "AAAA-BBBB-CCCC-DDDD"}).status_code == 403 and m.storage.nobody_yet()
-    assert TestClient(m.app).post("/setup", data={"code": code}).status_code == 403  # the code without a sign-in
-    r = c.post("/setup", data={"code": code.lower().replace("-", " ")}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login/code" and m.storage.nobody_yet()
+    assert "You are the first one here" in c.get("/login/code").text and c.get("/home").status_code == 401
+    assert c.post("/login/code", data={"code": "AAAA-BBBB-CCCC-DDDD"}).status_code == 403 and m.storage.nobody_yet()
+    assert TestClient(m.app).post("/login/code", data={"code": code}).status_code == 403  # the code without a sign-in
+    r = c.post("/login/code", data={"code": code.lower().replace("-", " ")}, follow_redirects=False)
     assert r.status_code == 303 and m.storage.list_users()[0]["roles"] == ["admin"]
     assert code not in json.dumps(m.storage.audit_log(), default=str)
     # the next one is not asked for a code, and does not become Admin
@@ -332,8 +332,8 @@ def test_two_people_with_the_code_page_open_and_one_admin(start):
     a, _ = sign_in(m, **MS)
     b, _ = sign_in(m, **{**MS, "oid": "XYZ-2"})
     code = m.signin.new_code()
-    assert a.post("/setup", data={"code": code}, follow_redirects=False).status_code == 303
-    assert b.post("/setup", data={"code": code}, follow_redirects=False).status_code == 403
+    assert a.post("/login/code", data={"code": code}, follow_redirects=False).status_code == 303
+    assert b.post("/login/code", data={"code": code}, follow_redirects=False).status_code == 403
     assert len(m.storage.list_users()) == 1
 
 

@@ -110,6 +110,8 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_OIDC_NAME` | `your organisation's SSO` | Label on the sign-in button |
 | `DPDP_OIDC_ROLES_CLAIM` | by service | Where the service writes roles: `roles` for Microsoft, none for Google, else `realm_access.roles` |
 | `DPDP_OIDC_DOMAIN` | unset | Google only, and needed there: the domain of your organisation. Several with commas |
+| `DPDP_SCAN_MEMORY_MB`, `DPDP_SCAN_DISK_MB` | `4000`, `2000` | The most one scan may use. A scan that needs more is ended, and says so |
+| `DPDP_SCAN_PROCESS` | `1` | Each scan runs in a process of its own. `0` runs it inside the app |
 | `DPDP_PUBLIC_URL` | unset | The https address that people open. Needed behind a proxy |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |

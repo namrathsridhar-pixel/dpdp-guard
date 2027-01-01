@@ -10,6 +10,8 @@ so the dates below are the dates the work landed, not release dates.
 ## [Unreleased]
 
 ### Security
+- **Each scan runs in a process of its own.** **Stop** now ends every scan, also one of a website or of code, and one that still waits. A scan
+  that needs too much memory or disk is ended, and says why. Its folder is always deleted.
 - **The browser that scans websites cannot be led inside a network.** Every connection is checked and goes to exactly the checked address.
   Before, a redirect in a frame, a WebSocket, a call between browsers and a changing name server could reach an address inside.
 - Git, Gitleaks, the readers and the browser do not get the passwords and keys of the app any more. In Docker the app does not run as root.

@@ -38,6 +38,7 @@ from . import (
     points,
     record,
     rulepack,
+    scanproc,
     storage,
     vault,
 )
@@ -75,6 +76,7 @@ async def _life(_app):
     from .quick import check
 
     signin.at_start()  # the code for the first Admin, in the log
+    scanproc.clear_old()
     storage.stopped_by_restart()  # only the app runs scans: the command line beside it stops nothing
     end = check.every_hour()  # results of quick checks are deleted after 30 days
     yield
@@ -136,7 +138,7 @@ RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-PUBLIC = {"/healthz", "/setup", "/login", "/login/sso", "/login/local", "/auth/callback", "/logout"}
+PUBLIC = {"/healthz", "/login", "/login/code", "/login/sso", "/login/local", "/auth/callback", "/logout"}
 AUTH_MODE = auth.mode()
 # Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
@@ -617,6 +619,15 @@ def test_source_connection(request: Request, sid: str):
     return _five_points(user, url, line.of(src["settings"]))
 
 
+def _scan_it(stop, **given) -> dict:
+    """In a process of its own, or inside the app when DPDP_SCAN_PROCESS=0."""
+    if scanproc.wanted():
+        return scanproc.run(stop, **given)
+    if stop.is_set():
+        raise scanproc.Ended(scanproc.STOPPED)
+    return run_scan(**given, stop=stop)
+
+
 def _work(
     scan_id,
     repo_url,
@@ -644,14 +655,14 @@ def _work(
         demo_repo = _demo_path(Path(repo_url).name) if repo_url and "://" not in repo_url else None
         local = bool(demo_repo) and demo_repo == Path(repo_url).resolve()  # the seeded demo folder only
         with read_alone():  # no file may hold up the scan
-            report = run_scan(
-                repo_url,
-                token,
-                site_url,
+            report = _scan_it(
+                stop,
+                repo_url=repo_url,
+                token=token,
+                site_url=site_url,
                 scan_id=scan_id,
                 allow_local=local,
                 db_url=db_url,
-                stop=stop,
                 site_settings=site_settings,
                 db_policy=db_policy,
                 found=lambda item: None if item["rule_id"] in off else storage.live_add(scan_id, item),
@@ -714,11 +725,14 @@ def _work(
         )
         record.save(scan_id, report)
         storage.scan_places_save(scan_id, issues.locations(report))
+    except scanproc.Ended as e:
+        storage.update_scan(scan_id, status="error", error=str(e))
     except Exception as e:  # never leak token or database password
         import logging
 
-        logging.getLogger("dpdp_guard").error("scan %s failed: %s", scan_id, type(e).__name__)
-        msg = f"Scan could not finish ({type(e).__name__}). Retry or check the scanner configuration."
+        kind = getattr(e, "kind", type(e).__name__)
+        logging.getLogger("dpdp_guard").error("scan %s failed: %s", scan_id, kind)
+        msg = f"Scan could not finish ({kind}). Retry or check the scanner configuration."
         storage.update_scan(scan_id, status="error", error=msg)
     finally:
         STOPS.pop(scan_id, None)
@@ -1861,11 +1875,12 @@ def stop_scan(request: Request, scan_id: str):
     _scan(request, scan_id)
     if not (auth.can(_user(request), "scan.run") or auth.can(_user(request), "scan.public_check")):
         raise HTTPException(403, "Your role does not allow this (scan.run)")
-    """Stop button: the database scanner finishes the table it is on and stops; the report is marked incomplete."""
-    ev = STOPS.get(scan_id)
-    if ev:
-        ev.set()
-    return {"stopping": bool(ev)}
+    """Stop button. A database or a folder finishes what it reads, and its result says what is missing. Every other scan, and
+    one that still waits, ends at once and leaves nothing."""
+    if (storage.get_scan(scan_id) or {}).get("status") != "running":
+        return {"stopping": False}
+    STOPS.setdefault(scan_id, threading.Event()).set()
+    return {"stopping": True}
 
 
 @app.post("/scan/{scan_id}/exclude")

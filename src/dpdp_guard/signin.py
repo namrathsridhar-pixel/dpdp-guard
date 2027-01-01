@@ -161,7 +161,7 @@ def public_address(request: Request) -> str:
 
 
 def install(app, env) -> None:
-    """/login, /login/sso, /auth/callback, /setup and /logout for the sign-in of the company."""
+    """/login, /login/sso, /login/code, /auth/callback and /logout for the sign-in of the company."""
     from authlib.integrations.starlette_client import OAuth
 
     s = service()
@@ -248,16 +248,16 @@ def install(app, env) -> None:
         except storage.FirstAdmin:
             request.session.clear()
             request.session["setup"] = {"who": who, "until": time.time() + MINUTES * 60}
-            return RedirectResponse("/setup", status_code=303)
+            return RedirectResponse("/login/code", status_code=303)
         except storage.AccessError as e:
             request.session.clear()
             return show(str(e), status=403)
 
-    @app.get("/setup", response_class=HTMLResponse)
+    @app.get("/login/code", response_class=HTMLResponse)
     def setup(request: Request):
         return show(setup=True) if request.session.get("setup") else RedirectResponse("/login", status_code=303)
 
-    @app.post("/setup")
+    @app.post("/login/code")
     def setup_code(request: Request, code: str = Form("")):
         wait = request.session.get("setup") or {}
         if wait.get("until", 0) < time.time() or not storage.nobody_yet():

@@ -49,7 +49,7 @@ body{background:#fff}
 {% if setup %}
 <h2>You are the first one here</h2>
 <p class="muted" style="margin-top:6px">You become the Admin. Enter the setup code. The server wrote it into its log when it started.</p>
-<form method="post" action="/setup"><div class="field" style="margin-top:18px"><label for="code">Setup code</label><input class="input" id="code" name="code" required autofocus autocomplete="off" maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX"></div><button class="btn btn-primary sso">Continue</button></form>
+<form method="post" action="/login/code"><div class="field" style="margin-top:18px"><label for="code">Setup code</label><input class="input" id="code" name="code" required autofocus autocomplete="off" maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX"></div><button class="btn btn-primary sso">Continue</button></form>
 {% elif mode == 'oidc' %}
 <h2>Sign in</h2>
 <p class="muted" style="margin-top:6px">Use your work account. Your access is set by your organisation's DPDP Guard Admin.</p>

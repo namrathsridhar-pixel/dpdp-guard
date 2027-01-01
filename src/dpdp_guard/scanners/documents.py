@@ -422,7 +422,17 @@ def _limit_memory(most: int = MEMORY) -> None:
         pass
 
 
-def _limit_on_windows(most: int) -> None:
+def limit_job(most: int) -> None:
+    """Windows: one limit for this process and everything it starts, and all of them end with it. Other systems: the app
+    looks at the memory itself (scanproc.py), because a browser reserves far more than it uses."""
+    if sys.platform == "win32":
+        _limit_on_windows(most, all_together=True)
+
+
+_JOB: list = []  # a job ends when nobody holds it any more
+
+
+def _limit_on_windows(most: int, all_together: bool = False) -> None:
     import ctypes
     from ctypes import wintypes
 
@@ -454,11 +464,16 @@ def _limit_on_windows(most: int) -> None:
     k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     limits = Limits()
-    limits.Basic.LimitFlags = 0x100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
-    limits.ProcessMemoryLimit = most
+    if all_together:
+        limits.Basic.LimitFlags = 0x200 | 0x2000  # the memory of the whole job, and all of it ends with the last handle
+        limits.JobMemoryLimit = most
+    else:
+        limits.Basic.LimitFlags = 0x100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+        limits.ProcessMemoryLimit = most
     job = k.CreateJobObjectW(None, None)
     k.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
     k.AssignProcessToJobObject(job, k.GetCurrentProcess())
+    _JOB.append(job)
 
 
 def main() -> None:
