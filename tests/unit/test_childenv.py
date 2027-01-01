@@ -39,6 +39,13 @@ def test_the_short_list():
     assert childenv.plain({"A": "b"})["A"] == "b"
 
 
+def test_git_keeps_its_own_settings_only_when_it_fetches(monkeypatch):
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "https")
+    assert (
+        childenv.plain(network=True)["GIT_ALLOW_PROTOCOL"] == "https" and "GIT_ALLOW_PROTOCOL" not in childenv.plain()
+    )
+
+
 def test_every_program_is_started_with_it():
     """Also the next one that somebody adds: a call without env= inherits everything."""
     wrong = []

@@ -17,14 +17,15 @@ LD_LIBRARY_PATH DYLD_LIBRARY_PATH VIRTUAL_ENV PYTHONHOME PYTHONUSERBASE
 DISPLAY XAUTHORITY FONTCONFIG_PATH FONTCONFIG_FILE XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_CACHE_HOME
 DPDP_RULEPACK DPDP_MAX_REPO_MB"""
 # Only for a program that goes to the internet. The address of a company proxy can hold a login.
-_NETWORK = """HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE REQUESTS_CA_BUNDLE
-GIT_SSL_CAINFO GIT_SSL_CAPATH"""
+_NETWORK = "HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE REQUESTS_CA_BUNDLE"
 
 
 def plain(more: dict[str, str] | None = None, network: bool = False) -> dict[str, str]:
-    """The short list, and `more` on top."""
+    """The short list, and `more` on top. network: for Git when it fetches. It also keeps its own settings (GIT_...), for
+    example the protocols or the certificate that the company allows."""
     keep = {*_START.split(), *(_NETWORK.split() if network else ())}
-    return {k: v for k, v in os.environ.items() if k.upper() in keep} | (more or {})
+    mine = lambda k: k in keep or network and k.startswith("GIT_")  # noqa: E731
+    return {k: v for k, v in os.environ.items() if mine(k.upper())} | (more or {})
 
 
 def python() -> dict[str, str]:
