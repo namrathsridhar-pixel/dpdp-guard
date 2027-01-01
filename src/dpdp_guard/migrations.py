@@ -49,6 +49,25 @@ def _whose_number(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE issue_notes ADD COLUMN about TEXT")
 
 
+def _end_date(c: sqlite3.Connection) -> None:
+    """A consultant gets a last day. Empty for everybody who is there already."""
+    for table in ("users", "invitations"):
+        if "ends_on" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN ends_on TEXT DEFAULT ''")
+
+
+def _who_it_was(c: sqlite3.Connection) -> None:
+    """The ID of the person beside the name: a name can change, or belong to two people. Old rows keep only the name."""
+    for table, columns in {
+        "evidence": ("created_by_id TEXT DEFAULT ''", "reviewed_by_id TEXT DEFAULT ''", "alone INTEGER DEFAULT 0"),
+        "outbox": ("requested_by_id TEXT DEFAULT ''", "approved_by_id TEXT DEFAULT ''", "alone INTEGER DEFAULT 0"),
+    }.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        for column in columns:
+            if column.split()[0] not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+
+
 def _all_of(*statements: str) -> Callable[[sqlite3.Connection], None]:
     def step(c: sqlite3.Connection) -> None:
         for sql in statements:
@@ -62,6 +81,8 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("One list of issues", _all_of(*ISSUES)),
     ("Quick checks are deleted after 30 days", _quick_checks),
     ("Whose number is this", _whose_number),
+    ("People can have a last day", _end_date),
+    ("Who handed in a document or a ticket, by ID", _who_it_was),
 ]
 
 

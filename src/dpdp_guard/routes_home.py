@@ -151,6 +151,8 @@ def issue_page(request: Request, no: str, said: str = ""):
     return deps.page(
         request,
         "issue.html",
+        here=i["source_id"],
+        open_system=not i["source_id"] or auth.can_source(u, "source.view", i["source_id"]),
         i=i,
         d=detail,
         r=(row or {}).get("report"),
@@ -427,6 +429,7 @@ def duty(request: Request, oid: str):
         "duty.html",
         d={**d, "changed": law.get("changed")},
         proofs=[e for e in storage.list_evidence() if e["obligation_id"] == oid],
+        other_needed=lambda e: issues.needs_another(u, e.get("created_by_id"), e["created_by"]),
         guide=evidence_guide(oid),
         found=[i for i in every if i["open"] and {*i["rules"]} & {*rules}],
         answers=proof.said_about(oid, sections) if auth.can(u, "register.view") else [],

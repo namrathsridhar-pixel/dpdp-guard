@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -577,8 +578,8 @@ def set_answer(key, value, note, actor):
     audit(actor, "profile.set", key, f"{value} {note or ''}".strip())
 
 
-def add_evidence(rec: dict, actor: str) -> str:
-    """Store submitted evidence and return its ID."""
+def add_evidence(rec: dict, actor: str, actor_id: str = "") -> str:
+    """Store submitted evidence and return its ID. actor_id: who it was. A name can change, or belong to two people."""
     import uuid
 
     eid = uuid.uuid4().hex[:12]
@@ -598,8 +599,9 @@ def add_evidence(rec: dict, actor: str) -> str:
         "created_by",
         "created_at",
         "expires_at",
+        "created_by_id",
     ]
-    vals = {**rec, "id": eid, "created_by": actor, "created_at": time.time()}
+    vals = {**rec, "id": eid, "created_by": actor, "created_at": time.time(), "created_by_id": actor_id}
     if isinstance(vals.get("checklist"), (dict, list)):
         vals["checklist"] = json.dumps(vals["checklist"])
     _exec(f"INSERT INTO evidence({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [vals.get(c) for c in cols])
@@ -607,13 +609,13 @@ def add_evidence(rec: dict, actor: str) -> str:
     return eid
 
 
-def review_evidence(eid, status, note, actor):
-    """Approve, reject or return evidence."""
+def review_evidence(eid, status, note, actor, actor_id="", alone=False):
+    """Approve, reject or return evidence. alone: nobody else is there, so no second person looked at it."""
     now = time.time()
     with _lock, db() as conn:
         updated = conn.execute(
-            "UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
-            (status, actor, now, note, eid),
+            "UPDATE evidence SET status=?, reviewed_by=?, reviewed_at=?, review_note=?, reviewed_by_id=?, alone=? WHERE id=?",
+            (status, actor, now, note, actor_id, int(alone), eid),
         )
         if updated.rowcount:
             conn.execute(
@@ -629,7 +631,7 @@ def list_evidence(obligation_id=None, with_content=False):
         if with_content
         else (
             "id, obligation_id, kind, status, title, note, checklist, filename, media_type, sha256, "
-            "owner, created_by, created_at, expires_at, reviewed_by, reviewed_at, review_note"
+            "owner, created_by, created_by_id, created_at, expires_at, reviewed_by, reviewed_at, review_note, alone"
         )
     )
     q, a = f"SELECT {cols} FROM evidence", cast(tuple[Any, ...], ())
@@ -771,14 +773,15 @@ def list_cases(open_only=False, org_id="default"):
     return out
 
 
-def add_outbox(case_id, channel, payload, actor, org_id="default"):
+def add_outbox(case_id, channel, payload, actor, org_id="default", actor_id=""):
     """Queue a notification for a case."""
     import uuid
 
     oid = uuid.uuid4().hex[:10]
     _exec(
-        "INSERT INTO outbox VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        (oid, case_id, channel, json.dumps(payload), "pending", actor, time.time(), None, None, None, org_id),
+        "INSERT INTO outbox(id,case_id,channel,payload,status,requested_by,requested_at,org_id,requested_by_id) "
+        "VALUES(?,?,?,?,'pending',?,?,?,?)",
+        (oid, case_id, channel, json.dumps(payload), actor, time.time(), org_id, actor_id),
     )
     case_event(case_id, actor, "action.requested", f"{channel}: {payload.get('summary', '')}")
     return oid
@@ -954,7 +957,15 @@ def _with_roles(row):
     u = dict(row)
     u["grants"] = _grants(u["id"])
     u["roles"] = sorted({g["role"] for g in u["grants"] if g["scope_type"] == "org"})
+    if u["status"] == "active" and u.get("ends_on") and u["ends_on"] < _today():
+        u["status"] = "ended"  # from the next click on, as with a suspension
     return u
+
+
+def _today() -> str:
+    from .dates import INDIA
+
+    return datetime.now(INDIA).date().isoformat()
 
 
 def get_user(user_id, org_id="default"):
@@ -977,8 +988,9 @@ def _active_admins(org_id, excluding=None):
         db()
         .execute(
             "SELECT COUNT(DISTINCT u.id) FROM users u JOIN grants g ON g.user_id=u.id AND g.active=1 AND g.role='admin' "
-            "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ?",
-            (org_id, excluding),
+            "AND g.scope_type='org' WHERE u.org_id=? AND u.status='active' AND u.id IS NOT ? "
+            "AND (COALESCE(u.ends_on,'')='' OR u.ends_on>=?)",
+            (org_id, excluding, _today()),
         )
         .fetchone()[0]
     )
@@ -1004,8 +1016,8 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
     with _lock:
         row = db().execute("SELECT * FROM users WHERE org_id=? AND sub=?", (org_id, sub)).fetchone()
         if row:
-            if row["status"] != "active":
-                raise AccessError("Your access to this organisation is suspended or removed. Ask an Admin.")
+            if _with_roles(row)["status"] != "active":
+                raise AccessError("Your access to this organisation is suspended or has ended. Ask an Admin.")
             db().execute(
                 "UPDATE users SET last_seen=?, name=?, email=COALESCE(?,email) WHERE id=?",
                 (time.time(), name, email, row["id"]),
@@ -1034,8 +1046,9 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
             raise AccessError("You have no access to DPDP Guard yet. Ask an Admin to invite you.")
         uid = uuid.uuid4().hex[:12]
         db().execute(
-            "INSERT INTO users VALUES(?,?,?,?,?,'active',?,?)",
-            (uid, org_id, sub, email, name, time.time(), time.time()),
+            "INSERT INTO users(id,org_id,sub,email,name,status,created_at,last_seen,ends_on) "
+            "VALUES(?,?,?,?,?,'active',?,?,?)",
+            (uid, org_id, sub, email, name, time.time(), time.time(), inv["ends_on"] if inv else ""),
         )
         _set_roles(
             uid,
@@ -1091,8 +1104,47 @@ def set_user_status(user_id, status, actor, org_id="default"):
     audit(actor["name"], f"user.{status}", u["email"] or u["name"])
 
 
-def invite(email, roles, actor, org_id="default", days=14):
-    """Create an invitation and return it."""
+def _end_date(said: str) -> str:
+    """The last day on which somebody may come in, or "" for no end."""
+    if not (said := (said or "").strip()):
+        return ""
+    try:
+        day = datetime.strptime(said, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise AccessError("Choose a date for the last day, or leave it empty.") from None
+    if day < _today():
+        raise AccessError("The last day must not be in the past. To end access now, suspend the person.")
+    return day
+
+
+def set_user_end(user_id, ends_on, actor, org_id="default"):
+    """The last day of a consultant. Never for oneself, and never for the last Admin."""
+    day = _end_date(ends_on)
+    with _lock:
+        u = _with_roles(db().execute("SELECT * FROM users WHERE id=? AND org_id=?", (user_id, org_id)).fetchone())
+        if not u:
+            raise AccessError("No such user.")
+        if actor.get("id") == user_id:
+            raise AccessError("You cannot set an end date for yourself. Ask another Admin.")
+        if day and "admin" in u["roles"] and not _lasting_admins(org_id, user_id):
+            raise AccessError("This is the last Admin without an end date. Make someone else Admin first.")
+        if (u.get("ends_on") or "") == day:
+            return
+        db().execute("UPDATE users SET ends_on=? WHERE id=?", (day, user_id))
+        db().commit()
+    audit(actor["name"], "user.end_date", u["email"] or u["name"], day or "no end")
+
+
+def _lasting_admins(org_id, excluding) -> int:
+    return sum(
+        u["status"] == "active" and "admin" in u["roles"] and not u.get("ends_on") and u["id"] != excluding
+        for u in map(_with_roles, db().execute("SELECT * FROM users WHERE org_id=?", (org_id,)).fetchall())
+    )
+
+
+def invite(email, roles, actor, org_id="default", days=14, ends_on=""):
+    """Create an invitation and return it. ends_on: the last day on which this person may come in."""
+    ends_on = _end_date(ends_on)
     email = (email or "").strip().lower()
     if "@" not in email or len(email) > 254:
         raise AccessError("Enter a valid e-mail address.")
@@ -1112,8 +1164,9 @@ def invite(email, roles, actor, org_id="default", days=14):
         iid = uuid.uuid4().hex[:12]
         now = time.time()
         db().execute(
-            "INSERT INTO invitations VALUES(?,?,?,?,'pending',?,?,?,?)",
-            (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400),
+            "INSERT INTO invitations(id,org_id,email,roles,status,invited_by,created_at,sent_at,expires_at,ends_on) "
+            "VALUES(?,?,?,?,'pending',?,?,?,?,?)",
+            (iid, org_id, email, json.dumps(sorted(set(roles))), actor["name"], now, now, now + days * 86400, ends_on),
         )
         db().commit()
     audit(actor["name"], "invitation.sent", email, ",".join(sorted(set(roles))))
@@ -1282,8 +1335,17 @@ def source_drop(conn, sid: str, org_id="default") -> int:
 
 
 def grant_on_source(user_id, role, source_id, actor, org_id="default"):
-    """Give a user a role on one source."""
+    """Give a user a role on one source. A second time changes nothing."""
     with _lock:
+        if (
+            db()
+            .execute(
+                "SELECT 1 FROM grants WHERE user_id=? AND role=? AND scope_type='source' AND scope_id=? AND active=1",
+                (user_id, role, source_id),
+            )
+            .fetchone()
+        ):
+            return
         db().execute(
             "INSERT INTO grants(user_id,org_id,role,scope_type,scope_id,active,granted_by,granted_at) "
             "VALUES(?,?,?,'source',?,1,?,?)",
@@ -1293,10 +1355,37 @@ def grant_on_source(user_id, role, source_id, actor, org_id="default"):
     audit(actor["name"], "grant.source", source_id, f"{user_id}: {role}")
 
 
+def share_systems(user_id, wanted, actor, org_id="default"):
+    """Exactly these systems are shared with this person from now on. Roles that somebody has in another way stay."""
+    from .auth import TEAM
+
+    if actor.get("id") and actor["id"] == user_id:
+        raise AccessError("You cannot share a system with yourself. Ask another Admin.")
+    there = {x["id"] for x in list_sources(org_id)}
+    have = {g["scope_id"]: g["id"] for g in _grants(user_id) if g["scope_type"] == "source" and g["role"] == TEAM}
+    for sid in sorted(set(wanted) & there - set(have)):
+        grant_on_source(user_id, TEAM, sid, actor, org_id)
+    for sid in sorted(set(have) - set(wanted)):
+        revoke_grant(have[sid], actor, org_id)
+
+
 def revoke_grant(grant_id, actor, org_id="default"):
     """Remove a source role grant."""
     _exec("UPDATE grants SET active=0 WHERE id=? AND org_id=? AND scope_type!='org'", (grant_id, org_id))
     audit(actor["name"], "grant.revoked", str(grant_id))
+
+
+def systems_shared(org_id="default") -> dict[str, dict[str, int]]:
+    """{person: {system: number of the grant}}, for the page of people."""
+    rows = _all(
+        "SELECT g.id, g.user_id, g.scope_id FROM grants g JOIN sources s ON s.id=g.scope_id "
+        "WHERE g.scope_type='source' AND g.active=1 AND g.org_id=? ORDER BY g.id",
+        (org_id,),
+    )
+    out: dict[str, dict[str, int]] = {}
+    for r in rows:
+        out.setdefault(r["user_id"], {})[r["scope_id"]] = r["id"]
+    return out
 
 
 def source_grants(source_id, org_id="default"):
@@ -1344,8 +1433,8 @@ def scans_for_source(source_id, limit=10):
             dict(r)
             for r in db()
             .execute(
-                "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, config_version, score, scan_mode FROM scans "
-                "WHERE source_id=? ORDER BY created_at DESC LIMIT ?",
+                "SELECT id, created_at, status, risk, run_kind, parent_id, initiator, initiated_by, config_version, score, "
+                "scan_mode, source_id, scan_type, shared_viewers FROM scans WHERE source_id=? ORDER BY created_at DESC LIMIT ?",
                 (source_id, limit),
             )
             .fetchall()
@@ -2027,6 +2116,15 @@ def scan_places(scan_ids: list[str]) -> dict[str, dict]:
         for r in _all(f"SELECT scan_id, body FROM scan_places WHERE scan_id IN ({marks})", part):
             out[r["scan_id"]] = json.loads(r["body"])
     return out
+
+
+def issues_owned(member_id: str, org_id="default") -> set[str]:
+    """The issues that were given to this person. Asked with their own ID, never with a name."""
+    if not member_id:
+        return set()
+    return {
+        r["issue"] for r in _all("SELECT issue FROM issue_notes WHERE org_id=? AND owner_id=?", (org_id, member_id))
+    }
 
 
 def issue_notes(issues: list[dict], org_id="default") -> dict[str, dict]:

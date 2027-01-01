@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% from "_issue_parts.html" import head, saw, should, why with context %}
 {% block title %}{{ i.title }} · DPDP Guard{% endblock %}
-{% block crumbs %}<div class="crumbs"><a href="/issues">Issues</a>{% if src %}<span>›</span><a href="/systems/{{ src.id }}">{{ src.name }}</a>{% endif %}</div>{% endblock %}
+{% block crumbs %}<div class="crumbs"><a href="/issues">Issues</a>{% if src %}<span>›</span>{% if open_system %}<a href="/systems/{{ src.id }}">{{ src.name }}</a>{% else %}<span>{{ src.name }}</span>{% endif %}{% endif %}</div>{% endblock %}
 {% block head %}{% include "_result_css.html" %}{% include "_issue_css.html" %}<style>
 .track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;list-style:none;margin:0!important;padding:0!important}.track li{border-top:4px solid #dfe4ed;padding-top:7px;font-size:12.5px;color:var(--muted);margin:0!important}.track .d{border-color:#16a34a;color:var(--ink)}.track .n{border-color:var(--brand);color:var(--ink);font-weight:650}
 .do{display:flex;gap:12px 14px;flex-wrap:wrap;align-items:flex-end;margin-top:16px}.do form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0}.do label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}.do .input{height:38px;width:auto;min-width:170px;max-width:100%}.do .btn{height:38px}.do p{margin:0;flex:1 1 260px}

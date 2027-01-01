@@ -105,6 +105,7 @@ WHO = {
     "POST /admin/users/invite": "users.manage",
     "POST /admin/users/{uid}/roles": "users.manage",
     "POST /admin/users/{uid}/status": "users.manage",
+    "POST /admin/users/{uid}/systems": "users.manage + source.grant",
     "POST /admin/invitations/{iid}/{action}": "users.manage",
     "GET /systems/servers": "member",
     "POST /settings/databases": "settings.databases",
