@@ -16,6 +16,8 @@ from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
+from . import auditlog
+
 KEPT = 3  # copies made before a change
 
 
@@ -83,6 +85,7 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("Whose number is this", _whose_number),
     ("People can have a last day", _end_date),
     ("Who handed in a document or a ticket, by ID", _who_it_was),
+    ("The lines of the audit log are numbered and sealed", auditlog.start),
 ]
 
 

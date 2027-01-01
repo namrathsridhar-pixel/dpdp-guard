@@ -14,11 +14,12 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
 
-def _key() -> bytes:
+def key(folder: Path | None = None) -> bytes:
+    """The key of this server. folder: where the database lies; else the place that DPDP_DB names."""
     env = os.environ.get("DPDP_SECRET_KEY")
     if env:
         return env.encode()
-    p = Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db")).parent / "secret-key"
+    p = (folder or Path(os.environ.get("DPDP_DB", "data/dpdp-guard.db")).parent) / "secret-key"
     if p.exists():
         return p.read_bytes().strip()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -31,7 +32,7 @@ def _key() -> bytes:
 
 def seal(secret: str) -> str:
     """Encrypt a secret for storage; the plain value is never kept."""
-    return Fernet(_key()).encrypt(secret.encode()).decode() if secret else ""
+    return Fernet(key()).encrypt(secret.encode()).decode() if secret else ""
 
 
 def open_sealed(token: str) -> str:
@@ -39,6 +40,6 @@ def open_sealed(token: str) -> str:
     if not token:
         return ""
     try:
-        return Fernet(_key()).decrypt(token.encode()).decode()
+        return Fernet(key()).decrypt(token.encode()).decode()
     except InvalidToken:
         raise ValueError("The saved credential cannot be read with this server's key. Ask an Admin to enter it again.")

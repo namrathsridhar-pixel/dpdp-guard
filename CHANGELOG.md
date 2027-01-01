@@ -16,6 +16,10 @@ so the dates below are the dates the work landed, not release dates.
 - **Sign-in with Microsoft and Google only for the own organisation.** The server does not start with a setting that lets everybody in. The
   first Admin needs the setup code from the log of the server.
 
+- **The audit log is numbered and sealed.** A line that somebody changed, removed or added in the database shows on the page Audit log, with its
+  number. Each evidence pack names the last line. A change and its line in the log are one save now.
+- A save that broke off in the middle left its first half for the next save. It is taken back at once now.
+
 ### Changed
 - **Three roles: Admin, Privacy officer, Team member.** A team member sees the systems that an Admin shared with them and the single issues
   that somebody gave to them, and may run quick checks. Compliance Manager is now called Privacy officer. Engineer, Contributor and Viewer

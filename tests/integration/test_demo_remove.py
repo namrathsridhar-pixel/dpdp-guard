@@ -26,7 +26,7 @@ def store(env, monkeypatch):
 
 def content(storage) -> dict:
     """Every table except the ones that only ever grow: audit, history and the list of demo loads."""
-    grows = {"audit", "register_history", "policy_history", "demo_loads", "sqlite_sequence"}
+    grows = {"audit", "audit_head", "register_history", "policy_history", "demo_loads", "sqlite_sequence"}
     tables = [r[0] for r in storage.db().execute("SELECT name FROM sqlite_master WHERE type='table'")]
     rows = lambda t: sorted(repr(tuple(r)) for r in storage.db().execute(f"SELECT * FROM {t}"))
     return {t: rows(t) for t in tables if t not in grows}

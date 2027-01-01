@@ -2117,6 +2117,7 @@ def evidence_pack(request: Request, scan_id: str):
         "assessment.json": json.dumps(a, indent=2, default=list).encode(),
     }
     ours = r["meta"].get("scan_type") != "public"  # the pack of a quick check holds nothing of the organisation
+    log = storage.audit_check() if ours else {}
     if ours:
         files["profile.json"] = json.dumps(storage.get_profile(), indent=2, default=str).encode()
         files["audit.json"] = json.dumps(storage.audit_log(5000), indent=2, default=str).encode()
@@ -2130,6 +2131,8 @@ def evidence_pack(request: Request, scan_id: str):
             "rulepack_version": r.get("rulepack_version"),
             "targets": {k: v for k, v in r["meta"].items() if k in ("repo_url", "site_url", "db_label")},
             "exported_by": user["name"],
+            # the last line of the audit log: with an older pack a log that was written anew can be told from this one
+            **({"audit_last": {k: log[k] for k in ("last", "seal", "ok")}} if ours else {}),
         },
     )
     storage.audit(user["name"], "pack.export", scan_id, f"{len(files)} files")
@@ -3487,7 +3490,7 @@ def audit_view(request: Request):
         # plain names for what the entry is about: a policy step's title, a source's name (the id stays in the
         # tooltip); every other target is shown as recorded
         r["shown"] = steps.get(t, t) if r.get("action") == "policy.save" else names.get(t, t)
-    return page(request, "audit.html", rows=rows)
+    return page(request, "audit.html", rows=rows, check=storage.audit_check())
 
 
 @app.get("/what-we-check", response_class=HTMLResponse)

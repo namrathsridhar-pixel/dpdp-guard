@@ -48,6 +48,11 @@ def test_a_database_of_before_opens_is_copied_first_and_loses_nothing(old):
         "evidence": ["created_by_id", "reviewed_by_id", "alone"],
         "outbox": ["requested_by_id", "approved_by_id", "alone"],
     }
+    for what in ("update", "delete"):
+        c.execute(f"DROP TRIGGER audit_no_{what}")
+    c.execute("DROP INDEX audit_no")
+    c.execute("DELETE FROM audit WHERE action='audit.sealed'")  # the line that says what the update did
+    added["audit"] = ["no", "seal", "key"]
     for table, columns in added.items():
         for column in columns:
             c.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
