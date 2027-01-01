@@ -591,7 +591,7 @@ def _notice(request: Request, u: dict, n: dict, *, wrong=None, status=200, **mor
         "notice.html",
         n=n,
         N=notices,
-        points=notices.shown(n),
+        parts=notices.shown(n),
         missing=notices.missing(n),
         covers=[a for a in activities.every(org_of(u)) if nid and a.get("notice") == nid],
         history=_history("notice", nid, org_of(u), notices.FACTS) if nid else [],
