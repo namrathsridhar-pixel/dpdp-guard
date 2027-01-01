@@ -12,9 +12,9 @@ Safety and privacy:
 - Nothing is submitted, no form is filled and only verified consent controls inside the banner are clicked.
 - Persisted evidence holds URLs without query strings, header names, cookie names and categories,
   structural observations and counts. No cookie values, field values, request bodies or full HTML.
-Known limitation: the destination check resolves DNS just before the browser connects; a hostile DNS server
-could still answer differently to the browser (DNS rebinding). Run workers behind an egress policy that
-blocks private ranges for full protection.
+- Every connection of the browser passes gate.py, which looks up an address once and connects to that one. So a
+  redirect in a frame, a WebSocket or a name server that changes its answer does not lead inside a network.
+Known limitation: where a company proxy makes the connection, that proxy looks the name up again.
 """
 
 from __future__ import annotations
@@ -28,8 +28,9 @@ import socket
 import time
 from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlparse
 
-from .. import datatypes, rulepack, whyfailed
-from . import website_rules
+from .. import childenv, datatypes, rulepack, whyfailed
+from . import gate, website_rules
+from .gate import ip_is_public
 from .repo import split_ident
 
 log = logging.getLogger("dpdp_guard.website")
@@ -259,14 +260,6 @@ _PUBLIC_CACHE: dict[str, tuple[bool, float]] = {}
 _PUBLIC_FOR = 60  # seconds: an address can change, and one failed lookup must not block a site until the next start
 
 
-def ip_is_public(ip: str) -> bool:
-    """True for a public IP address; private and reserved ranges are refused."""
-    a = ipaddress.ip_address(ip.split("%")[0])
-    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
-        a = a.ipv4_mapped
-    return a.is_global and not (a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast)
-
-
 def _is_public(host: str) -> bool:
     """True when every address the host resolves to is public. Kept for a minute; a failed lookup is not kept."""
     if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":  # isolated local testing only; never set on deployed workers
@@ -374,20 +367,63 @@ class BrowserUnavailable(Exception):
     pass
 
 
-def _launch(p, demo=False):
+def _maps(demo: bool) -> dict:
+    """Hosts that are answered on this computer: the two trackers of the demo, and what a test asked for."""
+    here = {h: ("127.0.0.1", demo_port()) for h in DEMO_TRACKERS} if demo else {}
+    if os.environ.get("DPDP_ALLOW_PRIVATE") == "1":
+        for host, to, port in re.findall(
+            r"MAP (\S+) (~NOTFOUND|[\d.]+)(?::(\d+))?", os.environ.get("DPDP_CHROMIUM_ARGS", "")
+        ):
+            here.setdefault(host, None if to == "~NOTFOUND" else (to, int(port or 80)))
+    return here
+
+
+def _gate(demo=False) -> gate.Gate:
+    return gate.Gate(_maps(demo), is_demo_site, everything=os.environ.get("DPDP_ALLOW_PRIVATE") == "1")
+
+
+# With a gate the browser has one way out. It looks up no name itself, and a call between browsers (WebRTC), which would go
+# past a proxy, is not made.
+ONE_WAY = (
+    "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",  # its name in other versions of the browser
+    "--disable-quic",
+)
+
+
+_SANDBOX = {"works": True}  # until one start has shown that this computer does not allow it
+
+
+def sandbox_wanted() -> bool:
+    """The browser's own walls around a page. They need an ordinary user, never root. DPDP_BROWSER_SANDBOX=0: without."""
+    root = hasattr(os, "geteuid") and os.geteuid() == 0
+    return _SANDBOX["works"] and not root and os.environ.get("DPDP_BROWSER_SANDBOX", "1") != "0"
+
+
+def _launch(p, out: gate.Gate | None = None):
+    """The browser. A scan gives it a gate. Without one it only shows pages that the app made itself."""
     exe = os.environ.get("CHROMIUM_PATH") or (
         "/opt/pw-browsers/chromium" if os.path.exists("/opt/pw-browsers/chromium") else None
     )
-    kw = {"args": ["--no-sandbox", *[a for a in os.environ.get("DPDP_CHROMIUM_ARGS", "").split("||") if a]]}
-    if demo:  # the demo's tracker hosts resolve to the local app (inert stubs), never to the internet
-        kw["args"] += [
-            "--no-proxy-server",  # a system proxy would otherwise resolve the tracker hosts on the internet
-            "--host-resolver-rules=" + ", ".join(f"MAP {h} 127.0.0.1:{demo_port()}" for h in DEMO_TRACKERS),
-        ]
+    more = [a for a in os.environ.get("DPDP_CHROMIUM_ARGS", "").split("||") if a]
+    kw: dict = {"env": childenv.plain()}  # a page that breaks out of the browser finds no password there
+    if out:
+        kw["proxy"] = {"server": out.address, "bypass": "<-loopback>"}
+        more = [*ONE_WAY, *(a for a in more if not re.match(r"--(no-proxy|proxy|host-resolver)", a))]
+    kw["args"] = more
     if exe:
         kw["executable_path"] = exe
+    if sandbox_wanted():
+        try:
+            browser = p.chromium.launch(**kw, chromium_sandbox=True)
+            browser.new_page().close()  # on some computers it starts, and then no page opens
+            return browser
+        except Exception:
+            _SANDBOX["works"] = False
+            log.warning("The browser runs without its own sandbox: this computer does not allow it. See hosting.md.")
     try:
-        return p.chromium.launch(**kw)
+        return p.chromium.launch(**kw, chromium_sandbox=False)
     except Exception:
         raise BrowserUnavailable() from None
 
@@ -813,6 +849,7 @@ class Collector:
         self.url = prepare_url(url)
         self.approved = approved_hosts(self.url)
         self.demo = is_demo_site(self.url)
+        self.gate = gate.Gate()  # the open one comes with the browser (scan_website)
         self.progress = progress
         budget = s.get("time_budget_s") or self.lim["time_budget_s"]
         self.deadline = time.monotonic() + min(int(budget), 3600)
@@ -888,7 +925,7 @@ class Collector:
             ignore_https_errors=False,
             user_agent="Mozilla/5.0 (X11; Linux x86_64) DPDPGuard/1.10 Chrome/130 Safari/537.36",
         )
-        rec = {"requests": [], "phase": "load", "page": "", "count": 0, "blocked": [], "tabs": {}}
+        rec = {"requests": [], "phase": "load", "page": "", "count": 0, "blocked": [], "tabs": {}, "ended": {}}
 
         pending = {}
 
@@ -945,7 +982,16 @@ class Collector:
                         entry["cookies_unread"] = True
 
         ctx.on("requestfinished", done)
-        ctx.on("requestfailed", lambda request: pending.pop(request, None))
+
+        def failed(request):
+            pending.pop(request, None)
+            first = request
+            while first.redirected_from is not None:
+                first = first.redirected_from
+            if first is not request:  # where a redirect ended: the page that was asked for is not the one that failed
+                rec["ended"][safe_url(first.url)] = (urlparse(request.url).hostname or "").lower()
+
+        ctx.on("requestfailed", failed)
         return ctx, rec
 
     def _live(self, rule, services, journey):
@@ -1064,7 +1110,7 @@ class Collector:
             timeout = min(self.lim["page_timeout_ms"], self._left_ms())
             return o, page.goto(url, wait_until="commit", timeout=timeout)
         except Exception as e:
-            self._load_failed(o, e, rec["blocked"])
+            self._load_failed(o, e, rec)
             return o, None
 
     @staticmethod
@@ -1121,7 +1167,7 @@ class Collector:
             for name, handler in j["on"].items():
                 j["page"].remove_listener(name, handler)
             if not j["in"]:
-                self._load_failed(j["o"], j["why"] or "Timeout", rec["blocked"])
+                self._load_failed(j["o"], j["why"] or "Timeout", rec)
         return [(j["page"], j["o"], j["resp"]) for j in jobs]
 
     def _settle(self, tabs):
@@ -1133,7 +1179,7 @@ class Collector:
                 left = self.lim["page_timeout_ms"] - (time.monotonic() - opened) * 1000
                 page.wait_for_load_state("load", timeout=max(1, min(left, self._left_ms())))
             except Exception as e:
-                self._load_failed(o, e, [])
+                self._load_failed(o, e, {})
                 continue
             try:
                 loaded = ask(page, "Date.now() - (performance.timing.loadEventEnd || Date.now())")
@@ -1145,9 +1191,15 @@ class Collector:
         if rest:
             rest[0].wait_for_timeout(600)
 
-    @staticmethod
-    def _load_failed(o, e, blocked):
+    def _load_failed(self, o, e, rec):
         msg = str(e).partition("\n")[0][:160]
+        host = (urlparse(o["url"]).hostname or "").lower()
+        if "TUNNEL_CONNECTION_FAILED" in msg or "EMPTY_RESPONSE" in msg:  # the gate knows more than the browser
+            host = (rec.get("ended") or {}).get(o["url"], host)
+            if host in self.gate.refused:
+                o.update(error=f"Blocked: {self.gate.refused[host]}", error_kind="blocked", error_code="")
+                return
+            msg = f"net::ERR_{self.gate.failed[host]}" if host in self.gate.failed else msg
         if "Download is starting" in msg:  # the link serves a file, not a page: not a failed observation
             o.update(error="Not a web page (file download)", error_kind="not_html")
             return
@@ -1165,6 +1217,7 @@ class Collector:
         code = whyfailed.code_of(msg)
         error = whyfailed.happened(kind, code)
         if kind == "blocked":
+            blocked = rec.get("blocked") or []
             mine = [b for b in blocked if b["url"] == o["url"]] or blocked
             error = f"Blocked: {mine[-1]['reason'] if mine else 'destination not allowed'}"
         o.update(error=error, error_kind=kind, error_code=code)
@@ -2071,10 +2124,16 @@ def scan_website(url: str, progress=lambda m: None, settings: dict | None = None
     from playwright.sync_api import sync_playwright
 
     col = Collector(url, settings, progress, picture)
-    with sync_playwright() as p:
-        browser = _launch(p, demo=col.demo)
+    with _gate(col.demo) as col.gate, sync_playwright() as p:
+        browser = _launch(p, col.gate)
         try:
             obs = col.run(browser)
+            seen = {urlparse(b["url"]).hostname for b in obs["blocked"]}
+            obs["blocked"] += [  # what a page tried past the first look: a redirect in a frame, a WebSocket
+                {"url": f"//{host}", "reason": why, "journey": "connection"}
+                for host, why in col.gate.refused.items()
+                if host not in seen
+            ]
             version = browser.version
         finally:
             browser.close()

@@ -10,17 +10,15 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import re
 import subprocess
 import sys
 import threading
 import zipfile
 from collections.abc import Callable
-from pathlib import Path
 from typing import BinaryIO
 
-from .. import rulepack
+from .. import childenv, rulepack
 from .xlsx_reader import BROKEN, PARTS, PASSWORD, TOO_LARGE, Book, Unreadable, _parts
 
 FILE_BYTES = 50_000_000
@@ -53,7 +51,7 @@ def read(stream: BinaryIO, size: int, kind: str, tick: Callable[[], None] = lamb
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        env=_environment(),
+        env=childenv.python(),
     )
     out: list[bytes] = []
 
@@ -86,16 +84,6 @@ def read(stream: BinaryIO, size: int, kind: str, tick: Callable[[], None] = lamb
     if why:
         raise Unreadable(why if why in _KNOWN else FAILED)
     return told
-
-
-def _environment() -> dict[str, str]:
-    """What Python needs to start, and nothing else: no key of the app, no password of a mail server."""
-    keep = "PATH PYTHONHOME SYSTEMROOT SYSTEMDRIVE WINDIR TEMP TMP TMPDIR LANG LC_ALL VIRTUAL_ENV HOME".split()
-    keep += "USERPROFILE APPDATA LOCALAPPDATA PYTHONUSERBASE".split()  # where pip puts packages without admin rights
-    here = str(Path(__file__).resolve().parents[2])  # this running copy of the app first, never another installed one
-    path = [here, *(x for x in os.environ.get("PYTHONPATH", "").split(os.pathsep) if x and x != here)]
-    mine = {k: v for k, v in os.environ.items() if k.upper() in keep}
-    return mine | {"PYTHONPATH": os.pathsep.join(path), "PYTHONUTF8": "1"}
 
 
 # ---------------------------------------------------------------- a privacy notice in a file

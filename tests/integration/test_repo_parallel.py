@@ -6,6 +6,7 @@ import os
 
 import pytest
 
+from dpdp_guard import childenv
 from dpdp_guard.scanners import repo as repo_mod
 
 PY = """import logging
@@ -182,5 +183,5 @@ def test_workers_import_the_running_copy_of_the_package(monkeypatch):
     import dpdp_guard
 
     monkeypatch.setenv("PYTHONPATH", "elsewhere")
-    path = repo_mod._worker_env()["PYTHONPATH"].split(os.pathsep)
+    path = childenv.python()["PYTHONPATH"].split(os.pathsep)
     assert path[0] == str(Path(dpdp_guard.__file__).resolve().parents[1]) and path[1:] == ["elsewhere"]

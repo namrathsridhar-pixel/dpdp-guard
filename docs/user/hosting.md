@@ -53,6 +53,16 @@ Start it. It answers only on the server itself:
 docker run -d --name dpdp-guard --restart unless-stopped --shm-size 1g -p 127.0.0.1:8000:8000 -v dpdp-data:/data -e DPDP_PASSWORD dpdp-guard
 ```
 
+Inside, the app runs as an ordinary user and not as root. The browser that opens websites has walls of its own (a sandbox), and Docker
+does not allow them in its usual settings. To switch them on, save the settings that Playwright publishes for this:
+
+```bash
+curl -fsSLo seccomp_profile.json https://raw.githubusercontent.com/microsoft/playwright/v1.49.0/utils/docker/seccomp_profile.json
+```
+
+and add `--security-opt seccomp=seccomp_profile.json` to the command that starts the app. Without it the app works, and its log says "The
+browser runs without its own sandbox".
+
 Then ask your IT team to put it behind an address with **https**. Never give people a plain `http://` address: the password would travel
 readable.
 

@@ -853,7 +853,7 @@ def render_pdf(
     html = printed.html(report, title, organisation, at, mine)
     with sync_playwright() as p:
         b = _launch(p)
-        pg = b.new_page()
+        pg = b.new_context(offline=True).new_page()  # a report needs nothing from outside
         pg.set_content(html, wait_until="load")
         pdf = pg.pdf(
             format="A4",
