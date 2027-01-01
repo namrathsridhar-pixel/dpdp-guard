@@ -101,6 +101,12 @@ STEPS: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
         _all_of(f"""CREATE TABLE IF NOT EXISTS services_aside(
   org_id TEXT, service TEXT, reason TEXT, systems TEXT, {_WHO}, PRIMARY KEY(org_id, service))"""),
     ),
+    # what the organisation does about a duty that no scan can see: one row for each topic, its facts as JSON (topics.py)
+    (
+        "Policies with facts",
+        _all_of(f"""CREATE TABLE IF NOT EXISTS policy_facts(
+  org_id TEXT, topic TEXT, facts TEXT, {_WHO}, PRIMARY KEY(org_id, topic))"""),
+    ),
 ]
 
 

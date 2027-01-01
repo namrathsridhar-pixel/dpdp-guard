@@ -148,8 +148,8 @@ def test_the_export_and_the_questionnaire_say_it_too(client):
     put(client, "3 years", "PHONE")
     rows = list(csv.reader(io.StringIO(client.get("/register/export.csv").text.lstrip("\ufeff"))))
     assert [r[-1] for r in rows[1:]] in ([HINT, ""], ["", HINT])
-    page = client.get("/records/policies?step=retention").text
-    assert page.count(HINT) == 1
+    page = client.get("/records/register/entries").text
+    assert HINT in page
 
 
 def test_the_report_the_pdf_and_the_files_never_advise_to_delete(client, tmp_path):

@@ -330,8 +330,8 @@ def test_19_and_20_the_law_is_quoted_right(owner):
 
 def test_a_refused_step_shows_what_was_typed(owner):
     c, storage = owner
-    page = c.post("/policy/contacts", data={"dpo_name": "Asha Rao", "response_days": "200"})
-    assert page.status_code == 200 and "Not saved yet" in page.text and "Asha Rao" in page.text
+    page = c.post("/records/policies/requests", data={"contact_name": "Asha Rao", "reply_days": "two weeks"})
+    assert page.status_code == 400 and "Not saved yet" in page.text and "Asha Rao" in page.text
     assert "contacts" not in storage.policy_get()
 
 

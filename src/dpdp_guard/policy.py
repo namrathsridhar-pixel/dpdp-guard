@@ -6,7 +6,6 @@ value-free inputs the scanners need (retention periods in days per category, con
 
 from __future__ import annotations
 
-import json
 import re
 
 from . import ownwords, storage
@@ -1030,30 +1029,6 @@ def steps(custom=(), profile: dict | None = None) -> list[dict]:
     ]
 
 
-def kept_facts(section: str, value, form, before: dict):
-    """The new answers of a step, with the older answers that its page does not ask any more: they count until the profile is
-    saved."""
-    old = before.get(section)
-    if not isinstance(value, dict) or not isinstance(old, dict):
-        return value
-    return value | {
-        q["id"]: old[q["id"]] for q in questions(section) if q.get("profile") and q["id"] not in form and q["id"] in old
-    }
-
-
-def said_in_profile(profile: dict) -> dict[str, list[tuple[str, str]]]:
-    """{step: [(fact, answer)]}: what the organisation profile says about a step, to show it there with a link."""
-    kids, sdf = profile.get("children") or {}, profile.get("sdf") or {}
-    say = lambda v: {"Not sure": "you do not know yet", "": "not answered yet"}.get(v or "", v or "")
-    return {
-        "children": [
-            ("Children under 18", say(kids.get("processes_children"))),
-            ("People with a lawful guardian", say(kids.get("disability"))),
-        ],
-        "sdf": [("Significant Data Fiduciary", say(sdf.get("status")))],
-    }
-
-
 # What "Other, please explain" may do (ownwords.py). Every question with fixed choices stands in one of these lists; a test
 # fails for a new question that does not. If in doubt it is a switch.
 DESCRIBED, JUDGED, SWITCH = "described", "judged", "switch"
@@ -1201,7 +1176,7 @@ CHECKS = {
         "criterion": "rights",
         "issue": "Complaint response time is longer than 90 days or not set",
         "ref": ["s.13", "Rule 14(3)"],
-        "remediation": "Set a complaint response time of 90 days or less in the DPDP questionnaire and publish it.",
+        "remediation": "Set a complaint response time of 90 days or less under Policies and publish it.",
         "reason": "Rule 14(3) requires a complaint to be responded to within a period not exceeding 90 days.",
     },
     "POL-002": {
@@ -1584,39 +1559,6 @@ def _clean(v, n=200):
     return str(v or "").strip()[:n]
 
 
-def taken(form):
-    """The form after the button "Choose Signed" (take="contract.0:Signed"): this one answer is now the fixed one."""
-    from starlette.datastructures import FormData
-
-    field, _, value = str(form.get("take") or "").partition(":")
-    name, _, row = field.partition(".")
-    if not value or not (name in ROW_KINDS or any(q["id"] == name for s in STEPS for q in s["questions"])):
-        return form
-    pairs, i = [], 0
-    for k, v in form.multi_items():
-        if k == name:
-            v, i = (value if not row or str(i) == row else v), i + 1
-        pairs.append((k, v))
-    if not i:
-        pairs.append((name, value))
-    return FormData([(k, v) for k, v in pairs if k != "take"])
-
-
-def typed(section: str, form, wrong: dict, custom=()) -> object:
-    """What a person wrote, for the page that asks to correct it (wrong: faults()). A personal value is left out: it is
-    not sent back."""
-    from starlette.datastructures import FormData
-
-    hidden = {field for field, (_, why) in wrong.items() if ownwords.holds_value(why)}
-    count: dict[str, int] = {}
-    pairs = []
-    for k, v in form.multi_items() if hasattr(form, "multi_items") else form.items():
-        i = count[k] = count.get(k, -1) + 1
-        drop = k in hidden or f"{k}.{i}" in hidden or not isinstance(v, str) or len(v) > ownwords.LOOKED_AT
-        pairs.append((k, "" if drop else v))
-    return normalise(section, FormData(pairs), True, custom)
-
-
 def normalise(section: str, form, draft: bool = False, custom=()) -> object:
     """Form fields to a stored section. Only labels and contacts: never personal data about customers. custom: the data
     types that were added."""
@@ -1766,7 +1708,12 @@ def checks(profile: dict, today=None) -> list[dict]:
 
     def unsure(section, data):
         qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
-        return [q["short"] for q in qs if data.get(q["id"]) not in ("Yes", "No") and not explained(q, data)]
+        away = data.get("elsewhere") or ()  # a scan or another record says it (topics.py), so nobody has to answer
+        return [
+            q["short"]
+            for q in qs
+            if data.get(q["id"]) not in ("Yes", "No") and not explained(q, data) and q["id"] not in away
+        ]
 
     def in_own_words(section, data):
         qs = [q for q in questions(section) if q["kind"] == "yn" and not q.get("extra")]
@@ -1816,14 +1763,15 @@ def checks(profile: dict, today=None) -> list[dict]:
         wrong = []
         if hours is not None and hours > 72:
             wrong.append(f"Detailed Board report within {hours} hours (limit 72)")
-        open_ = [] if hours else ["No time given for the detailed Board report (limit 72 hours)"]
+        known = hours or "board_report_hours" in (breach.get("elsewhere") or ())
+        open_ = [] if known else ["No time given for the detailed Board report (limit 72 hours)"]
         if is_nothing(breach.get("owner")):  # neither s.8(6) nor Rule 7 asks for one
             open_.append("Owner: missing. The law names none, but somebody must act within the 72 hours")
         judge(
             "POL-003",
             wrong=wrong + refused("breach", breach),
             open_=open_ + left(unsure("breach", breach)),
-            good=[f"Owner: named · detailed Board report within {hours} hours (limit 72)"],
+            good=["Owner: named" + (f" · detailed Board report within {hours} hours (limit 72)" if hours else "")],
             own=in_own_words("breach", breach),
         )
 
@@ -1913,13 +1861,6 @@ TOPICS = {
 }
 
 
-def where_of(rid: str) -> str:
-    """The step of the questionnaire where the answer behind a check stands, or "" when it is about the data register."""
-    section = ANSWER_CHECKS.get(rid) or (TOPICS.get(rid) or ("",))[0]
-    keys = {q.get("section") or step["key"]: step["key"] for step in reversed(STEPS) for q in step["questions"]}
-    return section if section in {s["key"] for s in STEPS} else keys.get(section, "")
-
-
 def topic_started(rid: str, profile: dict) -> bool:
     """Whether anything was answered about the topic of a check. Without an answer it is an open step, and no issue."""
     if rid in ANSWER_CHECKS:
@@ -2004,6 +1945,8 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if q["kind"] != "yn" or q.get("info") or (q.get("tag") and q.get("extra")):
             continue
         text = explained(q, data)
+        if q["id"] in (data.get("elsewhere") or ()) and data.get(q["id"]) not in ("Yes", "No") and not text:
+            continue  # a scan or another record says it
         if q.get("extra") and (not applies(q, data, profile) or (q.get("soft") and not data.get(q["id"]) and not text)):
             continue  # asked only of some, or added later: silence says nothing here
         if q.get("extra") and text:
@@ -2054,43 +1997,6 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         [f"All {len(good)} answered Yes"],
         own,
     )
-
-
-def own_answers(profile: dict) -> list[dict]:
-    """Every answer that somebody explained in their own words, for "Explained by you: needs review". It leaves this list
-    only when a fixed answer is chosen."""
-    out = []
-    for step in STEPS:
-        for q in step["questions"]:
-            section = q.get("section") or step["key"]
-            data = profile.get(section)
-            if q["kind"] == "list":
-                for i, p in enumerate((profile.get("processors") or []) if q["id"] == "processors" else []):
-                    for k in ("contract", "role", *VENDOR_TERMS):
-                        if text := row_explained(p, k):
-                            title = f"{p['name']}, {ROW_NAMES[k]}"
-                            out.append(
-                                {
-                                    "step": step["key"],
-                                    "section": "processors",
-                                    "title": title,
-                                    "text": text,
-                                    "at": f"v{i}",
-                                }
-                            )
-            elif isinstance(data, dict) and applies(q, data, profile) and (text := explained(q, data)):
-                out.append({"step": step["key"], "section": section, "title": q["text"], "text": text, "at": q["id"]})
-    return out
-
-
-def written(own: dict, versions: list[dict]) -> dict:
-    """Who wrote an own answer, and when: the oldest version in a row that holds the text. versions: newest first."""
-    said, found = own["text"], {}
-    for v in versions:
-        if json.dumps(said, ensure_ascii=False)[1:-1] not in json.dumps(v["value"], ensure_ascii=False):
-            break
-        found = {"by": v["by"], "when": v["at"]}
-    return {**own, **found}
 
 
 # Section 17 lifts single duties for some organisations. Their "No" is then a question for a lawyer, never a failure.

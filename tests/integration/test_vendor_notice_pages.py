@@ -207,10 +207,8 @@ def test_a_contract_that_ends_within_60_days_is_due_soon(shop):
 def test_the_old_step_shows_the_list_and_writes_no_second_one(three):
     (cloud, *_) = vendors.every()
     three.c.post(f"{VENDORS}/{cloud['id']}", data=fields(three.c.get(f"{VENDORS}/{cloud['id']}").text, "vform"))
-    page = three.c.get("/records/policies?step=processors").text
-    assert "3 vendors in your list" in text(page) and 'name="country"' not in page
-    marks = {m: re.search(rf'name="seen_{m}" value="([^"]*)"', page)[1] for m in ("processors", "vendor_terms")}
-    three.c.post("/policy/processors", data={f"seen_{k}": v for k, v in marks.items()} | {"uses_vendors": "Yes"})
+    r = three.c.get("/records/policies?step=processors", follow_redirects=False)
+    assert r.headers["location"] == VENDORS and three.c.post("/policy/processors", data={}).status_code == 404
     assert [v["name"] for v in vendors.every()] == ["CloudHost India", "HelpDesk", "SMS Co"]
 
 

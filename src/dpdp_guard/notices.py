@@ -323,6 +323,23 @@ def shown(n: dict) -> list[dict]:
     return out
 
 
+def valid(org_id: str = "default", today: str = "") -> list[dict]:
+    """The notices that count today and whose text was read: for each name the version that started last."""
+    today = today or date.today().isoformat()
+    out: dict[str, dict] = {}
+    for n in every(org_id):
+        key = " ".join(n["name"].lower().split())
+        if n["valid_from"] <= today and (key not in out or n["valid_from"] >= out[key]["valid_from"]):
+            out[key] = n
+    return [n for n in out.values() if (n["found"] or {}).get("points")]
+
+
+def says(n: dict, part: str) -> str:
+    """Whether a part is in the text of a notice: "yes", "no" when a person said that it is missing, "" when it is open."""
+    p = next(x for x in shown(n) if x["id"] == part)
+    return "yes" if p["state"] == "found" else "no" if p["mine"] and p["state"] == "missing" else ""
+
+
 def told(n: dict) -> dict[str, str]:
     """A notice in words, for its history."""
     from . import dates

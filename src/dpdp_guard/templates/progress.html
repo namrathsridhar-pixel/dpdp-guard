@@ -46,7 +46,7 @@
 </div>
 {% else %}
 <div class="sp-top"><span><b>{{ (job.label or '')|shown_target|replace('https://','')|trim('/') }}</b> · {{ KIND[kind][0] }}{% if job.scan_mode %} · {{ mode_label(job.scan_mode, kind) }}{% endif %}</span><span><b id="el">0:00</b> elapsed</span></div>
-{% if job.matched_source %}<p class="sm-note" id="matched" role="status">Matched to saved source: <b>{{ job.matched_source }}</b>. Compared with your data register and DPDP questionnaire.</p>{% endif %}
+{% if job.matched_source %}<p class="sm-note" id="matched" role="status">Matched to saved source: <b>{{ job.matched_source }}</b>. Compared with your data register and policies.</p>{% endif %}
 <p class="sp-step">Step <span id="n-now">1</span> of {{ steps|length }}</p>
 <h1 id="head">{{ ui_step(job.step, 'heading', **nm) }}</h1>
 <p class="sp-desc" id="desc">{{ job.detail or job.activity or ui_step(job.step, 'description', **nm) }}</p>

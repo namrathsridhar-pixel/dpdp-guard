@@ -40,7 +40,7 @@ def named(data: dict) -> dict:
 
 def fields(page: str, name: str = "aform") -> dict:
     """What a form sends without a change: lists for the names that stand there more than once."""
-    form = re.search(rf'<form class="card" method="post"[^>]*id="{name}">(.*?)</form>', page, re.S)[1]
+    form = re.search(rf'<form [^>]*id="{name}"[^>]*>(.*?)</form>', page, re.S)[1]
     form = re.sub(r"<template.*?</template>", "", form, flags=re.S)
     out: dict[str, list] = {}
     for tag in re.findall(r"<input[^>]*>|<select.*?</select>|<textarea.*?</textarea>", form, re.S):

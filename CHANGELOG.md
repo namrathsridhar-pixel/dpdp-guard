@@ -22,6 +22,11 @@ so the dates below are the dates the work landed, not release dates.
   of section 5 and Rule 3 are in it, why a point is open, and what to write.
 - **The register as Excel, out and in again**, with one row for each activity. Files of older versions still work, and every change is
   shown before it is saved. The file to fill in has a sheet "Choices" with every allowed word, and lists to choose from.
+- **Policies ask for facts, not for promises.** Five topics, and up to three more when the profile says that they apply, take the place of
+  the thirteen steps. Each asks for a date, a name, a number or a document, and has one state: "Missing: ...", "Self-declared, no proof
+  yet" or "Proof seen". An older Yes stays and asks for the date. An older No stays an issue until the fact is there. Nothing is asked
+  twice: what a notice, a contract, an activity or a scan says is read there. Logs for less than 12 months are an issue.
+- **Why do you need it?** An activity asks this once for each sensitive type of data, such as health or caste.
 - **The list of vendors shows one state**, the most important one, and "and 4 more". The page of the vendor shows all of them.
   "When the contract was signed is missing" is now "Signing date missing".
 - **"Complete" means complete.** A vendor that works for you is complete only while a signed contract is running and somebody has read

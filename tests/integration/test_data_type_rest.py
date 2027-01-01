@@ -76,9 +76,6 @@ def test_remove_and_keep_the_entry_as_text(cm):
     line = shown(page.text.split(f'id="r-{row["id"]}"')[1].split("</tr>")[0])
     assert "Loan reference" in line and "Not searched by scans" in line
     assert "Loan reference,Repayments" in c.get("/register/export.csv").text
-    assert "Loan reference" in shown(c.get("/records/policies?step=retention").text) + shown(
-        c.get("/records/policies?step=review").text
-    )
     # it is a text: no scan gets it, and it declares nothing that a scan finds
     given = policy.database_policy({"settings": {}})
     assert given["declared"] == [] and given["custom_types"] == [] and "TEXT" not in json.dumps(given)
@@ -239,25 +236,31 @@ def test_what_an_import_must_refuse(cm, tmp_path, caplog):
 
 
 # ---------------------------------------------------------------- 7. protection by data type
+def stricter(c, tiers: dict) -> None:
+    """Save the rows under "Stricter rules for a data type" as the page sends them."""
+    page = c.get("/records/policies?topic=security").text
+    seen = re.search(r'name="seen_tiers" value="([^"]*)"', page)[1]
+    data = {"tier_cat": [*tiers, ""], "tier_to": [*tiers.values(), ""], "seen_tiers": seen}
+    assert c.post("/records/policies/security", data=data, follow_redirects=False).status_code == 303
+
+
 def test_an_added_type_can_be_made_stricter_and_never_looser(cm):
     c, storage = cm
     c.post("/register/types", data=FOUND)
     c.post("/register/types", data={"name": "Shoe size", "search": "no"})
     loan, shoe = (t["key"] for t in storage.custom_types())
-    page = c.get("/records/policies?step=protection").text
-    assert f'name="tier_{loan}" value="B" checked' in page and f'name="tier_{loan}" value="C"' not in page
-    assert f'name="tier_{shoe}" value="C" checked' in page
-    assert "Not searched by scans" in shown(page.split(f'id="q-tier_{shoe}"')[1].split("</fieldset>")[0])
-    c.post("/policy/protection", data={"stricter": "Yes", f"tier_{loan}": "C", f"tier_{shoe}": "B"})
+    page = c.get("/records/policies?topic=security").text
+    assert f'<option value="{loan}"' in page and f'<option value="{shoe}"' in page
+    stricter(c, {loan: "C", shoe: "B"})
     assert storage.policy_get()["protection"] == {"stricter": "Yes", f"tier_{shoe}": "B"}  # looser is not possible
     assert policy.database_policy({"settings": {}})["protection"] == {loan: "B"}
-    c.post("/policy/protection", data={"stricter": "Yes", f"tier_{loan}": "A"})
+    stricter(c, {loan: "A"})
     assert policy.database_policy({"settings": {}})["protection"] == {loan: "A"}
-    review = shown(c.get("/records/policies?step=review").text.split('id="rv-protection"')[1].split('id="rv-')[0])
-    assert "Loan reference" in review
-    c.post("/policy/protection", data={"stricter": "No", f"tier_{loan}": "A"})
+    page = c.get("/records/policies?topic=security").text
+    assert f'<option value="{loan}" selected>Loan reference' in page
+    stricter(c, {})
     assert policy.database_policy({"settings": {}})["protection"] == {loan: "B"}
-    c.post("/policy/protection", data={"stricter": "Yes", "tier_CUSTOM_NOBODY": "A"})
+    stricter(c, {"CUSTOM_NOBODY": "A"})
     assert "tier_CUSTOM_NOBODY" not in storage.policy_get()["protection"]
 
 
@@ -276,7 +279,7 @@ def test_the_strictest_level_still_never_fails_a_check(cm, tmp_path):
     key = storage.custom_types()[0]["key"]
     results = []
     for level in ("", "A"):
-        c.post("/policy/protection", data={"stricter": "Yes", f"tier_{key}": level})
+        stricter(c, {key: level})
         r = run_scan(db_url=url, db_policy=policy.database_policy({"settings": {}}))
         about = [f for f in r["findings"] if key in json.dumps(f)]
         assert about and all(f["confidence"] != "Confirmed" for f in about)

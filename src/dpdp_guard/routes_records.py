@@ -104,6 +104,8 @@ def _form(request: Request, u: dict, a: dict, x: dict, *, old=(), wrong=None, st
         chosen=chosen,
         types=types,
         other=register_names(org),
+        delicate=[c for c in types if activities.delicate(c, storage.custom_types(org))],
+        whys={d["category"]: d["why"] for d in a["data"]},
         basis=activity_form.basis_choices(),
         picked=activity_form.basis_key(a),
         old=old,

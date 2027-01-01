@@ -126,7 +126,7 @@ dialog.panel .fld .lbl,.tf .lbl{text-transform:none;letter-spacing:0;font-size:1
 {% if wz %}</section><section class="wz full" data-wz="4" hidden><div class="wz-l">Step 4 of 4 · Who receives it</div><p class="q-t">Which vendors or services receive it?</p>{% endif %}
 <div class="fld full"><label for="{{ id }}-s">Shared with</label>
 <input class="input" id="{{ id }}-s" name="shared_with" data-max="300" value="{{ v.shared_with or '' }}" placeholder="e.g. AWS SES, Razorpay" list="vendor-list"{% if e and e.wrong.get('shared_with') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'shared_with') }}
-<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/records/vendors">DPDP questionnaire → Vendors and transfers</a>.</div></div>
+<div class="help">Optional. Vendors and services that receive it, comma-separated. Add each with its contract under <a href="/records/vendors">Vendors</a>.</div></div>
 {% if wz %}</section>{% else %}<div class="fld full"><label for="{{ id }}-c">Where it is collected</label>
 <input class="input" id="{{ id }}-c" name="collected_at" data-max="300" value="{{ v.collected_at or '' }}" placeholder="e.g. Sign-up form, mobile app"{% if e and e.wrong.get('collected_at') %} aria-invalid="true"{% endif %}>{{ wrong(e, 'collected_at') }}
 <div class="help">Optional.</div></div>{% endif %}

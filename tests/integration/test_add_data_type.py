@@ -258,7 +258,7 @@ def test_roles_and_html(env, cm):
     for page in (
         c.get("/records/register/entries"),
         reader.get("/records/register/entries"),
-        c.get("/records/policies?step=protection"),
+        c.get("/records/policies?topic=security"),
     ):
         assert "<script>alert(1)" not in page.text
 

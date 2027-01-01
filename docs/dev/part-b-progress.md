@@ -6,7 +6,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 |---|---|
 | B1 Tables, older entries become activities | Done |
 | B2 The forms, Excel | Done, with the changes of 2 January 2027. The owner looks at it again |
-| B3 Policies with facts | Missing |
+| B3 Policies with facts | Done. The owner looks at it |
 | B4 Compare by activity and system | Missing |
 | B5 Missing law | Missing |
 | B6 Five new checks | Missing |
@@ -22,6 +22,11 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 - A proposal is worked out when the page is opened. It is never stored, so it cannot count.
 - `register_moved` says which older entry became part of which activity. Such an entry can be read and deleted.
 - Vendors of the questionnaire stay where they are until somebody saves them. `vendors.into()` puts the list where the checks look.
+
+- `topics.py`: the topics, their fields and their state. `policy_facts` holds one row for each topic. **Every check still reads
+  `storage.policy_get()`.** `topics.into()` puts the facts where the older questions stood, so no check had to change. An organisation that
+  saved no fact gets exactly the results of before.
+- A field that nobody touched is not stored. So an older Yes never becomes a fact by pressing Save.
 
 ## Decisions
 | Question | Decision |
@@ -54,6 +59,17 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | B2, changes: a name for an activity | Never made by the app. An activity from an older file has no name, says "Name is missing" and is shown by its purpose |
 | B2, changes: "Who answers questions" | The notice page wants a sentence about questions, or a data protection or privacy officer. The check of the scanner is as it was |
 | B2, changes: a link of a notice | Each redirect is looked at before it is followed (`notices._leads_to`), because the browser does not show redirects to the guard |
+| B3: an older answer and a fact | The fact counts. An emptied fact takes the older answer away too, and the question is open |
+| B3: what a notice, a vendor or an activity says | It counts before an older answer, but only when it answers the question completely. A word that was not found in a notice is a question and never a No, and it does not take an older No away |
+| B3: an older number of hours above 72 for the report to the Board | It stays an issue until somebody names who tells the Board. Nobody is asked for hours: the law says 72 |
+| B3: logs | One number of months for both rules (6(1)(e) and 8(3)). Below 12 is an issue |
+| B3: encryption | Not asked. It is open until a scan of a system is finished |
+| B3: "Is only the needed data collected?" | One sentence at the activity, for each sensitive type. The activity counts as complete without it, but the question of section 6(1) stays open |
+| B3: deleting | The way is said for each system, with the last day. One system without a way is an issue, one that is not said yet keeps the question open |
+| B3: the yearly duties of a Significant Data Fiduciary | The dates of the last assessment and the last audit. In the first 12 months after the notification "Not yet" is open and not an issue |
+| B3: a topic that the profile does not decide yet | It says "Missing: whether it applies to you" and links to the profile. Its questions can be answered, but they are not listed as missing |
+| B3: good practice (second step at sign-in, own phones, test of the plan, CERT-In) | Marked as good practice or as another law, and never an open point |
+| B3: a demo loaded over own facts | The demo says that it replaces the policies, so its answers count while it is loaded. The facts sleep, and count again after "Remove demo data". A fact that a person adds meanwhile stays |
 
 ## For the session that builds part C
 - **Reading a link:** after the join, `notices.read_link` must use the gate as `scan_website` does:
@@ -64,7 +80,7 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
   name that changes its answer could still lead inside. The guard of part C checks every connection and each redirect. Take the reason
   from `col.gate.refused`. Use `website._gate` and `website._launch(p, col.gate)`. Part C adds 4 steps to `migrations.STEPS`; the steps of
   part B go behind them.
-- **Migrations:** part B added two steps at the end of `STEPS`: "Activities, vendors and notices" and "Services that are no vendors".
+- **Migrations:** part B added three steps at the end of `STEPS`: "Activities, vendors and notices", "Services that are no vendors" and "Policies with facts".
   Whoever joins `main` second moves the own steps behind.
 - **Roles:** two empty lists say "Your privacy officer ...", which is the new name. No other role is named, and the code asks only for
   permissions. Part B starts no new program.
@@ -86,6 +102,18 @@ Branch `feat/records`, started on 1 January 2027 from `release/new-structure` (6
 | Changes of 2 January: `test_demo_data.py`, `test_questionnaire.py` | "Load demo data" is there only where the demo is switched on |
 | `test_vendor_notice_pages.py`, the refused files | The cases have short names. A test name with 10 MB in it stopped the runs on Windows |
 | `test_vendor_notice_pages.py`, `test_records_second_look.py`, the states of a vendor | The list shows the most important state and "and 3 more". The page shows all |
+| B3: tests that filled in the thirteen steps (`test_other_answer_pages.py`, `test_questionnaire.py`, `test_policy_profile.py`, `test_v4_ui.py`, `test_protection_policy.py`, `test_data_type_rest.py`, `test_demo_data.py`, `test_requests_and_breaches.py`, `test_declarations_trust.py`, `test_profile_page.py`) | The form is gone. What they check stays: they use the new page, or store an older answer with `older()` in `helpers.py` |
+| B3: five tests in `test_other_answer_pages.py` and `test_policy_followups.py` | They tested parts of the old form that are gone ("Other, please explain" on the page, "Check your answers", the last questions of the vendor step). `test_policy_topics.py` has the tests of the new page |
+| B3: `test_policy_profile.py`, 120 days for a reply | It was refused. Now it is saved as an honest fact and is an issue |
+| B3: `test_page_words.py` | The page is called "Policies" |
+| B3: `test_records_browser.py` | The words "Income or salary" are on the page twice now. The test looks at the tick box, and also fills in the new question |
+| B3: `test_several_uses.py`, `test_one_year_rule.py`, `test_vendor_notice_pages.py`, `test_rule_5.py`, `test_add_data_type.py`, `test_demo_seed.py`, `test_other_answer_browser.py` | Only the page where they look changed |
+
+## Still to do at the End
+- The demo still loads answers in the shape of the thirteen steps. It gets facts with the new demo organisation.
+- `policy.py` still holds the code that read and checked the old form (`normalise`, `problems`, `step_state`, `OWN_HINT`). Only tests use it, to
+  store older answers. It goes with the new demo.
+- README, `demo-script.md` and `how-it-works.md` still say "DPDP questionnaire". The guide is up to date.
 
 ## Open question for the owner
 - The check `WEB-DPO-001` of the website scan takes a grievance officer with an address as the privacy contact. Section 8(9) asks for

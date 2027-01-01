@@ -256,7 +256,7 @@ def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> di
 
     Entries that already exist are kept unless replace=True (the page asks first). The audit log and the histories record
     it as any other save, and demo_data keeps what stood there before, all in one save."""
-    from . import demo_data, storage
+    from . import demo_data, storage, topics
 
     if part not in ("register", "policy"):
         raise ValueError(part)
@@ -274,6 +274,9 @@ def load_demo_data(part: str, actor: str, org_id="default", replace=False) -> di
                 added += 1
         else:
             said = {r["section"] for r in storage.as_it_stands(conn, "policy_profile", org_id)}
+            said |= {
+                s for key, x in topics._rows(conn, org_id).items() if x["facts"] for s in topics.TOPIC[key]["steps"]
+            }
             for section, value in POLICY.items():
                 if section in said and not replace:
                     kept += 1

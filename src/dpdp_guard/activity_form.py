@@ -132,6 +132,9 @@ def told(a: dict, x: dict) -> dict[str, str]:
     gone = sum(v["id"] not in ids for v in a["vendors"])
     if gone:
         words_[NAMES["vendors"]] = "; ".join(t for t in (words_[NAMES["vendors"]], "a vendor that was deleted") if t)
+    words_["Why delicate data is needed"] = "; ".join(
+        f"{register.name_of(d['category'], x['types'])}: {d['why']}" for d in a["data"] if d.get("why")
+    )
     words_["Not part of it"] = "; ".join(apart_name(k, x["types"]) for k in a.get("apart") or {})
     return {k: v.replace("; ", ", ") for k, v in words_.items()}
 
@@ -258,7 +261,10 @@ def _data(form, now: dict, types: dict[str, str], wrong: dict) -> list[dict]:
         keep = own.get(c)
         if not keep and c in form.getlist("own_cat"):  # its line was left empty: what an older entry said stays open
             keep = before["keep"] if before["keep"] and not before["keep"]["n"] else None
-        out.append({**before, "keep": keep})
+        why = " ".join(v.split()) if isinstance(v := form.get(f"why-{c}"), str) else before["why"]
+        if why != before["why"] and (fault := ownwords.text_fault(why, activities.SIZE["why"], strict=False)):
+            wrong[f"why-{c}"], why = fault, "" if ownwords.holds_value(fault) else why
+        out.append({**before, "keep": keep, "why": why})
     return out
 
 

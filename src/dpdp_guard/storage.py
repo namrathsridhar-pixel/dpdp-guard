@@ -1774,11 +1774,8 @@ def custom_type_delete(tid: str, actor: str, org_id="default", keep: bool = Fals
 
 
 # ---------------------------------------------------------------- DPDP questionnaire (brief §9)
-def policy_get(org_id="default") -> dict:
-    """The current answers of the organisation, with its profile. Until the profile is saved, it is made from the older
-    answers (org_profile.moved)."""
-    from . import org_profile, vendors
-
+def policy_raw(org_id="default") -> dict:
+    """The answers of the questionnaire as they were saved, without what the other records say. "_meta": who and when."""
     rows = _all("SELECT section, value, updated_by, updated_at FROM policy_profile WHERE org_id=?", (org_id,))
     out = {}
     for r in rows:
@@ -1789,9 +1786,19 @@ def policy_get(org_id="default") -> dict:
     out["_meta"] = {
         r["section"]: {"by": r["updated_by"], "at": r["updated_at"], "v": version(r["value"])} for r in rows
     }
+    return out
+
+
+def policy_get(org_id="default") -> dict:
+    """The current answers of the organisation, with its profile, its vendors and the facts of its policies. Until the
+    profile is saved, it is made from the older answers (org_profile.moved)."""
+    from . import org_profile, topics, vendors
+
+    out = policy_raw(org_id)
     vendors.into(out, org_id)
     if not out.get("profile") and (old := org_profile.moved(get_profile(), out)):
         out["profile"] = old
+    topics.into(out, org_id)
     return out
 
 

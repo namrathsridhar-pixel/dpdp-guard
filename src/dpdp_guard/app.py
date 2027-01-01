@@ -41,7 +41,6 @@ from . import (
     rulepack,
     storage,
     vault,
-    vendors,
 )
 from . import steps as _steps_of
 from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
@@ -970,7 +969,7 @@ def _start_panel(u, visible):
         ("Run a first scan", bool(entries), "/systems"),
         ("Declare the personal data you hold", bool(storage.register_rows(org)), "/records/register"),
         (
-            "Complete the DPDP questionnaire",
+            "Say what you do about requests, breaches and vendors",
             all(k in prof for k in ("contacts", "breach", "processors")),
             "/records/policies",
         ),
@@ -3468,7 +3467,7 @@ def evidence_file(request: Request, eid: str):
 @app.get("/audit", response_class=HTMLResponse)
 def audit_view(request: Request):
     _need(request, "audit.view")
-    from . import policy
+    from . import policy, topics
 
     rows = storage.audit_log(500)
     names = {s["id"]: s["name"] for s in storage.list_sources()}
@@ -3479,7 +3478,8 @@ def audit_view(request: Request):
         t = str(r.get("target") or "")
         # plain names for what the entry is about: a policy step's title, a source's name (the id stays in the
         # tooltip); every other target is shown as recorded
-        r["shown"] = steps.get(t, t) if r.get("action") == "policy.save" else names.get(t, t)
+        facts = {t["key"]: t["title"] for t in topics.TOPICS} if r.get("action") == "policy.change" else {}
+        r["shown"] = steps.get(t, t) if r.get("action") == "policy.save" else facts.get(t) or names.get(t, t)
     return page(request, "audit.html", rows=rows)
 
 
@@ -4068,92 +4068,6 @@ def register_template(request: Request):
 
 
 # ---------------------------------------------------------------- DPDP questionnaire (brief §9)
-@app.get("/records/policies", response_class=HTMLResponse)
-def policy_page(request: Request):
-    """The DPDP questionnaire, guided: a task list of steps, one step at a time, and a check of every
-    answer at the end. Each step's checks (POL-...) show its result as soon as it is saved."""
-    return _policy_page(request)
-
-
-def _policy_page(
-    request: Request, typed: dict | None = None, problems=(), want: str = "", bad=None, seen=None, status_code=200
-):
-    """typed and problems: a step that was not saved, with what the person wrote and what to correct. bad: the same for each
-    field; seen: what the person had on the page before, so that a later save still notices the change of somebody else."""
-    from . import ownwords, policy, register
-
-    u = _need(request, "register.view")
-    org = u.get("org_id", "default")
-    prof = policy.upgraded(storage.policy_get(org))
-    rows = storage.register_rows(org)
-    added = storage.custom_types(org)
-    labels = {k: v for k, v, _ in register.options(added)}
-    schedule = [
-        {
-            "label": title,
-            "retention": r.get("retention") or "",
-            "days": policy.retention_days(r.get("retention")),
-            "short": under_a_year(r.get("retention")),
-        }
-        for r, title in zip(rows, register.names_of_uses(rows, labels), strict=True)
-    ]
-    checks = policy.checks(prof)
-    by_id = {c["rule_id"]: c for c in checks}
-    steps = [{**st, "state": policy.step_state(st["key"], prof, by_id)} for st in policy.steps(added, prof)]
-    keys = [st["key"] for st in steps]
-    want = want or request.query_params.get("step", "")
-    own = policy.own_answers(prof)
-    said = {s: storage.policy_versions(s, org) for s in {x["section"] for x in own}} if want == "review" else {}
-    own = [policy.written(x, said.get(x["section"], [])) for x in own]
-    marks = {s: (prof.get("_meta") or {}).get(s, {}).get("v", "") for s in policy.SECTIONS} | (seen or {})
-    prof = {**prof, **(typed or {})}
-    if want == "organisation":  # it is the profile now
-        return RedirectResponse("/profile", status_code=303)
-    if want not in keys and want != "review":
-        want = next((st["key"] for st in steps if st["state"] == "not_started"), "review")
-    i = keys.index(want) if want in keys else len(keys)
-    return page(
-        request,
-        "policy.html",
-        P=prof,
-        checks=checks,
-        by_id=by_id,
-        steps=steps,
-        step=want,
-        prev=keys[i - 1] if i > 0 else "",
-        next=keys[i + 1] if i + 1 < len(keys) else "review",
-        n=i + 1,
-        done=sum(1 for st in steps if st["state"] == "done"),
-        schedule=schedule,
-        history=storage.policy_history(org, 20),
-        contract=policy.CONTRACT,
-        wrong=list(problems),
-        yesno=policy.YESNO,
-        applies=policy.applies,
-        offered=policy.offered,
-        vendor_roles=policy.VENDOR_ROLES,
-        vendor_terms_list=policy.VENDOR_TERMS,
-        advice=policy.advice(prof),
-        OB={o["id"]: o["ref"] for o in rulepack.load()["obligations"]},
-        transfers=policy.transfers(prof),
-        saved=request.query_params.get("saved", ""),
-        own=own,
-        own_kind=policy.own_kind,
-        explained=policy.explained,
-        row_explained=policy.row_explained,
-        meant=ownwords.meant,
-        OWN=ownwords,
-        BASED=policy.OWN_HINT,
-        bad={k: why for k, (_, why) in (bad or {}).items()},
-        marks=marks,
-        changed=status_code == 409,
-        status_code=status_code,
-        demo=_demo_loaded(request),
-        said_there=policy.said_in_profile(prof),
-        **_demo_here(request, u, "policy"),
-    )
-
-
 def _demo_loaded(request: Request) -> dict | None:
     """The "Load demo data" result carried on the redirect: how many entries were filled and how many were kept."""
     a, k = request.query_params.get("demo_added", ""), request.query_params.get("demo_kept", "")
@@ -4282,46 +4196,6 @@ def policy_demo(request: Request, replace: str = Form("")):
     return _load_demo(request, "policy", replace)
 
 
-@app.post("/policy/{section}")
-async def policy_save(request: Request, section: str):
-    from . import policy
-
-    u = _need(request, "register.edit")
-    if section not in policy.SECTIONS:
-        raise HTTPException(404)
-    if section == "vendor_terms":
-        raise HTTPException(404)  # saved with the vendors step
-    if policy.IN_PROFILE.get(section, ()) is None:
-        raise HTTPException(404)  # asked on the page Organisation profile, and only there
-    form = await request.form()
-    org, who = u.get("org_id", "default"), u.get("name", "user")
-    parts = [section] if section != "processors" or "name" in form else []  # the vendors have a list of their own
-    terms = [q["id"] for q in policy.questions("vendor_terms")]  # asked on the same page as the vendors
-    if section == "processors" and any(k in form for k in ("seen_vendor_terms", *terms)):
-        parts.append("vendor_terms")
-    form = policy.taken(form)  # the button "Choose Signed" beside a text that says just that
-    now = policy.upgraded(raw := storage.policy_get(org))
-    marks = {p: str(form[f"seen_{p}"]) for p in parts if f"seen_{p}" in form}
-    bad = {k: v for p in parts for k, v in policy.faults(p, form, now.get(p), now).items()}
-    added = storage.custom_types(org)
-    typed = lambda: {p: policy.typed(p, form, bad, added) for p in parts}
-    if bad or (wrong := policy.problems(section, form, now.get(section), now)):
-        wrong = [w for p in parts for w in policy.problems(p, form, now.get(p), now)]
-        return _policy_page(request, typed(), wrong, section, bad, marks)
-    values = {p: policy.kept_facts(p, policy.normalise(p, form, custom=added), form, raw) for p in parts}
-    if "processors" in values:  # one that has its own entry in the list is not written down a second time
-        mine = {v["name"].lower() for v in vendors.every(org) if v["looked_at"]}
-        values["processors"] = [v for v in values["processors"] if v["name"].lower() not in mine]
-    try:
-        storage.policy_save_all(values, who, org, marks)
-    except storage.Changed:
-        return _policy_page(request, typed(), [CHANGED], section, None, marks, 409)
-    nxt = form.get("next") or section
-    if nxt not in policy.STEP and nxt != "review":
-        nxt = section
-    return RedirectResponse(f"/records/policies?step={nxt}&saved={section}", status_code=303)
-
-
 @app.post("/register/{rid}/delete")
 def register_delete(request: Request, rid: str, to: str = Form("")):
     u = _need(request, "register.edit")
@@ -4367,6 +4241,10 @@ app.include_router(_profile_router)
 from .routes_records import router as _records_router  # noqa: E402  (step 2: the data register, vendors, notices)
 
 app.include_router(_records_router)
+
+from .routes_policies import router as _policies_router  # noqa: E402
+
+app.include_router(_policies_router)
 
 from .quick.routes import router as _quick_router  # noqa: E402  (the quick check, a place of its own)
 

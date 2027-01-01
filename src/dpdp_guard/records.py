@@ -12,7 +12,7 @@ from typing import Any
 
 from . import storage
 
-KINDS = ("activity", "vendor", "notice")
+KINDS = ("activity", "vendor", "notice", "policy")
 
 
 def mark(content: Mapping | None) -> str:

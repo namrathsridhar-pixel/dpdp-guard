@@ -169,7 +169,7 @@ WHO = {
     "GET /demo/database": "demo: source.manage",
     "POST /register/demo": "register.edit",
     "POST /policy/demo": "register.edit",
-    "POST /policy/{section}": "register.edit",
+    "POST /records/policies/{topic}": "register.edit",
     "POST /register/{rid}/delete": "register.edit",
     "POST /scan/{scan_id}/columns/answer": "register.edit",
     "GET /sources/{source_id}/column-answers": "register.view",

@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import auth, findings, issues, org_profile, points, policy, proof, result, steps, storage
+from . import auth, findings, issues, org_profile, points, policy, proof, result, steps, storage, topics
 from .web import deps
 
 router = APIRouter()
@@ -106,8 +106,7 @@ def _records(i: dict) -> dict:
     """An issue of your own records in the parts of the same page."""
     words = findings.words()["rules"].get(i["lead"]) or {}
     text = [s for s in (words.get("fix") if isinstance(words.get("fix"), str) else "",) if s]
-    parts = policy.where_of(i["lead"])
-    link = f"/records/policies?step={parts}" if parts else "/records/register"
+    link = topics.place_of(i["lead"], i["title"])[1]
     if i["lead"] in ("POL-005", "REG-003"):
         link = "/records/vendors"
     return {

@@ -2,9 +2,9 @@
 confirm dialog, never replaces what is already saved without a second confirmation, and saving keeps the audit log
 and the policy version history."""
 
-from helpers import as_user, member
+from helpers import as_user, member, older
 
-from dpdp_guard import demo
+from dpdp_guard import demo, policy
 
 
 def test_pages_start_empty_and_offer_load_demo_data(env, monkeypatch):
@@ -33,16 +33,16 @@ def test_load_demo_data_fills_and_save_persists(env):
     assert "demo_added=12&demo_kept=0" in r.headers["location"]  # the profile and every topic
     prof = storage.policy_get()
     assert len(prof["processors"]) == 6 and prof["contacts"]["dpo_name"] == "Priya Menon"
-    assert (
-        "HelpDesk Cloud: No contract" in c.get("/records/policies?step=processors").text
-    )  # checks run on the demo values
+    assert any(
+        "HelpDesk Cloud: No contract" in str(x["evidence"]) for x in policy.checks(prof)
+    )  # run on the demo values
     actions = [a["action"] for a in storage.audit_log()]
     assert "register.demo_data" in actions and "policy.demo_data" in actions and "policy.save" in actions
 
     # Save after loading persists, and the policy keeps the previous version
-    c.post("/policy/contacts", data={"dpo_name": "Asha Rao", "dpo_email": "dpo@academy.example"})
+    c.post("/records/policies/requests", data={"contact_name": "Asha Rao", "contact_email": "dpo@academy.example"})
     assert storage.policy_get()["contacts"]["dpo_name"] == "Asha Rao"
-    assert storage.policy_history()[0]["section"] == "contacts"
+    assert "Asha Rao" in c.get("/records/policies?topic=requests").text.split('id="history"')[1]
     c.post(
         "/register",
         data={
@@ -63,7 +63,7 @@ def test_load_demo_data_never_overwrites_without_asking(env):
         "/register",
         data={"category": "EMAIL", "purpose": "Our own purpose", "basis": "Consent (s.6)", "retention": "2 years"},
     )
-    c.post("/policy/contacts", data={"dpo_name": "Our DPO", "dpo_email": "dpo@ours.example"})
+    older("contacts", dpo_name="Our DPO", dpo_email="dpo@ours.example")
     r = c.post("/register/demo", follow_redirects=False)
     assert "demo_added=11&demo_kept=1" in r.headers["location"]
     assert {x["category"]: x for x in storage.register_rows()}["EMAIL"]["purpose"] == "Our own purpose"

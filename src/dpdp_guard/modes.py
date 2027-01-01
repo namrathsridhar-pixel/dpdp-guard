@@ -151,10 +151,10 @@ def plan(
         "kept": "Only the report: no cookie values, form values, page copies, raw rows or credentials.",
         "who": "Only you and Admins" if public else "People with access to this source",
         "compared": (
-            "Organisation source · in scope: compared with your data register and DPDP questionnaire"
+            "Organisation source · in scope: compared with your data register and policies"
             if saved
             else ("One-time check" if "files" in kinds else "External check")
-            + " · DPDP Act and Rules only: not compared with your data register or DPDP questionnaire"
+            + " · DPDP Act and Rules only: not compared with your data register or policies"
         ),
         "credentials": (
             "A password or token you give is saved sealed for future runs and never shown again"

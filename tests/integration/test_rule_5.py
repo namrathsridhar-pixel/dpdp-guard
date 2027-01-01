@@ -110,7 +110,7 @@ def test_the_standards_are_asked_only_when_it_applies():
 
 def test_what_other_questions_cover_is_linked_and_not_asked_twice(client):
     part = client.get(f"/prove/{DUTY}").text
-    assert all(f"/records/policies?step={s}" in part for s in ("consent", "security", "retention"))
+    assert all(x in part for x in ("topic=security", "topic=deleting", "/records/register"))
 
 
 def answered(**more):

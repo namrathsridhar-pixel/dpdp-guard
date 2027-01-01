@@ -155,6 +155,26 @@ def missing(a: dict) -> list[str]:
     return [words for k, words in ASKED.items() if not has[k]]
 
 
+def by_consent(a: dict) -> bool:
+    """The reason is that people agreed (section 6)."""
+    return a["basis"] == register.BASES[0]
+
+
+def to_explain(a: dict, own=()) -> list[str]:
+    """The delicate types of data of an activity without a sentence on why they are needed (section 6(1)). own: the types
+    that the organisation added."""
+    return [d["category"] for d in a["data"] if delicate(d["category"], own) and declared.is_nothing(d["why"])]
+
+
+def delicate(category: str, own=()) -> bool:
+    """A type with stricter rules for how it is stored: a number of the Government, health, money, caste, religion."""
+    from . import protection
+
+    if mine := next((t for t in own if t["key"] == category), None):
+        return bool(mine.get("sensitive"))
+    return category in protection.types() and protection.default_tier(category) != protection.TIERS[0]
+
+
 # ---------------------------------------------------------------- does a scan say something else?
 def seen(sources: list[dict]) -> list[dict]:
     """What the last scan of each system found: [{"id", "name", "kind", "types": {type: [where]}, "services": {name: where}}].

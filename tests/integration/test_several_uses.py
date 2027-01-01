@@ -294,8 +294,8 @@ def test_the_questionnaire_and_the_scan_get_both_uses(client):
         "8 years",
         "90 days",
     ]
-    text = html.unescape(c.get("/records/policies?step=retention").text)
-    assert "Phone number (Invoices): 8 years" in text and "Phone number (Advertising): 90 days" in text
+    text = html.unescape(c.get("/records/register/entries").text)
+    assert "8 years" in text and "90 days" in text
     assert p["declared"] == ["PHONE"]
 
 

@@ -6,6 +6,8 @@ import socket
 import pytest
 from helpers import whole
 
+from dpdp_guard import policy
+
 pytestmark = pytest.mark.slow  # browser, benchmark or large-report test
 
 
@@ -109,8 +111,8 @@ def test_seed_creates_a_complete_organisation_and_every_page_has_content(seeded)
     reg = c.get("/records/register/entries").text
     assert "Identifier you issue" in reg or "Device / online identifier" in reg  # left undeclared on purpose
     assert "Website history" not in " ".join(lines)  # skipped here; covered by test_demo_website_scan
-    pol = c.get("/records/policies").text
-    assert "HelpDesk Cloud: No contract" in pol and "Diversity reporting survey: no notice version" in pol
+    said = str([x["evidence"] for x in policy.checks(storage.policy_get())])
+    assert "HelpDesk Cloud: No contract" in said and "Diversity reporting survey: no notice version" in said
 
 
 def test_seed_shares_two_or_three_reports_with_viewers(seeded, monkeypatch):

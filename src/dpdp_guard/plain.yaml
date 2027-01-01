@@ -971,18 +971,18 @@ rules:
     why: "A vendor may process personal data for you only under a valid contract (s.8(2))."
     fix: Add each service with its contract, or remove it.
     ask: [problem, "Do these services get personal data from you?"]
-  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your time limit for complaints is missing or too long, say: The DPDP questionnaire has no response time of 90 days or less.}
-  POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your DPDP questionnaire, say: The DPDP questionnaire does not name who answers privacy questions.}
+  POL-001: {good: "You set an answer time of 90 days or less. Stated, not proven", gap: Your time limit for complaints is missing or too long, say: Your policies have no response time of 90 days or less.}
+  POL-002: {good: A privacy contact is named, gap: No privacy contact is named in your records, say: Your records do not name who answers privacy questions.}
   POL-003: {good: "You named a person in charge and a 72-hour report. Stated, not proven", gap: Your breach plan is incomplete, say: "The plan has no owner, or does not commit to the detailed report within 72 hours."}
   POL-004: {good: "You said how you check that a parent is an adult who can be identified. Stated, not proven", gap: No way to verify a parent's consent, say: "You process children's data, but have not said how a parent is verified."}
   POL-005: {good: "You said every vendor you listed has a signed contract. Stated, not proven", gap: Some vendors have no signed contract, say: At least one vendor that handles personal data has no signed or current contract.}
   POL-006: {good: Every consent purpose has a notice version, gap: Some purposes have no notice version, say: You cannot show which notice people saw when they agreed.}
-  POL-007: {good: Your Significant Data Fiduciary status is recorded, gap: Your Significant Data Fiduciary status is not recorded, say: The DPDP questionnaire does not say whether the Government has notified you.}
-  POL-008: {good: "You said your notice covers section 5 and Rule 3. Stated, not proven", gap: Your privacy notice misses something the Act asks for, say: "In the DPDP questionnaire, one or more notice questions are answered No or not sure."}
-  POL-009: {good: "You said yes to every consent question. Stated, not proven", gap: "You said no to one or more consent questions", say: "In the DPDP questionnaire, one or more consent questions are answered No or not sure."}
-  POL-010: {good: "You said you can handle rights requests. Stated, not proven", gap: "You said you cannot handle some rights requests yet", say: "In the DPDP questionnaire, one or more rights questions are answered No or not sure."}
-  POL-011: {good: "You said the Rule 6 safeguards are in place. Stated, not proven", gap: "You said some Rule 6 safeguards are missing", say: "In the DPDP questionnaire, one or more safeguards are answered No or not sure."}
-  POL-012: {good: "You said data is deleted on time. Stated, not proven", gap: "You said data is not always deleted on time", say: "In the DPDP questionnaire, one or more erasure questions are answered No or not sure."}
-  POL-013: {good: "You said yes to every question on children and guardians. Stated, not proven", gap: Protection for children or guardians is incomplete, say: "In the DPDP questionnaire, one or more of these questions are answered No or not sure."}
-  POL-014: {good: "You said contracts and transfers are checked. Stated, not proven", gap: Vendor contracts or transfers are not checked, say: "In the DPDP questionnaire, one or more vendor questions are answered No or not sure."}
-  POL-015: {good: "You said yes to every Significant Data Fiduciary question. Stated, not proven", gap: Significant Data Fiduciary duties are not all met, say: "In the DPDP questionnaire, one or more of these duties are answered No or not sure."}
+  POL-007: {good: Your Significant Data Fiduciary status is recorded, gap: Your Significant Data Fiduciary status is not recorded, say: Your records do not say whether the Government has notified you.}
+  POL-008: {good: "You said your notice covers section 5 and Rule 3. Stated, not proven", gap: Your privacy notice misses something the Act asks for, say: "In your records, one or more notice questions are answered No or not sure."}
+  POL-009: {good: "You said yes to every consent question. Stated, not proven", gap: "You said no to one or more consent questions", say: "In your records, one or more consent questions are answered No or not sure."}
+  POL-010: {good: "You said you can handle rights requests. Stated, not proven", gap: "You said you cannot handle some rights requests yet", say: "In your records, one or more rights questions are answered No or not sure."}
+  POL-011: {good: "You said the Rule 6 safeguards are in place. Stated, not proven", gap: "You said some Rule 6 safeguards are missing", say: "In your records, one or more safeguards are answered No or not sure."}
+  POL-012: {good: "You said data is deleted on time. Stated, not proven", gap: "You said data is not always deleted on time", say: "In your records, one or more erasure questions are answered No or not sure."}
+  POL-013: {good: "You said yes to every question on children and guardians. Stated, not proven", gap: Protection for children or guardians is incomplete, say: "In your records, one or more of these questions are answered No or not sure."}
+  POL-014: {good: "You said contracts and transfers are checked. Stated, not proven", gap: Vendor contracts or transfers are not checked, say: "In your records, one or more vendor questions are answered No or not sure."}
+  POL-015: {good: "You said yes to every Significant Data Fiduciary question. Stated, not proven", gap: Significant Data Fiduciary duties are not all met, say: "In your records, one or more of these duties are answered No or not sure."}

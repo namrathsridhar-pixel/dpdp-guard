@@ -75,7 +75,7 @@ Under **More options**:
 
 - **Owned by our organisation: add to Data sources (in scope).** Tick it for your own website, code or database. The
   target is saved as an organisation source (a database password is sealed and never shown again), compared with your
-  data register and DPDP questionnaire, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
+  data register and policies, and counted in DPDP readiness. Only an Admin or Engineer can add a source.
 - **Not ticked: External check · DPDP Act and Rules only.** For anyone else's website or code. Only you (and Admins) see it;
   it is never compared with your records and never counts in DPDP readiness.
 - A quick check stays a quick check, also for the address of a saved source. Tick "Owned by our organisation" to scan it as
@@ -133,11 +133,11 @@ many checks noticed it, so the numbers are the same on every screen.
 When a website, a repository or a database are scanned together, there is one Fix list for all of them and a Data map for
 each.
 
-**All checks** is the same result in full, for a compliance team or an auditor. It also counts your DPDP questionnaire, which the
+**All checks** is the same result in full, for a compliance team or an auditor. It also counts your policies, which the
 Overview leaves to DPDP readiness:
 
 - **Verdict**: how many of the areas *this scan tests* are not met, for example "Not met in 2 of the 4 areas this scan
-  tests". A website tests 4 areas on its own; an organisation source also brings in your register and questionnaire.
+  tests". A website tests 4 areas on its own; an organisation source also brings in your register and policies.
   The other areas are named, with where they are tested.
 - **Issues to fix** by severity (critical, major, minor), how many checks gave a clear result, and the **release gate**
   (Pass, Fail, or Insufficient evidence).
@@ -192,7 +192,7 @@ and deleted, and **Back to the older entries** takes your decision back.
 
 **Vendors.** Everybody who gets data from you, in one list. Services that your scans saw stand on top until you
 add them or say **Not a vendor of ours**, with a reason. Such a service comes back when a scan sees it in another system. Vendors from
-the questionnaire are in the list as you wrote them, marked "Taken over, not looked at yet". "We have no vendors" is an answer of its
+the older questionnaire are in the list as you wrote them, marked "Taken over, not looked at yet". "We have no vendors" is an answer of its
 own; an empty list is not. A vendor that works for you is **Complete** only while a signed contract is running, and when somebody has
 read that it asks for safeguards. Otherwise the list says, for example, "No contract" or "Contract not read yet". A contract that ends within 60 days stands on Home under "Due soon".
 
@@ -208,7 +208,7 @@ really not there, choose **Not in the list? Add a data type**. One save makes th
 for it?** starts on No: the type is then only recorded, and the register and the Data map say "Not searched by scans". With Yes
 you give usual column names or a pattern with made-up examples; you may leave the purpose empty and record it later. **Data
 types you added** lists them, with Edit and Remove. Before a type is removed you see its entry and can **keep the entry as
-text**. In the questionnaire, under "Protection by data type", you can make an added type stricter.
+text**. Under Policies, Security, More details, you can make an added type stricter.
 
 *One type, several uses.* You may hold phone numbers for invoices (8 years) and for advertising (90 days). Each use is an entry
 of its own, with its own purpose. When a type is in the register already, the page asks: **Change this entry** or **Add another
@@ -224,24 +224,39 @@ Under **Import or export** you download the register as Excel or read an Excel o
 are separated by a semicolon. A file of an older version, with one row for each type of data, works as well. You see every change
 before it is saved. A name that we do not know is listed and never guessed, and an empty cell changes nothing.
 
-**DPDP questionnaire.** Thirteen steps: about your organisation, privacy contact and grievances, privacy notice, consent,
-consent purposes, rights requests, security safeguards, protection by data type, breach response, retention and erasure, children and guardians,
-vendors and transfers, and Significant Data Fiduciary duties. Each question cites the duty it evidences and links to
-DPDP controls. Answer Yes, No or Not sure: an honest No fails that duty's check, Not sure or no answer needs review.
-Save each step on its own; **Check your answers** shows every answer and its result.
+**Policies.** What you do that no scan can see, in five topics: requests and complaints, consent, security, breach, deleting. Three
+more are there only when your profile says that they apply: children and guardians, Significant Data Fiduciary, benefits of the State.
+Press a topic to open it. Only one is open at a time.
 
-*No answer fits?* Choose **Other, please explain** and write a few words. We cannot check a text against the law, so the answer
-stays on Needs review: it never counts as met and never fails. **Check your answers** lists these answers under "Explained by
-you: needs review", with who wrote them and when. A few questions have no "Other", because they decide which duties apply to
-you. **Add a note or proof** keeps a remark and a link beside an answer; it changes no result. Never write a personal value
-such as an Aadhaar number, an email address or a phone number into a text: it is refused and not stored.
+*Facts in place of promises.* The page asks for a date, a name, a number or a document: "When did you last check who has access?"
+"For how many months are logs kept?" If there is nothing yet, tick **Not yet** or **Nobody yet**. This is an honest No, and it becomes an
+issue. A field that you leave empty stays open. **Good practice** is marked; the law does not ask for it. A date in the future is refused.
+
+*Each topic has one state:*
+
+| State | What it means |
+|---|---|
+| Missing: ... | A fact is not there yet |
+| You said no: ... | An honest No, or a fact that is less than the law asks, such as logs for 6 months |
+| Self-declared, no proof yet | Every fact is there, but nobody has seen a proof |
+| Proof seen | Every duty of the topic has a proof: a scan, or a document that somebody read |
+| Does not apply | Your profile says so |
+
+*Your earlier answers stay.* A Yes from an older version still counts, and the page says "You said yes on 12 December 2026. Add the
+date to prove it." A No stays an issue until you give the fact. Nothing is turned into a date, a name or a document for you.
+
+*Nothing is asked twice.* What a notice must say is read from the notice. What a contract says stands at the vendor. Why data is
+needed stands at the activity. Encryption is seen by a scan. **Your earlier answers**, at the end of the page, shows the older answers
+that another page answers now, with a link.
+
+Never write a personal value such as an Aadhaar number, or a password, into a field: it is refused and not stored.
 
 **What you said, and what we found** (Overview of your own source) compares your Yes answers with the scan. *Does not match*:
 the scan has clear evidence against the answer. *To check*: a warning sign. *Supported*: the checks for it passed, which
 is not proof. Everything else is your word only, so keep a document ready. An external check never shows this.
 
 **DPDP readiness** combines the latest scan of every organisation source that is switched on with your register and
-questionnaire, area by area (each area takes the worst result). External checks never count.
+policies, area by area (each area takes the worst result). External checks never count.
 
 - **Met:** every scan that tests the area found no problem, and your answers fit the law.
 - **Answered, keep your documents ready:** no scan can test this area, and all your answers fit the law. This is your word,
@@ -256,14 +271,14 @@ questionnaire, area by area (each area takes the worst result). External checks 
 it with made-up data and stops it when the app stops. It never touches a server you run yourself. Without PostgreSQL the
 same data is scanned from a file. It uses the PostgreSQL programs it finds; `DPDP_DEMO_PG_HOME` names another folder.
 
-Press **Load demo data** (top-right on the Data register or DPDP questionnaire) and pick a scenario:
+Press **Load demo data** (top-right on the Data register or Policies) and pick a scenario:
 
-- **Positive:** a well-protected organisation. Every questionnaire answer is Yes; the database scan should meet every
+- **Positive:** a well-protected organisation. Every policy answer is Yes; the database scan should meet every
   area.
 - **Negative:** an organisation with gaps: readable card, Aadhaar, PAN and bank numbers, phone numbers in logs, overdue rows,
   messages after withdrawal and honest No answers. The checks should fail.
 
-Each scenario fills the register and every questionnaire step and adds its database (about 340,000 synthetic rows) as
+Each scenario fills the register and the policies, and adds its database (about 340,000 synthetic rows) as
 an organisation source; keep "Scan the scenario's database now" ticked to scan it straight away. "Fill only this page
 with the Academy example" loads the fictional Academy organisation into one page and keeps what you already saved.
 
@@ -324,7 +339,7 @@ What makes a check fail depends on the type and the place. Aadhaar and card numb
 passport, voter ID, driving licence, bank account, UPI and ABHA numbers must be encrypted, masked or tokenised. Phone
 numbers, emails and dates of birth may be readable in application tables, but not in logs, analytics or test copies.
 Names and addresses are listed or need review. The PDF shows what each column needs and what was seen;
-you can make a type stricter in the DPDP questionnaire, never looser. The full list is in
+you can make a type stricter under Policies, Security, never looser. The full list is in
 [Scanner limitations](scanner-limitations.md#what-is-detected-and-how).
 
 An **In-depth** scan of an organisation source also lists **rows to fix**: the primary keys of up to 100 rows per flagged

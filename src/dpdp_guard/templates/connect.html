@@ -53,7 +53,7 @@
 <input class="input" type="password" id="token" name="token" autocomplete="off"><p class="hint">It is kept encrypted for the next scans and never shown again.</p></details>{% endif %}</div>
 <div data-for="repo" class="field" id="accbox">{{ accounts(code_services(), connected, can('source.credentials')) }}</div>
 {% if can('scan.database') %}<div data-for="database" class="field" id="dbbox">
-{% if demo_databases is defined and demo_databases() %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Connect and scan. It also fills your data register and DPDP questionnaire, but only while they are empty.</p>
+{% if demo_databases is defined and demo_databases() %}<input type="hidden" name="demo_source" id="demo_source"><div class="demo-db" id="demo-db"><div id="demo-ask"><b>No database at hand? Try one of ours</b><p>About 340,000 made-up rows. When it is ready, press Connect and scan. It also fills your data register and policies, but only while they are empty.</p>
 <div class="demo-b"><button type="button" class="btn" data-demo="negative">Load demo database: with problems</button><button type="button" class="btn" data-demo="positive">Load demo database: without problems</button></div></div>
 <div id="demo-run" role="status" hidden><span class="spin" aria-hidden="true"></span> <span id="demo-step"></span></div>
 <div id="demo-ok" hidden><b id="demo-name"></b><p id="demo-info"></p><p id="demo-note" class="hint" hidden></p><button type="button" class="btn-link small" id="demo-own">Use my own database instead</button></div>
@@ -228,7 +228,7 @@
       if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }
       if (s.state === 'ready') { part('demo-ok'); fill(s);
         el('demo-name').textContent = '✓ ' + s.name + ' is ready and filled in below. Press Connect and scan.';
-        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and DPDP questionnaire filled to match' : '');
+        el('demo-info').textContent = s.where + ' · ' + s.tables + ' tables · ' + s.rows.toLocaleString('en-IN') + ' made-up rows' + (s.records ? ' · data register and policies filled to match' : '');
         el('demo-note').textContent = s.note; el('demo-note').hidden = !s.note;
         // the dialog of this page was written before this load, so the button now asks the server for a new one
         const rm = el('demo-rm-open'); if (rm) { rm.textContent = s.remove; rm.closest('p').hidden = false; el('demo-rm')?.remove(); } return; }

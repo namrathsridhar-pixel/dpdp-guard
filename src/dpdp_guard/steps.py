@@ -6,7 +6,7 @@ import time
 from datetime import date, timedelta
 from typing import Any
 
-from . import activities, auth, issues, org_profile, places, policy, proof, storage, vendors
+from . import activities, auth, issues, notices, org_profile, places, policy, proof, storage, topics, vendors
 
 SCAN_DAYS = 90  # a scan older than this no longer shows how a system is
 SOON = 30  # days
@@ -47,18 +47,28 @@ def _run_state(scan_id: str) -> str | None:
 
 
 def records(org: str, sections: dict) -> dict[str, Any]:
-    """How much of the records is complete: the data register, and the parts of the questionnaire."""
-    checks = {c["rule_id"]: c for c in policy.checks(sections)}
-    parts = [
-        {"key": s["key"], "title": s["title"], "done": policy.step_state(s["key"], sections, checks) == "done"}
-        for s in policy.steps(storage.custom_types(org), sections)
-    ]
+    """How much of the records is complete: the data register, the vendors, the notices, and each topic of the policies that
+    applies."""
     rows = activities.every(org)
     register = bool(rows) and not any(map(activities.missing, rows)) and not activities.waiting(org)
     if register:
         found, no = activities.seen(storage.list_sources(org)), vendors.aside(org)
         register = not any(activities.against(a, found, rows, no) for a in rows)
-    parts = [{"key": "register", "title": "The data register", "done": register}, *parts]
+    everybody, texts = vendors.every(org), notices.every(org)
+    nobody = not everybody and org_profile.vendors(sections) == org_profile.NO
+    listed = bool(everybody) and not any(vendors.missing(v) or not v["looked_at"] for v in everybody)
+    read = bool(texts) and not any(notices.missing(n) for n in texts) and not any(
+        notices.counted(n)["missing"] + notices.counted(n)["review"] for n in notices.valid(org) or texts
+    )  # fmt: skip
+    parts = [
+        {"key": "register", "title": "Data register", "done": register, "link": topics.REGISTER},
+        {"key": "vendors", "title": "Vendors", "done": listed or nobody, "link": topics.VENDOR},
+        {"key": "notices", "title": "Notices", "done": read, "link": topics.NOTICE},
+    ]
+    for t in topics.overview(org, sections):
+        if t["applies"] != "no":
+            link = f"/records/policies?topic={t['key']}#t-{t['key']}"
+            parts.append({"key": t["key"], "title": t["title"], "done": t["done"], "link": link})
     return {"parts": parts, "done": sum(p["done"] for p in parts), "all": len(parts)}
 
 
@@ -82,7 +92,9 @@ def due_soon(org: str, user: dict, sections: dict, today: date | None = None) ->
         for section, field, what in DATES:
             data = sections.get(section)
             if last := _day((data if isinstance(data, dict) else {}).get(field)):
-                add(what, f"Last done on {_words(last)}", _year_later(last), f"/records/policies?step={section}")
+                add(what, f"Last done on {_words(last)}", _year_later(last), topics.place(section, field)[1])
+        for what, why, day in topics.due(org, sections):
+            add(what, why, _day(day), topics.place("sdf", "dpia")[1], always=True)
         for v in vendors.every(org):
             if vendors.ends(v, today):
                 add(f"Contract with {v['name']} ends", "Section 8(2) asks for a contract", _day(v["ends_on"]),
@@ -229,11 +241,10 @@ def _next(user, sections, prof, every, seen, rec, due, duty) -> dict:
         why = f"{_n(n, 'question')} answered with “I do not know”." if n else "One answer has two versions."
         return say("Finish your profile", why, "/profile", "Open the profile")
     if part := next((p for p in rec["parts"] if not p["done"]), None):
-        link = "/records/register" if part["key"] == "register" else f"/records/policies?step={part['key']}"
         return say(
             f"Complete: {part['title']}",
             f"{rec['done']} of {rec['all']} parts of your records are complete.",
-            link,
+            part["link"],
             "Continue",
         )
     if duty["proof"] < duty["applies"]:

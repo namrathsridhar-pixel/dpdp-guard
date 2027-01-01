@@ -3,11 +3,12 @@ import, purpose suggestions and the one-click Declare from a finding."""
 
 import copy
 import io
+import re
 from datetime import date
 
 from helpers import as_user, member, save_import
 
-from dpdp_guard import policy, register
+from dpdp_guard import policy, register, vendors
 
 
 def states(items):
@@ -145,54 +146,33 @@ def test_import_csv_and_excel_and_policy_page(env):
     assert rows["EMAIL"]["shared_with"] == "AWS SES"  # the second file has no such column: nothing is lost
     assert "2 types imported" in c.get(r.headers["location"]).text
 
-    assert (
-        c.post(
-            "/policy/contacts",
-            data={
-                "dpo_name": "Priya",
-                "dpo_email": "dpo@acad.example",
-                "grievance_email": "grievance@acad.example",
-                "response_days": "120",
-            },
-            follow_redirects=False,
-        ).status_code
-        == 200
-    )
-    assert "contacts" not in storage.policy_get()  # refused: Rule 14(3) allows at most 90 days
-    c.post("/policy/contacts", data={"dpo_name": "Asha", "response_days": "45"})
-    c.post(
-        "/policy/contacts",
-        data={
-            "dpo_name": "Priya",
-            "dpo_email": "dpo@acad.example",
-            "grievance_email": "grievance@acad.example",
-            "response_days": "30",
-        },
-    )
-    c.post(
-        "/policy/processors",
-        data={
-            "name": ["AWS", "Mailer", ""],
-            "service": ["Hosting", "Email", ""],
-            "country": ["India", "Ireland", ""],
-            "contract": ["Signed", "No contract", "No contract"],
-            "expires": ["2099-01-01", "", ""],
-            "categories": ["All", "Email", ""],
-        },
-    )
+    contact = {
+        "contact_name": "Priya",
+        "contact_email": "dpo@acad.example",
+        "complaint_email": "grievance@acad.example",
+    }
+    seen = lambda: re.search(r'name="seen" value="([^"]*)"', c.get("/records/policies?topic=requests").text)[1]  # noqa: E731
+    c.post("/records/policies/requests", data={"contact_name": "Asha", "reply_days": "45"})
+    c.post("/records/policies/requests", data={**contact, "reply_days": "120", "seen": seen()})
+    time = next(x for x in policy.checks(storage.policy_get()) if x["rule_id"] == "POL-001")
+    assert time["outcome"] == "Failed"  # Rule 14(3) allows at most 90 days: saved as it is, and an issue
+    c.post("/records/policies/requests", data={**contact, "reply_days": "30", "seen": seen()})
+    for name, country, contract in (("AWS", "India", "Signed"), ("Mailer", "Ireland", "No contract")):
+        vendors.save(
+            {"name": name, "country": country, "contract": "signed" if contract == "Signed" else "none"}, "Cara"
+        )
     prof = storage.policy_get()
     assert prof["contacts"]["response_days"] == 30 and [p["name"] for p in prof["processors"]] == ["AWS", "Mailer"]
-    assert storage.policy_history()[0]["section"] == "contacts"  # the earlier version is kept
-    assert any(a["action"] == "policy.save" for a in storage.audit_log())
-    html = c.get("/records/policies").text
-    # v4: each check sits inside its own section with what to do; the retention schedule lives on the register page
-    html = c.get("/records/policies?step=processors").text  # v5: one step at a time
-    assert "Every vendor has a signed contract" in html and "Mailer: No contract" in html and "Outside India" in html
+    history = c.get("/records/policies?topic=requests").text.split('id="history"')[1]
+    assert "Asha" in history and "120" in history  # the earlier values are kept
+    assert any(a["action"] == "policy.change" for a in storage.audit_log())
+    said = {x["rule_id"]: str(x["evidence"]) for x in policy.checks(prof)}
+    assert "Mailer: No contract" in said["POL-005"]
     reg = c.get("/records/register/entries").text
     assert "2 years" in reg and "checked as 730 days" in reg
 
     v = as_user(env, viewer["id"])
-    assert v.post("/policy/contacts", data={"dpo_name": "x"}, follow_redirects=False).status_code in (403, 303)
+    assert v.post("/records/policies/requests", data={"contact_name": "x"}, follow_redirects=False).status_code == 403
     assert storage.policy_get()["contacts"]["dpo_name"] == "Priya"
     assert as_user(env, admin["id"]).post("/register/import", files={"file": ("a.csv", csv)}).status_code == 403
 

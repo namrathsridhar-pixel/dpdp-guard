@@ -48,7 +48,7 @@ def rollup(entries, today: date | None = None) -> dict:
                     "rule_id": i["rule_id"],
                     "title": i.get("issue") or i.get("title"),
                     "severity": i["severity"],
-                    "source": "Your DPDP questionnaire" if i["rule_id"].startswith("POL-") else e["source"]["name"],
+                    "source": "Your policies" if i["rule_id"].startswith("POL-") else e["source"]["name"],
                     "scan_id": e["scan"]["id"],
                 }
             )
@@ -82,7 +82,7 @@ def rollup(entries, today: date | None = None) -> dict:
                 "status": status.get(k),
                 "by_source": areas.get(k, []),
                 "explained": sum(own.get(k, {}).values()),  # answers in the person's own words: they stay open
-                "explained_at": "/records/policies?step=review#explained"
+                "explained_at": "/records/policies"
                 if any(r.startswith("POL-") for r in own.get(k, {}))
                 else "/records/register",
             }
