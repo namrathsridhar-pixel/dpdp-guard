@@ -5,6 +5,7 @@
 {% block content %}
 <h1>Allowed servers</h1><p class="muted" style="margin-bottom:14px">Where a scan may connect to. Nobody can point the scanner at another machine in your network.</p>
 <div class="card"><h2>Databases</h2>
+<p class="muted small">No password is saved on this page. The password of a system is sealed in the vault and never shown again. One that you type for a single check is forgotten when the check ends.</p>
 {% if error and error != 'code' %}<div class="callout bad small" style="margin-top:10px">Enter a host name or IP address only, without http://, a port or a path.</div>{% endif %}
 <div class="table-wrap" style="margin-top:12px"><table class="table compact"><thead><tr><th>Host</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody>
 {% for h in env_hosts %}<tr><td class="mono">{{ h }}</td><td class="muted small">Set in the server configuration</td><td></td><td></td></tr>{% endfor %}

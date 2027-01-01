@@ -133,7 +133,7 @@ def test_a_tunnel_carries_both_ways(server):
     assert server.got == [b"hello"] and out.startswith(b"HTTP/1.1 200") and out.endswith(b"ok")
 
 
-@pytest.mark.parametrize("bad", [b"", b"\r\n\r\n", b"GET\r\n\r\n", b"GET ftp://x/ HTTP/1.1\r\n\r\n", b"GET /x HTTP/1.1\r\n\r\n", b"CONNECT :99999 HTTP/1.1\r\n\r\n", b"A" * 70_000])  # fmt: skip
+@pytest.mark.parametrize("bad", [b"", b"\r\n\r\n", b"GET\r\n\r\n", b"GET ftp://x/ HTTP/1.1\r\n\r\n", b"GET /x HTTP/1.1\r\n\r\n", b"CONNECT :99999 HTTP/1.1\r\n\r\n", b"A" * 70_000], ids=["empty", "blank", "one-word", "ftp", "no-host", "port", "long"])  # fmt: skip
 def test_a_broken_request_ends_quietly(bad, capfd):
     with gate.Gate() as g:
         try:

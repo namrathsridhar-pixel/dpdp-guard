@@ -61,7 +61,7 @@ def test_a_refused_rescan_is_said_on_the_source_page(alone):
     sid = _daily(c, storage)
 
     def launch(user, sources, **kw):
-        raise app_mod.RunRefused("Shop is disabled. Ask an Admin or Engineer.", 409)
+        raise app_mod.RunRefused("Shop is disabled. Ask an Admin.", 409)
 
     schedule.tick(launch, now=float(storage.get_source(sid)["next_at"]) + 1)
     html = c.get(f"/systems/{sid}").text
@@ -108,7 +108,7 @@ def test_the_note_goes_away_when_a_rescan_starts_again(alone):
     sid = _daily(c, storage)
 
     def refuse(user, sources, **kw):
-        raise app_mod.RunRefused("Shop is disabled. Ask an Admin or Engineer.", 409)
+        raise app_mod.RunRefused("Shop is disabled. Ask an Admin.", 409)
 
     schedule.tick(refuse, now=float(storage.get_source(sid)["next_at"]) + 1)
     assert "did not start" in c.get(f"/systems/{sid}").text

@@ -144,7 +144,7 @@ def test_the_menu_holds_home_the_five_steps_and_the_daily_work_only(org):
         r'<a[^>]*href="([^"]+)"', re.search(r'<nav class="side-nav".*?</nav>', org.as_(who).get("/home").text, re.S)[0]
     )
     five = ["/home", "/profile", "/records/register", "/systems", "/issues", "/prove"]
-    assert menu("asha") == [*five, "/requests", "/admin/users", "/audit", "/quick"]
+    assert menu("asha") == [*five, "/requests", "/admin/users", "/systems/servers", "/audit", "/quick"]
     assert menu("priya") == [*five, "/requests", "/audit", "/quick"]
     assert menu("dev") == ["/home", "/systems", "/issues", "/quick"]  # a team member sees the own work
 
