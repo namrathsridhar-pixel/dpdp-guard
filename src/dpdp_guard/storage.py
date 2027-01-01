@@ -1006,15 +1006,29 @@ def _set_roles(user_id, org_id, roles, actor):
         )
 
 
-def sign_in(sub, email, name, idp_roles, org_id="default"):
+class FirstAdmin(AccessError):
+    """Nobody is here yet. The first person becomes Admin, and must show the code of the server before."""
+
+
+def nobody_yet(org_id="default") -> bool:
+    return _one("SELECT COUNT(*) FROM users WHERE org_id=?", (org_id,))[0] == 0
+
+
+def sign_in(sub, email, name, idp_roles, org_id="default", confirmed=None, older="", first_ok=True):
     """Find or create the member for a verified identity. Returns (user, how) or raises AccessError.
 
     BR-01: the first person to sign in to an empty organisation becomes Admin.
     Otherwise a pending invitation for the e-mail address, or roles set in the identity provider, grant access.
+    confirmed: the addresses that the service vouches for; only they find an invitation. older: the ID under which an
+    earlier version saved this person. first_ok: the first person has shown the setup code.
     """
     email = (email or "").lower() or None
     with _lock:
         row = db().execute("SELECT * FROM users WHERE org_id=? AND sub=?", (org_id, sub)).fetchone()
+        if not row and older:
+            row = db().execute("SELECT * FROM users WHERE org_id=? AND sub=?", (org_id, older)).fetchone()
+            if row:
+                db().execute("UPDATE users SET sub=? WHERE id=?", (sub, row["id"]))
         if row:
             if _with_roles(row)["status"] != "active":
                 raise AccessError("Your access to this organisation is suspended or has ended. Ask an Admin.")
@@ -1025,14 +1039,16 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
             db().commit()
             return _with_roles(db().execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()), "existing"
         first = db().execute("SELECT COUNT(*) FROM users WHERE org_id=?", (org_id,)).fetchone()[0] == 0
+        if first and not first_ok:
+            raise FirstAdmin("Enter the setup code of the server.")
         inv = None
-        if email:
-            inv = (
+        for address in confirmed if confirmed is not None else [email] if email else []:
+            inv = inv or (
                 db()
                 .execute(
                     "SELECT * FROM invitations WHERE org_id=? AND email=? AND status='pending' AND expires_at>? "
                     "ORDER BY created_at DESC",
-                    (org_id, email, time.time()),
+                    (org_id, address, time.time()),
                 )
                 .fetchone()
             )
@@ -1043,7 +1059,14 @@ def sign_in(sub, email, name, idp_roles, org_id="default"):
         elif idp_roles and {r for r in (normalise_role(x) for x in idp_roles) if r}:
             roles, how = sorted({r for r in (normalise_role(x) for x in idp_roles) if r}), "identity_provider"
         else:
-            raise AccessError("You have no access to DPDP Guard yet. Ask an Admin to invite you.")
+            raise AccessError(
+                "You have no access to DPDP Guard yet. Ask an Admin to invite you."
+                + (
+                    " Your sign-in service did not confirm your e-mail address, so an invitation could not be found."
+                    if email and confirmed is not None and email not in confirmed
+                    else ""
+                )
+            )
         uid = uuid.uuid4().hex[:12]
         db().execute(
             "INSERT INTO users(id,org_id,sub,email,name,status,created_at,last_seen,ends_on) "

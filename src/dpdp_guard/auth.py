@@ -38,6 +38,8 @@ ONBOARDING = [ADMIN, CM, TEAM]
 
 # Earlier role names (v1.8-v1.9) keep working in identity-provider claims during migration.
 LEGACY = {
+    "privacy_officer": CM,
+    "member": TEAM,
     "org_admin": ADMIN,
     "dpo": CM,
     "engineering_lead": EM,
@@ -122,9 +124,11 @@ def normalise_role(r: str) -> str | None:
     return r if r in ROLES else LEGACY.get(r)
 
 
-def roles_from_claims(claims: dict) -> list[str]:
-    """Roles granted by OIDC token claims (claim path from DPDP_OIDC_ROLES_CLAIM)."""
-    raw = _claim(claims, os.environ.get("DPDP_OIDC_ROLES_CLAIM", "realm_access.roles")) or []
+def roles_from_claims(claims: dict, path: str | None = None) -> list[str]:
+    """Roles that the sign-in service gives. path: where it writes them (DPDP_OIDC_ROLES_CLAIM)."""
+    if path is None:
+        path = os.environ.get("DPDP_OIDC_ROLES_CLAIM", "realm_access.roles")
+    raw = (_claim(claims, path) if path else None) or []
     if isinstance(raw, str):
         raw = raw.replace(",", " ").split()
     out = []

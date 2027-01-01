@@ -71,8 +71,10 @@ from .web.targets import (  # noqa: F401
 
 @asynccontextmanager
 async def _life(_app):
+    from . import signin
     from .quick import check
 
+    signin.at_start()  # the code for the first Admin, in the log
     storage.stopped_by_restart()  # only the app runs scans: the command line beside it stops nothing
     end = check.every_hour()  # results of quick checks are deleted after 30 days
     yield
@@ -134,7 +136,7 @@ RATE = int(os.environ.get("DPDP_RATE_PER_HOUR", "20"))
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-PUBLIC = {"/healthz", "/login", "/login/sso", "/login/local", "/auth/callback", "/logout"}
+PUBLIC = {"/healthz", "/setup", "/login", "/login/sso", "/login/local", "/auth/callback", "/logout"}
 AUTH_MODE = auth.mode()
 # Local mode shows a sign-in screen with a role picker so each role's view can be tried. It never exists with SSO:
 # there the identity provider proves who someone is and DPDP Guard's own grants decide what they may do.
@@ -264,7 +266,7 @@ async def _authenticate(request: Request, call_next):
                 return Response("Your access to DPDP Guard is suspended or has ended. Ask an Admin.", status_code=403)
         if not user and path not in PUBLIC:
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
-                request.session["next"] = str(request.url.path)
+                request.session["next"] = request.url.path + (f"?{request.url.query}" if request.url.query else "")
                 return RedirectResponse("/login", status_code=303)
             return Response("Sign in required", status_code=401)
         request.state.user = user
@@ -302,7 +304,6 @@ async def _authenticate(request: Request, call_next):
 
 
 if AUTH_MODE == "oidc":
-    from authlib.integrations.starlette_client import OAuth
     from starlette.middleware.sessions import SessionMiddleware
 
     app.add_middleware(
@@ -312,60 +313,9 @@ if AUTH_MODE == "oidc":
         https_only=os.environ.get("DPDP_SESSION_HTTPS_ONLY", "1") == "1",
         max_age=8 * 3600,
     )
-    OAUTH = OAuth()
-    OAUTH.register(
-        "idp",
-        server_metadata_url=os.environ["DPDP_OIDC_ISSUER"].rstrip("/") + "/.well-known/openid-configuration",
-        client_id=os.environ["DPDP_OIDC_CLIENT_ID"],
-        client_secret=os.environ["DPDP_OIDC_CLIENT_SECRET"],
-        client_kwargs={"scope": "openid email profile"},
-    )
+    from . import signin
 
-    @app.get("/login", response_class=HTMLResponse)
-    def login(request: Request):
-        return HTMLResponse(
-            env.get_template("login.html").render(
-                mode="oidc",
-                roles={k: auth.ROLES[k] for k in auth.ONBOARDING},
-                personas=auth.PERSONAS,
-                idp=os.environ.get("DPDP_OIDC_NAME", "your organisation's SSO"),
-            )
-        )
-
-    @app.get("/login/sso")
-    async def login_sso(request: Request):
-        return await OAUTH.idp.authorize_redirect(request, str(request.url_for("auth_callback")))
-
-    @app.get("/auth/callback", name="auth_callback")
-    async def auth_callback(request: Request):
-        tok = await OAUTH.idp.authorize_access_token(request)
-        claims = dict(tok.get("userinfo") or {})
-        try:  # Keycloak puts realm roles in the access token; verify it against the provider's keys
-            from authlib.jose import JsonWebKey
-            from authlib.jose import jwt as _jwt
-
-            keys = JsonWebKey.import_key_set(await OAUTH.idp.fetch_jwk_set())
-            at = _jwt.decode(tok["access_token"], keys)
-            at.validate()
-            claims = {**dict(at), **claims}
-        except Exception:
-            pass  # fall back to roles in the ID token / userinfo
-        ident = auth.user_from_claims(claims)
-        if not ident.get("sub"):
-            return Response("The identity provider did not return a subject.", status_code=403)
-        try:
-            user, how = storage.sign_in(ident["sub"], ident.get("email"), ident["name"], ident["roles"])
-        except storage.AccessError as e:
-            return Response(str(e), status_code=403)
-        request.session.clear()
-        request.session["uid"] = user["id"]
-        storage.audit(user["name"], "login", user.get("email") or "", ",".join(user["roles"]))
-        return RedirectResponse(request.session.pop("next", "/"), status_code=303)
-
-    @app.get("/logout")
-    def logout(request: Request):
-        request.session.clear()
-        return RedirectResponse("/", status_code=303)
+    signin.install(app, env)
 
 
 if LOCAL_LOGIN:
@@ -453,6 +403,12 @@ def page(request: Request, name: str, here: str | None = None, **ctx) -> HTMLRes
         ),
         status_code=status,
     )
+
+
+def _who_asks(request: Request) -> str:
+    """Whose scans are counted: a person who signed in, else the address. Behind a proxy all people share one address."""
+    user = getattr(request.state, "user", None) or {}
+    return "user:" + user["id"] if user.get("id") else request.client.host if request.client else "?"
 
 
 def _rate_limited(ip: str) -> bool:
@@ -1172,7 +1128,7 @@ def start(
         if errors:
             keep["source_name"] = source_name
             return _home(request, keep, errors, 400)
-        if _rate_limited(request.client.host if request.client else "?"):
+        if _rate_limited(_who_asks(request)):
             raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
         from .scanners.database import safe_label
 
@@ -1283,7 +1239,7 @@ def start(
         return _launch_saved(user, src, scan_mode, idem, off)
     elif scan_type == "org":
         _need(request, "source.manage")
-    if _rate_limited(request.client.host if request.client else "?"):
+    if _rate_limited(_who_asks(request)):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     label = " + ".join(x for x in (repo_url, site_url) if x)
     dup = storage.running_scan("", label)
@@ -1379,7 +1335,7 @@ def _start_files(request: Request, user: dict, form, upload):
             return _launch_saved(user, src, mode, idem, off)
     if errors:
         return _home(request, keep, errors, 400)
-    if _rate_limited(request.client.host if request.client else "?"):
+    if _rate_limited(_who_asks(request)):
         raise HTTPException(429, f"Rate limit: {RATE} scans per hour")
     scan_id = _one_time_files(user, mode, off, folder, upload, idem=idem)
     return RedirectResponse(f"/scan/{scan_id}", status_code=303)

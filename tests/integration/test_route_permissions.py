@@ -9,7 +9,7 @@ from helpers import as_user, member
 
 from dpdp_guard import auth
 
-SIGN_IN = ("/login", "/logout", "/auth/")
+SIGN_IN = ("/login", "/logout", "/auth/", "/setup")
 
 
 def _fill(path, scan="nope"):

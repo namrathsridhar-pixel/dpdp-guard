@@ -66,6 +66,10 @@ browser runs without its own sandbox".
 Then ask your IT team to put it behind an address with **https**. Never give people a plain `http://` address: the password would travel
 readable.
 
+Behind such a proxy also set two things. `DPDP_PUBLIC_URL` is the address that people open, for example `https://guard.example.in`.
+`FORWARDED_ALLOW_IPS` is the address of the proxy, so that the app believes what the proxy says about https. Never write `*` there when
+the app can be reached without the proxy.
+
 ## Sign in with GitHub or GitLab
 
 Without this, people connect an account with an access token, and that is enough to start. For the button "Sign in with …" the owner

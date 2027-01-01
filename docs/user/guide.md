@@ -382,18 +382,27 @@ with the `secret-key` file that seals saved passwords.
 full access and no sign-in screen. Anyone who can reach the server can use it, so keep it on a trusted computer. The
 Audit log says so too.
 
-**Single sign-on (OIDC)** through Keycloak, Entra ID, Okta or Google:
+**The sign-in of your company**, with Microsoft, Google, Keycloak or Okta. One service for one installation.
 
 | Setting | Example |
 |---|---|
-| `DPDP_OIDC_ISSUER` | `https://sso.example.in/realms/dpdp` |
+| `DPDP_OIDC_ISSUER` for Microsoft | `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0`. Never `common`: everybody could sign in |
+| `DPDP_OIDC_ISSUER` for Google | `https://accounts.google.com`, with `DPDP_OIDC_DOMAIN` = `example.in` |
+| `DPDP_OIDC_ISSUER` for another service | `https://sso.example.in/realms/dpdp` |
+| `DPDP_PUBLIC_URL` | `https://guard.example.in`, the address people open. Needed behind a proxy |
 | `DPDP_OIDC_CLIENT_ID` / `DPDP_OIDC_CLIENT_SECRET` | from the provider |
 | `DPDP_SESSION_SECRET` | 32 or more random characters |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` (default) |
+| `DPDP_OIDC_ROLES_CLAIM` | Where the service writes roles. Microsoft: `roles`. Google: none. Others: `realm_access.roles` |
 
-The provider confirms who someone is; DPDP Guard decides what they may do. The first person to sign in becomes
-**Admin**, who invites others under **Users and access** and gives them roles: **Admin**, **Compliance Manager**,
-**Engineer** or **Viewer**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
+At Microsoft or Google, register DPDP Guard as a web application and enter this address for the answer:
+`https://guard.example.in/auth/callback`. At Microsoft choose "Accounts in this organizational directory only".
+
+The service confirms who someone is; DPDP Guard decides what they may do. The first person who signs in becomes
+**Admin** and must enter the **setup code** that the server wrote into its log when it started. The Admin invites others
+under **People** and gives each a role: **Admin**, **Privacy officer** or **Team member**. A person is known by the ID
+of the service, never by the e-mail address. An invitation is found only with an address that the service confirms: the
+sign-in name at Microsoft, a verified address at Google. Somebody from another organisation is refused. Roles of the
+service count at the first sign-in; after that they are changed under **People**. The permission matrix is in [specs/04-rbac.md](../../specs/04-rbac.md). Without SSO,
 `DPDP_PASSWORD` sets one shared password. Every setting is listed in the README.
 
 ## Accuracy and performance

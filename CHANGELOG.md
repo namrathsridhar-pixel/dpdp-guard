@@ -9,6 +9,13 @@ so the dates below are the dates the work landed, not release dates.
 
 ## [Unreleased]
 
+### Security
+- **The browser that scans websites cannot be led inside a network.** Every connection is checked and goes to exactly the checked address.
+  Before, a redirect in a frame, a WebSocket, a call between browsers and a changing name server could reach an address inside.
+- Git, Gitleaks, the readers and the browser do not get the passwords and keys of the app any more. In Docker the app does not run as root.
+- **Sign-in with Microsoft and Google only for the own organisation.** The server does not start with a setting that lets everybody in. The
+  first Admin needs the setup code from the log of the server.
+
 ### Changed
 - **Three roles: Admin, Privacy officer, Team member.** A team member sees the systems that an Admin shared with them and the single issues
   that somebody gave to them, and may run quick checks. Compliance Manager is now called Privacy officer. Engineer, Contributor and Viewer

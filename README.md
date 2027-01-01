@@ -108,7 +108,9 @@ All settings are environment variables. None is required for a local trial.
 | `DPDP_PASSWORD` | unset | One shared password (HTTP Basic) for a small deployment |
 | `DPDP_OIDC_ISSUER`, `DPDP_OIDC_CLIENT_ID`, `DPDP_OIDC_CLIENT_SECRET` | unset | Single sign-on (OIDC). Turns local sign-in off |
 | `DPDP_OIDC_NAME` | `your organisation's SSO` | Label on the sign-in button |
-| `DPDP_OIDC_ROLES_CLAIM` | `realm_access.roles` | Token claim that carries roles |
+| `DPDP_OIDC_ROLES_CLAIM` | by service | Where the service writes roles: `roles` for Microsoft, none for Google, else `realm_access.roles` |
+| `DPDP_OIDC_DOMAIN` | unset | Google only, and needed there: the domain of your organisation. Several with commas |
+| `DPDP_PUBLIC_URL` | unset | The https address that people open. Needed behind a proxy |
 | `DPDP_SESSION_SECRET` | random per start | Session cookie signing secret (set it in production) |
 | `DPDP_SESSION_HTTPS_ONLY` | `1` | Send the session cookie over HTTPS only |
 | `DPDP_DEMO_DATABASES` | on, off with a company sign-in | The two made-up databases on the Database tab. `0` hides them, `1` shows them always |
