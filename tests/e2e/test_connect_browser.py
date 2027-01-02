@@ -162,3 +162,103 @@ def test_a_saved_source_keeps_the_choice_and_shows_it_again(site, page):
     again = site.storage.get_source(src["id"])
     assert again["settings"] == src["settings"]
     fits(page)
+
+
+# ---------------------------------------------------------------- one pasted line
+ODD_WORD = "p@s:s/w?o#r%d+&=é"
+CHOSEN = "document.querySelector('[name=db_service]:checked').value"
+
+
+def paste(page, where, text):
+    """As a person does it: the text is in the clipboard, and the field has the focus."""
+    page.locator(where).focus()
+    page.evaluate("t => document.execCommand('insertText', false, t)", text)
+
+
+def test_a_line_in_the_field_server_moves_and_stays_hidden(site, page):
+    page.goto(site.at + "/systems/new#database")
+    page.locator("[name=mode][value=database]").check(force=True)
+    expect(page.locator("#db_urlbox")).to_be_hidden()
+    paste(page, "[name=db_host]", f"mysql://reader:{ODD_WORD}@127.0.0.1/shop")
+    expect(page.locator("#db_url")).to_be_visible()
+    expect(page.locator("#db_url")).to_be_focused()
+    assert page.input_value("[name=db_host]") == "" and page.get_attribute("#db_url", "type") == "password"
+    said = page.inner_text("[data-note]")
+    assert "We moved your line to “Paste one line”, because it can hold a password." in said
+    assert "This line is for MySQL, so we chose MySQL for you, not PostgreSQL." in said
+    assert (
+        page.evaluate(CHOSEN) == "mysql" and ODD_WORD not in page.content() and "s:s/w" not in page.inner_text("body")
+    )
+    fits(page)
+    page.click("#db-test")
+    expect(page.locator("[data-said]")).to_contain_text("Server answers")
+    (url, _how) = site.tested[0]
+    from sqlalchemy.engine import make_url
+
+    assert (make_url(url).password, make_url(url).port) == (ODD_WORD, 3306)
+
+
+@pytest.mark.parametrize(
+    ("line", "tile"),
+    [
+        ("postgres://r:x@127.0.0.1/a", "postgresql"),
+        ("mariadb://r:x@127.0.0.1/a", "mariadb"),
+        ("sqlserver://r:x@127.0.0.1/a", "mssql"),
+        ("oracle://r:x@127.0.0.1/a", "oracle"),
+        ("mongodb://r:x@127.0.0.1/a", "mongodb"),
+        ("mongodb+srv://r:x@c0.ab12.mongodb.net/a", "mongodb-atlas"),
+    ],
+)
+def test_the_right_tile_is_chosen_for_each_engine(site, page, line, tile):
+    page.goto(site.at + "/systems/new")
+    page.locator("[name=mode][value=database]").check(force=True)
+    other = "mysql" if tile not in ("mysql", "mariadb") else "neon"
+    page.locator(f"[name=db_service][value={other}]").check(force=True)
+    page.locator("[name=db_input][value=url]").check(force=True)
+    paste(page, "#db_url", line)
+    assert page.evaluate(CHOSEN) == tile and "so we chose" in page.inner_text("[data-note]")
+    expect(page.locator("[data-engine]")).to_be_hidden()
+    page.locator(f"[name=db_service][value={other}]").click(force=True)  # the line still says something else
+    assert page.evaluate(CHOSEN) == tile
+
+
+def test_what_stands_in_the_other_way_is_not_sent(site, page):
+    page.goto(site.at + "/systems/new")
+    page.locator("[name=mode][value=database]").check(force=True)
+    page.fill("[name=db_password]", "Made-up_pw_77")
+    page.locator("[name=db_input][value=url]").check(force=True)
+    sent = "[...new FormData(document.getElementById('scanform')).keys()]"
+    assert "db_url" in page.evaluate(sent) and "db_password" not in page.evaluate(sent)
+    page.locator("[name=db_input][value=fields]").check(force=True)
+    assert "db_url" not in page.evaluate(sent) and "db_password" in page.evaluate(sent)
+    expect(page.locator("[name=db_host]")).to_be_visible()
+
+
+def test_the_settings_of_a_saved_system_take_only_the_name_of_a_server(site, page):
+    sid = site.storage.save_source(None, "database", "Shop", "postgresql://127.0.0.1:5432/shop",
+                                   {"db_kind": "postgresql", "host": "127.0.0.1", "port": "5432", "database": "shop", "user": "r"}, "Asha")  # fmt: skip
+    page.goto(f"{site.at}/systems/{sid}")
+    page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    page.fill("[name=host]", "")
+    paste(page, "[name=host]", f"postgresql://r:{ODD_WORD}@127.0.0.1/shop")
+    assert page.input_value("[name=host]") == "" and "Enter only the name of the server here" in page.inner_text(
+        "[data-note]"
+    )
+
+
+def test_the_demo_database_fills_the_fields_whatever_was_chosen_before(site, page, monkeypatch):
+    if not site._demo_databases_on():
+        monkeypatch.setattr(site, "_demo_databases_on", lambda: True)
+    fields = {"db_kind": "postgresql", "host": "127.0.0.1", "port": "5433", "database": "demo", "user": "r"}
+    ready = {"state": "ready", "name": "Demo", "where": "here", "tables": 3, "rows": 9, "records": False, "note": "", "remove": "Remove demo data", "source_id": "x1", "fields": fields}  # fmt: skip
+    page.route("**/demo/database", lambda r: r.fulfill(json=ready))
+    page.goto(site.at + "/systems/new")
+    page.locator("[name=mode][value=database]").check(force=True)
+    page.locator("[name=db_service][value=mysql]").check(force=True)
+    page.locator("[name=db_input][value=url]").check(force=True)
+    page.click("[data-demo=positive]")
+    expect(page.locator("[name=db_host]")).to_have_value("127.0.0.1")
+    assert page.locator("[name=db_host]").is_visible() and page.locator("[data-way]").is_hidden()
+    assert page.input_value("[name=db_kind]") == "postgresql" and page.input_value("[name=db_name]") == "demo"
+    page.click("#demo-own")
+    assert page.locator("[data-way]").is_visible() and page.input_value("[name=db_host]") == ""

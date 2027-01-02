@@ -35,6 +35,7 @@ from . import (
     file_source,
     guard,
     jobs,
+    one_line,
     org_profile,
     points,
     record,
@@ -92,6 +93,10 @@ PASSWORD = os.environ.get("DPDP_PASSWORD")
 DB_ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("DPDP_DB_ALLOWED_HOSTS", "").split(",") if h.strip()}
 DB_PORTS = {kind: dialects.PORTS[kind] for kind in dialects.FORM}
 DB_CHOICES = "PostgreSQL, MySQL / MariaDB, SQL Server, Oracle or MongoDB"
+WHOLE_LINE = (
+    "This is a whole connection string, not the name of a server. Connect a new system with “Paste one line”, or enter "
+    "only the name of the server here"
+)
 HOST_RE = __import__("re").compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
@@ -110,7 +115,7 @@ def build_db_url(kind, host, port, database, user, password) -> str:
         raise ValueError(f"Choose {DB_CHOICES}")
     if kind == "mongodb" and not port and host.endswith(".mongodb.net"):  # MongoDB's own cloud gives a name, not a port
         kind, port = "mongodb+srv", None
-    return URL.create(
+    url = URL.create(
         kind,
         username=user or None,
         password=password or None,
@@ -118,6 +123,17 @@ def build_db_url(kind, host, port, database, user, password) -> str:
         port=int(port) if port else DB_PORTS.get(kind),
         database=database or None,
     ).render_as_string(hide_password=False)
+    if kind.startswith("mongodb"):  # its driver reads a + as a space
+        start, _, rest = url.partition("://")
+        url = f"{start}://{rest.replace('+', '%2B')}"
+    return url
+
+
+def _typed_line(text: str, mode: str) -> tuple[dict, str, str]:
+    """(what one pasted line says, its address, the encryption: the stricter of the line and the choice in the form)."""
+    got = one_line.read(text)
+    url = build_db_url(got["kind"], got["host"], got["port"], got["database"], got["user"], got["password"])
+    return got, url, max(mode, got["line"], key=line.ORDER.index) if mode in line.ORDER else mode
 
 
 STOPS: dict[str, threading.Event] = {}
@@ -187,6 +203,7 @@ env.globals["db_choices"] = dialects.FORM
 env.globals["db_ports"] = DB_PORTS
 env.globals.update(
     db_tiles=connectors.databases(),
+    db_starts=one_line.KINDS,
     tile_of=connectors.tile,
     db_accounts={k: Markup(_escape(v, quote=False)) for k, v in connectors.accounts().items()},
     db_lines=line.CHOICES,
@@ -436,11 +453,13 @@ def db_url_error(url: str) -> str | None:
 
         u = make_url(url)
     except Exception:
-        return "Not a valid connection string. Use postgresql://user:password@host:5432/dbname or mysql://..."
+        return f"We cannot read this line. It looks like this: {one_line.EXAMPLE}"
     if u.get_backend_name() not in {*dialects.FORM, "mariadb"}:
         return f"The web app can scan {DB_CHOICES}"
     if u.query or u.drivername not in {*dialects.FORM, "mariadb", "mongodb+srv", *dialects.DRIVERS.values()}:
         return "Use the database fields without connection parameters."
+    if u.host and not HOST_RE.match(u.host.lower()):  # it can hold a piece of a password: never say it
+        return "Use a host name or IP address only, without http:// or a port"
     if (u.host or "").lower() not in allowed:
         return f"The host {u.host or '(none)'} is not on the allowed list. " + (
             "Allow it once with the link below the host."
@@ -593,7 +612,14 @@ def test_database(
 ):
     user = _need(request, "scan.database")
     _need(request, "source.manage")
-    if db_input != "url":
+    if db_input == "url":
+        try:
+            _, db_url, db_line = _typed_line(db_url, db_line)
+        except one_line.Refused as e:
+            raise HTTPException(400, str(e)) from None
+    else:
+        if one_line.looks_like(db_host, server=True):
+            raise HTTPException(400, WHOLE_LINE)
         try:
             db_url = build_db_url(
                 db_kind, db_host.strip(), db_port.strip(), db_name.strip(), db_user.strip(), db_password
@@ -1110,13 +1136,22 @@ def start(
             "tables_out": tables_out,
             "tables_known": tables_known,
         }
-        errors = {}
+        errors, got = {}, None
         if db_input == "url":
-            if not db_url:
-                errors["db_url"] = "Paste the connection string"
+            try:
+                got, db_url, keep["db_line"] = _typed_line(db_url, db_line)
+                keep |= {
+                    "db_kind": got["kind"],
+                    "db_service": db_service and connectors.tile(db_service, got["kind"])["key"],
+                }
+            except one_line.Refused as e:
+                errors["db_url"] = str(e)
         else:
             h = db_host.strip().lower()
-            if not h:
+            if one_line.looks_like(h, server=True):
+                errors["db_host"] = WHOLE_LINE
+                keep["db_host"] = ""
+            elif not h:
                 errors["db_host"] = "Enter the database host"
             elif not HOST_RE.match(h):
                 errors["db_host"] = "Use a host name or IP address only, without http:// or a port"
@@ -1135,8 +1170,7 @@ def start(
             err = db_url_error(db_url)
             if err:
                 errors["db_host" if db_input != "url" else "db_url"] = err
-        engine_ = dialects.family(db_url.split(":")[0].split("+")[0]) if db_input == "url" else db_kind
-        chose, wrong = _chosen(keep, engine_)
+        chose, wrong = _chosen(keep, keep["db_kind"])
         errors |= wrong
         prior = storage.scan_by_idem(idem)
         if prior:  # the same submission again (double click or browser retry): one job only
@@ -1146,7 +1180,7 @@ def start(
                 request,
                 user,
                 "database",
-                form=_db_source_form(db_input, db_url, keep, db_password, source_name) | _choice_of(keep),
+                form=_db_source_form(got, keep, db_password, source_name) | _choice_of(keep),
             )
             names = {
                 "host": "db_host",
@@ -1155,6 +1189,10 @@ def start(
                 "user": "db_user",
                 "secret": "db_password",
             }
+            if got:  # one line: every fault stands below it
+                names = dict.fromkeys([*names, "db_password"], "db_url")
+                if missing := errs.keys() & {"secret", "db_password"}:
+                    errs[missing.pop()] = "The line holds no password. Write it after the user: reader:password@server"
             errors = {names.get(k, k): v for k, v in errs.items()}
             keep["scan_type"] = "org"
             if src:
@@ -1455,26 +1493,11 @@ def _chosen(form, engine: str) -> tuple[dict, dict]:
     return out, errors
 
 
-def _db_source_form(db_input: str, db_url: str, keep: dict, password: str, name: str) -> dict:
-    """The saved-source fields of a typed database, from the separate fields or a pasted connection string."""
-    if db_input == "url":
-        from sqlalchemy.engine import make_url
-
-        try:
-            u = make_url(db_url)
-        except Exception:
-            return {"kind": "database", "name": name, "db_kind": "", "host": "", "database": "", "user": ""}
-        kind = dialects.family(u.get_backend_name())
-        return {
-            "kind": "database",
-            "name": name,
-            "db_kind": kind,
-            "host": u.host or "",
-            "port": str(u.port or ""),
-            "database": u.database or "",
-            "user": u.username or "",
-            "secret": u.password or "",
-        }
+def _db_source_form(got: dict | None, keep: dict, password: str, name: str) -> dict:
+    """The saved-source fields of a typed database, from the separate fields or from one pasted line (got)."""
+    if got:
+        said = {"db_kind": got["kind"], "secret": got["password"]}
+        return {"kind": "database", "name": name, **said, **{k: got[k] for k in ("host", "port", "database", "user")}}
     return {
         "kind": "database",
         "name": name,
@@ -2836,7 +2859,9 @@ def _source_from_form(form, can_secret):
         errors |= wrong
         if form.get("non_production"):
             settings["non_production"] = True
-        if not HOST_RE.match(settings["host"] or "-"):
+        if one_line.looks_like(settings["host"], server=True):
+            errors["host"] = WHOLE_LINE
+        elif not HOST_RE.match(settings["host"] or "-"):
             errors["host"] = "Use a host name or IP address only"
         if settings["port"] and not (settings["port"].isdigit() and 0 < int(settings["port"]) < 65536):
             errors["port"] = "Port must be 1-65535"
@@ -2904,6 +2929,8 @@ async def source_create(request: Request):
         for key in ("url", "notice_url", "exclude_paths"):
             if key in errors or any(ch in keep.get(key, "") for ch in "?@#"):
                 keep[key] = ""
+        if one_line.looks_like(keep["host"], server=True):  # it can hold a password
+            keep["host"] = ""
         resp = page(
             request,
             "sources.html",

@@ -216,13 +216,13 @@
     let ready = null;
     // The connection is shown in the form so people can see what is scanned. The dots stand for the saved password.
     const fill = s => { ready = s;
-      if (s && f.db_input.value === 'url') el('db_toggle').click();
+      if (s) { f.db_input.value = 'fields'; cx.fresh(); }
       if (s && s.fields.db_kind === 'sqlite' && !f.db_kind.querySelector('[value=sqlite]')) f.db_kind.add(new Option('Built-in database file', 'sqlite'));
       for (const [k, n] of [...Object.entries(inputs), ['', 'db_password']]) { const i = f.elements[n];
         i.value = s ? (k ? s.fields[k] : DOTS) : (n === 'db_kind' ? 'postgresql' : '');
         if (n === 'db_kind') i.style.pointerEvents = s ? 'none' : ''; else i.readOnly = !!s;
         i.classList.toggle('filled', !!s); }
-      el('db_toggle').hidden = !!s; field.value = s ? s.source_id : ''; demo.classList.toggle('ready', !!s); plan(); count(); };
+      field.value = s ? s.source_id : ''; cx.way(); demo.classList.toggle('ready', !!s); plan(); count(); };
     const part = p => ['demo-ask', 'demo-run', 'demo-ok'].forEach(x => el(x).hidden = x !== p);
     const show = s => {
       if (s.state === 'working') { part('demo-run'); el('demo-step').textContent = s.step + '…'; return setTimeout(poll, 700); }

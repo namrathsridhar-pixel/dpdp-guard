@@ -5,6 +5,7 @@
 .cx .cx-tile{position:relative;display:grid;margin:0;cursor:pointer}.cx-tile input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .cx-tile span{display:grid;place-items:center;text-align:center;min-height:48px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:600;font-size:14px;color:var(--ink)}
 .cx-tile input:checked+span{border:2px solid var(--brand);background:var(--brand-50)}.cx-tile input:focus-visible+span{outline:3px solid var(--brand);outline-offset:2px}
+.cx-way{max-width:440px;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}.cx-eg{overflow-wrap:anywhere}.cx-note{margin:0 0 12px;padding:9px 12px;border-radius:10px;background:var(--brand-50);color:var(--ink);font-size:14px}
 .cx-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cx-all{grid-column:1/-1}.cx-ca{height:auto;font-family:ui-monospace,monospace;font-size:12.5px;padding:8px 10px}
 .cx-acc{margin-top:12px}.cx-acc summary{color:var(--brand-600);font-weight:600;font-size:14px;cursor:pointer}.cx-acc pre{overflow:auto}
 .cx-said,.cx-tables{list-style:none;margin:10px 0 0;padding:0}.cx-said li,.cx-tables li{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line-2);padding:9px 0;font-size:14px}
@@ -21,6 +22,8 @@ const CX_TILES = {{ db_tiles|tojson }}, CX_PORTS = {{ db_ports|tojson }}, CX_MOS
 const CX_LINE = {oracle: 'For Oracle we can only open a line without encryption. Use it inside a private network only.',
   mssql: 'SQL Server is always encrypted. The certificate is checked for Azure, or when you ask for it here.',
   mongodb: 'Automatic goes on without encryption when the server offers none.', '': 'Automatic goes on without encryption when the server offers none.'};
+// How a pasted line starts, and what gives a whole line away in a field for one thing. The same words: one_line.py
+const CX_STARTS = {{ db_starts|tojson }}, CX_START = /^\s*(?:export\s+)?(?:\w+\s*=\s*)?["']?([a-z][\w.-]*)(?:\+[\w.-]+)?:\/\//i, CX_SECRET = /(^|[\s;?&])(password|pwd)\s*=/i;
 function connectDb(root) {
   const f = root.closest('form'), n = JSON.parse(root.dataset.names), q = s => root.querySelector(s), all = s => [...root.querySelectorAll(s)];
   const kind = f.elements[n.kind], port = f.elements[n.port], line = q('[name=db_line]'), pw = q('input[type=password][name="' + n.pw + '"]');
@@ -46,6 +49,20 @@ function connectDb(root) {
     if (!first) line.value = t.line;
     if (!first || !port.value) fillPort();
     oneKind(); };
+  const urlbox = n.input && f.elements.db_url, way = () => n.input ? f.elements[n.input].value : 'fields';
+  const note = text => { say(q('[data-note]'), text); q('[data-note]').hidden = !text; };
+  // one way is in use: what stands in the other one is not sent
+  const oneWay = () => { if (!urlbox) return; const url = way() === 'url', ready = f.elements.demo_source?.value;
+    document.getElementById(n.box).hidden = url; document.getElementById('db_urlbox').hidden = !url;
+    urlbox.disabled = !url; if (pw) pw.disabled = url; q('[data-port]').hidden = url; q('[data-way]').hidden = !!ready;
+    if (url) q('[data-engine]').hidden = true; else if (!ready) oneTile(true); };
+  // the line says which kind of database it is for: the right tile is chosen, and that is said
+  const fit = () => { const start = way() === 'url' && CX_START.exec(urlbox.value)?.[1].toLowerCase(), k = start && CX_STARTS[start]; if (!k) return '';
+    const had = tile(), cloud = k === 'mongodb' && /\.mongodb\.net\b/i.test(urlbox.value);
+    if (k in had.engines) { if (kind.value !== k) { kind.value = k; fillPort(); oneKind(); } return ''; }
+    const t = CX_TILES.find(x => x.key === (cloud ? 'mongodb-atlas' : start)) || CX_TILES.find(x => k in x.engines);
+    q('[name=db_service][value="' + t.key + '"]').checked = true; kind.value = k; oneTile(false); oneWay();
+    return 'This line is for ' + t.name + ', so we chose ' + t.name + ' for you, not ' + had.name + '.'; };
   const total = () => tables ? tables.length - tables.filter(t => off.has(name(t))).length : null;
   const tell = () => f.dispatchEvent(new CustomEvent('tables', {detail: {count: total(), all: tables?.length}}));
   const keep = () => { if (tables) { out.value = off.size ? JSON.stringify([...off]) : '';
@@ -78,7 +95,7 @@ function connectDb(root) {
     say(b, {good: '✓ Good', look: '! Please check', bad: '✕ Stopped'}[state]); li.append(s, b); return li; };
   const test = q('[data-test]'), result = q('[data-result]');
   test.addEventListener('click', async () => {
-    const demo = f.elements.demo_source?.value, now = ++turn, body = new FormData(), url = n.input && f.elements[n.input].value === 'url';
+    const demo = f.elements.demo_source?.value, now = ++turn, body = new FormData(), url = way() === 'url';
     const useSaved = demo || (!changed && !pw?.value && line.value === line.dataset.was) && root.dataset.sid;
     if (root.dataset.sid && !useSaved && !pw?.value) return say(result, 'Save the new settings first, or enter the password to test them.');
     if (!useSaved) { body.append('db_input', url ? 'url' : 'fields'); body.append('db_line', line.value); body.append('db_ca', q('[name=db_ca]').value);
@@ -101,20 +118,24 @@ function connectDb(root) {
   q('[data-all]').addEventListener('click', () => { found().forEach(t => off.delete(name(t))); draw(); keep(); });
   q('[data-none]').addEventListener('click', () => { found().forEach(t => off.add(name(t))); draw(); keep(); });
   fresh.addEventListener('change', () => { if (!tables && !fresh.checked) { fresh.checked = true; say(result, 'Test the connection first: then we know which tables are there today.'); return; } keep(); });
-  all('[name=db_service]').forEach(r => r.addEventListener('change', () => { oneTile(false); other(); }));
+  all('[name=db_service]').forEach(r => r.addEventListener('change', () => { oneTile(false); oneWay(); note(fit()); other(); }));
+  // a whole line in the field for the server: it can hold a password, so it does not stay where everybody can read it
+  f.elements[n.host].addEventListener('input', e => { const text = e.target.value; if (!text.includes('://') && !CX_SECRET.test(text)) return;
+    e.target.value = '';
+    if (!urlbox) return note('That was a whole connection string, and it can hold a password. Enter only the name of the server here.');
+    f.elements[n.input].value = 'url'; oneWay(); urlbox.value = text; note(('We moved your line to “Paste one line”, because it can hold a password. ' + fit()).trim()); urlbox.focus(); });
+  urlbox?.addEventListener('input', () => note(fit()));
+  all('[data-way] input').forEach(r => r.addEventListener('change', () => { oneWay(); note(fit()); other(); }));
   kind.addEventListener('change', () => { fillPort(); oneKind(); other(); });
   line.addEventListener('change', () => { oneKind(); forget(); before(); });
   [n.host, n.port, n.db, n.user, 'db_url'].forEach(x => f.elements[x]?.addEventListener('input', other));
   q('[name=db_ca]').addEventListener('input', () => { changed = true; forget(); before(); });
   pw?.addEventListener('input', () => { forget(); before(); });
-  const tg = n.input && document.getElementById('db_toggle');
-  if (tg) tg.addEventListener('click', () => { const url = f.elements[n.input].value !== 'url'; f.elements[n.input].value = url ? 'url' : 'fields'; other();
-    document.getElementById(n.box).hidden = url; document.getElementById('db_urlbox').hidden = !url;
-    tg.textContent = url ? 'Use separate fields instead' : 'Paste a connection string instead'; });
-  f.addEventListener('reset', () => setTimeout(() => { forget(); out.value = saved.out; known.value = saved.known; oneTile(true); before(); }, 0));
-  root.fresh = () => { changed = false; forget(); before(); };
+  f.addEventListener('reset', () => setTimeout(() => { forget(); out.value = saved.out; known.value = saved.known; oneTile(true); oneWay(); note(''); before(); }, 0));
+  root.way = oneWay;
+  root.fresh = () => { changed = false; oneWay(); note(''); forget(); before(); };
   if (kind.value !== 'sqlite' && !port.value) fillPort();
-  line.dataset.was = line.value; oneTile(true); before();
+  line.dataset.was = line.value; oneTile(true); oneWay(); before();
 }
 document.querySelectorAll('[data-connect]').forEach(connectDb);
 </script>
