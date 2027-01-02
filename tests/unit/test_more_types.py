@@ -301,7 +301,7 @@ def test_code_lists_the_types_and_never_fails_on_them(tmp_path):
 
 
 # ---------------------------------------------------------------- website
-BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
 
 
 def with_form(types: list[str], fields=()):

@@ -3,6 +3,7 @@
 import copy
 import importlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -67,8 +68,9 @@ print(p['score'], p['coverage'], p['gate']['status'], p['rating'])
         capture_output=True,
         text=True,
         timeout=60,
-        env={"PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"), "PATH": "/usr/bin:/bin"},
-    )
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src")},
+    )  # with the whole environment: on Windows Python cannot load its network modules without SYSTEMROOT
+    assert out.returncode == 0, out.stderr
     base = points.compute(r)
     assert out.stdout.split() == [
         str(base["score"]),

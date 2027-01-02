@@ -185,4 +185,4 @@ def test_a_scan_of_the_older_pack_still_opens_and_nothing_is_fixed_by_the_new_ve
 
 def test_the_version_is_new_everywhere(pack):
     assert pack["version"] != "1.16.2"
-    assert str(yaml.safe_load((rulepack.ROOT / "rules.yaml").read_text())["version"]) == pack["version"]
+    assert str(yaml.safe_load((rulepack.ROOT / "rules.yaml").read_text(encoding="utf-8"))["version"]) == pack["version"]

@@ -20,7 +20,9 @@ def test_bundled_pack_is_valid_and_its_website_rules_all_have_evaluators():
 
     from dpdp_guard.scanners import website_rules as wr
 
-    obs = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+    obs = json.loads(
+        (Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8")
+    )
     evaluated = set(wr.evaluate(obs)["rules"])
     assert packcheck.validate(RULES, DUTIES, PACK["legal_review"], evaluated) == []
 

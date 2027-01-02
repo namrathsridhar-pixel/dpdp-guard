@@ -15,7 +15,7 @@ from dpdp_guard.scanners.website import age_question
 
 CODE_IDS = ("CODE-SEC-010", "CODE-SEC-011", "CODE-XB-001", "CODE-TP-003")
 WEB_IDS = ("WEB-CHD-001", "WEB-GRV-002", "WEB-NOT-015", "WEB-SEC-003")
-BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text())
+BASE = json.loads((Path(__file__).resolve().parents[1] / "fixtures/website/obs_good.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
