@@ -86,7 +86,7 @@ def due_soon(org: str, user: dict, sections: dict, today: date | None = None) ->
         for c in storage.list_cases(True, org):
             if c.get("due_at"):
                 kind = _case_types().get(c["type"]) or {}
-                why = (kind.get("clock") or {}).get("basis") or ""
+                why = {"law": "Set by law", "policy": "Your target"}.get((kind.get("clock") or {}).get("basis"), "")
                 add(c["title"], why, date.fromtimestamp(c["due_at"]), f"/requests/{c['id']}", always=True)
     if auth.can(user, "register.view"):
         for section, field, what in DATES:

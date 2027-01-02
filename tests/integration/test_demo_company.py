@@ -6,6 +6,7 @@ import time
 from datetime import date, timedelta
 
 import pytest
+from helpers import as_user, member
 
 from dpdp_guard import activities, demo, demo_company, demo_data, notices, register, storage, topics, vendors
 
@@ -246,6 +247,15 @@ def test_own_facts_come_back_after_the_demo_replaced_them(env):
     res = demo_data.remove("asha")
     assert res["back"] == ["your answers about 1 topic"]
     assert list(map(tuple, storage.db().execute("SELECT * FROM policy_facts").fetchall())) == list(map(tuple, before))
+
+
+def test_due_soon_says_in_words_why_a_request_has_its_day(env):
+    member(env[2], "first", [])  # whoever signs in first is the Admin
+    demo.seed_records(env[2], lambda line: None)
+    c = as_user(env, member(env[2], "vera", ["compliance_manager"])["id"])
+    table = re.search(r'<table class="due">.*?</table>', c.get("/home").text, re.S)[0]
+    why = re.findall(r"<tr><td>.*?</td><td>(.*?)</td>", table, re.S)
+    assert why.count("Your target") == 2 and "policy" not in why and "law" not in why
 
 
 def test_no_real_name_and_no_value_of_a_person():

@@ -134,6 +134,28 @@ def test_no_form_scrolls_sideways_and_every_field_has_a_name(site, browser, widt
         assert not bare, (at, bare)
 
 
+@pytest.mark.parametrize("width", [1280, 768, 390])
+def test_no_list_breaks_a_word_in_the_middle(site, browser, width):
+    """The lists of the demo company: "Customers" stays one word, also in a narrow column."""
+    from dpdp_guard import demo_company
+
+    demo_company.load_register("asha")
+    page = browser.new_page(viewport={"width": width, "height": 900})
+    for at in ("register", "vendors", "notices"):
+        page.goto(f"{site}/records/{at}")
+        broken = page.evaluate(
+            """() => {const out = [], walk = document.createTreeWalker(document.querySelector('.lst tbody'), NodeFilter.SHOW_TEXT);
+            while (walk.nextNode()) for (const m of walk.currentNode.data.matchAll(/[A-Za-z]+/g)) {
+              const r = document.createRange(); r.setStart(walk.currentNode, m.index); r.setEnd(walk.currentNode, m.index + m[0].length);
+              if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) out.push(m[0]);}
+            return out}"""
+        )
+        assert not broken, (at, broken)
+        assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, at
+        wide = page.evaluate("(x => x.scrollWidth - x.clientWidth)(document.querySelector('.lst').parentElement)")
+        assert wide <= 1, (at, wide)  # one pixel is the rounding of the column widths
+
+
 def test_a_notice_is_read_from_its_page(tmp_path):
     """The demo website on this computer: its good notice and its bad one."""
     import safety_net
