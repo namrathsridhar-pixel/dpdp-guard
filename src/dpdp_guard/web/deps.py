@@ -92,7 +92,7 @@ def not_too_often(request: Request) -> None:
 
 def progress(request: Request, row: dict) -> HTMLResponse:
     """The page of a scan that still runs, or that could not finish."""
-    from ..app import _steps, _targets, plain_words, progress_pct
+    from ..app import _steps, _targets, plain_words, progress_pct, step_shown
 
     return page(
         request,
@@ -101,6 +101,7 @@ def progress(request: Request, row: dict) -> HTMLResponse:
         job=row,
         scan_id=row["id"],
         percent=progress_pct(row),
+        at=step_shown(row),
         steps=_steps(row),
         targets=_targets(row),
         gaps={k: {"gap": v["gap"], "maybe": (v.get("maybe") or {}).get("gap")} for k, v in plain_words().items()},

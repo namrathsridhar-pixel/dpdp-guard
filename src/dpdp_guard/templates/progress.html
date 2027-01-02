@@ -71,8 +71,8 @@ const fill=t=>(t||'').replace(/\{(\w+)\}/g,(_,k)=>NM[k]||'');
 const steps=[...document.querySelectorAll('#steps li')];
 let last='', seen=0, logSeen=0, fails=0;
 const clock = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-function paint(cur, log, activity){ log=log||{};
- const idx=steps.findIndex(li=>li.dataset.step===cur); let done=0;
+function paint(cur, log, activity, at){ log=log||{};
+ const idx=steps.findIndex(li=>li.dataset.step===(at||cur)); let done=0;
  steps.forEach((li,i)=>{const st=log[li.dataset.step];
   li.className=st==='done'?'done':(st&&st!=='untested'?'bad':(i===idx?'cur':(st==='untested'?'done':'')));
   if(st) done++;
@@ -82,7 +82,7 @@ function paint(cur, log, activity){ log=log||{};
  document.getElementById('head').textContent=fill(c.heading)||cur;
  document.getElementById('desc').textContent=activity || fill(c.description);
  const a = activity || c.label || cur; if(a!==last){document.getElementById('live').textContent=a;last=a;} }
-paint({{ job.step|tojson }}, {{ (job.step_log or {})|tojson }}, {{ (job.detail or job.activity or "")|tojson }});
+paint({{ job.step|tojson }}, {{ (job.step_log or {})|tojson }}, {{ (job.detail or job.activity or "")|tojson }}, {{ at|tojson }});
 const feed=document.getElementById('feed');
 function feedLine(cls, sec, icon, text, sub){ const li=document.createElement('li'); li.className=cls;
  const t=document.createElement('span'); t.className='t'; t.textContent=clock(sec);
@@ -107,7 +107,7 @@ function eta(pct, el){ if(pct<5) return 'Estimating time left…'; const left=Ma
  return left<60?'Less than a minute left':'About '+Math.round(left/60)+' min left'; }
 async function poll(){try{const r=await fetch('/scan/{{ scan_id }}/status?after='+seen+'&log_after='+logSeen);if(!r.ok)throw 0;const j=await r.json();fails=0;document.getElementById('lost').hidden=true;
  if(j.status==='done'||j.status==='error'){DPDPWatch.forget('{{ scan_id }}');feedLine('step',(j.now||Date.now()/1000)-t0/1000,'✓','Scan finished: opening the report');setTimeout(()=>location.reload(),600);return}
- addLog(j.log); paint(j.step,j.steps,j.activity); document.getElementById('phase').textContent=j.phase?'· '+j.phase:'';
+ addLog(j.log); paint(j.step,j.steps,j.activity,j.at); document.getElementById('phase').textContent=j.phase?'· '+j.phase:'';
  document.getElementById('pct').textContent=j.percent+'%'; document.getElementById('pbar').setAttribute('aria-valuenow',j.percent);
  document.getElementById('eta').textContent=eta(j.percent,j.elapsed);
  addFinds(j.findings, j.now); const bad=Object.values(rows).filter(r=>r.bad).length;

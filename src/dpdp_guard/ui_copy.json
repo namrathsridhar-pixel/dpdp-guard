@@ -67,8 +67,8 @@
   "Sampling columns": {
    "id": "db_sample",
    "label": "Sample columns",
-   "heading": "Sampling up to 100 values per column in {db}",
-   "description": "We read a small sample from each table and check it for identifiers. Only counts and masked examples are kept."
+   "heading": "Looking at the values",
+   "description": "We read up to 100 values of each column and check them for personal data. Only counts and masked examples are kept."
   },
   "Looking at the files": {
    "id": "files_list",
