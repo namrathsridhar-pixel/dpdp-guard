@@ -55,7 +55,7 @@ To let other people test, see [Let other people test it](hosting.md).
 | **3 Scan** | Your systems: websites, code repositories, databases and folders. Each has one page with its issues, the data found and the checks |
 | **4 Fix** | One list of all open issues. Each issue has one page, an owner and a date |
 | **5 Prove** | Every duty with its proof, and the evidence pack |
-| **Requests and breaches** | Complaints, requests, breaches and near misses, each with its steps and its clock |
+| **Requests and breaches** | Complaints, requests, breaches, near misses and letters of the Board or the Government, each with its steps and its clock |
 | **People**, **Audit log** | Who may do what, and every scan, save, export and access change |
 | **Quick check** | A one-time check of a website, a public code repository or files. It never counts for your organisation and is deleted after 30 days |
 

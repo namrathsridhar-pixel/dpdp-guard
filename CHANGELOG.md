@@ -36,6 +36,19 @@ so the dates below are the dates the work landed, not release dates.
   the thirteen steps. Each asks for a date, a name, a number or a document, and has one state: "Missing: ...", "Self-declared, no proof
   yet" or "Proof seen". An older Yes stays and asks for the date. An older No stays an issue until the fact is there. Nothing is asked
   twice: what a notice, a contract, an activity or a scan says is read there. Logs for less than 12 months are an issue.
+- **Three duties that were missing.** A purpose that no law forbids (s.4), directions of the Data Protection Board (s.27(2), s.32), and
+  requests of the Government that must stay secret (Rule 23(2)). Each has its exact words and its page. A letter of the Board and a
+  request of the Government are new types under Requests and breaches, with the 60 days for an appeal. Vendors are asked whether they
+  keep data and logs for one year (Rule 8(3)).
+- **Questions that are closer to the law.** "The parent tells us their identity and age" is a question now: the cases in Rule 10 want
+  details that a trusted body issued. The answer to "see my data" names what you do with the data and which data each company got
+  (s.11(1)). Three years without contact start at the latest of three dates (Third Schedule).
+- **Who answers questions about personal data** (`WEB-DPO-001`, s.8(9)). A grievance officer for complaints alone is "Needs review" now.
+  "Questions about your personal data? Write to privacy@..." is enough, with or without an officer. Questions about an order, a job or
+  another company are not. Websites, notices in files and the notice page read with the same rule.
+- **Exemptions and transfers that were lost.** Research is a legal reason now and asks for the standards of the Second Schedule (s.17(2)(b),
+  Rule 16). An exemption by purpose for children (Rule 12(2)) turns "Failed" into a question. Data that goes abroad without a vendor is
+  asked about too (s.16).
 - **Each system is compared with its own activities.** A type of data that is recorded for another system is now a question: "Phone number
   is in your records, but not for Website". Before, this passed. An activity that names no system is asked about once, not once for each
   type of data. An issue that was open before stays the same issue.

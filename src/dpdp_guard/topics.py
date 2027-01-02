@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from . import declared, org_profile, ownwords, records, storage
-from .policy import MAX_REPLY_DAYS, OWN_DEVICES, PARENT_CHECK, TIER_Q
+from .policy import MAX_REPLY_DAYS, OWN_DEVICES, PARENT_CHECK, PARENT_WAYS, TIER_Q
 
 NOT = "not"  # "Not yet": a fact too. It is the same as an older "No"
 YEARLY = {"dpia_on": "impact assessment", "audit_on": "audit"}  # Rule 13(1): both once in every twelve months
@@ -69,7 +69,8 @@ TOPICS: list[dict] = [
                gives={"contact": "contacts.published", "means": "rights.means_published"}),
             _f("in_replies", "checks", "And in your replies?", group="page", old=("contacts.in_responses",), miss="whether each reply names the contact",
                options={"yes": "Every reply to a person names this contact"}, gives={"yes": "contacts.in_responses"}),
-            _f("see", "way", "See their data", old=("rights.access",), group="ways", miss="how people see their data", no="People cannot see their data yet"),
+            _f("see", "way", "See their data", old=("rights.access",), group="ways", miss="how people see their data", no="People cannot see their data yet",
+               law="s.11(1)", hint="The answer names the data, what you do with it, who got it, and which data each of them got."),
             _f("correct", "way", "Correct or delete it", old=("rights.correction_erasure",), group="ways", miss="how data is corrected or deleted",
                no="People cannot have their data corrected or deleted yet"),
             _f("nominate", "way", "Name another person", old=("rights.nomination",), group="ways", miss="how people name another person",
@@ -127,6 +128,11 @@ TOPICS: list[dict] = [
                miss="the security document", no="There is no security document yet", law="s.8(4), Rule 6(1)(g)", ex="Information security policy, version 2"),
             _f("government", "text", "Who answers questions of the Government?", old=("security.government_requests",), picks=_NOBODY, more=True,
                miss="who answers questions of the Government", no="Nobody answers questions of the Government yet", law="s.36, Rule 23"),
+            _f("secret", "text", "Who checks whether such a question must stay secret?", old=("security.secret_requests",), picks=_NOBODY, more=True,
+               miss="who checks whether a question of the Government must stay secret", no="Nobody checks yet whether a question of the Government must stay secret",
+               law="Rule 23(2)"),
+            _f("board_letters", "text", "Who handles letters and orders of the Data Protection Board?", old=("security.board_letters",), picks=_NOBODY, more=True,
+               miss="who handles letters of the Board", no="Nobody handles letters of the Board yet", law="s.27(2), s.32"),
             _f("devices", "one", "May staff open personal data on their own phones or laptops?", same="security.own_devices", options=DEVICES, good=True, more=True),
             _f("accuracy_checked", "date", "When did you last check that the data you decide with is right?", old=("security.accuracy",), picks=_NOT_YET, more=True,
                when="decides", miss="when data for decisions was last checked", no="Data for decisions has not been checked yet", law="s.8(3)"),
@@ -170,7 +176,7 @@ TOPICS: list[dict] = [
             _f("backups_days", "number", "After how many days is deleted data gone from the backups too?", old=("retention.backups_erased",), unit="days", most=9999,
                picks={NOT: "It stays there"}, miss="when deleted data leaves the backups", no="Deleted data stays in the backups", law="s.8(7)"),
             _f("inactive_years", "number", "Their data is deleted after", group="inactive", unit="years", most=99, old=("retention.erase_inactive",), when="large",
-               picks=_NOT_YET, miss="when data of inactive people is deleted", no="Data of inactive people is not deleted yet", hint="At most 3."),
+               picks=_NOT_YET, miss="when data of inactive people is deleted", no="Data of inactive people is not deleted yet", hint="At most 3, from the last contact, the last use of a right, or the start of the Rules, whichever is latest. Access to the account and to stored money is left out."),
             _f("warned_by", "text", "How do you warn them 48 hours before?", group="inactive", old=("retention.notice_48h",), when="large", picks=_NOT_YET,
                miss="how people are warned 48 hours before", no="People are not warned 48 hours before", ex="E-mail and a message in the app"),
         ],
@@ -186,7 +192,7 @@ TOPICS: list[dict] = [
             "tracking": ("Who looked that no child is tracked or sees targeted ads?", "s.9(3)", "A scan sees trackers on a website. An app needs somebody who looks."),
         },
         "fields": [
-            _f("parent_check", "one", "The way", same="children.method", group="parent", options=PARENT_CHECK, when="young", miss="how the parent is checked"),
+            _f("parent_check", "one", "The way", same="children.method", group="parent", options=PARENT_WAYS, when="young", miss="how the parent is checked"),
             _f("parent_how", "text", "How it works in your product", same="children.method_note", group="parent", size=300, good=True, when="young"),
             _f("harm_who", "text", "Who", group="harm", when="young", old=("children.no_detriment",), picks=_NOBODY, miss="who looked at harm to a child",
                no="Nobody has looked at harm to a child yet"),
@@ -228,16 +234,17 @@ TOPICS: list[dict] = [
     },
     {
         "key": "benefits",
-        "title": "Benefits of the State",
+        "title": "Benefits of the State, and research",
         "steps": ("consent",),
-        "fact": ("state_benefits",),
-        "groups": {"standards": ("Which document shows each standard?", "s.7(b), Rule 5, Second Schedule",
+        "fact": ("state_benefits", "research"),
+        "groups": {"standards": ("Which document shows each standard?", "s.7(b), Rule 5, s.17(2)(b), Rule 16, Second Schedule",
                                  "Accuracy, the time limit and security are standards too. Your answers under Security and Deleting count for them.")},
         "fields": [
-            _f(f"standard_{k}", "doc", ask, old=(f"consent.benefit_{k}",), group="standards", picks=_NOT_YET, miss=f"a document: {low}", no=f"Not shown yet: {low}")
+            _f(f"standard_{k}", "doc", ask, old=(f"consent.benefit_{k}",), group="standards", picks=_NOT_YET, miss=f"a document: {low}", no=f"Not shown yet: {low}",
+               when="" if k in ("lawful", "only_use", "only_needed", "accountable") else "benefits")
             for k, ask, low in (
                 ("lawful", "The data is used in a lawful way", "lawful use"),
-                ("only_use", "Only for this benefit", "only for this benefit"),
+                ("only_use", "Only for this benefit, or for this research", "only for this purpose"),
                 ("only_needed", "Only the data that is needed", "only the data that is needed"),
                 ("told", "People are told, with a contact and a link", "people are told"),
                 ("policy", "The other standards of the Government", "the other standards of the Government"),
@@ -265,6 +272,8 @@ ELSEWHERE: dict[str, tuple[str, str]] = {
     "purposes.purposes": (REGISTER, "Data register, the notice of each activity"),
     "consent.necessary_only": (REGISTER, "Data register, why delicate data is needed"),
     "consent.legitimate_use": (REGISTER, "Data register, why it is allowed"),
+    "consent.lawful_purpose": (REGISTER, "Data register, who checked the purpose"),
+    "retention.vendors_keep": (VENDOR, "Vendors, what the contract says"),
     "retention.health_law": (REGISTER, "Data register, the law for a longer period"),
     "retention.processors_erase": (VENDOR, "Vendors, what the contract says"),
     "processors.processors": (VENDOR, "Vendors"),
@@ -450,6 +459,21 @@ def _said(sections: Mapping, q: str) -> Any:
     return data.get(name) if isinstance(data, dict) else None
 
 
+def _exempt(sections: dict, acts: list[dict]) -> None:
+    """What the activities say about an exemption: research, and the purposes of Part B for children. Each counts for its own
+    activity, and none is proof that its limits are kept."""
+    from . import activity_form, register
+
+    if any(a["basis"] == register.BASES[5] for a in acts):
+        _put(sections, "consent.research", "Yes")
+    words = activity_form.words()["children"]
+    used = sorted({a["exempt"] for a in acts if str(a.get("exempt") or "").startswith("B")})
+    if used:
+        rest = any("children" in a["people"] and not a.get("exempt") for a in acts)
+        _put(sections, "children.by_purpose", [words[k]["text"] for k in used])
+        _put(sections, "children.not_exempt", rest)
+
+
 def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
     """What the notices, the activities and the vendors answer, when they answer it completely. It counts before an older
     answer: the question is asked there now, so an older "No" must be able to end there. As long as an activity or a vendor
@@ -457,6 +481,7 @@ def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
     from . import activities, notices, vendors
 
     out: dict[str, Any] = {}
+    _exempt(sections, activities.every(org_id))
     valid = notices.valid(org_id)
     for q, parts in _READ_IN_NOTICE.items():
         states = [notices.says(n, p) for n in valid for p in parts]
@@ -481,6 +506,8 @@ def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
         tied = bool(agreed) and all(a.get("notice") in known and known[a["notice"]]["version"] for a in agreed)
         if all(a["basis"] for a in acts):
             out["consent.legitimate_use"] = "Yes"
+        if all(a.get("allowed_by") for a in acts):
+            out["consent.lawful_purpose"] = "Yes"
         if not any(activities.to_explain(a, own) for a in acts):
             out["consent.necessary_only"] = "Yes"
         if tied and all(a.get("agree_at") for a in agreed):
@@ -496,7 +523,11 @@ def _from_other_records(sections: dict, org_id: str) -> dict[str, Any]:
                 out[f"children.{REST[q]}"] = "Yes"
     mine = [v for v in vendors.every(org_id) if v["role"] != "own"]
     if mine and all(v["looked_at"] for v in mine):
-        for q, term in (("vendor_terms.contract_safeguards", "safeguards"), ("retention.processors_erase", "erase")):
+        for q, term in (
+            ("vendor_terms.contract_safeguards", "safeguards"),
+            ("retention.processors_erase", "erase"),
+            ("retention.vendors_keep", "year"),
+        ):
             if all((v["terms"].get(term) or {}).get("said") == "yes" for v in mine):
                 out[q] = "Yes"
     return out
@@ -561,6 +592,7 @@ def _holds(f: dict, sections: Mapping, org_id: str) -> bool:
         "young": lambda: facts.get("children") != "no",
         "guardian": lambda: facts.get("disability_guardian") != "no",
         "decides": lambda: _passes_on(org_id),
+        "benefits": lambda: facts.get("state_benefits") != "no",
     }
     return test[f.get("when", "")]()
 
@@ -622,7 +654,7 @@ def state(topic: str, sections: Mapping, raw: Mapping, facts: Mapping, systems: 
             first = ids.get(f["part_of"]) or {}
             if first.get("pick") or (not _has(first) and not was):
                 continue
-        if f["id"] == "parent_check" and not _has(x) and policy.exemption(policy.upgraded(dict(sections))):
+        if f["id"] == "parent_check" and not _has(x) and policy.parent_exempt(policy.upgraded(dict(sections))):
             continue
         if x.get("pick") == NOT:
             if first_due(f, sections, today):

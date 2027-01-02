@@ -20,8 +20,8 @@ def web(o, monkeypatch):
     return report.run_scan(site_url="https://acme.example/")
 
 
-def test_sixteen_checks_only_ask():
-    assert len(RULES) == 16 and all(r["confidence"] == "Possible" for r in RULES.values())
+def test_seventeen_checks_only_ask():
+    assert len(RULES) == 17 and all(r["confidence"] == "Possible" for r in RULES.values())
     words = findings.words()["rules"]
     for rid in RULES:
         assert all(words[rid].get(k) for k in ("pick", "good", "check", "gap", "say", "why", "fix", "steps")), rid

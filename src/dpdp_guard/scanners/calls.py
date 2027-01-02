@@ -106,7 +106,8 @@ def special(path: str) -> bool:
 
 def kept(routes: list[dict], asked: list[dict], stores: bool) -> dict:
     """What a scan keeps: {"routes", "calls", "stores"}. A call to an address that this code answers itself is no call to
-    another system. stores: this code has tables of its own."""
+    another system. A call to a named server says nothing for sure about our own systems, and its address may hold anything:
+    it is not kept. stores: this code has tables of its own."""
     mine, seen = [], set()
     for r in routes:
         x = {"method": verb if (verb := str(r.get("method") or "").upper()) in VERBS else "ANY", "path": normal(str(r.get("path") or ""))}  # fmt: skip
@@ -115,8 +116,8 @@ def kept(routes: list[dict], asked: list[dict], stores: bool) -> dict:
             mine.append({**x, "at": f"{r.get('file', '')}:{r.get('line') or 0}"})
     out = {}
     for c in asked:
-        if not any(answers(r, c) for r in mine):
-            out.setdefault((c["method"], c["path"], c["host"]), c)
+        if not c["host"] and not any(answers(r, c) for r in mine):
+            out.setdefault((c["method"], c["path"]), {k: c[k] for k in ("method", "path", "file", "line") if k in c})
     return {"routes": mine[:MOST], "calls": list(out.values())[:MOST], "stores": stores}
 
 

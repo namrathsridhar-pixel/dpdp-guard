@@ -135,9 +135,13 @@ STATED = "Stated, not proven"  # first in the evidence of a check that rests onl
 MAX_REPLY_DAYS = 90  # Rule 14(3)
 PARENT_CHECK = {  # Rule 10(1): how to check that the person who consents for a child is an identifiable adult
     "held": "We already hold reliable details of the parent's identity and age",
-    "given": "The parent gives us details of their identity and age",
+    "issued": "The parent shows details of identity and age that a Government body, or a body trusted by law, issued",
     "token": "A virtual token from an authorised entity, for example through DigiLocker",
 }
+TOLD = (
+    "given"  # Rule 10(1)(b) with Cases 2 and 4: details that nobody issued are a question until a lawyer has answered
+)
+PARENT_WAYS = {**PARENT_CHECK, TOLD: "The parent tells us their identity and age"}
 
 VENDOR_ROLES = {"handles": "Only handles data for us", "own": "Decides about the data itself"}
 VENDOR_TERMS = {  # what a vendor contract can say: (question, words for the check when it does not)
@@ -147,6 +151,7 @@ VENDOR_TERMS = {  # what a vendor contract can say: (question, words for the che
         "the contract does not say to tell you about a breach at once",
     ),
     "t_erase": ("Says to delete data when you ask", "the contract does not say to delete data when you ask"),
+    "t_year": ("Keeps data and logs for one year", "does not keep data and logs for one year (Rule 8(3))"),
 }
 GOOD_PRACTICE = "Good practice"
 SPECIAL = {"No": "No", "State": "Yes, a Government body", "Notified": "Yes, notified under section 17(3)"}
@@ -331,7 +336,7 @@ STEPS = [
                 "id": "board",
                 "kind": "yn",
                 "short": "How to complain to the Board",
-                "text": "Does it explain how to complain to the Data Protection Board?",
+                "text": "Does it explain how to complain to the Data Protection Board, with a link to do it?",
                 "ob": ["N5"],
             },
             {
@@ -401,6 +406,15 @@ STEPS = [
                 "ob": ["L1"],
             },
             {
+                "id": "lawful_purpose",
+                "kind": "yn",
+                "short": "No law forbids a purpose",
+                "text": "Did somebody check for each activity that no law forbids its purpose?",
+                "ob": ["L4"],
+                "extra": True,
+                "soft": "check for each purpose that no law forbids it (s.4)",
+            },
+            {
                 "id": "records",
                 "kind": "yn",
                 "short": "Proof of notice and consent kept",
@@ -426,19 +440,21 @@ STEPS = [
                 "kind": "yn",
                 "short": "Second Schedule: lawful manner",
                 "text": "Is the data processed in a lawful manner?",
-                "help": "These questions are about the benefits and services of the State. Standard (a). Accuracy, time limit and security are standards too: the steps Security safeguards and Retention and erasure ask for them.",
+                "help": "These questions are about the benefits and services of the State, and about research (s.17(2)(b)). Standard (a). Accuracy, time limit and security are standards too: the steps Security safeguards and Retention and erasure ask for them.",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
             {
                 "id": "benefit_only_use",
                 "kind": "yn",
-                "short": "Second Schedule: used only for the benefit",
-                "text": "Is it used only for this subsidy, benefit, service, certificate, licence or permit?",
+                "short": "Second Schedule: used only for this purpose",
+                "text": "Is it used only for this subsidy, benefit, service, certificate, licence or permit, or only for this research?",
                 "help": "Standard (b).",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
             {
@@ -449,6 +465,7 @@ STEPS = [
                 "help": "Standard (c).",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
             {
@@ -479,6 +496,7 @@ STEPS = [
                 "help": "Standard (h).",
                 "ob": ["L3"],
                 "show": ["state_benefits", "Yes"],
+                "research": True,
                 "extra": True,
             },
         ],
@@ -507,7 +525,7 @@ STEPS = [
                 "id": "access",
                 "kind": "yn",
                 "short": "Summary of data on request",
-                "text": "Can you give a person a summary of their personal data and who you shared it with?",
+                "text": "Can you give a person a summary of their personal data, what you do with it, who got it, and which data each of them got?",
                 "ob": ["P1"],
             },
             {
@@ -590,6 +608,24 @@ STEPS = [
                 "help": "Rule 23 asks for an answer in time and does not name such a person.",
                 "no_is": "name somebody who answers Government requests, so that the time they set is kept (Rule 23)",
                 "ob": ["G5"],
+            },
+            {
+                "id": "secret_requests",
+                "kind": "yn",
+                "short": "Secret Government requests stay secret",
+                "text": "Does somebody check whether a Government request must stay secret?",
+                "ob": ["G7"],
+                "extra": True,
+                "soft": "name somebody who checks whether a Government request must stay secret (Rule 23(2))",
+            },
+            {
+                "id": "board_letters",
+                "kind": "yn",
+                "short": "Someone handles letters of the Board",
+                "text": "Is somebody named for letters, directions and orders of the Data Protection Board?",
+                "ob": ["G6"],
+                "extra": True,
+                "soft": "name somebody who handles letters and directions of the Board, so that they are followed in time (s.27(2))",
             },
             {
                 "id": "accuracy",
@@ -735,6 +771,15 @@ STEPS = [
                 "ob": ["R1"],
             },
             {
+                "id": "vendors_keep",
+                "kind": "yn",
+                "short": "Vendors keep data and logs for one year",
+                "text": "Do your vendors keep the data and the logs of what they do for you for at least one year?",
+                "ob": ["R4"],
+                "extra": True,
+                "soft": "ask your vendors to keep the data and the logs for at least one year (Rule 8(3))",
+            },
+            {
                 "id": "notice_48h",
                 "kind": "yn",
                 "short": "48-hour warning before erasure",
@@ -746,8 +791,8 @@ STEPS = [
                 "id": "erase_inactive",
                 "kind": "yn",
                 "short": "Erased after three years without contact",
-                "text": "Do you erase the data of people who have not used your service or contacted you for three years?",
-                "help": "Rule 8(1) and the Third Schedule, for the large classes named there. Access to the account and "
+                "text": "Do you erase the data of people who have not used your service, contacted you or used their rights for three years?",
+                "help": "Rule 8(1) and the Third Schedule, for the large classes named there. The three years do not start before the Rules did. Access to the account and "
                 "to stored money is left out.",
                 "ob": ["R2"],
                 "show": ["third_schedule", "Yes"],
@@ -794,8 +839,8 @@ STEPS = [
             {
                 "id": "method",
                 "kind": "select",
-                "options": list(PARENT_CHECK),
-                "labels": PARENT_CHECK,
+                "options": list(PARENT_WAYS),
+                "labels": PARENT_WAYS,
                 "text": "How do you check that the parent is an identifiable adult?",
                 "help": "Rule 10(1) names these three ways.",
                 "own_in": "method_note",
@@ -872,8 +917,8 @@ STEPS = [
                 "id": "transfers_checked",
                 "kind": "yn",
                 "short": "Transfers checked against restrictions",
-                "text": "For vendors outside India, have you checked that no transfer goes to a country the Central "
-                "Government has restricted?",
+                "text": "Have you checked that no data goes to a country the Central Government has restricted: to a vendor, "
+                "to a server of your own, or to a company of your group?",
                 "ob": ["X1"],
                 "section": "vendor_terms",
             },
@@ -1065,6 +1110,10 @@ WITH_OTHER = {  # a check or a person judges the answer: own words keep it at "N
         "logs_one_year",
         "measures",
         "government_requests",
+        "secret_requests",
+        "board_letters",
+        "lawful_purpose",
+        "vendors_keep",
         "accuracy",
         "card_full",
         "mfa",
@@ -1227,7 +1276,7 @@ CHECKS = {
         "issue": "Children's data is processed with no verification method declared",
         "ref": ["s.9(1)", "Rule 10"],
         "remediation": "Declare how a parent's identity and age are verified before a child's data is processed "
-        "(Rule 10(1): reliable details already held, details the parent gives, or a virtual token from an authorised entity).",
+        "(Rule 10(1): reliable details already held, details that a body trusted by law or the Government issued, or a virtual token from an authorised entity).",
         "reason": "Verifiable consent of the parent is required before processing a child's personal data.",
     },
     "POL-005": {
@@ -1384,6 +1433,8 @@ def applies(q: dict, answers: dict, profile: dict | None = None) -> bool:
     if not q.get("show"):
         return True
     key, value = q["show"]
+    if q.get("research") and ((profile or {}).get("consent") or {}).get("research") == "Yes":
+        return True  # the Second Schedule counts for research too (Rule 16)
     org = (profile or {}).get("organisation") or {}
     return (answers.get(key) if key in answers else org.get(key)) == value
 
@@ -1572,7 +1623,7 @@ def upgraded(profile: dict) -> dict:
     if sectors_of(profile) != ((profile.get("organisation") or {}).get("sectors") or []):
         profile = {**profile, "organisation": {**profile["organisation"], "sectors": sectors_of(profile)}}
     kids = profile.get("children") or {}
-    if not kids.get("method") or kids["method"] in PARENT_CHECK:
+    if not kids.get("method") or kids["method"] in PARENT_WAYS:
         return profile
     return {**profile, "children": {**kids, "method": "", "method_note": kids.get("method_note") or kids["method"]}}
 
@@ -1803,10 +1854,13 @@ def checks(profile: dict, today=None) -> list[dict]:
         own = [_own_words("How the parent is checked", text)] if (text := explained(how, kids)) else []
         if kids.get("untouched"):
             judge("POL-004", open_=["How the parent is checked: not answered yet"])
-        elif exemption(profile) and kids.get("method") not in PARENT_CHECK:
-            judge("POL-004", open_=[exemption(profile)["text"]], own=own)
+        elif parent_exempt(profile) and kids.get("method") not in PARENT_CHECK:
+            judge("POL-004", open_=[parent_exempt(profile)["text"]], own=own)
         elif kids.get("method") in PARENT_CHECK:
             judge("POL-004", good=[f"The parent is checked: {PARENT_CHECK[kids['method']]}"])
+        elif kids.get("method") == TOLD:
+            ask = "say who issued these details. The cases in Rule 10 name a body that the law or the Government trusts with them"
+            judge("POL-004", open_=[f"{PARENT_WAYS[TOLD]}: {ask}"])
         else:
             choose = "Choose how the parent is checked: Rule 10(1) names three ways"
             judge("POL-004", wrong=[] if own else ["No verification method declared"], open_=[choose], own=own)
@@ -1918,7 +1972,22 @@ def exemption(profile: dict) -> dict:
         given = _sectors().get(key, {}).get("exemption") or {}
         if given and kids.get(given["question"]) == "Yes":
             return given
-    return {}
+    if not kids.get("by_purpose"):
+        return {}
+    used = "; ".join(x[:1].lower() + x[1:] for x in kids["by_purpose"])
+    return {
+        "text": f"An activity relies on an exemption by purpose (Rule 12(2), Fourth Schedule, Part B): {used}. It covers this "
+        "activity only, as far as the purpose needs it. A lawyer should confirm the limits",
+        "tracking": f"children are tracked, and an activity relies on an exemption by purpose ({used}): it covers this "
+        "activity only, and advertising to a child is never one of these purposes",
+        "by_purpose": True,
+    }
+
+
+def parent_exempt(profile: dict) -> dict:
+    """The exemption when it covers every activity with children. Another activity still needs the consent of the parent."""
+    given = exemption(profile)
+    return {} if given.get("by_purpose") and (profile.get("children") or {}).get("not_exempt") else given
 
 
 def advice(profile: dict, today=None) -> dict[str, list[str]]:
@@ -1945,12 +2014,22 @@ def advice(profile: dict, today=None) -> dict[str, list[str]]:
     return out
 
 
+def no_vendor(profile: dict) -> bool:
+    return not profile.get("processors") and (profile.get("vendor_terms") or {}).get("uses_vendors") == "No"
+
+
+def goes_abroad(profile: dict) -> bool:
+    """The profile says that data is stored or opened abroad, or that nobody knows. Section 16 is about the country, not about
+    vendors: an own server or a company of the same group counts too."""
+    return ((profile.get("profile") or {}).get("abroad") or "no") != "no"
+
+
 def _not_applicable(rid: str, profile: dict) -> str:
     """Why a check does not apply, only ever from an explicit "No"."""
-    kids, terms = profile.get("children") or {}, profile.get("vendor_terms") or {}
+    kids = profile.get("children") or {}
     if rid == "POL-013" and kids.get("processes_children") == "No" and kids.get("disability") == "No":
         return "You declared no children's data and no guardians"
-    if rid == "POL-014" and not profile.get("processors") and terms.get("uses_vendors") == "No":
+    if rid == "POL-014" and no_vendor(profile) and not goes_abroad(profile):
         return "You declared that no vendor processes personal data for you"
     if rid == "POL-015" and (profile.get("sdf") or {}).get("status") == "No":
         return "You declared that you are not a Significant Data Fiduciary"
@@ -1980,7 +2059,9 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if q["id"] == "no_tracking" and data.get("no_tracking") == "No" and exemption(profile):
             look.append(exemption(profile)["tracking"])
             continue
-        if q.get("abroad") and procs and all(in_india(p.get("country")) for p in procs):
+        if q["id"] in ("contract_safeguards", "uses_vendors") and no_vendor(profile):
+            continue  # there is no contract to look at
+        if q.get("abroad") and procs and all(in_india(p.get("country")) for p in procs) and not goes_abroad(profile):
             continue  # nothing goes abroad
         if q["id"] == "transfers_checked":
             where = [in_india(p.get("country")) for p in procs]
@@ -1988,7 +2069,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
                 open_.append(
                     "country not given for " + ", ".join(p["name"] for p in procs if in_india(p.get("country")) is None)
                 )
-            if False not in where:
+            if False not in where and not goes_abroad(profile):
                 continue
         if not applies(q, data, profile):
             key, value = q["show"]
@@ -2012,7 +2093,7 @@ def _answers_of(rid: str, section: str, profile: dict) -> tuple[list, list, list
         if p.get("t_safeguards") == "No":
             named.append(f"{p['name']}: {VENDOR_TERMS['t_safeguards'][1]}")
         # the Act binds you to tell of a breach and to have data erased; it does not say the contract must repeat it
-        look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase") if p.get(t) == "No"]
+        look += [f"{p['name']}: {VENDOR_TERMS[t][1]}" for t in ("t_breach", "t_erase", "t_year") if p.get(t) == "No"]
     return (
         [f"No: {x}" for x in wrong] + named,
         ([Unanswered(dict.fromkeys(open_))] if open_ else []) + [f"Please look: {x}" for x in look],

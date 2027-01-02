@@ -21,9 +21,9 @@ TERMS = {
     "safeguards": "Asks for safeguards",
     "breach": "Tells us of a breach",
     "erase": "Deletes when we ask",
-    "year": "Keeps logs for one year",
+    "year": "Keeps data and logs for one year",
 }
-_OLD_TERMS = {"safeguards": "t_safeguards", "breach": "t_breach", "erase": "t_erase"}
+_OLD_TERMS = {"safeguards": "t_safeguards", "breach": "t_breach", "erase": "t_erase", "year": "t_year"}
 SIZE = {"name": 120, "does": 160, "country": 60, "contact": 160, "page": 40}
 ASKED = {
     "name": "Name is missing",

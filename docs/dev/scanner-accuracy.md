@@ -1,16 +1,16 @@
 # Scanner accuracy
 
-## Current results (31 December 2026, rule pack 1.18.0)
+## Current results (2 January 2027, rule pack 1.19.0)
 
-835 different made-up cases, not real clients. In the Standard scan: 0 false alarms, 163 of 172 planted problems found, 9 missed.
-Measured on 31 December 2026 with rule pack 1.18.0. No problem was called "Passed": each missed one was shown as "Needs review".
+843 different made-up cases, not real clients. In the Standard scan: 0 false alarms, 163 of 172 planted problems found, 9 missed.
+Measured on 2 January 2027 with rule pack 1.19.0. No problem was called "Passed": each missed one was shown as "Needs review".
 
 | Standard scan | Cases | Problems planted | Found | Missed | False alarms | False passes |
 |---|---|---|---|---|---|---|
-| Website | 289 | 58 | 50 | 8 | 0 | 0 |
+| Website | 297 | 58 | 50 | 8 | 0 | 0 |
 | Repository | 318 | 53 | 52 | 1 | 0 | 0 |
 | Database | 228 | 61 | 61 | 0 | 0 | 0 |
-| **All** | **835** | **172** | **163** | **9** | **0** | **0** |
+| **All** | **843** | **172** | **163** | **9** | **0** | **0** |
 
 In-depth gives the same numbers. Quick reads no values: it finds 102 of 172 and misses 70, also with 0 false alarms. Earlier versions
 of this page added up the three modes and so counted each case three times.

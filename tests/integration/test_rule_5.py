@@ -63,7 +63,7 @@ def test_none_of_our_quotes_holds_a_word_that_was_corrected(pack):
 def test_the_duty_stands_in_the_pack_with_the_official_words(pack):
     (o,) = [o for o in pack["obligations"] if o["id"] == DUTY]
     assert (o["ref"], o["effective"], o["check"]) == ("s.7(b), Rule 5, Second Schedule", "2027-05-13", "manual")
-    assert plain(o["quote"]) in words("rules") and len(pack["obligations"]) == 59
+    assert plain(o["quote"]) in words("rules") and len(pack["obligations"]) == 62
     assert "Rule 5(1)" in o["source"] and o["evidence_reason"]
 
 
@@ -171,7 +171,7 @@ def test_a_scan_of_the_older_pack_still_opens_and_nothing_is_fixed_by_the_new_ve
     storage.create_scan("a123456789", "", "", "people", scan_type="org")
     storage.update_scan("a123456789", status="done", report=rep)
     page = client.get("/scan/a123456789", follow_redirects=True)
-    assert len(rep["obligations"]) == 58 and page.status_code == 200, page.url
+    assert len(rep["obligations"]) == 61 and page.status_code == 200, page.url
     assert client.get("/prove").status_code == 200 and client.get("/issues").status_code == 200
 
     def entry(n, pack, state):

@@ -494,7 +494,7 @@ rules:
     obligations: [D1]
     ref: [s.8(9), Rule 9]
     rationale: An unclear privacy contact may prevent a person from resolving a data concern.
-    remediation: Publish name/designation, email and phone of the DPO or grievance officer.
+    remediation: Publish name/designation, email and phone of the DPO, or a person who answers questions about personal data.
   - id: WEB-GRV-001
     target: website
     title: No grievance redressal mechanism described

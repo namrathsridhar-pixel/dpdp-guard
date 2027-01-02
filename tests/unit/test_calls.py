@@ -89,3 +89,11 @@ def test_a_call_that_the_same_code_answers_is_no_call_to_another_system():
         False,
     )
     assert [c["path"] for c in kept["calls"]] == ["/api/orders"] and kept["routes"][0]["at"] == "a.js:3"
+
+
+def test_the_address_of_a_named_server_is_never_kept():
+    """The address of another company can hold anything, for example the name of a person (made up here)."""
+    code = 'axios.post("https://crm.example.com/asha"); fetch("/api/orders")'
+    assert [c["host"] for c in calls.found(code, ".js")] == ["", "crm.example.com"]
+    kept = str(calls.kept([], calls.found(code, ".js"), False))
+    assert "/api/orders" in kept and "crm" not in kept and "asha" not in kept and "host" not in kept

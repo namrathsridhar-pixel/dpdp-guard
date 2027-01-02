@@ -64,19 +64,18 @@ def matches(caller: dict, other: dict) -> list[dict]:
 
 def calls_it(caller: dict, sid: str, others: dict[str, dict]) -> list[dict]:
     """The calls that show for sure that the caller uses the system sid. others: {ID: facts} of the whole product. An address
-    that every API has, one on a named server, and one that two of them answer show nothing."""
+    that every API has and one that two of them answer show nothing. A call to a named server was never kept."""
     return [
         c
         for c in matches(caller, others[sid])
         if calls.special(c["path"])
-        and not c["host"]
         and not any(matches({"api": {"calls": [c]}}, x) for k, x in others.items() if k != sid)
     ]
 
 
 def unanswered(caller: dict, others: dict[str, dict]) -> list[str]:
     """Addresses that this code calls, and that no system of the product has, whatever the method."""
-    left = [c["path"] for c in caller["api"]["calls"] if not c["host"] and not any(matches({"api": {"calls": [{**c, "method": "ANY"}]}}, x) for x in others.values())]  # fmt: skip
+    left = [c["path"] for c in caller["api"]["calls"] if not any(matches({"api": {"calls": [{**c, "method": "ANY"}]}}, x) for x in others.values())]  # fmt: skip
     return sorted(dict.fromkeys(p for p in left if calls.special(p)))
 
 

@@ -43,7 +43,7 @@ from . import (
     vault,
 )
 from . import steps as _steps_of
-from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, under_a_year
+from .declared import CANNOT_KNOW, YEAR_HINT, longest_said, read_date, under_a_year
 from .report import (
     SHOW_SCORE,
     env,
@@ -2350,7 +2350,11 @@ def _clock(cs: dict) -> dict:
     left = (cs["due_at"] - now) if cs.get("due_at") else None
     own = cs["data"].get("own_days")
     return {
-        "label": f"Your published reply time: {own} days" if own else t["clock"]["label"],
+        "label": "The day that the letter names"
+        if cs["data"].get("asked_by")
+        else f"Your published reply time: {own} days"
+        if own
+        else t["clock"]["label"],
         "basis": t["clock"]["basis"],
         "note": t.get("note", ""),
         "left": _time_left(left) if left is not None and left >= 0 else "",
@@ -2399,6 +2403,13 @@ async def case_open(request: Request):
     hours, own_days = _case_hours(types[ctype], org)
     start = aware if begins else opened
     data = {"reference": (form.get("reference") or "").strip()[:100], "milestones": {}}
+    due = start + hours * 3600
+    if types[ctype]["clock"].get("asked") and (day := form.get("asked_by")):  # the day that stands in the letter
+        until = read_date(day)
+        due = datetime.combine(until, datetime.max.time(), dates.INDIA).timestamp() if until else 0
+        if due < start:
+            raise HTTPException(400, "The day in the letter cannot be before the day you received it")
+        data["asked_by"] = until.isoformat()
     if own_days:
         data["own_days"] = own_days  # as it was when the case was opened
     if ctype == "processor_stop":
@@ -2409,7 +2420,7 @@ async def case_open(request: Request):
             "title": title,
             "opened_at": opened,
             "aware_at": aware,
-            "due_at": start + hours * 3600,
+            "due_at": due,
             "data": data,
         },
         user["name"],

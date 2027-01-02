@@ -1,5 +1,5 @@
 # DPDP obligation register (Data Fiduciary). Quotes from official gazette texts; decomposition is DPDP Guard's own.
-version: 1.6.0
+version: 1.7.0
 obligations:
 - id: N1
   theme: Notice
@@ -23,7 +23,7 @@ obligations:
   summary: Say how to withdraw consent, with a direct link
   check: website
   effective: '2027-05-13'
-  quote: ... a description of other means, if any, using which such Data Principal may ... (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
+  quote: the particular communication link for accessing the website or app, or both, of such Data Fiduciary, and a description of other means, if any, using which such Data Principal may ... (i) withdraw her consent, with the ease of doing so being comparable to that with which such consent was given
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(c)(i)
 - id: N4
   theme: Notice
@@ -39,7 +39,7 @@ obligations:
   summary: Say how to complain to the Data Protection Board, with a direct link
   check: website
   effective: '2027-05-13'
-  quote: a description of other means, if any, using which such Data Principal may ... (iii) make a complaint to the Board
+  quote: the particular communication link for accessing the website or app, or both, of such Data Fiduciary, and a description of other means, if any, using which such Data Principal may ... (iii) make a complaint to the Board
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 3(c)(iii)
 - id: N6
   theme: Notice
@@ -185,6 +185,18 @@ obligations:
   effective: '2027-05-13'
   quote: Processing the personal data of a Data Principal under this rule shall be done following the standards specified in Second Schedule.
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 5(1)
+- id: L4
+  evidence_weight: 6
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: A purpose that a law forbids cannot be made right by consent.
+  theme: Legitimate uses
+  ref: s.4(1), s.4(2)
+  summary: Use personal data only for a purpose that no law forbids
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    A person may process the personal data of a Data Principal only in accordance with the provisions of this Act and for a lawful purpose ... the expression “lawful purpose” means any purpose which is not expressly forbidden by law
+  source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.4
 - id: G1
   evidence_weight: 4
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
@@ -241,6 +253,39 @@ obligations:
   quote: >-
     The Central Government may, for such purposes of the Act as are specified in Seventh Schedule, acting through the corresponding authorised person specified in the said Schedule, require any Data Fiduciary or intermediary to furnish such information as may be called for, within the specified period
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 23(1)
+- id: G6
+  evidence_weight: 4
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: A direction that nobody reads in time is not followed.
+  theme: Accountability
+  ref: s.27(2), s.32
+  summary: Follow a direction of the Board, and keep what you promised the Board
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    issue such directions as it may consider necessary to such person, who shall be bound to comply with the same
+  source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.27(2)
+  further:  # further sentences of the law that belong to this duty: what they mean for you, and the exact words
+  - ref: s.32(5)
+    text: A promise to the Board that you break counts as a breach of the Act.
+    quote: >-
+      Where a person fails to adhere to any term of the voluntary undertaking accepted by the Board, such breach shall be deemed to be breach of the provisions of this Act
+  - ref: s.29(2)
+    text: You have 60 days for an appeal, from the day you received the order or direction.
+    quote: >-
+      Every appeal under sub-section (1) shall be filed within a period of sixty days from the date of receipt of the order or direction appealed against
+- id: G7
+  evidence_weight: 4
+  attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
+  evidence_reason: An answer to a person can give away a request that must stay secret.
+  theme: Accountability
+  ref: Rule 23(2)
+  summary: Tell nobody about a request of the Government when it forbids you to tell
+  check: manual
+  effective: '2027-05-13'
+  quote: >-
+    the Central Government may require the Data Fiduciary or intermediary to not disclose such furnishing to affected Data Principal or any other person except with the previous permission, in writing, of the authorised person
+  source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 23(2)
 - id: S1
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(a)
@@ -253,7 +298,7 @@ obligations:
   theme: Security safeguards
   ref: s.8(5), Rule 6(1)(b)
   summary: Access control over computer resources
-  check: code
+  check: code+database
   effective: '2027-05-13'
   quote: appropriate measures to control access to the computer resources used by such Data Fiduciary or such a Data Processor, wherever applicable
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 6(1)(b)
@@ -358,6 +403,11 @@ obligations:
   effective: '2027-05-13'
   quote: A Data Fiduciary, who is of such class and is processing personal data for such corresponding purposes as are specified in Third Schedule, shall erase such personal data, unless its retention is necessary for compliance with any law for the time being in force ...
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(1)
+  further:
+  - ref: Third Schedule
+    text: The three years start at the last contact, at the last use of a right, or at the start of the Rules. The latest of them counts.
+    quote: >-
+      Three years from the date on which the Data Principal last approached the Data Fiduciary for the performance of the specified purpose or exercise of her rights, or the commencement of the Digital Personal Data Protection Rules, 2025, whichever is latest
 - id: R3
   evidence_weight: 6
   attestation_credit: none  # owner decision 8: tracked, no credit until a duty-specific policy is validated
@@ -372,10 +422,10 @@ obligations:
 - id: R4
   theme: Retention & erasure
   ref: Rule 8(3)
-  summary: Keep the personal data, traffic data and logs of processing for at least one year
+  summary: Keep the personal data, traffic data and logs of processing for at least one year, also at your vendors
   check: code
   effective: '2027-05-13'
-  quote: a Data Fiduciary shall retain ... such personal data, associated traffic data and other logs of the processing for a minimum period of one year from the date of such processing
+  quote: a Data Fiduciary shall retain, in respect of any processing of personal data undertaken by it or on its behalf by a Data Processor, such personal data, associated traffic data and other logs of the processing for a minimum period of one year from the date of such processing
   source: DPDP Rules 2025, G.S.R. 846(E), Gazette of India No. 760, 13 Nov 2025, Rule 8(3)
 - id: R5
   evidence_weight: 6
@@ -450,11 +500,16 @@ obligations:
 - id: P1
   theme: Data principal rights
   ref: s.11
-  summary: Give a summary of the data a person gave with consent, and its use, and name everyone it was shared with
+  summary: Give a summary of the data a person gave with consent and what you do with it, and name everyone who got it, with the data each of them got
   check: code
   effective: '2027-05-13'
-  quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities ...; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared ...
+  quote: (a) a summary of personal data which is being processed by such Data Fiduciary and the processing activities undertaken by that Data Fiduciary with respect to such personal data; (b) the identities of all other Data Fiduciaries and Data Processors with whom the personal data has been shared by such Data Fiduciary, along with a description of the personal data so shared
   source: DPDP Act 2023 (No. 22 of 2023), Gazette of India, 11 Aug 2023, s.11(1)
+  further:  # further sentences of the law that belong to this duty: what they mean for you, and the exact words
+  - ref: s.11(2)
+    text: You may leave out what an authority got from you on its written request about offences or cyber incidents.
+    quote: >-
+      Nothing contained in clause (b) or clause (c) of sub-section (1) shall apply in respect of the sharing of any personal data by the said Data Fiduciary with any other Data Fiduciary authorised by law to obtain such personal data, where such sharing is pursuant ... to a request made in writing by such other Data Fiduciary for the purpose of prevention or detection or investigation of offences or cyber incidents, or for prosecution or punishment of offences
 - id: P2
   theme: Data principal rights
   ref: s.12

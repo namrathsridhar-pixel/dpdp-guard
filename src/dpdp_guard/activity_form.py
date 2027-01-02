@@ -27,7 +27,11 @@ NAMES = {  # the facts of an activity by their question in the Excel file, for i
     **{"basis": "Why it is allowed", "keep": "How long", "own": "Another period", "vendors": "Who else gets it"},
     **{"systems": "Systems", "notice": "Notice", "agree_at": "Where people agree", "longer": "Longer because of a law"},
     **{"longer_keep": "How long the law asks for", "hold": "Legal hold"},
-    **{"withdraw_at": "Where they can take it back", "decides": "What else it is used for"},
+    **{
+        "allowed_by": "Who checked that no law forbids it",
+        "withdraw_at": "Where they can take it back",
+        "decides": "What else it is used for",
+    },
     **{"exempt": "Exemption for children's data", "owner_id": "Who looks after it"},
 }
 LONG = 3 * 365  # days: a longer period on consent alone is a question
@@ -39,6 +43,7 @@ DECIDES = {
 }
 MORE = (
     "systems",
+    "allowed_by",
     "notice",
     "agree_at",
     "longer",
@@ -47,7 +52,7 @@ MORE = (
     "exempt",
     "owner_id",
     "looked_at",
-)  # "More details: 3 of 9"
+)  # "More details: 3 of 10"
 WHERE = 200  # characters of "where people agree" and "where they can take it back"
 
 
@@ -154,6 +159,15 @@ def asks_for_a_law(a: dict) -> bool:
     return a["basis"] == register.BASES[0] and longest > LONG and not a.get("longer")
 
 
+def is_research(a: dict) -> bool:
+    return a["basis"] == register.BASES[5]
+
+
+def decides_in_research(a: dict) -> bool:
+    """Research is exempt only while it makes no decision about a person (section 17(2)(b)). This entry says that it does."""
+    return is_research(a) and a.get("decides") in ("decide", "both")
+
+
 def item(category: str, **given: Any) -> dict:
     return {
         "category": category,
@@ -215,6 +229,7 @@ def read(form, now: dict, known: dict) -> tuple[dict, dict[str, str]]:
     a["notice"] = n if (n := _one(form, "notice")) in known["notices"] else ""
     for k in ("agree_at", "withdraw_at"):
         a[k] = text(k, WHERE)
+    a["allowed_by"] = text("allowed_by", activities.SIZE["keep_from"])
     a["longer"] = text("longer", activities.SIZE["why"])
     a["longer_keep"], why = _keep(_one(form, "law_n"), _one(form, "law_unit"), _one(form, "law_start"))
     if why or a["longer_keep"]["n"] and not a["longer"] and "longer" not in wrong:

@@ -74,7 +74,7 @@ checklists:
       - Backups and recovery tested in the last 12 months (good practice)
       - Staff trained on handling personal data (good practice)
   consent_records:
-    duties: [C2, C4, C6, C7, C8, L1, L2, L3]
+    duties: [C2, C4, C6, C7, C8, L1, L2, L3, L4]
     title: Consent and legitimate use
     items:
       - Each purpose lists only the data it needs
@@ -90,7 +90,7 @@ checklists:
       - No tracking, behavioural monitoring or targeted advertising for children
       - Any Fourth Schedule exemption used is named with its purpose
   governance:
-    duties: [G1, G3, G5, F1, F5, F6, X1, X2, X3, D1]
+    duties: [G1, G3, G5, G6, G7, F1, F5, F6, X1, X2, X3, D1]
     title: Governance
     items:
       - Named owner for this duty

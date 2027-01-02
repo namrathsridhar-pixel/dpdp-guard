@@ -18,6 +18,7 @@ basis:
   abroad: {group: "Exempt purpose (section 17(1))", text: "People outside India, under a contract with somebody outside India", clause: "17(1)(d)", law: "s.17(1)(d)", old: "Exempt purpose (s.17(1))"}
   merger: {group: "Exempt purpose (section 17(1))", text: "An approved merger or transfer of companies", clause: "17(1)(e)", law: "s.17(1)(e)", old: "Exempt purpose (s.17(1))"}
   default: {group: "Exempt purpose (section 17(1))", text: "Assets of a person who defaulted on a loan", clause: "17(1)(f)", law: "s.17(1)(f)", old: "Exempt purpose (s.17(1))"}
+  research: {group: "Exempt purpose (section 17(2))", text: "Research, archiving or statistics, with no decision about a person", clause: "17(2)(b)", law: "s.17(2)(b), Rule 16", old: "Research or statistics (s.17(2)(b))"}
 
 # "Exemption used" for children: the Fourth Schedule. Part A is about who you are, Part B about the purpose. limit: how far it goes
 children:

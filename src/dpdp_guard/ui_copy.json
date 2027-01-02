@@ -697,6 +697,24 @@
    "suggested_evidence": "Named role and written steps",
    "when": "Always.",
    "check": "Confirm the named role, the time limit and what to do when the request must stay confidential."
+  },
+  "L4": {
+   "question": "Who checked that no law forbids the purpose?",
+   "suggested_evidence": "Data register with the name of who checked it",
+   "when": "Always.",
+   "check": "Compare each purpose with the laws of the sector. Consent does not make a forbidden purpose right."
+  },
+  "G6": {
+   "question": "Who handles letters, directions and orders of the Board?",
+   "suggested_evidence": "Named role, the letter and what was done about it",
+   "when": "Always.",
+   "check": "Confirm the named role. Compare each direction and each promise to the Board with what was done and when."
+  },
+  "G7": {
+   "question": "Who checks whether a Government request must stay secret?",
+   "suggested_evidence": "Named role and the written order",
+   "when": "Always.",
+   "check": "Confirm that a secret request is not named in an answer to a person."
   }
  },
  "other_duty_labels": {
@@ -905,6 +923,11 @@
    },
    "DB-SEC-005": {
     "title": "A message template carries a private detail"
+   },
+   "DB-SEC-006": {
+    "title": "Every account may read a table with personal data",
+    "fix": "Nothing to do: a file has no accounts. Who may open it is decided where it lies.",
+    "review_reason": "A file has no accounts. Who may open it is decided where it lies."
    },
    "DB-UID-001": {
     "review_hint": "Ask the owner of the file what the column holds. UIDAI does not allow anyone to store a Virtual ID."
