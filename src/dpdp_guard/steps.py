@@ -6,7 +6,7 @@ import time
 from datetime import date, timedelta
 from typing import Any
 
-from . import activities, auth, issues, notices, org_profile, places, policy, proof, storage, topics, vendors
+from . import activities, auth, issues, notices, org_profile, places, policy, proof, storage, topics, vendors, waiting
 
 SCAN_DAYS = 90  # a scan older than this no longer shows how a system is
 SOON = 30  # days
@@ -162,6 +162,7 @@ def of(user: dict, sources: list[dict]) -> dict[str, Any]:
         "issues": n,
         "owned": owned,
         "again": again,
+        "waiting": waiting.for_me(every, user),
         "mine": mine,
         "due": due,
         "systems": seen,

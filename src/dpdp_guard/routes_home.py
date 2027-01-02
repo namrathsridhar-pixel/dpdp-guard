@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from . import auth, findings, issues, org_profile, points, policy, proof, result, steps, storage, topics
+from . import auth, findings, issues, org_profile, points, policy, proof, result, steps, storage, topics, waiting
 from .web import deps
 
 router = APIRouter()
@@ -19,6 +19,7 @@ SHOWS = {
     "review": "Needs review",
     "records": "In your records",
     "mine": "Mine",
+    "waiting": "Waiting for acceptance",
     "closed": "Closed",
 }
 
@@ -34,8 +35,10 @@ def home(request: Request):
 
 # ---------------------------------------------------------------- the list
 def _shown(i: dict, show: str, me: str) -> bool:
+    if show == "waiting":
+        return i["state"] == "checked"
     if show == "closed":
-        return not i["open"]
+        return not i["open"] and i["state"] != "checked"
     if not i["open"]:
         return False
     if show in ("fix", "review"):
@@ -44,13 +47,15 @@ def _shown(i: dict, show: str, me: str) -> bool:
 
 
 @router.get("/issues", response_class=HTMLResponse)
-def issue_list(request: Request, show: str = "", system: str = "", p: int = 1):
+def issue_list(request: Request, show: str = "", system: str = "", p: int = 1, said: str = ""):
     u = deps.user_of(request)
     every, me = issues.every(deps.org_of(u), u), issues.member_id(u)
     systems = sorted({(i["source_id"] or "records", i["system"]) for i in every if i["source_id"] or i["kind"] == "records"}, key=lambda x: x[1].lower())  # fmt: skip
     show, system = show if show in SHOWS else "", system if system in {k for k, _ in systems} else ""
     here = [i for i in every if not system or (i["source_id"] or "records") == system]
     rows = [i for i in here if _shown(i, show, me)]
+    if show == "waiting":
+        rows = waiting.rows(rows, u, {issues.member_id(x): x["name"] for x in storage.list_users(deps.org_of(u))})
     pages = max(1, -(-len(rows) // PAGE))
     p = min(max(1, p), pages)
     return deps.page(
@@ -61,6 +66,7 @@ def issue_list(request: Request, show: str = "", system: str = "", p: int = 1):
         n=issues.count(every),
         tabs=[(k, v, sum(_shown(i, k, me) for i in here)) for k, v in SHOWS.items()],
         show=show,
+        said=said,
         system=system,
         systems=systems,
         total=len(rows),
@@ -76,7 +82,7 @@ def plan_of_all(request: Request, show: str = "", system: str = ""):
     from . import plan
 
     u = deps.need(request, "report.pdf")
-    me, show = issues.member_id(u), show if show in SHOWS and show != "closed" else ""
+    me, show = issues.member_id(u), show if show in SHOWS and show not in ("closed", "waiting") else ""
     rows = [
         i
         for i in issues.every(deps.org_of(u), u)
@@ -178,9 +184,7 @@ def issue_page(request: Request, no: str, said: str = ""):
             "repaired": fixer and i["open"] and i["state"] in ("found", "assigned", "unchecked"),
             "demo": bool(fixer) and i["state"] in ("found", "assigned", "unchecked") and _demo(i, src),
             "scan": bool(src) and i["open"] and auth.can_source(u, app._scan_perm(src["kind"]), src["id"]),
-            "accept": i["state"] == "checked"
-            and auth.can(u, "risk.accept")
-            and (i["note"].get("repaired_by") != issues.member_id(u) or issues.alone(org)),
+            "accept": i["state"] == "checked" and not waiting.why_not(i, u, issues.alone(org)),
             "decide": auth.can(u, "finding.not_issue") and i["life"] == "open",
             "whose": auth.can(u, "finding.not_issue") and bool(i["phone"]) and i["open"] and not i["answer"],
             "risk": auth.can(u, "risk.accept") and i["open"],
@@ -271,6 +275,8 @@ def act(
     reason: str = Form(""),
     until: str = Form(""),
     answer: str = Form(""),
+    back: str = Form(""),
+    system: str = Form(""),
 ):
     """One step on the path of an issue. Only a scan can say that it is fixed."""
     u, i = _one(request, no)
@@ -314,6 +320,9 @@ def act(
     except issues.Refused as e:
         raise HTTPException(409, str(e)) from None
     storage.audit(u["name"], f"issue.{what}", i["id"], i["title"][:120])
+    if what == "accept" and back == "waiting":  # pressed in the list: there is often a next one
+        more = f"&system={quote(system, safe='')}" if system else ""
+        return RedirectResponse(f"/issues?show=waiting&said=accept{more}", status_code=303)
     return RedirectResponse(f"/issues/{quote(no)}?said={answer if what == 'whose' else what}", status_code=303)
 
 
