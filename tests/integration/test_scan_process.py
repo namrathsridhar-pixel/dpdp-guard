@@ -243,6 +243,25 @@ def test_what_a_library_prints_does_not_disturb(tmp_path):
         assert scanproc.run(threading.Event(), repo_url="x") == {"fine": 1}
 
 
+def test_a_process_that_does_not_start_is_given_up(monkeypatch):
+    """It must never keep the next scans waiting for ever."""
+    child(monkeypatch, "import time; time.sleep(60)")
+    monkeypatch.setattr(scanproc, "START", 1)
+    t = time.monotonic()
+    with pytest.raises(scanproc.Broke, match="did not start"):
+        scanproc.run(threading.Event(), repo_url="x")
+    assert time.monotonic() - t < 15
+
+
+def test_what_a_scan_starts_does_not_get_the_pipe_of_the_app():
+    """The process waits for "stop" on its input. A program that inherits this input waits too, and on Windows even a library
+    that only looks at it: then the scan never ends."""
+    code = "import subprocess, sys\nimport dpdp_guard.report as r\ndef f(**k):\n    kid = subprocess.run([sys.executable, '-c', 'import sys; print(len(sys.stdin.read()))'], stdout=subprocess.PIPE, timeout=30)\n    return {'read': kid.stdout.decode().strip()}\nr.run_scan = f\nfrom dpdp_guard import scanproc\nscanproc.main()"
+    with pytest.MonkeyPatch.context() as m:
+        child(m, code)
+        assert scanproc.run(threading.Event(), repo_url="x") == {"read": "0"}
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="looks into /proc")
 def test_a_scan_does_not_outlive_the_app(tmp_path):
     """The app is killed in the middle of a scan."""

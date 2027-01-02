@@ -27,6 +27,7 @@ from typing import Any
 from . import childenv
 
 FINISH = 60.0  # seconds: a database or a folder may finish what it reads, and its result says what is missing
+START = 180.0  # seconds until the process must say that it has started. A slow disk and a virus scanner need some time
 LOOK = 1.0  # seconds between two looks at memory and disk
 # Settings of a scan. No secret is among them; test_scan_process.py compares the list with the code.
 SETTINGS = """DPDP_ALLOW_PRIVATE DPDP_BROWSER_SANDBOX DPDP_CHROMIUM_ARGS DPDP_DB_MAX_TABLES DPDP_DB_SAMPLE_ROWS
@@ -105,6 +106,7 @@ def _talk(proc, stop, tell, given, parts, may_finish, folder) -> dict:
     threading.Thread(target=_send, args=(proc, tell, given, parts), daemon=True).start()
     threading.Thread(target=_hear, args=(proc, said), daemon=True).start()
     asked_at, looked, room = 0.0, time.monotonic(), _mb("DPDP_SCAN_DISK_MB", 2000)
+    began, started = looked, False
     memory = _mb("DPDP_SCAN_MEMORY_MB", 4000)
     while True:
         try:
@@ -115,6 +117,7 @@ def _talk(proc, stop, tell, given, parts, may_finish, folder) -> dict:
             raise Broke("the process ended")
         if line:
             what, body = _understood(line)
+            started = True
             if what == "report":
                 return body
             if what == "broke":
@@ -122,6 +125,8 @@ def _talk(proc, stop, tell, given, parts, may_finish, folder) -> dict:
             if what in CALLS and tell.get(what):
                 tell[what](*(_picture(body) if what == "picture" else body))
         now = time.monotonic()
+        if not started and now - began > START:
+            raise Broke("the process did not start")
         if stop.is_set():
             if not may_finish or (asked_at and now - asked_at > FINISH):
                 raise Ended(STOPPED)
@@ -177,6 +182,8 @@ def _hear(proc, said: queue.Queue) -> None:
         for line in proc.stdout:
             said.put(line)
     said.put(b"")
+    with contextlib.suppress(OSError, ValueError):  # only here: another thread would wait for the end of this reading
+        proc.stdout.close()
 
 
 def _below(pid: int) -> dict[int, int]:
@@ -235,9 +242,8 @@ def _end(proc) -> None:
         proc.kill()
     with contextlib.suppress(subprocess.TimeoutExpired):
         proc.wait(20)
-    for pipe in (proc.stdin, proc.stdout):
-        with contextlib.suppress(OSError, ValueError):
-            pipe.close()
+    with contextlib.suppress(OSError, ValueError):
+        proc.stdin.close()
 
 
 def _forget(folder: str) -> None:
@@ -262,6 +268,16 @@ def clear_old(hours: float = 24) -> None:
 
 
 # ---------------------------------------------------------------- in the process of the scan
+def _own_pipe():
+    """The pipe from the app, for this process alone. What we load or start finds an empty input instead. On Windows that is
+    more than tidy: a library or a program that looks at an input on which another thread waits, waits with it for ever."""
+    mine = os.fdopen(os.dup(0), "rb")
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    os.close(nothing)
+    return mine
+
+
 def main() -> None:
     told = os.fdopen(os.dup(1), "wb", buffering=0)  # the pipe to the app. Whatever a library prints goes elsewhere
     os.dup2(2, 1)
@@ -272,7 +288,7 @@ def main() -> None:
         with lock:
             told.write(line)
 
-    read = sys.stdin.buffer
+    read = _own_pipe()
     head = json.loads(read.read(struct.unpack(">Q", read.read(8))[0]))
     given, stop = head["given"], threading.Event()
     if head["parts"]:
@@ -302,6 +318,7 @@ def main() -> None:
         from .report import run_scan
         from .scanners.repo import read_alone
 
+        say("started", None)
         with read_alone():
             say("report", run_scan(**given, **calls, stop=stop))
     except Exception as e:
